@@ -407,6 +407,102 @@ pub fn shape_extra_info(runner: &str, app_name: &str, read: ExtraRead) -> ExtraS
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// getInstallInfo (98-11)
+// ---------------------------------------------------------------------------------------------
+
+/// Every install platform the renderer may name (`installPlatform` in `gameInfoSchema.ts`).
+pub const INSTALL_PLATFORMS: [&str; 9] = [
+    "Windows", "Win32", "Mac", "Android", "iOS", "windows", "osx", "linux", "Browser",
+];
+
+/// The op (and its arguments, host aside) that answers `runner`'s install info; `None` for a runner that has none (a sideloaded or
+/// Steam title). Epic's op takes no build or branch; GOG takes them as one options object, sent only when one is given; Amazon takes
+/// the app alone.
+pub fn install_info_op(
+    runner: &str,
+    app_name: &str,
+    platform: &str,
+    build: Option<&str>,
+    branch: Option<&str>,
+) -> Option<(&'static str, Vec<Value>)> {
+    match runner {
+        "legendary" => Some((
+            "legendary_get_install_info",
+            vec![json!({ "appName": app_name, "installPlatform": platform })],
+        )),
+        "gog" => {
+            let mut options = serde_json::Map::new();
+            for (key, value) in [("branch", branch), ("build", build)] {
+                if let Some(value) = value {
+                    options.insert(key.to_string(), json!(value));
+                }
+            }
+            let options = if options.is_empty() {
+                Value::Null
+            } else {
+                Value::Object(options)
+            };
+            Some((
+                "gog_install_info",
+                vec![json!(app_name), json!(platform), options],
+            ))
+        }
+        "nile" => Some(("nile_install_info", vec![json!(app_name)])),
+        _ => None,
+    }
+}
+
+/// The reply of `getInstallInfo` (never a rejection) and every line written for it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InstallShaped {
+    pub reply: Value,
+    pub logs: Vec<GameLog>,
+}
+
+/// What `getInstallInfo` answers once the runner's op ran (`answer` is `None` for a runner that has no install info): an object passes
+/// through, `null` is `null`, and a rejection (or an answer that is not an object) answers `null` with one error line under the
+/// runner's own prefix. A sideloaded title also writes one unprefixed warning; Steam writes nothing.
+pub fn shape_install_info(runner: &str, answer: Option<Result<Value, String>>) -> InstallShaped {
+    let Some(answer) = answer else {
+        let logs = if runner == "sideload" {
+            vec![line(
+                LogLevel::Warning,
+                "",
+                "getInstallInfo not implemented on Sideload Library Manager".to_string(),
+            )]
+        } else {
+            vec![]
+        };
+        return InstallShaped {
+            reply: Value::Null,
+            logs,
+        };
+    };
+    match answer {
+        Ok(Value::Null) => InstallShaped {
+            reply: Value::Null,
+            logs: vec![],
+        },
+        Ok(info) if info.is_object() => InstallShaped {
+            reply: info,
+            logs: vec![],
+        },
+        Ok(_) => InstallShaped {
+            reply: Value::Null,
+            logs: vec![line(
+                LogLevel::Error,
+                prefix_of(runner),
+                "getInstallInfo: the install info was not an object".to_string(),
+            )],
+        },
+        Err(error) => InstallShaped {
+            reply: Value::Null,
+            logs: vec![line(LogLevel::Error, prefix_of(runner), error)],
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -598,6 +694,98 @@ mod tests {
         assert_eq!(shaped.logs[0].prefix, "");
         assert_eq!(shaped.logs[0].level, LogLevel::Warning);
         assert!(shaped.logs[0].text.ends_with("called for ID = App"));
+    }
+
+    #[test]
+    fn install_info_ops_carry_what_each_runner_takes() {
+        assert_eq!(
+            install_info_op("legendary", "a", "Windows", Some("b"), Some("br")),
+            Some((
+                "legendary_get_install_info",
+                vec![json!({ "appName": "a", "installPlatform": "Windows" })]
+            ))
+        );
+        assert_eq!(
+            install_info_op("gog", "1", "Windows", None, None),
+            Some((
+                "gog_install_info",
+                vec![json!("1"), json!("Windows"), Value::Null]
+            ))
+        );
+        assert_eq!(
+            install_info_op("gog", "1", "Windows", Some("b1"), Some("br1")),
+            Some((
+                "gog_install_info",
+                vec![
+                    json!("1"),
+                    json!("Windows"),
+                    json!({ "branch": "br1", "build": "b1" })
+                ]
+            ))
+        );
+        assert_eq!(
+            install_info_op("gog", "1", "Windows", None, Some("br1")),
+            Some((
+                "gog_install_info",
+                vec![json!("1"), json!("Windows"), json!({ "branch": "br1" })]
+            ))
+        );
+        assert_eq!(
+            install_info_op("nile", "n", "Windows", Some("b"), None),
+            Some(("nile_install_info", vec![json!("n")]))
+        );
+        assert_eq!(
+            install_info_op("sideload", "s", "Windows", None, None),
+            None
+        );
+        assert_eq!(install_info_op("steam", "220", "Windows", None, None), None);
+    }
+
+    #[test]
+    fn install_info_passes_an_object_through_and_answers_null_for_the_rest() {
+        let info = json!({ "manifest": { "download_size": 1 } });
+        let shaped = shape_install_info("gog", Some(Ok(info.clone())));
+        assert_eq!(shaped.reply, info);
+        assert!(shaped.logs.is_empty());
+        let shaped = shape_install_info("gog", Some(Ok(Value::Null)));
+        assert_eq!(shaped.reply, Value::Null);
+        assert!(shaped.logs.is_empty());
+        assert!(shape_install_info("steam", None).logs.is_empty());
+        assert_eq!(shape_install_info("steam", None).reply, Value::Null);
+    }
+
+    #[test]
+    fn a_failed_install_info_read_logs_one_line_under_the_runners_own_prefix() {
+        for (runner, prefix) in [("legendary", "Legendary"), ("gog", "Gog"), ("nile", "Nile")] {
+            let shaped = shape_install_info(runner, Some(Err("not signed in".to_string())));
+            assert_eq!(shaped.reply, Value::Null, "{runner}");
+            assert_eq!(
+                shaped.logs,
+                vec![GameLog {
+                    level: LogLevel::Error,
+                    prefix,
+                    text: "not signed in".to_string(),
+                }],
+                "{runner}"
+            );
+        }
+        let shaped = shape_install_info("gog", Some(Ok(json!([1]))));
+        assert_eq!(shaped.reply, Value::Null);
+        assert_eq!(shaped.logs.len(), 1);
+    }
+
+    #[test]
+    fn a_sideloaded_install_info_is_null_with_one_unprefixed_warning() {
+        let shaped = shape_install_info("sideload", None);
+        assert_eq!(shaped.reply, Value::Null);
+        assert_eq!(
+            shaped.logs,
+            vec![GameLog {
+                level: LogLevel::Warning,
+                prefix: "",
+                text: "getInstallInfo not implemented on Sideload Library Manager".to_string(),
+            }]
+        );
     }
 
     #[test]

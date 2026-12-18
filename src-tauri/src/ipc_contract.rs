@@ -1517,6 +1517,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getGogDiscounts",
     "getGogdlVersion",
     "getHeroicVersion",
+    "getInstallInfo",
     "getItadSteamGids",
     "getKnownFixes",
     "getLatestEosOverlayVersion",

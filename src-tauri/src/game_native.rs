@@ -21,8 +21,9 @@
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use gamelib_app::game::{
     extra_info_is_skipped, extra_info_op, extra_info_source, finish_game_info, info_or_stub,
-    shape_extra_info, stage_game_info, steam_enrich_failed_line, steam_needs_enrichment, ExtraRead,
-    ExtraSource, GameLog, InfoRead, LogLevel, Next, RUNNERS,
+    install_info_op, shape_extra_info, shape_install_info, stage_game_info,
+    steam_enrich_failed_line, steam_needs_enrichment, ExtraRead, ExtraSource, GameLog, InfoRead,
+    LogLevel, Next, INSTALL_PLATFORMS, RUNNERS,
 };
 use gamelib_log::{Level, Prefix};
 use serde_json::{json, Value};
@@ -66,6 +67,9 @@ pub(crate) trait RunnerReads: Send + Sync {
     /// Epic and GOG: the runner's own extra info for the title (its description, requirements and store link), fetched by the crate.
     fn extra_info(&self, runner: &'static str, app_name: &str)
         -> ReadFuture<Result<Value, String>>;
+    /// Epic, GOG and Amazon: the runner's install info for the title on `platform` (Epic ignores `build` and `branch`, Amazon also the
+    /// platform), run off the router's worker. A runner with no install info (a sideloaded or Steam title) is never asked.
+    fn install_info(&self, request: &InstallRequest) -> ReadFuture<Result<Value, String>>;
     /// Notes that a Steam game page opened (the deliberate-trigger label later keyring reads are recorded under). Best effort: a
     /// failure to note it never fails the answer.
     fn note_game_page(&self);
@@ -83,15 +87,20 @@ pub(crate) fn parse_get_game_info(args: &[Value]) -> Result<GameInfoArgs, Reject
         return Err(("(args)", "too_big"));
     }
     let app_name = app_name_arg(args.first())?;
-    let runner = match args.get(1) {
+    let runner = runner_arg(args.get(1))?;
+    Ok((app_name, runner))
+}
+
+/// The one runner argument (position 1): one of the five runner words.
+fn runner_arg(arg: Option<&Value>) -> Result<&'static str, Rejection> {
+    match arg {
         Some(Value::String(word)) => RUNNERS
             .iter()
             .find(|runner| **runner == word)
             .copied()
-            .ok_or(("1", "invalid_value"))?,
-        _ => return Err(("1", "invalid_type")),
-    };
-    Ok((app_name, runner))
+            .ok_or(("1", "invalid_value")),
+        _ => Err(("1", "invalid_type")),
+    }
 }
 
 /// The one app name argument: a string of 1 to 4096 UTF-16 units.
@@ -168,6 +177,98 @@ pub(crate) fn get_game_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFut
         let (app_name, runner) = parse_get_game_info(&args)
             .map_err(|(path, code)| invalid_args("getGameInfo", &[path], &[code]))?;
         get_game_info_with(&ProdReads, runner, &app_name).await
+    })
+}
+
+/// One validated `getInstallInfo` call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct InstallRequest {
+    pub(crate) app_name: String,
+    pub(crate) runner: &'static str,
+    pub(crate) platform: String,
+    pub(crate) build: Option<String>,
+    pub(crate) branch: Option<String>,
+}
+
+/// The longest build or branch the renderer may send, in UTF-16 code units (the sidecar's zod bound).
+const INSTALL_OPTION_MAX_UTF16: usize = 1024;
+
+/// An optional string argument: absent or `null` is none; otherwise a string of at most [`INSTALL_OPTION_MAX_UTF16`] UTF-16 units.
+fn optional_option_arg(
+    arg: Option<&Value>,
+    path: &'static str,
+) -> Result<Option<String>, Rejection> {
+    match arg {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => {
+            if text.encode_utf16().count() > INSTALL_OPTION_MAX_UTF16 {
+                Err((path, "too_big"))
+            } else {
+                Ok(Some(text.clone()))
+            }
+        }
+        Some(_) => Err((path, "invalid_type")),
+    }
+}
+
+/// Decodes `[appName, runner, installPlatform, build?, branch?]`: a non-empty app name, one of the five runner words, one of the install
+/// platform words, and the two optional strings (build first, then branch).
+pub(crate) fn parse_get_install_info(args: &[Value]) -> Result<InstallRequest, Rejection> {
+    if args.len() > 5 {
+        return Err(("(args)", "too_big"));
+    }
+    let app_name = app_name_arg(args.first())?;
+    let runner = runner_arg(args.get(1))?;
+    let platform = match args.get(2) {
+        Some(Value::String(word)) => INSTALL_PLATFORMS
+            .iter()
+            .find(|platform| **platform == word)
+            .map(|platform| platform.to_string())
+            .ok_or(("2", "invalid_value"))?,
+        _ => return Err(("2", "invalid_type")),
+    };
+    let build = optional_option_arg(args.get(3), "3")?;
+    let branch = optional_option_arg(args.get(4), "4")?;
+    Ok(InstallRequest {
+        app_name,
+        runner,
+        platform,
+        build,
+        branch,
+    })
+}
+
+/// The whole `getInstallInfo` flow over `reads`: the runner's read (when it has install info), then the shaping. It never rejects: a
+/// failed read answers `null` with one line in the runner's own log category.
+pub(crate) async fn get_install_info_with(
+    reads: &dyn RunnerReads,
+    request: &InstallRequest,
+) -> Value {
+    let has_info = install_info_op(
+        request.runner,
+        &request.app_name,
+        &request.platform,
+        request.build.as_deref(),
+        request.branch.as_deref(),
+    )
+    .is_some();
+    let answer = if has_info {
+        Some(reads.install_info(request).await)
+    } else {
+        None
+    };
+    let shaped = shape_install_info(request.runner, answer);
+    reads.log(&shaped.logs);
+    shaped.reply
+}
+
+/// `getInstallInfo` (invoke, slice `app-shell`): a runner's install size and manifest for a platform, or `null` when it has none or the
+/// read failed.
+pub(crate) fn get_install_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let request = parse_get_install_info(&args)
+            .map_err(|(path, code)| invalid_args("getInstallInfo", &[path], &[code]))?;
+        Ok(get_install_info_with(&ProdReads, &request).await)
     })
 }
 
@@ -447,6 +548,21 @@ impl RunnerReads for ProdReads {
         })
     }
 
+    fn install_info(&self, request: &InstallRequest) -> ReadFuture<Result<Value, String>> {
+        let runner = request.runner;
+        let call = install_info_op(
+            runner,
+            &request.app_name,
+            &request.platform,
+            request.build.as_deref(),
+            request.branch.as_deref(),
+        );
+        Box::pin(async move {
+            let (op, args) = call.ok_or_else(|| NOT_READY.to_string())?;
+            run_runner_op(runner, op, args).await
+        })
+    }
+
     fn note_game_page(&self) {
         // The note only labels later keyring reads; a Steam that is not up yet leaves it unnoted and the page answers all the same.
         let _ = crate::steamsvc_dispatch::rpc_steamsvc_note_auth_trigger(&[
@@ -617,6 +733,8 @@ mod tests {
         extra: Result<Value, String>,
         extra_calls: Mutex<Vec<(&'static str, String)>>,
         notes: AtomicUsize,
+        install: Result<Value, String>,
+        install_calls: Mutex<Vec<InstallRequest>>,
     }
 
     impl FakeReads {
@@ -634,6 +752,8 @@ mod tests {
                 extra: Ok(json!({ "reqs": [] })),
                 extra_calls: Mutex::new(Vec::new()),
                 notes: AtomicUsize::new(0),
+                install: Ok(json!({ "manifest": { "download_size": 1 } })),
+                install_calls: Mutex::new(Vec::new()),
             }
         }
     }
@@ -690,6 +810,12 @@ mod tests {
                 .unwrap()
                 .push((runner, app_name.to_string()));
             let answer = self.extra.clone();
+            Box::pin(async move { answer })
+        }
+
+        fn install_info(&self, request: &InstallRequest) -> ReadFuture<Result<Value, String>> {
+            self.install_calls.lock().unwrap().push(request.clone());
+            let answer = self.install.clone();
             Box::pin(async move { answer })
         }
 
@@ -899,6 +1025,136 @@ mod tests {
         assert_eq!(reply["storeUrl"], "");
         assert_eq!(reads.entry_reads.load(Ordering::SeqCst), 0);
         assert_eq!(reads.logged.lock().unwrap().len(), 1);
+    }
+
+    fn install(reads: &FakeReads, args: &[Value]) -> Value {
+        let request = parse_get_install_info(args).expect("valid arguments");
+        tauri::async_runtime::block_on(get_install_info_with(reads, &request))
+    }
+
+    #[test]
+    fn install_info_is_read_for_epic_gog_and_amazon_and_passes_through() {
+        let reads = FakeReads::new();
+        for runner in ["legendary", "gog", "nile"] {
+            assert_eq!(
+                install(&reads, &[json!("a"), json!(runner), json!("Windows")]),
+                json!({ "manifest": { "download_size": 1 } })
+            );
+        }
+        assert_eq!(reads.install_calls.lock().unwrap().len(), 3);
+        assert!(reads.logged.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_sideloaded_or_steam_title_is_never_asked_for_install_info() {
+        let reads = FakeReads::new();
+        assert_eq!(
+            install(&reads, &[json!("a"), json!("steam"), json!("Windows")]),
+            Value::Null
+        );
+        assert!(reads.logged.lock().unwrap().is_empty());
+        assert_eq!(
+            install(&reads, &[json!("a"), json!("sideload"), json!("Windows")]),
+            Value::Null
+        );
+        assert_eq!(reads.logged.lock().unwrap().len(), 1);
+        assert!(reads.install_calls.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_failed_install_info_read_answers_null_and_logs_one_line_under_the_runners_category() {
+        let mut reads = FakeReads::new();
+        reads.install = Err("nile_install_info:not-run".to_string());
+        assert_eq!(
+            install(&reads, &[json!("a"), json!("nile"), json!("Windows")]),
+            Value::Null
+        );
+        let logged = reads.logged.lock().unwrap();
+        assert_eq!(logged.len(), 1);
+        assert_eq!(logged[0].prefix, "Nile");
+        assert_eq!(logged[0].level, LogLevel::Error);
+        assert!(!logged[0].text.contains('"'));
+    }
+
+    #[test]
+    fn the_install_validator_takes_the_five_positional_arguments() {
+        let ok = parse_get_install_info(&[
+            json!("a"),
+            json!("gog"),
+            json!("Windows"),
+            json!("build-1"),
+            json!("branch-1"),
+        ])
+        .unwrap();
+        assert_eq!(ok.build.as_deref(), Some("build-1"));
+        assert_eq!(ok.branch.as_deref(), Some("branch-1"));
+        let nulls = parse_get_install_info(&[
+            json!("a"),
+            json!("gog"),
+            json!("linux"),
+            Value::Null,
+            Value::Null,
+        ])
+        .unwrap();
+        assert_eq!((nulls.build, nulls.branch), (None, None));
+        for platform in INSTALL_PLATFORMS {
+            assert!(parse_get_install_info(&[json!("a"), json!("gog"), json!(platform)]).is_ok());
+        }
+        let err = |args: &[Value]| parse_get_install_info(args).unwrap_err();
+        assert_eq!(err(&[]), ("0", "invalid_type"));
+        assert_eq!(err(&[json!("")]), ("0", "too_small"));
+        assert_eq!(err(&[json!("a")]), ("1", "invalid_type"));
+        assert_eq!(err(&[json!("a"), json!("epic")]), ("1", "invalid_value"));
+        assert_eq!(err(&[json!("a"), json!("gog")]), ("2", "invalid_type"));
+        assert_eq!(
+            err(&[json!("a"), json!("gog"), json!("Solaris")]),
+            ("2", "invalid_value")
+        );
+        assert_eq!(
+            err(&[json!(""), json!("gog"), json!("Windows")]),
+            ("0", "too_small")
+        );
+        assert_eq!(
+            err(&[json!("a"), json!("gog"), json!("Windows"), json!(1)]),
+            ("3", "invalid_type")
+        );
+        assert_eq!(
+            err(&[
+                json!("a"),
+                json!("gog"),
+                json!("Windows"),
+                Value::Null,
+                json!(true)
+            ]),
+            ("4", "invalid_type")
+        );
+        assert!(parse_get_install_info(&[
+            json!("a"),
+            json!("gog"),
+            json!("Windows"),
+            json!("x".repeat(1024)),
+        ])
+        .is_ok());
+        assert_eq!(
+            err(&[
+                json!("a"),
+                json!("gog"),
+                json!("Windows"),
+                json!("x".repeat(1025))
+            ]),
+            ("3", "too_big")
+        );
+        assert_eq!(
+            err(&[
+                json!("a"),
+                json!("gog"),
+                json!("Windows"),
+                Value::Null,
+                Value::Null,
+                json!(1)
+            ]),
+            ("(args)", "too_big")
+        );
     }
 
     #[test]

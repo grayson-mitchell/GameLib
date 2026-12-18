@@ -17,9 +17,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use gamelib_app::game::{
-    extra_info_is_skipped, extra_info_op, extra_info_source, info_or_stub, shape_extra_info,
-    shape_game_info, steam_enrich_failed_line, steam_needs_enrichment, ExtraRead, ExtraSource,
-    GameLog,
+    extra_info_is_skipped, extra_info_op, extra_info_source, info_or_stub, install_info_op,
+    prefix_of, shape_extra_info, shape_game_info, shape_install_info, steam_enrich_failed_line,
+    steam_needs_enrichment, ExtraRead, ExtraSource, GameLog,
 };
 use serde_json::{json, Value};
 
@@ -32,6 +32,9 @@ const GAME_INFO_FLOOR: usize = 21;
 
 /// The fewest `getExtraInfo` goldens the replay must cover (98-11).
 const EXTRA_INFO_FLOOR: usize = 15;
+
+/// The fewest `getInstallInfo` goldens the replay must cover (98-11).
+const INSTALL_INFO_FLOOR: usize = 11;
 
 const CHANNELS: [&str; 8] = [
     "getGameInfo",
@@ -361,6 +364,79 @@ fn every_runner_has_a_get_extra_info_golden() {
         assert!(
             cases.iter().any(|(_, g)| g["runner"] == runner),
             "{runner} has no getExtraInfo golden"
+        );
+    }
+}
+
+fn replay_get_install_info(id: &str, golden: &Value, delta: bool) {
+    let runner = text(golden, "runner");
+    let args = golden["args"].as_array().unwrap();
+    let app = args[0].as_str().unwrap();
+    let platform = args[2].as_str().unwrap();
+    let build = args.get(3).and_then(Value::as_str);
+    let branch = args.get(4).and_then(Value::as_str);
+
+    let call = install_info_op(runner, app, platform, build, branch);
+    let expected_calls: Vec<(String, Value)> = call
+        .iter()
+        .map(|(op, args)| (op.to_string(), Value::Array(args.clone())))
+        .collect();
+    assert_eq!(recorded_calls(golden), expected_calls, "{id}: the calls");
+
+    let answer = call.map(|(op, _)| scripted_op(golden, op));
+    let shaped = shape_install_info(runner, answer);
+    assert_eq!(
+        recorded_reply(golden),
+        Ok(shaped.reply.clone()),
+        "{id}: the reply"
+    );
+
+    if delta {
+        // The TypeScript logged every failure that was not Epic's under GOG's category, Amazon's included; Rust logs under the runner's
+        // own. The difference holds when the recording carries GOG's prefix and ours carries the runner's, the rest the same.
+        let mut recorded = golden_logs(golden);
+        assert!(!recorded.is_empty(), "{id}: the delta needs a log line");
+        for line in &mut recorded {
+            assert_eq!(line.1, "Gog", "{id}: the recorded category");
+            assert_ne!(prefix_of(runner), "Gog", "{id}: the Rust category differs");
+            line.1 = prefix_of(runner).to_string();
+        }
+        assert_eq!(recorded, logs_of(&shaped.logs), "{id}: the log lines");
+    } else {
+        assert_logs(id, golden, &shaped.logs);
+    }
+}
+
+#[test]
+fn every_get_install_info_golden_replays() {
+    let deltas = load_deltas();
+    let cases = load_channel("getInstallInfo");
+    assert!(
+        cases.len() >= INSTALL_INFO_FLOOR,
+        "only {} getInstallInfo goldens, the floor is {INSTALL_INFO_FLOOR}",
+        cases.len()
+    );
+    for (id, golden) in &cases {
+        let delta = deltas.contains_key(&format!("getInstallInfo/{id}"));
+        replay_get_install_info(id, golden, delta);
+    }
+}
+
+#[test]
+fn every_runner_has_a_get_install_info_golden_and_a_rejection_for_each_runner_that_reads() {
+    let cases = load_channel("getInstallInfo");
+    for runner in ["legendary", "gog", "nile", "sideload", "steam"] {
+        assert!(
+            cases.iter().any(|(_, g)| g["runner"] == runner),
+            "{runner} has no getInstallInfo golden"
+        );
+    }
+    for runner in ["legendary", "gog", "nile"] {
+        assert!(
+            cases.iter().any(|(_, g)| g["runner"] == runner
+                && !g["scenario"]["rust"].is_null()
+                && g["logs"].as_array().is_some_and(|l| !l.is_empty())),
+            "{runner} has no rejection golden"
         );
     }
 }

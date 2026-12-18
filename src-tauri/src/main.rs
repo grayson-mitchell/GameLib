@@ -284,15 +284,8 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     // 94-29: humbleStartLogin and humbleReconnect left this list. They are native `humble`-slice
     // invokes now (the Rust login wait, bounded by its own 600_000ms), served in this shell and never
     // forwarded to the sidecar, so this sidecar-forward bound does not apply to them.
-    // Phase 34.5 gap cycle 6: getInstallInfo was ported to the sidecar by plan 34.5-43
-    // (F-34.5-G6-10), which deliberately did NOT touch this file (it belongs to plan 34.5-44,
-    // same wave); this entry is added by plan 34.5-44 Task 4 to close ledger row U-34.5-16
-    // (threat T-34.5-C6-06). Same shape as checkGameUpdates/refreshLibrary above:
-    // gog/library.ts:624 spawns `gogdl` over the network and legendary/library.ts:260
-    // re-enters getInstallInfo on a retry, either of which can plausibly exceed 60s on a cold
-    // cache or a slow CDN, producing a spurious "sidecar invoke timed out" that looks like a
-    // code failure rather than a slow network.
-    "getInstallInfo",
+    // Phase 98 (98-11): `getInstallInfo` left this list. It is a native `app-shell` invoke now (the Rust `game_native::get_install_info`: the
+    // gogdl and legendary reads run in the crates, off the router's worker), so no sidecar transport bound applies to it.
     // Phase 35 plan 07 added `openDialog` here (the folded todo `2026-08-24-opendialog-is-missing-from-long-running-channels-...`,
     // threat T-35-30) on a measured 65 s picker session. Phase 98 (98-06) removed it: the Rust native router answers `openDialog` itself,
     // and a native invoke has no transport bound, so a picker left open for minutes is no longer dropped by `INVOKE_TIMEOUT`.

@@ -17,7 +17,9 @@ import type {
   ExtraInfo,
   GameInfo,
   GamelibFixStatus,
+  InstallInfo,
   InstallParams,
+  InstallPlatform,
   KnowFixesInfo,
   Runner,
   RuntimeName,
@@ -157,6 +159,15 @@ export interface NativeAsync {
   // Phase 98 (98-11): a game's description, requirements and store link for any runner (`null` for an Epic title the account does not
   // hold; Steam answers its library entry's extra info and notes the game-page sign-in trigger), answered by the Rust `app-shell` slice.
   getExtraInfo: (appName: string, runner: Runner) => Promise<ExtraInfo | null>
+  // Phase 98 (98-11): a runner's install size and manifest for a platform (`null` when the runner has none, as Steam and a sideloaded title,
+  // or the read failed), answered by the Rust `app-shell` slice. Build comes before branch; only GOG takes them.
+  getInstallInfo: (
+    appName: string,
+    runner: Runner,
+    installPlatform: InstallPlatform,
+    build?: string,
+    branch?: string
+  ) => Promise<InstallInfo | null>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,

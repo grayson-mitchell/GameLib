@@ -962,66 +962,59 @@
     {
       "channel": "getInstallInfo",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": "string",
-            "enum": [
-              "Windows",
-              "Win32",
-              "Mac",
-              "Android",
-              "iOS",
-              "windows",
-              "osx",
-              "linux",
-              "Browser"
-            ]
-          },
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 1024
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 1024
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 3,
-        "maxItems": 5
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        },
+        {
+          "name": "installPlatform",
+          "type": "string",
+          "enum": [
+            "Windows",
+            "Win32",
+            "Mac",
+            "Android",
+            "iOS",
+            "windows",
+            "osx",
+            "linux",
+            "Browser"
+          ]
+        },
+        {
+          "name": "build",
+          "type": "string",
+          "maxLength": 1024,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "maxLength": 1024,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "InstallInfo | null"
     },
     {
       "channel": "getItadSteamGids",

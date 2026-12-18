@@ -174,9 +174,7 @@ jest.mock('backend/storeManagers', () => {
     refresh: jest.fn(),
     getListOfGames: jest.fn(),
     getCyberpunkMods: jest.fn(),
-    setCyberpunkModConfig: jest.fn(),
-    // F-34.5-G6-10 (34.5-43): getInstallInfo -- late-discovered channel.
-    getInstallInfo: jest.fn()
+    setCyberpunkModConfig: jest.fn()
   })
   const libraryManagerMap = {
     legendary: makeManager(),
@@ -339,7 +337,6 @@ type ManagerMock = Record<
   | 'changeVersionPinnedStatus'
   | 'getCyberpunkMods'
   | 'getGame'
-  | 'getInstallInfo'
   | 'getLaunchOptions'
   | 'getListOfGames'
   | 'hasGame'
@@ -725,120 +722,8 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     }
   )
 
-  // ── F-34.5-G6-10 (34.5-43): getInstallInfo (REQ-34.5-10/REQ-34.5-11/
-  // REQ-34.5-13) -- a real preload channel that was registered ONLY on the
-  // Electron side until this plan. These tests prove DISPATCH only: the
-  // sidecar registration reaches the same extracted `gamedetails/dispatch.ts`
-  // body as `main.ts`. F-34.5-G6-10 itself does NOT close on this evidence --
-  // it closes when a live session observes zero
-  // `[GAMELIB_UNPORTED_CHANNEL] No handler registered for channel
-  // 'getInstallInfo'` lines on a details-page open. ───────────────────────────
-
-  it('REQ-34.5-10/13 getInstallInfo (invoke, gog runner) forwards build then branch to the gog manager, sentinels distinct so a transposition fails', async () => {
-    gogManager.getInstallInfo.mockResolvedValue({
-      game: { app_name: 'appName' }
-    })
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'gii-1', 'getInstallInfo', [
-      'appName',
-      'gog',
-      'windows',
-      'BUILD_SENTINEL',
-      'BRANCH_SENTINEL'
-    ])
-    await flush()
-
-    const response = findResponse(frames, 'gii-1')
-    expect(response?.ok).toBe(true)
-    expect(gogManager.getInstallInfo).toHaveBeenCalledWith(
-      'appName',
-      'windows',
-      { build: 'BUILD_SENTINEL', branch: 'BRANCH_SENTINEL' }
-    )
-  })
-
-  it('REQ-34.5-10/13 getInstallInfo (invoke, legendary runner) with no build/branch calls legendary with both undefined, and never dispatches to gog or steam', async () => {
-    legendaryManager.getInstallInfo.mockResolvedValue({
-      game: { app_name: 'appName' }
-    })
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'gii-2', 'getInstallInfo', [
-      'appName',
-      'legendary',
-      'windows'
-    ])
-    await flush()
-
-    const response = findResponse(frames, 'gii-2')
-    expect(response?.ok).toBe(true)
-    expect(legendaryManager.getInstallInfo).toHaveBeenCalledWith(
-      'appName',
-      'windows',
-      { build: undefined, branch: undefined }
-    )
-    expect(gogManager.getInstallInfo).not.toHaveBeenCalled()
-    expect(steamManager.getInstallInfo).not.toHaveBeenCalled()
-  })
-
-  it('REQ-34.5-13 getInstallInfo resolves null (never undefined) when the manager resolves undefined', async () => {
-    gogManager.getInstallInfo.mockResolvedValue(undefined)
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'gii-3', 'getInstallInfo', ['appName', 'gog', 'windows'])
-    await flush()
-
-    const response = findResponse(frames, 'gii-3')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toBeNull()
-  })
-
-  it('REQ-34.5-13 getInstallInfo resolves null (never rejects) when the manager rejects, parity with main.ts', async () => {
-    gogManager.getInstallInfo.mockRejectedValue(
-      new Error('boom-getInstallInfo')
-    )
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'gii-4', 'getInstallInfo', ['appName', 'gog', 'windows'])
-    await flush()
-
-    await expect(
-      Promise.resolve(findResponse(frames, 'gii-4'))
-    ).resolves.toMatchObject({ ok: true, result: null })
-  })
-
-  it('REQ-34.5-13 getInstallInfo rejects a runner string outside the Runner enum at the boundary (67-13), never reaching libraryManagerMap', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'gii-5', 'getInstallInfo', [
-      'appName',
-      'not-a-real-runner',
-      'windows'
-    ])
-    await flush()
-
-    const response = findResponse(frames, 'gii-5')
-    expect(response?.ok).toBe(false)
-    expect(gogManager.getInstallInfo).not.toHaveBeenCalled()
-  })
-
-  it('REQ-34.5-11 getInstallInfo is registered as INVOKE only (handlerRegistry has it, listenerRegistry does not), and its resolved value is never UNPORTED_CHANNEL_MARKER', async () => {
-    gogManager.getInstallInfo.mockResolvedValue({
-      game: { app_name: 'appName' }
-    })
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'gii-6', 'getInstallInfo', ['appName', 'gog', 'windows'])
-    await flush()
-
-    expect(handlerRegistry.has('getInstallInfo')).toBe(true)
-    expect(listenerRegistry.has('getInstallInfo')).toBe(false)
-
-    const response = findResponse(frames, 'gii-6')
-    expect(String(response?.result ?? '')).not.toContain(
-      UNPORTED_CHANNEL_MARKER
-    )
-  })
+  // Phase 98 (98-11): `getInstallInfo` is a native `app-shell` channel (Rust `game_native`); its dispatch cases are pinned by the goldens in
+  // `gamelib-app/tests/fixtures/golden/game/getInstallInfo`. The renderer wrapper's build-then-branch order is still pinned below.
 
   // Source-text cross-check (T-34.5-C6 interfaces note 3): `ipc.ts`'s
   // declared parameter NAMES for positions 4/5 disagree with every real
@@ -849,17 +734,28 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
   // temporarily swapping the registration's `const build = args[3]` /
   // `const branch = args[4]` assignments; see 34.5-43-SUMMARY.md for the
   // verbatim failure/pass transcript.
-  it('REQ-34.5-10 source-text cross-check: the wrapper forwards build before branch, and the registration reads args[3] as build / args[4] as branch', () => {
+  it('REQ-34.5-10 source-text cross-check: the wrapper forwards build before branch, and the native manifest takes build at position 3 and branch at position 4', () => {
     const wrapperSource = readFileSync(
       join(__dirname, '..', '..', '..', 'frontend', 'helpers', 'index.ts'),
       'utf-8'
     )
-    const registrationSource = readFileSync(
-      join(__dirname, '..', 'gameDetailsFlowRegistration.ts'),
-      'utf-8'
-    )
+    const manifest = JSON.parse(
+      readFileSync(
+        join(
+          __dirname,
+          '..',
+          '..',
+          '..',
+          'common',
+          'types',
+          'ipc',
+          'nativeChannels.json'
+        ),
+        'utf-8'
+      )
+    ) as { channels: Record<string, { args: { name: string }[] }> }
 
-    // Ground truth 1: frontend/helpers/index.ts:88's wrapper forwards
+    // Ground truth 1: frontend/helpers/index.ts's wrapper forwards
     // (appName, runner, installPlatform, build, branch) -- build BEFORE
     // branch -- to window.api.getInstallInfo.
     const wrapperCallMatch = wrapperSource.match(
@@ -867,23 +763,16 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     )
     expect(wrapperCallMatch).not.toBeNull()
 
-    // Ground truth 2: the sidecar registration must read args[3] as BUILD
-    // and args[4] as BRANCH, in that order.
-    const buildAssignIndex = registrationSource.indexOf(
-      'const build = args[3] as string | undefined'
-    )
-    const branchAssignIndex = registrationSource.indexOf(
-      'const branch = args[4] as string | undefined'
-    )
-    expect(buildAssignIndex).toBeGreaterThan(-1)
-    expect(branchAssignIndex).toBeGreaterThan(buildAssignIndex)
-
-    // And the extracted `getInstallInfo(...)` call must pass build before
-    // branch as its final two positional arguments.
-    const callMatch = registrationSource.match(
-      /getInstallInfo\(\s*deps,\s*args\[0\] as string,\s*args\[1\] as Runner,\s*args\[2\] as InstallPlatform,\s*build,\s*branch\s*\)/
-    )
-    expect(callMatch).not.toBeNull()
+    // Ground truth 2: the Rust handler's manifest (the schema authority for a native channel, D-07) names position 3 `build` and
+    // position 4 `branch`; `game_native.rs`'s own unit tests pin which one each position fills.
+    const names = manifest.channels['getInstallInfo']?.args.map((a) => a.name)
+    expect(names).toEqual([
+      'appName',
+      'runner',
+      'installPlatform',
+      'build',
+      'branch'
+    ])
   })
 
   // ── REQ-34.2-08: the two override read channels are native ─

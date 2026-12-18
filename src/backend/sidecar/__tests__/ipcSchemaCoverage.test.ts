@@ -190,7 +190,9 @@ describe('IPC schema coverage (D-15)', () => {
     // registered, the same 3-wide scan-miss margin). The bounds send went native too (the send floor 26 holds with its margin).
     // Phase 98 Plan 08 (2026-12-18): the invoke floor 58 -> 56; `pathExists` and `checkDiskSpace` went native on the `app-shell` slice (61 -> 59
     // registered, the same 3-wide scan-miss margin).
-    expect(reg.invoke.size).toBeGreaterThan(56)
+    // Phase 98 Plan 11 (2026-12-18): the invoke floor 56 -> 52; `getExtraInfo` and `getInstallInfo` went native on the `app-shell` slice (57 -> 55
+    // registered, `getGameInfo` of 98-10 counted, the same 3-wide scan-miss margin).
+    expect(reg.invoke.size).toBeGreaterThan(52)
     expect(reg.send.size).toBeGreaterThan(26)
     expect(reg.push.size).toBeGreaterThan(30)
   })

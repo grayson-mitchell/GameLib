@@ -54,11 +54,8 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   // 60s INVOKE_TIMEOUT bound. 94-29: humbleStartLogin and humbleReconnect left this list with
   // their sidecar handlers (they are native invokes now; a native invoke has no sidecar bound).
   'oauthCaptureLogin',
-  // Phase 34.5 gap cycle 6 plan 44 Task 4 (closes ledger row U-34.5-16, T-34.5-C6-06):
-  // getInstallInfo (ported to the sidecar by plan 34.5-43) spawns gogdl over the network
-  // (gog/library.ts:624) and can re-enter itself on a retry (legendary/library.ts:260) --
-  // either can plausibly exceed the 60s INVOKE_TIMEOUT bound on a cold cache or slow CDN.
-  'getInstallInfo',
+  // Phase 34.5 gap cycle 6 plan 44 listed `getInstallInfo` here (gogdl over the network, closing ledger row U-34.5-16); Phase 98 (98-11)
+  // removed it: the Rust native router answers it, and a native invoke has no sidecar transport bound.
   // Phase 35 plan 07 listed `openDialog` here (an OS picker has no internal deadline); Phase 98 (98-06) removed it: the Rust native
   // router answers it, and a native invoke has no sidecar transport bound.
   // Todo `2026-10-05-long-running-wine-and-sync-channels-hit-the-60s-invoke-timeout`: each of

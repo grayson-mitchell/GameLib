@@ -767,6 +767,9 @@ impl NativeRouter {
         // Phase 98 (98-11): the game page's description, requirements and store link, answered by `game_native` over the runners' crates
         // (Epic, GOG), their libraries (Amazon, Steam) and the canned sideload answer. The sidecar no longer registers it.
         invoke.insert("getExtraInfo", game_native::get_extra_info);
+        // Phase 98 (98-11): a runner's install info (Epic, GOG and Amazon read it in their crate; a sideloaded or Steam title has none),
+        // answered by `game_native` off the router's worker. `getInstallInfo` left `LONG_RUNNING_CHANNELS` with its sidecar handler.
+        invoke.insert("getInstallInfo", game_native::get_install_info);
         invoke.insert("storeEmbedShow", store_embed_native::store_embed_show);
         invoke.insert("storeEmbedClose", store_embed_native::store_embed_close);
         invoke.insert("storeEmbedBack", store_embed_native::store_embed_back);
@@ -1717,9 +1720,9 @@ mod tests {
     #[test]
     fn the_router_does_not_claim_sidecar_channels() {
         let router = router();
-        // Phase 98 (98-08): `pathExists` moved to the native router, so the sidecar-owned examples are `getInstallInfo` (an invoke) and
-        // `clearCache` (a send).
-        assert!(router.invoke_handler("getInstallInfo").is_none());
+        // Phase 98 (98-08): `pathExists` moved to the native router, so the sidecar-owned examples are `kill` (an invoke) and `clearCache`
+        // (a send). (98-11: `getInstallInfo` was the invoke example until it went native too.)
+        assert!(router.invoke_handler("kill").is_none());
         assert!(router.send_validator("clearCache").is_none());
         assert!(router.route_send("clearCache", &[]).is_none());
         assert!(router.invoke_handler("").is_none());

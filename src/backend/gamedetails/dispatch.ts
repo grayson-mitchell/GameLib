@@ -42,13 +42,11 @@ import i18next from 'i18next'
 
 import type {
   GameSettings,
-  InstallInfo,
-  InstallPlatform,
   LaunchOption,
   MoveGameArgs,
   Runner
 } from 'common/types'
-import { isStore, storeCapabilities } from 'common/storeCapabilities'
+import { storeCapabilities } from 'common/storeCapabilities'
 
 import type { Stores, StoreManagers, ManagerDeps } from '../services/types'
 import { isDelegatedInstallPolling } from '../storeManagers/steam/library/installPolling'
@@ -102,38 +100,8 @@ export async function getGameSettings(
   }
 }
 
-// F-34.5-G6-10 (34.5-43): moved verbatim from main.ts:844-863 -- a real
-// preload channel that was registered ONLY on the Electron side until this
-// port. Parameter order is build THEN branch, the order both real ends
-// (frontend/helpers/index.ts:88, main.ts:844) already agree on; ipc.ts's
-// declared parameter NAMES disagreed and are corrected in this same plan.
-export async function getInstallInfo(
-  deps: GameDetailsDeps,
-  appName: string,
-  runner: Runner,
-  installPlatform: InstallPlatform,
-  build?: string,
-  branch?: string
-): Promise<InstallInfo | null> {
-  try {
-    const info = await deps.managers.library[runner].getInstallInfo(
-      appName,
-      installPlatform,
-      {
-        branch,
-        build
-      }
-    )
-    if (info === undefined) return null
-    return info
-  } catch (error) {
-    logError(
-      error,
-      isStore(runner, 'legendary') ? LogPrefix.Legendary : LogPrefix.Gog
-    )
-    return null
-  }
-}
+// Phase 98 (98-11): `getInstallInfo` is a native `app-shell` channel, answered by Rust (`game_native.rs`, over `gamelib_app::game`); its TS
+// body is deleted. The goldens recorded from it are `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getInstallInfo`.
 
 export async function kill(
   deps: GameDetailsDeps,

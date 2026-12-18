@@ -112,7 +112,11 @@ const RUNNERS: RunnerWord[] = ['legendary', 'gog', 'nile', 'sideload', 'steam']
 // entry) is deleted, so the recorder can no longer drive it. The goldens recorded from it stay, byte for byte, under
 // `golden/game/getGameInfo`; `gamelib-app/tests/golden_game.rs` replays every one through the Rust shaping. This table is the frozen
 // list of their ids: the manifest check still counts them, and a golden cannot be added, dropped or renamed without this list changing.
-const FROZEN_CHANNELS = ['getGameInfo', 'getExtraInfo'] as const
+const FROZEN_CHANNELS = [
+  'getGameInfo',
+  'getExtraInfo',
+  'getInstallInfo'
+] as const
 type FrozenChannel = (typeof FROZEN_CHANNELS)[number]
 
 const FROZEN_IDS: Partial<Record<GameChannel, readonly string[]>> = {
@@ -157,91 +161,23 @@ const FROZEN_IDS: Partial<Record<GameChannel, readonly string[]>> = {
     'steam-no-art-starts-enrichment',
     'steam-present-with-extra',
     'steam-present-without-extra'
+  ],
+  // Phase 98 (98-11): `getInstallInfo` is served by Rust and its TypeScript (`gamedetails/dispatch.ts getInstallInfo`, the registration, the
+  // zod entry) is deleted. Its goldens stay under `golden/game/getInstallInfo`; `golden_game.rs` replays every one.
+  getInstallInfo: [
+    'gog-null-answer-is-null',
+    'gog-rust-rejects',
+    'gog-value',
+    'gog-with-build-and-branch',
+    'legendary-ignores-build-and-branch',
+    'legendary-rust-rejects',
+    'legendary-value',
+    'nile-rust-rejects',
+    'nile-value',
+    'sideload-not-implemented',
+    'steam-not-implemented'
   ]
 }
-
-// ── getInstallInfo ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const installCase = (
-  id: string,
-  description: string,
-  runner: RunnerWord,
-  scenario: Scenario,
-  extra: unknown[] = []
-): GameCase => ({
-  id,
-  description,
-  channel: 'getInstallInfo',
-  runner,
-  args: [APP[runner], runner, 'Windows', ...extra],
-  scenario
-})
-
-const INSTALL_INFO = { manifest: { download_size: 1, disk_size: 2 } }
-
-const INSTALL_INFO_CASES: GameCase[] = [
-  installCase(
-    'legendary-value',
-    "Rust's install info passes through",
-    'legendary',
-    { rust: { legendary_get_install_info: { answer: INSTALL_INFO } } }
-  ),
-  installCase(
-    'legendary-rust-rejects',
-    'a rejection is logged under the Legendary prefix and the reply is null',
-    'legendary',
-    { rust: { legendary_get_install_info: { error: 'not signed in' } } }
-  ),
-  installCase(
-    'legendary-ignores-build-and-branch',
-    'the Epic router takes no options, so build and branch never reach Rust',
-    'legendary',
-    { rust: { legendary_get_install_info: { answer: INSTALL_INFO } } },
-    ['build-1', 'branch-1']
-  ),
-  installCase('gog-value', 'the info passes through', 'gog', {
-    rust: { gog_install_info: { answer: INSTALL_INFO } }
-  }),
-  installCase(
-    'gog-with-build-and-branch',
-    'build then branch reach Rust as one options object',
-    'gog',
-    { rust: { gog_install_info: { answer: INSTALL_INFO } } },
-    ['build-1', 'branch-1']
-  ),
-  installCase(
-    'gog-null-answer-is-null',
-    'a null answer is undefined for the manager and null for the renderer',
-    'gog',
-    { rust: { gog_install_info: { answer: null } } }
-  ),
-  installCase(
-    'gog-rust-rejects',
-    'a rejection is logged under the Gog prefix and the reply is null',
-    'gog',
-    { rust: { gog_install_info: { error: 'gogdl failed' } } }
-  ),
-  installCase('nile-value', 'the info passes through', 'nile', {
-    rust: { nile_install_info: { answer: INSTALL_INFO } }
-  }),
-  installCase(
-    'nile-rust-rejects',
-    'a rejection is logged under the Gog prefix (the TS only knew Epic and GOG) and the reply is null',
-    'nile',
-    { rust: { nile_install_info: { error: 'nile_install_info:not-run' } } }
-  ),
-  installCase(
-    'sideload-not-implemented',
-    'the manager answers undefined (one warning), so the reply is null',
-    'sideload',
-    {}
-  ),
-  installCase(
-    'steam-not-implemented',
-    'the Steam library manager answers undefined, so the reply is null',
-    'steam',
-    {}
-  )
-]
 
 // ── getLaunchOptions ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const launchCase = (
@@ -813,7 +749,6 @@ const NATIVE_CASES: GameCase[] = [
 
 /** The recorder's case tables, by channel. */
 const CASES: Record<Exclude<GameChannel, FrozenChannel>, GameCase[]> = {
-  getInstallInfo: INSTALL_INFO_CASES,
   getLaunchOptions: LAUNCH_OPTION_CASES,
   isGameAvailable: AVAILABLE_CASES,
   changeInstallPath: CHANGE_PATH_CASES,

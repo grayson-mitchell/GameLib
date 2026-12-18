@@ -3,7 +3,7 @@
  * and 05, D-01/D-03/D-04/D-08, REQ-34.2-01/REQ-34.2-03/REQ-34.2-08/
  * REQ-34.2-09/REQ-34.2-10/REQ-34.2-14).
  *
- * Registers the 8 game-details/settings/override channels (7 invoke + 1
+ * Registers the 7 game-details/settings/override channels (6 invoke + 1
  * send) the game-details page and its settings/override affordances depend
  * on, onto platformApi's `ipcMain` recorder, importing the REAL
  * `backend/gamedetails/dispatch.ts` bodies plan 34.2-02 extracted unchanged
@@ -13,11 +13,7 @@
  * reimplementation, so the Electron and Tauri builds cannot drift apart):
  *
  *   invoke (11, `ipcMain.handle`):
- *     - `getInstallInfo` -> `gamedetails/dispatch` (`main.ts:842`) — arrived
- *       LATE (F-34.5-G6-10, plan 34.5-43): it is a real preload channel that
- *       was registered ONLY on the Electron side until this port. Its 4th
- *       and 5th positional args are build then branch, per
- *       `frontend/helpers/index.ts:88` and `main.ts:844`
+ *     - (Phase 98, 98-11) `getInstallInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-10) `getGameInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-11) `getExtraInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - `getGameSettings` -> `gamedetails/dispatch` (`main.ts:836-838`)
@@ -97,7 +93,6 @@
 import type { IpcRegistry } from './ipcRegistry'
 import {
   getGameSettings,
-  getInstallInfo,
   isGameAvailable,
   getLaunchOptions,
   kill,
@@ -106,7 +101,7 @@ import {
   changeGameVersionPinnedStatus
 } from '../gamedetails/dispatch'
 import type { GameDetailsDeps } from '../gamedetails/dispatch'
-import type { MoveGameArgs, InstallPlatform, Runner } from 'common/types'
+import type { MoveGameArgs, Runner } from 'common/types'
 
 function logSendFailure(channel: string, error: unknown): void {
   console.warn(
@@ -121,7 +116,7 @@ export interface GameDetailsFlowDeps extends GameDetailsDeps {
 }
 
 /**
- * Registers the 8 game-details/settings/override channels (7 invoke + 1
+ * Registers the 7 game-details/settings/override channels (6 invoke + 1
  * send). Called once from `handlers.ts` — this module owns no side effects
  * at import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
@@ -141,28 +136,8 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
       getGameSettings(deps, args[0] as string, args[1] as Runner)
   )
 
-  // F-34.5-G6-10 (34.5-43): late-discovered channel, absent from every
-  // inventory bucket until this port. `ipc.ts`'s declared parameter NAMES
-  // for positions 4/5 used to read (branch?, build?) -- that was WRONG
-  // relative to both real ends and has been corrected in this same plan to
-  // (build?, branch?). args[3] is BUILD and args[4] is BRANCH here, matching
-  // frontend/helpers/index.ts:88's forwarding order and main.ts:844's own
-  // unpacking order -- the two agreeing ground truths.
-  deps.ipc.handle(
-    'getInstallInfo',
-    async (_event: unknown, ...args: unknown[]) => {
-      const build = args[3] as string | undefined
-      const branch = args[4] as string | undefined
-      return getInstallInfo(
-        deps,
-        args[0] as string,
-        args[1] as Runner,
-        args[2] as InstallPlatform,
-        build,
-        branch
-      )
-    }
-  )
+  // Phase 98 (98-11): `getInstallInfo` is a native `app-shell` channel (the Rust `game_native::get_install_info`; the read runs in the crates
+  // off the router's worker); the sidecar registers no handler for it (one owner).
 
   // Single {appName, runner} OBJECT argument, not positional args.
   deps.ipc.handle(

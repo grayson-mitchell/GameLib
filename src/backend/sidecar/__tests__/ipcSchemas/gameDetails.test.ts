@@ -27,19 +27,6 @@ const syncTable: FixtureTable<typeof gameDetailsSyncArgs> = {
 const asyncTable: FixtureTable<typeof gameDetailsAsyncArgs> = {
   kill: { valid: [pair], invalid: [['', 'gog'], ['x'], ['x', 'epic'], []] },
   getGameSettings: { valid: [pair], invalid: [['x', 'nope'], []] },
-  getInstallInfo: {
-    valid: [
-      ['Fortnite', 'legendary', 'Windows'],
-      ['Fortnite', 'legendary', 'Windows', 'build1', 'branch1'],
-      ['1207', 'gog', 'linux', null, null]
-    ],
-    invalid: [
-      ['Fortnite', 'legendary'],
-      ['Fortnite', 'legendary', 'Plan9'],
-      ['Fortnite', 'legendary', 'Windows', 5],
-      ['', 'gog', 'linux']
-    ]
-  },
   repair: { valid: [pair], invalid: [['x'], ['', 'gog']] },
   changeInstallPath: {
     valid: [

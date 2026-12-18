@@ -639,6 +639,78 @@
         ["abc", "gog", "extra"]
       ]
     },
+    "getInstallInfo": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        {
+          "name": "installPlatform",
+          "type": "string",
+          "enum": [
+            "Windows",
+            "Win32",
+            "Mac",
+            "Android",
+            "iOS",
+            "windows",
+            "osx",
+            "linux",
+            "Browser"
+          ]
+        },
+        {
+          "name": "build",
+          "type": "string",
+          "maxLength": 1024,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "maxLength": 1024,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "InstallInfo | null",
+      "valid": [
+        ["1207658930", "gog", "Windows"],
+        ["1207658930", "gog", "Windows", "build-1", "branch-1"],
+        ["1207658930", "gog", "linux", null, "branch-1"],
+        ["abc", "legendary", "Mac"],
+        ["abc", "nile", "Windows", null, null],
+        ["abc", "sideload", "Windows"],
+        ["220", "steam", "Windows"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["abc", "gog"],
+        ["", "gog", "Windows"],
+        [1, "gog", "Windows"],
+        ["abc", "epic", "Windows"],
+        ["abc", "gog", "Solaris"],
+        ["abc", "gog", 1],
+        ["abc", "gog", "Windows", 1],
+        ["abc", "gog", "Windows", null, true],
+        ["abc", "gog", "Windows", null, null, "extra"]
+      ]
+    },
     "setGameMetadataOverride": {
       "kind": "send",
       "slice": "app-shell",
