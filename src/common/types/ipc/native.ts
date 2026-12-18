@@ -97,6 +97,9 @@ interface SteamGridQuery {
 
 export interface NativeAsync {
   getHeroicVersion: () => string
+  // Phase 98 (98-01): the OS clipboard's text, read by the Rust `app-shell` slice through the app host on the blocking pool. It answers
+  // `''` when the clipboard cannot be read and never rejects for a read failure (the sign-in dialog consumes the value directly).
+  clipboardReadText: () => string
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,

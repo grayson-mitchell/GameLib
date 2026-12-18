@@ -85,7 +85,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // `shortcutsFlowRegistration.ts`, installed by `registerProcessShortcut`.
   'appShellFlowRegistration.ts': { invoke: 6, send: 14 },
   // Phase 88.1 Plan 10 (D-19): send 2 -> 1 -- `copySystemInfoToClipboard` is a native `info` send.
-  'clipboardFlowRegistration.ts': { invoke: 1, send: 1 },
+  // Phase 98 Plan 01 (2026-12-18): invoke 1 -> 0 -- `clipboardReadText` is a native `app-shell` invoke of the Rust router.
+  'clipboardFlowRegistration.ts': { invoke: 0, send: 1 },
   // Phase 61 Plan 13 (2026-11-07): the store-agnostic engine domain (getEngineState, listEngineOptions,
   // getDefaultEngine, getPerGameBottleName, dismissEngineNotice)
   // Phase 87 Plan 28 (D-14): invoke 5 -> 2 -- `getPerGameBottleName`, `listEngineOptions` and

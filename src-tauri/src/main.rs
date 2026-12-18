@@ -117,6 +117,7 @@ mod store_embed_handoff_policy;
 mod epic_embed_js_dialog;
 
 mod app_lifecycle;
+mod app_shell_native;
 mod art_scheme;
 mod clipboard;
 mod depot_dispatch;

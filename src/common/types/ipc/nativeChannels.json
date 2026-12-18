@@ -303,6 +303,14 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [1, 2]]
     },
+    "clipboardReadText": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "string",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
     "showLogFileInFolder": {
       "kind": "send",
       "slice": "logger",

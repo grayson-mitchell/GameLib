@@ -56,7 +56,6 @@ import type { AppInfo } from '../process/context'
 import type { IpcRegistry } from './ipcRegistry'
 import type { AppState } from '../host/appState'
 import type { RequestRustInvoke } from '../host'
-import { RUST_CLIPBOARD_READ_TEXT } from '../../common/types/sidecarTransport'
 import type { BootServices, StoreManagers } from '../services/types'
 
 function logSendFailure(channel: string, error: unknown): void {
@@ -81,7 +80,7 @@ export interface ClipboardFlowDeps {
 }
 
 /**
- * Registers this module's 2 clipboard channels. Called once from `handlers.ts` — this module
+ * Registers this module's 1 clipboard channel (`clipboardWriteText`; the read moved to the Rust router, 98-01). Called once from `handlers.ts` — this module
  * owns no side effects at import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
  */
@@ -99,21 +98,6 @@ export function registerClipboardFlows(deps: ClipboardFlowDeps): void {
     }
   })
 
-  // ── invoke (1): clipboardReadText — D-04: awaits Rust DIRECTLY, bypassing the sync,
-  // deliberately-dead platformApi.clipboard.readText() stub. On rejection or a non-string
-  // result, resolves '' rather than rejecting — SIDLogin/index.tsx:137 consumes the value
-  // directly and must never see an unhandled rejection ───────────────────────────────────────
-
-  deps.ipc.handle('clipboardReadText', async () => {
-    try {
-      const text = await deps.requestRustInvoke(RUST_CLIPBOARD_READ_TEXT, [])
-      return typeof text === 'string' ? text : ''
-    } catch (error) {
-      console.warn(
-        '[clipboardFlowRegistration] clipboardReadText failed:',
-        error
-      )
-      return ''
-    }
-  })
+  // clipboardReadText is no longer registered here: since Phase 98 (98-01) it is a native `app-shell` invoke of the Rust router
+  // (`nativeChannels.json`, `app_shell_native.rs`), answered through the host's `AppOp::ClipboardRead`.
 }

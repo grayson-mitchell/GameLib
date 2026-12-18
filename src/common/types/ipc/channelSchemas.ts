@@ -2,7 +2,7 @@
  * The channel -> schema map the sidecar validates against (Phase 67). Each conversion plan adds
  * its domain's `defineChannelEntries(...)` part to the `mergeChannelEntries` call below.
  */
-import { clipboardAsyncArgs, clipboardSyncArgs } from './clipboard'
+import { clipboardSyncArgs } from './clipboard'
 import { dialogAsyncArgs } from './dialog'
 import { installAsyncArgs } from './install'
 import { oauthLoginAsyncArgs } from './oauthLogin'
@@ -57,7 +57,6 @@ const inboundEntries = mergeChannelEntries(
   defineChannelEntries('invoke', shellFilesAsyncArgs),
   defineChannelEntries('invoke', dialogAsyncArgs),
   defineChannelEntries('send', clipboardSyncArgs),
-  defineChannelEntries('invoke', clipboardAsyncArgs),
   defineChannelEntries('invoke', installAsyncArgs),
   defineChannelEntries('invoke', wineToolsAsyncArgs),
   defineChannelEntries('invoke', oauthLoginAsyncArgs),

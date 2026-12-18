@@ -17,6 +17,7 @@
 //! `IPC_INVALID_ARGS_MARKER` from [`invalid_args`] (D-03 as refined by research F3), so
 //! `bootErrorSurface` never paints a native rejection as a fatal boot error.
 
+use crate::app_shell_native;
 use crate::downloads_dispatch;
 use crate::engine_dispatch;
 use crate::gog_native;
@@ -290,6 +291,31 @@ pub(crate) trait NativeHost: Send + Sync + 'static {
     /// Reveal `path` in the OS file manager. Like `open_url` it may block, so the real host runs it
     /// on a short-lived hand-off thread and never on a slice worker.
     fn reveal_path(&self, path: String);
+
+    /// Run one app-touching operation (Phase 98, 98-01): the existing `rpc_*` body for `op`, over the
+    /// real `AppHandle`. A handler that needs the app (the clipboard plugin, a window, the notifier)
+    /// reaches it only through here, so the router and its tests run against a recording fake and no
+    /// `AppHandle`. It may block, so callers run it on `tauri::async_runtime::spawn_blocking` (an
+    /// invoke) or on the slice worker (a send), never on the main thread. The default body answers a
+    /// fixed `app:not-ready` error, so a fake that never touches the app compiles unchanged.
+    fn app_call(&self, op: AppOp, args: Vec<Value>) -> Result<Value, String> {
+        let _ = (op, args);
+        Err(APP_NOT_READY.to_string())
+    }
+}
+
+/// The fixed answer of a host that cannot reach the app (the default of [`NativeHost::app_call`]).
+pub(crate) const APP_NOT_READY: &str = "app:not-ready";
+
+/// The app-touching operations a native handler may ask of its host (Phase 98, 98-01, T-98-01): a
+/// closed set, one variant per existing `rpc_*` body, so a handler can reach no more of the app than
+/// this list names. A new family adds its variant here and its arm in [`AppNativeHost::app_call`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AppOp {
+    /// `clipboard::rpc_clipboard_read_text`: no args, answers the clipboard text.
+    ClipboardRead,
+    /// `clipboard::rpc_clipboard_write_text`: one string arg, answers null.
+    ClipboardWrite,
 }
 
 /// The real host: the opener plugin through the app handle.
@@ -317,6 +343,13 @@ impl NativeHost for AppNativeHost {
             shell_eprintln!(
                 "[shell] native showLogFileInFolder: could not start the reveal thread"
             );
+        }
+    }
+
+    fn app_call(&self, op: AppOp, args: Vec<Value>) -> Result<Value, String> {
+        match op {
+            AppOp::ClipboardRead => crate::clipboard::rpc_clipboard_read_text(&self.0),
+            AppOp::ClipboardWrite => crate::clipboard::rpc_clipboard_write_text(&args, &self.0),
         }
     }
 }
@@ -605,6 +638,9 @@ impl NativeRouter {
     pub(crate) fn with_shutdown(ctx: Arc<NativeCtx>, shutdown: Shutdown) -> Self {
         let mut invoke: HashMap<&'static str, InvokeHandler> = HashMap::new();
         invoke.insert("getHeroicVersion", native_handlers::get_heroic_version);
+        // Phase 98 (98-01): the renderer's clipboard read, answered by the `app-shell` slice through the host's `AppOp::ClipboardRead`
+        // (the clipboard plugin on the blocking pool). The sidecar no longer registers it (one owner).
+        invoke.insert("clipboardReadText", app_shell_native::clipboard_read_text);
         // Phase 92.3 (92.3-14): this launch's sign-in probe outcomes, a pure getter over the shell's sign-in owner (slice `signin`).
         // The sidecar no longer registers it.
         invoke.insert(
@@ -1984,6 +2020,78 @@ mod tests {
                 assert!(err.ends_with(":not-ready"), "{name}: {err}");
             }
         }
+    }
+
+    /// The app-shell channels the manifest holds besides `openExternalUrl`, `getHeroicVersion` and `getDefaultSavePath` (which older
+    /// phases registered): Phase 98's pass-throughs, answered through the host's `app_call` seam.
+    const APP_SHELL_PASSTHROUGH_CHANNELS: &[&str] = &["clipboardReadText"];
+
+    #[test]
+    fn native_manifest_app_shell_passthrough_channels_are_registered_in_the_app_shell_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let app_shell: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == APP_SHELL_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        for name in APP_SHELL_PASSTHROUGH_CHANNELS {
+            assert!(app_shell.contains(name), "{name}: {app_shell:?}");
+            let spec = &m["channels"][*name];
+            match spec["kind"].as_str() {
+                Some("invoke") => {
+                    assert!(
+                        router.invoke_handler(name).is_some(),
+                        "{name} has no handler"
+                    );
+                    assert!(router.send_validator(name).is_none(), "{name}");
+                }
+                Some("send") => {
+                    assert!(router.send_validator(name).is_some(), "{name}");
+                    assert!(router.invoke_handler(name).is_none(), "{name}");
+                }
+                other => panic!("{name}: unexpected kind {other:?}"),
+            }
+        }
+        // Every invalid vector is refused with the fixed marker naming the channel, and every valid one passes validation.
+        let ctx = router.ctx();
+        for name in APP_SHELL_PASSTHROUGH_CHANNELS {
+            let spec = &m["channels"][*name];
+            if spec["kind"] == "send" {
+                let validate = router.send_validator(name).expect(name);
+                for args in vectors(spec, "invalid") {
+                    assert!(validate(&args).is_err(), "{name} accepted {args:?}");
+                }
+                for args in vectors(spec, "valid") {
+                    assert!(validate(&args).is_ok(), "{name} rejected {args:?}");
+                }
+                continue;
+            }
+            let handler = router.invoke_handler(name).expect(name);
+            for args in vectors(spec, "invalid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                assert_eq!(tail(&err)["channel"], *name, "{err}");
+            }
+            for args in vectors(spec, "valid") {
+                // The recording host cannot reach the app, so a valid call answers its documented degraded value, never the marker.
+                if let Err(e) = run(handler, &ctx, &args) {
+                    assert!(!e.starts_with(IPC_INVALID_ARGS_MARKER), "{name}: {e}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_default_app_call_answers_the_fixed_not_ready_error() {
+        let host = RecordingHost {
+            tx: mpsc_channel().0,
+        };
+        assert_eq!(
+            host.app_call(AppOp::ClipboardRead, Vec::new()),
+            Err(APP_NOT_READY.to_string())
+        );
+        assert_eq!(APP_NOT_READY, "app:not-ready");
     }
 
     #[test]

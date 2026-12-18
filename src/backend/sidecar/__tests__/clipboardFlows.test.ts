@@ -43,10 +43,7 @@ import { createIpcRegistry } from '../ipcRegistry'
 const ipc = createIpcRegistry()
 import { createTestHostServices } from '../../testUtils/testHostServices'
 const requestRustInvoke = jest.fn()
-import {
-  RUST_CLIPBOARD_WRITE_TEXT,
-  RUST_CLIPBOARD_READ_TEXT
-} from 'common/types/sidecarTransport'
+import { RUST_CLIPBOARD_WRITE_TEXT } from 'common/types/sidecarTransport'
 
 type ProgrammedOutcome =
   | { type: 'resolve'; value: unknown }
@@ -183,44 +180,11 @@ describe('sidecar clipboard flows (Phase 34.3 Plan 06 — REQ-34.3-03/REQ-34.3-0
     expect(warned).toBe(true)
   })
 
-  // ── REQ-34.3-04: clipboardReadText (invoke) ───────────────────────────────────────────────
+  // ── clipboardReadText moved to the Rust native router (98-01) ─────────────────────────────
 
-  it('REQ-34.3-04 clipboardReadText (invoke) round-trips a real clipboard value', async () => {
-    program = { type: 'resolve', value: 'pasted' }
-
-    const result = await invokeHandler('clipboardReadText')
-
-    expect(result).toBe('pasted')
-    expect(callLog).toEqual([{ channel: RUST_CLIPBOARD_READ_TEXT, args: [] }])
-  })
-
-  it('REQ-34.3-04 clipboardReadText (invoke) resolves an empty string for an empty clipboard — not undefined, not a rejection', async () => {
-    program = { type: 'resolve', value: '' }
-
-    const result = await invokeHandler('clipboardReadText')
-
-    expect(result).toBe('')
-  })
-
-  it('REQ-34.3-04 clipboardReadText (invoke) coerces a non-string Rust result to an empty string', async () => {
-    program = { type: 'resolve', value: null }
-
-    const result = await invokeHandler('clipboardReadText')
-
-    expect(result).toBe('')
-  })
-
-  it('REQ-34.3-04 clipboardReadText (invoke) resolves an empty string (never rejects) when requestRustInvoke rejects, and logs a warning', async () => {
-    program = { type: 'reject', error: new Error('synthetic read failure') }
-
-    const result = await invokeHandler('clipboardReadText')
-
-    expect(result).toBe('')
-    expect(warnSpy).toHaveBeenCalled()
-    const warned = warnSpy.mock.calls.some(([first]) =>
-      String(first).includes('clipboardReadText')
-    )
-    expect(warned).toBe(true)
+  it('98-01 clipboardReadText is no longer registered by the sidecar: the Rust `app-shell` slice owns it (parity pinned by app_shell_native.rs tests)', () => {
+    expect(ipc.handlerMap().has('clipboardReadText')).toBe(false)
+    expect((ipc.listenerMap().get('clipboardReadText') ?? []).length).toBe(0)
   })
 
   // ── copySystemInfoToClipboard moved to the Rust native router (88.1-10, D-19) ─────────────
@@ -234,14 +198,11 @@ describe('sidecar clipboard flows (Phase 34.3 Plan 06 — REQ-34.3-03/REQ-34.3-0
 
   // ── send-vs-handle registration-kind contract (Phase 31 Pitfall 2 / T-34.3-04) ────────────
 
-  it('REQ-34.3-03/REQ-34.3-04 send-vs-handle contract: clipboardWriteText is a listener, clipboardReadText is a handler -- and NOT the reverse', () => {
+  it('REQ-34.3-03 send-vs-handle contract: clipboardWriteText is a listener -- and NOT a handler', () => {
     expect(
       (ipc.listenerMap().get('clipboardWriteText') ?? []).length
     ).toBeGreaterThan(0)
     expect(ipc.handlerMap().has('clipboardWriteText')).toBe(false)
-
-    expect(ipc.handlerMap().has('clipboardReadText')).toBe(true)
-    expect((ipc.listenerMap().get('clipboardReadText') ?? []).length).toBe(0)
   })
 
   // ── D-14 curated-import scope guard ───────────────────────────────────────────────────────

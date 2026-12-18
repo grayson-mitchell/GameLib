@@ -1483,6 +1483,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "authAmazon",
     "authGOG",
     "checkSteamInstalled",
+    "clipboardReadText",
     "deleteUploadedLogFile",
     "disableEosOverlay",
     "dismissEngineNotice",

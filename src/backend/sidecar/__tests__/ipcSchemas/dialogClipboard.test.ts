@@ -1,7 +1,4 @@
-import {
-  clipboardAsyncArgs,
-  clipboardSyncArgs
-} from 'common/types/ipc/clipboard'
+import { clipboardSyncArgs } from 'common/types/ipc/clipboard'
 import { dialogAsyncArgs } from 'common/types/ipc/dialog'
 import {
   expectFixtureCoverage,
@@ -44,17 +41,13 @@ const syncTable: FixtureTable<typeof clipboardSyncArgs> = {
   }
 }
 
-const asyncTable: FixtureTable<typeof clipboardAsyncArgs> = {
-  clipboardReadText: { valid: [[]], invalid: [['extra']] }
-}
+// `clipboardReadText` is a native `app-shell` channel since Phase 98 (98-01): its vectors are pinned in nativeChannels.json.
 
 describe('dialog and clipboard IPC schemas', () => {
   it('has a fixture for every channel', () => {
     expectFixtureCoverage(dialogAsyncArgs, dialogTable)
     expectFixtureCoverage(clipboardSyncArgs, syncTable)
-    expectFixtureCoverage(clipboardAsyncArgs, asyncTable)
   })
   runFixtureTable(dialogAsyncArgs, dialogTable)
   runFixtureTable(clipboardSyncArgs, syncTable)
-  runFixtureTable(clipboardAsyncArgs, asyncTable)
 })

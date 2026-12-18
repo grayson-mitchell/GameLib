@@ -3,7 +3,7 @@ import type {
   AppShellAsync,
   AppShellFrontendMessages
 } from './appShell'
-import type { ClipboardSync, ClipboardAsync } from './clipboard'
+import type { ClipboardSync } from './clipboard'
 import type { DialogAsync } from './dialog'
 import type { DownloadQueueFrontendMessages } from './downloadQueue'
 import type { EngineAsync, EngineFrontendMessages } from './engine'
@@ -42,7 +42,6 @@ export type SyncIPCFunctions = AppShellSync &
   WindowSync
 
 export type AsyncIPCFunctions = AppShellAsync &
-  ClipboardAsync &
   DialogAsync &
   EngineAsync &
   EnrichmentAsync &
