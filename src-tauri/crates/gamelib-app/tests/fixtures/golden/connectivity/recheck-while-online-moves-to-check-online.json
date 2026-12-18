@@ -1,0 +1,189 @@
+{
+  "description": "recheckConnectivity while online moves to check-online with the source text, starts a round and recovers on an answer",
+  "watch": false,
+  "epoch": "epoch-golden",
+  "steps": [
+    {
+      "input": {
+        "kind": "start"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 1
+        }
+      ],
+      "statusChanges": [
+        "check-online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity: check-online"
+        },
+        {
+          "level": "info",
+          "line": "Pinging external endpoints"
+        }
+      ],
+      "rounds": {
+        "started": 1,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "probe-answered",
+        "round": 1,
+        "host": "github.com",
+        "statusCode": 200,
+        "elapsedMs": 120
+      },
+      "publishes": [
+        {
+          "status": "online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 2
+        }
+      ],
+      "statusChanges": [
+        "online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity probe answered by github.com (HTTP 200, 120ms)"
+        },
+        {
+          "level": "info",
+          "line": "Connectivity: online"
+        }
+      ],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "recheck",
+        "reason": "launch",
+        "finding": "no-interface"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 3
+        }
+      ],
+      "statusChanges": [
+        "check-online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity: check-online (fresh check at launch found no-interface)"
+        },
+        {
+          "level": "info",
+          "line": "Pinging external endpoints"
+        }
+      ],
+      "rounds": {
+        "started": 1,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "get-status"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": {
+        "status": "check-online",
+        "retryIn": 0,
+        "epoch": "epoch-golden",
+        "seq": 3
+      }
+    },
+    {
+      "input": {
+        "kind": "probe-answered",
+        "round": 2,
+        "host": "github.com",
+        "statusCode": 200,
+        "elapsedMs": 120
+      },
+      "publishes": [
+        {
+          "status": "online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 4
+        }
+      ],
+      "statusChanges": [
+        "online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity probe answered by github.com (HTTP 200, 120ms)"
+        },
+        {
+          "level": "info",
+          "line": "Connectivity: online"
+        }
+      ],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "get-status"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": {
+        "status": "online",
+        "retryIn": 0,
+        "epoch": "epoch-golden",
+        "seq": 4
+      }
+    }
+  ]
+}

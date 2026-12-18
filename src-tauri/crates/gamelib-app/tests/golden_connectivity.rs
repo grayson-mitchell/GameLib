@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 
 /// The fewest cases the family may hold. The replay fails below it, and so does the manifest's floor, so deleting goldens
 /// (or lowering the JSON alone) cannot turn the replay vacuous. Raise it with the case table.
-const CASE_FLOOR: usize = 1;
+const CASE_FLOOR: usize = 22;
 
 fn family_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden/connectivity")
@@ -235,6 +235,23 @@ fn replay_case(id: &str, golden: &Value) {
     }
 }
 
+/// The one deliberate difference: the TS stored any string the renderer sent as the status, and the Rust enum refuses a
+/// name outside the three. The case is not replayed; this keeps the difference true.
+fn check_delta_case(id: &str, golden: &Value) {
+    let unknown: Vec<&str> = golden["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|step| step["input"]["kind"] == "renderer-status")
+        .filter_map(|step| step["input"]["status"].as_str())
+        .filter(|name| serde_json::from_value::<ConnectivityStatus>(json!(name)).is_err())
+        .collect();
+    assert!(
+        !unknown.is_empty(),
+        "{id}: a delta case sends the renderer a status outside the closed enum"
+    );
+}
+
 #[test]
 fn every_connectivity_golden_replays() {
     let (cases, manifest, deltas) = load_family();
@@ -250,7 +267,9 @@ fn every_connectivity_golden_replays() {
     );
     let mut compared = 0;
     for (id, golden) in &cases {
-        if deltas.contains_key(id) {
+        if let Some(reason) = deltas.get(id) {
+            assert!(!reason.trim().is_empty(), "{id}: a delta names its reason");
+            check_delta_case(id, golden);
             continue;
         }
         replay_case(id, golden);

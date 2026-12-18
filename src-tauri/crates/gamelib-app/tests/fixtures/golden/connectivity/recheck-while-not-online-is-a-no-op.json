@@ -1,0 +1,191 @@
+{
+  "description": "recheckConnectivity while checking, counting down or offline changes nothing",
+  "watch": false,
+  "epoch": "epoch-golden",
+  "steps": [
+    {
+      "input": {
+        "kind": "start"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 1
+        }
+      ],
+      "statusChanges": [
+        "check-online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity: check-online"
+        },
+        {
+          "level": "info",
+          "line": "Pinging external endpoints"
+        }
+      ],
+      "rounds": {
+        "started": 1,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "recheck",
+        "reason": "launch",
+        "finding": "no-interface"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "probe-failed",
+        "round": 1,
+        "failures": [
+          {
+            "host": "github.com",
+            "reason": "ENOTFOUND",
+            "elapsedMs": 40
+          },
+          {
+            "host": "store.epicgames.com",
+            "reason": "ECONNABORTED",
+            "elapsedMs": 50
+          },
+          {
+            "host": "gog.com",
+            "reason": "ETIMEDOUT",
+            "elapsedMs": 60
+          },
+          {
+            "host": "cloudflare-dns.com",
+            "reason": "ENETUNREACH",
+            "elapsedMs": 70
+          }
+        ]
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 5,
+          "epoch": "epoch-golden",
+          "seq": 2
+        }
+      ],
+      "statusChanges": [],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity probe failed on every host (github.com: ENOTFOUND after 40ms; store.epicgames.com: ECONNABORTED after 50ms; gog.com: ETIMEDOUT after 60ms; cloudflare-dns.com: ENETUNREACH after 70ms)"
+        }
+      ],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": true,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "recheck",
+        "reason": "launch",
+        "finding": "no-interface"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": true,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "renderer-status",
+        "status": "offline"
+      },
+      "publishes": [
+        {
+          "status": "offline",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 3
+        }
+      ],
+      "statusChanges": [
+        "offline"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity: offline (from renderer)"
+        }
+      ],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "recheck",
+        "reason": "launch",
+        "finding": "no-interface"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "get-status"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": {
+        "status": "offline",
+        "retryIn": 0,
+        "epoch": "epoch-golden",
+        "seq": 3
+      }
+    }
+  ]
+}

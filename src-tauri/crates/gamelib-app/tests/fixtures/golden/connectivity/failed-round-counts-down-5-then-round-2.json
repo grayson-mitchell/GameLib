@@ -1,0 +1,302 @@
+{
+  "description": "every host failing publishes retryIn 5, then 4 to 0 once a second; at 0 round 2 starts and an answer makes it online",
+  "watch": false,
+  "epoch": "epoch-golden",
+  "steps": [
+    {
+      "input": {
+        "kind": "start"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 1
+        }
+      ],
+      "statusChanges": [
+        "check-online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity: check-online"
+        },
+        {
+          "level": "info",
+          "line": "Pinging external endpoints"
+        }
+      ],
+      "rounds": {
+        "started": 1,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "probe-failed",
+        "round": 1,
+        "failures": [
+          {
+            "host": "github.com",
+            "reason": "ENOTFOUND",
+            "elapsedMs": 40
+          },
+          {
+            "host": "store.epicgames.com",
+            "reason": "ECONNABORTED",
+            "elapsedMs": 50
+          },
+          {
+            "host": "gog.com",
+            "reason": "ETIMEDOUT",
+            "elapsedMs": 60
+          },
+          {
+            "host": "cloudflare-dns.com",
+            "reason": "ENETUNREACH",
+            "elapsedMs": 70
+          }
+        ]
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 5,
+          "epoch": "epoch-golden",
+          "seq": 2
+        }
+      ],
+      "statusChanges": [],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity probe failed on every host (github.com: ENOTFOUND after 40ms; store.epicgames.com: ECONNABORTED after 50ms; gog.com: ETIMEDOUT after 60ms; cloudflare-dns.com: ENETUNREACH after 70ms)"
+        }
+      ],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": true,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "get-status"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": true,
+      "reply": {
+        "status": "check-online",
+        "retryIn": 5,
+        "epoch": "epoch-golden",
+        "seq": 2
+      }
+    },
+    {
+      "input": {
+        "kind": "retry-tick"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 4,
+          "epoch": "epoch-golden",
+          "seq": 3
+        }
+      ],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": true,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "retry-tick"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 3,
+          "epoch": "epoch-golden",
+          "seq": 4
+        }
+      ],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": true,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "retry-tick"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 2,
+          "epoch": "epoch-golden",
+          "seq": 5
+        }
+      ],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": true,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "retry-tick"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 1,
+          "epoch": "epoch-golden",
+          "seq": 6
+        }
+      ],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": true,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "retry-tick"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 7
+        }
+      ],
+      "statusChanges": [],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Pinging external endpoints"
+        }
+      ],
+      "rounds": {
+        "started": 1,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "get-status"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": {
+        "status": "check-online",
+        "retryIn": 0,
+        "epoch": "epoch-golden",
+        "seq": 7
+      }
+    },
+    {
+      "input": {
+        "kind": "probe-answered",
+        "round": 2,
+        "host": "gog.com",
+        "statusCode": 200,
+        "elapsedMs": 210
+      },
+      "publishes": [
+        {
+          "status": "online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 8
+        }
+      ],
+      "statusChanges": [
+        "online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity probe answered by gog.com (HTTP 200, 210ms)"
+        },
+        {
+          "level": "info",
+          "line": "Connectivity: online"
+        }
+      ],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "get-status"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": {
+        "status": "online",
+        "retryIn": 0,
+        "epoch": "epoch-golden",
+        "seq": 8
+      }
+    }
+  ]
+}
