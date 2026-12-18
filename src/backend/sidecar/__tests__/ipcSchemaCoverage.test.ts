@@ -209,7 +209,9 @@ describe('IPC schema coverage (D-15)', () => {
     // 39 -> 35 at 98.1-11 (2026-12-19): the invoke floor, `getPlaytimeFromRunner`, `getLegendaryVersion`, `syncSaves` and `getAchievements` went native (42 -> 38 registered, the same 3-wide margin); measured 35.
     // 35 -> 29 at 98.1-12 (2026-12-19): the two other DXVK toggles, the three Winetricks channels and `toggleDXVK` went
     // native (38 -> 32 registered, the same 3-wide margin); measured 32.
-    expect(reg.invoke.size).toBeGreaterThan(29)
+    // 29 -> 26 at 98.1-13 (2026-12-19): `getEngineState`, `runWineCommand` and `runWineCommandForGame` went native
+    // (32 -> 29 registered, the same 3-wide margin); measured 29.
+    expect(reg.invoke.size).toBeGreaterThan(26)
     expect(reg.send.size).toBeGreaterThan(22)
     expect(reg.push.size).toBeGreaterThan(30)
   })

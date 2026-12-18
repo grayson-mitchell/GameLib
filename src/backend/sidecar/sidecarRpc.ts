@@ -43,7 +43,6 @@ import {
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_SAFETY_REMOVE_TREE,
   RUST_WINE_RELEASES_INFO_READY,
-  RUST_WINE_RUN_COMMAND,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_LAUNCH_SELECT,
@@ -51,7 +50,6 @@ import {
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
-  RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_LAUNCH_PREPARE,
   RUST_LAUNCH_PREPARE_WINE_BEGIN,
@@ -211,9 +209,8 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * replaces swallowed a slow feed rather than failing the caller, so a 60 s cut-off here would turn a slow network
  * into a rejected `getAlternativeWine`.
  *
- * Seventh (Phase 87, 87-24): `wine_run_command` runs a wine command with no time limit of its own (a
- * winetricks component or an installer runs for minutes) and ends on its own exit, a cancel or the app
- * shutdown. The existence check `wine_valid` stays bounded.
+ * Seventh (Phase 87, 87-24: a wine command with no time limit of its own) was retired by 98.1-13: its caller is a
+ * native channel of the shell. The existence check `wine_valid` stays bounded.
  *
  * Eighth (Phase 87, 87-26) was wine discovery's refresh-then-look op, retired by 98.1-06 with its TS shim.
  * `wine_discover_crossover` is one `mdfind` with its own 10 s limit and stays bounded.
@@ -221,9 +218,9 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * Ninth and tenth (87-34, 87-35: the DXVK install and the Winetricks reads and apply) were retired by 98.1-12: their
  * callers are native channels of the shell.
  *
- * Eleventh (Phase 87, 87-36): `wine_run_command_for_game` runs one wine command on a game (a winecfg, an installer, a
- * known-fix program with `wait` true): it ends with the program or the app shutdown, with no limit of its own.
- * `wine_tool_call` is the same for the Wine tool buttons (winecfg, Run EXE in prefix).
+ * Eleventh (Phase 87, 87-36): `wine_tool_call` runs one wine command on a game for the Wine tool buttons (winecfg, Run
+ * EXE in prefix): it ends with the program or the app shutdown, with no limit of its own. The command on a game that
+ * stood beside it is a native channel of the shell since 98.1-13.
  *
  * Twelfth (Phase 87, 87-42): `engine_bottle_prepare` may download DXVK and run the restore through the engine's own
  * Wine: it has no limit of its own beyond the app shutdown. The wineserver stop (its own 15 s cap), the marker, ledger,
@@ -402,13 +399,11 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_SAFETY_REMOVE_TREE,
   RUST_WINE_RELEASES_INFO_READY,
-  RUST_WINE_RUN_COMMAND,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
   RUST_ENGINE_FALLBACK_ENSURE,
-  RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_LAUNCH_PREPARE,

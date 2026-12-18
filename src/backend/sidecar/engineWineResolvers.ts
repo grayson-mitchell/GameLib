@@ -1,17 +1,12 @@
-import type { GlobalConfigSlice } from '../config'
 import type { StatusUpdateDeps } from '../appRuntime'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import type { StoreManagers } from 'backend/services/types'
-import type { Runner, WineCommandArgs } from 'common/types'
+import type { Runner } from 'common/types'
 import { isStore } from 'common/storeCapabilities'
 import { sendGameStatusUpdate } from '../utils'
 import { logDebug, logError, LogPrefix } from '../logger'
 import { wineReleasesInfoReady } from '../enginewine/wineManager'
-import {
-  RUST_WINE_RUN_COMMAND,
-  RUST_WINE_RUN_COMMAND_FOR_GAME,
-  RUST_WINE_TOOL_CALL
-} from 'common/types/sidecarTransport'
+import { RUST_WINE_TOOL_CALL } from 'common/types/sidecarTransport'
 import type { GameCommandFacts } from '../services/gameCommandFacts'
 import type { IpcRegistry } from './ipcRegistry'
 
@@ -23,20 +18,18 @@ import type { IpcRegistry } from './ipcRegistry'
  * `requestRustInvoke` call and returns it. `engineWineShimSchedule.test.ts` pins that shape, its channel and the
  * phase that deletes each resolver, so none can grow a second call or a branch.
  *
- * The wine-command resolvers (87-36: `runWineCommand`, `runWineCommandForGame` and `callTool`) remain. The DXVK
- * toggles and the Winetricks reads and apply are native since 98.1-12 and `getEngineState` since 98.1-13; their facts
- * are gathered in Rust (`src-tauri/src/wine_facts.rs`). `registerEngineWineResolvers` also holds the
- * `releasesInfoReady` listener.
+ * One wine resolver remains, `callTool` (87-36). The DXVK toggles and the Winetricks reads and apply are native since
+ * 98.1-12, and `getEngineState`, `runWineCommand` and `runWineCommandForGame` since 98.1-13; their facts are gathered
+ * in Rust (`src-tauri/src/wine_facts.rs`). `registerEngineWineResolvers` also holds the `releasesInfoReady` listener.
  *
- * The zod entries for every channel here stay: the sidecar still receives them as renderer invokes, and the
- * payloads (a command, a tool) are untrusted until the registry validates them.
+ * `callTool`'s zod entry stays: the sidecar still receives it as a renderer invoke, and the payload is untrusted
+ * until the registry validates it.
  */
 
 /**
- * The slice the wine-command resolvers read, which the launcher's known-fix step builds too: the one Rust transport
- * and the facts about a game only TypeScript can read (`services/gameCommandFacts.ts`: the library, the game
- * configs, the Steam bottle markers). `pendingInstall` is the sideload "Run installer" that runs before the game is
- * in the library. It rejects when the library, the game config or a resolver fails.
+ * The slice the wine tool resolver reads: the one Rust transport and the facts about a game only TypeScript can read
+ * (`services/gameCommandFacts.ts`: the library, the game configs, the Steam bottle markers). It rejects when the
+ * library, the game config or a resolver fails.
  */
 export interface WineCommandResolverDeps extends RustInvokeDeps {
   gameCommandFacts: (
@@ -50,70 +43,8 @@ export interface WineCommandResolverDeps extends RustInvokeDeps {
 export interface EngineWineResolverDeps
   extends WineCommandResolverDeps, StatusUpdateDeps {
   ipc: Pick<IpcRegistry, 'handle'>
-  /** The global settings `runWineCommand` fills a payload's absent `gameSettings` keys from. */
-  config: Pick<GlobalConfigSlice, 'getSettings'>
   /** The GOG manager: the offline-installer check `callTool` runs after a tool. */
   managers: Pick<StoreManagers, 'library'>
-}
-
-/** What a wine command on a game is: the game, the command as the caller sent it and how it runs. */
-export interface WineCommandForGameArgs {
-  runner: Runner
-  appName: string
-  /** Any JSON: the Rust shape guard judges it (non-empty strings, at most 256 of 4096 characters). */
-  commandParts: unknown
-  wait?: boolean
-  protonVerb?: string
-  startFolder?: string
-  /** A sideload "Run installer" before the game is in the library (CR-04). */
-  pendingInstall?: boolean
-}
-
-/**
- * The `runWineCommandForGame` channel, and the launcher's known-fix `runInPrefix` step: one wine command on a game,
- * in the game's own bottle. TypeScript gathers the facts only it holds (the game's tool settings and its library
- * entry, `gameCommandFacts`); the Rust op judges every guard (the command's shape, a Steam title without its own
- * bottle, a native game, no install path, a pending install of anything but a sideload) before any child starts,
- * spawns as a Helper, and answers the empty result with one log line when a guard refused.
- */
-export async function runWineCommandForGame(
-  deps: WineCommandResolverDeps,
-  args: WineCommandForGameArgs
-): Promise<unknown> {
-  const facts = await deps.gameCommandFacts(args.runner, args.appName, {
-    pendingInstall: args.pendingInstall === true
-  })
-  return deps.requestRustInvoke(RUST_WINE_RUN_COMMAND_FOR_GAME, [
-    {
-      ...facts,
-      pendingInstall: args.pendingInstall,
-      commandParts: args.commandParts,
-      wait: args.wait,
-      protonVerb: args.protonVerb,
-      startFolder: args.startFolder
-    }
-  ])
-}
-
-/** What the renderer's `runWineCommand` sends: a `WineCommandArgs` minus the backend-internal `options` and `onSpawn`. */
-export type RunWineCommandArgs = Omit<WineCommandArgs, 'options' | 'onSpawn'>
-
-/**
- * The `runWineCommand` channel: one wine command in the prefix the caller's `gameSettings` name, the global settings
- * filling every key the payload leaves out (the payload's keys win). The Rust `wine_run_command` op checks the prefix,
- * builds the environment and spawns as a Helper; a command with no `gameSettings` goes through exactly as it came.
- */
-export async function runWineCommand(
-  deps: RustInvokeDeps & { config: Pick<GlobalConfigSlice, 'getSettings'> },
-  args: RunWineCommandArgs
-): Promise<unknown> {
-  const command = args.gameSettings
-    ? {
-        ...args,
-        gameSettings: { ...deps.config.getSettings(), ...args.gameSettings }
-      }
-    : args
-  return deps.requestRustInvoke(RUST_WINE_RUN_COMMAND, [command])
 }
 
 /** What the renderer's Wine tool buttons send. */
@@ -148,32 +79,6 @@ export async function callTool(
 export function registerEngineWineResolvers(
   deps: EngineWineResolverDeps
 ): void {
-  // The renderer's wine command on a game runs `wait: false` with `runinprefix`, as the TS handler did; only a
-  // pending install (Run installer) carries the caller's `wait`. The Rust op forces `runinprefix` for it too.
-  deps.ipc.handle(
-    'runWineCommandForGame',
-    (_event: unknown, ...args: unknown[]) => {
-      const { appName, commandParts, runner, wait, pendingInstall } =
-        args[0] as {
-          appName: string
-          commandParts: unknown
-          runner: Runner
-          wait?: unknown
-          pendingInstall?: unknown
-        }
-      return runWineCommandForGame(deps, {
-        runner,
-        appName,
-        commandParts,
-        wait: pendingInstall === true && wait === true,
-        protonVerb: 'runinprefix',
-        pendingInstall: pendingInstall === true
-      })
-    }
-  )
-  deps.ipc.handle('runWineCommand', (_event: unknown, ...args: unknown[]) =>
-    runWineCommand(deps, args[0] as RunWineCommandArgs)
-  )
   // `callTool` is void: the Rust call, then the GOG offline-installer check (a modified install is pushed to the
   // library) and the `done` status, which the TS handler ran in this order after its wine command.
   deps.ipc.handle('callTool', async (_event: unknown, ...args: unknown[]) => {

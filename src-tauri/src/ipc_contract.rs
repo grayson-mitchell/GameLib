@@ -163,9 +163,7 @@ pub(crate) enum RustInvokeChannel {
     InfoWikiCacheClear,
     WineReleasesInfoReady,
     WineValid,
-    WineRunCommand,
     WineDiscoverCrossover,
-    WineRunCommandForGame,
     WineToolCall,
     ConnectivityStatus,
     ConnectivityRecheck,
@@ -423,9 +421,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::InfoWikiCacheClear,
         RustInvokeChannel::WineReleasesInfoReady,
         RustInvokeChannel::WineValid,
-        RustInvokeChannel::WineRunCommand,
         RustInvokeChannel::WineDiscoverCrossover,
-        RustInvokeChannel::WineRunCommandForGame,
         RustInvokeChannel::WineToolCall,
         RustInvokeChannel::ConnectivityStatus,
         RustInvokeChannel::ConnectivityRecheck,
@@ -683,9 +679,7 @@ impl RustInvokeChannel {
             "info_wiki_cache_clear" => Some(RustInvokeChannel::InfoWikiCacheClear),
             "wine_releases_info_ready" => Some(RustInvokeChannel::WineReleasesInfoReady),
             "wine_valid" => Some(RustInvokeChannel::WineValid),
-            "wine_run_command" => Some(RustInvokeChannel::WineRunCommand),
             "wine_discover_crossover" => Some(RustInvokeChannel::WineDiscoverCrossover),
-            "wine_run_command_for_game" => Some(RustInvokeChannel::WineRunCommandForGame),
             "wine_tool_call" => Some(RustInvokeChannel::WineToolCall),
             "connectivity_status" => Some(RustInvokeChannel::ConnectivityStatus),
             "connectivity_recheck" => Some(RustInvokeChannel::ConnectivityRecheck),
@@ -945,9 +939,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::InfoWikiCacheClear => "info_wiki_cache_clear",
             RustInvokeChannel::WineReleasesInfoReady => "wine_releases_info_ready",
             RustInvokeChannel::WineValid => "wine_valid",
-            RustInvokeChannel::WineRunCommand => "wine_run_command",
             RustInvokeChannel::WineDiscoverCrossover => "wine_discover_crossover",
-            RustInvokeChannel::WineRunCommandForGame => "wine_run_command_for_game",
             RustInvokeChannel::WineToolCall => "wine_tool_call",
             RustInvokeChannel::ConnectivityStatus => "connectivity_status",
             RustInvokeChannel::ConnectivityRecheck => "connectivity_recheck",
@@ -1421,6 +1413,8 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "removeWineVersion",
     "requestAppSettings",
     "requestGameSettings",
+    "runWineCommand",
+    "runWineCommandForGame",
     "searchStores",
     "setCyberpunkModConfig",
     "setPrivateBranchPassword",
@@ -4353,36 +4347,12 @@ impl WineValidArgs {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct WineRunCommandArgs {
-    pub(crate) command: Value,
-}
-
-impl WineRunCommandArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let command = serde_json::from_value(args.first().ok_or_else(|| "wine_run_command:bad-args".to_string())?.clone()).map_err(|_| "wine_run_command:bad-args".to_string())?;
-        Ok(Self { command })
-    }
-}
-
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct WineDiscoverCrossoverArgs;
 
 impl WineDiscoverCrossoverArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct WineRunCommandForGameArgs {
-    pub(crate) request: Value,
-}
-
-impl WineRunCommandForGameArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "wine_run_command_for_game:bad-args".to_string())?.clone()).map_err(|_| "wine_run_command_for_game:bad-args".to_string())?;
-        Ok(Self { request })
     }
 }
 

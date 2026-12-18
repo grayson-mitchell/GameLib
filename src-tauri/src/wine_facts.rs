@@ -23,6 +23,7 @@ use gamelib_steambridge::prod::OwnerBridgeStore;
 use gamelib_steambridge::verdict::{read_bridge_verdict, BridgeVerdict};
 use gamelib_steaminstall::bridge_facts;
 use serde_json::{json, Map, Value};
+use std::path::Path;
 
 /// The Rust wine ops the channels end in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -352,12 +353,7 @@ pub(crate) fn steam_tool_settings(
 ) -> Result<ToolEnvironment, String> {
     let not_own = Ok(Err(Unavailable::NotOwnBottle));
     let no_engine = Ok(Err(Unavailable::NoEngine));
-    if reads.host_os() != HostOs::Mac {
-        return not_own;
-    }
-    let Some(bottle) = bridge_facts::bridge_bottle_name_for(app_id)
-        .filter(|own| reads.install_bottle(app_id).as_ref() == Some(own))
-    else {
+    let Some(bottle) = own_bridge_bottle(reads, app_id) else {
         return not_own;
     };
 
@@ -407,15 +403,124 @@ pub(crate) fn steam_tool_settings(
 
 // ── A wine command on a game ─────────────────────────────────────────────────────────────────────────
 
-/// What a wine command on a game needs beyond the command itself (`gatherGameCommandFacts`).
+/// What `ForGameArgs` takes beyond the command (`gatherGameCommandFacts`): the game, the tool settings or the
+/// reason there are none, the Steam eligibility, the native flag and the folder name and install path. `tool` is a
+/// Wine tool button (winecfg, Run EXE), which reads the game on Windows too; `pending_install` is the sideload
+/// "Run installer" before the game is in the library.
+///
+/// It decides nothing the crate does not also decide. It keeps one thing from the TypeScript: the order. Resolving
+/// the settings makes the game's bottle, so a command a guard will refuse never resolves them. A read that fails is
+/// the call's error.
 pub(crate) fn game_command_facts(
-    _reads: &dyn WineFactReads,
-    _runner: &str,
-    _app_name: &str,
-    _pending_install: bool,
-    _tool: bool,
+    reads: &dyn WineFactReads,
+    runner: &str,
+    app_name: &str,
+    pending_install: bool,
+    tool: bool,
 ) -> Result<Value, String> {
-    Err("game_command_facts: not implemented".to_string())
+    let unresolved = |reason: &str, steam_eligible: bool| {
+        json!({
+            "runner": runner,
+            "appName": app_name,
+            "unavailable": reason,
+            "steamEligible": steam_eligible,
+            "isNative": false,
+        })
+    };
+    // Windows has no wine: the crate starts a renderer command's program itself.
+    if reads.host_os() == HostOs::Windows && !tool {
+        return Ok(unresolved("windows", true));
+    }
+
+    if pending_install {
+        if runner != "sideload" {
+            return Ok(unresolved("not-sideload", true));
+        }
+        // No library entry yet: the settings the dialog just wrote, and the bottle the installer runs in.
+        let stored = Value::Object(reads.game_settings(app_name)?);
+        let reply = reads.resolve_tool_settings(&json!({
+            "runner": runner,
+            "appName": app_name,
+            "platform": "Windows",
+            "stored": stored,
+            "ensureBottle": true,
+        }))?;
+        return Ok(match tool_settings_reply(reply)? {
+            Ok(settings) => json!({
+                "runner": runner,
+                "appName": app_name,
+                "settings": settings,
+                "steamEligible": true,
+                "isNative": false,
+            }),
+            Err(reason) => unresolved(reason.as_str(), true),
+        });
+    }
+
+    let runner_word = RUNNERS
+        .iter()
+        .copied()
+        .find(|word| *word == runner)
+        .ok_or_else(|| "no such runner".to_string())?;
+    // A Steam title shares bottles in two layouts, so only one with its own per-game bottle has a Wine action.
+    if uses_bottle_runtime(runner) && own_bridge_bottle(reads, app_name).is_none() {
+        return Ok(unresolved("steam", false));
+    }
+
+    let found = reads.library_entry(runner_word, app_name)?;
+    let info = info_or_stub(runner_word, app_name, found, false).info;
+    let platform = info["install"]["platform"].as_str();
+    let native = if uses_bottle_runtime(runner) {
+        gamelib_steamlaunch::route::is_native(
+            reads.host_os() == HostOs::Mac,
+            reads.steam_metadata(app_name).as_ref(),
+        )
+    } else {
+        is_native(runner, reads.host_os(), platform)
+    };
+    let mut install_path = info["install"]["install_path"].as_str().map(str::to_string);
+    // A sideload entry records its executable and no install path (`gamelib-sideload`), so without this no wine
+    // tool runs for an installed sideload title.
+    if runner == "sideload" && !native && install_path.as_deref().unwrap_or("").is_empty() {
+        install_path = info["install"]["executable"]
+            .as_str()
+            .map(Path::new)
+            .filter(|executable| executable.is_absolute())
+            .and_then(Path::parent)
+            .map(|folder| folder.to_string_lossy().into_owned());
+    }
+
+    let mut facts = Map::new();
+    facts.insert("runner".to_string(), json!(runner));
+    facts.insert("appName".to_string(), json!(app_name));
+    facts.insert("steamEligible".to_string(), json!(true));
+    facts.insert("isNative".to_string(), json!(native));
+    if let Some(folder_name) = info.get("folder_name").filter(|name| name.is_string()) {
+        facts.insert("folderName".to_string(), folder_name.clone());
+    }
+    let refused = native || install_path.as_deref().unwrap_or("").is_empty();
+    if let Some(install_path) = install_path {
+        facts.insert("installPath".to_string(), json!(install_path));
+    }
+    // A command the crate will refuse never makes the game's bottle.
+    if refused {
+        facts.insert("unavailable".to_string(), json!("refused"));
+    } else {
+        match tool_environment(reads, runner, app_name, true)? {
+            Ok(settings) => facts.insert("settings".to_string(), settings),
+            Err(reason) => facts.insert("unavailable".to_string(), json!(reason.as_str())),
+        };
+    }
+    Ok(Value::Object(facts))
+}
+
+/// The title's own bridge bottle, when it holds the title's install (`isSteamWineToolsEligible`): macOS only.
+fn own_bridge_bottle(reads: &dyn WineFactReads, app_id: &str) -> Option<String> {
+    if reads.host_os() != HostOs::Mac {
+        return None;
+    }
+    bridge_facts::bridge_bottle_name_for(app_id)
+        .filter(|own| reads.install_bottle(app_id).as_ref() == Some(own))
 }
 
 // ── The engine state request ─────────────────────────────────────────────────────────────────────────

@@ -27,6 +27,8 @@ import type {
   LaunchOption,
   MoveGameArgs,
   Runner,
+  ExecResult,
+  WineCommandArgs,
   RuntimeName,
   SyncDirection,
   UpdateParams,
@@ -388,6 +390,20 @@ export interface NativeAsync {
   // else rejects with the invalid-args marker. Each answers the queue's snapshot with one new revision.
   // `cancelRemaining` cancels the verbs not yet started and lets the one running finish. The queue is the
   // Rust one that `winetricksApply` (a scheduled resolver) feeds, so the renderer reads what it applied.
+  // 98.1-13: a wine command, in the prefix the caller's `gameSettings` name (the global settings filling the rest),
+  // or on a game, in the game's own bottle. Rust gathers the game's facts and judges every guard.
+  runWineCommand: (
+    args: Omit<WineCommandArgs, 'options' | 'onSpawn' | 'gameSettings'> & {
+      gameSettings?: Partial<GameSettings>
+    }
+  ) => Promise<{ stdout: string; stderr: string }>
+  runWineCommandForGame: (args: {
+    appName: string
+    runner: Runner
+    commandParts: string[]
+    wait?: boolean
+    pendingInstall?: boolean
+  }) => Promise<ExecResult>
   // 98.1-12: the DXVK toggle. Rust reads the game's merged settings and runs the install or removal.
   toggleDXVK: (args: {
     appName: string

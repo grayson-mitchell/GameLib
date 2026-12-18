@@ -57,3 +57,13 @@ Found during execution, outside the plan that found them.
 - **98.1-02 sideload item, checked by 98.1-12 (2026-12-19), still open:** none of the six channels 98.1-12 ported
   (the DXVK toggles and the Winetricks calls) reads `install.install_path`, so the port neither has the defect nor
   can fix it. It stays with `callTool` and `runWineCommandForGame` (98.1-14).
+- **98.1-02 sideload item, resolved for `runWineCommandForGame` by 98.1-13 (2026-12-19):** Rust's
+  `wine_facts::game_command_facts` takes the install path of a non-native sideload title from the folder of its
+  recorded `executable` (absolute only; otherwise the command is still refused). The goldens
+  `runWineCommandForGame/sideload-{darwin,linux}-installed` and `sideload-darwin-no-install-path` stay as recorded
+  and the replay asserts the new answer. `callTool` (winecfg, Run EXE) still gathers in TypeScript and still has the
+  defect until 98.1-14 moves it onto the same function. Proven by tests, not run in the app.
+- **Found by 98.1-13 (2026-12-19), not fixed (out of scope):** `assertCommandParts` and `CommandShapeError`'s use of
+  it (`src/backend/sidecar/rendererPathGuard.ts`) have no production caller, only their own test, and the file's
+  header still says `runWineCommandForGame` uses it. The live guard is Rust's (`parse_run_for_game` and the
+  crate's `assert_command_parts`).

@@ -223,12 +223,8 @@ pub(crate) fn dispatch_rust_channel(
             wine_dispatch::rpc_wine_releases_info_ready(args)
         }
         RustInvokeChannel::WineValid => wine_dispatch::rpc_wine_valid(args),
-        RustInvokeChannel::WineRunCommand => wine_dispatch::rpc_wine_run_command(args),
         RustInvokeChannel::WineDiscoverCrossover => {
             wine_dispatch::rpc_wine_discover_crossover(args)
-        }
-        RustInvokeChannel::WineRunCommandForGame => {
-            wine_dispatch::rpc_wine_run_command_for_game(args)
         }
         RustInvokeChannel::WineToolCall => wine_dispatch::rpc_wine_tool_call(args),
         RustInvokeChannel::ConnectivityStatus => connectivity_native::rpc_connectivity_status(args),

@@ -79,11 +79,7 @@ function goldenMode(): GoldenMode {
  * The engine and Wine channels `registerEngineWineResolvers` still registers. A channel Rust serves natively (98.1-12 to
  * 98.1-14) leaves this list: its goldens stay frozen on disk, replayed by `wine_facts.rs`, and keep their manifest entry.
  */
-const WINE_CHANNELS = [
-  'runWineCommand',
-  'runWineCommandForGame',
-  'callTool'
-] as const
+const WINE_CHANNELS = ['callTool'] as const
 
 type WineChannel = (typeof WINE_CHANNELS)[number]
 

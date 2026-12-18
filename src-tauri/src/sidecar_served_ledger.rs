@@ -19,8 +19,6 @@ pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("isAddedToSteam", "98.1"),
     ("removeFromSteam", "98.1"),
     ("removeShortcut", "98.1"),
-    ("runWineCommand", "98.1"),
-    ("runWineCommandForGame", "98.1"),
     ("shortcutsExists", "98.1"),
     ("abort", "98.2"),
     ("checkGameUpdates", "98.2"),

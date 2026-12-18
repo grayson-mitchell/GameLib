@@ -1060,38 +1060,12 @@ export const RUST_WINE_RELEASES_INFO_READY = 'wine_releases_info_ready' as const
 export const RUST_WINE_VALID = 'wine_valid' as const
 
 /**
- * Phase 87 (SVC-02, 87-24): `wine_run_command` is `runWineCommand`'s body: the prefix check, the merged
- * environment and the spawn of one wine command (argv only, never a shell; output capped; a shutdown
- * registrant held while it runs). Args: one `WineCommandArgs` object; the shell adds the host facts the
- * crate may not read (its own process environment and the Darwin release). Resolves
- * `{ stdout, stderr, code }`. The TS command runner's sync-callback `runWineCommand` twin was deleted in 88.2-24; the
- * runner adapter runs wine commands through `launch_wine_command`. Long-running: listed in the sidecar's `UNBOUNDED_RUST_CHANNELS` (a game's winetricks or
- * installer runs for minutes, ended by its own exit or the app shutdown).
- */
-export const RUST_WINE_RUN_COMMAND = 'wine_run_command' as const
-
-/**
  * Phase 87 (SVC-02, 87-26): `wine_discover_crossover` is `getCrossover`'s body: the CrossOver installs
  * Spotlight knows (a short labelled `mdfind`), in the order it lists them; an empty list off macOS. Args:
  * none. Resolves the `WineInstallation[]`. Its one TS caller, an intra-phase shim for the engine TS's
  * `resolveCrossoverBinDirAsync`, went with that TS (87-56), so it has no caller now. Bounded (an `mdfind` has a 10 s limit of its own).
  */
 export const RUST_WINE_DISCOVER_CROSSOVER = 'wine_discover_crossover' as const
-
-/**
- * Phase 87 (SVC-02, 87-36): `wine_run_command_for_game` is `runWineCommandForGame`'s body and the launcher's
- * `runWineCommandOnGame` use: the Steam, native, install-path and command-shape guards, then one wine command in
- * the game's own bottle (on Windows, the program itself as an argv array). Args: one object, the facts the
- * `runWineCommandForGame` resolver gathered (`gameCommandFacts`: the game, the resolved tool `settings` or the
- * `unavailable` reason, the Steam eligibility, the native flag, the folder name and install path, whether it is a
- * pending install) with the command (`commandParts`, `wait`, `protonVerb`, `startFolder`); the crate's
- * `assert_command_parts` judges the command (a non-empty array of at most 256 strings of at most 4096
- * characters). The shell adds the wine host facts. Resolves `{ stdout, stderr, code }`, the empty result when a
- * guard refused (one log line, nothing spawned). A wine command can run for minutes: listed in the sidecar's
- * `UNBOUNDED_RUST_CHANNELS`. The `runWineCommandForGame` resolver (`engineWineResolvers.ts`) is its caller.
- */
-export const RUST_WINE_RUN_COMMAND_FOR_GAME =
-  'wine_run_command_for_game' as const
 
 /**
  * Phase 87 (SVC-02, 87-36): `wine_tool_call` is `callTool`'s wine command: `winecfg` or `runExe` on a game, each one
@@ -2087,9 +2061,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_WINE_RELEASES_INFO_READY,
   RUST_WINE_VALID,
-  RUST_WINE_RUN_COMMAND,
   RUST_WINE_DISCOVER_CROSSOVER,
-  RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,

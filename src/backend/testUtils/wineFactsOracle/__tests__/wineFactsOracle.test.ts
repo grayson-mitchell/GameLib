@@ -13,12 +13,9 @@ import { SideloadRouterLibrary } from 'backend/storeManagers/sideload/router/sid
 import SteamLibraryManager from 'backend/storeManagers/steam/library'
 import * as compatibilityLayers from 'backend/utils/compatibility_layers'
 import {
-  RUST_ENGINE_NON_CROSSOVER_ENGINE,
   RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
-  RUST_WINE_RUN_COMMAND,
-  RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL
 } from 'common/types/sidecarTransport'
 import {
@@ -42,9 +39,10 @@ import {
  * The fewest cases the recorder may hold: lowering the manifest's floor alone cannot weaken this. 460 -> 181 at
  * 98.1-12 (2026-12-19): the goldens of the three DXVK toggles (47 each) and the three Winetricks channels (46 each)
  * are frozen, replayed by `wine_facts.rs` alone. 181 -> 121 at 98.1-13 (2026-12-19): so are the 60 goldens of
- * `getEngineState`.
+ * `getEngineState`. 121 -> 38 at the same plan: and those of `runWineCommand` and `runWineCommandForGame`, which
+ * leaves the `callTool` cases.
  */
-const CASE_FLOOR = 121
+const CASE_FLOOR = 38
 
 // ── Scripted inputs ──────────────────────────────────────────────────────────
 
@@ -175,8 +173,8 @@ const BOTTLES = '{root}/home/Library/Application Support/CrossOver/Bottles'
 
 const bridgeBottle = (appId: string) => `GameLibSteamBridge-${appId}`
 
-/** The files that make `GameLibSteamBridge-<appId>` a provisioned bottle holding the title, with an optional engine marker. */
-function ownBottle(appId: string, marker?: object): Scenario {
+/** The files that make `GameLibSteamBridge-<appId>` a provisioned bottle holding the title. */
+function ownBottle(appId: string): Scenario {
   const bottle = `${BOTTLES}/${bridgeBottle(appId)}`
   return {
     tree: [
@@ -184,16 +182,7 @@ function ownBottle(appId: string, marker?: object): Scenario {
       {
         path: `${bottle}/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_${appId}.acf`,
         type: 'file'
-      },
-      ...(marker
-        ? [
-            {
-              path: `${bottle}/.gamelib-engine.json`,
-              type: 'file' as const,
-              text: JSON.stringify(marker)
-            }
-          ]
-        : [])
+      }
     ]
   }
 }
@@ -240,9 +229,6 @@ function wineCase(
 
 const HOSTS: HostOs[] = ['darwin', 'linux', 'win32']
 
-/** The runners whose tool environment `engine_resolve_tool_settings` decides. */
-const ENGINE_RUNNERS: RunnerWord[] = ['legendary', 'gog', 'nile', 'sideload']
-
 const script = (op: string, answer: unknown): Scenario => ({
   rust: { [op]: { answer } }
 })
@@ -272,31 +258,19 @@ const resolvesEngine = (runner: string) =>
     settings: ENGINE_SETTINGS
   })
 
-/** The bridge bottle's composed settings, as `steambridge_bridge_bottle_settings` answers them. */
-const bridgeSettings = (
-  live: boolean,
-  bottle = bridgeBottle(APPS.steam),
-  type = 'crossover'
-) =>
+/** A live bridge's composed settings, as `steambridge_bridge_bottle_settings` answers them. */
+const bridgeSettings = () =>
   script(RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS, {
-    live,
+    live: true,
     settings: {
-      wineCrossoverBottle: bottle,
+      wineCrossoverBottle: bridgeBottle(APPS.steam),
       wineVersion: {
         bin: '/opt/oracle/crossover/wine',
         name: 'CrossOver',
-        type
+        type: 'crossover'
       }
     }
   })
-
-const marker = (kind: string, id: string) => ({
-  kind,
-  id,
-  wineserverBin: ''
-})
-
-const WINE_MANAGER_OVERRIDE = 'wine-manager:Wine-Staging-9.0'
 
 /** The runner's installed title that needs Wine on macOS and Linux (a Windows build). */
 const foreignGame = (runner: RunnerWord) =>
@@ -312,7 +286,7 @@ const usable = (runner: RunnerWord): Scenario =>
         foreignGame(runner),
         titleDoc(runner),
         ownBottle(APPS.steam),
-        bridgeSettings(true)
+        bridgeSettings()
       )
     : scenario(foreignGame(runner), titleDoc(runner), resolvesEngine(runner))
 
@@ -325,129 +299,7 @@ const nativeGame = (runner: RunnerWord, host: HostOs) =>
     titleDoc(runner)
   )
 
-/** Every reason `engine_resolve_tool_settings` can give, and the two ways its answer can fail. */
-const ENGINE_STATES: Array<[string, string, Scenario]> = [
-  [
-    'stored-settings',
-    'Rust answers the stored settings',
-    resolves({ kind: 'stored', settings: ENGINE_SETTINGS })
-  ],
-  [
-    'bottle-not-created',
-    "the title's bottle does not exist yet",
-    resolves({ kind: 'unavailable', reason: 'bottle-not-created' })
-  ],
-  [
-    'no-engine',
-    'there is no engine',
-    resolves({ kind: 'unavailable', reason: 'no-engine' })
-  ],
-  [
-    'invalid-prefix',
-    'the stored prefix is not valid',
-    resolves({ kind: 'unavailable', reason: 'invalid-prefix' })
-  ],
-  [
-    'not-own-bottle',
-    "the bottle is not the title's own",
-    resolves({ kind: 'unavailable', reason: 'not-own-bottle' })
-  ],
-  [
-    'resolver-rejects',
-    'Rust refuses the resolve call',
-    refusal(RUST_ENGINE_RESOLVE_TOOL_SETTINGS, 'engine:bad-args')
-  ],
-  [
-    'resolver-bad-reply',
-    'the resolve answer is none of the three shapes',
-    resolves({ kind: 'unavailable', reason: 'something-else' })
-  ]
-]
-
-/** Every state of a Steam title's bridge bottle the Wine-tool path reads. */
-const STEAM_STATES: Array<[string, string, Scenario[]]> = [
-  ['no-own-bottle', 'no bridge bottle holds the title', []],
-  [
-    'live-other-bottle',
-    "a live bridge runs in a bottle that is not the title's own",
-    [ownBottle(APPS.steam), bridgeSettings(true, 'SharedBottle')]
-  ],
-  [
-    'bridge-rejects',
-    'Rust cannot answer the bridge bottle settings',
-    [
-      ownBottle(APPS.steam),
-      refusal(RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS, 'steambridge:not-ready')
-    ]
-  ],
-  [
-    'idle-crossover-marker',
-    'no live bridge, a bottle marked CrossOver',
-    [
-      ownBottle(APPS.steam, marker('crossover', 'crossover')),
-      bridgeSettings(false)
-    ]
-  ],
-  [
-    'idle-without-crossover',
-    'no live bridge and no CrossOver wine to fall back on',
-    [ownBottle(APPS.steam), bridgeSettings(false, undefined, 'wine')]
-  ],
-  [
-    'fallback-engine',
-    'a bottle marked for a Wine Manager engine that is installed',
-    [
-      ownBottle(APPS.steam, marker('wine-manager', 'Wine-Staging-9.0')),
-      { games: { [APPS.steam]: { engineOverride: WINE_MANAGER_OVERRIDE } } },
-      bridgeSettings(false),
-      script(RUST_ENGINE_NON_CROSSOVER_ENGINE, {
-        wineBin: '{root}/engines/wine',
-        wineserverBin: '{root}/engines/wineserver',
-        label: 'Wine-Staging 9.0',
-        version: '9.0'
-      })
-    ]
-  ],
-  [
-    'fallback-engine-missing',
-    'the older override key names an engine that is not installed',
-    [
-      ownBottle(APPS.steam),
-      {
-        games: {
-          [APPS.steam]: { steamEngineOverride: WINE_MANAGER_OVERRIDE }
-        }
-      },
-      bridgeSettings(false),
-      script(RUST_ENGINE_NON_CROSSOVER_ENGINE, null)
-    ]
-  ],
-  [
-    'non-crossover-marker',
-    'a bottle marked for a non-CrossOver engine with no override',
-    [
-      ownBottle(APPS.steam, marker('wine-manager', 'Wine-Staging-9.0')),
-      bridgeSettings(false),
-      script(RUST_ENGINE_NON_CROSSOVER_ENGINE, null)
-    ]
-  ],
-  [
-    'fallback-engine-bad-reply',
-    'the engine answer is neither an engine nor null',
-    [
-      ownBottle(APPS.steam),
-      { games: { [APPS.steam]: { engineOverride: WINE_MANAGER_OVERRIDE } } },
-      bridgeSettings(false),
-      script(RUST_ENGINE_NON_CROSSOVER_ENGINE, { wineBin: 1 })
-    ]
-  ]
-]
-
-// ── runWineCommandForGame and callTool ───────────────────────────────────────
-
-const RESULT = { stdout: 'out', stderr: '' }
-
-const COMMAND = ['reg', 'query', 'HKCU']
+// ── callTool ─────────────────────────────────────────────────────────────────
 
 /** A sideload entry that carries an install path, which `gamelib-sideload` does not write today. */
 function sideloadWithPath(platform: string): Scenario {
@@ -466,260 +318,6 @@ function sideloadWithPath(platform: string): Scenario {
     ]
   }
 }
-
-function commandCase(
-  runner: string,
-  host: HostOs,
-  name: string,
-  description: string,
-  inputs: Scenario,
-  extra: Record<string, unknown> = {}
-): WineFactsCase {
-  return wineCase(
-    'runWineCommandForGame',
-    runner,
-    host,
-    name,
-    description,
-    [
-      {
-        appName: APPS[runner as RunnerWord] ?? 'some-app',
-        runner,
-        commandParts: COMMAND,
-        ...extra
-      }
-    ],
-    scenario(script(RUST_WINE_RUN_COMMAND_FOR_GAME, RESULT), inputs)
-  )
-}
-
-const PENDING = { pendingInstall: true, wait: true }
-
-const commandForGame: WineFactsCase[] = [
-  ...HOSTS.flatMap((host) =>
-    RUNNERS.map((runner) =>
-      commandCase(
-        runner,
-        host,
-        'installed',
-        'an installed title with a Windows build',
-        usable(runner)
-      )
-    )
-  ),
-  ...HOSTS.map((host) =>
-    commandCase(
-      'sideload',
-      host,
-      'with-install-path',
-      'a sideload entry that carries an install path',
-      scenario(
-        sideloadWithPath('Windows'),
-        titleDoc('sideload'),
-        resolvesEngine('sideload')
-      )
-    )
-  ),
-  ...(['darwin', 'linux'] as const).flatMap((host) =>
-    RUNNERS.filter((runner) => hasNative(runner, host)).map((runner) =>
-      commandCase(
-        runner,
-        host,
-        'native',
-        'a native title',
-        scenario(
-          nativeGame(runner, host),
-          ...(runner === 'steam' ? [ownBottle(APPS.steam)] : [])
-        )
-      )
-    )
-  ),
-  ...RUNNERS.map((runner) =>
-    commandCase(
-      runner,
-      'darwin',
-      'not-installed',
-      'a title the library does not hold',
-      {}
-    )
-  ),
-  ...ENGINE_RUNNERS.map((runner) =>
-    commandCase(
-      runner,
-      'darwin',
-      'no-install-path',
-      'a library entry with no install path',
-      installed(runner, { platform: FOREIGN[runner], installPath: false })
-    )
-  ),
-  commandCase(
-    'steam',
-    'darwin',
-    'no-install-path',
-    'a Steam entry with no install path in its own bottle',
-    scenario(
-      installed('steam', { platform: 'Windows', installPath: false }),
-      ownBottle(APPS.steam)
-    )
-  ),
-  ...ENGINE_STATES.map(([name, description, state]) =>
-    commandCase(
-      'legendary',
-      'darwin',
-      name,
-      description,
-      scenario(foreignGame('legendary'), titleDoc('legendary'), state)
-    )
-  ),
-  ...STEAM_STATES.map(([name, description, states]) =>
-    commandCase(
-      'steam',
-      'darwin',
-      name,
-      description,
-      scenario(foreignGame('steam'), ...states)
-    )
-  ),
-  commandCase(
-    'legendary',
-    'darwin',
-    'renderer-wait-and-verb',
-    "the renderer's wait, verb and folder are not passed on",
-    usable('legendary'),
-    { wait: true, protonVerb: 'run', startFolder: '{root}/elsewhere' }
-  ),
-  ...HOSTS.map((host) =>
-    commandCase(
-      'sideload',
-      host,
-      'pending-install',
-      'Run installer before the game is in the library',
-      scenario(titleDoc('sideload'), resolvesEngine('sideload')),
-      PENDING
-    )
-  ),
-  commandCase(
-    'sideload',
-    'darwin',
-    'pending-install-no-wait',
-    'Run installer without wait',
-    scenario(titleDoc('sideload'), resolvesEngine('sideload')),
-    { pendingInstall: true }
-  ),
-  ...ENGINE_STATES.map(([name, description, state]) =>
-    commandCase(
-      'sideload',
-      'darwin',
-      `pending-install-${name}`,
-      `Run installer: ${description}`,
-      scenario(titleDoc('sideload'), state),
-      PENDING
-    )
-  ),
-  ...RUNNERS.filter((runner) => runner !== 'sideload').map((runner) =>
-    commandCase(
-      runner,
-      'darwin',
-      'pending-install',
-      'a pending install of a runner that is not sideload',
-      {},
-      PENDING
-    )
-  ),
-  commandCase(
-    'steam',
-    'darwin',
-    'id-not-digits',
-    'a Steam id that is not digits',
-    {},
-    { appName: 'abc' }
-  ),
-  commandCase('humble', 'darwin', 'unknown-runner', 'a word no runner is', {}),
-  commandCase(
-    'legendary',
-    'darwin',
-    'op-rejects',
-    'the command op itself refuses',
-    scenario(
-      usable('legendary'),
-      refusal(RUST_WINE_RUN_COMMAND_FOR_GAME, 'wine_run:bad-command')
-    )
-  ),
-  ...(['darwin', 'win32'] as const).flatMap((host) => [
-    wineCase(
-      'runWineCommandForGame',
-      'none',
-      host,
-      'no-argument',
-      'no argument at all',
-      [],
-      script(RUST_WINE_RUN_COMMAND_FOR_GAME, RESULT)
-    ),
-    wineCase(
-      'runWineCommandForGame',
-      'none',
-      host,
-      'string',
-      'a string argument',
-      ['text'],
-      script(RUST_WINE_RUN_COMMAND_FOR_GAME, RESULT)
-    )
-  ])
-]
-
-const PAYLOAD_SETTINGS = {
-  winePrefix: '{root}/payload/prefix',
-  language: 'de',
-  wineVersion: {
-    bin: '/opt/oracle/payload/wine',
-    name: 'payload',
-    type: 'wine'
-  }
-}
-
-function plainCommandCase(
-  host: HostOs,
-  name: string,
-  description: string,
-  args: unknown[],
-  inputs: Scenario = {}
-): WineFactsCase {
-  return wineCase(
-    'runWineCommand',
-    'none',
-    host,
-    name,
-    description,
-    args,
-    scenario(script(RUST_WINE_RUN_COMMAND, RESULT), inputs)
-  )
-}
-
-const plainCommand: WineFactsCase[] = [
-  ...HOSTS.flatMap((host) => [
-    plainCommandCase(
-      host,
-      'with-settings',
-      "the global settings fill every key the payload's gameSettings leaves out",
-      [{ commandParts: COMMAND, wait: true, gameSettings: PAYLOAD_SETTINGS }]
-    ),
-    plainCommandCase(
-      host,
-      'without-settings',
-      'a command with no gameSettings goes through as it came',
-      [{ commandParts: COMMAND, protonVerb: 'run' }]
-    )
-  ]),
-  plainCommandCase('darwin', 'string', 'a string argument', ['text']),
-  plainCommandCase('darwin', 'no-argument', 'no argument at all', []),
-  plainCommandCase(
-    'darwin',
-    'op-rejects',
-    'the command op itself refuses',
-    [{ commandParts: COMMAND }],
-    refusal(RUST_WINE_RUN_COMMAND, 'wine_run:bad-command')
-  )
-]
 
 function toolCase(
   runner: string,
@@ -853,7 +451,7 @@ const tools: WineFactsCase[] = [
   )
 ]
 
-const CASES: WineFactsCase[] = [...commandForGame, ...plainCommand, ...tools]
+const CASES: WineFactsCase[] = tools
 
 // ── The production registration ──────────────────────────────────────────────
 
@@ -879,7 +477,6 @@ const register: RegisterResolvers = (ipc, services) => {
   }
   registerEngineWineResolvers({
     ipc,
-    config: services.config,
     managers: services.managers,
     sendFrontendMessage: services.host.sendFrontendMessage,
     appRuntime: services.appRuntime,

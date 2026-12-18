@@ -262,7 +262,6 @@ export function registerHandlers(deps: {
   const engineSource = engineSourceFrom(deps.services)
   registerEngineWineResolvers({
     ipc,
-    config: deps.services.config,
     managers: deps.services.managers,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     appRuntime: deps.services.appRuntime,

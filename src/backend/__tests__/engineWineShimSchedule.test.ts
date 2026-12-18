@@ -480,42 +480,17 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // markers); Phase 98 deletes the resolvers with the config and the engine state those read.
   // Every resolver row now lists `launcher.ts` among its callers: it imports `engineWineResolvers.ts` for
   // `runWineCommandForGame` (87-36), and the importer check is per file.
-  // 87-36 (D-23): the wine command on a game. `facts` is the game's library entry and tool settings
-  // (`services/gameCommandFacts.ts`: the native flag, the folder and install path, the Steam eligibility and the
-  // resolved settings or the reason there are none); every guard, the command-shape check and the spawn are Rust's.
-  // The renderer's channel and the launcher's known-fix `runInPrefix` step both call it. Phase 98 deletes it with the
-  // library and the config those read.
-  {
-    name: 'runWineCommandForGame',
-    file: 'src/backend/sidecar/engineWineResolvers.ts',
-    shape: 'resolver',
-    inputs: ['facts'],
-    channel: 'RUST_WINE_RUN_COMMAND_FOR_GAME',
-    wiring: ['registerEngineWineResolvers'],
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 Wine fact channel.
-    deletedBy: 98.1
-  },
-  // 87-36 (D-23): the renderer's `runWineCommand` (`command` is the payload with the global settings spread under its
-  // `gameSettings`) and the Wine tool buttons' `callTool` (`facts` as above; the GOG offline-installer check, the
-  // library push and the `done` status run in the registration after it, in the TS order). Phase 98 deletes both with
-  // the config and the library they read; the TS command runner's `runWineCommand` twin went in 88.2-24.
-  {
-    name: 'runWineCommand',
-    file: 'src/backend/sidecar/engineWineResolvers.ts',
-    shape: 'resolver',
-    inputs: ['command'],
-    channel: 'RUST_WINE_RUN_COMMAND',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 Wine fact channel (the other `runWineCommand` hits are the runner adapter's own method, a different symbol).
-    deletedBy: 98.1
-  },
+  // 87-36 (D-23): the Wine tool buttons' `callTool`. `facts` is the game's library entry and tool settings
+  // (`services/gameCommandFacts.ts`); the GOG offline-installer check, the library push and the `done` status run in
+  // the registration after it, in the TS order. 98.1-13: the `runWineCommandForGame` and `runWineCommand` rows left
+  // with their resolvers (Rust answers both), and the file's `wiring` moved here.
   {
     name: 'callTool',
     file: 'src/backend/sidecar/engineWineResolvers.ts',
     shape: 'resolver',
     inputs: ['facts'],
     channel: 'RUST_WINE_TOOL_CALL',
+    wiring: ['registerEngineWineResolvers'],
     callers: ['src/backend/sidecar/handlers.ts'],
     // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 Wine fact channel.
     deletedBy: 98.1

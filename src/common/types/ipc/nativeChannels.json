@@ -2776,6 +2776,202 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [{}], [1, 2]]
     },
+    "runWineCommand": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "command",
+          "type": "{ commandParts: string[] (1..256 of 0..4096), wait?: boolean, protonVerb?: ProtonVerb, gameSettings?: Partial<GameSettings>, gameInstallPath?: string, installFolderName?: string, startFolder?: string, skipPrefixCheckIKnowWhatImDoing?: boolean, ignoreLogging?: boolean, resolveOnExit?: boolean }",
+          "strict": true
+        }
+      ],
+      "returns": "{ stdout: string, stderr: string }",
+      "valid": [
+        [
+          {
+            "commandParts": ["reg", "query", "HKCU"]
+          }
+        ],
+        [
+          {
+            "commandParts": ["winecfg"],
+            "wait": true,
+            "protonVerb": "run",
+            "gameSettings": {
+              "winePrefix": "/p",
+              "language": "de",
+              "wineVersion": {
+                "bin": "/usr/bin/wine",
+                "name": "Wine - System",
+                "type": "wine"
+              }
+            }
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["text"],
+        [{}],
+        [
+          {
+            "commandParts": []
+          }
+        ],
+        [
+          {
+            "commandParts": "winecfg"
+          }
+        ],
+        [
+          {
+            "commandParts": [1]
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "wait": "yes"
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "wait": null
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "protonVerb": "explore"
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "gameSettings": {
+              "nope": 1
+            }
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "gameSettings": {
+              "language": 1
+            }
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "options": {}
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"]
+          },
+          "extra"
+        ]
+      ]
+    },
+    "runWineCommandForGame": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "call",
+          "type": "{ appName: string (1..4096), runner: Runner, commandParts: string[] (1..256 of 0..4096), wait?: boolean, pendingInstall?: boolean }",
+          "strict": true
+        }
+      ],
+      "returns": "ExecResult",
+      "valid": [
+        [
+          {
+            "appName": "Quail",
+            "runner": "legendary",
+            "commandParts": ["reg", "query", "HKCU"]
+          }
+        ],
+        [
+          {
+            "appName": "sideloadapp1",
+            "runner": "sideload",
+            "commandParts": ["setup.exe"],
+            "wait": true,
+            "pendingInstall": true
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["text"],
+        [
+          {
+            "runner": "gog",
+            "commandParts": ["a"]
+          }
+        ],
+        [
+          {
+            "appName": "",
+            "runner": "gog",
+            "commandParts": ["a"]
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "humble",
+            "commandParts": ["a"]
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "gog",
+            "commandParts": []
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "gog",
+            "commandParts": ["a"],
+            "pendingInstall": 1
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "gog",
+            "commandParts": ["a"],
+            "protonVerb": "run"
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "gog",
+            "commandParts": ["a"],
+            "startFolder": "/x"
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "gog",
+            "commandParts": ["a"]
+          },
+          "extra"
+        ]
+      ]
+    },
     "toggleDXVK": {
       "kind": "invoke",
       "slice": "wine",

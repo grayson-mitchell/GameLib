@@ -1117,6 +1117,11 @@ impl NativeRouter {
         // 98.1-12: the DXVK toggles and the Winetricks channels, whose game facts are gathered in Rust.
         invoke.insert("toggleDXVK", wine_dispatch::toggle_dxvk);
         invoke.insert("toggleDXVKNVAPI", wine_dispatch::toggle_dxvk_nvapi);
+        invoke.insert("runWineCommand", wine_dispatch::run_wine_command);
+        invoke.insert(
+            "runWineCommandForGame",
+            wine_dispatch::run_wine_command_for_game,
+        );
         invoke.insert("toggleVKD3D", wine_dispatch::toggle_vkd3d);
         invoke.insert("winetricksApply", wine_dispatch::winetricks_apply);
         invoke.insert("winetricksAvailable", wine_dispatch::winetricks_available);

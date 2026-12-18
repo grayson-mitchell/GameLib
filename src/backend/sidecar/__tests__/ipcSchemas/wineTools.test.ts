@@ -8,69 +8,10 @@ import {
   type FixtureTable
 } from 'backend/testUtils/ipcSchemaFixtures'
 
-const wineInstallation = {
-  bin: '/usr/bin/wine',
-  name: 'Wine - System',
-  type: 'wine'
-}
-
-const asyncTable: FixtureTable<typeof wineToolsAsyncArgs> = {
-  runWineCommand: {
-    valid: [
-      [
-        {
-          commandParts: ['/home/user/Games/setup.exe'],
-          wait: true,
-          protonVerb: 'runinprefix',
-          gameSettings: { winePrefix: '/p', wineVersion: wineInstallation }
-        }
-      ],
-      [{ commandParts: ['winecfg'] }],
-      // Partial: a game-less caller may omit wineVersion/winePrefix (the handler fills them).
-      [{ commandParts: ['winecfg'], gameSettings: { enableEsync: true } }]
-    ],
-    invalid: [
-      [{ commandParts: ['x'], gameSettings: { undeclaredKey: 1 } }],
-      [{ commandParts: ['x'], gameSettings: { enableEsync: 'yes' } }],
-      [{ commandParts: [] }],
-      [{ commandParts: ['x', 7] }],
-      [{ commandParts: ['x'], onSpawn: 'fn' }],
-      [{ commandParts: ['x'.repeat(4097)] }]
-    ]
-  },
-  // Phase 87 (87-35, D-14): `winetricksQueueState` and `winetricksCancelRemaining` are native `wine` channels;
-  // their vectors are in `nativeChannels.json`.
-  runWineCommandForGame: {
-    valid: [
-      [
-        {
-          appName: 'abc',
-          runner: 'sideload',
-          commandParts: ['/home/user/setup.exe'],
-          wait: true,
-          pendingInstall: true
-        }
-      ],
-      [{ appName: 'abc', runner: 'legendary', commandParts: ['winecfg'] }]
-    ],
-    invalid: [
-      [{ appName: 'abc', runner: 'legendary', commandParts: [] }],
-      [
-        {
-          appName: 'abc',
-          runner: 'legendary',
-          commandParts: ['x'],
-          protonVerb: 'run'
-        }
-      ],
-      [{ appName: 'abc', runner: 'legendary', commandParts: 'winecfg' }]
-    ]
-  }
-  // Phase 87 (87-20, D-14): `installWineVersion`, `refreshWineVersionInfo` and `removeWineVersion` are
-  // native `wine` channels; their vectors are in `nativeChannels.json`.
-  // Phase 87 (87-24, D-14): `wine.isValidVersion` is a native `wine` channel; its vectors are in
-  // `nativeChannels.json`.
-}
+// Every wine tool invoke is a native `wine` channel (the DXVK and Winetricks calls since 98.1-12, `runWineCommand` and
+// `runWineCommandForGame` since 98.1-13, the rest since Phase 87); their vectors are in `nativeChannels.json`, so the
+// domain has no zod invoke left to fixture.
+const asyncTable: FixtureTable<typeof wineToolsAsyncArgs> = {}
 
 // D-12: push schemas are typing only, never parsed at runtime; these fixtures just pin the
 // declared shapes against the backend senders' real arguments.

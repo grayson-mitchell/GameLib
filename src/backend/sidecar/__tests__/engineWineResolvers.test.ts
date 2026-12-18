@@ -6,23 +6,17 @@
  */
 import {
   RUST_WINE_RELEASES_INFO_READY,
-  RUST_WINE_RUN_COMMAND,
-  RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL
 } from 'common/types/sidecarTransport'
-import { defined } from 'backend/testUtils/indexed'
 
 import { EventEmitter } from 'events'
 import { createIpcRegistry, type IpcRegistry } from '../ipcRegistry'
 import {
   callTool,
   registerEngineWineResolvers,
-  runWineCommand,
-  runWineCommandForGame,
   type EngineWineResolverDeps
 } from '../engineWineResolvers'
 
-const GLOBAL_SETTINGS = { winePrefix: '/global/prefix', enableEsync: false }
 const TOOL_SETTINGS = {
   winePrefix: '/bottle',
   marker: 'resolved-tool-settings'
@@ -58,7 +52,6 @@ function makeDeps(answer: unknown = true): EngineWineResolverDeps & {
     registry,
     ipc: registry,
     requestRustInvoke,
-    config: { getSettings: () => GLOBAL_SETTINGS as never },
     sendFrontendMessage: ((channel: string, payload: unknown) => {
       sent.push([channel, payload])
       log.push(`push:${channel}`)
@@ -100,224 +93,13 @@ function makeDeps(answer: unknown = true): EngineWineResolverDeps & {
 }
 
 describe('registerEngineWineResolvers', () => {
-  it('registers the three resolvers once each, as invoke handles and nothing else', () => {
+  it('registers the one resolver once, as an invoke handle and nothing else', () => {
     const deps = makeDeps(true)
     registerEngineWineResolvers(deps)
-    // The DXVK toggles and the Winetricks channels are native (98.1-12), and so is the engine state (98.1-13).
-    expect([...deps.registry.handlerMap().keys()].sort()).toEqual(
-      ['runWineCommandForGame', 'runWineCommand', 'callTool'].sort()
-    )
+    // The DXVK toggles and the Winetricks channels are native (98.1-12), and so are the engine state and the two
+    // run-command channels (98.1-13).
+    expect([...deps.registry.handlerMap().keys()]).toEqual(['callTool'])
     expect([...deps.registry.listenerMap().keys()]).toEqual([])
-  })
-})
-
-// 87-36 (D-23): the wine command on a game. The resolver gathers the facts only TypeScript holds (`gameCommandFacts`),
-// then makes the one typed call; every guard is Rust's, so the resolver never judges the command.
-describe('runWineCommandForGame', () => {
-  const FACTS = {
-    runner: 'gog',
-    appName: 'app-1',
-    settings: TOOL_SETTINGS,
-    steamEligible: true,
-    isNative: false,
-    folderName: 'Game Folder',
-    installPath: '/games/Game Folder'
-  }
-
-  it('gathers the facts for a game and sends them with the command in one typed call', async () => {
-    const deps = makeDeps({ stdout: 'out', stderr: '', code: 0 })
-    const result = await runWineCommandForGame(deps, {
-      runner: 'gog',
-      appName: 'app-1',
-      commandParts: ['/games/Game Folder/fix.exe'],
-      wait: true,
-      protonVerb: 'run'
-    })
-    expect(result).toEqual({ stdout: 'out', stderr: '', code: 0 })
-    expect(deps.factsFor).toEqual([['gog', 'app-1', { pendingInstall: false }]])
-    expect(deps.calls).toEqual([
-      [
-        RUST_WINE_RUN_COMMAND_FOR_GAME,
-        [
-          {
-            ...FACTS,
-            pendingInstall: undefined,
-            commandParts: ['/games/Game Folder/fix.exe'],
-            wait: true,
-            protonVerb: 'run',
-            startFolder: undefined
-          }
-        ]
-      ]
-    ])
-  })
-
-  it('sends the commandParts exactly as they came, so the Rust shape guard (not this resolver) judges them', async () => {
-    const deps = makeDeps({ stdout: '', stderr: '' })
-    for (const commandParts of ['winecfg', [], null, [1], ["it's a path"]]) {
-      deps.calls.length = 0
-      await runWineCommandForGame(deps, {
-        runner: 'gog',
-        appName: 'app-1',
-        commandParts
-      })
-      const request = deps.calls[0]?.[1][0] as { commandParts: unknown }
-      expect(request.commandParts).toBe(commandParts)
-    }
-  })
-
-  it('asks for a pending install and passes the caller wait through for it', async () => {
-    const deps = makeDeps({ stdout: '', stderr: '' })
-    await runWineCommandForGame(deps, {
-      runner: 'sideload',
-      appName: 'a-2',
-      commandParts: ['setup.exe'],
-      wait: true,
-      pendingInstall: true
-    })
-    expect(deps.factsFor).toEqual([
-      ['sideload', 'a-2', { pendingInstall: true }]
-    ])
-    expect(deps.calls[0]?.[1][0]).toMatchObject({
-      pendingInstall: true,
-      wait: true
-    })
-  })
-
-  it("lets Rust's refusal reach the caller instead of swallowing it", async () => {
-    const deps = makeDeps(
-      new Error('wine_run_command_for_game:bad-command-parts')
-    )
-    await expect(
-      runWineCommandForGame(deps, {
-        runner: 'gog',
-        appName: 'app-1',
-        commandParts: 'nope'
-      })
-    ).rejects.toThrow('wine_run_command_for_game:bad-command-parts')
-  })
-
-  it('lets a facts failure reach the caller and makes no Rust call', async () => {
-    const deps = makeDeps(true)
-    deps.gameCommandFacts = () => Promise.reject(new Error('no such game'))
-    await expect(
-      runWineCommandForGame(deps, {
-        runner: 'gog',
-        appName: 'missing',
-        commandParts: ['winecfg']
-      })
-    ).rejects.toThrow('no such game')
-    expect(deps.calls).toEqual([])
-  })
-
-  describe('the renderer channel', () => {
-    it('runs the renderer command with wait false and runinprefix, whatever wait the renderer sent', async () => {
-      const deps = makeDeps({ stdout: '', stderr: '' })
-      registerEngineWineResolvers(deps)
-      await deps.registry.getHandler('runWineCommandForGame')?.({} as never, {
-        appName: 'app-1',
-        runner: 'gog',
-        commandParts: ["C:\\Games\\It's here\\a b.exe", '-x'],
-        wait: true
-      })
-      expect(deps.calls[0]?.[1][0]).toMatchObject({
-        runner: 'gog',
-        appName: 'app-1',
-        pendingInstall: false,
-        wait: false,
-        protonVerb: 'runinprefix',
-        commandParts: ["C:\\Games\\It's here\\a b.exe", '-x']
-      })
-    })
-
-    it('carries the wait only for a pending install, which is sideload only in Rust', async () => {
-      const deps = makeDeps({ stdout: '', stderr: '' })
-      registerEngineWineResolvers(deps)
-      await deps.registry.getHandler('runWineCommandForGame')?.({} as never, {
-        appName: 'a-2',
-        runner: 'sideload',
-        commandParts: ['setup.exe'],
-        wait: true,
-        pendingInstall: true
-      })
-      expect(deps.factsFor).toEqual([
-        ['sideload', 'a-2', { pendingInstall: true }]
-      ])
-      expect(deps.calls[0]?.[1][0]).toMatchObject({
-        pendingInstall: true,
-        wait: true
-      })
-    })
-
-    it('treats a non-boolean pendingInstall and wait as absent', async () => {
-      const deps = makeDeps({ stdout: '', stderr: '' })
-      registerEngineWineResolvers(deps)
-      await deps.registry.getHandler('runWineCommandForGame')?.({} as never, {
-        appName: 'app-1',
-        runner: 'gog',
-        commandParts: ['winecfg'],
-        wait: 'true',
-        pendingInstall: 'true'
-      })
-      expect(deps.calls[0]?.[1][0]).toMatchObject({
-        pendingInstall: false,
-        wait: false
-      })
-    })
-  })
-})
-
-// 87-36 (D-23): `runWineCommand` spreads the global settings under the caller's `gameSettings` and sends the command
-// in one typed call; the Rust op judges the command, so the resolver never re-shapes anything else.
-describe('runWineCommand', () => {
-  it('fills absent gameSettings keys from the global settings, the payload keys winning', async () => {
-    const deps = makeDeps({ stdout: 'out', stderr: '', code: 0 })
-    const result = await runWineCommand(deps, {
-      commandParts: ['winecfg'],
-      wait: true,
-      gameSettings: { winePrefix: '/game/prefix' } as never
-    })
-    expect(result).toEqual({ stdout: 'out', stderr: '', code: 0 })
-    expect(deps.calls).toEqual([
-      [
-        RUST_WINE_RUN_COMMAND,
-        [
-          {
-            commandParts: ['winecfg'],
-            wait: true,
-            gameSettings: { enableEsync: false, winePrefix: '/game/prefix' }
-          }
-        ]
-      ]
-    ])
-  })
-
-  it('sends a command with no gameSettings exactly as it came', async () => {
-    const deps = makeDeps({ stdout: '', stderr: '' })
-    const command = { commandParts: ['wineboot', '-u'], wait: false }
-    await runWineCommand(deps, command)
-    expect(deps.calls[0]?.[0]).toBe(RUST_WINE_RUN_COMMAND)
-    expect(deps.calls[0]?.[1][0]).toBe(command)
-  })
-
-  it("lets Rust's refusal reach the renderer", async () => {
-    const deps = makeDeps(new Error('wine_run_command:bad-args'))
-    await expect(
-      runWineCommand(deps, { commandParts: ['winecfg'] })
-    ).rejects.toThrow('wine_run_command:bad-args')
-  })
-
-  it('is registered once as the runWineCommand handle, carrying the renderer argument', async () => {
-    const deps = makeDeps({ stdout: '', stderr: '' })
-    registerEngineWineResolvers(deps)
-    await deps.registry.getHandler('runWineCommand')?.({} as never, {
-      commandParts: ['winecfg'],
-      gameSettings: {}
-    })
-    expect(deps.calls[0]?.[1][0]).toEqual({
-      commandParts: ['winecfg'],
-      gameSettings: GLOBAL_SETTINGS
-    })
   })
 })
 

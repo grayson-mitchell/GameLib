@@ -125,7 +125,6 @@ import {
   RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH,
   RUST_WINE_DISCOVER_CROSSOVER,
-  RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
@@ -232,7 +231,6 @@ import {
   RUST_LAUNCH_SETUP_WRAPPERS,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_WINE_RELEASES_INFO_READY,
-  RUST_WINE_RUN_COMMAND,
   RUST_WINE_VALID,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE,
@@ -1539,24 +1537,14 @@ export const rustInvokeArgs = {
   [RUST_WINE_RELEASES_INFO_READY]: z.tuple([
     z.unknown().meta({ title: 'releasesInfo', 'x-rust-value': true })
   ]),
-  // Phase 87 (SVC-02, 87-24): the wine core ops. `wine_valid` takes one WineInstallation (or null);
-  // `wine_run_command` one WineCommandArgs object, both opaque here and decoded by the shell and the crate
-  // (the shell adds its own process environment and Darwin release as the host facts).
+  // Phase 87 (SVC-02, 87-24): the wine core op. `wine_valid` takes one WineInstallation (or null).
   [RUST_WINE_VALID]: z.tuple([wineInstallation]),
-  [RUST_WINE_RUN_COMMAND]: z.tuple([
-    z.unknown().meta({ title: 'command', 'x-rust-value': true })
-  ]),
   // Phase 87 (SVC-02, 87-26): wine discovery. `wine_discover_crossover` takes nothing; the shell builds the
   // crate's DiscoveryHost itself (T-87-71).
   [RUST_WINE_DISCOVER_CROSSOVER]: empty,
-  // Phase 87 (SVC-02, 87-36): a wine command on a game. One object, the game facts and the command, opaque here and
-  // decoded strictly by the crate (`ForGameArgs`, deny_unknown_fields); the command's shape (`commandParts`) is
-  // the crate's guard to judge, so it travels as the renderer sent it. The wine host facts are the shell's.
-  [RUST_WINE_RUN_COMMAND_FOR_GAME]: z.tuple([
-    z.unknown().meta({ title: 'request', 'x-rust-value': true })
-  ]),
-  // Phase 87 (SVC-02, 87-36): `callTool`'s winecfg and runExe. One object, the tool, the exe and the same game facts,
-  // opaque here and decoded strictly by the crate (`CallToolArgs`, deny_unknown_fields).
+  // Phase 87 (SVC-02, 87-36): `callTool`'s winecfg and runExe. One object, the tool, the exe and the game facts,
+  // opaque here and decoded strictly by the crate (`CallToolArgs`, deny_unknown_fields). The wine host facts are the
+  // shell's.
   [RUST_WINE_TOOL_CALL]: z.tuple([
     z.unknown().meta({ title: 'request', 'x-rust-value': true })
   ]),

@@ -185,10 +185,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 87 plan 20: the refresh and the releases-info check walk up to seven feeds in turn. Not dialog
     // channels either. (The runtime download and the manager install lost their sidecar callers in 88.1-19.)
     'RUST_WINE_RELEASES_INFO_READY',
-    // Phase 87 plan 24: wine_run_command runs a wine command with no time limit of its own (winetricks,
-    // an installer), ended by its own exit, a cancel or the shutdown. The existence check wine_valid stays
-    // bounded. Not a dialog channel either.
-    'RUST_WINE_RUN_COMMAND',
     // Phase 87 plan 42: engine_bottle_prepare may download DXVK, so it has no limit of its own beyond the shutdown.
     // Not a dialog channel either. (96.1-09: engine_bottle_create_fallback is no longer a TS-facing channel.)
     'RUST_ENGINE_BOTTLE_PREPARE',
@@ -204,10 +200,8 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 87 plan 56a: engine_fallback_ensure is the first-need ~228 MB pinned-engine download, ended by its own result, the
     // caller's engine_cancel or the shutdown (D-17). Not a dialog channel.
     'RUST_ENGINE_FALLBACK_ENSURE',
-    // Phase 87 plan 36: wine_run_command_for_game runs one wine command on a game (an installer, a known-fix
-    // program with wait true), ended by the program or the shutdown. Not a dialog channel either.
-    'RUST_WINE_RUN_COMMAND_FOR_GAME',
-    // Phase 87 plan 36: wine_tool_call is the same for the Wine tool buttons (winecfg, Run EXE in prefix).
+    // Phase 87 plan 36: wine_tool_call runs one wine command for the Wine tool buttons (winecfg, Run EXE in prefix),
+    // ended by the program or the shutdown. Not a dialog channel. (98.1-13: the two run-command calls retired.)
     'RUST_WINE_TOOL_CALL',
     // Phase 88.1 plan 08: launch_verify_wine_prefix may wait on a wineboot for a cold prefix (haveToWait), past the generic
     // 60 s cap; the wine command core bounds and reaps it and the shutdown cancels it. Not a dialog channel either.

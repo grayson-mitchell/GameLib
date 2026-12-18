@@ -5,7 +5,7 @@
 //! reach the op), but the native handlers (`store_embed_native`, `game_native`, `app_shell_native`, `connectivity_native`,
 //! `native_router`, the runner dispatchers' decode tables, the sideload recents seam and, since 98.1-09, `tray` for
 //! `tray_set_icon`, `settings_native` for `settings_set` and, since 98.1-10, `info_dispatch` for `info_crossover_rating_map`,
-//! which `compat_native` calls) still call the same ops in process
+//! which `compat_native` calls, and since 98.1-13 `wine_dispatch` for the two run-command ops) still call the same ops in process
 //! and keep their decode. The bodies are the generated ones, unchanged, so the refusals and their fixed texts are exactly
 //! what they were. Nothing here is generated: a change is a hand edit, and a struct goes when its last in-process caller does.
 //!
@@ -894,6 +894,39 @@ impl WineWinetricksInstalledArgs {
                 .clone(),
         )
         .map_err(|_| "wine_winetricks_installed:bad-args".to_string())?;
+        Ok(Self { request })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct WineRunCommandArgs {
+    pub(crate) command: Value,
+}
+
+impl WineRunCommandArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let command = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "wine_run_command:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "wine_run_command:bad-args".to_string())?;
+        Ok(Self { command })
+    }
+}
+#[derive(Debug, Clone)]
+pub(crate) struct WineRunCommandForGameArgs {
+    pub(crate) request: Value,
+}
+
+impl WineRunCommandForGameArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let request = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "wine_run_command_for_game:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "wine_run_command_for_game:bad-args".to_string())?;
         Ok(Self { request })
     }
 }

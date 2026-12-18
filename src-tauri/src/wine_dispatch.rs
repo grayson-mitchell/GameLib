@@ -16,12 +16,16 @@
 
 use super::*;
 
-use crate::wine_facts::{tool_target, ProdWineFactReads, WineFactReads, WineOp};
+use crate::wine_facts::{
+    game_command_facts, tool_target, ProdWineFactReads, WineFactReads, WineOp,
+};
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
+use gamelib_store::migrate::strip::accepts;
+use gamelib_store::schema::schemas;
 use gamelib_wine::ctx::WineCtx;
 use gamelib_wine::manager::install::InstallSettings;
 use gamelib_wine::runtimes::RuntimeName;
@@ -29,7 +33,7 @@ use gamelib_wine::tools::dxmt::{spawn_dxmt_boot_update, DxmtReleasesInfo, DXMT_B
 use gamelib_wine::tools::macho::{MachoScan, WinemacMetalCheck};
 use gamelib_wine::tools::ToolsHost;
 use gamelib_wine::CancellationToken;
-use serde_json::Map;
+use serde_json::{json, Map};
 
 /// The one context, set once by [`install`].
 static WINE_CTX: OnceLock<Arc<WineCtx>> = OnceLock::new();
@@ -1134,30 +1138,224 @@ pub(crate) fn rpc_wine_valid(args: &[Value]) -> Result<Value, String> {
 
 // ── A wine command (`runWineCommand`, `runWineCommandForGame`) ───────────────────────────────────────
 
-/// Decodes the one argument of `runWineCommand`.
-pub(crate) fn parse_run_command(_args: &[Value]) -> Result<(), Rejection> {
-    Err(("(args)", "not_implemented"))
+/// The longest command part, install path and start folder `runWineCommand` takes, in characters.
+const COMMAND_TEXT_MAX: usize = 4096;
+/// The most parts one command has.
+const COMMAND_PARTS_MAX: usize = 256;
+/// The longest `installFolderName`.
+const FOLDER_NAME_MAX: usize = 1024;
+/// The words `protonVerb` takes.
+const PROTON_VERBS: &[&str] = &[
+    "run",
+    "waitforexitandrun",
+    "runinprefix",
+    "destroyprefix",
+    "getcompatpath",
+    "getnativepath",
+];
+
+/// The one object of a run-command call, with only the members in `declared`.
+fn command_object<'a>(
+    args: &'a [Value],
+    declared: &[&str],
+) -> Result<&'a Map<String, Value>, Rejection> {
+    let map = match args {
+        [] => return Err(("(args)", "too_small")),
+        [Value::Object(map)] => map,
+        [_] => return Err(("0", "invalid_type")),
+        _ => return Err(("(args)", "too_big")),
+    };
+    if map.keys().any(|key| !declared.contains(&key.as_str())) {
+        return Err(("0", "unrecognized_keys"));
+    }
+    Ok(map)
 }
 
-/// Decodes the one argument of `runWineCommandForGame`.
-pub(crate) fn parse_run_for_game(_args: &[Value]) -> Result<(), Rejection> {
-    Err(("(args)", "not_implemented"))
+/// `commandParts`: 1 to 256 strings of at most 4096 characters.
+fn command_parts(map: &Map<String, Value>) -> Result<(), Rejection> {
+    const PATH: &str = "0.commandParts";
+    let Some(Value::Array(parts)) = map.get("commandParts") else {
+        return Err((PATH, "invalid_type"));
+    };
+    match parts.len() {
+        0 => return Err((PATH, "too_small")),
+        count if count > COMMAND_PARTS_MAX => return Err((PATH, "too_big")),
+        _ => {}
+    }
+    for part in parts {
+        let Value::String(part) = part else {
+            return Err((PATH, "invalid_type"));
+        };
+        if part.chars().count() > COMMAND_TEXT_MAX {
+            return Err((PATH, "too_big"));
+        }
+    }
+    Ok(())
 }
 
-/// `runWineCommand`: the command, the global settings filling what its `gameSettings` leave out.
+/// Each of `keys` that is present is a boolean.
+fn optional_flags(map: &Map<String, Value>, keys: &[&'static str]) -> Result<(), Rejection> {
+    match keys
+        .iter()
+        .find(|key| map.get(**key).is_some_and(|value| !value.is_boolean()))
+    {
+        Some(_) => Err(("0", "invalid_type")),
+        None => Ok(()),
+    }
+}
+
+/// Decodes the one argument of `runWineCommand`: a command and, optionally, how it runs and a part of the game
+/// settings, each strictly typed (a `null` is no absence).
+pub(crate) fn parse_run_command(args: &[Value]) -> Result<(), Rejection> {
+    let map = command_object(
+        args,
+        &[
+            "commandParts",
+            "wait",
+            "protonVerb",
+            "gameSettings",
+            "gameInstallPath",
+            "installFolderName",
+            "startFolder",
+            "skipPrefixCheckIKnowWhatImDoing",
+            "ignoreLogging",
+            "resolveOnExit",
+        ],
+    )?;
+    command_parts(map)?;
+    optional_flags(
+        map,
+        &[
+            "wait",
+            "skipPrefixCheckIKnowWhatImDoing",
+            "ignoreLogging",
+            "resolveOnExit",
+        ],
+    )?;
+    if map
+        .get("protonVerb")
+        .is_some_and(|verb| !verb.as_str().is_some_and(|v| PROTON_VERBS.contains(&v)))
+    {
+        return Err(("0.protonVerb", "invalid_value"));
+    }
+    for (key, path, max) in [
+        ("gameInstallPath", "0.gameInstallPath", COMMAND_TEXT_MAX),
+        ("installFolderName", "0.installFolderName", FOLDER_NAME_MAX),
+        ("startFolder", "0.startFolder", COMMAND_TEXT_MAX),
+    ] {
+        match map.get(key) {
+            None => {}
+            Some(Value::String(text)) if text.chars().count() <= max => {}
+            Some(Value::String(_)) => return Err((path, "too_big")),
+            Some(_) => return Err((path, "invalid_type")),
+        }
+    }
+    let settings_rejected = map.get("gameSettings").is_some_and(|settings| {
+        !accepts(
+            &schemas().settings_game,
+            &gamelib_store::json::Json::from(settings.clone()),
+        )
+    });
+    if settings_rejected {
+        return Err(("0.gameSettings", "invalid_value"));
+    }
+    Ok(())
+}
+
+/// Decodes the one argument of `runWineCommandForGame`: a game of one of the five runners, a command and the two
+/// optional flags. The verb and the start folder are not the caller's to choose.
+pub(crate) fn parse_run_for_game(args: &[Value]) -> Result<(), Rejection> {
+    let map = command_object(
+        args,
+        &[
+            "appName",
+            "runner",
+            "commandParts",
+            "wait",
+            "pendingInstall",
+        ],
+    )?;
+    let Some(Value::String(app_name)) = map.get("appName") else {
+        return Err(("0.appName", "invalid_type"));
+    };
+    match app_name.chars().count() {
+        0 => return Err(("0.appName", "too_small")),
+        chars if chars > COMMAND_TEXT_MAX => return Err(("0.appName", "too_big")),
+        _ => {}
+    }
+    if !map
+        .get("runner")
+        .and_then(Value::as_str)
+        .is_some_and(|runner| QUEUE_RUNNERS.contains(&runner))
+    {
+        return Err(("0.runner", "invalid_value"));
+    }
+    command_parts(map)?;
+    optional_flags(map, &["wait", "pendingInstall"])
+}
+
+/// `runWineCommand`: the command, the global settings filling what its `gameSettings` leave out (the caller's
+/// keys win). A command with no `gameSettings` goes through as it came.
 pub(crate) fn run_command_reply(
-    _reads: &dyn WineFactReads,
-    _command: &Value,
+    reads: &dyn WineFactReads,
+    command: &Value,
 ) -> Result<Value, String> {
-    Err("run_command_reply: not implemented".to_string())
+    let mut command = command.clone();
+    if let Some(Value::Object(given)) = command.get_mut("gameSettings") {
+        let mut settings = reads.global_settings()?;
+        settings.extend(std::mem::take(given));
+        *given = settings;
+    }
+    reads.wine_op(WineOp::RunCommand, &[command])
 }
 
-/// `runWineCommandForGame`: one wine command on a game, in the game's own bottle.
-pub(crate) fn run_for_game_reply(
-    _reads: &dyn WineFactReads,
-    _call: &Value,
-) -> Result<Value, String> {
-    Err("run_for_game_reply: not implemented".to_string())
+/// `runWineCommandForGame`: one wine command on a game, in the game's own bottle. The verb is always
+/// `runinprefix` and only a pending install carries the caller's `wait`; the crate judges every guard.
+pub(crate) fn run_for_game_reply(reads: &dyn WineFactReads, call: &Value) -> Result<Value, String> {
+    let pending = call["pendingInstall"] == true;
+    let mut request = game_command_facts(
+        reads,
+        call["runner"].as_str().unwrap_or_default(),
+        call["appName"].as_str().unwrap_or_default(),
+        pending,
+        false,
+    )?;
+    request["pendingInstall"] = json!(pending);
+    request["commandParts"] = call["commandParts"].clone();
+    request["wait"] = json!(pending && call["wait"] == true);
+    request["protonVerb"] = json!("runinprefix");
+    reads.wine_op(WineOp::RunCommandForGame, &[request])
+}
+
+/// The native `runWineCommand` handler (slice `wine`): one wine command in the prefix the caller's `gameSettings`
+/// name. Decode first, then the settings writes sent before this call, then the command on a plain thread, which
+/// holds a shutdown registrant until it ends.
+pub(crate) fn run_wine_command(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        parse_run_command(&args)
+            .map_err(|(path, code)| invalid_args("runWineCommand", &[path], &[code]))?;
+        wine_ctx().ok_or_else(|| "runWineCommand: not ready".to_string())?;
+        settings_native::settings_barrier(&ctx).await?;
+        compat_native::held("wine-run-command", move || {
+            run_command_reply(&ProdWineFactReads::new("runWineCommand")?, &args[0])
+        })
+        .await
+    })
+}
+
+/// The native `runWineCommandForGame` handler (slice `wine`): the game's facts gathered here, then the command in
+/// the game's own bottle, on a plain thread as [`run_wine_command`].
+pub(crate) fn run_wine_command_for_game(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        parse_run_for_game(&args)
+            .map_err(|(path, code)| invalid_args("runWineCommandForGame", &[path], &[code]))?;
+        wine_ctx().ok_or_else(|| "runWineCommandForGame: not ready".to_string())?;
+        settings_native::settings_barrier(&ctx).await?;
+        compat_native::held("wine-run-command-for-game", move || {
+            run_for_game_reply(&ProdWineFactReads::new("runWineCommandForGame")?, &args[0])
+        })
+        .await
+    })
 }
 
 /// The host facts the crate may not read for `wine_run_command`: this process's environment (the merge
@@ -1267,11 +1465,9 @@ pub(crate) fn rpc_wine_winetricks_installed(args: &[Value]) -> Result<Value, Str
     winetricks_read_op("wine_winetricks_installed", args)
 }
 
-/// The `wine_run_command` `rustInvoke` arm: one `WineCommandArgs` object, to which the shell adds
+/// The `wine_run_command` in-process op (the `runWineCommand` channel): one `WineCommandArgs` object, to which the shell adds
 /// [`wine_run_host`]. The crate decodes the command strictly (an unknown key is `wine_run_command:bad-args`)
-/// and runs it on this thread, which is the dispatcher's worker, until it ends or the app shuts down. No TS
-/// caller yet (the sync-callback `runWineCommand` stays a scheduled twin until Phase 88), so the arm is
-/// proven by the unit tests and the crate's goldens.
+/// and runs it on this thread until it ends or the app shuts down.
 pub(crate) fn rpc_wine_run_command(args: &[Value]) -> Result<Value, String> {
     WineRunCommandArgs::from_args(args)?;
     let [command @ Value::Object(_)] = args else {
@@ -1284,13 +1480,12 @@ pub(crate) fn rpc_wine_run_command(args: &[Value]) -> Result<Value, String> {
     )
 }
 
-/// The `wine_run_command_for_game` `rustInvoke` arm (the `runWineCommandForGame` resolver and the launcher's
-/// known-fix `runInPrefix` step, 87-36): one object, the game facts the resolver gathered and the command, to
-/// which the shell adds [`wine_run_host`]. The crate decodes it strictly (an unknown key is
+/// The `wine_run_command_for_game` in-process op (the `runWineCommandForGame` channel, 87-36): one object, the
+/// game's facts and the command, to which the shell adds [`wine_run_host`]. The crate decodes it strictly (an unknown key is
 /// `wine_run_command_for_game:bad-args`), judges the command's shape first (`bad-command-parts`, nothing
 /// spawned), then the Steam, native and install-path guards, and spawns through its labelled Helper spawn. A
-/// refused command answers the empty result and logs one line. Unbounded in the sidecar (a wine command runs
-/// until the program ends or the app shuts down).
+/// refused command answers the empty result and logs one line. A wine command runs until the program ends or
+/// the app shuts down.
 pub(crate) fn rpc_wine_run_command_for_game(args: &[Value]) -> Result<Value, String> {
     WineRunCommandForGameArgs::from_args(args)?;
     let [request @ Value::Object(_)] = args else {
@@ -2947,5 +3142,39 @@ mod tests {
     #[test]
     fn the_wine_slice_is_the_one_the_manifest_names() {
         assert_eq!(crate::native_router::WINE_SLICE, "wine");
+    }
+
+    /// The length bounds of the two run-command decodes, which the manifest's vectors are too short to carry.
+    #[test]
+    fn the_run_command_decodes_hold_the_length_bounds() {
+        let parts = |count: usize, length: usize| vec!["x".repeat(length); count];
+        let command = |count: usize, length: usize| {
+            parse_run_command(&[serde_json::json!({ "commandParts": parts(count, length) })])
+        };
+        assert_eq!(command(256, 4096), Ok(()));
+        assert_eq!(command(257, 1), Err(("0.commandParts", "too_big")));
+        assert_eq!(command(1, 4097), Err(("0.commandParts", "too_big")));
+
+        for (key, path, max) in [
+            ("gameInstallPath", "0.gameInstallPath", 4096),
+            ("installFolderName", "0.installFolderName", 1024),
+            ("startFolder", "0.startFolder", 4096),
+        ] {
+            let with = |length: usize| {
+                parse_run_command(&[
+                    serde_json::json!({ "commandParts": ["x"], key: "x".repeat(length) }),
+                ])
+            };
+            assert_eq!(with(max), Ok(()), "{key}");
+            assert_eq!(with(max + 1), Err((path, "too_big")), "{key}");
+        }
+
+        let for_game = |name: usize| {
+            parse_run_for_game(&[serde_json::json!({
+                "appName": "x".repeat(name), "runner": "gog", "commandParts": ["x"]
+            })])
+        };
+        assert_eq!(for_game(4096), Ok(()));
+        assert_eq!(for_game(4097), Err(("0.appName", "too_big")));
     }
 }

@@ -483,7 +483,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(code).not.toContain('RustInvokeChannel::TraySetIcon')
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 256 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 254 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -618,7 +618,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.1-11 (2026-12-19): 263 -> 261, two arms retired (gog_achievements and gog_playtime_get; their channels are native). Measured 261.
     // 98.1-12 (2026-12-19): 261 -> 257, four arms retired (wine_dxvk_install_remove and the three Winetricks calls). Measured 257.
     // 98.1-13 (2026-12-19): 257 -> 256, one arm retired (engine_state_get; `getEngineState` is native). Measured 256.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(256)
+    // 256 -> 254 at the same plan: wine_run_command and wine_run_command_for_game (their channels are native).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(254)
     expect(router).not.toContain('_ =>')
   })
 
@@ -987,14 +988,14 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // listener); `wine_manager_refresh`, `wine_manager_install` and `wine_manager_list` went in 88.1-19 (Rust runs them in process).
       'wine_releases_info_ready',
 
-      // Phase 87 plan 24 -- the two wine-core ops, pass-through arms into `gamelib-wine`. PROVEN:
+      // Phase 87 plan 24 -- the wine-core op left as an arm, a pass-through into `gamelib-wine`. PROVEN:
       // `golden_wine_core.rs` replays the 87-08 TS vectors and goldens (19 valid_wine, 61 wine_env, 16
       // wine_command) against the crate's ops, and `wine_dispatch::tests` drives the arms' validation, the
       // legacy-key and no-wine answers and the not-ready answer. The caller of `wine_valid` is the
       // renderer's `wine.isValidVersion` (the `validWine` shim and the TS runner's `runWineCommand` twin were
-      // deleted in 88.2-24); `wine_run_command` has no TS caller.
+      // deleted in 88.2-24). `wine_run_command` and `wine_run_command_for_game` went in 98.1-13: their channels are
+      // native and call the ops in process.
       'wine_valid',
-      'wine_run_command',
 
       // Phase 87 plan 26 -- the wine-discovery ops. PROVEN: `golden_discovery.rs` replays the 87-08 TS goldens
       // (33 macOS, 18 Linux) and the default-wine vectors against the crate, and `wine_dispatch::tests` drives the
@@ -1015,12 +1016,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // `run_for_game_guard` drive the ops. The callers are the three `engineWineResolvers.ts` Winetricks resolvers
       // and the `winetricksInstallVerbs` and `winetricksListInstalled` shims (enginewine/tools.ts).
 
-      // Phase 87 plan 36 -- the wine command on a game. PROVEN: `wine_dispatch::tests` drives the arm's strict
-      // decode (a fixed bad-args literal, one object, not-ready before install) and the shell's own wine host facts;
-      // `gamelib-wine`'s `run_for_game_guard` drives the guards and the spawn. The callers are the
-      // `runWineCommandForGame` resolver (`engineWineResolvers.ts`), for the renderer and the launcher.
-      'wine_run_command_for_game',
-      // ... and its tool-button twin: the `callTool` registration (`engineWineResolvers.ts`) is its one caller.
+      // Phase 87 plan 36 -- the Wine tool buttons. PROVEN: `wine_dispatch::tests` drives the arm's strict decode (a
+      // fixed bad-args literal, one object, not-ready before install) and the shell's own wine host facts;
+      // `gamelib-wine`'s `run_for_game_guard` drives the guards and the spawn. The `callTool` registration
+      // (`engineWineResolvers.ts`) is its one caller.
       'wine_tool_call',
 
       // Phase 87 plan 42 -- the bottle, ledger and selection ops. PROVEN: `engine_dispatch::tests` drives each arm's
