@@ -56,7 +56,12 @@ pub(crate) enum ShortcutOp {
 /// The `shortcuts_*` op a channel ends in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CrateOp {
+    Exists,
     Add,
+    Remove,
+    SteamAdd,
+    SteamRemove,
+    SteamIsAdded,
 }
 
 impl CrateOp {
@@ -64,7 +69,12 @@ impl CrateOp {
     #[cfg(test)]
     pub(crate) fn name(self) -> &'static str {
         match self {
+            CrateOp::Exists => "shortcuts_exist",
             CrateOp::Add => "shortcuts_add",
+            CrateOp::Remove => "shortcuts_remove",
+            CrateOp::SteamAdd => "shortcuts_steam_add",
+            CrateOp::SteamRemove => "shortcuts_steam_remove",
+            CrateOp::SteamIsAdded => "shortcuts_steam_is_added",
         }
     }
 }
@@ -224,6 +234,43 @@ async fn add_shortcut_with(reads: &dyn ShortcutReads, args: &[Value]) -> Result<
     Ok(exists_after(&outcome))
 }
 
+/// `shortcutsExists` over its reads.
+async fn shortcuts_exists_with(
+    _reads: &dyn ShortcutReads,
+    _args: &[Value],
+) -> Result<Value, String> {
+    Err("shortcuts: not implemented".to_string())
+}
+
+/// `removeShortcut` over its reads.
+async fn remove_shortcut_with(
+    _reads: &dyn ShortcutReads,
+    _args: &[Value],
+) -> Result<Value, String> {
+    Err("shortcuts: not implemented".to_string())
+}
+
+/// `addToSteam` over its reads.
+async fn add_to_steam_with(_reads: &dyn ShortcutReads, _args: &[Value]) -> Result<Value, String> {
+    Err("shortcuts: not implemented".to_string())
+}
+
+/// `removeFromSteam` over its reads.
+async fn remove_from_steam_with(
+    _reads: &dyn ShortcutReads,
+    _args: &[Value],
+) -> Result<Value, String> {
+    Err("shortcuts: not implemented".to_string())
+}
+
+/// `isAddedToSteam` over its reads.
+async fn is_added_to_steam_with(
+    _reads: &dyn ShortcutReads,
+    _args: &[Value],
+) -> Result<Value, String> {
+    Err("shortcuts: not implemented".to_string())
+}
+
 /// `addShortcut` (invoke, slice `shortcuts`).
 pub(crate) fn add_shortcut(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move { add_shortcut_with(&ProdShortcutReads, &args).await })
@@ -295,6 +342,7 @@ impl ShortcutReads for ProdShortcutReads {
     fn call(&self, op: CrateOp, request: Value) -> ReadFuture<Result<Value, String>> {
         on_thread("shortcuts-op", move || match op {
             CrateOp::Add => crate::shortcuts_dispatch::rpc_shortcuts_add(&[request]),
+            _ => Err(SETTINGS_NOT_READY.to_string()),
         })
     }
 
@@ -311,8 +359,10 @@ mod tests {
     use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
     use gamelib_store::host::StoreHost;
     use gamelib_testutil::FakeHome;
+    use std::collections::BTreeMap;
     use std::path::PathBuf;
     use std::sync::Mutex;
+    use std::time::SystemTime;
 
     // ── The golden loader ────────────────────────────────────────────────────────────────────────────
 
@@ -542,7 +592,8 @@ mod tests {
     /// The one deliberate difference from the recordings (98.1-03, `deferred-items.md`). For a title no library holds, the
     /// TypeScript described the game from its `getGameInfo` sentinel (`appName: ''`, or no `appName` and no `runner` at all),
     /// which the op refused as bad args. Rust builds it from the renderer's app name and runner: the two are filled in,
-    /// `canAddSteamShortcut` follows the runner, the sentinel's empty art is absent, and the GOG lookups name the title.
+    /// `canAddSteamShortcut` follows the runner, the sentinel's empty art and (for `shortcutsExists`) empty title are
+    /// absent, and the GOG lookups name the title.
     fn built_from_the_renderer(effects: &mut [Value], app_name: &str, runner: &str) {
         for effect in effects {
             let lookup = effect["rust"] == "gog_executable" || effect["rust"] == "gog_product_api";
@@ -550,7 +601,12 @@ mod tests {
             if lookup {
                 assert_eq!(effect["args"][0], "", "the sentinel names no title");
                 effect["args"][0] = json!(app_name);
-            } else if !exists {
+            } else if exists {
+                let request = effect["args"][0].as_object_mut().unwrap();
+                if request.get("title") == Some(&json!("")) {
+                    request.remove("title");
+                }
+            } else {
                 let game = effect["args"][0]["game"].as_object_mut().unwrap();
                 assert!(
                     game.get("appName")
@@ -648,5 +704,182 @@ mod tests {
         let lines = world.logs.lock().unwrap();
         assert_eq!(*lines, [EXECUTABLE_LOOKUP_FAILED, ICON_LOOKUP_FAILED]);
         assert!(lines.iter().all(|line| !line.contains("1207658930")));
+    }
+
+    #[test]
+    fn every_shortcuts_exists_golden_replays() {
+        replay("shortcutsExists", |world, args| {
+            Box::pin(shortcuts_exists_with(world, args))
+        });
+    }
+
+    #[test]
+    fn every_remove_shortcut_golden_replays() {
+        replay("removeShortcut", |world, args| {
+            Box::pin(remove_shortcut_with(world, args))
+        });
+    }
+
+    #[test]
+    fn every_add_to_steam_golden_replays() {
+        replay("addToSteam", |world, args| {
+            Box::pin(add_to_steam_with(world, args))
+        });
+    }
+
+    #[test]
+    fn every_remove_from_steam_golden_replays() {
+        replay("removeFromSteam", |world, args| {
+            Box::pin(remove_from_steam_with(world, args))
+        });
+    }
+
+    #[test]
+    fn every_is_added_to_steam_golden_replays() {
+        replay("isAddedToSteam", |world, args| {
+            Box::pin(is_added_to_steam_with(world, args))
+        });
+    }
+
+    // ── A read changes nothing ───────────────────────────────────────────────────────────────────────
+
+    /// One installed title over the real crate on a fake home: the ops run for real.
+    struct OnDisk {
+        root: PathBuf,
+        ctx: gamelib_shortcuts::ctx::ShortcutsCtx,
+    }
+
+    impl ShortcutReads for OnDisk {
+        fn host_os(&self) -> HostOs {
+            HostOs::Mac
+        }
+
+        fn library_entry(
+            &self,
+            _runner: &'static str,
+            _app_name: &str,
+        ) -> ReadFuture<Result<Option<Value>, String>> {
+            Box::pin(async { Ok(Some(json!({ "title": "Plain Game", "install": {} }))) })
+        }
+
+        fn global_settings(&self) -> ReadFuture<Result<Map<String, Value>, String>> {
+            let settings = json!({
+                "addDesktopShortcuts": true,
+                "addStartMenuShortcuts": true,
+                "addSteamShortcuts": false,
+                "defaultSteamPath": self.root.join("steam").to_string_lossy(),
+            });
+            Box::pin(async move { Ok(settings.as_object().cloned().unwrap_or_default()) })
+        }
+
+        fn file_exists(&self, path: &Path) -> bool {
+            path.exists()
+        }
+
+        fn gog_executable(&self, _app_name: &str) -> ReadFuture<Result<Value, String>> {
+            panic!("a read asks no GOG executable")
+        }
+
+        fn gog_product_api(&self, _app_name: &str) -> ReadFuture<Result<Value, String>> {
+            panic!("a read asks no product API")
+        }
+
+        fn call(&self, op: CrateOp, request: Value) -> ReadFuture<Result<Value, String>> {
+            // The crate's sync facade refuses a tokio context, as in the shell: it runs on a plain thread.
+            let answer = std::thread::scope(|scope| {
+                scope
+                    .spawn(|| gamelib_shortcuts::dispatch_sync(op.name(), &[request], &self.ctx))
+                    .join()
+                    .unwrap()
+            });
+            Box::pin(async move { answer })
+        }
+
+        fn log(&self, line: &'static str) {
+            panic!("a read logs nothing: {line}")
+        }
+    }
+
+    /// Every entry under `dir` by path: a file's bytes and modification time, a link's target, a directory's presence.
+    fn tree(dir: &Path) -> BTreeMap<PathBuf, (Vec<u8>, Option<SystemTime>)> {
+        let mut out = BTreeMap::new();
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            let meta = std::fs::symlink_metadata(&path).unwrap();
+            if meta.file_type().is_symlink() {
+                let target = std::fs::read_link(&path).unwrap();
+                out.insert(
+                    path,
+                    (target.to_string_lossy().into_owned().into_bytes(), None),
+                );
+            } else if meta.is_dir() {
+                out.extend(tree(&path));
+                out.insert(path, (Vec::new(), None));
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                out.insert(path, (bytes, meta.modified().ok()));
+            }
+        }
+        out
+    }
+
+    /// RET-01's prohibition: `shortcutsExists` and `isAddedToSteam` create, change and remove nothing, over a profile
+    /// that holds both kinds of shortcut (both answer `true`, so both really looked).
+    #[test]
+    fn a_shortcut_read_leaves_every_file_as_it_was() {
+        let home = FakeHome::new("gamelib-shortcuts-read-only-");
+        let root = home.root().to_path_buf();
+        let paths = gamelib_shortcuts::ctx::ShortcutPaths {
+            user_home: root.clone(),
+            app_data: Some(root.join("appData")),
+            desktop_dir: None,
+            icon_folder: root.join("icons"),
+            shell_exe: root.join("shell-exe"),
+            cwd: root.clone(),
+        };
+        let ctx = crate::shortcuts_dispatch::build_ctx(
+            Arc::new(StoreHost::new()),
+            gamelib_shortcuts::ctx::Platform::Mac,
+            paths,
+            Vec::new(),
+            Shutdown::new(),
+        )
+        .with_steam_files(Arc::new(crate::shortcuts_dispatch::ShellSteamShortcutsFile));
+        let add = json!({
+            "game": {
+                "appName": "App", "runner": "legendary", "title": "Plain Game", "isDlc": false,
+                "canAddSteamShortcut": true
+            },
+            "settings": {
+                "addDesktopShortcuts": true, "addStartMenuShortcuts": true, "addSteamShortcuts": false
+            },
+            "notify": false
+        });
+        let added = gamelib_shortcuts::dispatch_sync("shortcuts_add", &[add], &ctx).expect("added");
+        assert_eq!(added["failed"], json!([]));
+        let config = root.join("steam/userdata/123/config");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(
+            config.join("shortcuts.vdf"),
+            b"\x00shortcuts\x00\x000\x00\x01AppName\x00Plain Game\x00\x01Exe\x00x\x00\x01LaunchOptions\x00x\x00\x08\x08\x08",
+        )
+        .unwrap();
+
+        let before = tree(&root);
+        assert!(before.keys().any(|path| path.ends_with("Plain Game.app")));
+        let world = OnDisk {
+            root: root.clone(),
+            ctx,
+        };
+        let args = [json!("App"), json!("legendary")];
+        assert_eq!(
+            tauri::async_runtime::block_on(shortcuts_exists_with(&world, &args)),
+            Ok(json!(true))
+        );
+        assert_eq!(
+            tauri::async_runtime::block_on(is_added_to_steam_with(&world, &args)),
+            Ok(json!(true))
+        );
+        assert_eq!(tree(&root), before);
     }
 }
