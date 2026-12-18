@@ -8,14 +8,26 @@
 
 use super::*;
 
+use crate::game_native::{ProdReads, RunnerReads};
+
+use gamelib_app::game::{info_or_stub, is_native, HostOs, RUNNERS};
 use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::EngineCtx;
-use serde_json::{Map, Value};
+use gamelib_engine::engines::NonCrossoverEngine;
+use gamelib_engine::ids::parse_engine_override;
+use gamelib_engine::key::uses_bottle_runtime;
+use gamelib_engine::offline::MarkerKind;
+use gamelib_engine::tool_settings::Unavailable;
+use gamelib_steaminstall::bridge_facts;
+use serde_json::{json, Map, Value};
 
 /// The Rust wine ops the channels end in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WineOp {
     DxvkInstallRemove,
+    WinetricksApply,
+    WinetricksAvailable,
+    WinetricksInstalled,
 }
 
 impl WineOp {
@@ -23,14 +35,45 @@ impl WineOp {
     pub(crate) fn name(self) -> &'static str {
         match self {
             WineOp::DxvkInstallRemove => "wine_dxvk_install_remove",
+            WineOp::WinetricksApply => "wine_winetricks_apply",
+            WineOp::WinetricksAvailable => "wine_winetricks_available",
+            WineOp::WinetricksInstalled => "wine_winetricks_installed",
         }
     }
 }
 
 /// What the Wine tool channels reach outside their own arguments.
 pub(crate) trait WineFactReads {
+    /// The host the facts are gathered for.
+    fn host_os(&self) -> HostOs;
+    /// The global settings over the factory defaults (`config.getSettings()`).
+    fn global_settings(&self) -> Result<Map<String, Value>, String>;
     /// The game's settings over the global defaults it inherits (`gameConfigs.get(app).getSettings()`).
     fn game_settings(&self, app_name: &str) -> Result<Map<String, Value>, String>;
+    /// The runner's library entry for the title, `None` for one it lacks.
+    fn library_entry(&self, runner: &'static str, app_name: &str)
+        -> Result<Option<Value>, String>;
+    /// The `engine_resolve_tool_settings` op.
+    fn resolve_tool_settings(&self, request: &Value) -> Result<Value, String>;
+    /// The `engine_non_crossover_engine` op.
+    fn non_crossover_engine(&self, request: &Value) -> Result<Value, String>;
+    /// The composed bridge bottle settings of a Steam title (`steambridge_bridge_bottle_settings`).
+    fn bridge_bottle_settings(&self, request: &Value) -> Result<Value, String>;
+    /// A Steam title's stored engine override: `engineOverride`, else the older `steamEngineOverride`.
+    fn stored_engine_override(&self, app_id: &str) -> Value;
+    /// The bridge bottle that holds the title's install.
+    fn install_bottle(&self, app_id: &str) -> Option<String>;
+    /// What the bottle's engine marker says.
+    fn marker_kind(&self, bottle_name: &str) -> Option<MarkerKind>;
+    /// The settings that run `bottle_name` on a non-CrossOver engine, over `global`.
+    fn fallback_settings(
+        &self,
+        bottle_name: &str,
+        engine: &NonCrossoverEngine,
+        global: Map<String, Value>,
+    ) -> Value;
+    /// One diagnostic line: `message` for the log file, `detail` for stderr only.
+    fn log(&self, message: &str, detail: &str);
     /// One wine op.
     fn wine_op(&self, op: WineOp, args: &[Value]) -> Result<Value, String>;
 }
@@ -55,6 +98,85 @@ impl ProdWineFactReads {
 }
 
 impl WineFactReads for ProdWineFactReads {
+    fn host_os(&self) -> HostOs {
+        HostOs::current()
+    }
+
+    fn global_settings(&self) -> Result<Map<String, Value>, String> {
+        Ok(gamelib_engine::config::global_settings_merged(
+            &self.engine,
+            &self.facts,
+        ))
+    }
+
+    fn library_entry(
+        &self,
+        runner: &'static str,
+        app_name: &str,
+    ) -> Result<Option<Value>, String> {
+        tauri::async_runtime::block_on(ProdReads.library_entry(runner, app_name))
+    }
+
+    fn resolve_tool_settings(&self, request: &Value) -> Result<Value, String> {
+        gamelib_engine::dispatch_sync(
+            "engine_resolve_tool_settings",
+            std::slice::from_ref(request),
+            &self.engine,
+        )
+    }
+
+    fn non_crossover_engine(&self, request: &Value) -> Result<Value, String> {
+        gamelib_engine::dispatch_sync(
+            "engine_non_crossover_engine",
+            std::slice::from_ref(request),
+            &self.engine,
+        )
+    }
+
+    fn bridge_bottle_settings(&self, request: &Value) -> Result<Value, String> {
+        steambridge_dispatch::rpc_steambridge_bridge_bottle_settings(std::slice::from_ref(request))
+    }
+
+    fn stored_engine_override(&self, app_id: &str) -> Value {
+        let Some(entry) = gamelib_engine::config::read_stored_game_config(&self.engine, app_id)
+        else {
+            return Value::Null;
+        };
+        match entry.get("engineOverride") {
+            Some(generic @ Value::String(_)) => generic.clone(),
+            _ => entry
+                .get("steamEngineOverride")
+                .cloned()
+                .unwrap_or(Value::Null),
+        }
+    }
+
+    fn install_bottle(&self, app_id: &str) -> Option<String> {
+        bridge_facts::find_bridge_install_bottle(&self.engine.paths.user_home, app_id)
+    }
+
+    fn marker_kind(&self, bottle_name: &str) -> Option<MarkerKind> {
+        gamelib_engine::engines::read_bottle_engine_marker_kind(&self.engine, bottle_name)
+    }
+
+    fn fallback_settings(
+        &self,
+        bottle_name: &str,
+        engine: &NonCrossoverEngine,
+        global: Map<String, Value>,
+    ) -> Value {
+        gamelib_engine::tool_settings::build_fallback_game_settings(
+            &self.engine,
+            bottle_name,
+            engine,
+            &Value::Object(global),
+        )
+    }
+
+    fn log(&self, message: &str, detail: &str) {
+        shell_log_detail(message, &detail);
+    }
+
     fn game_settings(&self, app_name: &str) -> Result<Map<String, Value>, String> {
         Ok(gamelib_engine::config::game_settings(
             &self.engine,
@@ -66,7 +188,51 @@ impl WineFactReads for ProdWineFactReads {
     fn wine_op(&self, op: WineOp, args: &[Value]) -> Result<Value, String> {
         match op {
             WineOp::DxvkInstallRemove => wine_dispatch::rpc_wine_dxvk_install_remove(args),
+            WineOp::WinetricksApply => wine_dispatch::rpc_wine_winetricks_apply(args),
+            WineOp::WinetricksAvailable => wine_dispatch::rpc_wine_winetricks_available(args),
+            WineOp::WinetricksInstalled => wine_dispatch::rpc_wine_winetricks_installed(args),
         }
+    }
+}
+
+// ── The tool target ──────────────────────────────────────────────────────────────────────────────────
+
+/// The settings a game's Wine tools act on, or the reason there are none (one of four words).
+pub(crate) type ToolEnvironment = Result<Value, Unavailable>;
+
+/// The game a Winetricks call is about, as the Rust `TargetArg` takes it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct WinetricksTarget {
+    pub(crate) runner: String,
+    pub(crate) app_name: String,
+    pub(crate) environment: ToolEnvironment,
+}
+
+impl WinetricksTarget {
+    /// `{runner, appName}` with exactly one of `settings` and `unavailable`.
+    pub(crate) fn to_value(&self) -> Value {
+        let mut out = Map::new();
+        out.insert("runner".to_string(), json!(self.runner));
+        out.insert("appName".to_string(), json!(self.app_name));
+        match &self.environment {
+            Ok(settings) => out.insert("settings".to_string(), settings.clone()),
+            Err(reason) => out.insert("unavailable".to_string(), json!(reason.as_str())),
+        };
+        Value::Object(out)
+    }
+}
+
+/// The tool target of `runner`/`app_name`.
+pub(crate) fn tool_target(
+    _reads: &dyn WineFactReads,
+    runner: &str,
+    app_name: &str,
+    _ensure_bottle: bool,
+) -> WinetricksTarget {
+    WinetricksTarget {
+        runner: runner.to_string(),
+        app_name: app_name.to_string(),
+        environment: Err(Unavailable::NoEngine),
     }
 }
 
@@ -140,6 +306,10 @@ mod tests {
         scenario: Value,
         prod: ProdWineFactReads,
         calls: Mutex<Vec<Value>>,
+        logs: Mutex<Vec<String>>,
+        host: HostOs,
+        /// The resolve op runs for real over the temp profile instead of from the script.
+        real_resolver: bool,
     }
 
     impl World {
@@ -213,6 +383,9 @@ mod tests {
                 scenario,
                 prod,
                 calls: Mutex::new(Vec::new()),
+                logs: Mutex::new(Vec::new()),
+                host: HostOs::from_word(golden["host"].as_str().unwrap()).unwrap(),
+                real_resolver: false,
             }
         }
 
@@ -262,6 +435,70 @@ mod tests {
     }
 
     impl WineFactReads for World {
+        fn host_os(&self) -> HostOs {
+            self.host
+        }
+
+        fn global_settings(&self) -> Result<Map<String, Value>, String> {
+            self.prod.global_settings()
+        }
+
+        fn library_entry(
+            &self,
+            runner: &'static str,
+            app_name: &str,
+        ) -> Result<Option<Value>, String> {
+            Ok(self.scenario[runner]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|entry| entry["app_name"] == app_name)
+                .cloned())
+        }
+
+        fn resolve_tool_settings(&self, request: &Value) -> Result<Value, String> {
+            if self.real_resolver {
+                return self.prod.resolve_tool_settings(request);
+            }
+            self.scripted("engine_resolve_tool_settings", std::slice::from_ref(request))
+        }
+
+        fn non_crossover_engine(&self, request: &Value) -> Result<Value, String> {
+            self.scripted("engine_non_crossover_engine", std::slice::from_ref(request))
+        }
+
+        fn bridge_bottle_settings(&self, request: &Value) -> Result<Value, String> {
+            self.scripted(
+                "steambridge_bridge_bottle_settings",
+                std::slice::from_ref(request),
+            )
+        }
+
+        fn stored_engine_override(&self, app_id: &str) -> Value {
+            self.prod.stored_engine_override(app_id)
+        }
+
+        fn install_bottle(&self, app_id: &str) -> Option<String> {
+            self.prod.install_bottle(app_id)
+        }
+
+        fn marker_kind(&self, bottle_name: &str) -> Option<MarkerKind> {
+            self.prod.marker_kind(bottle_name)
+        }
+
+        fn fallback_settings(
+            &self,
+            bottle_name: &str,
+            engine: &NonCrossoverEngine,
+            global: Map<String, Value>,
+        ) -> Value {
+            self.prod.fallback_settings(bottle_name, engine, global)
+        }
+
+        fn log(&self, message: &str, _detail: &str) {
+            self.logs.lock().unwrap().push(message.to_string());
+        }
+
         fn game_settings(&self, app_name: &str) -> Result<Map<String, Value>, String> {
             self.prod.game_settings(app_name)
         }
@@ -292,6 +529,127 @@ mod tests {
     #[test]
     fn every_toggle_dxvk_golden_replays() {
         replay_toggle("toggleDXVK", "dxvk");
+    }
+
+    #[test]
+    fn every_toggle_dxvk_nvapi_golden_replays() {
+        replay_toggle("toggleDXVKNVAPI", "dxvk-nvapi");
+    }
+
+    #[test]
+    fn every_toggle_vkd3d_golden_replays() {
+        replay_toggle("toggleVKD3D", "vkd3d");
+    }
+
+    fn replay_winetricks(channel: &str, op: WineOp) {
+        for (id, golden) in &goldens(channel) {
+            let world = World::new(golden);
+            let args = golden["args"].as_array().unwrap();
+            let runner = args[0].as_str().unwrap();
+            let app_name = args[1].as_str().unwrap();
+            let verbs = args.get(2);
+            // The decode refuses a word no runner is, as the sidecar's schema did; the gatherer's answer for it
+            // is still the recorded one.
+            let decoded = wine_dispatch::parse_winetricks(op, args);
+            if runner == "humble" {
+                assert_eq!(decoded.unwrap_err(), ("0", "invalid_value"), "{id}");
+            } else {
+                assert!(decoded.is_ok(), "{id}");
+            }
+            let reply = wine_dispatch::winetricks_reply(&world, op, runner, app_name, verbs);
+            assert_replays(id, golden, &world, reply);
+        }
+    }
+
+    #[test]
+    fn every_winetricks_apply_golden_replays() {
+        replay_winetricks("winetricksApply", WineOp::WinetricksApply);
+    }
+
+    #[test]
+    fn every_winetricks_available_golden_replays() {
+        replay_winetricks("winetricksAvailable", WineOp::WinetricksAvailable);
+    }
+
+    #[test]
+    fn every_winetricks_installed_golden_replays() {
+        replay_winetricks("winetricksInstalled", WineOp::WinetricksInstalled);
+    }
+
+    /// A Mac-only golden: an installed Windows title with no bottle of its own yet.
+    fn no_bottle_golden() -> Value {
+        json!({
+            "host": "darwin",
+            "scenario": {
+                "legendary": [{
+                    "app_name": "Quail",
+                    "runner": "legendary",
+                    "install": { "platform": "Windows" }
+                }],
+                "games": { "Quail": { "engineOverride": "crossover" } },
+                "rust": { "wine_winetricks_installed": { "answer": [] } }
+            }
+        })
+    }
+
+    #[test]
+    fn a_winetricks_read_of_a_game_with_no_bottle_creates_none() {
+        let mut world = World::new(&no_bottle_golden());
+        world.real_resolver = true;
+        let reply = wine_dispatch::winetricks_reply(
+            &world,
+            WineOp::WinetricksInstalled,
+            "legendary",
+            "Quail",
+            None,
+        );
+        assert_eq!(reply, Ok(json!([])));
+        assert_eq!(
+            world.calls.lock().unwrap()[0]["args"][0],
+            json!({ "runner": "legendary", "appName": "Quail", "unavailable": "bottle-not-created" })
+        );
+        let bottles = world
+            .home
+            .root()
+            .join("home/Library/Application Support/CrossOver/Bottles");
+        assert!(!bottles.exists(), "a read made {}", bottles.display());
+    }
+
+    #[test]
+    fn a_failed_gather_answers_no_engine_and_logs_the_runner_alone() {
+        let world = World::new(&no_bottle_golden());
+        // No script for the resolve op: the read fails.
+        let target = tool_target(&world, "legendary", "Quail", true);
+        assert_eq!(target.environment, Err(Unavailable::NoEngine));
+        assert_eq!(
+            *world.logs.lock().unwrap(),
+            ["WARN Winetricks target for legendary could not be resolved"]
+        );
+    }
+
+    #[test]
+    fn a_winetricks_call_refuses_bad_arguments() {
+        let refused = |op, args: Value| {
+            wine_dispatch::parse_winetricks(op, args.as_array().unwrap()).unwrap_err()
+        };
+        let apply = WineOp::WinetricksApply;
+        let read = WineOp::WinetricksInstalled;
+        assert_eq!(refused(read, json!(["gog"])), ("(args)", "too_small"));
+        assert_eq!(refused(read, json!(["gog", "1", []])), ("(args)", "too_big"));
+        assert_eq!(refused(read, json!(["gog", ""])), ("1", "too_small"));
+        assert_eq!(refused(apply, json!(["gog", "1"])), ("(args)", "too_small"));
+        assert_eq!(refused(apply, json!(["gog", "1", "xact"])), ("2", "invalid_type"));
+        assert_eq!(refused(apply, json!(["gog", "1", []])), ("2", "too_small"));
+        assert_eq!(refused(apply, json!(["gog", "1", [""]])), ("2", "too_small"));
+        assert_eq!(refused(apply, json!(["gog", "1", [1]])), ("2", "invalid_type"));
+        assert_eq!(
+            refused(apply, json!(["gog", "1", ["x".repeat(257)]])),
+            ("2", "too_big")
+        );
+        assert_eq!(
+            refused(apply, json!(["gog", "1", vec!["x"; 1025]])),
+            ("2", "too_big")
+        );
     }
 
     #[test]

@@ -871,6 +871,26 @@ pub(crate) fn toggle_reply(
     )
 }
 
+/// A decoded Winetricks call: the runner, the app name and, for an apply, the verbs as they were sent.
+pub(crate) type WinetricksCall = (String, String, Option<Value>);
+
+/// Decodes `[runner, appName]`, and for an apply a third argument: 1 to 1024 verbs of 1 to 256 UTF-16 units each.
+pub(crate) fn parse_winetricks(_op: WineOp, _args: &[Value]) -> Result<WinetricksCall, Rejection> {
+    Err(("(args)", "not_implemented"))
+}
+
+/// One Winetricks channel: the game's tool target, then the op over it. A verb or a catalog read is a need
+/// that creates the game's bottle; the read of the installed list never creates one.
+pub(crate) fn winetricks_reply(
+    _reads: &dyn WineFactReads,
+    _op: WineOp,
+    _runner: &str,
+    _app_name: &str,
+    _verbs: Option<&Value>,
+) -> Result<Value, String> {
+    Err("winetricks:not-implemented".to_string())
+}
+
 /// The shared body of the three DXVK toggles: decode first (a bad call is rejected the same way before and
 /// after the install), then the settings writes sent before this call, then the toggle on a plain thread.
 fn toggle_channel(
