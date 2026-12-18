@@ -85,6 +85,24 @@ describe('GamePage/index.css: grid and single scroller (D-01, D-02, D-09)', () =
     expect(css).not.toMatch(/grid-template-areas:[^;]*header/)
   })
 
+  it('G-92.2-7 (G-100-9): the meta-row badge sizes an img like an svg', () => {
+    const meta = firstBlock('.gameMeta')
+    const start = meta.indexOf('& > img {')
+    expect(start).toBeGreaterThan(-1)
+    const img = bodyAt(meta, start)
+    expect(depthZero(img, 'width')).toEqual(['28px'])
+    expect(depthZero(img, 'height')).toEqual(['28px'])
+    expect(depthZero(img, 'object-fit')).toEqual(['contain'])
+  })
+
+  it('G-92.2-7 (G-100-9): neither grid item keeps a min-content floor', () => {
+    // The first `.extraInfoWrapper {` is the second selector of the shared
+    // wrapper rule; max-width 1200px proves it is not the extra-only one.
+    const shared = firstBlock('.extraInfoWrapper')
+    expect(depthZero(shared, 'max-width')).toContain('1200px')
+    expect(depthZero(shared, 'min-width')).toEqual(['0'])
+  })
+
   it('L2: no container-height queries, sticky, header-row wrappers or hard-coded outline grey', () => {
     expect(css).not.toMatch(/main-info-wrapper/)
     expect(css).not.toMatch(/position:\s*sticky/)
