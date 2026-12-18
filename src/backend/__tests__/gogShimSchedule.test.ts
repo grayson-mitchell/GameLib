@@ -605,15 +605,11 @@ describe('gogShimSchedule', () => {
   // 93-21 (D-12, D-16): channels whose TS shim went with the TS download queue. The Rust queue calls each op in process, and the
   // op's argument decode is generated from the channel's zod tuple, so the constant stays until the channel is retired on both
   // sides. A channel listed here must have no shim row.
-  // Phase 98 plan 98-12 (2026-12-18): `RUST_GOG_CHANGE_PINNED_STATUS`, `RUST_GOG_EXTRA_INFO` and `RUST_GOG_LAUNCH_OPTIONS` join them: their router
-  // members and shims are deleted (the channels are native `app-shell` channels), the Rust ops are still called in process by `game_native`, and 98-13
-  // retires the constants and zod tuples (the rustInvoke census).
+  // Phase 98 plan 98-13 (2026-12-18): `RUST_GOG_CHANGE_PINNED_STATUS`, `RUST_GOG_EXTRA_INFO` and `RUST_GOG_LAUNCH_OPTIONS`, listed here by 98-12, are
+  // retired (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_GOG_APPLY_MAC_ARCH',
-    'RUST_GOG_CHANGE_PINNED_STATUS',
-    'RUST_GOG_EXTRA_INFO',
     'RUST_GOG_INSTALL',
-    'RUST_GOG_LAUNCH_OPTIONS',
     'RUST_GOG_REDIST_QUEUE_ELEMENT',
     'RUST_GOG_UPDATE'
   ]
@@ -622,8 +618,9 @@ describe('gogShimSchedule', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_GOG_')
     )
-    // 28 less `RUST_GOG_DEFAULT_SAVE_PATHS` (92.3-11: the channel went native with `getDefaultSavePath`) and `RUST_GOG_PROBE_SESSION` (92.3-19).
-    expect(channels).toHaveLength(26)
+    // 28 less `RUST_GOG_DEFAULT_SAVE_PATHS` (92.3-11: the channel went native with `getDefaultSavePath`), `RUST_GOG_PROBE_SESSION` (92.3-19) and the
+    // three native game channels (98-13).
+    expect(channels).toHaveLength(23)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )

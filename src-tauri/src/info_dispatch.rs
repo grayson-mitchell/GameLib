@@ -264,13 +264,6 @@ fn installed(op: &str) -> Result<&'static InfoCtx, String> {
         .ok_or_else(|| format!("{op}:not-ready"))
 }
 
-/// `info_recent_add`: validated by the generated args struct, then the crate (which validates again
-/// with its own `deny_unknown_fields` struct and bounds `appName`).
-fn recent_add_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoRecentAddArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_recent_add", args, ctx)
-}
-
 fn recent_remove_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     InfoRecentRemoveArgs::from_args(args)?;
     gamelib_info::dispatch_sync("info_recent_remove", args, ctx)
@@ -278,22 +271,13 @@ fn recent_remove_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
 
 /// Handlers run on the `rustInvoke` worker thread (never a tokio thread), so the crate's sync
 /// facade, which blocks on its own runtime, is legal to call.
-pub(crate) fn rpc_info_recent_add(args: &[Value]) -> Result<Value, String> {
-    recent_add_with(installed("info_recent_add")?, args)
-}
-
 pub(crate) fn rpc_info_recent_remove(args: &[Value]) -> Result<Value, String> {
     recent_remove_with(installed("info_recent_remove")?, args)
 }
 
 /// The `info_overrides_*` ops: validated by the generated args struct, then the crate (which
 /// validates again with its own `deny_unknown_fields` structs and bounds `appName`). The set and
-/// attach ops are reachable only from the TS shims 86-11 adds (D-29 row 7).
-fn overrides_get_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoOverridesGetArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_overrides_get", args, ctx)
-}
-
+/// get-all ops are called in process by `game_native`; the attach op is run there by name (`run_info_op`), after the same decode.
 fn overrides_get_all_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     InfoOverridesGetAllArgs::from_args(args)?;
     gamelib_info::dispatch_sync("info_overrides_get_all", args, ctx)
@@ -304,25 +288,12 @@ fn overrides_set_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     gamelib_info::dispatch_sync("info_overrides_set", args, ctx)
 }
 
-fn overrides_attach_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoOverridesAttachArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_overrides_attach", args, ctx)
-}
-
-pub(crate) fn rpc_info_overrides_get(args: &[Value]) -> Result<Value, String> {
-    overrides_get_with(installed("info_overrides_get")?, args)
-}
-
 pub(crate) fn rpc_info_overrides_get_all(args: &[Value]) -> Result<Value, String> {
     overrides_get_all_with(installed("info_overrides_get_all")?, args)
 }
 
 pub(crate) fn rpc_info_overrides_set(args: &[Value]) -> Result<Value, String> {
     overrides_set_with(installed("info_overrides_set")?, args)
-}
-
-pub(crate) fn rpc_info_overrides_attach(args: &[Value]) -> Result<Value, String> {
-    overrides_attach_with(installed("info_overrides_attach")?, args)
 }
 
 /// The `info_anticheat_*` ops: validated by the generated args struct, then the crate (which
@@ -366,18 +337,6 @@ fn crossover_rating_map_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, Str
 
 pub(crate) fn rpc_info_crossover_rating_map(args: &[Value]) -> Result<Value, String> {
     crossover_rating_map_with(installed("info_crossover_rating_map")?, args)
-}
-
-/// `info_umu_get`: validated by the generated args struct (the runner is one of the five names), then
-/// the crate (which validates again with its own `deny_unknown_fields` struct and the runner table).
-/// The callers are the GOG, Epic and Amazon store managers' shims (86-23, D-04).
-fn umu_get_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoUmuGetArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_umu_get", args, ctx)
-}
-
-pub(crate) fn rpc_info_umu_get(args: &[Value]) -> Result<Value, String> {
-    umu_get_with(installed("info_umu_get")?, args)
 }
 
 /// `info_wiki_get`: validated by the generated args struct (the runner is one of the five names), then
@@ -1254,6 +1213,27 @@ pub(crate) fn overrides_ctx(home: &FakeHome, before: &str) -> InfoCtx {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 98-13: the `info_recent_add`, `info_overrides_get` and `info_umu_get` rustInvoke channels are retired, and so are the shell
+    // handlers that wrapped them. The crate's ops stay (the golden-byte and lookup tests below drive them through the same
+    // context), so these three helpers call the crate's own dispatch, which validates its arguments with its strict structs.
+    fn recent_add_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
+        gamelib_info::dispatch_sync("info_recent_add", args, ctx)
+    }
+
+    fn overrides_get_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
+        gamelib_info::dispatch_sync("info_overrides_get", args, ctx)
+    }
+
+    fn umu_get_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
+        gamelib_info::dispatch_sync("info_umu_get", args, ctx)
+    }
+
+    /// The attach decode `game_native` runs in process, then the crate's op.
+    fn overrides_attach_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
+        InfoOverridesAttachArgs::from_args(args)?;
+        gamelib_info::dispatch_sync("info_overrides_attach", args, ctx)
+    }
     use serde_json::json;
     use std::sync::Mutex;
 
@@ -1382,10 +1362,6 @@ mod tests {
     fn the_handlers_answer_not_ready_before_install() {
         // No test installs the global context, so this is the pre-install answer.
         assert!(info_ctx().is_none());
-        assert_eq!(
-            rpc_info_recent_add(&[json!({ "appName": "a", "title": "t", "runner": "gog" })]),
-            Err("info_recent_add:not-ready".to_string())
-        );
         assert_eq!(
             rpc_info_recent_remove(&[json!({ "appName": "a" })]),
             Err("info_recent_remove:not-ready".to_string())
@@ -2913,12 +2889,6 @@ mod tests {
         assert_eq!(
             seen[0].url,
             "https://umu.openwinecomponents.org/umu_api.php?codename=ginger&store=egs"
-        );
-        // No test installs the global context, so this is the pre-install answer.
-        assert!(info_ctx().is_none());
-        assert_eq!(
-            rpc_info_umu_get(&[json!({ "appName": "a", "runner": "gog" })]),
-            Err("info_umu_get:not-ready".to_string())
         );
     }
 

@@ -1,15 +1,13 @@
 {
   "_comment": [
-    "CANONICAL WIRE PAYLOADS for the store-embed RPC arms (Phase 40, plans 40-02 / 40-05 / 40-07).",
-    "This file is the SINGLE shared artifact both sides of the TS->Rust boundary assert against:",
-    "  - TS  : src/backend/sidecar/__tests__/storeEmbedWireContract.test.ts",
+    "CANONICAL WIRE PAYLOADS for the store-embed arms (Phase 40, plans 40-02 / 40-05 / 40-07).",
+    "98-13: the store_embed_* rustInvoke channels are retired (the sidecar no longer reaches them, and the TS zod schemas and",
+    "the TS contract test are gone). The shell's native store-embed handlers (store_embed_native.rs, 98-07) still decode these",
+    "payloads in process with the parsers in src-tauri/src/inprocess_args.rs, so the one remaining assertion is Rust's:",
     "  - Rust: src-tauri/src/main.rs  #[cfg(test)] mod tests  (store_embed_wire_contract_*)",
     "It exists because a live gate on 2026-09-05 found store_embed_open/set_bounds/navigate",
-    "shipping POSITIONAL arrays while the Rust parsers read a single OBJECT. Every unit test on",
-    "both sides was green: the TS suite drove the real transport into a JS test handler (real",
-    "transport, fake counterparty) and the Rust parsers had no tests at all. Nothing crossed the",
-    "boundary, so nothing could see the mismatch. Editing one side of this file without the other",
-    "must break a test -- that is the whole point of it."
+    "shipping POSITIONAL arrays while the Rust parsers read a single OBJECT, and the parsers had no tests at all.",
+    "Editing the payloads or the parsers without the other must break a test -- that is the whole point of it."
   ],
   "store_embed_open": [
     {

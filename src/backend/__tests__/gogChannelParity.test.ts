@@ -151,7 +151,13 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   gog_login: '92.1-13: authGOG, a native `gog` channel',
   gog_logout: '92.1-13: logoutGOG, a native `gog` send',
   gog_probe_session:
-    "92.3-19: the shell's sign-in owner calls it in process (`signin_dispatch.rs`); the TypeScript probe pass that used the channel is deleted"
+    "92.3-19: the shell's sign-in owner calls it in process (`signin_dispatch.rs`); the TypeScript probe pass that used the channel is deleted",
+  gog_extra_info:
+    '98-13: getExtraInfo is native (98-11); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  gog_launch_options:
+    '98-13: getLaunchOptions is native (98-11); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  gog_change_pinned_status:
+    '98-13: changeGameVersionPinnedStatus is native (98-12); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired'
 }
 
 /**
@@ -201,12 +207,9 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_LIBRARY_SNAPSHOT: 'bounded',
   RUST_GOG_INSTALL_INFO: 'unbounded',
   RUST_GOG_LIST_UPDATEABLE: 'unbounded',
-  RUST_GOG_EXTRA_INFO: 'bounded',
-  RUST_GOG_LAUNCH_OPTIONS: 'bounded',
   RUST_GOG_REFRESH: 'unbounded',
   RUST_GOG_REFRESH_INSTALLED: 'bounded',
   RUST_GOG_APPLY_MAC_ARCH: 'bounded',
-  RUST_GOG_CHANGE_PINNED_STATUS: 'bounded',
   RUST_GOG_EXECUTABLE: 'bounded',
   RUST_GOG_PRODUCT_API: 'bounded',
   RUST_GOG_CHECK_OFFLINE_INSTALLER: 'unbounded',
@@ -333,9 +336,11 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     )
     // 28 less `RUST_GOG_DEFAULT_SAVE_PATHS` (92.3-11: `getDefaultSavePath` is native) and `RUST_GOG_PROBE_SESSION` (92.3-19: the sign-in
     // owner calls the op in process), in both floors below; `OPS` keeps its 28.
-    expect(WIRE.size).toBeGreaterThanOrEqual(26)
+    // 98-13: 26 -> 23, the three ops `getExtraInfo`, `getLaunchOptions` and `changeGameVersionPinnedStatus` left the wire (the native
+    // game channels call them in process); `OPS` keeps its 28.
+    expect(WIRE.size).toBeGreaterThanOrEqual(23)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(26)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(23)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

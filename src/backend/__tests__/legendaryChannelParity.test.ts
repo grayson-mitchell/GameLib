@@ -176,7 +176,6 @@ function libraryInitBoundedCalls(source: string): number {
  *   - library_init (91.1-23, 91.1-26): stays bounded because Rust bounds its init and sweep at `LIBRARY_INIT_TIMEOUT` (45 s), inside the cap.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
-  RUST_LEGENDARY_CHANGE_INSTALL_PATH: 'unbounded',
   RUST_LEGENDARY_SYNC_SAVES: 'unbounded',
   RUST_LEGENDARY_CLEAR_CACHE: 'bounded',
   RUST_LEGENDARY_CLEANUP: 'unbounded',
@@ -186,11 +185,8 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_REPAIR: 'unbounded',
   RUST_LEGENDARY_FORCE_UNINSTALL: 'bounded',
   RUST_LEGENDARY_APPLY_MAC_ARCH: 'bounded',
-  RUST_LEGENDARY_EXTRA_INFO: 'unbounded',
-  RUST_LEGENDARY_LAUNCH_OPTIONS: 'unbounded',
   RUST_LEGENDARY_LIST_UPDATEABLE: 'unbounded',
   RUST_LEGENDARY_GET_INSTALL_INFO: 'unbounded',
-  RUST_LEGENDARY_GAME_INFO: 'bounded',
   RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
   RUST_LEGENDARY_REFRESH: 'unbounded',
   RUST_LEGENDARY_LIBRARY_INIT: 'bounded',
@@ -202,11 +198,20 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
 }
 
 /**
- * Ops in `OPS` that have no `rustInvoke` channel by design: the shell's sign-in owner calls them in process (`signin_dispatch.rs`).
+ * Ops in `OPS` that have no `rustInvoke` channel by design: the shell's sign-in owner calls them in process (`signin_dispatch.rs`), and
+ * the native game channels call four more (98-13).
  * `legendary_probe` lost its channel in 92.3-19, when the TypeScript sign-in probe pass that called it was deleted. Such an op has no
  * wire constant, tuple or router arm.
  */
-const IN_PROCESS_ONLY_OPS: readonly string[] = ['legendary_probe']
+const IN_PROCESS_ONLY_OPS: readonly string[] = [
+  'legendary_probe',
+  // 98-13: native since 98-11 and 98-12 (the game page's extra info, launch options and info reads, and change-install-path); the shell
+  // calls each in process (`game_native.rs`), and no TypeScript sends them, so their `rustInvoke` channels are retired.
+  'legendary_change_install_path',
+  'legendary_extra_info',
+  'legendary_game_info',
+  'legendary_launch_options'
+]
 
 const OPS = extractConst(libRs, 'OPS')
 const OPS_WITH_CHANNEL = OPS.filter((op) => !IN_PROCESS_ONLY_OPS.includes(op))

@@ -2956,12 +2956,10 @@ mod tests {
             .collect();
         generated.sort_unstable();
         // 96.4-06: a channel may be retired while its op stays for Rust's in-process callers, so the generated
-        // channels are not equal to the crate's ops. Each names a crate op, except the two the shell answers itself
-        // from the installed head (97.3-05, 97.3-12), which must name none.
-        const SHELL_ANSWERED: [&str; 2] = [
-            "steambridge_bridge_bottle_settings",
-            "steambridge_dialog_displayed",
-        ];
+        // channels are not equal to the crate's ops. Each names a crate op, except the one the shell answers itself
+        // from the installed head (97.3-12), which must name none. (`steambridge_dialog_displayed`, the other one until 98-13,
+        // is no `rustInvoke` channel now: its only caller is the native `dialogDisplayed` router in process.)
+        const SHELL_ANSWERED: [&str; 1] = ["steambridge_bridge_bottle_settings"];
         for name in SHELL_ANSWERED {
             assert!(generated.contains(&name), "{name} is not generated");
             assert!(

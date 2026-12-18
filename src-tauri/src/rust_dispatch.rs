@@ -4,9 +4,10 @@
 
 use super::*;
 
-/// Also dispatches `dialog_open` (Phase 30 Plan 03). `app` is threaded through for that arm:
-/// the folder picker is reached via the AppHandle, not via `args` — the picked path comes
-/// FROM the OS dialog, never INTO it from the renderer/sidecar (T-30-11/T-30-12).
+/// `app` is threaded through for the arms that reach the OS (dialogs, the shell opener, the login webviews). 98-13 retired the
+/// arms with no TypeScript sender left (clipboard, `dialog_open`, `dialog_save`, the store embed, the engine and bridge dialog
+/// acks, `engine_set_online`, the info recents, overrides and umu lookup, and nine runner channels the native game channels
+/// replaced); the handlers a native router or native game channel calls in process stayed.
 pub(crate) fn dispatch_rust_channel(
     channel: &str,
     args: &[Value],
@@ -26,7 +27,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::KeyringSet => rpc_keyring_set(channel, args),
         RustInvokeChannel::KeyringDelete => rpc_keyring_delete(channel, args),
         RustInvokeChannel::KeyringAvailable => rpc_keyring_available(channel, args),
-        RustInvokeChannel::DialogOpen => rpc_dialog_open(args, app),
         RustInvokeChannel::DialogMessage => rpc_dialog_message(args, app),
         RustInvokeChannel::NotificationShow => rpc_notification_show(args, app),
         // Reveal a path in the OS file manager (Phase 33 Plan 04, D-05) via
@@ -47,8 +47,6 @@ pub(crate) fn dispatch_rust_channel(
         // `tauri-plugin-opener`'s `open_path`. Backs `platform/index.ts`'s `shell.openPath()`.
         // Same path-provenance note as `shell_show_item_in_folder` above (T-33-11).
         RustInvokeChannel::ShellOpenPath => shell_open::shell_open_path(app, args),
-        RustInvokeChannel::ClipboardWriteText => rpc_clipboard_write_text(args, app),
-        RustInvokeChannel::ClipboardReadText => rpc_clipboard_read_text(app),
         RustInvokeChannel::AppExit => rpc_app_exit(app),
         RustInvokeChannel::AppRelaunch => rpc_app_relaunch(app),
         RustInvokeChannel::AppHide => rpc_app_hide(app),
@@ -59,7 +57,6 @@ pub(crate) fn dispatch_rust_channel(
         // window itself. A `false` no-op on other platforms.
         RustInvokeChannel::SteamWindowRaise => rpc_steam_window_raise(args),
         RustInvokeChannel::TraySetIcon => rpc_tray_set_icon(args, app),
-        RustInvokeChannel::DialogSave => rpc_dialog_save(args, app),
         RustInvokeChannel::HumbleLoginOpen => rpc_humble_login_open(args, app),
         RustInvokeChannel::HumbleLoginCookies => rpc_humble_login_cookies(args, app),
         RustInvokeChannel::HumbleLoginTakeEvents => rpc_humble_login_take_events(args),
@@ -204,7 +201,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteambridgePlayHere => rpc_steambridge_play_here(args),
         RustInvokeChannel::SteambridgeRemoveAllCopies => rpc_steambridge_remove_all_copies(args),
         RustInvokeChannel::SteambridgeSessionPhase => rpc_steambridge_session_phase(args),
-        RustInvokeChannel::SteambridgeDialogDisplayed => rpc_steambridge_dialog_displayed(args),
         RustInvokeChannel::SteambridgeBridgeBottleSettings => {
             rpc_steambridge_bridge_bottle_settings(args)
         }
@@ -219,29 +215,12 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamcmSessionRelease => rpc_steamcm_session_release(args),
         RustInvokeChannel::SteamcmStoreAppdetails => rpc_steamcm_store_appdetails(args),
         RustInvokeChannel::SteamcmStoreEnrich => rpc_steamcm_store_enrich(args),
-        RustInvokeChannel::InfoRecentAdd => rpc_info_recent_add(args),
-        RustInvokeChannel::InfoRecentRemove => rpc_info_recent_remove(args),
-        RustInvokeChannel::InfoOverridesGet => rpc_info_overrides_get(args),
-        RustInvokeChannel::InfoOverridesGetAll => rpc_info_overrides_get_all(args),
-        RustInvokeChannel::InfoOverridesSet => rpc_info_overrides_set(args),
-        RustInvokeChannel::InfoOverridesAttach => rpc_info_overrides_attach(args),
         RustInvokeChannel::InfoAnticheatInfo => rpc_info_anticheat_info(args),
         RustInvokeChannel::InfoAnticheatStatus => rpc_info_anticheat_status(args),
         RustInvokeChannel::InfoAnticheatDownload => rpc_info_anticheat_download(args),
         RustInvokeChannel::InfoCrossoverRatingMap => rpc_info_crossover_rating_map(args),
-        RustInvokeChannel::InfoUmuGet => rpc_info_umu_get(args),
         RustInvokeChannel::InfoWikiGet => rpc_info_wiki_get(args),
         RustInvokeChannel::InfoWikiCacheClear => rpc_info_wiki_cache_clear(args),
-        RustInvokeChannel::StoreEmbedOpen => rpc_store_embed_open(args, app),
-        RustInvokeChannel::StoreEmbedSetBounds => rpc_store_embed_set_bounds(args, app),
-        RustInvokeChannel::StoreEmbedHide => rpc_store_embed_hide(args, app),
-        RustInvokeChannel::StoreEmbedShow => rpc_store_embed_show(args, app),
-        RustInvokeChannel::StoreEmbedClose => rpc_store_embed_close(args, app),
-        RustInvokeChannel::StoreEmbedTakeNavEvents => rpc_store_embed_take_nav_events(args, app),
-        RustInvokeChannel::StoreEmbedBack => rpc_store_embed_back(args, app),
-        RustInvokeChannel::StoreEmbedForward => rpc_store_embed_forward(args, app),
-        RustInvokeChannel::StoreEmbedReload => rpc_store_embed_reload(args, app),
-        RustInvokeChannel::StoreEmbedNavigate => rpc_store_embed_navigate(args, app),
         RustInvokeChannel::WineReleasesInfoReady => {
             wine_dispatch::rpc_wine_releases_info_ready(args)
         }
@@ -267,7 +246,6 @@ pub(crate) fn dispatch_rust_channel(
             wine_dispatch::rpc_wine_run_command_for_game(args)
         }
         RustInvokeChannel::WineToolCall => wine_dispatch::rpc_wine_tool_call(args),
-        RustInvokeChannel::EngineSetOnline => engine_dispatch::rpc_engine_set_online(args),
         RustInvokeChannel::ConnectivityStatus => connectivity_native::rpc_connectivity_status(args),
         RustInvokeChannel::ConnectivityRecheck => {
             connectivity_native::rpc_connectivity_recheck(args)
@@ -288,7 +266,6 @@ pub(crate) fn dispatch_rust_channel(
             engine_dispatch::rpc_launch_settings_get(args)
         }
         RustInvokeChannel::EngineStateGet => engine_dispatch::rpc_state_get(args),
-        RustInvokeChannel::EngineDialogDisplayed => engine_dispatch::rpc_dialog_displayed(args),
         RustInvokeChannel::EngineDecideLaunch => engine_dispatch::rpc_decide_launch(args),
         RustInvokeChannel::EngineDecideCreation => engine_dispatch::rpc_decide_creation(args),
         RustInvokeChannel::EngineCxResolveBinDir => engine_dispatch::rpc_cx_resolve_bin_dir(args),
@@ -369,9 +346,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendarySyncSaves => {
             legendary_dispatch::rpc_legendary_op("legendary_sync_saves", args)
         }
-        RustInvokeChannel::LegendaryChangeInstallPath => {
-            legendary_dispatch::rpc_legendary_op("legendary_change_install_path", args)
-        }
         RustInvokeChannel::LegendaryClearCache => {
             legendary_dispatch::rpc_legendary_op("legendary_clear_cache", args)
         }
@@ -393,35 +367,21 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryRefreshInstalled => {
             legendary_dispatch::rpc_legendary_op("legendary_refresh_installed", args)
         }
-        RustInvokeChannel::LegendaryGameInfo => {
-            legendary_dispatch::rpc_legendary_op("legendary_game_info", args)
-        }
         RustInvokeChannel::LegendaryGetInstallInfo => {
             legendary_dispatch::rpc_legendary_op("legendary_get_install_info", args)
         }
         RustInvokeChannel::LegendaryListUpdateable => {
             legendary_dispatch::rpc_legendary_op("legendary_list_updateable", args)
         }
-        RustInvokeChannel::LegendaryLaunchOptions => {
-            legendary_dispatch::rpc_legendary_op("legendary_launch_options", args)
-        }
-        RustInvokeChannel::LegendaryExtraInfo => {
-            legendary_dispatch::rpc_legendary_op("legendary_extra_info", args)
-        }
         RustInvokeChannel::GogLibrarySnapshot => {
             gog_dispatch::rpc_gog_op("gog_library_snapshot", args)
         }
         RustInvokeChannel::GogApplyMacArch => gog_dispatch::rpc_gog_op("gog_apply_mac_arch", args),
-        RustInvokeChannel::GogChangePinnedStatus => {
-            gog_dispatch::rpc_gog_op("gog_change_pinned_status", args)
-        }
         RustInvokeChannel::GogCheckOfflineInstaller => {
             gog_dispatch::rpc_gog_op("gog_check_offline_installer", args)
         }
         RustInvokeChannel::GogExecutable => gog_dispatch::rpc_gog_op("gog_executable", args),
-        RustInvokeChannel::GogExtraInfo => gog_dispatch::rpc_gog_op("gog_extra_info", args),
         RustInvokeChannel::GogInstallInfo => gog_dispatch::rpc_gog_op("gog_install_info", args),
-        RustInvokeChannel::GogLaunchOptions => gog_dispatch::rpc_gog_op("gog_launch_options", args),
         RustInvokeChannel::GogListUpdateable => {
             gog_dispatch::rpc_gog_op("gog_list_updateable", args)
         }
@@ -454,12 +414,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::GogPlaytimeGet => gog_dispatch::rpc_gog_op("gog_playtime_get", args),
         RustInvokeChannel::NileLibrarySnapshot => {
             nile_dispatch::rpc_nile_op("nile_library_snapshot", args)
-        }
-        RustInvokeChannel::NileChangeInstallPath => {
-            nile_dispatch::rpc_nile_op("nile_change_install_path", args)
-        }
-        RustInvokeChannel::NileChangeVersionPinnedStatus => {
-            nile_dispatch::rpc_nile_op("nile_change_version_pinned_status", args)
         }
         RustInvokeChannel::NileForceUninstall => {
             nile_dispatch::rpc_nile_op("nile_force_uninstall", args)

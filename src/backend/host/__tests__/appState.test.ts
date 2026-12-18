@@ -3,7 +3,6 @@ import type { RequestRustInvoke } from '../index'
 import {
   RUST_APP_EXIT,
   RUST_APP_RELAUNCH,
-  RUST_CLIPBOARD_WRITE_TEXT,
   RUST_INVOKE_CHANNELS,
   RUST_MAIN_WINDOW_HIDE,
   RUST_MAIN_WINDOW_RAISE,
@@ -186,15 +185,5 @@ describe('wakeLock', () => {
     resolveStart(7)
     await flush()
     expect(t.invoke).toHaveBeenCalledWith(RUST_WAKE_LOCK_STOP, [7])
-  })
-})
-
-describe('clipboard and bridge picker', () => {
-  it('writeClipboardText forwards and swallows a rejection', async () => {
-    const t = build(() => Promise.reject(new Error('x')))
-    expect(() => t.state.writeClipboardText('hi')).not.toThrow()
-    await flush()
-    expect(t.invoke).toHaveBeenCalledWith(RUST_CLIPBOARD_WRITE_TEXT, ['hi'])
-    expect(warn).toHaveBeenCalledTimes(1)
   })
 })

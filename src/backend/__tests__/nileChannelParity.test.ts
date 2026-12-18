@@ -145,7 +145,11 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   nile_probe_session:
     "92.3-19: the shell's sign-in owner calls it in process (`signin_dispatch.rs`); the TypeScript probe pass that used the channel is deleted",
   nile_user_data:
-    '92.3-19: getAmazonUserInfo is native over the same crate op; the unused `rustInvoke` channel is deleted'
+    '92.3-19: getAmazonUserInfo is native over the same crate op; the unused `rustInvoke` channel is deleted',
+  nile_change_install_path:
+    '98-13: changeInstallPath is native (98-12); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  nile_change_version_pinned_status:
+    '98-13: changeGameVersionPinnedStatus is native (98-12); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired'
 }
 
 /**
@@ -193,8 +197,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_NILE_REFRESH_INSTALLED: 'bounded',
   RUST_NILE_INSTALL_INFO: 'unbounded',
   RUST_NILE_LIST_UPDATES: 'unbounded',
-  RUST_NILE_CHANGE_INSTALL_PATH: 'bounded',
-  RUST_NILE_CHANGE_VERSION_PINNED_STATUS: 'bounded',
   RUST_NILE_INSTALL_STATE: 'bounded',
   RUST_NILE_INSTALL: 'unbounded',
   RUST_NILE_UPDATE: 'unbounded',
@@ -320,9 +322,10 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     expect([...WIRE.values()]).toEqual(
       expect.arrayContaining(['nile_library_snapshot'])
     )
-    expect(WIRE.size).toBeGreaterThanOrEqual(17)
+    // 98-13: 17 -> 15, `nile_change_install_path` and `nile_change_version_pinned_status` left the wire (native since 98-12).
+    expect(WIRE.size).toBeGreaterThanOrEqual(15)
     expect(OPS.length).toBeGreaterThanOrEqual(17)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(17)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(15)
     expect(ARMS).toEqual(expect.arrayContaining(['nile_library_snapshot']))
     expect(sliceSources).toHaveLength(6)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

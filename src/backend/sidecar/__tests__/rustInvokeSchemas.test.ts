@@ -11,7 +11,6 @@ import { defined } from 'backend/testUtils/indexed'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
-  RUST_ENGINE_SET_ONLINE,
   RUST_CONNECTIVITY_RECHECK,
   RUST_CONNECTIVITY_STATUS,
   RUST_HUMBLE_ACTION_CLOSE,
@@ -42,7 +41,6 @@ import {
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
-  RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
@@ -231,7 +229,10 @@ describe('rustInvokeArgs', () => {
     // Merge of main into 97.3 (2026-12-18): 298 -> 297, the union with the 97.3 security fix that retired steambridge_bottle_stop.
     // 98-09 (2026-12-18): 297 -> 298, connectivity_status (the sidecar connectivity mirror's boot seed); 298 -> 299, connectivity_recheck
     // (the mirror's fresh offline finding for the Rust owner).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(299)
+    // 98-13 (2026-12-18): 299 -> 266, thirty-three channels retired (clipboard read and write, dialog open and save, the two
+    // dialog-displayed echoes, engine set-online, the four info overrides, the three info recent and umu ones, the ten
+    // store-embed arms, and the nine runner channels 98-11 and 98-12 freed); `rustInvokeOrphanCensus.test.ts` keeps it so.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(266)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -246,34 +247,6 @@ describe('rustInvokeArgs', () => {
       [{ appId: '219990' }, {}]
     ]) {
       expect(args.safeParse(bad).success).toBe(false)
-    }
-  })
-
-  it('accepts only one strict bounded ackId for steambridge_dialog_displayed (97.3-05)', () => {
-    const args = rustInvokeArgs[RUST_STEAMBRIDGE_DIALOG_DISPLAYED]
-    expect(args.safeParse([{ ackId: 'head:ack-1' }]).success).toBe(true)
-    for (const bad of [
-      [],
-      [{}],
-      [{ ackId: 1 }],
-      [{ ackId: 'h'.repeat(65) }],
-      [{ ackId: 'head:ack-1', extra: 1 }],
-      [{ ackId: 'head:ack-1' }, {}]
-    ]) {
-      expect(args.safeParse(bad).success).toBe(false)
-    }
-  })
-
-  it('parses the store-embed wire fixtures', () => {
-    const wire = fixture('store-embed-wire-args.json')
-    for (const channel of [
-      'store_embed_open',
-      'store_embed_set_bounds',
-      'store_embed_navigate'
-    ] as const) {
-      expect(rustInvokeArgs[channel].safeParse(wire[channel]).success).toBe(
-        true
-      )
     }
   })
 
@@ -554,12 +527,6 @@ describe('rustInvokeArgs', () => {
       )
       expect(steam.safeParse([{ game }]).success).toBe(false)
     }
-  })
-
-  it('rejects a payload that omits a required field', () => {
-    expect(
-      rustInvokeArgs.store_embed_set_bounds.safeParse([{ x: 1 }]).success
-    ).toBe(false)
   })
 
   it('accepts a safety request, keeps an unreadable known-installs null, and rejects drift', () => {
@@ -2217,20 +2184,7 @@ describe('rustInvokeArgs', () => {
     expect(schema.safeParse([{ appId: '620' }, {}]).success).toBe(false)
   })
 
-  // 97.3-04: the monitor's three-state word replaces the boolean outright (no back-compat).
-  it('engine_set_online takes one strict status word and refuses the old boolean', () => {
-    const schema = rustInvokeArgs[RUST_ENGINE_SET_ONLINE]
-    for (const status of ['online', 'offline', 'unknown']) {
-      expect(schema.safeParse([{ status }]).success).toBe(true)
-    }
-    expect(schema.safeParse([{ online: true }]).success).toBe(false)
-    expect(schema.safeParse([{ status: 'maybe' }]).success).toBe(false)
-    expect(schema.safeParse([{ status: 'online', extra: 1 }]).success).toBe(
-      false
-    )
-    expect(schema.safeParse([]).success).toBe(false)
-  })
-
+  // 98-13: the `engine_set_online`, `steambridge_dialog_displayed` and `store_embed_*` schemas and their cases left with the channels.
   // 98-09: the sidecar connectivity mirror's boot seed takes no argument at all.
   it('connectivity_recheck takes two words of 1 to 128 bytes', () => {
     const schema = rustInvokeArgs[RUST_CONNECTIVITY_RECHECK]

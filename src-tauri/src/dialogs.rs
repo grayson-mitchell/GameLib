@@ -1,5 +1,7 @@
-//! Handlers for the `dialog_open`, `dialog_message` (including its error/warning branches) and
-//! `dialog_save` rustInvoke channels, plus `two_button_choice` (Phase 71 D-04/D-07).
+//! Handlers for the `dialog_message` rustInvoke channel (including its error/warning branches) and the in-process
+//! `dialog_open` the app-shell native router calls, plus `two_button_choice` (Phase 71 D-04/D-07). The `dialog_open` and
+//! `dialog_save` rustInvoke channels were retired in 98-13: nothing in the sidecar called them, and `dialog_save` had no
+//! in-process caller either, so its handler went with it.
 
 use super::*;
 
@@ -153,7 +155,7 @@ fn show_button_alert_macos(
 // `2026-08-24-opendialog-is-missing-from-long-running-channels-...`): `properties` used
 // to be the ONLY key read here, so `title`, `defaultPath` and `filters` crossed the wire
 // and were dropped on the floor. That made this the one dialog arm in this file that
-// discards its caller's options -- `dialog_save` below already honours defaultPath and
+// discards its caller's options -- the retired `dialog_save` honoured defaultPath and
 // filters, and `dialog_message` already honours title and buttons.
 //
 // It was also an aggravating factor for the timeout bug that todo was filed for: with no
@@ -198,7 +200,7 @@ pub(crate) fn rpc_dialog_open(args: &[Value], app: &AppHandle) -> Result<Value, 
         }
     }
     // File pickers only. A folder picker ignores extension filters, so forwarding them
-    // there would be noise. The parse mirrors `dialog_save`'s below verbatim -- same
+    // there would be noise. The parse mirrors the retired `dialog_save`'s -- same
     // wire shape, same `name`/`extensions` keys.
     if wants_file {
         if let Some(filters) = options.filters.as_ref() {
@@ -348,31 +350,4 @@ pub(crate) fn rpc_dialog_message(args: &[Value], app: &AppHandle) -> Result<Valu
     } else {
         Value::Null
     })
-}
-
-// Native save-file dialog (Phase 31 Plan 02, D-03/REQ-31-03): same `Option<FilePath>`
-// shape as `dialog_open`'s pick_folder/pick_file arm -- `Some(path)` is the chosen path,
-// `None` is a healthy user cancel (never an error). Runs on the same spawned worker
-// thread.
-pub(crate) fn rpc_dialog_save(args: &[Value], app: &AppHandle) -> Result<Value, String> {
-    let opts = DialogSaveArgs::from_args(args)?;
-    let mut builder = app.dialog().file();
-    if let Some(file_name) = opts.default_path.as_deref() {
-        builder = builder.set_file_name(file_name);
-    }
-    if let Some(filters) = opts.filters.as_ref() {
-        for filter in filters {
-            let name = filter.name.as_deref().unwrap_or("");
-            let extensions: Vec<&str> = filter
-                .extensions
-                .as_ref()
-                .map(|arr| arr.iter().map(String::as_str).collect())
-                .unwrap_or_default();
-            builder = builder.add_filter(name, &extensions);
-        }
-    }
-    match builder.blocking_save_file() {
-        Some(path) => Ok(Value::String(path.to_string())),
-        None => Ok(Value::Null),
-    }
 }

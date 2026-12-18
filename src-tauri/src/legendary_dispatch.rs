@@ -42,14 +42,17 @@ use gamelib_legendary::library as legendary_library;
 use gamelib_legendary::runner::SeamFuture;
 use gamelib_legendary::watch as legendary_watch;
 
+use crate::inprocess_args::{
+    LegendaryChangeInstallPathArgs, LegendaryExtraInfoArgs, LegendaryGameInfoArgs,
+    LegendaryLaunchOptionsArgs,
+};
 use crate::ipc_contract::{
-    LegendaryApplyMacArchArgs, LegendaryChangeInstallPathArgs, LegendaryClearCacheArgs,
-    LegendaryExtraInfoArgs, LegendaryForceUninstallArgs, LegendaryGameInfoArgs,
+    LegendaryApplyMacArchArgs, LegendaryClearCacheArgs, LegendaryForceUninstallArgs,
     LegendaryGamesListArgs, LegendaryGetInstallInfoArgs, LegendaryImportArgs, LegendaryInstallArgs,
-    LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs, LegendaryLibraryInitArgs,
-    LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs, LegendaryMoveInstallArgs,
-    LegendaryRefreshArgs, LegendaryRefreshInstalledArgs, LegendaryRepairArgs,
-    LegendarySyncSavesArgs, LegendaryUninstallArgs, LegendaryUpdateArgs,
+    LegendaryIsLoggedInArgs, LegendaryLibraryInitArgs, LegendaryLibrarySnapshotArgs,
+    LegendaryListUpdateableArgs, LegendaryMoveInstallArgs, LegendaryRefreshArgs,
+    LegendaryRefreshInstalledArgs, LegendaryRepairArgs, LegendarySyncSavesArgs,
+    LegendaryUninstallArgs, LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].

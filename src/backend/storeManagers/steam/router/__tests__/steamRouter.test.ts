@@ -10,7 +10,6 @@
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import {
-  RUST_INFO_RECENT_ADD,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
@@ -58,14 +57,11 @@ function scripted(
       const answer =
         channel === RUST_STEAMLAUNCH_ENRICH
           ? 'settled'
-          : channel === RUST_INFO_RECENT_ADD
-            ? null
-            : // 96.2 WR-02: an unreadable phase now refuses the dispatch, so an unscripted phase query answers
-              // "nothing live" (the reply Rust gives with no session) rather than reading as unreadable.
-              channel === RUST_STEAMBRIDGE_SESSION_PHASE &&
-                !(channel in answers)
-              ? { phase: null }
-              : answers[channel]
+          : // 96.2 WR-02: an unreadable phase now refuses the dispatch, so an unscripted phase query answers
+            // "nothing live" (the reply Rust gives with no session) rather than reading as unreadable.
+            channel === RUST_STEAMBRIDGE_SESSION_PHASE && !(channel in answers)
+            ? { phase: null }
+            : answers[channel]
       if (answer instanceof Error) return Promise.reject(answer)
       return Promise.resolve(
         typeof answer === 'function'

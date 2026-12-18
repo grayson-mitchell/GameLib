@@ -1,5 +1,5 @@
 /**
- * App lifecycle, main-window visibility, wake locks and clipboard write (D-66.3-01). Every
+ * App lifecycle, main-window visibility and wake locks (D-66.3-01; the clipboard write left with the retired `clipboard_write_text` channel, 98-13). Every
  * former module variable of `backend/platform` (relaunch-in-flight, hidden-by-GameLib, the
  * in-app dialog raise count, the wake-lock id counter and map) is a closure field of one
  * `createAppState` instance. Every method is total (never throws; failures are logged).
@@ -19,7 +19,6 @@ import {
   RUST_APP_EXIT,
   RUST_APP_HIDE,
   RUST_APP_RELAUNCH,
-  RUST_CLIPBOARD_WRITE_TEXT,
   RUST_MAIN_WINDOW_HIDE,
   RUST_MAIN_WINDOW_RAISE,
   RUST_WAKE_LOCK_START,
@@ -47,7 +46,6 @@ export interface AppState {
     stop(id: number): void
     isStarted(): boolean
   }
-  writeClipboardText(text: string): void
 }
 
 const reason = (error: unknown): string =>
@@ -184,9 +182,6 @@ export function createAppState(deps: {
       isStarted() {
         return heldWakeLocks.size > 0
       }
-    },
-    writeClipboardText(text) {
-      forward('writeClipboardText', RUST_CLIPBOARD_WRITE_TEXT, [text])
     }
   }
   return state

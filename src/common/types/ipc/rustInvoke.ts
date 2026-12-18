@@ -5,11 +5,7 @@ import {
   RUST_APP_EXIT,
   RUST_APP_HIDE,
   RUST_APP_RELAUNCH,
-  RUST_CLIPBOARD_READ_TEXT,
-  RUST_CLIPBOARD_WRITE_TEXT,
   RUST_DIALOG_MESSAGE,
-  RUST_DIALOG_OPEN,
-  RUST_DIALOG_SAVE,
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
@@ -80,7 +76,6 @@ import {
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
-  RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_UNINSTALL,
@@ -114,13 +109,6 @@ import {
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
   RUST_INFO_CROSSOVER_RATING_MAP,
-  RUST_INFO_OVERRIDES_ATTACH,
-  RUST_INFO_OVERRIDES_GET,
-  RUST_INFO_OVERRIDES_GET_ALL,
-  RUST_INFO_OVERRIDES_SET,
-  RUST_INFO_RECENT_ADD,
-  RUST_INFO_RECENT_REMOVE,
-  RUST_INFO_UMU_GET,
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_INFO_WIKI_GET,
   RUST_SHORTCUTS_ADD,
@@ -144,7 +132,6 @@ import {
   RUST_WINE_WINETRICKS_INSTALLED,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
-  RUST_ENGINE_SET_ONLINE,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
   RUST_ENGINE_BOTTLE_PREPARE,
@@ -155,7 +142,6 @@ import {
   RUST_ENGINE_LAUNCH_END,
   RUST_ENGINE_LAUNCH_SETTINGS_GET,
   RUST_ENGINE_STATE_GET,
-  RUST_ENGINE_DIALOG_DISPLAYED,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_DECIDE_CREATION,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
@@ -189,11 +175,8 @@ import {
   RUST_LEGENDARY_LIBRARY_INIT,
   RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_REFRESH_INSTALLED,
-  RUST_LEGENDARY_GAME_INFO,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
-  RUST_LEGENDARY_LAUNCH_OPTIONS,
-  RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_APPLY_MAC_ARCH,
   RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_REPAIR,
@@ -201,7 +184,6 @@ import {
   RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_GAMES_LIST,
@@ -212,12 +194,9 @@ import {
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIST_UPDATEABLE,
-  RUST_GOG_EXTRA_INFO,
-  RUST_GOG_LAUNCH_OPTIONS,
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_APPLY_MAC_ARCH,
-  RUST_GOG_CHANGE_PINNED_STATUS,
   RUST_GOG_EXECUTABLE,
   RUST_GOG_PRODUCT_API,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
@@ -236,8 +215,6 @@ import {
   RUST_GOG_ACHIEVEMENTS_CLEAR,
   RUST_GOG_PLAYTIME_GET,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_CHANGE_INSTALL_PATH,
-  RUST_NILE_CHANGE_VERSION_PINNED_STATUS,
   RUST_NILE_FORCE_UNINSTALL,
   RUST_NILE_IMPORT,
   RUST_NILE_INSTALL,
@@ -287,16 +264,6 @@ import {
   RUST_STEAMFILES_SHORTCUTS_READ,
   RUST_SHELL_OPEN_PATH,
   RUST_SHELL_SHOW_ITEM_IN_FOLDER,
-  RUST_STORE_EMBED_BACK,
-  RUST_STORE_EMBED_CLOSE,
-  RUST_STORE_EMBED_FORWARD,
-  RUST_STORE_EMBED_HIDE,
-  RUST_STORE_EMBED_NAVIGATE,
-  RUST_STORE_EMBED_OPEN,
-  RUST_STORE_EMBED_RELOAD,
-  RUST_STORE_EMBED_SET_BOUNDS,
-  RUST_STORE_EMBED_SHOW,
-  RUST_STORE_EMBED_TAKE_NAV_EVENTS,
   RUST_TRAY_SET_ICON,
   RUST_WAKE_LOCK_START,
   RUST_WAKE_LOCK_STOP,
@@ -763,27 +730,12 @@ export const rustInvokeArgs = {
   [RUST_KEYRING_AVAILABLE]: z.tuple([slot]).meta({
     'x-error-prefix': 'keyring'
   }),
-  // ---- Dialogs, notification, shell
-  [RUST_DIALOG_OPEN]: z.tuple([
-    z.object({
-      title: z.string().optional(),
-      defaultPath: z.string().optional(),
-      properties: z.array(z.string()).optional(),
-      filters: dialogFilters.optional()
-    })
-  ]),
   [RUST_DIALOG_MESSAGE]: z.tuple([
     z.object({
       message: z.string().optional(),
       title: z.string().optional(),
       kind: z.string().optional(),
       buttons: z.array(z.string()).optional()
-    })
-  ]),
-  [RUST_DIALOG_SAVE]: z.tuple([
-    z.object({
-      defaultPath: z.string().optional(),
-      filters: dialogFilters.optional()
     })
   ]),
   [RUST_NOTIFICATION_SHOW]: z.tuple([
@@ -800,9 +752,6 @@ export const rustInvokeArgs = {
   [RUST_MAIN_WINDOW_RAISE]: empty,
   [RUST_MAIN_WINDOW_HIDE]: empty,
   [RUST_STEAM_WINDOW_RAISE]: empty,
-  // ---- Clipboard, tray
-  [RUST_CLIPBOARD_WRITE_TEXT]: z.tuple([z.string().meta({ title: 'text' })]),
-  [RUST_CLIPBOARD_READ_TEXT]: empty,
   [RUST_TRAY_SET_ICON]: z.tuple([
     z.object({ variant: z.enum(['auto', 'light', 'dark']) })
   ]),
@@ -863,30 +812,6 @@ export const rustInvokeArgs = {
     .meta({ 'x-field-errors': true }),
   // Phase 94 (94-29, D-24): the sidecar's remaining Humble call (the probe and the signed-in read left in 92.3-19).
   [RUST_HUMBLE_RECOMPUTE_OWNERSHIP]: z.tuple([]),
-  // ---- Store embed
-  [RUST_STORE_EMBED_OPEN]: z
-    .tuple([
-      z.object({
-        url: z.string(),
-        ...bounds,
-        storeKey: z.string(),
-        homeUrl: z.string().nullish()
-      })
-    ])
-    .meta({ 'x-field-errors': true }),
-  [RUST_STORE_EMBED_SET_BOUNDS]: z
-    .tuple([z.object(bounds)])
-    .meta({ 'x-field-errors': true }),
-  [RUST_STORE_EMBED_HIDE]: empty,
-  [RUST_STORE_EMBED_SHOW]: empty,
-  [RUST_STORE_EMBED_CLOSE]: empty,
-  [RUST_STORE_EMBED_TAKE_NAV_EVENTS]: empty,
-  [RUST_STORE_EMBED_BACK]: empty,
-  [RUST_STORE_EMBED_FORWARD]: empty,
-  [RUST_STORE_EMBED_RELOAD]: empty,
-  [RUST_STORE_EMBED_NAVIGATE]: z
-    .tuple([z.object({ url: z.string() })])
-    .meta({ 'x-field-errors': true }),
   // ---- Wake lock
   [RUST_WAKE_LOCK_START]: z.tuple([z.string().meta({ title: 'kind' })]),
   [RUST_WAKE_LOCK_STOP]: z.tuple([
@@ -1446,12 +1371,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMBRIDGE_SESSION_STOP]: z.tuple([
     z.object({ appId: steamsvcText(64) }).strict()
   ]),
-  // Phase 97.3 (97.3-05): the renderer's echo of a `head:` ack id the Rust head's in-app dialog was shown under. `ackId` is
-  // bounded text; the head settles only an id it issued, once, so a forged, repeated or unknown id answers `confirmed: false`.
-  // `.strict()`: an unknown member is refused.
-  [RUST_STEAMBRIDGE_DIALOG_DISPLAYED]: z.tuple([
-    z.object({ ackId: steamsvcText(64) }).strict()
-  ]),
   // Phase 97.3 (97.3-12): the composed bridge bottle settings of one Steam app, what `getBridgeBottleSettings` composed
   // from the TS runner registry and engine view before the head was Rust's. `appId` is bounded text; the op refuses
   // anything but one to ten digits (`bad-args`). Answers `{ live, settings }`. The settings hold paths, so the reply is
@@ -1578,49 +1497,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  // ---- Phase 86 (SVC-01): recent games, served by the `gamelib-info` crate. The generator takes no
-  // length keywords, so the crate itself bounds appName (1 to 1024 UTF-16 units) in `recent::add`
-  // and `recent::remove`; that holds for the CLI and the native `removeRecent` as well.
-  [RUST_INFO_RECENT_ADD]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        title: z.string(),
-        runner: z.string()
-      })
-      .strict()
-  ]),
-  [RUST_INFO_RECENT_REMOVE]: z.tuple([
-    z.object({ appName: z.string() }).strict()
-  ]),
-  // Phase 86 (SVC-01): per-game overrides. The crate re-validates every arg (deny_unknown_fields,
-  // appName 1 to 1024 UTF-16 units). `gameInfo` is an opaque value: the crate only reads its
-  // `app_name` and hands the object back with `overrides` added.
-  [RUST_INFO_OVERRIDES_GET]: z.tuple([
-    z.object({ appName: z.string() }).strict()
-  ]),
-  [RUST_INFO_OVERRIDES_GET_ALL]: empty,
-  [RUST_INFO_OVERRIDES_SET]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        overrideData: z
-          .object({
-            title: z.string().optional(),
-            art_cover: z.string().optional(),
-            art_square: z.string().optional()
-          })
-          .strict()
-      })
-      .strict()
-  ]),
-  [RUST_INFO_OVERRIDES_ATTACH]: z.tuple([
-    z
-      .object({
-        gameInfo: z.unknown().meta({ title: 'gameInfo', 'x-rust-value': true })
-      })
-      .strict()
-  ]),
   // Phase 86 (SVC-01): anti-cheat. The crate re-validates every arg (deny_unknown_fields; the
   // namespace is at most 1024 UTF-16 units). `appNamespace` is optional: TS's `gameAnticheatInfo`
   // took `string | undefined`.
@@ -1647,16 +1523,6 @@ export const rustInvokeArgs = {
               .strict()
           )
           .max(20000)
-      })
-      .strict()
-  ]),
-  // Phase 86 (SVC-01, 86-20, D-04): the umu id lookup. `runner` is one of the five runner names; the
-  // crate re-validates (deny_unknown_fields, the runner table).
-  [RUST_INFO_UMU_GET]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam'])
       })
       .strict()
   ]),
@@ -1761,11 +1627,6 @@ export const rustInvokeArgs = {
   [RUST_WINE_TOOL_CALL]: z.tuple([
     z.unknown().meta({ title: 'request', 'x-rust-value': true })
   ]),
-  // Phase 87 (SVC-02, 87-31): the sidecar online monitor's status, written through to the engine context.
-  // One strict object with one three-state word (97.3-04); the crate decodes it again (deny_unknown_fields).
-  [RUST_ENGINE_SET_ONLINE]: z.tuple([
-    z.object({ status: z.enum(['online', 'offline', 'unknown']) }).strict()
-  ]),
   // Phase 98 (98-09): the sidecar connectivity mirror's boot seed: no argument, answers the Rust connectivity owner's last push.
   [RUST_CONNECTIVITY_STATUS]: empty,
   // Phase 98 (98-09): a fresh offline finding for the Rust connectivity owner: `[reason, finding]`, two words of 1 to 128 bytes (Rust decodes them again).
@@ -1789,8 +1650,6 @@ export const rustInvokeArgs = {
   // Phase 87 (87-52, D-23): `getEngineState`. `{identity, facts?}`, decoded strictly by the crate; the identity is
   // validated there (an unknown runner or a path-shaped app name answers null) and the facts are values only.
   [RUST_ENGINE_STATE_GET]: engineOpRequest,
-  // Phase 87 (87-53): the renderer's engine dialog ack, one `{ackId}` object the crate decodes strictly.
-  [RUST_ENGINE_DIALOG_DISPLAYED]: engineOpRequest,
   // Phase 87 (87-54, D-03): the Steam bridge's engine decisions. One object each, decoded strictly by the crate; the
   // stored override, the monitor's phase and the wine-binary hints are values TypeScript gathered, never callbacks.
   [RUST_ENGINE_DECIDE_LAUNCH]: engineOpRequest,
@@ -2164,11 +2023,6 @@ export const rustInvokeArgs = {
   [RUST_LEGENDARY_LIBRARY_INIT]: empty,
   [RUST_LEGENDARY_REFRESH]: empty,
   [RUST_LEGENDARY_REFRESH_INSTALLED]: empty,
-  [RUST_LEGENDARY_GAME_INFO]: z.tuple([
-    z
-      .object({ appName: z.string(), forceReload: z.boolean().optional() })
-      .strict()
-  ]),
   [RUST_LEGENDARY_GET_INSTALL_INFO]: z.tuple([
     z
       .object({
@@ -2178,12 +2032,6 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   [RUST_LEGENDARY_LIST_UPDATEABLE]: empty,
-  [RUST_LEGENDARY_LAUNCH_OPTIONS]: z.tuple([
-    z.object({ appName: z.string() }).strict()
-  ]),
-  [RUST_LEGENDARY_EXTRA_INFO]: z.tuple([
-    z.object({ appName: z.string() }).strict()
-  ]),
   // Phase 91.1 (STO-01, 91.1-23, write ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
   // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
   [RUST_LEGENDARY_APPLY_MAC_ARCH]: z.tuple([
@@ -2234,9 +2082,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_LEGENDARY_CHANGE_INSTALL_PATH]: z.tuple([
-    z.object({ appName: z.string(), newPath: z.string() }).strict()
-  ]),
   // Phase 91.2 (STO-01, 91.2-10): the scope is a closed enum here and in the crate, which answers the fixed `<op>:bad-args` for anything else.
   [RUST_LEGENDARY_CLEAR_CACHE]: z.tuple([
     z.enum(['all', 'gameinfo']).meta({ title: 'scope' })
@@ -2260,8 +2105,6 @@ export const rustInvokeArgs = {
       .meta({ title: 'options' })
   ]),
   [RUST_GOG_LIST_UPDATEABLE]: empty,
-  [RUST_GOG_EXTRA_INFO]: z.tuple([z.string().meta({ title: 'appName' })]),
-  [RUST_GOG_LAUNCH_OPTIONS]: z.tuple([z.string().meta({ title: 'appName' })]),
   // `disableLogs` is the global setting: the shell replaces whatever the sidecar sends with the stored value.
   [RUST_GOG_REFRESH]: z.tuple([
     z.object({ disableLogs: z.boolean().optional() }).strict().optional()
@@ -2270,10 +2113,6 @@ export const rustInvokeArgs = {
   [RUST_GOG_APPLY_MAC_ARCH]: z.tuple([
     z.string().meta({ title: 'appName' }),
     z.enum(['32', '64']).meta({ title: 'verdict' })
-  ]),
-  [RUST_GOG_CHANGE_PINNED_STATUS]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.boolean().meta({ title: 'status' })
   ]),
   [RUST_GOG_EXECUTABLE]: z.tuple([z.string().meta({ title: 'appName' })]),
   [RUST_GOG_PRODUCT_API]: z.tuple([
@@ -2384,14 +2223,6 @@ export const rustInvokeArgs = {
   // (deny_unknown_fields, the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to
   // the ops that take one.
   [RUST_NILE_LIBRARY_SNAPSHOT]: empty,
-  [RUST_NILE_CHANGE_INSTALL_PATH]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.string().meta({ title: 'newAppPath' })
-  ]),
-  [RUST_NILE_CHANGE_VERSION_PINNED_STATUS]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.boolean().meta({ title: 'status' })
-  ]),
   [RUST_NILE_FORCE_UNINSTALL]: z.tuple([z.string().meta({ title: 'appName' })]),
   [RUST_NILE_IMPORT]: z.tuple([
     z.string().meta({ title: 'appName' }),

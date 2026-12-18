@@ -461,12 +461,9 @@ describe('nileShimSchedule', () => {
   // 93-21 (D-12, D-16): channels whose TS shim went with the TS download queue. The Rust queue calls each op in process, and the
   // op's argument decode is generated from the channel's zod tuple, so the constant stays until the channel is retired on both
   // sides. A channel listed here must have no shim row.
-  // Phase 98 plan 98-12 (2026-12-18): `RUST_NILE_CHANGE_INSTALL_PATH` and `RUST_NILE_CHANGE_VERSION_PINNED_STATUS` join them: their router members and
-  // shims are deleted (the channels are native `app-shell` channels), the Rust ops are still called in process by `game_native`, and 98-13 retires the
-  // constants and zod tuples (the rustInvoke census).
+  // Phase 98 plan 98-13 (2026-12-18): `RUST_NILE_CHANGE_INSTALL_PATH` and `RUST_NILE_CHANGE_VERSION_PINNED_STATUS`, listed here by 98-12, are retired
+  // (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
-    'RUST_NILE_CHANGE_INSTALL_PATH',
-    'RUST_NILE_CHANGE_VERSION_PINNED_STATUS',
     'RUST_NILE_INSTALL',
     'RUST_NILE_UPDATE'
   ]
@@ -475,8 +472,9 @@ describe('nileShimSchedule', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_NILE_')
     )
-    // 20 less the three sign-in reads (92.3-19: no TypeScript caller, the sign-in owner calls the ops in process).
-    expect(channels).toHaveLength(17)
+    // 20 less the three sign-in reads (92.3-19: no TypeScript caller, the sign-in owner calls the ops in process) and the two native
+    // game channels (98-13).
+    expect(channels).toHaveLength(15)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )

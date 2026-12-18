@@ -601,7 +601,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Merge of main into 97.3 (2026-12-18): 298 -> 297, the union with the 97.3 security fix that retired steambridge_bottle_stop.
     // 98-09 (2026-12-18): 297 -> 298, connectivity_status (the sidecar connectivity mirror's boot seed); 298 -> 299, connectivity_recheck (the mirror's
     // fresh offline finding for the Rust owner). Re-measured at 299.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(299)
+    // 98-13 (2026-12-18): 299 -> 266, thirty-three arms retired: clipboard_read_text, clipboard_write_text, dialog_open, dialog_save,
+    // engine_dialog_displayed, steambridge_dialog_displayed, engine_set_online, info_overrides_{get,get_all,set,attach}, info_recent_add,
+    // info_recent_remove, info_umu_get, the ten store_embed_* arms, and the nine runner arms 98-11 and 98-12 freed (legendary_game_info,
+    // legendary_extra_info, legendary_launch_options, legendary_change_install_path, gog_extra_info, gog_launch_options, gog_change_pinned_status,
+    // nile_change_install_path, nile_change_version_pinned_status). The in-process functions behind them stay where a native handler calls them.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(266)
     expect(router).not.toContain('_ =>')
   })
 
@@ -628,20 +633,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'keyring_set',
       'keyring_delete',
       'keyring_available',
-      'dialog_open',
       'dialog_message',
       'notification_show',
       'shell_show_item_in_folder',
       'shell_open_path',
       'app_exit',
       'app_relaunch',
-      'dialog_save',
-      // Phase 34.3 Plan 03 (D-01/D-02, REQ-34.3-03) legitimately added exactly these two new
-      // arms after 34.1-06 landed -- the clipboard seam's Cargo tests (main.rs's own
-      // #[cfg(test)] mod) are the behavioral proof for these two; this gate only pins that no
-      // OTHER, undeclared arm has crept in since.
-      'clipboard_write_text',
-      'clipboard_read_text',
       // Phase 34.4.1 Plan 01 (D-01/D-02, REQ-34.4.1-01) legitimately added exactly these five
       // login-window arms -- main.rs's own #[cfg(test)] mod is the behavioral proof for their
       // pure logic (URL/arg validation, label generation, cookie domain-suffix matching); this
@@ -717,119 +714,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Task 3 against `pmset -g assertions`; Windows and Linux are recorded NOT ATTEMPTED.
       'wake_lock_start',
       'wake_lock_stop',
-      // ── Phase 40 + quick task 260905-e61: the ten in-app store-embed arms ───────────────
-      //
-      // WHY THIS BLOCK EXISTS AT ALL. This gate went RED at `4e269d321` (`feat(40-02)`,
-      // 2026-09-04) when five `store_embed_*` arms landed without being declared here, and
-      // stayed red through plan 40-07's four more and six further commits to main.rs. Nothing
-      // in Phase 40's planning record mentions this gate. So it did exactly what it was built
-      // to do -- refuse an undeclared capability -- and nobody acted on the refusal, which is
-      // the failure mode a known-red gate always decays into. Declared retroactively by quick
-      // task `260905-foh`.
-      //
-      // SCOPE OF EVERY PROOF BELOW: **CI runs no cargo step.** Re-derived at HEAD rather than
-      // inherited from the clipboard block's own claim below -- `grep -rn "cargo"
-      // .github/workflows/*.yml` returns zero hits across all 11 workflows. Every Rust unit
-      // test named below is therefore HAND-RUN and CI-invisible, and THIS jest gate is the only
-      // CI-visible proxy for these arms' existence. Read no green pipeline into any line here.
-      //
-      // CORRECTION (quick task `261012-f25`, 2026-10-12): the "CI runs no cargo step" paragraph
-      // above is no longer true. `.github/workflows/rust-test.yml` runs `cargo test --bin
-      // gamelib-shell` on windows-latest and macos-latest (no Linux leg), so its zero-hits grep
-      // claim no longer holds. That workflow's current green/red state is NOT claimed here.
-      //
-      // ALSO COMMON TO ALL TEN: each arm's branch for a target outside macOS/Linux/Windows
-      // returns `:unsupported-platform` rather than compiling away, so a missing arm stays
-      // distinguishable from a dead channel; since quick task `261012-f25` no shipped target
-      // compiles that branch. D-03's `unstable` feature gating (macOS, since quick task
-      // `260930-blh` a Linux table too, and since `261012-f25` a Windows table) was proven for
-      // macOS by a `cargo tree --target`
-      // DIFF and NOT by a cross-target `cargo check`: only `aarch64-apple-darwin` is installed,
-      // and the attempted `--target x86_64-pc-windows-msvc` run failed `E0463` in unrelated
-      // crates before reaching this code. `40-02-SUMMARY.md` records that as an environment
-      // limitation, explicitly NOT a passed proof. Do not upgrade it to one.
-      //
-      // LINUX (quick task `260930-blh`): the Linux `unstable` gating is COMPILED and EXERCISED on
-      // this Linux host, not inferred -- `cargo build` and `cargo test --bin gamelib-shell`
-      // ran there, and the live layout run's evidence is in
-      // `.planning/quick/260930-blh-build-the-gtk-box-native-linux-layout/evidence/`. The Rust
-      // `store_embed_*` unit tests (parsers, scheme policy, history, queue) now also RUN on
-      // Linux, but they are still HAND-RUN: CI runs no cargo step. The macOS build leg was NOT
-      // compiled by that change (no apple target is installed on the Linux host), so macOS is
-      // protected only by its statements being left inside their `#[cfg(target_os = "macos")]`
-      // blocks unchanged. The live Linux run used a dev binary, an X11 session and the
-      // DMABUF-DISABLED renderer path; the packaged AppImage, Wayland and HiDPI were not run.
-      //
-      // WINDOWS (quick task `261012-f25`): the Windows `unstable` gating is COMPILED natively on
-      // x86_64-pc-windows-msvc on the operator's Windows box -- `cargo check` and `cargo test
-      // --bin gamelib-shell` ran there. The `store_embed` Rust tests went from 1 passed (only
-      // the ungated source-text test) to 26 passed, and the full suite from 286 to 313. Windows
-      // positions the embed through the macOS `set_position`/`set_size` path (spike 027:
-      // WS_CHILD HWND, unconditional `SetWindowPos`). The shipped-app live Windows run is NOT
-      // done: the Phase 38 sitting-13 PASS was the spike 027 harness, not this app. macOS and
-      // Linux were NOT compiled by that change.
-
-      // Plan 40-02 (D-01/D-03/D-17/D-18/D-21, REQ-40-02). PROOF STATUS -- SPLIT.
-      // PROVEN (pure): `store_embed_open_args` and `store_embed_set_bounds_args` are covered by
-      // four wire-contract tests in main.rs's own `#[cfg(test)] mod`, double-end pinned against
-      // `meta/fixtures/store-embed-wire-args.json` -- the TS side asserts the seam EMITS those
-      // bytes (`storeEmbedWireContract.test.ts`), the Rust side asserts the parsers ACCEPT them.
-      // That fixture exists because the seam shipped POSITIONAL arrays against parsers reading a
-      // single OBJECT, and both store routes rendered blank; `store_embed_wire_contract_rejects_
-      // the_positional_shape_that_shipped` is the regression lock.
-      // NOT PROVABLE HERE (native): `window.add_child`, `set_position`/`set_size`, and
-      // `hide()`/`show()`/`close()` need a live `AppHandle` and a real webview, which this
-      // file's own `mod tests` cannot construct (see its comment near `mod tests`).
-      // LIVE-VERIFIED INSTEAD: `40-LIVE-GATE.md` Item 1 (D-33 suppression gesture, PASS, launch
-      // 3, commit `54ca5b400`) exercises open + hide + show + set_bounds with a 0 px slot-rect
-      // delta across captures A/B/C. Item 3 exercises `set_bounds` under sustained motion and
-      // FAILED on its first run, passing only on re-run after `b4517366e` -- so that arm carries
-      // an observed behavioural proof, not an assumed one.
-      // NOT ATTEMPTED: `store_embed_close`'s `webview.close()`. It fires only on `beforeunload`
-      // app teardown, which no live-gate item exercises.
-      'store_embed_open',
-      'store_embed_set_bounds',
-      'store_embed_hide',
-      'store_embed_show',
-      'store_embed_close',
-
-      // Plan 40-07 (D-22/D-25, REQ-40-06). PROOF STATUS -- SPLIT, and WEAKER than the group
-      // above. Say so plainly: these four are the least-verified arms in this list.
-      // PROVEN (pure): the Rust-side history cursor -- six `StoreEmbedState` tests plus two
-      // `store_embed_nav_state_json` tests. `40-VERIFICATION.md` REQ-40-06 names three by name,
-      // including `store_embed_state_back_moves_the_cursor_it_does_not_append_a_new_entry`,
-      // which was verified RED against an append-based `go_back`. `store_embed_navigate_args` is
-      // in the same wire-contract fixture as the group above. Zero page-side JS injection:
-      // `Webview::navigate(Url)` / `reload()`, never `eval` or `history.back()` (D-22 makes that
-      // a hard rule after the 2026-08-03 Talon root-cause named document-side injection as the
-      // confirmed fingerprint vector).
-      // NOT ATTEMPTED -- THE BUTTONS THEMSELVES. `40-VERIFICATION.md` Observable Truth 6,
-      // "Chrome back/forward reflect the live page", is recorded ✗ FAILED. Live-gate Item 2 did
-      // click an in-page link, but its pass condition is input FEEL, so nobody scored the Back
-      // button. A correct cursor and a working button are different claims and only the first
-      // is evidenced.
-      'store_embed_back',
-      'store_embed_forward',
-      'store_embed_reload',
-      'store_embed_navigate',
-
-      // Quick task `260905-e61` (GAP-D, D-22, REQ-40-06) -- the drain that closes plan 40-07's
-      // half-built inversion: `on_page_load` moved the cursor and emitted nothing, so an
-      // in-embed link click never reached the renderer.
-      // PROOF STATUS -- SPLIT.
-      // PROVEN (pure): five queue tests in main.rs's `#[cfg(test)] mod`. THREE of the five were
-      // verified RED by neutering `push`'s `enqueue_nav_event()` call; the other two
-      // (suppressed-push, clear) assert EMPTINESS and so stay vacuously green under that
-      // mutation -- they guard the no-duplicate and D-21-teardown properties instead. Recorded
-      // rather than counted as five reds. The renderer half is proven by
-      // `useStoreEmbedHost.test.tsx` property 10, also RED-proven -- and properties 1-9 stayed
-      // GREEN under the same mutation, which is what showed the old suite was structurally blind
-      // to a navigation the PAGE initiated rather than the chrome.
-      // NOT ATTEMPTED: the live confirmation on `/store/gog` that the host label moves from
-      // `af.gog.com` to `www.gog.com`. It needs real hardware and is recorded UNTICKED on the
-      // closed todo, not implied by the automated half passing.
-      'store_embed_take_nav_events',
-
       // Phase 63 plan 06 (D-03, D-08) -- six pass-through arms into the Tauri-free
       // `gamelib-scan` crate, one per RUST_SCAN_* channel in sidecarTransport.ts. Each arm is
       // `gamelib_scan::dispatch("scan_...", args)`, the same dispatch gamelib-scan-cli uses.
@@ -1060,31 +944,11 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96.2-12 gives the shims and 96.2-16 and
       // 96.2-18 move the callers).
       'steambridge_session_phase',
-      // 97.3-05: the renderer's echo of a `head:` ack id. PROVEN: `steambridge_dispatch::session_tests` drives the strict decode, the not-installed
-      // and unknown-id `false`, and the once-only confirm; `head_ack_timer_*` drive the 15 s expiry on a paused clock.
-      'steambridge_dialog_displayed',
       'steambridge_session_stop',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper). Its `steam_api_pin_resolve` channel retired
       // in 96.4-06 (no TS sender); the helper context calls `depot_dispatch::resolve_steam_api_pin` in process, and
       // `gamelib_depot::steam_api_pin` tests hold the cache, snapshot, CDN and every integrity failure.
-
-      // Phase 86 plan 08 -- recent games, pass-through arms into the Tauri-free `gamelib-info`
-      // crate. PROVEN: `golden_recent.rs` replays every 86-04 TS golden against the crate's op, and
-      // `info_dispatch::tests` drives the arm's validation against a FakeHome host.
-      // NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 86-09).
-      'info_recent_add',
-      'info_recent_remove',
-
-      // Phase 86 plan 10 -- per-game overrides, pass-through arms into `gamelib-info`. PROVEN:
-      // `golden_overrides.rs` replays every 86-04 TS golden against the crate's ops (results, image
-      // listings and store bytes), and `info_dispatch::tests` drives the arms' validation against a
-      // FakeHome host. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 86-11,
-      // D-29 row 7).
-      'info_overrides_attach',
-      'info_overrides_get',
-      'info_overrides_get_all',
-      'info_overrides_set',
 
       // Phase 86 plan 12 -- anti-cheat, pass-through arms into `gamelib-info`. PROVEN:
       // `golden_anticheat.rs` replays every 86-04 TS golden (lookups and the recorded downloads)
@@ -1102,13 +966,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // drives the arm's validation. The one caller is the TS resolver `getCrossoverIndex`
       // (info/crossover.ts), whose request is proven by its own jest test.
       'info_crossover_rating_map',
-
-      // Phase 86 plan 20 -- the umu id lookup, a pass-through arm into `gamelib-info`. PROVEN:
-      // `golden_umu.rs` replays every direct `getUmuId` 86-06 TS golden (9 cases: the hit, the cached
-      // null re-fetched, the expired truthy id kept, no store catalog, the 500 and the transport failure
-      // writing nothing) request for request and cache byte for byte, and `info_dispatch::tests` drives
-      // the arm's validation. The callers are the store managers' shims (86-23).
-      'info_umu_get',
 
       // Phase 86 plan 22 -- the wiki game info lookup and the wiki cache clear, two pass-through arms into
       // `gamelib-info`. PROVEN: `golden_wiki.rs` replays all 31 wiki 86-06 TS goldens through
@@ -1145,12 +1002,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // the `discoverCrossover` intra-phase shim (enginewine/intraPhase.ts) went with the engine TS (87-56).
       'wine_discover_alternatives',
       'wine_discover_crossover',
-
-      // Phase 87 plan 31 -- the engine's online flag. PROVEN: `engine_dispatch::tests` drives the arm's strict
-      // decode (one object, one boolean) and its not-ready answer, `gamelib-engine`'s own test drives the op.
-      // 98-09 (2026-12-18): the `setEngineOnline` shim is deleted and the arm has no TS caller; the connectivity owner calls
-      // `rpc_engine_set_online` in process. The arm stays for 98-13.
-      'engine_set_online',
 
       // Phase 87 plan 34 -- the DXVK family's one op. PROVEN: `wine_dispatch::tests` drives the arm's strict
       // decode (one object, a fixed bad-args literal, not-ready before install) and the shell's own host facts
@@ -1194,9 +1045,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'engine_launch_settings_get',
       // Phase 87 plan 52: the renderer's getEngineState, through the resolver in `sidecar/engineWineResolvers.ts`.
       'engine_state_get',
-      // Phase 87 plan 53: the renderer's `dialogDisplayed` ack of an `engine:` id, forwarded by `appShellFlowRegistration.ts`
-      // through the `engineDialogDisplayed` shim. PROVEN: `engine_dispatch::tests` drives the arm's decode and not-ready.
-      'engine_dialog_displayed',
       // Phase 87 plan 54: the Steam bridge's engine decisions (`enginewine/decision.ts` shims) and the CrossOver bin-dir
       // lookup (its shim is 87-55's). PROVEN: `engine_dispatch::tests` drives each arm's decode and not-ready.
       'engine_decide_launch',
@@ -1310,17 +1158,13 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'legendary_move_install',
       'legendary_import',
       'legendary_sync_saves',
-      'legendary_change_install_path',
       'legendary_apply_mac_arch',
       'legendary_force_uninstall',
       'legendary_library_init',
       'legendary_refresh',
       'legendary_refresh_installed',
-      'legendary_game_info',
       'legendary_get_install_info',
       'legendary_list_updateable',
-      'legendary_launch_options',
-      'legendary_extra_info',
       // Phase 91.2 plan 10: the Epic cache clear and `legendary cleanup` (`legendaryrust/cacheShims.ts`, called by `utils.ts` and `appshell/language.ts`). PROVEN: `legendary_dispatch::tests` drives the clear arm (the closed scope, the stores emptied, no host) and the cleanup arm (the host appended, the logout's abort id, the fixed bad-args), and the crate's `cache_ops.rs` drives both ops over the stand-in binary.
       'legendary_clear_cache',
       'legendary_cleanup',
@@ -1328,12 +1172,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'gog_library_snapshot',
       'gog_install_info',
       'gog_list_updateable',
-      'gog_extra_info',
-      'gog_launch_options',
       'gog_refresh',
       'gog_refresh_installed',
       'gog_apply_mac_arch',
-      'gog_change_pinned_status',
       'gog_executable',
       'gog_product_api',
       'gog_check_offline_installer',
@@ -1360,8 +1201,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'nile_refresh_installed',
       'nile_install_info',
       'nile_list_updates',
-      'nile_change_install_path',
-      'nile_change_version_pinned_status',
       'nile_install_state',
       'nile_install',
       'nile_update',
@@ -1782,8 +1621,8 @@ describe('loadMainRsCode comment-stripping self-test (REQ-34.1-07)', () => {
  * gate could pass on comment text alone even if the real code were deleted.
  */
 describe('REQ-34.3-08 main.rs clipboard seam (Phase 34.3 Plan 03, D-01/D-02/D-07)', () => {
-  test('REQ-34.3-08 the clipboard_write_text dispatch arm exists', () => {
-    expect(loadMainRsCode()).toContain(
+  test('REQ-34.3-08 the clipboard_write_text handler exists (98-13: its dispatch arm is retired, the native router calls the handler)', () => {
+    expect(loadMainRsCode()).not.toContain(
       'RustInvokeChannel::ClipboardWriteText =>'
     )
     // Phase 71 D-04: the arm is a one-line call; the plugin write lives in the handler.
@@ -1797,8 +1636,8 @@ describe('REQ-34.3-08 main.rs clipboard seam (Phase 34.3 Plan 03, D-01/D-02/D-07
     expect(body).toContain('.write_text(a.text)')
   })
 
-  test('REQ-34.3-08 the clipboard_read_text dispatch arm exists', () => {
-    expect(loadMainRsCode()).toContain(
+  test('REQ-34.3-08 the clipboard_read_text handler exists (98-13: its dispatch arm is retired, the native router calls the handler)', () => {
+    expect(loadMainRsCode()).not.toContain(
       'RustInvokeChannel::ClipboardReadText =>'
     )
     const body = readHandlerBody(

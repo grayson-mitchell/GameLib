@@ -214,7 +214,7 @@ function isRequestRustInvokeCall(node: ts.Node): node is ts.CallExpression {
   )
 }
 
-/** `RUST_<X>_` style channel constant names, e.g. `RUST_INFO_RECENT_ADD` for the prefix `RUST_INFO_`. */
+/** `RUST_<X>_` style channel constant names, e.g. `RUST_INFO_WIKI_GET` for the prefix `RUST_INFO_`. */
 const isRustConstant = (
   node: ts.Node | undefined,
   prefixes: readonly string[]

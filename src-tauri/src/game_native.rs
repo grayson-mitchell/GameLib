@@ -5,7 +5,7 @@
 //! The decisions are `gamelib_app::game` (pure, pinned to goldens recorded from the real TypeScript dispatch over the five production
 //! library managers); this file is the courier `src/backend/gamedetails/dispatch.ts` was. Each runner's library is read through the
 //! [`RunnerReads`] seam: production reads the four runner crates' in-memory libraries and the Steam library owner, and the metadata
-//! overrides are attached in process through the `info_overrides_attach` op (the body behind `rpc_info_overrides_attach`), so a test
+//! overrides are attached in process through the `info_overrides_attach` op (the retired `rpc_info_overrides_attach` ran the same body), so a test
 //! runs the whole flow over a fake and no app.
 //!
 //! D-07: the Rust positional args type is the schema authority for a native channel. Its shape is described, and its accept/reject
@@ -804,7 +804,7 @@ impl RunnerReads for ProdReads {
         Box::pin(async move {
             let args = vec![json!({ "gameInfo": info })];
             // The same shape check the rustInvoke arm made, then the crate (which validates again).
-            crate::ipc_contract::InfoOverridesAttachArgs::from_args(&args)?;
+            crate::inprocess_args::InfoOverridesAttachArgs::from_args(&args)?;
             let ctx = crate::info_dispatch::info_ctx().ok_or_else(|| NOT_READY.to_string())?;
             crate::info_dispatch::run_info_op(
                 Arc::clone(ctx),

@@ -2,10 +2,10 @@
  * Quick task 260902-8wc. Pins the three fixes that close the residue of the folded todo
  * `2026-08-24-opendialog-is-missing-from-long-running-channels-...`:
  *
- *  1. `main.rs`'s `dialog_open` arm honours the caller's `title` / `defaultPath` / `filters`
+ *  1. `dialogs.rs`'s `rpc_dialog_open` (its rustInvoke arm retired in 98-13; the native router still calls it) honours the caller's `title` / `defaultPath` / `filters`
  *     rather than reading `properties` and discarding the rest.
- *  2. `sidecarRpc.ts`'s `UNBOUNDED_RUST_CHANNELS` covers all three human-gated dialog channels,
- *     not just `dialog_open`.
+ *  2. `sidecarRpc.ts`'s `UNBOUNDED_RUST_CHANNELS` covers every human-gated dialog channel the sidecar can still reach
+ *     (98-13: `dialog_message`; `dialog_open` and `dialog_save` left the wire).
  *  3. No frontend file calls `window.api.openDialog` directly — every call site goes through
  *     the total `useOpenDialog` hook, so a rejected picker can never be an unhandled rejection.
  *
@@ -36,37 +36,18 @@ const SIDECAR_RPC_PATH = join(
 )
 const FRONTEND_ROOT = join(REPO_ROOT, 'src', 'frontend')
 
-/** Dispatcher variant -> `rpc_<wire>` handler for the three dialog channels (Phase 71 D-04). */
-const DIALOG_VARIANT_TO_WIRE = {
-  DialogOpen: 'dialog_open',
-  DialogMessage: 'dialog_message',
-  DialogSave: 'dialog_save'
-} as const
-
 /**
- * Returns the body of the `rpc_<channel>` handler the dispatcher arm delegates to. The arm itself
- * is a one-line call, so the router line must exist exactly once, and `readHandlerBody` throws on
- * a missing, duplicated or empty handler, so this cannot pass on an empty body.
+ * Returns the body of the `rpc_<channel>` handler. 98-13: the `dialog_open` and `dialog_save` rustInvoke channels are retired, so
+ * the dispatcher has no arm for either and the router line is not checked; `dialog_open`'s handler stays because the app-shell
+ * native router calls it in process. `readHandlerBody` throws on a missing, duplicated or empty handler, so this cannot pass on an
+ * empty body.
  */
-function extractMatchArm(source: string, channel: string): string {
-  const entry = Object.entries(DIALOG_VARIANT_TO_WIRE).find(
-    ([, wire]) => wire === channel
-  )
-  if (!entry) throw new Error(`no dialog variant maps to "${channel}"`)
-  const router = source.match(
-    new RegExp(
-      `^ {8}RustInvokeChannel::${entry[0]} => rpc_${channel}\\(.*\\),$`,
-      'gm'
-    )
-  )
-  if (router?.length !== 1) {
-    throw new Error(`router line for "${channel}" not found exactly once`)
-  }
+function extractHandler(source: string, channel: string): string {
   return readHandlerBody(source, channel)
 }
 
-describe('main.rs dialog_open arm forwards the caller options (quick task 260902-8wc)', () => {
-  const arm = extractMatchArm(
+describe('the dialog_open handler forwards the caller options (quick task 260902-8wc; 98-13: in process only)', () => {
+  const arm = extractHandler(
     stripSourceComments(readTauriShellProductionSource()),
     'dialog_open'
   )
@@ -95,10 +76,10 @@ describe('main.rs dialog_open arm forwards the caller options (quick task 260902
 
   // Phase 67 (D-13): the wire keys are read by the generated `DialogOpenArgs`, so the key names
   // live there (serde renames) and the arm must go through it.
-  test('the arm reads its options through the generated DialogOpenArgs, whose wire keys are title/defaultPath/properties/filters', () => {
+  test('the arm reads its options through DialogOpenArgs (inprocess_args.rs since 98-13), whose wire keys are title/defaultPath/properties/filters', () => {
     expect(arm).toContain('DialogOpenArgs::from_args(args)')
     const contract = readFileSync(
-      join(REPO_ROOT, 'src-tauri', 'src', 'ipc_contract.rs'),
+      join(REPO_ROOT, 'src-tauri', 'src', 'inprocess_args.rs'),
       'utf-8'
     )
     const struct = contract.slice(
@@ -183,9 +164,8 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     .filter(Boolean)
 
   const EXPECTED = [
-    'RUST_DIALOG_OPEN',
+    // 98-13: `RUST_DIALOG_OPEN` and `RUST_DIALOG_SAVE` left the wire (and this list) with their host wrappers.
     'RUST_DIALOG_MESSAGE',
-    'RUST_DIALOG_SAVE',
     // Phase 73 plan 12 (D-06) and Phase 75 plan 19 (D-03) listed the depot job and finalize channels
     // here (RUST_DEPOT_JOB_RUN, RUST_DEPOT_FINALIZE). Phase 90.1 plan 27 (2026-12-04, SC2) retired both
     // channels: depot jobs run in process in gamelib-steaminstall, and the steaminstall entries below
@@ -330,15 +310,13 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_LEGENDARY_MOVE_INSTALL',
     'RUST_LEGENDARY_IMPORT',
     'RUST_LEGENDARY_SYNC_SAVES',
-    'RUST_LEGENDARY_CHANGE_INSTALL_PATH',
+    // 98-13: `RUST_LEGENDARY_CHANGE_INSTALL_PATH`, `RUST_LEGENDARY_LAUNCH_OPTIONS` and `RUST_LEGENDARY_EXTRA_INFO` left the wire (98-11, 98-12 made them native).
     // Phase 91.1 plan 26 (G-91.1-4, WR-04 of the 91.1 review): the five long read-style legendary ops run `legendary info` up to
     // four times, the whole account's metadata load, a network update check or up to three sequential fetches, with no timeout in
     // the TS they replace; the app shutdown ends them. Not dialog channels.
     'RUST_LEGENDARY_GET_INSTALL_INFO',
-    'RUST_LEGENDARY_LAUNCH_OPTIONS',
     'RUST_LEGENDARY_REFRESH',
     'RUST_LEGENDARY_LIST_UPDATEABLE',
-    'RUST_LEGENDARY_EXTRA_INFO',
     // Phase 91.2 plan 09 (research gap 1): legendary_default_save_path ran `legendary sync-saves --accept-path`, a network call; it left this
     // list in 92.3-11, when `getDefaultSavePath` went native and the op lost its `rustInvoke` channel.
     // Phase 91.2 plan 10 (research gap 2): legendary_cleanup runs `legendary cleanup`, a runner call the TS ran fire-and-forget with no

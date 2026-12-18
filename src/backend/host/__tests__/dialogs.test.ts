@@ -1,10 +1,6 @@
 import { createDialogs } from '../dialogs'
 import type { RequestRustInvoke } from '../index'
-import {
-  RUST_DIALOG_MESSAGE,
-  RUST_DIALOG_OPEN,
-  RUST_DIALOG_SAVE
-} from 'common/types/sidecarTransport'
+import { RUST_DIALOG_MESSAGE } from 'common/types/sidecarTransport'
 
 function build(invoke: jest.Mock) {
   const order: string[] = []
@@ -92,43 +88,5 @@ describe('showMessageBox', () => {
         cancelId: 0
       })
     ).resolves.toMatchObject({ response: 0 })
-  })
-})
-
-describe('showOpenDialog / showSaveDialog', () => {
-  it('open: a string result is a pick, null is a cancel', async () => {
-    const pick = build(jest.fn(() => Promise.resolve('/x')))
-    await expect(pick.dialogs.showOpenDialog({})).resolves.toEqual({
-      canceled: false,
-      filePaths: ['/x']
-    })
-    expect(pick.invoke).toHaveBeenCalledWith(RUST_DIALOG_OPEN, [{}])
-    const cancel = build(jest.fn(() => Promise.resolve(null)))
-    await expect(cancel.dialogs.showOpenDialog({})).resolves.toEqual({
-      canceled: true,
-      filePaths: []
-    })
-  })
-
-  it('open: resolves a cancel on rejection', async () => {
-    const t = build(reject())
-    await expect(t.dialogs.showOpenDialog({})).resolves.toEqual({
-      canceled: true,
-      filePaths: []
-    })
-  })
-
-  it('save: forwards and resolves a cancel on rejection', async () => {
-    const pick = build(jest.fn(() => Promise.resolve('/y')))
-    await expect(pick.dialogs.showSaveDialog({})).resolves.toEqual({
-      canceled: false,
-      filePath: '/y'
-    })
-    expect(pick.invoke).toHaveBeenCalledWith(RUST_DIALOG_SAVE, [{}])
-    const failed = build(reject())
-    await expect(failed.dialogs.showSaveDialog({})).resolves.toEqual({
-      canceled: true,
-      filePath: undefined
-    })
   })
 })

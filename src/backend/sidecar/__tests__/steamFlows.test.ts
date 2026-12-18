@@ -107,7 +107,6 @@ jest.mock('../../launchrust/launcher', () => ({
 import { bootFresh, writeInvoke } from './helpers/sidecarHarness'
 import type { SteamGameInfo } from 'common/types/steam'
 import {
-  RUST_INFO_RECENT_ADD,
   RUST_MAIN_WINDOW_HIDE,
   RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY
@@ -298,40 +297,8 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     })
   })
 
-  // Test D (Phase 35 plan 20, D-35-19-06, live-gate criterion 6; 90.2-24): a Steam launch records exactly one
-  // recent-games entry. Rust's Play writes it for every launch it answers itself (`play.rs` `add_recent`), so the
-  // sidecar must add none of its own: a second write here is the double entry this guards. The TS bridge branch's one
-  // write (a launch inside an adopted flight) is the router test's (`steamRouter.test.ts`).
-  it("Test D: a Steam launch Rust answered adds no recent-games entry of the sidecar's own (Rust's Play writes the one)", async () => {
-    steamLibrary.set('999003', {
-      app_name: '999003',
-      title: 'Test D Steam Game',
-      runner: 'steam',
-      is_installed: true
-    } as SteamGameInfo)
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'launch-steam-recent-1', 'launch', [
-      { appName: '999003', runner: 'steam' }
-    ])
-    await flush()
-    expect(answerSteamPlay(input, frames, true)).toHaveLength(1)
-    await flush()
-
-    const response = frames.find(
-      (frame) => frame.id === 'launch-steam-recent-1'
-    )
-    expect(response).toMatchObject({
-      id: 'launch-steam-recent-1',
-      ok: true,
-      result: { status: 'done' }
-    })
-    const recentAdds = frames.filter(
-      (frame) =>
-        frame.kind === 'rustInvoke' && frame.channel === RUST_INFO_RECENT_ADD
-    )
-    expect(recentAdds).toHaveLength(0)
-  })
+  // Test D (a Steam launch Rust answered adds no recent-games entry of the sidecar's own) went in 98-13 with the
+  // `info_recent_add` channel: the sidecar can no longer send it, so the double entry it guarded cannot happen.
 
   // Phase 81 D-05 / 90.2-24: the refused-restart notice's one-shot is the router's `launchWithoutSteam()`, one
   // `steamlaunch_launch_without_steam_once` call; the appId is still checked here first (T-81-23).

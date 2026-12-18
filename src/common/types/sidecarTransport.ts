@@ -234,14 +234,6 @@ export const RUST_KEYRING_DELETE = 'keyring_delete' as const
 export const RUST_KEYRING_AVAILABLE = 'keyring_available' as const
 
 /**
- * Rust-side channel name: open a native folder-picker dialog via the Tauri dialog plugin
- * (Phase 30 Plan 03, D-09/REQ-30-07). Takes no path argument from the caller — the picked
- * path comes FROM the OS dialog, never INTO it (T-30-11). Resolves the picked absolute path
- * as a string, or `null` on cancel.
- */
-export const RUST_DIALOG_OPEN = 'dialog_open' as const
-
-/**
  * Rust-side channel name: show a native message/error dialog via the Tauri dialog plugin
  * (Phase 31 Plan 02, D-03/REQ-31-03/REQ-31-05). Backs both `dialog.showMessageBox` and
  * `dialog.showErrorBox` (the latter forwards with an error `kind`). Resolves the underlying
@@ -250,13 +242,6 @@ export const RUST_DIALOG_OPEN = 'dialog_open' as const
  * `checkboxChecked`).
  */
 export const RUST_DIALOG_MESSAGE = 'dialog_message' as const
-
-/**
- * Rust-side channel name: open a native save-file dialog via the Tauri dialog plugin
- * (Phase 31 Plan 02, D-03/REQ-31-03). Resolves the picked absolute path as a string, or `null`
- * on cancel — the same `Option<FilePath>` shape as `RUST_DIALOG_OPEN`.
- */
-export const RUST_DIALOG_SAVE = 'dialog_save' as const
 
 /**
  * Rust-side channel name: show a real OS notification via `tauri-plugin-notification`
@@ -368,23 +353,6 @@ export const RUST_MAIN_WINDOW_HIDE = 'main_window_hide' as const
  * or on any other OS (the arm is a no-op off Windows).
  */
 export const RUST_STEAM_WINDOW_RAISE = 'steam_window_raise' as const
-
-/**
- * Rust-side channel name: write text to the OS clipboard via `tauri-plugin-clipboard-manager`
- * (Phase 34.3 Plan 03, D-01/D-02). Backs `platform/index.ts`'s `clipboard.writeText()`.
- * Fire-and-forget from the caller's perspective (D-03, mirrors real Electron's void-returning
- * API), but a real request/response `rustInvoke` frame under the hood so failures are
- * observable (logged), never silent.
- */
-export const RUST_CLIPBOARD_WRITE_TEXT = 'clipboard_write_text' as const
-
-/**
- * Rust-side channel name: read text from the OS clipboard via
- * `tauri-plugin-clipboard-manager` (Phase 34.3 Plan 03, D-01/D-02). Backs the sidecar's
- * `clipboardReadText` handler, which awaits this directly rather than going through
- * `platform/index.ts`'s deliberately-dead synchronous `clipboard.readText()` stub (D-04).
- */
-export const RUST_CLIPBOARD_READ_TEXT = 'clipboard_read_text' as const
 
 /**
  * Rust-side channel name: swap the real Tauri tray's icon (Phase 34.1 Plan 06, D-11; tri-state
@@ -1009,9 +977,6 @@ export const RUST_STEAMBRIDGE_REMOVE_ALL_COPIES =
 /** Rust-side channel name: `steambridge_session_phase`. The phase of one app's live bridged launch session (96.2-11, Pitfall 8: what the TS sync readers of the monitor phase await once the bridge monitor is Rust's). Args `{ appId }`, one to ten digits; answers `{ phase: 'starting' | 'running' | null, launching }`, `phase` `null` for an app with no session or one whose launch has not reached its monitor, `launching` `true` while the Rust launch head is running a Play of the app (the verify/update gate reads it). Default ceiling: a registry read. */
 export const RUST_STEAMBRIDGE_SESSION_PHASE =
   'steambridge_session_phase' as const
-/** Rust-side channel name: `steambridge_dialog_displayed`. The renderer's `dialogDisplayed` echo for a `head:` ack id (97.3-05): settles the in-app dialog the Rust head showed, logging that it was displayed. Args `{ ackId }`, bounded text; the head settles only an id it issued, once. Answers `{ confirmed }`, `false` for a repeated or unknown id or before the head is installed. A malformed argument answers `steambridge_dialog_displayed:bad-args`. */
-export const RUST_STEAMBRIDGE_DIALOG_DISPLAYED =
-  'steambridge_dialog_displayed' as const
 /** Rust-side channel name: `steambridge_bridge_bottle_settings`. The composed bridge bottle settings of one Steam app (97.3-12): the wine its bottle runs under now, the registered DRM or overlay runner first, then the registered non-CrossOver engine, then stock CrossOver (the rule `getBridgeBottleSettings` had). Args `{ appId }`, one to ten digits; answers `{ live, settings }`, `live` true when a runner or engine is registered for the app. A non-Steam app id answers `steambridge_bridge_bottle_settings:bad-args`; before the head is installed `steambridge:not-ready`. Default ceiling: a registry read. */
 export const RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS =
   'steambridge_bridge_bottle_settings' as const
@@ -1032,51 +997,6 @@ export const RUST_STEAMCM_PRODUCT_INFO = 'steamcm_product_info' as const
 export const RUST_STEAMCM_SESSION_RELEASE = 'steamcm_session_release' as const
 export const RUST_STEAMCM_STORE_APPDETAILS = 'steamcm_store_appdetails' as const
 export const RUST_STEAMCM_STORE_ENRICH = 'steamcm_store_enrich' as const
-
-/**
- * Phase 86 (SVC-01): the Rust leaf information services, pass-throughs to the Tauri-free
- * `gamelib-info` crate (the same dispatch `gamelib-info-cli` uses). Each takes ONE object arg
- * mirroring the crate's `deny_unknown_fields` arg struct. Bad args reject `<op>:bad-args`.
- *
- * `info_recent_add`: adds a game to the head of `games.recent` in `store/config.json`. Args
- * `{ appName, title, runner }` (appName 1 to 1024 UTF-16 units). Resolves `null`. The change
- * reaches the renderer (`recentGamesChanged`) and the tray from Rust.
- */
-export const RUST_INFO_RECENT_ADD = 'info_recent_add' as const
-
-/**
- * Phase 86 (SVC-01): `info_recent_remove` drops a game from `games.recent`. Args `{ appName }`.
- * Resolves `null`. The renderer's Remove-from-recent does not use this channel: it is the native
- * `removeRecent`, which runs the same op.
- */
-export const RUST_INFO_RECENT_REMOVE = 'info_recent_remove' as const
-
-/**
- * Phase 86 (SVC-01): the per-game metadata overrides, `store/game-overrides.json`'s `overrides` key,
- * served by `gamelib-info`. Not reachable from a TS caller until 86-11 turns `game_overrides` into
- * forwarding shims (D-29 row 7: a Rust write must not race the TS writer).
- *
- * `info_overrides_get`: args `{ appName }`. Resolves the stored override or `null`.
- */
-export const RUST_INFO_OVERRIDES_GET = 'info_overrides_get' as const
-
-/** `info_overrides_get_all`: args none. Resolves the whole `{ [appName]: override }` map (`{}` when none). */
-export const RUST_INFO_OVERRIDES_GET_ALL = 'info_overrides_get_all' as const
-
-/**
- * `info_overrides_set`: args `{ appName, overrideData: { title?, art_cover?, art_square? } }` (`overrideData`, not
- * `override`: that is a reserved word in the generated Rust args struct). An
- * override with every field empty removes the entry and the game's `<appName>-*` images. Resolves
- * the boolean `setGameOverrides` returned (`false` when the store could not be read or written). The
- * caller writes the TS log lines from it: the crate has no logger.
- */
-export const RUST_INFO_OVERRIDES_SET = 'info_overrides_set' as const
-
-/**
- * `info_overrides_attach`: args `{ gameInfo }`. Resolves that game object with `overrides` added
- * when one is stored for its `app_name`, else the object unchanged.
- */
-export const RUST_INFO_OVERRIDES_ATTACH = 'info_overrides_attach' as const
 
 /**
  * Phase 86 (SVC-01, 86-12): the anti-cheat data file `<appFolder>/areweanticheatyet.json`, served by
@@ -1116,17 +1036,6 @@ export const RUST_INFO_ANTICHEAT_DOWNLOAD = 'info_anticheat_download' as const
  */
 export const RUST_INFO_CROSSOVER_RATING_MAP =
   'info_crossover_rating_map' as const
-
-/**
- * Phase 86 (SVC-01, 86-20, D-04): the umu id lookup, served by `gamelib-info` `umu`. Args `{ appName,
- * runner }` with `runner` one of the five runner names. Resolves the umu id (a string) or `null`: `null`
- * for a runner with no store catalog (sideload, no request), for a miss, and for any failure of the
- * request. A server answer that is not a list, or whose first entry carries no `umu_id`, rejects with
- * `info_umu_get:bad-response` (the TS threw there too). The id is cached in `store_cache/umu.json` for
- * six hours; a cached miss is asked for again on every call, exactly as the TS did (todo
- * `2026-11-22-umu-cached-null-refetched-every-call`). The store managers' shims (86-23) are the callers.
- */
-export const RUST_INFO_UMU_GET = 'info_umu_get' as const
 
 /**
  * Phase 86 (SVC-01, 86-22, D-23): the wiki game info lookup, served by `gamelib-info` `wiki`. Args
@@ -1283,16 +1192,6 @@ export const RUST_WINE_RUN_COMMAND_FOR_GAME =
 export const RUST_WINE_TOOL_CALL = 'wine_tool_call' as const
 
 /**
- * Phase 87 (SVC-02, 87-31): `engine_set_online` tells the Rust engine whether the machine is online, offline or not known. The
- * sidecar's online monitor was the one that probed until Phase 98 plan 09, so it wrote its status through
- * to `EngineCtx.online` at boot and on every change; since 98-09 the Rust connectivity owner sets the flag in process (`rpc_engine_set_online`), and
- * this channel has no TS caller (98-13 deletes it). Rust-initiated network work (the DXMT boot update, the
- * DXMT fetch behind a wine install) checks that flag as the TS checked `onlineMonitor.isOnline()`. Args: one
- * object, `{ status: 'online' | 'offline' | 'unknown' }`. Resolves `null`. Bounded.
- */
-export const RUST_ENGINE_SET_ONLINE = 'engine_set_online' as const
-
-/**
  * Phase 98 (98-09): the sidecar connectivity mirror's boot seed. `connectivity_status` takes `[]` and answers the Rust connectivity owner's
  * last push, `{ status, retryIn, epoch, seq }` (the same picture a `connectivityMirror` frame carries). A read of memory, so the channel is
  * bounded. Its one caller is `online_monitor.ts`'s mirror at start. Deleted with the mirror in Phase 98.5.
@@ -1351,12 +1250,6 @@ export const RUST_ENGINE_LAUNCH_END = 'engine_launch_end' as const
  */
 export const RUST_ENGINE_LAUNCH_SETTINGS_GET =
   'engine_launch_settings_get' as const
-/**
- * Phase 87 (87-53, D-02): the renderer's `dialogDisplayed` ack of an engine dialog, over `{ackId}`. Only an id that
- * starts with `engine:` is forwarded (the ids the TS table issued are acknowledged there). Answers `true` when Rust
- * was waiting on the id, `false` for a repeated or unknown one. Bounded: it settles an in-memory entry.
- */
-export const RUST_ENGINE_DIALOG_DISPLAYED = 'engine_dialog_displayed' as const
 /**
  * Phase 87 (87-52, D-23): the renderer's `getEngineState`, one typed call from the resolver in
  * `sidecar/engineWineResolvers.ts`. The argument is `{identity, facts?}`: `identity` is the game (`{runner, appName}`)
@@ -1739,10 +1632,6 @@ export const RUST_LEGENDARY_REFRESH = 'legendary_refresh' as const
 export const RUST_LEGENDARY_REFRESH_INSTALLED =
   'legendary_refresh_installed' as const
 /**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_game_info` op. It takes `[{ appName, forceReload? }]` and answers the `LegendaryGameInfo`, or `null` for a title that is not in the account or whose file is skipped or unreadable. A read of one metadata file. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_GAME_INFO = 'legendary_game_info' as const
-/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_get_install_info` op. It takes `[{ appName, installPlatform }]` (`installPlatform` one of `Win32`, `Windows` or `Mac`) and answers the install info: the cached entry with a manifest, else `legendary info <app> --json --platform <platform>` (retried up to three times). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it runs `legendary info` up to four times, each a network call. A failure rejects with the thrown message (`Failed to parse install info for <app> with: ...`). It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
 export const RUST_LEGENDARY_GET_INSTALL_INFO =
@@ -1752,14 +1641,6 @@ export const RUST_LEGENDARY_GET_INSTALL_INFO =
  */
 export const RUST_LEGENDARY_LIST_UPDATEABLE =
   'legendary_list_updateable' as const
-/**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_launch_options` op. It takes `[{ appName }]` and answers the launch options array (empty for a title that is not installed or is managed by a third-party launcher), or the thrown message of `getInstallInfo`. The shell appends the runner host (the crate takes `[{ appName }, host]`, so a tuple for it never carries a host the sidecar sent). Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it can run `legendary info` up to four times, each a network call. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_LAUNCH_OPTIONS = 'legendary_launch_options' as const
-/**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_extra_info` op. It takes `[{ appName }]` and answers `{ about, reqs, releaseDate?, storeUrl }`: the game page's description, requirements and store link from the cache, else the store-content API, else the GraphQL sandbox (the empty info offline, or for a title with no namespace). No runner and no host. Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it makes up to three sequential HTTP fetches (the product slug, the store-content API and the GraphQL sandbox). It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_EXTRA_INFO = 'legendary_extra_info' as const
 /**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_apply_mac_arch` op. It takes `[{ appName, verdict }]` (`verdict` is `"32"` or `"64"`) and answers `null`: a native Mac build's arch verdict into the in-memory entry and the stored library list, pushed to the renderer. A title in neither the library nor the store changes nothing. No runner and no host. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
@@ -1789,11 +1670,6 @@ export const RUST_LEGENDARY_IMPORT = 'legendary_import' as const
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_sync_saves` op. It takes `[{ appName, arg, path }]` (`arg` one of legendary's five sync options, `path` empty or absolute) and answers everything legendary printed, or `No path provided.` for an empty path. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a cloud-save sync uploads or downloads the save files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
 export const RUST_LEGENDARY_SYNC_SAVES = 'legendary_sync_saves' as const
-/**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_change_install_path` op. It takes `[{ appName, newPath }]` (`newPath` absolute) and answers `null`: the in-memory library takes the new path and `legendary move <app> <dirname(newPath)> --skip-move` tells legendary (nothing is moved). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs a legendary command to its end. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_CHANGE_INSTALL_PATH =
-  'legendary_change_install_path' as const
 /**
  * Phase 91.2 (STO-01, 91.2-10, research gap 2): the Rust Epic `legendary_clear_cache` op, the Epic half of `clearCache`. It takes `[scope]`: `'all'` empties the install info, library and game info caches (the version-change clear and the Settings "clear cache" button), `'gameinfo'` empties the game info cache alone (a language change). Any other scope is refused with the fixed text `legendary_clear_cache:bad-args` and nothing is touched; only those three cache stores are opened, never `user.json`, `installed.json` or a game folder. It answers `null`. Bounded (the generic cap): a few store clears, no runner. Its callers are `legendaryClearCache` (`legendaryrust/cacheShims.ts`), which `utils.ts` and `appshell/language.ts` call.
  */
@@ -1852,14 +1728,6 @@ export const RUST_GOG_INSTALL_INFO = 'gog_install_info' as const
  */
 export const RUST_GOG_LIST_UPDATEABLE = 'gog_list_updateable' as const
 /**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_extra_info` op. It takes `[appName]` and answers `{ about, reqs, releaseDate?, storeUrl?, changelog? }`. No runner and no host. Its caller is the 92.1 router.
- */
-export const RUST_GOG_EXTRA_INFO = 'gog_extra_info' as const
-/**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_launch_options` op. It takes `[appName]` and answers `[{ name, parameters }]` (empty with fewer than two launch tasks). A read of the game's info file. No runner and no host. Its caller is the 92.1 router.
- */
-export const RUST_GOG_LAUNCH_OPTIONS = 'gog_launch_options' as const
-/**
  * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_refresh` op. It takes `[{ disableLogs? }?]` and answers `{ stderr: "", stdout: "" }` once the single-flight library refresh ends. The shell replaces `disableLogs` with the stored global setting (the sidecar's value is ignored) and appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it lists the whole account and loads every game's metadata. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
  */
 export const RUST_GOG_REFRESH = 'gog_refresh' as const
@@ -1871,10 +1739,6 @@ export const RUST_GOG_REFRESH_INSTALLED = 'gog_refresh_installed' as const
  * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_apply_mac_arch` op. It takes `[appName, verdict]` (`verdict` is `"32"` or `"64"`) and answers `null`: a native Mac build's arch verdict into the in-memory entry and the stored library list. No runner and no host. Replies only after the mirror writer has handed its frame to the sidecar. Its caller is the 92.1 router.
  */
 export const RUST_GOG_APPLY_MAC_ARCH = 'gog_apply_mac_arch' as const
-/**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_change_pinned_status` op. It takes `[appName, status]` and answers `null`: the game's version-pinned flag. No runner and no host. Replies only after the mirror writer has handed its frame to the sidecar. Its caller is the 92.1 router.
- */
-export const RUST_GOG_CHANGE_PINNED_STATUS = 'gog_change_pinned_status' as const
 /**
  * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_executable` op. It takes `[appName]` and answers the primary play task's path; a game with none rejects with the text the TS threw. No runner and no host. Its caller is the 92.1 router.
  */
@@ -1949,15 +1813,6 @@ export const RUST_GOG_PLAYTIME_GET = 'gog_playtime_get' as const
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the boot pull of the Amazon library mirror. `nile_library_snapshot` takes `[]` and answers `{ rev, entries, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as `{ appName, info }` pairs (the same picture a `full` `nileLibraryChanged` frame carries). A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.3 router's mirror pull (92.3-07); until then nothing calls it.
  */
 export const RUST_NILE_LIBRARY_SNAPSHOT = 'nile_library_snapshot' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_change_install_path` op. It takes `[appName, newAppPath]` and answers `null`: the game's install path moves in memory and in `installed.json` (the TS had no failure answer for it). No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_CHANGE_INSTALL_PATH = 'nile_change_install_path' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_change_version_pinned_status` op. It takes `[appName, status]` and answers `null`: Amazon has no version pinning, so the crate only logs the TS warning. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_CHANGE_VERSION_PINNED_STATUS =
-  'nile_change_version_pinned_status' as const
 /**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_force_uninstall` op. It takes `[appName]` and answers `null`: the game leaves `installed.json`, no file is deleted. No runner and no host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it writes `installed.json` and waits (bounded) for the mirror writer, with no ceiling the TS gave it. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
@@ -2188,77 +2043,6 @@ export const RUST_HUMBLE_RECOMPUTE_OWNERSHIP =
   'humble_recompute_ownership' as const
 
 /**
- * Rust-side channel names for the in-app store embed (Phase 40 Plan 02 shipped the first five;
- * Plan 05, D-01/D-03/D-17/D-18/D-21/D-22/D-25/D-29, defines the full set here — including the
- * four navigation arms plan `40-07` implements — so that plan never has to edit this file and
- * collide with a concurrent plan). All nine are gated to a single fixed-label webview
- * (`STORE_EMBED_LABEL = "store-embed"`, `src-tauri/src/main.rs`); none take a label argument.
- *
- * The first five below are LIVE (`40-02-SUMMARY.md` records their shipped argument/return
- * shapes). The last four have no Rust arm yet — `back`/`forward`/`reload`/`navigate` are
- * declared here only so `storeEmbedFlowRegistration.ts`'s `StoreEmbedSeam` implementation can
- * reference a stable channel name while its methods throw a declared-unimplemented Error naming
- * `40-07` as owner (D-25: no native back/forward/history API exists on `tauri::webview::Webview`
- * or `wry::WebView`, confirmed by `40-EMBED-API-VERIFICATION.md` Q1/Q2 — a Rust-side history
- * stack fed by `on_page_load` is the only mechanism, and `40-07` is the plan that builds it).
- */
-
-/**
- * Opens (or, if already open, re-points — D-01 idempotency) the store embed. Args:
- * `[url: string, x: number, y: number, w: number, h: number]` — bounds are LOGICAL px, courier
- * discipline (D-18): no rounding, clamping, default or fallback anywhere in the TypeScript
- * layer. Resolves `Value::Null` on success (40-02-SUMMARY.md) — NOT a window label, unlike
- * `RUST_HUMBLE_LOGIN_OPEN`; the embed's label is the fixed `STORE_EMBED_LABEL` constant, known
- * statically to both sides.
- */
-export const RUST_STORE_EMBED_OPEN = 'store_embed_open' as const
-
-/**
- * Re-bounds the store embed. Args: `[x: number, y: number, w: number, h: number]`, same
- * courier discipline as `RUST_STORE_EMBED_OPEN` above (D-18) — spike 017 proved a second
- * geometry writer (a substituted/defaulted rect) wins silently with no error, so a missing or
- * non-finite coordinate must throw rather than be coerced. Resolves `Value::Null`. This is the
- * one channel in this group that is SEND-kind end to end (renderer → preload → sidecar) — it
- * fires on every `ResizeObserver` tick and must never accumulate promises (D-29).
- */
-export const RUST_STORE_EMBED_SET_BOUNDS = 'store_embed_set_bounds' as const
-
-/** Hides the store embed without destroying it (D-21: history/state survive a hide). No args. Resolves `Value::Null`. */
-export const RUST_STORE_EMBED_HIDE = 'store_embed_hide' as const
-
-/** Re-shows a previously hidden store embed. No args. Resolves `Value::Null`. */
-export const RUST_STORE_EMBED_SHOW = 'store_embed_show' as const
-
-/** Closes the store embed and clears its Rust-side history (D-21: teardown only, never a route-leave hide). No args. Resolves `Value::Null`. */
-export const RUST_STORE_EMBED_CLOSE = 'store_embed_close' as const
-
-/**
- * DRAINS (never peeks) the navigation states queued by the embed's `on_page_load` Finished
- * handler — D-22's inversion: back/forward availability is PUSHED state the renderer receives,
- * never a `canGoBack()` it can synchronously ask for. Takes no args, returns an array of
- * `StoreEmbedNavEvent`-shaped objects, oldest first.
- *
- * Live in Rust since quick task `260905-e61` (GAP-D, REQ-40-06). Until then this was the ONLY
- * one of the five nav channels with no dispatch arm, which is precisely why an in-embed link
- * click never reached the renderer: the four arms below report state for navigations the
- * CHROME initiated, and nothing reported the ones the PAGE initiated.
- */
-export const RUST_STORE_EMBED_TAKE_NAV_EVENTS =
-  'store_embed_take_nav_events' as const
-
-/** Navigates the embed backward one step (live since plan `40-07`, D-22/D-25). */
-export const RUST_STORE_EMBED_BACK = 'store_embed_back' as const
-
-/** Navigates the embed forward one step (live since plan `40-07`, D-22/D-25). */
-export const RUST_STORE_EMBED_FORWARD = 'store_embed_forward' as const
-
-/** Reloads the embed's current page (live since plan `40-07`, D-22/D-25). */
-export const RUST_STORE_EMBED_RELOAD = 'store_embed_reload' as const
-
-/** Args: `[{ url: string }]`. Navigates the embed to a new URL within the existing webview (live since plan `40-07`, D-22/D-25). */
-export const RUST_STORE_EMBED_NAVIGATE = 'store_embed_navigate' as const
-
-/**
  * Single source of truth for the sidecar→Rust `rustInvoke` channel allowlist (T-28-03).
  * `requestRustInvoke()` in sidecarRpc.ts refuses to emit a frame for any channel not listed
  * here. Must be kept in sync with Rust's `dispatch_rust_channel` match arms (plan 28-02).
@@ -2268,9 +2052,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_KEYRING_SET,
   RUST_KEYRING_DELETE,
   RUST_KEYRING_AVAILABLE,
-  RUST_DIALOG_OPEN,
   RUST_DIALOG_MESSAGE,
-  RUST_DIALOG_SAVE,
   RUST_NOTIFICATION_SHOW,
   RUST_SHELL_SHOW_ITEM_IN_FOLDER,
   RUST_SHELL_OPEN_PATH,
@@ -2280,8 +2062,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_MAIN_WINDOW_RAISE,
   RUST_MAIN_WINDOW_HIDE,
   RUST_STEAM_WINDOW_RAISE,
-  RUST_CLIPBOARD_WRITE_TEXT,
-  RUST_CLIPBOARD_READ_TEXT,
   RUST_TRAY_SET_ICON,
   RUST_HUMBLE_LOGIN_OPEN,
   RUST_HUMBLE_LOGIN_COOKIES,
@@ -2294,16 +2074,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_HUMBLE_ACTION_POST,
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_RECOMPUTE_OWNERSHIP,
-  RUST_STORE_EMBED_OPEN,
-  RUST_STORE_EMBED_SET_BOUNDS,
-  RUST_STORE_EMBED_HIDE,
-  RUST_STORE_EMBED_SHOW,
-  RUST_STORE_EMBED_CLOSE,
-  RUST_STORE_EMBED_TAKE_NAV_EVENTS,
-  RUST_STORE_EMBED_BACK,
-  RUST_STORE_EMBED_FORWARD,
-  RUST_STORE_EMBED_RELOAD,
-  RUST_STORE_EMBED_NAVIGATE,
   RUST_WAKE_LOCK_START,
   RUST_WAKE_LOCK_STOP,
   RUST_SCAN_STEAM_API_IMPORTS,
@@ -2408,22 +2178,14 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
-  RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
-  RUST_INFO_RECENT_ADD,
-  RUST_INFO_RECENT_REMOVE,
-  RUST_INFO_OVERRIDES_GET,
-  RUST_INFO_OVERRIDES_GET_ALL,
-  RUST_INFO_OVERRIDES_SET,
-  RUST_INFO_OVERRIDES_ATTACH,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_CROSSOVER_RATING_MAP,
-  RUST_INFO_UMU_GET,
   RUST_INFO_WIKI_GET,
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_WINE_RELEASES_INFO_READY,
@@ -2437,7 +2199,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_WINE_WINETRICKS_INSTALLED,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
-  RUST_ENGINE_SET_ONLINE,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
   RUST_ENGINE_BOTTLE_PREPARE,
@@ -2448,7 +2209,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_ENGINE_LAUNCH_END,
   RUST_ENGINE_LAUNCH_SETTINGS_GET,
   RUST_ENGINE_STATE_GET,
-  RUST_ENGINE_DIALOG_DISPLAYED,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_DECIDE_CREATION,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
@@ -2486,11 +2246,8 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_LIBRARY_INIT,
   RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_REFRESH_INSTALLED,
-  RUST_LEGENDARY_GAME_INFO,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
-  RUST_LEGENDARY_LAUNCH_OPTIONS,
-  RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_APPLY_MAC_ARCH,
   RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_REPAIR,
@@ -2498,7 +2255,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_GAMES_LIST,
@@ -2509,12 +2265,9 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIST_UPDATEABLE,
-  RUST_GOG_EXTRA_INFO,
-  RUST_GOG_LAUNCH_OPTIONS,
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_APPLY_MAC_ARCH,
-  RUST_GOG_CHANGE_PINNED_STATUS,
   RUST_GOG_EXECUTABLE,
   RUST_GOG_PRODUCT_API,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
@@ -2533,8 +2286,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_ACHIEVEMENTS_CLEAR,
   RUST_GOG_PLAYTIME_GET,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_CHANGE_INSTALL_PATH,
-  RUST_NILE_CHANGE_VERSION_PINNED_STATUS,
   RUST_NILE_FORCE_UNINSTALL,
   RUST_NILE_IMPORT,
   RUST_NILE_INSTALL,
@@ -2730,17 +2481,10 @@ export const RUST_STEAMCM_CHANNELS = [
 
 /** Phase 86: the Rust leaf information channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_INFO_CHANNELS = [
-  RUST_INFO_RECENT_ADD,
-  RUST_INFO_RECENT_REMOVE,
-  RUST_INFO_OVERRIDES_GET,
-  RUST_INFO_OVERRIDES_GET_ALL,
-  RUST_INFO_OVERRIDES_SET,
-  RUST_INFO_OVERRIDES_ATTACH,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_CROSSOVER_RATING_MAP,
-  RUST_INFO_UMU_GET,
   RUST_INFO_WIKI_GET,
   RUST_INFO_WIKI_CACHE_CLEAR
 ] as const

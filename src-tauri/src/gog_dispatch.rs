@@ -63,13 +63,14 @@ use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json as StoreJson;
 use serde_json::json;
 
+use crate::inprocess_args::{GogChangePinnedStatusArgs, GogExtraInfoArgs, GogLaunchOptionsArgs};
 use crate::ipc_contract::{
-    GogAchievementsArgs, GogAchievementsClearArgs, GogApplyMacArchArgs, GogChangePinnedStatusArgs,
-    GogCheckOfflineInstallerArgs, GogClearCacheArgs, GogExecutableArgs, GogExtraInfoArgs,
-    GogForceUninstallArgs, GogImportArgs, GogInstallArgs, GogInstallInfoArgs, GogLaunchOptionsArgs,
-    GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs, GogPlaytimeGetArgs,
-    GogPresenceSettingChangedArgs, GogProductApiArgs, GogRedistQueueElementArgs, GogRefreshArgs,
-    GogRefreshInstalledArgs, GogRepairArgs, GogSyncSavesArgs, GogUninstallArgs, GogUpdateArgs,
+    GogAchievementsArgs, GogAchievementsClearArgs, GogApplyMacArchArgs,
+    GogCheckOfflineInstallerArgs, GogClearCacheArgs, GogExecutableArgs, GogForceUninstallArgs,
+    GogImportArgs, GogInstallArgs, GogInstallInfoArgs, GogLibrarySnapshotArgs,
+    GogListUpdateableArgs, GogMoveInstallArgs, GogPlaytimeGetArgs, GogPresenceSettingChangedArgs,
+    GogProductApiArgs, GogRedistQueueElementArgs, GogRefreshArgs, GogRefreshInstalledArgs,
+    GogRepairArgs, GogSyncSavesArgs, GogUninstallArgs, GogUpdateArgs,
 };
 
 /// The one context, set once by [`install`].

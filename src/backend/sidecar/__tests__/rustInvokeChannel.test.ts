@@ -43,7 +43,7 @@ const BOOT_OPTS = {
 }
 import {
   RUST_KEYRING_GET,
-  RUST_CLIPBOARD_READ_TEXT,
+  RUST_MAIN_WINDOW_HIDE,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE,
   type RustInvokeChannel
@@ -262,15 +262,16 @@ describe('sidecar->Rust rustInvoke channel (transport shape, Rust side stubbed)'
     const keyringAssertion = expect(keyringPromise).rejects.toThrow(
       'rustInvoke timed out after 60000ms: keyring_get'
     )
-    const clipboardPromise = requestRustInvoke(RUST_CLIPBOARD_READ_TEXT, [])
-    const clipboardAssertion = expect(clipboardPromise).rejects.toThrow(
-      'rustInvoke timed out after 60000ms: clipboard_read_text'
+    // 98-13: the second channel was `clipboard_read_text` until that channel left the wire; any live bounded one proves the same.
+    const hidePromise = requestRustInvoke(RUST_MAIN_WINDOW_HIDE, [])
+    const hideAssertion = expect(hidePromise).rejects.toThrow(
+      'rustInvoke timed out after 60000ms: main_window_hide'
     )
 
     jest.advanceTimersByTime(60_000)
 
     await keyringAssertion
-    await clipboardAssertion
+    await hideAssertion
   })
 
   // Phase 82 WR-03: a long guarded delete must not be cut off at 60 s and reported failed while

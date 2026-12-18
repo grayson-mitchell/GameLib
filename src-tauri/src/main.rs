@@ -143,6 +143,7 @@ mod humble_secrets;
 mod in_app_dialog;
 mod info_dispatch;
 mod info_secrets;
+mod inprocess_args;
 mod ipc_contract;
 mod keyring_dispatch;
 mod knownfix_dispatch;
@@ -196,10 +197,10 @@ mod tray;
 mod wake_lock;
 mod wine_dispatch;
 use app_lifecycle::*;
-use clipboard::*;
 use depot_dispatch::*;
 use dialogs::*;
 use info_dispatch::*;
+use inprocess_args::*;
 use ipc_contract::*;
 use keyring_dispatch::*;
 use login_window::*;
@@ -2608,6 +2609,7 @@ mod tests {
         "in_app_dialog.rs",
         "info_dispatch.rs",
         "info_secrets.rs",
+        "inprocess_args.rs",
         "ipc_contract.rs",
         "keyring_dispatch.rs",
         "knownfix_dispatch.rs",
@@ -2711,6 +2713,7 @@ mod tests {
         include_str!("in_app_dialog.rs"),
         include_str!("info_dispatch.rs"),
         include_str!("info_secrets.rs"),
+        include_str!("inprocess_args.rs"),
         include_str!("ipc_contract.rs"),
         include_str!("keyring_dispatch.rs"),
         include_str!("knownfix_dispatch.rs"),
@@ -3152,9 +3155,9 @@ mod tests {
 
     // ---- Phase 40 store-embed WIRE CONTRACT (added 2026-09-05 after a live-gate failure) ----
     //
-    // These read `meta/fixtures/store-embed-wire-args.json` -- the SAME file the TS suite
-    // `storeEmbedWireContract.test.ts` asserts the sidecar actually emits. Neither side can
-    // change the wire shape without breaking the other.
+    // These read `meta/fixtures/store-embed-wire-args.json`, the payloads the parsers in `inprocess_args.rs` decode for the
+    // native store-embed handlers. (Until 98-13 the TS suite `storeEmbedWireContract.test.ts`, deleted by 98-07, asserted the
+    // sidecar emitted the same file; the `store_embed_*` rustInvoke channels are retired now.)
     //
     // Why: on 2026-09-05 a live gate found `store_embed_open` rejecting every call with the bare
     // `store_embed_open:bad-args`. The sidecar sent POSITIONAL arrays (`[url, x, y, w, h]`) while

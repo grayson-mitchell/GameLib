@@ -1,6 +1,8 @@
 /**
  * Native dialogs (D-66.3-01), forwarded to the Rust shell over `requestRustInvoke`. Holds no state (the in-app dialog display-ack table
- * left with the Rust `dialogDisplayed` handler, Phase 98 plan 98-06). No method throws or rejects (incident sidecar-dialog-reject-crashes): callers `await`
+ * left with the Rust `dialogDisplayed` handler, Phase 98 plan 98-06). Only the message box and the error box remain: the open and
+ * save pickers had no caller once the renderer's `openDialog` went native (98-06), so `dialog_open` and `dialog_save` left the
+ * rustInvoke wire in 98-13. No method throws or rejects (incident sidecar-dialog-reject-crashes): callers `await`
  * these unguarded, and a rejection would crash the sidecar.
  *
  * D-07 fail-safe-to-decline: `showMessageBox` resolves the CALLER's own declared `cancelId`
@@ -8,31 +10,15 @@
  * caller whose safe button is not the last index must declare `cancelId`.
  */
 
-import {
-  RUST_DIALOG_MESSAGE,
-  RUST_DIALOG_OPEN,
-  RUST_DIALOG_SAVE
-} from 'common/types/sidecarTransport'
-import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
-import type {
-  MessageBoxOptions,
-  OpenDialogOptions
-} from 'common/types/hostTypes'
+import { RUST_DIALOG_MESSAGE } from 'common/types/sidecarTransport'
+import type { MessageBoxOptions } from 'common/types/hostTypes'
 import type { RequestRustInvoke } from './index'
-
-type SaveDialogOptions = RustInvokeArgsOf<typeof RUST_DIALOG_SAVE>[0]
 
 export interface Dialogs {
   showErrorBox(title?: string, content?: string): Promise<void>
   showMessageBox(
     options: MessageBoxOptions
   ): Promise<{ response: number; checkboxChecked?: boolean }>
-  showOpenDialog(
-    options: OpenDialogOptions
-  ): Promise<{ canceled: boolean; filePaths: string[] }>
-  showSaveDialog(
-    options: SaveDialogOptions
-  ): Promise<{ canceled: boolean; filePath?: string }>
 }
 
 const reason = (error: unknown): string =>
@@ -87,41 +73,6 @@ export function createDialogs(deps: {
           reason(error)
         )
         return { response: safeIndex, checkboxChecked: false }
-      }
-    },
-    async showOpenDialog(options) {
-      try {
-        const result = await deps.requestRustInvoke(RUST_DIALOG_OPEN, [
-          (options ?? {}) as RustInvokeArgsOf<typeof RUST_DIALOG_OPEN>[0]
-        ])
-        if (typeof result === 'string') {
-          return { canceled: false, filePaths: [result] }
-        }
-        // `null` (or anything else non-string) is the healthy cancel case.
-        return { canceled: true, filePaths: [] }
-      } catch (error) {
-        console.warn(
-          `[host] dialogs.showOpenDialog(): ${RUST_DIALOG_OPEN} failed:`,
-          reason(error)
-        )
-        return { canceled: true, filePaths: [] }
-      }
-    },
-    async showSaveDialog(options) {
-      try {
-        const result = await deps.requestRustInvoke(RUST_DIALOG_SAVE, [
-          options ?? {}
-        ])
-        if (typeof result === 'string') {
-          return { canceled: false, filePath: result }
-        }
-        return { canceled: true, filePath: undefined }
-      } catch (error) {
-        console.warn(
-          `[host] dialogs.showSaveDialog(): ${RUST_DIALOG_SAVE} failed:`,
-          reason(error)
-        )
-        return { canceled: true, filePath: undefined }
       }
     }
   }
