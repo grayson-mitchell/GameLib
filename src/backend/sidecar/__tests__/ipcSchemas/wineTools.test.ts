@@ -14,8 +14,6 @@ const wineInstallation = {
   type: 'wine'
 }
 
-const toolArgs = { appName: 'abc', action: 'backup' }
-
 const asyncTable: FixtureTable<typeof wineToolsAsyncArgs> = {
   runWineCommand: {
     valid: [
