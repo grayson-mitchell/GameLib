@@ -1,8 +1,10 @@
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
+import { createGlobalConfig } from '../config'
 import { createGameConfigs } from '../game_config'
-import { dirname } from 'path'
+import { mkdirSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
 import {
   createTestGameConfigs,
   createTestGlobalConfig
@@ -52,6 +54,63 @@ describe('createGameConfigs', () => {
         paths: pathsModule
       }).get('a')
     )
+  })
+})
+
+describe('settings reads are never cached (98.1-06, research Pitfall 1)', () => {
+  const profile = createFakeHomeProfile()
+  afterAll(() => profile.dispose())
+  const paths = createTestAppPaths(profile.root)
+
+  it('a document the Rust writer changed is what the next read of the same boot returns', async () => {
+    const gamePath = join(paths.gamesConfigPath, 'a.json')
+    mkdirSync(paths.gamesConfigPath, { recursive: true })
+    writeFileSync(
+      paths.configPath,
+      JSON.stringify({
+        defaultSettings: { language: 'fr', launcherArgs: '-old' },
+        version: 'v2'
+      })
+    )
+    writeFileSync(
+      gamePath,
+      JSON.stringify({ a: { targetExe: 'old.exe' }, version: 'v2' })
+    )
+    const root = createTestStoreRoot(dirname(paths.configPath))
+    const global = createGlobalConfig({
+      requestRustInvoke: jest.fn(),
+      root,
+      paths
+    })
+    const game = createGameConfigs({ config: global, root, paths }).get('a')
+
+    expect(global.getSettings().language).toBe('fr')
+    expect(await game.getSettings()).toMatchObject({
+      targetExe: 'old.exe',
+      launcherArgs: '-old'
+    })
+
+    // A Rust write reaches the sidecar's mirror as a `changed` event with no `originSeq`.
+    const rustWrote = (store: string, document: Record<string, unknown>) =>
+      expect(
+        root.mirrors.applyEvent({
+          store,
+          rev: 1,
+          op: 'changed',
+          valueJson: JSON.stringify(document)
+        })
+      ).toBe(true)
+    rustWrote('settings/global', {
+      defaultSettings: { language: 'de', launcherArgs: '-new' },
+      version: 'v2'
+    })
+    rustWrote('GamesConfig/a', { a: { targetExe: 'new.exe' }, version: 'v2' })
+
+    expect(global.getSettings().language).toBe('de')
+    expect(await game.getSettings()).toMatchObject({
+      targetExe: 'new.exe',
+      launcherArgs: '-new'
+    })
   })
 })
 
