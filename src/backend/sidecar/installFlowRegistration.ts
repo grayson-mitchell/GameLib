@@ -519,12 +519,25 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
             { appName, config: chosen }
           ])
         } catch (error) {
-          // The game is imported either way; the lost engine or Wine choice is logged and answered as an error.
+          // The game is imported either way; the lost engine or Wine choice is logged, shown and answered as an error.
           logError(
             `[installFlowRegistration] importGame settings write failed: ${String(error)}`,
             LogPrefix.Backend
           )
           settingsStored = false
+          // The renderer discards this channel's answer, so the sidecar is what tells the user.
+          showDialogBoxModalAuto(deps.host, {
+            title: i18next.t(
+              'gamelib:installFlows.settingsSaveFailedTitle',
+              'Settings not saved'
+            ),
+            message: i18next.t(
+              'gamelib:installFlows.importSettingsSaveFailedMessage',
+              "GameLib imported {{title}}, but couldn't save the engine or Wine choice you made for it. Check the game's settings before you play. The log has the details.",
+              { title, interpolation: { escapeValue: false } }
+            ),
+            type: 'ERROR'
+          })
         }
       }
 

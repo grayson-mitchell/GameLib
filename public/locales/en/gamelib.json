@@ -577,6 +577,7 @@
         "importConfirmLabel": "Use this installation",
         "importDoorLabel": "Locate existing installation…",
         "importExplainer": "Already have this game on disk — from another launcher, or another drive? Point to those files instead of downloading it again.",
+        "importSettingsSaveFailedMessage": "GameLib imported {{title}}, but couldn't save the engine or Wine choice you made for it. Check the game's settings before you play. The log has the details.",
         "installOptionsLabel": "Install options",
         "pathRejectedBodyImport": "GameLib couldn't import from that location. The source has to be a full folder path with no \"..\" steps in it. Pick the game's folder again.",
         "pathRejectedBodyMove": "GameLib couldn't move this game there. The destination has to be a full folder path with no \"..\" steps in it. Pick the destination folder again.",

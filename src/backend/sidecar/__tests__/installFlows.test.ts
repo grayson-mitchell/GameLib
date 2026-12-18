@@ -857,6 +857,7 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
   })
 
   it('98.1-05 importGame answers an error when the settings write is refused, after the game is imported', async () => {
+    const tSpy = jest.spyOn(i18next, 't')
     const { input, frames } = boot(() => {
       throw new Error('settings_write_config: BadValue')
     })
@@ -880,6 +881,19 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     })
     // The import itself succeeded: the user is still told it was imported.
     expect(mockedNotify).toHaveBeenCalledTimes(1)
+    // WR-01: the renderer discards the answer, so the sidecar shows the failure.
+    expect(mockedShowDialogBoxModalAuto).toHaveBeenCalledTimes(1)
+    expect(mockedShowDialogBoxModalAuto.mock.calls[0][0]).toMatchObject({
+      type: 'ERROR',
+      title: 'gamelib:installFlows.settingsSaveFailedTitle',
+      message: 'gamelib:installFlows.importSettingsSaveFailedMessage'
+    })
+    const messageCall = tSpy.mock.calls.find(
+      (c) => c[0] === 'gamelib:installFlows.importSettingsSaveFailedMessage'
+    )
+    expect(messageCall?.[1]).toBe(
+      GAMELIB_CATALOG.installFlows.importSettingsSaveFailedMessage
+    )
   })
 
   // NEW (gap plan 34.6-18, REQ-34.6-05, 34.6-VERIFICATION.md CR-01): the
@@ -1071,6 +1085,9 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     expect(source).toContain(GAMELIB_CATALOG.installFlows.pathRejectedBodyMove)
     expect(source).toContain(
       GAMELIB_CATALOG.installFlows.pathRejectedBodyImport
+    )
+    expect(source).toContain(
+      GAMELIB_CATALOG.installFlows.importSettingsSaveFailedMessage
     )
   })
 })
