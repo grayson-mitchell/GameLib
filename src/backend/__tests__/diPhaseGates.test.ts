@@ -145,7 +145,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 277 -> 275 at Phase 98 plan 98-01 (2026-12-18): `clipboardFlowRegistration.ts` and `appshell/appManagement.ts` are deleted; measured 275.
     // 275 -> 273 at Phase 98 plan 98-05 (2026-12-18): devEpicCookieSweepRegistration.ts and constants/urls.ts deleted; measured 273.
     // 273 -> 271 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted; measured 271.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 271)
+    // 271 -> 270 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 270.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 270)
   })
 
   const FORBIDDEN = [
@@ -430,7 +431,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 277 -> 275 at Phase 98 plan 98-01 (2026-12-18): `clipboardFlowRegistration.ts` and `appshell/appManagement.ts` are deleted; measured 275.
     // 275 -> 273 at Phase 98 plan 98-05 (2026-12-18): see the 66.1 floor above; measured 273.
     // 273 -> 271 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted; measured 271.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 271)
+    // 271 -> 270 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 270.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 270)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

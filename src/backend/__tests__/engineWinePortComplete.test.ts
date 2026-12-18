@@ -764,10 +764,7 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
     // `steam/bridgeBottleLifecycle.ts`. Scheduled with `deletedBy: 96`.
     'removeBridgeBottle'
   ]),
-  ...rowsOf(`${ENGINEWINE}/launch.ts`, 'shim', [
-    'getLaunchSettings',
-    'engineDialogDisplayed'
-  ]),
+  ...rowsOf(`${ENGINEWINE}/launch.ts`, 'shim', ['getLaunchSettings']),
   ...rowsOf(`${ENGINEWINE}/decision.ts`, 'shim', [
     'decideLaunchEngine',
     'decideCreationEngine',
@@ -904,13 +901,14 @@ describe('engineWineSurvivors', () => {
   // 97.3-16: 52 -> 45 rows (`reconcileBottleEngineMarker`, `clearEngineSelection`, `preflightCrossover`, `isCrossoverMissing`,
   // `engineLogLabel`, `restoreNeedsAbsentPin` and the `engineSelectionView` row are deleted).
   // 92.3-20: 45 -> 43 rows (`selectEngineForLaunch` and `endEngineLaunch` are deleted with `runLaunchEngineStep`, their one caller's chain).
-  it('the table holds 43 rows, two of them naming a wiring helper (anti-vacuity)', () => {
+  // 98-06: 43 -> 42 rows (`engineDialogDisplayed` is deleted with the sidecar's `dialogDisplayed` handler, its one caller).
+  it('the table holds 42 rows, two of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      43
+      42
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(43)
+    expect(EXPECTED_SURVIVORS).toHaveLength(42)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual(['toggleDXVK'])
@@ -1009,9 +1007,10 @@ describe('engineWineSurvivors', () => {
       // 97.3-13: 35 -> 32 calls (the three `enginewine/state.ts` shims; measured 32).
       // 97.3-16: 32 -> 28 calls (`reconcileBottleEngineMarker`, `clearEngineSelection`, `preflightCrossover`, `isCrossoverMissing`).
       // 92.3-20: 28 -> 26 calls (`selectEngineForLaunch` and `endEngineLaunch`; measured 26).
+      // 98-06: 26 -> 25 calls (`engineDialogDisplayed`; measured 25).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      26
+      25
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)

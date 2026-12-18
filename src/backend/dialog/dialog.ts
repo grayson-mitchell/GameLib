@@ -58,7 +58,7 @@ function showDialogBoxModalAuto(
     message: string
     type: DialogType
     buttons?: Array<ButtonOptions>
-    /** Correlation id the renderer echoes back via `dialogDisplayed` (see displayAck.ts). */
+    /** Correlation id the renderer echoes back via `dialogDisplayed`, which the Rust native router answers (98-06). */
     ackId?: string
   }
 ): boolean {

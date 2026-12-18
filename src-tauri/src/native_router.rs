@@ -251,6 +251,9 @@ pub(crate) enum SendPayload {
     Unlock,
     /// `relaunchApp` (98-05): no argument; the `app-shell` slice worker restarts the app through the host's `AppOp::Relaunch`.
     Relaunch,
+    /// `dialogDisplayed` (98-06): the ack id the renderer echoes once an in-app dialog is on screen, already length-checked; the
+    /// `app-shell` slice worker routes it by prefix to the engine's or the Steam bridge's handler in process.
+    DialogDisplayed(String),
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -662,6 +665,9 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         }
         ("lock", SendPayload::Lock(playing)) => app_shell_native::run_lock(playing),
         ("unlock", SendPayload::Unlock) => app_shell_native::run_unlock(),
+        ("dialogDisplayed", SendPayload::DialogDisplayed(ack_id)) => {
+            app_shell_native::run_dialog_displayed(&ack_id)
+        }
         ("relaunchApp", SendPayload::Relaunch) => {
             app_shell_native::run_relaunch_app(&ctx.host, crate::app_lifecycle::relaunch_latch())
         }
@@ -794,6 +800,15 @@ impl NativeRouter {
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: app_shell_native::parse_relaunch_app,
+            },
+        );
+        // Phase 98 (98-06): the renderer's "this dialog is on screen" echo, routed in process by ack-id prefix. The sidecar no longer
+        // registers it (one owner).
+        send.insert(
+            "dialogDisplayed",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_dialog_displayed,
             },
         );
         send.insert(
@@ -2178,6 +2193,7 @@ mod tests {
         "lock",
         "unlock",
         "relaunchApp",
+        "dialogDisplayed",
     ];
 
     #[test]

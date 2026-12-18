@@ -1,8 +1,5 @@
 import type { GameSettings } from 'common/types'
-import {
-  RUST_ENGINE_DIALOG_DISPLAYED,
-  RUST_ENGINE_LAUNCH_SETTINGS_GET
-} from 'common/types/sidecarTransport'
+import { RUST_ENGINE_LAUNCH_SETTINGS_GET } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /**
@@ -11,7 +8,7 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  * the G29 rule, the first-need pinned-engine download, the bottle switch, the registry and the overlay context, and the
  * 180 s no-kill launch deadline with its process watch. The two shims that started and ended the step
  * (`selectEngineForLaunch`, `endEngineLaunch`) were called only by the Amazon setup, which is Rust's since 92.3-18, and went with
- * their schedule rows in 92.3-20; the shims left here read the running launch's settings and answer the engine dialog. Each body
+ * their schedule rows in 92.3-20; the one shim left here reads the running launch's settings (the engine dialog's ack is answered by the Rust router in process since 98-06). Each body
  * is one returned typed call (D-06). The shim schedule in `engineWineShimSchedule.test.ts` pins the shape and the phase that
  * deletes each shim.
  */
@@ -30,16 +27,4 @@ export async function getLaunchSettings(
   return deps.requestRustInvoke(RUST_ENGINE_LAUNCH_SETTINGS_GET, [
     { key, stored }
   ])
-}
-
-/**
- * Tells Rust the renderer has an engine dialog on screen (the renderer's `dialogDisplayed` send with an `engine:` ack
- * id, D-02). Resolves `true` when Rust was waiting on the id, `false` for a repeated or unknown one; rejects with
- * Rust's category word for an id the crate refused (a bad-shaped id).
- */
-export async function engineDialogDisplayed(
-  deps: RustInvokeDeps,
-  ackId: string
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_ENGINE_DIALOG_DISPLAYED, [{ ackId }])
 }

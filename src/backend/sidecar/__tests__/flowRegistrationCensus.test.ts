@@ -87,7 +87,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // `app-shell` channels of the Rust router.
   // Phase 98 Plan 05 (2026-12-18): send 13 -> 7 -- `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell`
   // sends of the Rust router, and `setTitleBarOverlay` is deleted (D-10); invoke 5 -> 4, `getWebviewPreloadPath` is deleted (D-10).
-  'appShellFlowRegistration.ts': { invoke: 4, send: 7 },
+  // Phase 98 Plan 06 (2026-12-18): send 7 -> 6 -- `dialogDisplayed` is a native `app-shell` send of the Rust router.
+  'appShellFlowRegistration.ts': { invoke: 4, send: 6 },
   // Phase 88.1 Plan 10 (D-19): send 2 -> 1 -- `copySystemInfoToClipboard` is a native `info` send.
   // `clipboardFlowRegistration.ts` is deleted (Phase 98 Plan 01, 2026-12-18): its last two channels, `clipboardReadText` and
   // `clipboardWriteText`, are native `app-shell` channels of the Rust router.
@@ -397,9 +398,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  * `unlock`, `openWebviewPage` and `relaunchApp` went native (nine registrations) and `getWebviewPreloadPath`, `setTitleBarOverlay`,
  * `devSweepEpicCookieDomain`, `getCometVersion` and `getShellPath` were deleted (D-10). The floor is the measured count.
  *
- * Lowered 69 -> 68 by Phase 98 Plan 06 (2026-12-18): `openDialog` went native (`dialogFlowRegistration.ts` is deleted). The floor is the measured count.
+ * Lowered 69 -> 67 by Phase 98 Plan 06 (2026-12-18): `openDialog` and `dialogDisplayed` went native (`dialogFlowRegistration.ts` is deleted). The
+ * floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 68
+const REGISTRATIONS_FLOOR = 67
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -471,7 +473,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=68 registrations, >=11 modules with at least one)', () => {
+    it('the registration counter finds the family (>=67 registrations, >=11 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

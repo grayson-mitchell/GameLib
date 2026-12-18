@@ -256,8 +256,6 @@ import type * as protocolModule from '../../protocol'
 import {
   RUST_APP_EXIT,
   RUST_DIALOG_MESSAGE,
-  RUST_ENGINE_DIALOG_DISPLAYED,
-  RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_DOWNLOADS_IS_RUNNING,
@@ -515,124 +513,8 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
 
   // Phase 98 (98-05): `notify` is a native `app-shell` send of the Rust router (cases in `app_shell_native.rs`).
 
-  it('87-53 dialogDisplayed (send) forwards an engine: ack id to Rust and does not touch the TS ack table', async () => {
-    const { input, services } = boot()
-    const acknowledge = jest.spyOn(
-      services.host.dialogs.displayAcks,
-      'acknowledge'
-    )
-    writeSend(input, 'dialog-displayed-engine-1', 'dialogDisplayed', [
-      'engine:12'
-    ])
-    await flush()
-
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-      RUST_ENGINE_DIALOG_DISPLAYED,
-      [{ ackId: 'engine:12' }]
-    )
-    expect(acknowledge).not.toHaveBeenCalled()
-  })
-
-  it('87-53 dialogDisplayed (send) keeps acknowledging a TS table id and never forwards it to Rust', async () => {
-    const { input, services } = boot()
-    const acknowledge = jest.spyOn(
-      services.host.dialogs.displayAcks,
-      'acknowledge'
-    )
-    writeSend(input, 'dialog-displayed-ts-1', 'dialogDisplayed', ['ack-1'])
-    await flush()
-
-    expect(acknowledge).toHaveBeenCalledWith('ack-1')
-    expect(
-      mockRequestRustInvoke.mock.calls.some(
-        ([channel]) => channel === RUST_ENGINE_DIALOG_DISPLAYED
-      )
-    ).toBe(false)
-  })
-
-  it('87-53 dialogDisplayed (send) survives a rejected engine forward and still serves the next ack', async () => {
-    const { input, services } = boot()
-    const acknowledge = jest.spyOn(
-      services.host.dialogs.displayAcks,
-      'acknowledge'
-    )
-    mockRequestRustInvoke.mockRejectedValueOnce(
-      new Error('engine_dialog_displayed:bad-args')
-    )
-    writeSend(input, 'dialog-displayed-engine-2', 'dialogDisplayed', [
-      'engine:bad'
-    ])
-    await flush()
-    writeSend(input, 'dialog-displayed-ts-2', 'dialogDisplayed', ['ack-2'])
-    await flush()
-
-    expect(acknowledge).toHaveBeenCalledWith('ack-2')
-  })
-
-  it('97.3-05 dialogDisplayed (send) forwards a head: ack id to Rust and never to the TS table or the engine', async () => {
-    const { input, services } = boot()
-    const acknowledge = jest.spyOn(
-      services.host.dialogs.displayAcks,
-      'acknowledge'
-    )
-    mockRequestRustInvoke.mockResolvedValueOnce({ confirmed: true })
-    writeSend(input, 'dialog-displayed-head-1', 'dialogDisplayed', [
-      'head:ack-3'
-    ])
-    await flush()
-
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-      RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
-      [{ ackId: 'head:ack-3' }]
-    )
-    expect(
-      mockRequestRustInvoke.mock.calls.some(
-        ([channel]) => channel === RUST_ENGINE_DIALOG_DISPLAYED
-      )
-    ).toBe(false)
-    expect(acknowledge).not.toHaveBeenCalled()
-  })
-
-  it('97.3-05 dialogDisplayed (send) still routes an engine: id to the engine and a plain id to the TS table', async () => {
-    const { input, services } = boot()
-    const acknowledge = jest.spyOn(
-      services.host.dialogs.displayAcks,
-      'acknowledge'
-    )
-    writeSend(input, 'dialog-displayed-engine-3', 'dialogDisplayed', [
-      'engine:3'
-    ])
-    writeSend(input, 'dialog-displayed-ts-3', 'dialogDisplayed', ['ack-3'])
-    await flush()
-
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-      RUST_ENGINE_DIALOG_DISPLAYED,
-      [{ ackId: 'engine:3' }]
-    )
-    expect(
-      mockRequestRustInvoke.mock.calls.some(
-        ([channel]) => channel === RUST_STEAMBRIDGE_DIALOG_DISPLAYED
-      )
-    ).toBe(false)
-    expect(acknowledge).toHaveBeenCalledWith('ack-3')
-  })
-
-  it('97.3-05 dialogDisplayed (send) survives a rejected head forward and still serves the next ack', async () => {
-    const { input, services } = boot()
-    const acknowledge = jest.spyOn(
-      services.host.dialogs.displayAcks,
-      'acknowledge'
-    )
-    mockRequestRustInvoke.mockRejectedValueOnce(
-      new Error('steambridge_dialog_displayed:bad-args')
-    )
-    writeSend(input, 'dialog-displayed-head-2', 'dialogDisplayed', ['head:bad'])
-    await flush()
-    writeSend(input, 'dialog-displayed-ts-4', 'dialogDisplayed', ['ack-4'])
-    await flush()
-
-    expect(acknowledge).toHaveBeenCalledWith('ack-4')
-  })
+  // Phase 98 (98-06): `dialogDisplayed` is a native `app-shell` send of the Rust router; the engine and head routing cases are in
+  // `app_shell_native.rs`.
 
   it('REQ-34.1-05 quit (send) reaches handleExit() -> app.exit() -> the existing app_exit rustInvoke arm', async () => {
     const { input } = boot()

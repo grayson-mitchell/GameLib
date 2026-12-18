@@ -1289,7 +1289,8 @@ describe('launchSurvivors', () => {
     // 97.3-15: 43 -> 41 (the two overlay-archive twin rows move to meta/steamBridgeArchives.ts), then 41 -> 34 (the seven known-fix shim and
     // twin rows deleted above).
     // 92.3-20: 34 -> 20 (the 14 rows deleted with `builders.ts`, `prepare.ts` and the known-fix launch-override shims; measured 20).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 19)
+    // 98-06: 19 -> 18 (`engineDialogDisplayed` is deleted with the sidecar's `dialogDisplayed` handler; measured 18).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 18)
     // 97.3-15: 17 -> 15 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted).
     // 92.3-20: 15 -> 5 (`launchAdapters.ts`, `knownFixLaunchReply.ts` and the `launchBuilderReply.ts` settlers are deleted; measured 5).
     assertAtOrAboveFloor('launch glue exports', glueExports.length, 5)

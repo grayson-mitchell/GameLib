@@ -9,7 +9,6 @@ import {
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
-  RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
@@ -213,20 +212,6 @@ export async function steambridgeSessionStop(
   args: OpArgs<typeof RUST_STEAMBRIDGE_SESSION_STOP>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_SESSION_STOP, [args])
-}
-
-/**
- * Tells Rust the renderer has a dialog of the Rust head's on screen (97.3-05; `steambridge_dialog_displayed`): the
- * renderer's `dialogDisplayed` echo of a `head:` ack id. Rust settles the head's own ack for that id once and logs the
- * display. Resolves `{ confirmed }`: `true` when Rust was waiting on the id, `false` for a repeated, unknown or forged one;
- * rejects with Rust's category word for a malformed argument. The sidecar's `dialogDisplayed` handler is its one caller
- * until 98 moves that registration, and reads nothing from the reply.
- */
-export async function steambridgeDialogDisplayed(
-  rust: RustInvokeDeps,
-  ackId: string
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_DIALOG_DISPLAYED, [{ ackId }])
 }
 
 /**

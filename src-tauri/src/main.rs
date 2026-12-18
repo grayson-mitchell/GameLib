@@ -137,6 +137,7 @@ mod humble_action_transport;
 mod humble_dispatch;
 mod humble_login;
 mod humble_secrets;
+mod in_app_dialog;
 mod info_dispatch;
 mod info_secrets;
 mod ipc_contract;

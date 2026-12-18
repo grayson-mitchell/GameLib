@@ -380,6 +380,22 @@
         [{}, {}]
       ]
     },
+    "dialogDisplayed": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "ackId",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["ack-1"], ["engine:abc"], ["head:xyz"]],
+      "invalid": [[], [""], [1], [null], [["ack-1"]], ["a", "b"]]
+    },
     "openAppManagementSettings": {
       "kind": "send",
       "slice": "app-shell",

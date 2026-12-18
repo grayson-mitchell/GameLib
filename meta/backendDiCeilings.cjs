@@ -115,7 +115,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 278 -> 276 at Phase 98 plan 98-01 (2026-12-18): clipboardFlowRegistration.ts and appshell/appManagement.ts deleted; measured 276.
 // 276 -> 274 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted; measured 274.
 // 274 -> 272 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted (`openDialog` is a native `app-shell` channel); measured 272.
-const DEFAULT_MIN_BACKEND_FILES = 272
+// 272 -> 271 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 271.
+const DEFAULT_MIN_BACKEND_FILES = 271
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

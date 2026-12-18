@@ -97,7 +97,8 @@ function violations(
 // 278 -> 276 at Phase 98 plan 98-01 (2026-12-18): clipboardFlowRegistration.ts and appshell/appManagement.ts deleted; measured 276.
 // 276 -> 274 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted; measured 274.
 // 274 -> 272 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted (`openDialog` is a native `app-shell` channel); measured 272.
-const BACKEND_FILES_FLOOR = 272
+// 272 -> 271 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 271.
+const BACKEND_FILES_FLOOR = 271
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

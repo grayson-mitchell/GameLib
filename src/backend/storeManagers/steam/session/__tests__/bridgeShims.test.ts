@@ -193,12 +193,6 @@ const CASES: ReadonlyArray<{
     args: [{ appId: '219990' }]
   },
   {
-    name: 'steambridgeDialogDisplayed',
-    call: (rust) => shims.steambridgeDialogDisplayed(rust, 'head:ack-1'),
-    channel: 'steambridge_dialog_displayed',
-    args: [{ ackId: 'head:ack-1' }]
-  },
-  {
     name: 'steambridgeSessionStop',
     call: (rust) => shims.steambridgeSessionStop(rust, { appId: '206060' }),
     channel: 'steambridge_session_stop',

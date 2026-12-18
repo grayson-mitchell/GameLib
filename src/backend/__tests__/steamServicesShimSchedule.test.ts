@@ -94,7 +94,8 @@ import { join } from 'path'
 // 351 -> 350 at Phase 98 plan 98-01 (2026-12-18): clipboardFlowRegistration.ts and appshell/appManagement.ts deleted (98-04's onlineMonitorOracle/harness.ts added one first, so the walk read 352); measured 350.
 // 350 -> 348 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted (the dead dev cookie-sweep channel and the three page URLs that moved to Rust); measured 348.
 // 348 -> 346 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted (`openDialog` is a native `app-shell` channel); measured 346.
-const BACKEND_FILES_FLOOR = 346
+// 346 -> 345 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted (the `dialogDisplayed` ack table left with the Rust handler); measured 345.
+const BACKEND_FILES_FLOOR = 345
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -915,18 +916,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
     deletedBy: 98.3
   },
-  // 97.3-05: the renderer's echo of a Rust head dialog's `head:` ack id. The sidecar's `dialogDisplayed` handler is the one caller; its
-  // registration moves with the shell cutover.
-  {
-    shape: 'shim',
-    name: 'steambridgeDialogDisplayed',
-    file: `${SESSION_DIR}/bridgeShims.ts`,
-    channel: 'RUST_STEAMBRIDGE_DIALOG_DISPLAYED',
-    why: "settles the head's own display ack for a `head:` id the renderer echoed (the 15 s expiry task is Rust's), so a DRM or overlay dialog the head showed is logged as displayed; the handler reads nothing from the reply",
-    usedBy: ['src/backend/sidecar/appShellFlowRegistration.ts'],
-    // 98-03 (2026-12-18): stays 98: 98-06 (the dialogDisplayed handler answers a head: ack in process)
-    deletedBy: 98
-  },
+  // 97.3-05 `steambridgeDialogDisplayed` is deleted (Phase 98 plan 98-06): the Rust router routes the renderer's `dialogDisplayed` echo of a
+  // `head:` ack id to the head's handler in process, so no TS shim forwards it.
   // 97.1-12 (D-15): the DRM mode's install-time warm-up is its own op (97.1-11), and the two 98 drivers call it in place of
   // the TS prefetch. Both rows take the drivers' phase, 98.
   {

@@ -181,7 +181,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 98-04's onlineMonitorOracle harness and its test, which joined it first); measured 1101.
 // 1101 -> 1099 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted; measured 1099.
 // 1099 -> 1096 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts`, `utils/openDialog.ts` and `ipcSchemas/dialogClipboard.test.ts` deleted; measured 1096.
-const SCANNED_FILES_FLOOR = 1096
+// 1096 -> 1095 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 1095.
+const SCANNED_FILES_FLOOR = 1095
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

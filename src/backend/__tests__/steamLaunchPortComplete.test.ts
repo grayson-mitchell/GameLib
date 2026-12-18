@@ -1110,8 +1110,12 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 244 -> 243 at Phase 98 plan 98-05 (2026-12-18): the `registerDevEpicCookieSweepFlow` row left `humbleShortcutsShimSchedule.test.ts` with
  * its file (the dead dev cookie-sweep channel); measured, the tree reads 243.
+ *
+ * 243 -> 241 at Phase 98 plan 98-06 (2026-12-18): the `engineDialogDisplayed` row left `engineWineShimSchedule.test.ts` and the
+ * `steambridgeDialogDisplayed` row left `steamServicesShimSchedule.test.ts`, both with the sidecar's `dialogDisplayed` handler (their one
+ * caller); measured, the tree reads 241.
  */
-const PHASE_97_ROWS_FLOOR = 243
+const PHASE_97_ROWS_FLOOR = 241
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

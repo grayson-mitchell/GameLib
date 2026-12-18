@@ -2,7 +2,7 @@
  * Curated app-shell channel registration (Phase 34.1 Plan 04,
  * D-03/D-08/D-09/D-13, REQ-34.1-05/REQ-34.1-09/REQ-34.1-12).
  *
- * Registers the sidecar-routed app-shell channels (4 invoke + 7 send; the others are native in the Rust router) onto platformApi's
+ * Registers the sidecar-routed app-shell channels (4 invoke + 6 send; the others are native in the Rust router) onto platformApi's
  * `ipcMain` recorder, importing the REAL `backend/appshell/*` functions
  * extracted by Plan 34.1-02 unchanged (mirrors `installFlowRegistration.ts`'s
  * / `settingsFlowRegistration.ts`'s own objective — prove the real logic runs
@@ -29,12 +29,13 @@
  *       pre-existing install's `games.recent` is full of entries that do not
  *       carry one, and stranding those is worse than a probe
  *
- *   send (13, `deps.ipc.on`):
+ *   send (6, `deps.ipc.on`):
  *     - `relaunchApp`, `notify`, `lock`, `unlock` and `openWebviewPage` are NOT registered here: since Phase 98 (98-05) the Rust
  *       native router serves them (`src-tauri/src/app_shell_native.rs`), with `openLoginPage`, `openKofiPage`,
  *       `openWinePrefixFAQ` and `openSidInfoPage`
  *     - `changeLanguage` -> `appshell/language.ts` (`main.ts:526-528`)
- *     - `dialogDisplayed` -> the boot's `dialogs.displayAcks.acknowledge()` (`dialog/displayAck`) (renderer ack that a showDialog frame is on screen)
+ *     - `dialogDisplayed` is NOT registered here: since Phase 98 (98-06) the Rust native router answers it in process (an `engine:` ack to
+ *       the engine's handler, a `head:` ack to the Steam bridge's, any other dropped)
  *     - `quit` -> `backend/utils`'s `handleExit()` (`main.ts:680`), reaching
  *       `platformApi.app.exit()` -> the existing `app_exit` rustInvoke arm
  *     - `abort` -> `callAbortController(id)`, imported directly from
@@ -170,15 +171,7 @@ import {
   trayIconWireArgs
 } from '../../common/trayIconVariant'
 import { logSendHandlerReached } from './sendChannelObservable'
-import { engineDialogDisplayed } from '../enginewine/launch'
-import { steambridgeDialogDisplayed } from '../storeManagers/steam/session/bridgeShims'
 import { announceReadoptedGames } from '../launchrust/funnel'
-
-/** The prefix of an ack id Rust's engine dialogs issue (`gamelib-engine` `launch::dialogs`); the TS table's ids never start with it. */
-const ENGINE_ACK_PREFIX = 'engine:'
-
-/** The prefix of an ack id the Rust head's dialogs issue (`gamelib-steambridge` `head::prod::HEAD_ACK_PREFIX`); neither the TS table's ids nor the engine's start with it. */
-const HEAD_ACK_PREFIX = 'head:'
 
 function logSendFailure(channel: string, error: unknown): void {
   console.warn(
@@ -263,8 +256,7 @@ const STORE_FLUSH_AT_QUIT_MS = 2000
 export interface AppShellFlowDeps
   extends DialogBoxDeps, AppRuntimeSlice<'events' | 'protocol'> {
   managers: Pick<StoreManagers, 'library'>
-  /** The boot's in-app dialog display-ack table the `dialogDisplayed` channel resolves (66.4-18). */
-  dialogs: Pick<Dialogs, 'showErrorBox' | 'showMessageBox' | 'displayAcks'>
+  dialogs: Pick<Dialogs, 'showErrorBox' | 'showMessageBox'>
   /** The boot's store mirrors: `quit` waits for the shell to have applied their writes (85-11). */
   storeMirrors: Pick<MirrorRegistry, 'flushStores'>
   /** The boot-owned abort registry the `abort` channel signals (66.4-13). */
@@ -286,7 +278,7 @@ export interface AppShellFlowDeps
 }
 
 /**
- * Registers the app-shell channels, 4 invoke and 7 send (11; the census total of this file is one higher
+ * Registers the app-shell channels, 4 invoke and 6 send (10; the census total of this file is one higher
  * since Phase 94 plan 22 moved the `processShortcut` hotkey here, see `registerProcessShortcut`). Called once from
  * `handlers.ts` — this
  * module owns no side effects at import time beyond the imports above; the
@@ -328,30 +320,7 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
 
   // Phase 98 (98-05): `notify` is a native `app-shell` send of the Rust router (nativeChannels.json).
 
-  // The renderer echoes the correlation id of a showDialog frame once the dialog is on screen
-  // (see ../dialog/displayAck.ts). An unknown or repeated id is ignored. An id that starts with
-  // `engine:` is one Rust's engine dialogs issued (87-50), and one that starts with `head:` is one the Rust head issued
-  // (97.3-05): each is forwarded to Rust, which logs the display; every other id is the TS table's own and is acknowledged there.
-  deps.ipc.on('dialogDisplayed', (_event: unknown, ...args: unknown[]) => {
-    try {
-      const ackId = args[0]
-      if (typeof ackId === 'string' && ackId.startsWith(ENGINE_ACK_PREFIX)) {
-        engineDialogDisplayed(deps, ackId).catch((error) =>
-          logSendFailure('dialogDisplayed', error)
-        )
-        return
-      }
-      if (typeof ackId === 'string' && ackId.startsWith(HEAD_ACK_PREFIX)) {
-        steambridgeDialogDisplayed(deps, ackId).catch((error) =>
-          logSendFailure('dialogDisplayed', error)
-        )
-        return
-      }
-      deps.dialogs.displayAcks.acknowledge(ackId)
-    } catch (error) {
-      logSendFailure('dialogDisplayed', error)
-    }
-  })
+  // Phase 98 (98-06): `dialogDisplayed` is a native `app-shell` send of the Rust router (nativeChannels.json).
 
   deps.ipc.on('quit', () => {
     // Live-gate marker (todo 2026-10-05 cmd-q-and-red-x): proves the shell's routed quit frame

@@ -19,6 +19,7 @@ use crate::native_handlers::open_external_url;
 use crate::native_router::{
     invalid_args, on_plain_thread, AppOp, NativeCtx, NativeFuture, NativeHost, SendPayload,
 };
+use crate::steambridge_dispatch;
 use crate::wake_lock::{
     wake_lock_start, wake_lock_stop, WAKE_LOCK_KIND_DISPLAY, WAKE_LOCK_KIND_SYSTEM,
 };
@@ -940,6 +941,75 @@ pub(crate) fn open_dialog(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture
         }
         answer
     })
+}
+
+/// The prefix of an ack id Rust's engine dialogs issue (`gamelib-engine` `launch::dialogs`).
+const ENGINE_ACK_PREFIX: &str = "engine:";
+
+/// The prefix of an ack id the Rust Steam bridge head's dialogs issue (`gamelib-steambridge` `head::prod::HEAD_ACK_PREFIX`).
+const HEAD_ACK_PREFIX: &str = "head:";
+
+/// The longest `dialogDisplayed` ack id, in UTF-16 code units (the sidecar's zod `nonEmptyString(256)`).
+pub(crate) const DIALOG_ACK_ID_MAX_UTF16: usize = 256;
+
+/// The one line logged for an ack id no in-process handler owns. Fixed text: the id is renderer-supplied and never logged (T-98-15).
+const DIALOG_ACK_DROPPED_LINE: &str =
+    "dialogDisplayed: an acknowledgement for no known dialog was dropped";
+
+/// Validate the args of a `dialogDisplayed` send: one non-empty string of at most 256 UTF-16 units. The `Err` is a fixed category
+/// literal and never the id.
+pub(crate) fn parse_dialog_displayed(args: &[Value]) -> Result<SendPayload, &'static str> {
+    let (ack_id,) =
+        serde_json::from_value::<(String,)>(Value::Array(args.to_vec())).map_err(|_| "bad-args")?;
+    if ack_id.is_empty() {
+        return Err("too-short");
+    }
+    if ack_id.encode_utf16().count() > DIALOG_ACK_ID_MAX_UTF16 {
+        return Err("too-long");
+    }
+    Ok(SendPayload::DialogDisplayed(ack_id))
+}
+
+/// `dialogDisplayed` over the two in-process handlers and a logger: an `engine:` id goes to `engine`, a `head:` id to `head`, each
+/// as the one `{ ackId }` object the op decodes, and any other id is dropped with one fixed line (the TS table of ids it once
+/// resolved had no tracker). A handler that refuses or fails is one fixed line naming the owner; the id is never logged, and an id
+/// the owner does not know acknowledges nothing (each handler matches it against its own pending set).
+fn dialog_displayed_over<E, H, L>(ack_id: &str, engine: E, head: H, mut log: L)
+where
+    E: FnOnce(&[Value]) -> Result<Value, String>,
+    H: FnOnce(&[Value]) -> Result<Value, String>,
+    L: FnMut(Level, &str),
+{
+    let request = [json!({ "ackId": ack_id })];
+    if ack_id.starts_with(ENGINE_ACK_PREFIX) {
+        if engine(&request).is_err() {
+            log(
+                Level::Warning,
+                "dialogDisplayed: the engine dialog acknowledgement failed",
+            );
+        }
+    } else if ack_id.starts_with(HEAD_ACK_PREFIX) {
+        if head(&request).is_err() {
+            log(
+                Level::Warning,
+                "dialogDisplayed: the Steam bridge dialog acknowledgement failed",
+            );
+        }
+    } else {
+        log(Level::Info, DIALOG_ACK_DROPPED_LINE);
+    }
+}
+
+/// `dialogDisplayed` (send job, slice `app-shell`): the renderer's "it is on screen" ack, routed in process by prefix to the engine's
+/// and the Steam bridge's handlers. It runs on the slice worker, a plain thread, like the ops' own callers.
+pub(crate) fn run_dialog_displayed(ack_id: &str) -> Result<(), String> {
+    dialog_displayed_over(
+        ack_id,
+        engine_dispatch::rpc_dialog_displayed,
+        steambridge_dispatch::rpc_steambridge_dialog_displayed,
+        |level, line| log_backend(level, line),
+    );
+    Ok(())
 }
 
 #[cfg(test)]
@@ -2093,5 +2163,141 @@ mod tests {
         let err = parse_open_dialog(&[json!({ "properties": [secret] })]).unwrap_err();
         assert!(!err.contains(secret), "{err}");
         assert!(err.contains("invalid_value"), "{err}");
+    }
+
+    // ---- dialogDisplayed ----
+
+    #[test]
+    fn dialog_displayed_takes_one_non_empty_string_of_at_most_256_units() {
+        assert_eq!(
+            parse_dialog_displayed(&[json!("engine:abc")]),
+            Ok(SendPayload::DialogDisplayed("engine:abc".to_string()))
+        );
+        assert!(parse_dialog_displayed(&[json!("a".repeat(256))]).is_ok());
+        for args in [
+            vec![],
+            vec![json!("")],
+            vec![json!("a".repeat(257))],
+            vec![Value::Null],
+            vec![json!(1)],
+            vec![json!(["x"])],
+            vec![json!("a"), json!("b")],
+        ] {
+            assert!(parse_dialog_displayed(&args).is_err(), "{args:?}");
+        }
+        // A character outside the BMP counts twice, as the zod length did.
+        assert!(parse_dialog_displayed(&[json!("\u{1F600}".repeat(129))]).is_err());
+    }
+
+    /// What each owner and the log saw, in order.
+    #[derive(Default)]
+    struct AckSeen(Mutex<Vec<String>>);
+
+    impl AckSeen {
+        fn push(&self, line: String) {
+            self.0.lock().unwrap().push(line);
+        }
+        fn lines(&self) -> Vec<String> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    fn route(
+        ack_id: &str,
+        engine: Result<Value, String>,
+        head: Result<Value, String>,
+    ) -> Vec<String> {
+        let seen = AckSeen::default();
+        dialog_displayed_over(
+            ack_id,
+            |args| {
+                seen.push(format!("engine {}", Value::Array(args.to_vec())));
+                engine
+            },
+            |args| {
+                seen.push(format!("head {}", Value::Array(args.to_vec())));
+                head
+            },
+            |level, line| seen.push(format!("log {level:?} {line}")),
+        );
+        seen.lines()
+    }
+
+    #[test]
+    fn an_engine_ack_reaches_the_engine_handler_with_the_whole_id_and_nothing_else() {
+        assert_eq!(
+            route(
+                "engine:x",
+                Ok(json!(true)),
+                Ok(json!({ "confirmed": true }))
+            ),
+            vec![r#"engine [{"ackId":"engine:x"}]"#.to_string()]
+        );
+    }
+
+    #[test]
+    fn a_head_ack_reaches_the_steam_bridge_handler_and_not_the_engine() {
+        assert_eq!(
+            route("head:y", Ok(json!(true)), Ok(json!({ "confirmed": false }))),
+            vec![r#"head [{"ackId":"head:y"}]"#.to_string()]
+        );
+    }
+
+    #[test]
+    fn any_other_ack_reaches_neither_owner_and_logs_one_fixed_line_without_the_id() {
+        let secret = "SENTINEL-ack-7d1b";
+        let lines = route(secret, Ok(json!(true)), Ok(json!(true)));
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].starts_with("log Info dialogDisplayed:"),
+            "{lines:?}"
+        );
+        assert!(!lines[0].contains(secret), "{lines:?}");
+        // The prefixes are matched at the start only: an id that merely contains one is not routed.
+        assert_eq!(
+            route("xengine:1", Ok(json!(true)), Ok(json!(true))).len(),
+            1
+        );
+        assert_eq!(route("Head:1", Ok(json!(true)), Ok(json!(true))).len(), 1);
+    }
+
+    #[test]
+    fn a_refusing_owner_is_one_fixed_warning_that_never_holds_the_id() {
+        let secret = "engine:SENTINEL-ack-3c9a";
+        let lines = route(
+            secret,
+            Err("engine_dialog_displayed:bad-args".into()),
+            Ok(json!(true)),
+        );
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[1].starts_with("log Warning dialogDisplayed:"),
+            "{lines:?}"
+        );
+        assert!(!lines[1].contains("SENTINEL"), "{lines:?}");
+        let lines = route(
+            "head:z",
+            Ok(json!(true)),
+            Err("steambridge_dialog_displayed:bad-args".into()),
+        );
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[1].starts_with("log Warning dialogDisplayed:"),
+            "{lines:?}"
+        );
+    }
+
+    /// The real owners are `engine_dispatch::rpc_dialog_displayed` and `steambridge_dispatch::rpc_steambridge_dialog_displayed`, called
+    /// in process with no renderer round trip.
+    #[test]
+    fn the_real_send_routes_to_the_two_in_process_owners() {
+        let source = include_str!("app_shell_native.rs");
+        let start = source
+            .find("pub(crate) fn run_dialog_displayed(")
+            .expect("run_dialog_displayed");
+        let body = &source[start..];
+        let end = body.find("\n}\n").expect("the end of the function");
+        assert!(body[..end].contains("engine_dispatch::rpc_dialog_displayed"));
+        assert!(body[..end].contains("steambridge_dispatch::rpc_steambridge_dialog_displayed"));
     }
 }

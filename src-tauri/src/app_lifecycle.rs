@@ -41,6 +41,61 @@ pub(crate) fn exit_suppressed(latch: &RelaunchLatch) -> bool {
     latch.is_set()
 }
 
+/// Whether GameLib itself hid the main window for a game launch (Phase 98, 98-06; the TS `appState`'s `mainWindowHiddenByGameLib`, which
+/// never saw the hides the Rust launch path made). Set by [`rpc_main_window_hide`] for every caller, cleared by
+/// [`rpc_main_window_raise`] (a raise shows the window again). A window the user hid (tray, start in tray) never sets it, so an in-app
+/// dialog never forces it back: the TS rule `raiseMainWindowForInAppDialog` held, now one rule in Rust (`in_app_dialog`).
+pub(crate) struct HiddenByGameLib(AtomicBool);
+
+impl HiddenByGameLib {
+    pub(crate) const fn new() -> Self {
+        Self(AtomicBool::new(false))
+    }
+
+    /// GameLib has hidden the window.
+    pub(crate) fn mark_hidden(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    /// The window is shown again.
+    pub(crate) fn clear(&self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+
+    pub(crate) fn is_set(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+static MAIN_WINDOW_HIDDEN_BY_GAMELIB: HiddenByGameLib = HiddenByGameLib::new();
+
+/// The process-wide flag [`rpc_main_window_hide`] sets and [`rpc_main_window_raise`] clears.
+pub(crate) fn hidden_by_gamelib() -> &'static HiddenByGameLib {
+    &MAIN_WINDOW_HIDDEN_BY_GAMELIB
+}
+
+/// The body of [`rpc_main_window_hide`] over `flag` and the host's `hide`: the flag is set only when the hide worked (a window that is
+/// still showing was not hidden by GameLib).
+fn hide_main_window_over<H>(flag: &HiddenByGameLib, hide: H) -> Result<Value, String>
+where
+    H: FnOnce() -> Result<(), String>,
+{
+    hide()?;
+    flag.mark_hidden();
+    Ok(Value::Null)
+}
+
+/// The body of [`rpc_main_window_raise`] over `flag` and the host's `raise`: the flag is cleared before the raise, so a raise that fails
+/// (no main window) still leaves nothing marked hidden.
+fn raise_main_window_over<R>(flag: &HiddenByGameLib, raise: R) -> Result<Value, String>
+where
+    R: FnOnce() -> Result<(), String>,
+{
+    flag.clear();
+    raise()?;
+    Ok(Value::Null)
+}
+
 // Exit the real Tauri process (Phase 33 Plan 04, D-05 app lifecycle essentials) via
 // `AppHandle::exit()`. Backs `platform/index.ts`'s `app.exit()`/`app.quit()`. Only two
 // sidecar-reachable call sites invoke this (`resetHeroic()`, the uninstall/quit exit
@@ -133,16 +188,18 @@ pub(crate) fn rpc_app_hide(app: &AppHandle) -> Result<Value, String> {
 // injection surface. A missing window is reported, not fatal. Bridge-notice
 // dialogs call this through `rpc_main_window_raise`.
 pub(crate) fn rpc_main_window_raise(app: &AppHandle) -> Result<Value, String> {
-    let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
-        return Err("main_window_raise:no-main-window".to_string());
-    };
-    let _ = window.unminimize();
-    let _ = window.show();
-    let _ = window.set_focus();
-    // AppKit ignores this when GameLib is already active, so it only bounces the Dock icon when activation was declined with a game frontmost.
-    #[cfg(target_os = "macos")]
-    let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
-    Ok(Value::Null)
+    raise_main_window_over(hidden_by_gamelib(), || {
+        let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+            return Err("main_window_raise:no-main-window".to_string());
+        };
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        // AppKit ignores this when GameLib is already active, so it only bounces the Dock icon when activation was declined with a game frontmost.
+        #[cfg(target_os = "macos")]
+        let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+        Ok(())
+    })
 }
 
 // Hide GameLib for a game launch (quick 261108-kpc). Takes no args, so there is no
@@ -153,18 +210,20 @@ pub(crate) fn rpc_main_window_raise(app: &AppHandle) -> Result<Value, String> {
 // Show item or by relaunching (the focus sentinel shows + focuses it). Same worker-thread
 // reasoning as the `AppHide` arm above.
 pub(crate) fn rpc_main_window_hide(app: &AppHandle) -> Result<Value, String> {
-    #[cfg(target_os = "macos")]
-    {
-        app.hide().map_err(|e| e.to_string())?;
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
-            return Err("main_window_hide:no-main-window".to_string());
-        };
-        let _ = window.hide();
-    }
-    Ok(Value::Null)
+    hide_main_window_over(hidden_by_gamelib(), || {
+        #[cfg(target_os = "macos")]
+        {
+            app.hide().map_err(|e| e.to_string())?;
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+                return Err("main_window_hide:no-main-window".to_string());
+            };
+            let _ = window.hide();
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]
@@ -207,5 +266,56 @@ mod tests {
             guard < shutdown && shutdown < exit,
             "{guard} {shutdown} {exit}"
         );
+    }
+
+    #[test]
+    fn a_hide_that_worked_marks_the_window_hidden_by_gamelib_and_a_raise_clears_it() {
+        let flag = HiddenByGameLib::new();
+        assert!(!flag.is_set());
+        assert_eq!(hide_main_window_over(&flag, || Ok(())), Ok(Value::Null));
+        assert!(flag.is_set());
+        assert_eq!(raise_main_window_over(&flag, || Ok(())), Ok(Value::Null));
+        assert!(!flag.is_set());
+    }
+
+    #[test]
+    fn a_hide_that_failed_leaves_the_flag_clear() {
+        let flag = HiddenByGameLib::new();
+        let err = hide_main_window_over(&flag, || Err("main_window_hide:no-main-window".into()))
+            .unwrap_err();
+        assert_eq!(err, "main_window_hide:no-main-window");
+        assert!(!flag.is_set());
+    }
+
+    #[test]
+    fn a_raise_clears_the_flag_even_when_there_is_no_main_window_to_raise() {
+        let flag = HiddenByGameLib::new();
+        flag.mark_hidden();
+        let err = raise_main_window_over(&flag, || Err("main_window_raise:no-main-window".into()))
+            .unwrap_err();
+        assert_eq!(err, "main_window_raise:no-main-window");
+        assert!(!flag.is_set());
+    }
+
+    /// The real `rpc_main_window_hide` and `rpc_main_window_raise` need an `AppHandle`, so each is pinned to go through its helper over
+    /// the process flag: every caller, the renderer's and the Rust launch path's, moves the same flag.
+    #[test]
+    fn the_real_hide_and_raise_move_the_process_flag() {
+        let source = include_str!("app_lifecycle.rs");
+        for (name, helper) in [
+            (
+                "pub(crate) fn rpc_main_window_hide(",
+                "hide_main_window_over(hidden_by_gamelib()",
+            ),
+            (
+                "pub(crate) fn rpc_main_window_raise(",
+                "raise_main_window_over(hidden_by_gamelib()",
+            ),
+        ] {
+            let start = source.find(name).expect(name);
+            let body = &source[start..];
+            let end = body.find("\n}\n").expect("the end of the function");
+            assert!(body[..end].contains(helper), "{name}");
+        }
     }
 }

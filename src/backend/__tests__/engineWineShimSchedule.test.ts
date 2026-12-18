@@ -44,7 +44,7 @@
  *
  * 98-02 (2026-12-17): the shell phase split into 98, 98.1, 98.2, 98.3, 98.4 and 98.5, so every row dated 98 now names the
  * sub-phase that deletes its last caller (97 D-03, "rows follow their last caller"; the family table is in 98-02-PLAN.md). A row
- * left at 98 is deleted by a named 98 plan (`setEngineOnline` by 98-09, `engineDialogDisplayed` by 98-06).
+ * left at 98 is deleted by a named 98 plan (`setEngineOnline` by 98-09; `engineDialogDisplayed` was deleted by 98-06).
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import {
@@ -81,7 +81,8 @@ import { dirname, join } from 'path'
 // 351 -> 350 at Phase 98 plan 98-01 (2026-12-18): clipboardFlowRegistration.ts and appshell/appManagement.ts deleted (98-04's onlineMonitorOracle/harness.ts added one first, so the walk read 352); measured 350.
 // 350 -> 348 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted (the dead dev cookie-sweep channel and the three page URLs that moved to Rust); measured 348.
 // 348 -> 346 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted (`openDialog` is a native `app-shell` channel); measured 346.
-const BACKEND_FILES_FLOOR = 346
+// 346 -> 345 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted (the `dialogDisplayed` ack table left with the Rust handler); measured 345.
+const BACKEND_FILES_FLOOR = 345
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -185,8 +186,8 @@ const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
 ]
 /** Every non-test importer of `enginewine/launch.ts` (the check is per file, so every row of that file lists them all). */
 const LAUNCH_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/launchEngineStep.ts',
-  'src/backend/sidecar/appShellFlowRegistration.ts'
+  // 98-06: `sidecar/appShellFlowRegistration.ts` left this list with the `dialogDisplayed` handler, the only caller of the second shim.
+  'src/backend/launchEngineStep.ts'
 ]
 /**
  * Every non-test importer of `enginewine/decision.ts` (the check is per file, so every row of that file lists them all):
@@ -395,17 +396,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.3. Reached through `launchSettingsFor`, which the Epic and GOG router `stop()` calls for the wineserver shutdown (the `kill` channel, 98.3); the Play callers leave in 98.2.
     deletedBy: 98.3
   },
-  // 87-53 (D-02): the renderer's `dialogDisplayed` send is still the app shell's, so an ack id Rust's engine dialogs
-  // issued (the `engine:` prefix) is forwarded to Rust by the shell registration until the dialogs move native (98).
-  {
-    name: 'engineDialogDisplayed',
-    file: 'src/backend/enginewine/launch.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_DIALOG_DISPLAYED',
-    callers: LAUNCH_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): stays 98: deleted by 98-06 with the dialogDisplayed handler.
-    deletedBy: 98
-  },
+  // 87-53 (D-02) `engineDialogDisplayed` is deleted (Phase 98 plan 98-06): the Rust router routes the renderer's `dialogDisplayed` ack
+  // of an `engine:` id to the engine's handler in process, so no TS shim forwards it.
   // 87-54 (D-03, D-15): the Steam bridge's engine decisions. The bridge gathers the stored override, the monitor's phase
   // and the wine-binary hints as values (`steamEngineFacts`), makes one call, and narrows the reply
   // (`engineDecisionReply.ts`); Phase 96 moves the bridge's launch into Rust and deletes the shims.

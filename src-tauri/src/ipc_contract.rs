@@ -1602,6 +1602,7 @@ pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "cancelDownload",
     "clipboardWriteText",
     "copySystemInfoToClipboard",
+    "dialogDisplayed",
     "humbleDisconnect",
     "humbleStopLogin",
     "lock",

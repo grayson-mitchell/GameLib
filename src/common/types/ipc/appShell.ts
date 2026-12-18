@@ -34,8 +34,7 @@ export const appShellSyncArgs = {
   // BCP-47-ish tag; the handler maps it onto a shipped language.
   changeLanguage: z.tuple([nonEmptyString(35)]),
   // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router
-  // (nativeChannels.json).
-  dialogDisplayed: z.tuple([nonEmptyString(256)]),
+  // (nativeChannels.json); so is `dialogDisplayed` (98-06).
   frontendReady: noArgs,
   quit: noArgs,
   // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (nativeChannels.json).

@@ -658,6 +658,9 @@ export interface NativeSync {
   unlock: () => void
   // Phase 98 (98-05): restarts the app (the Rust `rpc_app_relaunch`); an exit requested while the relaunch is in flight is dropped.
   relaunchApp: () => void
+  // Phase 98 (98-06): the renderer's "this in-app dialog is on screen" echo of the ack id a Rust `showDialog` frame carried, routed in
+  // process by the Rust `app-shell` slice: an `engine:` id to the engine's handler, a `head:` id to the Steam bridge's, any other id dropped.
+  dialogDisplayed: (ackId: string) => void
   // Phase 85 (85-17): the renderer's store write, checked and applied by Rust through the StoreHost.
   storeSet: (storeName: string, keyPath: string, value: unknown) => void
   storeDelete: (storeName: string, keyPath: string) => void
