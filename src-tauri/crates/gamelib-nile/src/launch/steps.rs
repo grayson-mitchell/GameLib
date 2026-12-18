@@ -35,7 +35,7 @@ use gamelib_launch::builders::wine_flags::{get_wine_flags_array, WineFlagsError}
 use gamelib_launch::builders::wrappers::{setup_wrapper_env_vars, setup_wrappers, WrapperVariable};
 use gamelib_launch::funnel::log::stringify_log_value;
 use gamelib_launch::prepare::deps::CtxPrepareDeps;
-use gamelib_launch::prepare::installed_games::{self, FailedSetups};
+use gamelib_launch::prepare::installed_games::{FailedSetups, PendingMark};
 use gamelib_launch::prepare::launch::{prepare_launch, LogEntry, PrepareHost, PrepareLaunchArgs};
 use gamelib_launch::prepare::wine_begin::{prepare_wine_begin, BeginEntry, PrepareWineBeginArgs};
 use gamelib_launch::prepare::wine_finish::{prepare_wine_finish, PrepareWineFinishArgs};
@@ -405,6 +405,10 @@ pub fn log_prefix_updated(ctx: &NileCtx, crossover_bottle: bool) {
 ///
 /// `launch_settings` are the settings of the engine this launch selected: the hook's setup runs on them and asks for no engine
 /// of its own (G-92.2-2).
+///
+/// An `Err` is a setup that did not finish, whatever the reason, off Windows a PostInstall program that failed among them
+/// (WR-27): the next Play runs it again, once per session, and a second failure launches the game without it. A quit takes
+/// the mark back whether it drops the launch or the hook returns after shutdown began ([`run_prefix_hook`]).
 pub trait PrefixHook: Send + Sync {
     fn run<'a>(
         &'a self,
@@ -413,29 +417,70 @@ pub trait PrefixHook: Send + Sync {
     ) -> SeamFuture<'a, Result<(), LaunchError>>;
 }
 
-/// Runs the store's prepare hook; a hook that fails takes the game back out of the folder the launch marked. The folder's
-/// `installed_games` was written by `prepare_wine_begin` before the hook ran, and a mark outliving a failed setup makes every
-/// later launch skip it (G-92.2-2). The answer is the hook's error either way.
+/// Runs the store's prepare hook and settles the mark `prepare_wine_begin` wrote into the folder's `installed_games` before
+/// the hook ran. A mark that outlives a setup that failed or was cut short makes every later Play skip that setup (G-92.2-2,
+/// WR-27).
+///
+/// - The setup succeeded: the mark is kept, an earlier failure is forgotten and the launch continues.
+/// - It failed, the first time this session for this game and folder: the mark is taken back and the answer is the hook's
+///   error. Every nile failure is taken as one a retry can cure, a PostInstall program that fails off Windows among them
+///   (the hook's error says no more).
+/// - It failed, and that game and folder already failed this session: the mark is kept, the failure is forgotten, one
+///   warning names the app and the launch continues to the game.
+/// - This future was dropped mid-setup (GameLib quits): the mark is taken back on drop.
+/// - The hook returned after shutdown began, whatever it answered: the mark is taken back, `failed` is neither read nor
+///   written and the answer passes through. A quit reaches this function this way too, because `gamelib_nile::guarded`,
+///   under which the shell runs the setup, answers `Err` on shutdown.
 async fn run_prefix_hook(
     log_sink: &dyn LaunchLogSink,
     hook: &dyn PrefixHook,
-    _failed: &FailedSetups,
-    _shutdown: &Shutdown,
+    failed: &FailedSetups,
+    shutdown: &Shutdown,
     app_name: &str,
     launch_settings: &Value,
     updated_folder: Option<&Path>,
 ) -> Result<(), LaunchError> {
+    let mark = PendingMark::new(updated_folder, app_name);
     let ran = hook.run(app_name, launch_settings).await;
-    if ran.is_err()
-        && updated_folder.is_some_and(|folder| installed_games::remove(folder, app_name).is_err())
-    {
+    if shutdown.token().is_cancelled() {
+        take_the_mark_back(log_sink, mark, app_name);
+        return ran;
+    }
+    let Err(error) = ran else {
+        mark.keep();
+        if let Some(folder) = updated_folder {
+            failed.forget(folder, app_name);
+        }
+        return Ok(());
+    };
+    match updated_folder {
+        Some(folder) if failed.failed_before(folder, app_name) => {
+            failed.forget(folder, app_name);
+            mark.keep();
+            log_sink.general(
+                Prefix::Nile,
+                Level::Warning,
+                &format!("Setup for {app_name} failed again; launching without it"),
+            );
+            Ok(())
+        }
+        _ => {
+            take_the_mark_back(log_sink, mark, app_name);
+            Err(error)
+        }
+    }
+}
+
+/// Takes the game back out of the bottle after its setup failed. A file that cannot be rewritten is one line with no
+/// path.
+fn take_the_mark_back(log_sink: &dyn LaunchLogSink, mark: PendingMark<'_>, app_name: &str) {
+    if mark.take_back().is_err() {
         log_sink.general(
             Prefix::Nile,
             Level::Warning,
             &format!("Could not take {app_name} back out of the bottle after its setup failed"),
         );
     }
-    ran
 }
 
 // ---------------------------------------------------------------------------------------------------------
