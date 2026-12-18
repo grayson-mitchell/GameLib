@@ -20,6 +20,7 @@ use std::pin::Pin;
 
 use crate::game_native::{parse_get_game_info, ProdReads, RunnerReads};
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
+use crate::settings_native::settings_barrier;
 
 use gamelib_app::game::HostOs;
 use gamelib_shortcuts::game::{ShortcutGame, ShortcutSettings};
@@ -321,34 +322,50 @@ async fn is_added_to_steam_with(
     Ok(Value::Bool(answer == Value::Bool(true)))
 }
 
-/// `shortcutsExists` (invoke, slice `shortcuts`).
+/// `shortcutsExists` (invoke, slice `shortcuts`). It reads no setting, so it waits for no write.
 pub(crate) fn shortcuts_exists(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move { shortcuts_exists_with(&ProdShortcutReads, &args).await })
 }
 
-/// `removeShortcut` (invoke, slice `shortcuts`).
-pub(crate) fn remove_shortcut(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(async move { remove_shortcut_with(&ProdShortcutReads, &args).await })
+/// `removeShortcut` (invoke, slice `shortcuts`). It reads the settings after every write sent before it, as do the
+/// handlers below.
+pub(crate) fn remove_shortcut(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        settings_barrier(&ctx).await?;
+        remove_shortcut_with(&ProdShortcutReads, &args).await
+    })
 }
 
 /// `addToSteam` (invoke, slice `shortcuts`).
-pub(crate) fn add_to_steam(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(async move { add_to_steam_with(&ProdShortcutReads, &args).await })
+pub(crate) fn add_to_steam(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        settings_barrier(&ctx).await?;
+        add_to_steam_with(&ProdShortcutReads, &args).await
+    })
 }
 
 /// `removeFromSteam` (invoke, slice `shortcuts`).
-pub(crate) fn remove_from_steam(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(async move { remove_from_steam_with(&ProdShortcutReads, &args).await })
+pub(crate) fn remove_from_steam(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        settings_barrier(&ctx).await?;
+        remove_from_steam_with(&ProdShortcutReads, &args).await
+    })
 }
 
 /// `isAddedToSteam` (invoke, slice `shortcuts`).
-pub(crate) fn is_added_to_steam(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(async move { is_added_to_steam_with(&ProdShortcutReads, &args).await })
+pub(crate) fn is_added_to_steam(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        settings_barrier(&ctx).await?;
+        is_added_to_steam_with(&ProdShortcutReads, &args).await
+    })
 }
 
 /// `addShortcut` (invoke, slice `shortcuts`).
-pub(crate) fn add_shortcut(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(async move { add_shortcut_with(&ProdShortcutReads, &args).await })
+pub(crate) fn add_shortcut(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        settings_barrier(&ctx).await?;
+        add_shortcut_with(&ProdShortcutReads, &args).await
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -964,5 +981,29 @@ mod tests {
             Ok(json!(true))
         );
         assert_eq!(tree(&root), before);
+    }
+
+    /// Every handler that reads a setting queues behind the writes sent before it. Each is called with no
+    /// arguments, which it refuses before it reads the profile.
+    #[test]
+    fn every_handler_that_reads_settings_waits_for_the_writes_sent_before_it() {
+        type Handler = fn(Arc<NativeCtx>, Vec<Value>) -> NativeFuture;
+        let handlers: [(Handler, usize); 6] = [
+            (add_shortcut, 1),
+            (remove_shortcut, 1),
+            (add_to_steam, 1),
+            (remove_from_steam, 1),
+            (is_added_to_steam, 1),
+            (shortcuts_exists, 0),
+        ];
+        for (index, (handler, barriers)) in handlers.into_iter().enumerate() {
+            let (ctx, reached) = crate::settings_native::barrier_probe_ctx();
+            assert!(tauri::async_runtime::block_on(handler(ctx, Vec::new())).is_err());
+            assert_eq!(
+                reached.load(std::sync::atomic::Ordering::SeqCst),
+                barriers,
+                "handler {index}"
+            );
+        }
     }
 }

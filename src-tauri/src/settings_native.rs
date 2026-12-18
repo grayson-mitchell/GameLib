@@ -671,6 +671,38 @@ fn report(log: &dyn Fn(&str), step: &str, outcome: Result<bool, WriteRefusal>) {
     log(&format!("settings boot: {step} {word}"));
 }
 
+/// A context whose settings queue only answers barriers, and the count of those it answered, for the tests of the
+/// handlers that wait on one.
+#[cfg(test)]
+pub(crate) fn barrier_probe_ctx() -> (Arc<NativeCtx>, Arc<std::sync::atomic::AtomicUsize>) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct NoHost;
+    impl NativeHost for NoHost {
+        fn open_url(&self, _url: String) {}
+        fn reveal_path(&self, _path: String) {}
+    }
+
+    let reached = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&reached);
+    let ctx = Arc::new(NativeCtx::for_tests(Arc::new(NoHost), None));
+    let queue = crate::native_router::spawn_slice_worker_with(
+        "settings",
+        gamelib_core::shutdown::Shutdown::new(),
+        true,
+        move |job| match job.payload {
+            SendPayload::SettingsBarrier(reply) => {
+                counter.fetch_add(1, Ordering::SeqCst);
+                reply.send(Ok(true));
+                Ok(())
+            }
+            other => Err(format!("unexpected job: {other:?}")),
+        },
+    );
+    let _ = ctx.settings_queue.set(queue);
+    (ctx, reached)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;

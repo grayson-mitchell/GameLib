@@ -747,12 +747,12 @@ pub(crate) async fn get_alternative_wine_channel(
 /// The native `getAlternativeWine` handler (slice `wine`, D-14): the wines installed on this machine,
 /// answered by the crate's `wine_discover_alternatives`. With no release list stored the crate refreshes
 /// it first and pushes `wineVersionsUpdated`, as the TS did, so this has no wall-clock bound of its own.
-pub(crate) fn get_alternative_wine(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(get_alternative_wine_channel(
-        wine_ctx().cloned(),
-        args,
-        std::env::var("PATH").ok(),
-    ))
+/// The discovery reads two settings, so it waits for the writes sent before it.
+pub(crate) fn get_alternative_wine(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        settings_native::settings_barrier(&ctx).await?;
+        get_alternative_wine_channel(wine_ctx().cloned(), args, std::env::var("PATH").ok()).await
+    })
 }
 
 /// The five store runners a queue key may name (the renderer's `Runner` union).
@@ -2804,6 +2804,14 @@ mod tests {
         assert_eq!(host["online"], json!(true));
         assert!(host["wine"]["env"].is_object());
         assert!(tools_host().online);
+    }
+
+    #[test]
+    fn get_alternative_wine_waits_for_the_writes_sent_before_it() {
+        let (ctx, reached) = crate::settings_native::barrier_probe_ctx();
+        // Refused after the barrier and before any discovery, so no profile is read.
+        assert!(tauri::async_runtime::block_on(get_alternative_wine(ctx, vec![json!(1)])).is_err());
+        assert_eq!(reached.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[test]
