@@ -98,7 +98,7 @@ const BASE_GLOBAL = {
 }
 
 /** One file of the temp tree; `path` starts with `{root}/`. */
-export interface TreeEntry {
+interface TreeEntry {
   path: string
   type: 'dir' | 'file'
 }
@@ -133,7 +133,7 @@ export interface ShortcutsCase {
 }
 
 /** What the channel did, in order: a Rust call, a renderer push or a backend bus event. */
-export type Effect =
+type Effect =
   | { rust: string; args: unknown[] }
   | { push: string; args: unknown[] }
   | { event: string; payload: unknown }

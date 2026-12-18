@@ -33,3 +33,6 @@ Found during execution, outside the plan that found them.
   those recorders drops the `export` keywords.
 - **98.1-04:** `pnpm lint` fails on two errors in `src/common/types/ipc/rustInvoke.ts` (`dialogFilters`,
   `bounds`, lines 296 and 302), besides the `steamFlows.test.ts` one above. 98.1-04 does not touch the file.
+- **Resolved by 98.1-05 (2026-12-19):** the 98.1-01 `steamFlows.test.ts` unused import, the 98.1-04
+  `rustInvoke.ts` lint errors and the 98.1-04 knip findings in the two oracle harnesses. `pnpm lint` and
+  `pnpm find-deadcode` are green.

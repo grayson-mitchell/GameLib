@@ -105,7 +105,6 @@ jest.mock('../../launchrust/launcher', () => ({
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────────────────
 import { bootFresh, writeInvoke } from './helpers/sidecarHarness'
-import type { SteamGameInfo } from 'common/types/steam'
 import {
   RUST_MAIN_WINDOW_HIDE,
   RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,

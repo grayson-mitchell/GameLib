@@ -295,18 +295,6 @@ const engineOpRequest = z.tuple([
 const slot = z.string().nullish().meta({ title: 'slot' })
 const label = z.string().meta({ title: 'label' })
 const names = z.array(z.string()).meta({ title: 'names' })
-const dialogFilters = z.array(
-  z.object({
-    name: z.string().optional(),
-    extensions: z.array(z.string()).optional()
-  })
-)
-const bounds = {
-  x: z.number(),
-  y: z.number(),
-  w: z.number(),
-  h: z.number()
-}
 // Library, metadata snapshot and install-state payloads of the Refresh/enrichment ops: opaque
 // here, strictly typed (serde deny_unknown_fields) in `gamelib-steamcm`.
 const opaque = (title: string) =>

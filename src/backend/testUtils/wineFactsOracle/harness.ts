@@ -76,7 +76,7 @@ function goldenMode(): GoldenMode {
 }
 
 /** The ten engine and Wine channels `registerEngineWineResolvers` registers. */
-export const WINE_CHANNELS = [
+const WINE_CHANNELS = [
   'toggleDXVK',
   'toggleDXVKNVAPI',
   'toggleVKD3D',
@@ -89,7 +89,7 @@ export const WINE_CHANNELS = [
   'callTool'
 ] as const
 
-export type WineChannel = (typeof WINE_CHANNELS)[number]
+type WineChannel = (typeof WINE_CHANNELS)[number]
 
 export type RunnerWord = 'legendary' | 'gog' | 'nile' | 'sideload' | 'steam'
 
@@ -112,7 +112,7 @@ const BASE_GLOBAL = {
 }
 
 /** One entry of the temp tree; `path` starts with `{root}/`. */
-export interface TreeEntry {
+interface TreeEntry {
   path: string
   type: 'dir' | 'file'
   /** A file's content; `x` when absent. */
@@ -152,7 +152,7 @@ export interface WineFactsCase {
 }
 
 /** What the channel did, in order: a Rust call, a renderer push or a backend bus event. */
-export type Effect =
+type Effect =
   | { rust: string; args: unknown[] }
   | { push: string; args: unknown[] }
   | { event: string; payload: unknown }
