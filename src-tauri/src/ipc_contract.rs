@@ -1475,6 +1475,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "storeEmbedTakeNavEvents",
     "syncGOGSaves",
     "syncSaves",
+    "toggleDXVK",
     "updateEosOverlayInfo",
     "updateGame",
     "uploadLogFile",

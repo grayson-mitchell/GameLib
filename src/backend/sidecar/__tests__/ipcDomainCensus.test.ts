@@ -61,7 +61,6 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   'Async:isMinimized': 'window',
   // Phase 87 Plan 34 (D-23): the three DXVK toggles are scheduled resolvers (`engineWineResolvers.ts`), not
   // `*FlowRegistration.ts` handles.
-  'Async:toggleDXVK': 'wineTools',
   'Async:toggleDXVKNVAPI': 'wineTools',
   'Async:toggleVKD3D': 'wineTools',
   // Phase 87 Plan 35 (D-23): the Winetricks apply and catalog reads are scheduled resolvers.
@@ -444,7 +443,8 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // Phase 98 Plan 09 (2026-12-18): 76 -> 72. `connectivity-changed` (Sync), `set-connectivity-online` (Sync) and `get-connectivity-status` (Async) are native
     // `app-shell` channels (the manifest owns them), so the computed table drops them (-3). The `FrontendMessages` `connectivity-changed` push entry drops out
     // with them (-1): the computed set excludes every manifest name, whichever direction declares it. The plan expected 73 (it kept the push entry in the table).
-    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(72)
+    // Phase 98.1 Plan 12 (2026-12-19): 72 -> 71. `toggleDXVK` is a native `wine` channel.
+    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(71)
   })
 
   it('(d) near-miss: a manifest-owned channel leaves the computed owner-less set', () => {

@@ -2776,6 +2776,34 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [{}], [1, 2]]
     },
+    "toggleDXVK": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        [{ "appName": "1207658924", "action": "backup" }],
+        [{ "appName": "220", "action": "restore" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["1207658924"],
+        [{ "action": "backup" }],
+        [{ "appName": "", "action": "backup" }],
+        [{ "appName": 1, "action": "backup" }],
+        [{ "appName": "a" }],
+        [{ "appName": "a", "action": "install" }],
+        [{ "appName": "a", "action": "backup", "tool": "vkd3d" }],
+        [{ "appName": "a", "action": "backup" }, "extra"]
+      ]
+    },
     "winetricksQueueState": {
       "kind": "invoke",
       "slice": "wine",

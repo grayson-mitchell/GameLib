@@ -23,7 +23,6 @@ pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("runWineCommand", "98.1"),
     ("runWineCommandForGame", "98.1"),
     ("shortcutsExists", "98.1"),
-    ("toggleDXVK", "98.1"),
     ("toggleDXVKNVAPI", "98.1"),
     ("toggleVKD3D", "98.1"),
     ("winetricksApply", "98.1"),

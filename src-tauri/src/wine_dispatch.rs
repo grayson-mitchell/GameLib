@@ -16,7 +16,7 @@
 
 use super::*;
 
-use crate::wine_facts::{ProdWineFactReads, WineFactReads};
+use crate::wine_facts::{ProdWineFactReads, WineFactReads, WineOp};
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -859,12 +859,16 @@ pub(crate) fn parse_toggle(args: &[Value]) -> Result<(String, &'static str), Rej
 
 /// One DXVK toggle: the game's merged settings, then the install or removal of `tool` in its prefix.
 pub(crate) fn toggle_reply(
-    _reads: &dyn WineFactReads,
-    _tool: &'static str,
-    _app_name: &str,
-    _action: &'static str,
+    reads: &dyn WineFactReads,
+    tool: &'static str,
+    app_name: &str,
+    action: &'static str,
 ) -> Result<Value, String> {
-    Err("toggle:not-implemented".to_string())
+    let settings = reads.game_settings(app_name)?;
+    reads.wine_op(
+        WineOp::DxvkInstallRemove,
+        &[serde_json::json!({ "settings": settings, "tool": tool, "action": action })],
+    )
 }
 
 /// The shared body of the three DXVK toggles: decode first (a bad call is rejected the same way before and

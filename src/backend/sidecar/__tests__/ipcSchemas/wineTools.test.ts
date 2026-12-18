@@ -88,11 +88,10 @@ const asyncTable: FixtureTable<typeof wineToolsAsyncArgs> = {
   // native `wine` channels; their vectors are in `nativeChannels.json`.
   // Phase 87 (87-24, D-14): `wine.isValidVersion` is a native `wine` channel; its vectors are in
   // `nativeChannels.json`.
-  toggleDXVK: {
+  toggleVKD3D: {
     valid: [[toolArgs], [{ ...toolArgs, action: 'restore' }]],
-    invalid: [[{ ...toolArgs, action: 'delete' }], [{ ...toolArgs, x: 1 }]]
+    invalid: [[{ appName: 'abc' }], [{ ...toolArgs, action: 'delete' }]]
   },
-  toggleVKD3D: { valid: [[toolArgs]], invalid: [[{ appName: 'abc' }]] },
   toggleDXVKNVAPI: { valid: [[toolArgs]], invalid: [[]] }
 }
 

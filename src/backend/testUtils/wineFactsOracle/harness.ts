@@ -75,9 +75,11 @@ function goldenMode(): GoldenMode {
     : 'compare'
 }
 
-/** The ten engine and Wine channels `registerEngineWineResolvers` registers. */
+/**
+ * The engine and Wine channels `registerEngineWineResolvers` still registers. A channel Rust serves natively (98.1-12 to
+ * 98.1-14) leaves this list: its goldens stay frozen on disk, replayed by `wine_facts.rs`, and keep their manifest entry.
+ */
 const WINE_CHANNELS = [
-  'toggleDXVK',
   'toggleDXVKNVAPI',
   'toggleVKD3D',
   'winetricksApply',
@@ -558,6 +560,19 @@ interface Manifest {
   channels: Record<string, number>
 }
 
+/** The manifest's entries for the channels the recorder no longer drives. */
+function frozenChannels(
+  manifest: Manifest | undefined
+): Array<[string, number]> {
+  const recorded: readonly string[] = WINE_CHANNELS
+  return Object.entries(manifest?.channels ?? {}).filter(
+    ([channel]) => !recorded.includes(channel)
+  )
+}
+
+const sum = (entries: Array<[string, number]>): number =>
+  entries.reduce((total, [, count]) => total + count, 0)
+
 /**
  * Write mode: records the counts, the floor (never lowered), the roots and the default Wine, and removes goldens no case
  * produces. Compare mode does nothing.
@@ -578,18 +593,19 @@ export function syncWineFactsManifest(
     ? (JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest)
     : undefined
   mkdirSync(FAMILY_DIR, { recursive: true })
+  const frozen = frozenChannels(committed)
   writeFileSync(
     manifestPath,
     `${JSON.stringify(
       {
-        count: cases.length,
+        count: cases.length + sum(frozen),
         floor: Math.max(committed?.floor ?? 0, floor),
-        channels: Object.fromEntries(
-          WINE_CHANNELS.filter((c) => ids[c].length > 0).map((c) => [
-            c,
-            ids[c].length
-          ])
-        ),
+        channels: Object.fromEntries([
+          ...frozen,
+          ...WINE_CHANNELS.filter((c) => ids[c].length > 0).map(
+            (c): [string, number] => [c, ids[c].length]
+          )
+        ]),
         roots: manifestRoots(),
         defaultWine: WINE,
         baseGlobal: BASE_GLOBAL
@@ -620,10 +636,15 @@ export function assertWineFactsManifest(
     manifest.floor,
     minFloor
   )
-  expect(manifest.count).toBe(cases.length)
+  const frozen = frozenChannels(manifest)
+  expect(manifest.count).toBe(cases.length + sum(frozen))
   for (const channel of WINE_CHANNELS) {
     expect(manifest.channels[channel] ?? 0).toBe(ids[channel].length)
     expect(goldensIn(channel)).toEqual(ids[channel])
+  }
+  // A frozen channel still holds exactly the goldens the manifest records.
+  for (const [channel, count] of frozen) {
+    expect(goldensIn(channel)).toHaveLength(count)
   }
 }
 

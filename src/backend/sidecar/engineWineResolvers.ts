@@ -33,7 +33,7 @@ import type { IpcRegistry } from './ipcRegistry'
  * returns it. `engineWineShimSchedule.test.ts` pins that shape, its channel and the phase that deletes each
  * resolver (Phase 98, with the config and the stores it reads), so none can grow a second call or a branch.
  *
- * 87-34 lands the DXVK family: the renderer's three toggles. Every writer of a prefix's DXVK DLLs now runs
+ * 87-34 lands the DXVK family: the renderer's three toggles (`toggleDXVK` is native since 98.1-12). Every writer of a prefix's DXVK DLLs now runs
  * the one Rust op (`wine_dxvk_install_remove`): these toggles, the launcher's DXVK step and the still-TS
  * engine's `installRemove`, the last two through the `dxvkInstallRemove` shim (`enginewine/tools.ts`). The
  * Winetricks resolvers (87-35) and the wine-command resolvers (87-36: `runWineCommand`, `runWineCommandForGame`
@@ -96,20 +96,6 @@ export interface EngineWineResolverDeps
 export interface WinetricksGameArgs {
   runner: Runner
   appName: string
-}
-
-/**
- * The `toggleDXVK` channel: installs (`backup`) or removes (`restore`) DXVK in the game's prefix. Resolves
- * the boolean `installRemove` answered; rejects with Rust's category word when the install failed.
- */
-export async function toggleDXVK(
-  deps: EngineWineResolverDeps,
-  { appName, action }: DxvkToggleArgs
-): Promise<unknown> {
-  const gameSettings = await deps.gameConfigs.get(appName).getSettings()
-  return deps.requestRustInvoke(RUST_WINE_DXVK_INSTALL_REMOVE, [
-    { settings: gameSettings, tool: 'dxvk', action }
-  ])
 }
 
 /**
@@ -342,9 +328,6 @@ export async function getEngineState(
 export function registerEngineWineResolvers(
   deps: EngineWineResolverDeps
 ): void {
-  deps.ipc.handle('toggleDXVK', (_event: unknown, ...args: unknown[]) =>
-    toggleDXVK(deps, args[0] as DxvkToggleArgs)
-  )
   deps.ipc.handle('toggleDXVKNVAPI', (_event: unknown, ...args: unknown[]) =>
     toggleDXVKNVAPI(deps, args[0] as DxvkToggleArgs)
   )

@@ -26,7 +26,6 @@ import {
   registerEngineWineResolvers,
   runWineCommand,
   runWineCommandForGame,
-  toggleDXVK,
   toggleDXVKNVAPI,
   toggleVKD3D,
   winetricksApply,
@@ -164,42 +163,7 @@ function makeDeps(answer: unknown = true): EngineWineResolverDeps & {
   }
 }
 
-describe('toggleDXVK', () => {
-  it('reads the game settings once and makes the one typed call with the dxvk tool', async () => {
-    const deps = makeDeps(true)
-    const result = await toggleDXVK(deps, {
-      appName: 'game-1',
-      action: 'backup'
-    })
-    expect(result).toBe(true)
-    expect(deps.settingsFor).toEqual(['game-1'])
-    expect(deps.calls).toEqual([
-      [
-        RUST_WINE_DXVK_INSTALL_REMOVE,
-        [{ settings: SETTINGS, tool: 'dxvk', action: 'backup' }]
-      ]
-    ])
-  })
-
-  it('forwards a restore as a restore, not a backup', async () => {
-    const deps = makeDeps(false)
-    expect(
-      await toggleDXVK(deps, { appName: 'game-1', action: 'restore' })
-    ).toBe(false)
-    expect(deps.calls[0]?.[1]).toEqual([
-      { settings: SETTINGS, tool: 'dxvk', action: 'restore' }
-    ])
-  })
-
-  it("lets Rust's refusal reach the renderer instead of swallowing it", async () => {
-    const deps = makeDeps(new Error('wine_dxvk_install_remove:download'))
-    await expect(
-      toggleDXVK(deps, { appName: 'game-1', action: 'backup' })
-    ).rejects.toThrow('wine_dxvk_install_remove:download')
-  })
-})
-
-// T-34.5-31: the three toggle bodies differ by one string literal, so a copy-paste that swapped it would
+// T-34.5-31: the toggle bodies differ by one string literal, so a copy-paste that swapped it would
 // install the wrong component with no other failure. Each is proven to send its own tool and no neighbour's.
 describe.each([
   ['toggleDXVKNVAPI', toggleDXVKNVAPI, 'dxvk-nvapi'],
@@ -235,11 +199,10 @@ describe.each([
 })
 
 describe('registerEngineWineResolvers', () => {
-  it('registers the three DXVK toggles once each as invoke handles that resolve the first argument', async () => {
+  it('registers the two DXVK toggles once each as invoke handles that resolve the first argument', async () => {
     const deps = makeDeps(true)
     registerEngineWineResolvers(deps)
     const tools: Record<string, string> = {
-      toggleDXVK: 'dxvk',
       toggleDXVKNVAPI: 'dxvk-nvapi',
       toggleVKD3D: 'vkd3d'
     }

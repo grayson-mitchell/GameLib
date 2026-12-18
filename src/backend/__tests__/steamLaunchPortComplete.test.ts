@@ -1133,8 +1133,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 239 -> 238 at Phase 98.1 plan 98.1-06 (2026-12-19): the `discoverAlternativeWine` row left `engineWineShimSchedule.test.ts`
  * with its shim; measured, the seven files read 238.
+ *
+ * 238 -> 237 at Phase 98.1 plan 98.1-12 (2026-12-19): the `toggleDXVK` row left `engineWineShimSchedule.test.ts` with its
+ * resolver; measured, the seven files read 237.
  */
-const PHASE_97_ROWS_FLOOR = 238
+const PHASE_97_ROWS_FLOOR = 237
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

@@ -45,8 +45,11 @@ import {
   type WineFactsGolden
 } from '../harness'
 
-/** The fewest cases the family may hold: lowering the manifest's floor alone cannot weaken this. */
-const CASE_FLOOR = 460
+/**
+ * The fewest cases the recorder may hold: lowering the manifest's floor alone cannot weaken this. 460 -> 413 at 98.1-12
+ * (2026-12-19): the 47 `toggleDXVK` goldens are frozen, replayed by `wine_facts.rs` alone.
+ */
+const CASE_FLOOR = 413
 
 // ── Scripted inputs ──────────────────────────────────────────────────────────
 
@@ -240,7 +243,7 @@ function wineCase(
 
 // ── The DXVK toggles ─────────────────────────────────────────────────────────
 
-type ToggleChannel = 'toggleDXVK' | 'toggleDXVKNVAPI' | 'toggleVKD3D'
+type ToggleChannel = 'toggleDXVKNVAPI' | 'toggleVKD3D'
 
 /**
  * A DXVK toggle reads the game's own stored settings only: neither the library nor, for Steam, the bridge bottle. The
@@ -540,7 +543,7 @@ function toggleEdgeCases(channel: ToggleChannel): WineFactsCase[] {
   ]
 }
 
-const toggles = (['toggleDXVK', 'toggleDXVKNVAPI', 'toggleVKD3D'] as const)
+const toggles = (['toggleDXVKNVAPI', 'toggleVKD3D'] as const)
   .map((channel) => [
     ...toggleCases(channel, HOSTS),
     ...toggleEdgeCases(channel)

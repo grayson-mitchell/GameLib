@@ -4037,37 +4037,15 @@
     {
       "channel": "toggleDXVK",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "action": {
-                "type": "string",
-                "enum": [
-                  "backup",
-                  "restore"
-                ]
-              }
-            },
-            "required": [
-              "appName",
-              "action"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "toggleDXVKNVAPI",

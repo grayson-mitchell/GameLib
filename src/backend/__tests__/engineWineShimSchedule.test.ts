@@ -470,20 +470,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // 87-42 (D-24): the engine selection view, the write-through mirror of Rust's registry. The sync bridge reads
   // (`getBridgeBottleSettings` and the launch settings) stay sync; `registerEngineSelectionView` installs the one
   // `engineSelectionChanged` listener Rust's own registry changes reach it through.
-  // 87-34 (D-23): the DXVK family's resolvers. `toggleDXVK` is the first, registered by
-  // `registerEngineWineResolvers` (named in `wiring`, one owner, D-06); the TS-only input is the game's merged
-  // settings. Phase 98 deletes the resolvers with the config and the game-config store they read.
-  {
-    name: 'toggleDXVK',
-    file: 'src/backend/sidecar/engineWineResolvers.ts',
-    shape: 'resolver',
-    inputs: ['gameSettings'],
-    channel: 'RUST_WINE_DXVK_INSTALL_REMOVE',
-    wiring: ['registerEngineWineResolvers'],
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.1. The renderer channel is a 98.1 Wine fact channel (`handlers.ts` wires it); the file's `registerEngineWineResolvers` wiring stays with whichever row of the file leaves last (`wineReleasesInfoReady`, 98.4).
-    deletedBy: 98.1
-  },
+  // 87-34 (D-23): the DXVK family's resolvers, registered by `registerEngineWineResolvers` (one owner, D-06); the TS-only
+  // input is the game's merged settings. 98.1-12 (2026-12-19): the `toggleDXVK` row left with its resolver (Rust reads the
+  // settings), and the file's `wiring` moved to the `getEngineState` row.
   {
     name: 'toggleDXVKNVAPI',
     file: 'src/backend/sidecar/engineWineResolvers.ts',
@@ -513,6 +502,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'resolver',
     inputs: ['request'],
     channel: 'RUST_ENGINE_STATE_GET',
+    wiring: ['registerEngineWineResolvers'],
     callers: ['src/backend/sidecar/handlers.ts'],
     // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 engine fact channel (`getEngineState`); its only caller is the `handlers.ts` wiring.
     deletedBy: 98.1
