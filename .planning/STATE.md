@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.1"
 current_phase_name: Shell cutover — settings, engine facts and shortcuts
 status: executing
-stopped_at: Completed 98.1-13-PLAN.md
-last_updated: "2026-12-18T19:19:50.049Z"
+stopped_at: Completed 98.1-14-PLAN.md
+last_updated: "2026-12-18T20:14:10.795Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98.1 execution started
-state_head: d153128e4d4daf0a0053e5c68dbb4ba26bec73c7
+state_head: 0f863de93744cf8462d7e24231e28feef2f89a2c
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 948
-  completed_plans: 938
+  completed_plans: 939
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
-Plan: 15 of 17
+Plan: 16 of 17
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 98.1 execution started
 
@@ -1046,6 +1046,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.1 P11 | 75min | 2 tasks | 121 files |
 | Phase 98.1 P12 | 29min | 2 tasks | 33 files |
 | Phase 98.1 P13 | 45min | 2 tasks | 34 files |
+| Phase 98.1 P14 | 50min | 2 tasks | 70 files |
 
 ## Accumulated Context
 
@@ -2531,6 +2532,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.1]: 98.1-12: a wine facts recorder channel that goes native leaves the recorder; its goldens and manifest entry stay frozen (count and floor remain 460, recorder CASE_FLOOR 181)
 - [Phase 98.1]: [98.1-13]: getEngineState, runWineCommand and runWineCommandForGame are native; wine_facts::game_command_facts(reads, runner, app_name, pending_install, tool) is what 98.1-14 reuses for callTool
 - [Phase 98.1]: [98.1-13]: a non-native sideload title with no install_path takes its absolute executable's folder; callTool gets this when 98.1-14 moves it onto game_command_facts
+- [Phase 98.1]: callTool sends gameStatusUpdate done even when the GOG offline-installer check fails, then returns the error and pushes nothing (plan prohibition over the recorded golden)
+- [Phase 98.1]: resolveNonCrossoverEngine left early at 98.1-14; steamEngineFacts and steamPrepareFacts stay for the bridge install driver until 98.3 SC1
 
 ### Pending Todos
 
@@ -2996,8 +2999,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T19:19:21.429Z
-Stopped at: Completed 98.1-13-PLAN.md
+Last session: 2026-12-18T20:13:42.220Z
+Stopped at: Completed 98.1-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

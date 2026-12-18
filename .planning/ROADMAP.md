@@ -2948,7 +2948,7 @@ Plans:
   2. Engine/Wine facts that TS assembles before calling Rust today are assembled in Rust
   3. Shortcut channels are served by Rust and their TS handlers are deleted
 
-**Plans:** 14/17 plans executed
+**Plans:** 15/17 plans executed
 
 Plans:
 **Wave 1** (parallel)
@@ -2990,7 +2990,7 @@ Plans:
 - [x] 98.1-13-PLAN.md — getEngineState and runWineCommand(ForGame) native over Rust-built facts; their wires retired
 
 **Wave 13**
-- [ ] 98.1-14-PLAN.md — callTool native; TS engine/Wine fact assembly deleted (bridge install driver facts left for 98.3)
+- [x] 98.1-14-PLAN.md — callTool native; TS engine/Wine fact assembly deleted (bridge install driver facts left for 98.3)
 
 **Wave 14**
 - [ ] 98.1-15-PLAN.md — six shortcut channels native; sidecar-served ledger reaches 0
