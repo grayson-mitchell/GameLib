@@ -8,8 +8,11 @@ import {
   runSettingsWriteCase,
   syncSettingsManifest,
   writeOrCompareSettingsGolden,
+  type RecorderSeams,
   type SettingsWriteCase
 } from '../harness'
+import { answerFunnelHook } from 'backend/launchrust/funnelHooks'
+import * as compatibilityLayers from 'backend/utils/compatibility_layers'
 
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
 const CASE_FLOOR = 34
@@ -309,9 +312,21 @@ const CASES: SettingsWriteCase[] = [
   ...refuseCases()
 ]
 
+const SEAMS: RecorderSeams = {
+  injectDefaultWine: (answer) => {
+    const spy = jest
+      .spyOn(compatibilityLayers, 'getDefaultWineBinary')
+      .mockImplementation(answer)
+    return () => spy.mockRestore()
+  },
+  wineSettingsWrite: (writers, wines) =>
+    answerFunnelHook(writers as never, ['wine_settings_write', wines] as never)
+}
+
 describe('settings write oracle (98.1-01)', () => {
   it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
-    writeOrCompareSettingsGolden(c.id, await runSettingsWriteCase(c))
+    const golden = await runSettingsWriteCase(c, SEAMS)
+    writeOrCompareSettingsGolden(c.id, golden)
   })
 
   it('has the vacuous-pass guards', () => {

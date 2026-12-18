@@ -13,19 +13,26 @@
 //! document a call touches. Every write goes through the StoreHost, which persists it and reports the
 //! change to whoever mirrors the document.
 //!
+//! What the renderer sends is untrusted, so every call is checked before the lock is taken: the app name is
+//! one plain path segment, each key is a member of the generated settings descriptor
+//! ([`schemas`], `settings_global` or `settings_game`), each value is one the member accepts, and
+//! `engineOverride` is inside its closed grammar. One refused member refuses the whole call.
+//!
 //! A write that does not happen is a [`WriteRefusal`], never a quiet no-op. No line in this module logs
 //! anything: a setting's value can be a secret (`steamGridDbApiKey`).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use gamelib_store::host::{Origin, Store};
+use gamelib_store::host::{plain_segment, Origin, Store};
 use gamelib_store::json::{Json, Obj};
+use gamelib_store::migrate::strip::accepts;
 use gamelib_store::ops::Op;
+use gamelib_store::schema::{schemas, Node};
 use gamelib_store::table::row_for_key;
 use serde_json::{Map, Value};
 
-use crate::config::{global_settings_merged, SettingsFacts};
+use crate::config::{global_settings_merged, is_writable_engine_override, SettingsFacts};
 use crate::ctx::EngineCtx;
 
 /// The `version` a settings document carries (`currentGlobalConfigVersion` and
@@ -34,6 +41,23 @@ const DOC_VERSION: &str = "v2";
 
 /// The app name that means the global document.
 const GLOBAL: &str = "default";
+
+/// The keys that are optional in the non-partial settings shape (`appSettingsShape`): for these, and for
+/// these only, `null` or an absent value removes the key. The generated descriptor is the `.partial()`
+/// shape, where every member is optional, so it cannot say which they are. A jest test
+/// (`settingsBaseOptionalKeys.test.ts`) holds this list to the zod shape.
+pub const BASE_OPTIONAL_KEYS: [&str; 10] = [
+    "lastUsedLaunchOption",
+    "maxSharpness",
+    "otherOptions",
+    "steamEngineOverride",
+    "engineOverride",
+    "steamOverlayOverride",
+    "launchWithoutSteam",
+    "gogSaves",
+    "enableSteamNativeDelete",
+    "experimentalFeatures",
+];
 
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
@@ -59,7 +83,8 @@ pub enum WriteRefusal {
 /// Sets one setting of the global document (`app_name` `default`) or of a game's.
 ///
 /// A game's document becomes its stored entry with the key set (D-981-01); a game with no document gets
-/// one holding only that key. `value` `None` removes the key.
+/// one holding only that key. `value` `None` or `null` removes a [`BASE_OPTIONAL_KEYS`] key and is refused
+/// for any other, except that a nullable setting stores a `null`.
 pub fn set_setting(
     ctx: &EngineCtx,
     facts: &SettingsFacts,
@@ -67,6 +92,13 @@ pub fn set_setting(
     key: &str,
     value: Option<&Value>,
 ) -> Result<SettingWritten, WriteRefusal> {
+    let shape = if app_name == GLOBAL {
+        &schemas().settings_global
+    } else {
+        check_game_name(app_name)?;
+        &schemas().settings_game
+    };
+    let value = checked(shape, key, value)?;
     let _writing = lock();
     if app_name == GLOBAL {
         set_global(ctx, facts, key, value)
@@ -86,20 +118,65 @@ pub fn write_game_config(
     app_name: &str,
     config: &Map<String, Value>,
 ) -> Result<Option<Vec<String>>, WriteRefusal> {
-    if app_name == GLOBAL {
-        return Err(WriteRefusal::BadAppName);
-    }
+    check_game_name(app_name)?;
     if config.is_empty() {
         return Ok(None);
     }
+    let shape = &schemas().settings_game;
+    let changes = config
+        .iter()
+        .map(|(key, value)| checked(shape, key, Some(value)).map(|value| (key, value)))
+        .collect::<Result<Vec<_>, _>>()?;
     let _writing = lock();
     let game = GameDocument::open(ctx, app_name)?;
     let mut entry = game.entry();
-    for (key, value) in config {
-        entry.insert_js(key.clone(), Json::from(value.clone()));
+    for (key, value) in changes {
+        match value {
+            Some(value) => {
+                entry.insert_js(key.clone(), Json::from(value.clone()));
+            }
+            None => {
+                entry.remove(key);
+            }
+        }
     }
     game.replace(entry)?;
     Ok(Some(config.keys().cloned().collect()))
+}
+
+/// A game's name names its document, so it is one plain path segment (T-85-37). `version` is the
+/// document's own member, which would overwrite the entry of a game by that name; `default` is the global
+/// document's.
+fn check_game_name(app_name: &str) -> Result<(), WriteRefusal> {
+    if app_name == GLOBAL || app_name == "version" || !plain_segment(app_name) {
+        return Err(WriteRefusal::BadAppName);
+    }
+    Ok(())
+}
+
+/// What a write does with `value` under `key` of the settings object `shape`: `Some` is stored, `None`
+/// removes the key.
+fn checked<'v>(
+    shape: &Node,
+    key: &str,
+    value: Option<&'v Value>,
+) -> Result<Option<&'v Value>, WriteRefusal> {
+    let Node::Object { members, .. } = shape else {
+        return Err(WriteRefusal::UnknownKey);
+    };
+    let member = members.get(key).ok_or(WriteRefusal::UnknownKey)?;
+    match value {
+        Some(Value::Null) if accepts(&member.node, &Json::Null) => Ok(value),
+        None | Some(Value::Null) if BASE_OPTIONAL_KEYS.contains(&key) => Ok(None),
+        None | Some(Value::Null) => Err(WriteRefusal::NotOptional),
+        Some(given) if key == "engineOverride" && !is_writable_engine_override(given) => {
+            Err(WriteRefusal::BadEngineOverride)
+        }
+        Some(given) if !accepts(&member.node, &Json::from(given.clone())) => {
+            Err(WriteRefusal::BadValue)
+        }
+        Some(_) => Ok(value),
+    }
 }
 
 fn lock() -> MutexGuard<'static, ()> {

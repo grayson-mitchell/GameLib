@@ -26,9 +26,14 @@ function rustBaseOptionalKeys(): string[] {
   const source = stripSourceComments(readFileSync(WRITER, 'utf8'))
   const literal =
     /const BASE_OPTIONAL_KEYS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(source)
-  if (!literal) throw new Error('BASE_OPTIONAL_KEYS was not found')
-  const keys = [...literal[2].matchAll(/"([^"]+)"/g)].map((match) => match[1])
-  expect(keys).toHaveLength(Number(literal[1]))
+  const [, length, members] = literal ?? []
+  if (length === undefined || members === undefined) {
+    throw new Error('BASE_OPTIONAL_KEYS was not found')
+  }
+  const keys = [...members.matchAll(/"([^"]+)"/g)].map((match) =>
+    String(match[1])
+  )
+  expect(keys).toHaveLength(Number(length))
   return keys
 }
 

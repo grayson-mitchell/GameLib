@@ -12,8 +12,9 @@
  *
  * Each case runs on a fresh `withLegendaryOracleProfile` (two-profile rule, the isolated arm:
  * `createFakeHomeProfile()` underneath), on an injected platform, with the default Wine installation
- * injected too. Documents are seeded through a store root the TypeScript itself uses, never with a
- * `writeFileSync` behind the store's back. Paths are recorded under the profile's fixed root tokens.
+ * injected by the test (`RecorderSeams`). Documents are seeded through a store root the TypeScript
+ * itself uses, never with a `writeFileSync` behind the store's back. Paths are recorded under the
+ * profile's fixed root tokens.
  *
  * The writers these goldens record are deleted by 98.1-04 to 98.1-06, which remove the recorder cases
  * that drove them. The goldens stay.
@@ -26,18 +27,13 @@ import {
   currentGlobalConfigVersion
 } from 'backend/constants/others'
 import * as environment from 'backend/constants/environment'
-import { createKvsStores } from 'backend/constants/key_value_stores'
 import { createGameConfigs } from 'backend/game_config'
-import {
-  answerFunnelHook,
-  type FunnelHookDeps
-} from 'backend/launchrust/funnelHooks'
 import { resyncSettingsMirror } from 'backend/settingsMirrorResync'
 import { registerSettingsFlows } from 'backend/sidecar/settingsFlowRegistration'
 import { dropSettingsDoc, writeSettingsDoc } from 'backend/stores/settingsDocs'
 import type { StoreFrame } from 'backend/stores/storeFrames'
+import { createStores } from 'backend/stores/createStores'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
-import * as compatibilityLayers from 'backend/utils/compatibility_layers'
 import type { OraclePlatform } from 'backend/testUtils/engineWineOracle/harness'
 import {
   assertManifest,
@@ -114,7 +110,7 @@ export function expectEmptySettingsCasesToFail(minFloor: number): void {
 type Json = Record<string, unknown>
 
 /** One call a case makes on the TypeScript writers. */
-export type SettingsCall =
+type SettingsCall =
   /** `GlobalConfig.setSetting` (app `default`) or a game's `setSetting`. */
   | { op: 'setSetting'; appName: string; key: string; value?: unknown }
   /** `utils.ts` `writeConfig`, the install dialogs' write. */
@@ -152,7 +148,7 @@ export interface SettingsWriteCase {
 }
 
 /** The settings documents of a profile, as they are on disk; `null`: no such file. */
-export interface SettingsDocuments {
+interface SettingsDocuments {
   /** `<appFolder>/config.json`. */
   config: unknown
   /** The whole of `store/config.json`; its `settings` member is the renderer's mirror. */
@@ -200,16 +196,25 @@ function clearHostEnv(): () => void {
   }
 }
 
-function injectDefaultWine(c: SettingsWriteCase): () => void {
-  const spy = jest
-    .spyOn(compatibilityLayers, 'getDefaultWineBinary')
-    .mockImplementation(() => {
-      if (c.platform === 'windows') {
-        throw new Error(`${c.id}: the default wine was asked for`)
-      }
-      return WINE
-    })
-  return () => spy.mockRestore()
+/**
+ * The two TypeScript functions the test hands the recorder. Both are scheduled shims whose importers
+ * are a census, and a helper under `testUtils/` is not one of them, so the test file imports them.
+ */
+export interface RecorderSeams {
+  /**
+   * Replaces what `getDefaultWineBinary` answers (the real one probes the host `PATH`) and returns the
+   * restore.
+   */
+  injectDefaultWine(answer: () => WineInstallation): () => void
+  /** The launch funnel's `wine_settings_write` arm, over the writers of this boot. */
+  wineSettingsWrite(
+    writers: {
+      config: ReturnType<typeof createGlobalConfig>
+      gameConfigs: ReturnType<typeof createGameConfigs>
+      stores: Pick<ReturnType<typeof openStores>, 'kvs'>
+    },
+    wines: { appName: string; global?: unknown; game?: unknown }
+  ): Promise<unknown>
 }
 
 /** A host that runs under Flatpak must not change a golden. */
@@ -252,7 +257,7 @@ function readDocuments(profile: LegendaryOracleProfile): SettingsDocuments {
 /** A store root over the profile, with the kvs stores the writers take. */
 function openStores(appFolder: string, recordFrames?: StoreFrame[]) {
   const root = createTestStoreRoot(appFolder, { recordFrames })
-  const kvs = createKvsStores({ registry: createStoreRegistry(), root })
+  const { kvs } = createStores({ registry: createStoreRegistry(), root })
   return { root, kvs }
 }
 
@@ -284,6 +289,7 @@ interface Writers {
   kvs: ReturnType<typeof openStores>['kvs']
   globalConfig: ReturnType<typeof createGlobalConfig>
   gameConfigs: ReturnType<typeof createGameConfigs>
+  seams: RecorderSeams
 }
 
 function resync({ globalConfig, kvs }: Writers): void {
@@ -359,16 +365,11 @@ async function runCall(writers: Writers, call: SettingsCall): Promise<void> {
       resync(writers)
       return
     case 'wineSettingsWrite': {
-      const deps = {
-        config: globalConfig,
-        gameConfigs,
-        stores: { kvs }
-      } as unknown as FunnelHookDeps
       const { appName, global, game } = call
-      await answerFunnelHook(deps, [
-        'wine_settings_write',
+      await writers.seams.wineSettingsWrite(
+        { config: globalConfig, gameConfigs, stores: { kvs } },
         structuredClone({ appName, global, game })
-      ] as never)
+      )
       return
     }
   }
@@ -376,14 +377,20 @@ async function runCall(writers: Writers, call: SettingsCall): Promise<void> {
 
 /** Runs one case through the real TypeScript writers and records what they did. */
 export async function runSettingsWriteCase(
-  c: SettingsWriteCase
+  c: SettingsWriteCase,
+  seams: RecorderSeams
 ): Promise<SettingsWriteGolden> {
   return withLegendaryOracleProfile(async (profile) => {
     const { paths } = profile
     const restores = [
       injectPlatform(c.platform),
       clearHostEnv(),
-      injectDefaultWine(c),
+      seams.injectDefaultWine(() => {
+        if (c.platform === 'windows') {
+          throw new Error(`${c.id}: the default wine was asked for`)
+        }
+        return WINE
+      }),
       injectNotFlatpak()
     ]
     return withInjected(restores, async () => {
@@ -408,7 +415,7 @@ export async function runSettingsWriteCase(
         root,
         paths
       })
-      const writers = { profile, root, kvs, globalConfig, gameConfigs }
+      const writers = { profile, root, kvs, globalConfig, gameConfigs, seams }
 
       if (c.presynced) resync(writers)
       if (c.calls.some((call) => call.op === 'firstGameLoad')) {
