@@ -12,7 +12,9 @@
 //! (`!progress.percent`, `!progress.downSpeed`, `!progress.diskSpeed`), so a held 0 counted as unfilled too; that is
 //! fixed (`gog-progress-zero-is-a-value`, below). The percent is the first
 //! `Progress: <n>.<n> ` of the chunk, folded through [`ResumeBaselines`] when the strict `Progress: <n>.<n> <done>/<total>`
-//! line is also present (a resumed download reports against the remaining bytes only).
+//! line is also present (a resumed download reports against the remaining bytes only). The baseline of a download
+//! interrupted in an earlier process is taken up at gogdl's `Attempting to continue the download` line (G-93-1; the
+//! TypeScript held it in memory only, so a download resumed after a restart showed 0%).
 //!
 //! Quirks of the TypeScript, each fixed in its own commit with a key in `golden/parsers/deltas.json` (D-13, fix as you
 //! go; `tests/golden_parsers.rs` holds the cases each key names to its own expectation, every other case still equals
@@ -150,16 +152,44 @@ fn js_max(a: f64, b: f64) -> f64 {
     }
 }
 
+/// What gogdl 1.3.0 logs, before its first report, when it found the `.gogdl-resume` file of an interrupted download.
+const CONTINUING: &str = "Attempting to continue the download";
+
 /// `createGogResumeBaselines()` (resumeProgress.ts): the largest download total seen per game, so a resumed
 /// download's percent counts the bytes finished before the pause. One per runtime, shared by every game.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ResumeBaselines {
     totals: HashMap<String, f64>,
+    /// Totals an earlier process saved, not yet taken up: see [`ResumeBaselines::offer_saved_total`].
+    offered: HashMap<String, f64>,
 }
 
 impl ResumeBaselines {
     pub fn new() -> ResumeBaselines {
         ResumeBaselines::default()
+    }
+
+    /// The total saved for `app`'s interrupted download, offered to the run that is starting (`None`: there is
+    /// none). It counts for nothing until gogdl says the run continues that download: a fresh download's total is
+    /// its own.
+    pub fn offer_saved_total(&mut self, app: &str, total: Option<f64>) {
+        match total {
+            Some(total) => {
+                self.offered.insert(app.to_string(), total);
+            }
+            None => {
+                self.offered.remove(app);
+            }
+        }
+    }
+
+    /// gogdl continues an interrupted download of `app`: the offered total, when there is one, becomes the baseline
+    /// unless a larger one is held.
+    fn continue_run(&mut self, app: &str) {
+        if let Some(saved) = self.offered.remove(app) {
+            let known = self.totals.get(app).copied().unwrap_or(0.0);
+            self.totals.insert(app.to_string(), js_max(known, saved));
+        }
     }
 
     /// `resumeAdjustedPercent(appName, progress)`: percent of the whole download.
@@ -177,6 +207,7 @@ impl ResumeBaselines {
     /// `clearResumeBaseline(appName)`.
     pub fn clear_resume_baseline(&mut self, app: &str) {
         self.totals.remove(app);
+        self.offered.remove(app);
     }
 
     /// The baseline held for `app` (the `Map` entry).
@@ -395,6 +426,11 @@ impl ProgressState {
         app: &str,
     ) -> ChunkOutcome {
         let progress = &mut self.pending;
+
+        // Ahead of the percent: the first report of a continued download can be in the same chunk.
+        if chunk.contains(CONTINUING) {
+            baselines.continue_run(app);
+        }
 
         // parse log for percent. A percent of 0 is a value (`gog-progress-zero-is-a-value`; the TS tested
         // `!progress.percent`, so a 0 was read again by every chunk until a later one had a number, and a chunk

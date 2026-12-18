@@ -88,6 +88,10 @@ const DELTAS: &[(&str, &[&str])] = &[
         &["update--darwin--installed-dlcs-kept"],
     ),
     ("gog-update-clears-the-resume-baseline", &[]),
+    (
+        "gog-resume-baseline-outlives-the-process",
+        &["install--darwin--interrupted"],
+    ),
     ("gog-install-language-defaults-to-en-us", &[]),
     ("gog-update-dlc-uninstallers-scanned-in-name-order", &[]),
     // The `Running elevated` line of the Windows setup (the replay of `golden_setup.rs` holds the `setup--win32--` cases and the
@@ -134,6 +138,22 @@ fn expected_case(name: &str, golden: &Value) -> Value {
         case["bus"][0]["args"][0]["install"]["branch"] = json!("beta");
     }
     case
+}
+
+/// The files Rust is expected to leave under the gogdl config folder: the recording's, and for a case
+/// `gog-resume-baseline-outlives-the-process` names the saved size of its download. Not part of [`expected_case`]: the rig
+/// reads the recorded listing to decide what it seeds.
+fn expected_config_files(name: &str, case: &Value) -> Value {
+    let mut files = case["disk"]["gogdlConfig"].clone();
+    let named = DELTAS.iter().any(|(key, cases)| {
+        *key == "gog-resume-baseline-outlives-the-process" && cases.contains(&name)
+    });
+    if named {
+        files.as_array_mut().expect("a recorded listing").push(
+            json!({ "path": "gamelib-resume-totals/1313144493", "bytes": "463270934".len() }),
+        );
+    }
+    files
 }
 
 /// The two timeline markers of the TS-owned post steps.
@@ -643,7 +663,7 @@ async fn replay_case(name: &str, golden: &Value) -> Result<(), String> {
         name,
         "disk.gogdlConfig",
         Value::Array(listing(&world.ctx.paths.gogdl_config_path)),
-        case["disk"]["gogdlConfig"].clone(),
+        expected_config_files(name, case),
     )?;
 
     // The timeline.
@@ -1079,13 +1099,15 @@ async fn a_finished_or_failed_update_clears_the_resume_baseline() {
     let world = build_world(name, &golden).unwrap();
     assert_eq!(drive(&world, name, &golden).await, Ok(Status::done()));
     assert_eq!(progress_for(&world.ctx).baseline(world.app), None);
+    assert_eq!(progress_for(&world.ctx).saved_total(world.app), None);
 
-    // Failed: the same output, then the exit.
+    // Failed: the same output, then the exit. The saved total stays, for a retry that continues the update (G-93-1).
     let mut failing = golden.clone();
     failing["reply"][1]["exit"]["code"] = json!(1);
     let world = build_world(name, &failing).unwrap();
     assert_eq!(drive(&world, name, &failing).await, Ok(Status::error(None)));
     assert_eq!(progress_for(&world.ctx).baseline(world.app), None);
+    assert!(progress_for(&world.ctx).saved_total(world.app).is_some());
 }
 
 /// An install that names no language asks gogdl for `en-US` and records it (`gog-install-language-defaults-to-en-us`): the TS

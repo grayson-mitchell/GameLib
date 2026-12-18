@@ -11,24 +11,82 @@
 //! checked through a `Weak`, so a dropped context's state is dropped with it and its address is never mistaken for a new
 //! context's. One [`GogProgress`] per context: a `ProgressState` per app and the one [`ResumeBaselines`] the TS kept per
 //! runtime (`gogRuntime.resumeBaselines`). A run start hands the app a fresh parser state (`gog-progress-fresh-state-per-run`);
-//! the baselines stay, so a paused download folds its finished bytes back in when it resumes, and are cleared only by
-//! [`clear_baseline`] (an error or a finished run). The sink holds no timer and no task.
+//! the baselines stay, so a paused download folds its finished bytes back in when it resumes. They are cleared by
+//! [`clear_baseline`] (a finished run) and by [`end_failed_run`] (a failed one). The sink holds no timer and no task.
+//!
+//! **Across processes (G-93-1).** A download outlives GameLib: gogdl keeps its finished files in `.gogdl-resume`, and
+//! prints the size of the whole download only on the run that started it. So a baseline is also saved as it is learned,
+//! one file per app under gogdl's state folder ([`SavedTotals`]), and offered to each run at its start; the parser takes
+//! it up only when gogdl says the run continues an interrupted download. A finished run removes the file. A failed one
+//! leaves it, for the retry.
 
 use std::collections::HashMap;
+use std::io;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 
 use gamelib_core::process::Pipe;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_log::{Level, Prefix};
+use gamelib_store::atomic::{write_atomic, Durability};
 use gamelib_store::json::Json;
 
 use crate::ctx::GogCtx;
-use crate::library::reads::game_info_or_stub;
+use crate::library::reads::{game_info_or_stub, is_plain_app_name};
 use crate::parse::progress::{Action, ChunkOutcome, ProgressState, ResumeBaselines};
 
 /// The renderer message of an update.
 pub const PROGRESS_UPDATE: &str = "progressUpdate";
+
+/// The folder of the saved totals, under gogdl's state folder.
+pub const SAVED_TOTALS_DIR: &str = "gamelib-resume-totals";
+
+/// The line for a total that could not be saved. Fixed: no path and no OS message.
+const SAVE_FAILED: &str =
+    "Could not save the size of a GOG download; if it is resumed after a restart its progress will start at 0%";
+
+/// The line for the total of a finished download that could not be removed.
+const REMOVE_FAILED: &str = "Could not remove the saved size of a finished GOG download";
+
+/// Whether a total can be a download's size: a baseline of 0, NaN or infinity is not saved and not read back.
+fn is_size(total: f64) -> bool {
+    total.is_finite() && total > 0.0
+}
+
+/// The saved baselines: one file per app in `dir`, holding the total in bytes. An app name that is not a plain file
+/// name has none.
+struct SavedTotals {
+    dir: PathBuf,
+}
+
+impl SavedTotals {
+    fn file(&self, app: &str) -> Option<PathBuf> {
+        is_plain_app_name(app).then(|| self.dir.join(app))
+    }
+
+    fn read(&self, app: &str) -> Option<f64> {
+        let text = std::fs::read_to_string(self.file(app)?).ok()?;
+        text.trim().parse::<f64>().ok().filter(|t| is_size(*t))
+    }
+
+    fn write(&self, app: &str, total: f64) -> io::Result<()> {
+        let Some(file) = self.file(app) else {
+            return Ok(());
+        };
+        write_atomic(&file, total.to_string().as_bytes(), Durability::Synced)
+    }
+
+    fn remove(&self, app: &str) -> io::Result<()> {
+        let Some(file) = self.file(app) else {
+            return Ok(());
+        };
+        match std::fs::remove_file(file) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+}
 
 #[derive(Default)]
 struct Inner {
@@ -40,6 +98,8 @@ struct Inner {
 #[derive(Default)]
 pub struct GogProgress {
     inner: Mutex<Inner>,
+    /// Where the baselines outlive the process; `None` (a default one) keeps them in memory only.
+    saved: Option<SavedTotals>,
 }
 
 fn lock(inner: &Mutex<Inner>) -> MutexGuard<'_, Inner> {
@@ -52,35 +112,74 @@ impl GogProgress {
         lock(&self.inner).baselines.baseline(app)
     }
 
-    /// `clearResumeBaseline(app)`.
-    pub fn clear_baseline(&self, app: &str) {
+    /// The total saved for `app`'s interrupted download, if there is one.
+    pub fn saved_total(&self, app: &str) -> Option<f64> {
+        self.saved.as_ref()?.read(app)
+    }
+
+    /// A finished run of `app`: its baseline and its saved total are spent. `Err` is a saved total that could not be
+    /// removed; the baseline is cleared either way.
+    pub fn clear_baseline(&self, app: &str) -> io::Result<()> {
+        lock(&self.inner).baselines.clear_resume_baseline(app);
+        self.saved
+            .as_ref()
+            .map_or(Ok(()), |saved| saved.remove(app))
+    }
+
+    /// A failed run of `app`: the baseline it held is dropped and the saved total stays. gogdl keeps its resume file
+    /// through a failure to reach GOG, so the retry takes the total up again.
+    pub fn end_failed_run(&self, app: &str) {
         lock(&self.inner).baselines.clear_resume_baseline(app);
     }
 
     fn begin(&self, app: &str, action: Action) {
-        lock(&self.inner)
+        let saved = self.saved_total(app);
+        let mut inner = lock(&self.inner);
+        inner.baselines.offer_saved_total(app, saved);
+        inner
             .states
             .entry(app.to_string())
             .or_default()
             .begin_run(action);
     }
 
-    fn chunk(&self, app: &str, action: Action, pipe: Pipe, text: &str) -> ChunkOutcome {
+    /// Runs `read` on the parser state of `app`, and saves the app's baseline when what was read changed it (once a
+    /// run at most: gogdl's total is fixed for a run). The second answer is how the save went.
+    fn parse<T>(
+        &self,
+        app: &str,
+        read: impl FnOnce(&mut ProgressState, &mut ResumeBaselines) -> T,
+    ) -> (T, io::Result<()>) {
         let mut inner = lock(&self.inner);
         let Inner { states, baselines } = &mut *inner;
-        states
-            .entry(app.to_string())
-            .or_default()
-            .on_pipe_chunk(action, pipe, text, baselines, app)
+        let before = baselines.baseline(app);
+        let answer = read(states.entry(app.to_string()).or_default(), baselines);
+        let after = baselines.baseline(app);
+        let save = match (&self.saved, after) {
+            (Some(saved), Some(total)) if after != before && is_size(total) => {
+                saved.write(app, total)
+            }
+            _ => Ok(()),
+        };
+        (answer, save)
     }
 
-    fn finish(&self, app: &str, action: Action) -> Vec<ChunkOutcome> {
-        let mut inner = lock(&self.inner);
-        let Inner { states, baselines } = &mut *inner;
-        states
-            .entry(app.to_string())
-            .or_default()
-            .finish_run(action, baselines, app)
+    fn chunk(
+        &self,
+        app: &str,
+        action: Action,
+        pipe: Pipe,
+        text: &str,
+    ) -> (ChunkOutcome, io::Result<()>) {
+        self.parse(app, |state, baselines| {
+            state.on_pipe_chunk(action, pipe, text, baselines, app)
+        })
+    }
+
+    fn finish(&self, app: &str, action: Action) -> (Vec<ChunkOutcome>, io::Result<()>) {
+        self.parse(app, |state, baselines| {
+            state.finish_run(action, baselines, app)
+        })
     }
 }
 
@@ -103,14 +202,29 @@ pub fn progress_for(ctx: &GogCtx) -> Arc<GogProgress> {
     {
         return Arc::clone(found);
     }
-    let fresh = Arc::new(GogProgress::default());
+    let fresh = Arc::new(GogProgress {
+        inner: Mutex::default(),
+        saved: Some(SavedTotals {
+            dir: ctx.paths.gogdl_config_path.join(SAVED_TOTALS_DIR),
+        }),
+    });
     entries.push((Arc::downgrade(&ctx.launch), Arc::clone(&fresh)));
     fresh
 }
 
-/// `resumeBaselines.clearResumeBaseline(app)` on the context's baselines.
+/// `resumeBaselines.clearResumeBaseline(app)` on the context's baselines, for a run that finished: the saved total
+/// goes too.
 pub fn clear_baseline(ctx: &GogCtx, app: &str) {
-    progress_for(ctx).clear_baseline(app);
+    if progress_for(ctx).clear_baseline(app).is_err() {
+        ctx.launch
+            .log_sink
+            .general(Prefix::Gog, Level::Warning, REMOVE_FAILED);
+    }
+}
+
+/// [`GogProgress::end_failed_run`] on the context's baselines, for a run that failed.
+pub fn end_failed_run(ctx: &GogCtx, app: &str) {
+    progress_for(ctx).end_failed_run(app);
 }
 
 /// Feeds one run's chunks to the parser and sends what it emits. Created at a run's start: it resets the app's parser
@@ -136,8 +250,20 @@ impl ProgressSink {
 
     /// The run is over: a last line the pipe never ended is read as it is, and what it completes is sent.
     pub fn finish(&self) {
-        for outcome in self.progress.finish(&self.app_name, self.action) {
+        let (outcomes, save) = self.progress.finish(&self.app_name, self.action);
+        self.note(save);
+        for outcome in outcomes {
             self.send(&outcome);
+        }
+    }
+
+    /// A baseline that could not be saved costs the display after a restart, never the run: it is one line.
+    fn note(&self, save: io::Result<()>) {
+        if save.is_err() {
+            self.ctx
+                .launch
+                .log_sink
+                .general(Prefix::Gog, Level::Warning, SAVE_FAILED);
         }
     }
 
@@ -166,7 +292,8 @@ impl ProgressSink {
 
 impl OutputSink for ProgressSink {
     fn chunk(&self, pipe: Pipe, text: &str) {
-        let outcome = self.progress.chunk(&self.app_name, self.action, pipe, text);
+        let (outcome, save) = self.progress.chunk(&self.app_name, self.action, pipe, text);
+        self.note(save);
         self.send(&outcome);
     }
 }
@@ -451,31 +578,250 @@ mod tests {
     /// gogdl prints. An observer must not expect a percent to carry over a resume unchanged.
     #[test]
     fn the_recorded_interrupted_and_resumed_download_resumes_at_its_finished_bytes() {
-        let recorder = recorder();
         let home = FakeHome::new("gog-observer-recorded-");
         let ctx = ctx(home.root(), None);
         let app = "observer-gog-recorded";
 
-        let play = |case: &str| {
-            let before = recorder.progress_of(app).len();
-            let sink = ProgressSink::new(&ctx, app, Action::Installing);
-            for chunk in crate::testing::load_transcript_named(case).chunks {
-                let pipe = match chunk.pipe {
-                    crate::testing::Pipe::Stdout => Pipe::Stdout,
-                    crate::testing::Pipe::Stderr => Pipe::Stderr,
-                };
-                sink.chunk(pipe, &chunk.text);
-            }
-            sink.finish();
-            percents_of(&recorder.progress_of(app)[before..])
-        };
-
-        let first = play("install-interrupted");
+        let first = play(&ctx, app, "install-interrupted");
         assert_eq!(first.last(), Some(&23.48));
-        let second = play("install-resumed");
+        let second = play(&ctx, app, "install-resumed");
         assert_eq!(second.first(), Some(&18.96));
         assert!(second.iter().all(|percent| *percent >= 18.96), "{second:?}");
         assert_eq!(second.last(), Some(&100.0));
+    }
+
+    /// The same two recordings with a quit and a relaunch between them (G-93-1).
+    #[test]
+    fn the_recorded_download_resumed_in_a_new_process_resumes_at_its_finished_bytes() {
+        let home = FakeHome::new("gog-observer-recorded-relaunch-");
+        let app = "observer-gog-recorded-relaunch";
+
+        let process = ctx(home.root(), None);
+        assert_eq!(
+            play(&process, app, "install-interrupted").last(),
+            Some(&23.48)
+        );
+        drop(process);
+
+        let process = ctx(home.root(), None);
+        let second = play(&process, app, "install-resumed");
+        assert_eq!(second.first(), Some(&18.96));
+        assert!(second.iter().all(|percent| *percent >= 18.96), "{second:?}");
+        assert_eq!(second.last(), Some(&100.0));
+    }
+
+    /// Feeds one recorded gogdl run to a new sink on `ctx`, chunk for chunk. Answers the percents it handed the observer.
+    fn play(ctx: &GogCtx, app: &str, case: &str) -> Vec<f64> {
+        let recorder = recorder();
+        let before = recorder.progress_of(app).len();
+        let sink = ProgressSink::new(ctx, app, Action::Installing);
+        for chunk in crate::testing::load_transcript_named(case).chunks {
+            let pipe = match chunk.pipe {
+                crate::testing::Pipe::Stdout => Pipe::Stdout,
+                crate::testing::Pipe::Stderr => Pipe::Stderr,
+            };
+            sink.chunk(pipe, &chunk.text);
+        }
+        sink.finish();
+        percents_of(&recorder.progress_of(app)[before..])
+    }
+
+    /// What gogdl prints before the first report of a run that found its `.gogdl-resume` file.
+    const CONTINUING: &str = "[TASK_EXEC] INFO: Attempting to continue the download\n";
+
+    /// [`run`], for a run gogdl says it is continuing.
+    fn resumed_run(ctx: &GogCtx, app: &str, reports: &[(&str, u64, u64)]) -> Vec<f64> {
+        let recorder = recorder();
+        let before = recorder.progress_of(app).len();
+        let sink = ProgressSink::new(ctx, app, Action::Installing);
+        sink.chunk(Pipe::Stderr, CONTINUING);
+        for (percent, done, total) in reports {
+            sink.chunk(Pipe::Stderr, &report(percent, *done, *total, "1.25"));
+        }
+        sink.finish();
+        percents_of(&recorder.progress_of(app)[before..])
+    }
+
+    /// G-93-1, with the job totals of the Alan Wake download it was found on. Each context over the one folder is a
+    /// process: dropping it drops everything the process held in memory, as a quit does. gogdl counts a resumed
+    /// download from 0 against the bytes that are left, so only a total that outlived the process can place it.
+    #[test]
+    fn a_download_resumed_after_a_relaunch_reports_against_the_whole_game() {
+        const WHOLE: u64 = 9_670_254_802;
+        const AFTER_QUIT: u64 = 7_771_771_512;
+        const AFTER_STOP: u64 = 3_430_614_218;
+        let home = FakeHome::new("gog-observer-relaunch-");
+        let app = "observer-gog-relaunch";
+
+        let process = ctx(home.root(), None);
+        assert_eq!(
+            run(
+                &process,
+                app,
+                &[("0.00", 0, WHOLE), ("22.02", 2_129_390_107, WHOLE)]
+            ),
+            [0.0, 22.02]
+        );
+        drop(process);
+
+        // Quit and relaunch: the finished files are 19.63% of the game.
+        let process = ctx(home.root(), None);
+        assert_eq!(
+            resumed_run(&process, app, &[("0.00", 0, AFTER_QUIT)]),
+            [19.63]
+        );
+        // Stopped before another file finished, and Install pressed again: the same place.
+        assert_eq!(
+            resumed_run(&process, app, &[("0.00", 0, AFTER_QUIT)]),
+            [19.63]
+        );
+        drop(process);
+
+        // A second relaunch, more files finished. The total is still the first run's, not the second's.
+        let process = ctx(home.root(), None);
+        assert_eq!(
+            resumed_run(&process, app, &[("2.18", 74_823_724, AFTER_STOP)]),
+            [65.3]
+        );
+    }
+
+    /// A process that started a download of 1000 bytes and was quit at 40%.
+    fn interrupted_at_40_percent(root: &std::path::Path, app: &str) {
+        let process = ctx(root, None);
+        assert_eq!(run(&process, app, &[("40.00", 400, 1000)]), [40.0]);
+    }
+
+    /// The saved total belongs to the download gogdl continues. A download it starts over (the files were deleted, or
+    /// other options were chosen) is measured against its own size, or it would open part done with nothing on disk.
+    #[test]
+    fn a_fresh_download_after_a_relaunch_does_not_take_up_the_saved_total() {
+        let home = FakeHome::new("gog-observer-fresh-");
+        let app = "observer-gog-fresh";
+        interrupted_at_40_percent(home.root(), app);
+
+        let process = ctx(home.root(), None);
+        assert_eq!(run(&process, app, &[("0.00", 0, 600)]), [0.0]);
+        assert_eq!(
+            progress_for(&process).saved_total(app),
+            Some(600.0),
+            "the new download's size replaces the old one"
+        );
+    }
+
+    #[test]
+    fn a_finished_download_removes_its_saved_total() {
+        let home = FakeHome::new("gog-observer-finished-");
+        let app = "observer-gog-finished";
+        interrupted_at_40_percent(home.root(), app);
+
+        let process = ctx(home.root(), None);
+        assert_eq!(resumed_run(&process, app, &[("0.00", 0, 600)]), [40.0]);
+        clear_baseline(&process, app);
+        assert_eq!(progress_for(&process).saved_total(app), None);
+        drop(process);
+
+        let process = ctx(home.root(), None);
+        assert_eq!(resumed_run(&process, app, &[("0.00", 0, 600)]), [0.0]);
+    }
+
+    #[test]
+    fn a_retry_after_a_failed_run_reports_against_the_whole_game() {
+        let home = FakeHome::new("gog-observer-retry-");
+        let app = "observer-gog-retry";
+        interrupted_at_40_percent(home.root(), app);
+
+        // The resume after the relaunch fails before gogdl reports anything.
+        let process = ctx(home.root(), None);
+        assert!(resumed_run(&process, app, &[]).is_empty());
+        end_failed_run(&process, app);
+        assert_eq!(progress_for(&process).baseline(app), None);
+        assert_eq!(resumed_run(&process, app, &[("0.00", 0, 600)]), [40.0]);
+    }
+
+    #[test]
+    fn a_saved_total_never_lowers_the_size_gogdl_reports() {
+        for (saved, percent) in [(999, 25.0), (1000, 25.0), (1001, 25.07)] {
+            let home = FakeHome::new("gog-observer-neighbour-");
+            let app = "observer-gog-neighbour";
+            let dir = ctx(home.root(), None)
+                .paths
+                .gogdl_config_path
+                .join(SAVED_TOTALS_DIR);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(app), saved.to_string()).unwrap();
+
+            let process = ctx(home.root(), None);
+            assert_eq!(
+                resumed_run(&process, app, &[("25.00", 250, 1000)]),
+                [percent],
+                "saved {saved}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_saved_total_that_is_not_a_size_is_not_read() {
+        for text in ["", "  ", "x", "0", "-5", "NaN", "inf"] {
+            let home = FakeHome::new("gog-observer-not-a-size-");
+            let app = "observer-gog-not-a-size";
+            let process = ctx(home.root(), None);
+            let dir = process.paths.gogdl_config_path.join(SAVED_TOTALS_DIR);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(app), text).unwrap();
+
+            assert_eq!(progress_for(&process).saved_total(app), None, "{text:?}");
+            assert_eq!(
+                resumed_run(&process, app, &[("25.00", 150, 600)]),
+                [25.0],
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_app_name_that_is_not_a_file_name_saves_nothing() {
+        let home = FakeHome::new("gog-observer-name-");
+        let saved = SavedTotals {
+            dir: home.root().join("totals"),
+        };
+        for app in ["../escape", "a/b", "a\\b", "..", ""] {
+            saved.write(app, 1000.0).unwrap();
+            assert_eq!(saved.read(app), None, "{app:?}");
+            saved.remove(app).unwrap();
+        }
+        assert!(!home.root().join("totals").exists());
+        assert!(!home.root().join("escape").exists());
+    }
+
+    /// gogdl's line can be cut by a pipe read, and can arrive in one read with the first report.
+    #[test]
+    fn the_continuing_line_is_read_however_the_pipe_cuts_it() {
+        let recorder = recorder();
+        let first_report = report("0.00", 0, 600, "1.25");
+        let (head, tail) = CONTINUING.split_at(30);
+        let deliveries = [
+            vec![format!("{CONTINUING}{first_report}")],
+            vec![head.to_string(), format!("{tail}{first_report}")],
+            vec![head.to_string(), tail.to_string(), first_report.clone()],
+        ];
+        for pieces in deliveries {
+            let home = FakeHome::new("gog-observer-cut-");
+            let app = "observer-gog-cut";
+            interrupted_at_40_percent(home.root(), app);
+
+            let process = ctx(home.root(), None);
+            let before = recorder.progress_of(app).len();
+            let sink = ProgressSink::new(&process, app, Action::Installing);
+            for piece in &pieces {
+                sink.chunk(Pipe::Stderr, piece);
+            }
+            sink.finish();
+            assert_eq!(
+                percents_of(&recorder.progress_of(app)[before..]),
+                [40.0],
+                "{pieces:?}"
+            );
+        }
     }
 
     #[test]
@@ -493,7 +839,7 @@ mod tests {
         assert_eq!(progress.baseline("1"), Some(100.0));
         progress.begin("1", Action::Installing);
         assert_eq!(progress.baseline("1"), Some(100.0), "a run start keeps it");
-        progress.clear_baseline("1");
+        progress.clear_baseline("1").unwrap();
         assert_eq!(progress.baseline("1"), None);
     }
 }

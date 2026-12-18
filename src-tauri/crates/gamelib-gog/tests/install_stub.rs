@@ -333,6 +333,11 @@ async fn tracer_install_streams_progress_and_records_the_install() {
         None,
         "a finished run clears the resume baseline"
     );
+    assert_eq!(
+        progress_for(&w.rig.ctx).saved_total(APP),
+        None,
+        "and removes its saved total"
+    );
     println!(
         "tracer install observed={} installed={}",
         observed.progress_payloads().len(),
@@ -384,6 +389,11 @@ async fn an_aborted_install_answers_abort_keeps_the_baseline_and_leaves_no_proce
         Some(462_782_209.0),
         "an abort keeps the baseline"
     );
+    assert_eq!(
+        progress_for(&w.rig.ctx).saved_total(APP),
+        Some(462_782_209.0),
+        "and the baseline is saved, for a resume after a restart"
+    );
     wait_for("the stub to end", Duration::from_secs(20), || {
         !pid_alive(pid)
     })
@@ -406,6 +416,28 @@ async fn a_failed_download_answers_error_records_nothing_and_clears_the_baseline
     );
     assert!(installed(&w).is_empty());
     assert_eq!(progress_for(&w.rig.ctx).baseline(APP), None);
+}
+
+/// A download that fails part way keeps the size it had learned, saved: the retry continues it and reports against the
+/// whole game (G-93-1).
+#[tokio::test]
+async fn a_download_that_fails_part_way_keeps_its_saved_size_for_the_retry() {
+    let w = world(Shutdown::new());
+    seed(&w);
+    let report =
+        "[PROGRESS] INFO: = Progress: 40.00 400/1000, Running for: 00:00:05, ETA: 00:01:00\n";
+    let case = scripted_case(w.rig.tmp.path(), "download-cut", "", report, 1);
+    let args = [install_args(&w), w.rig.host(&case)];
+
+    let answer = dispatch("gog_install", &args, &w.rig.ctx).await;
+
+    assert_eq!(
+        answer,
+        Ok(json!({ "status": "error", "error": "Process exited with code 1" }))
+    );
+    let progress = progress_for(&w.rig.ctx);
+    assert_eq!(progress.baseline(APP), None);
+    assert_eq!(progress.saved_total(APP), Some(1000.0));
 }
 
 /// T-92-110: the branch password reaches gogdl as the word after `--password` and is in no log line, no frame, no answer and no
