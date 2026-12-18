@@ -182,8 +182,10 @@ pub fn check_setting(app_name: &str, key: &str, value: Option<&Value>) -> Result
 }
 
 /// The launch's write-back of the Wine its own check chose (98.1-08): `global` is the default wine it just
-/// downloaded, `game` the game's own. Both are checked before either is written, so a refusal writes
-/// nothing; the global one is written first. Only `wineVersion` is written (D-981-01).
+/// downloaded, `game` the game's own. Both values and names are checked before either is written, so a
+/// validation refusal writes nothing. The two writes are not one transaction: the global one is written
+/// first and stands when the game's document then refuses (`Io`: a read-only or newer file). Only
+/// `wineVersion` is written (D-981-01).
 pub fn write_wine_versions(
     ctx: &EngineCtx,
     facts: &SettingsFacts,
