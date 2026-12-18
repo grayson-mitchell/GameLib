@@ -2682,6 +2682,7 @@ mod tests {
         "wake_lock/macos.rs",
         "wake_lock/windows.rs",
         "wine_dispatch.rs",
+        "wine_facts.rs",
     ];
 
     const SHELL_SOURCE_PARTS: &[&str] = &[
@@ -2789,6 +2790,7 @@ mod tests {
         include_str!("wake_lock/macos.rs"),
         include_str!("wake_lock/windows.rs"),
         include_str!("wine_dispatch.rs"),
+        include_str!("wine_facts.rs"),
     ];
 
     #[derive(PartialEq, Eq, Debug)]
