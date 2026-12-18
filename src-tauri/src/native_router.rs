@@ -36,6 +36,7 @@ use crate::signin_dispatch;
 use crate::steaminstall_dispatch;
 use crate::steamlaunch_dispatch;
 use crate::steamsvc_dispatch;
+use crate::store_embed_native;
 use crate::store_native;
 use crate::wine_dispatch;
 use gamelib_core::emitter::FrontendEmitter;
@@ -341,7 +342,14 @@ pub(crate) enum AppOp {
     /// `dialogs::rpc_dialog_open` (98-06): one options object; shows the OS open dialog and answers the picked path, or null when
     /// the person cancelled. It blocks until they choose, so it runs on the blocking pool.
     DialogOpen,
+    /// The in-app store embed's own entry point for one channel (98-07): `store_embed::rpc_store_embed_*`, over the wire args
+    /// `gamelib_app::store_embed::repack` built. It reaches the webview and the main window, so it runs on the blocking pool (an
+    /// invoke) or the slice worker (the bounds send). The op is the channel itself: the closed set is `Channel::ALL`.
+    StoreEmbed(StoreEmbedOp),
 }
+
+/// The ten store-embed entry points an [`AppOp::StoreEmbed`] may name (the pure crate's own closed channel set).
+pub(crate) type StoreEmbedOp = gamelib_app::store_embed::Channel;
 
 /// The real host: the opener plugin through the app handle.
 pub(crate) struct AppNativeHost(pub(crate) AppHandle);
@@ -383,6 +391,7 @@ impl NativeHost for AppNativeHost {
             .map(Value::String),
             AppOp::Relaunch => crate::app_lifecycle::rpc_app_relaunch(&self.0),
             AppOp::DialogOpen => crate::dialogs::rpc_dialog_open(&args, &self.0),
+            AppOp::StoreEmbed(op) => crate::store_embed_native::run_op(op, &args, &self.0),
         }
     }
 }
@@ -706,6 +715,9 @@ impl NativeRouter {
         // Phase 98 (98-06): the renderer's open-file dialog, shown by the host's `AppOp::DialogOpen` on the blocking pool. A native invoke
         // has no transport bound, so it needs no `LONG_RUNNING_CHANNELS` entry. The sidecar no longer registers it (one owner).
         invoke.insert("openDialog", app_shell_native::open_dialog);
+        // Phase 98 (98-07): the in-app store embed's renderer channels, answered by `store_embed_native` over the host's
+        // `AppOp::StoreEmbed` on the blocking pool. The sidecar no longer registers them (one owner).
+        invoke.insert("storeEmbedHide", store_embed_native::store_embed_hide);
         // Phase 92.3 (92.3-14): this launch's sign-in probe outcomes, a pure getter over the shell's sign-in owner (slice `signin`).
         // The sidecar no longer registers it.
         invoke.insert(

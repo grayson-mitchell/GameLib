@@ -1,0 +1,30 @@
+{
+  "description": "a state whose host is not a string is a malformed response",
+  "channel": "storeEmbedNavigate",
+  "args": [
+    "https://store.steampowered.com/app/220"
+  ],
+  "rust": {
+    "ok": {
+      "canGoBack": false,
+      "canGoForward": false,
+      "host": null,
+      "url": "https://x.test/"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_navigate",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/app/220"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_navigate: malformed response (host must be a string): {\"canGoBack\":false,\"canGoForward\":false,\"host\":null,\"url\":\"https://x.test/\"}"
+  },
+  "failure": "store_embed_navigate: malformed response (host must be a string): {\"canGoBack\":false,\"canGoForward\":false,\"host\":null,\"url\":\"https://x.test/\"}"
+}

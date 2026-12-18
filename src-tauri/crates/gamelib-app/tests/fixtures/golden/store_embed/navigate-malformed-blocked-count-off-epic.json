@@ -1,0 +1,31 @@
+{
+  "description": "blockedLauncherSchemeCount is forbidden off the 'epic' surface",
+  "channel": "storeEmbedNavigate",
+  "args": [
+    "https://store.steampowered.com/app/220"
+  ],
+  "rust": {
+    "ok": {
+      "blockedLauncherSchemeCount": 1,
+      "canGoBack": false,
+      "canGoForward": false,
+      "host": "x.test",
+      "url": "https://x.test/"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_navigate",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/app/220"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_navigate: malformed response (blockedLauncherSchemeCount is only valid when surface is 'epic'): {\"blockedLauncherSchemeCount\":1,\"canGoBack\":false,\"canGoForward\":false,\"host\":\"x.test\",\"url\":\"https://x.test/\"}"
+  },
+  "failure": "store_embed_navigate: malformed response (blockedLauncherSchemeCount is only valid when surface is 'epic'): {\"blockedLauncherSchemeCount\":1,\"canGoBack\":false,\"canGoForward\":false,\"host\":\"x.test\",\"url\":\"https://x.test/\"}"
+}

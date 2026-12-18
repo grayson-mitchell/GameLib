@@ -1,0 +1,30 @@
+{
+  "description": "the rect crosses unchanged as one wire object, fractions included",
+  "channel": "storeEmbedSetBounds",
+  "args": [
+    {
+      "x": 290.5,
+      "y": 96.5,
+      "w": 760.25,
+      "h": 560.75
+    }
+  ],
+  "rust": {
+    "ok": null
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_set_bounds",
+      "args": [
+        {
+          "x": 290.5,
+          "y": 96.5,
+          "w": 760.25,
+          "h": 560.75
+        }
+      ]
+    }
+  ],
+  "reply": null,
+  "failure": null
+}

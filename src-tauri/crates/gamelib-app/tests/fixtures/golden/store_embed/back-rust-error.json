@@ -1,0 +1,19 @@
+{
+  "description": "a Rust error is the renderer error",
+  "channel": "storeEmbedBack",
+  "args": [],
+  "rust": {
+    "error": "store_embed_back:no-back-entry"
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_back",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_back:no-back-entry"
+  },
+  "failure": "store_embed_back:no-back-entry"
+}

@@ -11,9 +11,8 @@
  * Channel kinds (cross-checked against `src/preload/api/storeEmbed.ts` — a send-versus-handle
  * mismatch fails 100% SILENTLY at runtime, no reject, no timeout, no console line):
  *
- *   invoke (deps.ipc.handle, 9):
+ *   invoke (deps.ipc.handle, 8; `storeEmbedHide` moved to the Rust native router in 98-07):
  *     - `storeEmbedOpen`           -> `createRustStoreEmbedSeam().open()`
- *     - `storeEmbedHide`           -> `createRustStoreEmbedSeam().hide()`
  *     - `storeEmbedShow`           -> `createRustStoreEmbedSeam().show()`
  *     - `storeEmbedClose`          -> `createRustStoreEmbedSeam().close()`
  *     - `storeEmbedTakeNavEvents`  -> `createRustStoreEmbedSeam().takeNavEvents()` (GAP-D, REQ-40-06)
@@ -427,7 +426,7 @@ async function safeNavState(
 }
 
 /**
- * Registers this module's 10 channels (9 invoke, 1 send) and installs the `rustInvoke`-backed
+ * Registers this module's 9 channels (8 invoke, 1 send) and installs the `rustInvoke`-backed
  * seam. EXACTLY ONE call site of `storeEmbed.set()` in the whole repo -- must run before any
  * of the arms below could possibly be invoked (registration order, not request order, is what
  * matters here -- all arms are registered synchronously in this same function before it returns).
@@ -459,9 +458,7 @@ export function registerStoreEmbedFlows(deps: {
     }
   )
 
-  deps.ipc.handle('storeEmbedHide', async () =>
-    safeStatus('storeEmbedHide', () => seam.hide())
-  )
+  // Phase 98 (98-07): `storeEmbedHide` is answered by the Rust native router (`store_embed_native.rs`); the sidecar no longer registers it.
   deps.ipc.handle('storeEmbedShow', async () =>
     safeStatus('storeEmbedShow', () => seam.show())
   )

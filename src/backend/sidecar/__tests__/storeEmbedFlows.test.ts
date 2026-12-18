@@ -114,7 +114,7 @@ registerStoreEmbedFlows({
 describe('kind correctness — the 9 invoke channels and 1 send channel are registered with the correct kind, both directions', () => {
   const HANDLE_CHANNELS = [
     'storeEmbedOpen',
-    'storeEmbedHide',
+    // Phase 98 (98-07): 'storeEmbedHide' is answered by the Rust native router; the sidecar registers no handler for it.
     'storeEmbedShow',
     'storeEmbedClose',
     'storeEmbedTakeNavEvents',
@@ -132,6 +132,11 @@ describe('kind correctness — the 9 invoke channels and 1 send channel are regi
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
     }
   )
+
+  it('storeEmbedHide has no sidecar registration of either kind (98-07: one owner, the Rust native router)', () => {
+    expect(handlerRegistry.has('storeEmbedHide')).toBe(false)
+    expect((listenerRegistry.get('storeEmbedHide') ?? []).length).toBe(0)
+  })
 
   it.each(SEND_CHANNELS)(
     'T-40-05-02 %s is registered as ipcMain.on, and NOT as ipcMain.handle',

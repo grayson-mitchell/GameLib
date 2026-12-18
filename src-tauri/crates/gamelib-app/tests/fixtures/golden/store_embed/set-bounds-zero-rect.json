@@ -1,0 +1,30 @@
+{
+  "description": "a zero rect is a valid rect to the courier (Rust ignores it as an unmounted slot)",
+  "channel": "storeEmbedSetBounds",
+  "args": [
+    {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  ],
+  "rust": {
+    "ok": null
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_set_bounds",
+      "args": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      ]
+    }
+  ],
+  "reply": null,
+  "failure": null
+}

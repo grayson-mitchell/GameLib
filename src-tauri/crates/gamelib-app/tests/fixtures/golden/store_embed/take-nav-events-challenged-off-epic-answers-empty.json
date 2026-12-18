@@ -1,0 +1,24 @@
+{
+  "description": "challenged is forbidden off the 'epic' surface",
+  "channel": "storeEmbedTakeNavEvents",
+  "args": [],
+  "rust": {
+    "ok": [
+      {
+        "canGoBack": true,
+        "canGoForward": false,
+        "challenged": true,
+        "host": "store.steampowered.com",
+        "url": "https://store.steampowered.com/app/220"
+      }
+    ]
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_take_nav_events",
+      "args": []
+    }
+  ],
+  "reply": [],
+  "failure": "store_embed_take_nav_events[0]: malformed response (challenged is only valid when surface is 'epic'): {\"canGoBack\":true,\"canGoForward\":false,\"challenged\":true,\"host\":\"store.steampowered.com\",\"url\":\"https://store.steampowered.com/app/220\"}"
+}

@@ -1,0 +1,36 @@
+{
+  "description": "a missing homeUrl is absent from the wire object, not null",
+  "channel": "storeEmbedOpen",
+  "args": [
+    "https://store.steampowered.com/",
+    {
+      "x": 290.5,
+      "y": 96.5,
+      "w": 760.25,
+      "h": 560.75
+    },
+    "gog"
+  ],
+  "rust": {
+    "ok": null
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_open",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/",
+          "x": 290.5,
+          "y": 96.5,
+          "w": 760.25,
+          "h": 560.75,
+          "storeKey": "gog"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "ok"
+  },
+  "failure": null
+}

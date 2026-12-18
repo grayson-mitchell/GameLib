@@ -1,0 +1,30 @@
+{
+  "description": "a Rust error is logged, never answered (a send has no reply)",
+  "channel": "storeEmbedSetBounds",
+  "args": [
+    {
+      "x": 290.5,
+      "y": 96.5,
+      "w": 760.25,
+      "h": 560.75
+    }
+  ],
+  "rust": {
+    "error": "store_embed_set_bounds:set_size-failed:boom"
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_set_bounds",
+      "args": [
+        {
+          "x": 290.5,
+          "y": 96.5,
+          "w": 760.25,
+          "h": 560.75
+        }
+      ]
+    }
+  ],
+  "reply": null,
+  "failure": "store_embed_set_bounds:set_size-failed:boom"
+}

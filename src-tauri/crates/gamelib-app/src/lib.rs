@@ -6,5 +6,7 @@
 //! crate; the shell owns every timer and spawn and feeds the results back in as events.
 //!
 //! - [`connectivity`]: the online monitor's state machine (98-04), wired into the shell by 98-09.
+//! - [`store_embed`]: the in-app store embed's arg repacking and reply shaping (98-07), called by the shell's native handlers.
 
 pub mod connectivity;
+pub mod store_embed;

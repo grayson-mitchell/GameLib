@@ -12,6 +12,9 @@ rust-version = "1.77.2"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Phase 98 (98-07): the shell's pure app logic (a Tauri-free leaf on serde and serde_json). The store embed's arg repacking and reply
+# shaping are its first use here; a workspace member since 98-04. An in-repo path crate: no registry package enters.
+gamelib-app = { path = "crates/gamelib-app" }
 # Phase 83 (FND-04): Tauri-free trait and composition-root crate (Clock, ProcessRunner, paths, emitter, Shutdown).
 gamelib-core = { path = "crates/gamelib-core" }
 # Phase 84 (FND-05): the native log writer. Started in `fn main` only after the single-instance guard.

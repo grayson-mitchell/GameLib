@@ -1,0 +1,18 @@
+{
+  "description": "null answers {status: ok}",
+  "channel": "storeEmbedShow",
+  "args": [],
+  "rust": {
+    "ok": null
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_show",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "ok"
+  },
+  "failure": null
+}

@@ -39,7 +39,6 @@ export const storeEmbedAsyncArgs = {
     nonEmptyString(64),
     optionalArg(urlArg())
   ]),
-  storeEmbedHide: noArgs,
   storeEmbedShow: noArgs,
   storeEmbedClose: noArgs,
   storeEmbedTakeNavEvents: noArgs,
@@ -49,7 +48,10 @@ export const storeEmbedAsyncArgs = {
   storeEmbedNavigate: z.tuple([urlArg()])
 }
 
-type StatusResult = Promise<{ status: 'ok' | 'error'; error?: string }>
+/** The reply of `storeEmbedOpen`, `storeEmbedHide`, `storeEmbedShow` and `storeEmbedClose`. */
+export type StoreEmbedStatusReply = { status: 'ok' | 'error'; error?: string }
+
+type StatusResult = Promise<StoreEmbedStatusReply>
 
 // D-22: nav state is pushed, never a synchronous canGoBack() query. Each of these resolves the
 // resulting pushed navigation state on success, or `{ status: 'error', error }` on failure --
@@ -61,7 +63,6 @@ type NavResult = Promise<
 
 interface StoreEmbedAsyncReturns {
   storeEmbedOpen: StatusResult
-  storeEmbedHide: StatusResult
   storeEmbedShow: StatusResult
   storeEmbedClose: StatusResult
   storeEmbedTakeNavEvents: Promise<StoreEmbedNavEvent[]>

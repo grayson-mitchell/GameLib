@@ -27,6 +27,7 @@ import type {
   WinetricksQueueState
 } from '../../types'
 import type { OpenDialogOptions } from '../hostTypes'
+import type { StoreEmbedStatusReply } from './storeEmbed'
 import type { EngineNoticeDismissal, EngineOption } from '../engine'
 import type {
   ClaimAnnotation,
@@ -112,6 +113,9 @@ export interface NativeAsync {
   // answering the first chosen path, or `false` when cancelled, empty or failed. A native invoke has no transport bound, so a picker left
   // open for minutes is not dropped.
   openDialog: (options: OpenDialogOptions) => Promise<string | false>
+  // Phase 98 (98-07): hides the in-app store embed without destroying it (its history survives). Answered by the Rust `app-shell` slice
+  // over the embed's own entry point: `{ status: 'ok' }`, or `{ status: 'error', error }` carrying the embed's own error string.
+  storeEmbedHide: () => Promise<StoreEmbedStatusReply>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,

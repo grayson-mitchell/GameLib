@@ -1,0 +1,23 @@
+{
+  "description": "a state without canGoBack is a malformed response, never defaulted",
+  "channel": "storeEmbedBack",
+  "args": [],
+  "rust": {
+    "ok": {
+      "canGoForward": false,
+      "host": "x.test",
+      "url": "https://x.test/"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_back",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_back: malformed response (canGoBack must be a boolean): {\"canGoForward\":false,\"host\":\"x.test\",\"url\":\"https://x.test/\"}"
+  },
+  "failure": "store_embed_back: malformed response (canGoBack must be a boolean): {\"canGoForward\":false,\"host\":\"x.test\",\"url\":\"https://x.test/\"}"
+}

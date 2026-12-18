@@ -1,0 +1,19 @@
+{
+  "description": "a Rust error is the renderer error",
+  "channel": "storeEmbedReload",
+  "args": [],
+  "rust": {
+    "error": "store_embed_reload:failed:boom"
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_reload",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_reload:failed:boom"
+  },
+  "failure": "store_embed_reload:failed:boom"
+}

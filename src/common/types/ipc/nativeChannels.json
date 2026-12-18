@@ -380,6 +380,14 @@
         [{}, {}]
       ]
     },
+    "storeEmbedHide": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok' | 'error', error? }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
     "dialogDisplayed": {
       "kind": "send",
       "slice": "app-shell",

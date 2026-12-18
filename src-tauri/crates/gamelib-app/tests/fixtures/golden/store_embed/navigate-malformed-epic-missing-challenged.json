@@ -1,0 +1,33 @@
+{
+  "description": "an 'epic' state without challenged is a malformed response",
+  "channel": "storeEmbedNavigate",
+  "args": [
+    "https://store.steampowered.com/app/220"
+  ],
+  "rust": {
+    "ok": {
+      "blockedLauncherSchemeCount": 0,
+      "canGoBack": false,
+      "canGoForward": false,
+      "host": "store.epicgames.com",
+      "loadTimedOut": false,
+      "surface": "epic",
+      "url": "https://store.epicgames.com/"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_navigate",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/app/220"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_navigate: malformed response (challenged must be a boolean when surface is 'epic'): {\"blockedLauncherSchemeCount\":0,\"canGoBack\":false,\"canGoForward\":false,\"host\":\"store.epicgames.com\",\"loadTimedOut\":false,\"surface\":\"epic\",\"url\":\"https://store.epicgames.com/\"}"
+  },
+  "failure": "store_embed_navigate: malformed response (challenged must be a boolean when surface is 'epic'): {\"blockedLauncherSchemeCount\":0,\"canGoBack\":false,\"canGoForward\":false,\"host\":\"store.epicgames.com\",\"loadTimedOut\":false,\"surface\":\"epic\",\"url\":\"https://store.epicgames.com/\"}"
+}

@@ -216,7 +216,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // (9 lifecycle/navigation invoke arms, including the takeNavEvents drain implemented by quick
   // task `260905-e61` for GAP-D; 1 send arm for the fire-and-forget bounds courier, D-18/D-29).
   // Counts unchanged by that fix: implementing an arm behind an existing channel adds none.
-  'storeEmbedFlowRegistration.ts': { invoke: 9, send: 1 }
+  // Phase 98 Plan 07 (2026-12-18): invoke 9 -> 8 -- `storeEmbedHide` is a native `app-shell` invoke of the Rust router.
+  'storeEmbedFlowRegistration.ts': { invoke: 8, send: 1 }
   // Phase 87 Plan 36 (D-23): the `wineToolsFlowRegistration.ts` row is gone -- its last channel (`runWineCommand`)
   // is a scheduled resolver (`engineWineResolvers.ts`), like the rest of the cluster (87-20 to 87-36), so the module
   // registered nothing and was deleted. Its history: 7 invokes at 87-34 (the DXVK toggles resolved), 2 at 87-35
@@ -400,8 +401,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 69 -> 67 by Phase 98 Plan 06 (2026-12-18): `openDialog` and `dialogDisplayed` went native (`dialogFlowRegistration.ts` is deleted). The
  * floor is the measured count.
+ *
+ * Lowered 67 -> 66 by Phase 98 Plan 07 (2026-12-18): `storeEmbedHide` went native. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 67
+const REGISTRATIONS_FLOOR = 66
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -473,7 +476,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=67 registrations, >=11 modules with at least one)', () => {
+    it('the registration counter finds the family (>=66 registrations, >=11 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

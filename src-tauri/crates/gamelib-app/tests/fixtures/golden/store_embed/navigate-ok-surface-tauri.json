@@ -1,0 +1,37 @@
+{
+  "description": "an explicit 'tauri' surface passes through",
+  "channel": "storeEmbedNavigate",
+  "args": [
+    "https://store.steampowered.com/app/220"
+  ],
+  "rust": {
+    "ok": {
+      "canGoBack": true,
+      "canGoForward": false,
+      "host": "store.steampowered.com",
+      "surface": "tauri",
+      "url": "https://store.steampowered.com/app/220"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_navigate",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/app/220"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "ok",
+    "navState": {
+      "url": "https://store.steampowered.com/app/220",
+      "host": "store.steampowered.com",
+      "canGoBack": true,
+      "canGoForward": false,
+      "surface": "tauri"
+    }
+  },
+  "failure": null
+}

@@ -1,0 +1,38 @@
+{
+  "description": "a positional undefined crosses the renderer wire as null and reaches Rust as homeUrl null",
+  "channel": "storeEmbedOpen",
+  "args": [
+    "https://store.steampowered.com/",
+    {
+      "x": 290.5,
+      "y": 96.5,
+      "w": 760.25,
+      "h": 560.75
+    },
+    "gog",
+    null
+  ],
+  "rust": {
+    "ok": null
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_open",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/",
+          "x": 290.5,
+          "y": 96.5,
+          "w": 760.25,
+          "h": 560.75,
+          "storeKey": "gog",
+          "homeUrl": null
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "ok"
+  },
+  "failure": null
+}

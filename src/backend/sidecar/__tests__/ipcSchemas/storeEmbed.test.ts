@@ -42,7 +42,6 @@ const asyncTable: FixtureTable<typeof storeEmbedAsyncArgs> = {
       []
     ]
   },
-  storeEmbedHide: noArgs,
   storeEmbedShow: noArgs,
   storeEmbedClose: noArgs,
   storeEmbedTakeNavEvents: noArgs,

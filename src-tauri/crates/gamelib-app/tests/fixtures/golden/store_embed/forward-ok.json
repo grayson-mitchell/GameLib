@@ -1,0 +1,29 @@
+{
+  "description": "the nav state rides alongside the status",
+  "channel": "storeEmbedForward",
+  "args": [],
+  "rust": {
+    "ok": {
+      "canGoBack": true,
+      "canGoForward": true,
+      "host": "store.steampowered.com",
+      "url": "https://store.steampowered.com/app/220"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_forward",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "ok",
+    "navState": {
+      "url": "https://store.steampowered.com/app/220",
+      "host": "store.steampowered.com",
+      "canGoBack": true,
+      "canGoForward": true
+    }
+  },
+  "failure": null
+}
