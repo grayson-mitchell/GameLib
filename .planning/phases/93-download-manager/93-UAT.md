@@ -73,11 +73,12 @@ blocked: 4
 
 - gap_id: G-93-1
   truth: "A resumed GOG download displays progress against the whole game, so it reopens near where it stopped"
-  status: failed
+  status: resolved
   reason: "User first reported: fail, started from 0; then: installing again 'seems' to start at 0 again. Test 1 passed (files were kept); the display is recorded as a minor bug."
   severity: minor
   test: 1
   evidence: "gogdl job total 9670254802 before quit (22.02% done), 7771771512 on relaunch at 23:22:06 shown as 0%. Reinstall after stopping at 23:22:50 also opened at 0% with the same 7771771512 total, so the ~566 MB written by the 40 s run was not credited (cause not diagnosed; may be per-file resume of large files)."
+  resolution: "Fixed in 398a840c16: the whole-download size is saved to disk and used when gogdl says it is continuing. Live re-check by the user 2026-12-18: pass."
   artifacts: []
   missing: []
 - gap_id: G-93-2
