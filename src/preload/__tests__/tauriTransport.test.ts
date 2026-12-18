@@ -1162,3 +1162,187 @@ describe('send() rejection routing (debug session open-external-frame-noop)', ()
     })
   })
 })
+
+// Debug library-empty-after-sign-in (G-92.2-5, G-92.2-6b): the next failing sign-in must leave a
+// gamelib.log that says what happened to each push and re-fetch of the four sign-in stores, and
+// that carries no account name, token or game title.
+describe('sign-in store trace (debug library-empty-after-sign-in, G-92.2-5)', () => {
+  const PLANTED = ['PlantedName-7f3a', 'planted-token-9c1e', 'Planted Game Title'] as const
+
+  type Push = Record<string, unknown>
+  type Transport = typeof import('../tauriTransport')
+
+  let logInfo: jest.Mock
+
+  beforeEach(() => {
+    logInfo = jest.fn()
+    ;(globalThis as unknown as { api: { logInfo: jest.Mock } }).api = { logInfo }
+  })
+
+  afterEach(() => {
+    delete (globalThis as unknown as { api?: unknown }).api
+    jest.restoreAllMocks()
+  })
+
+  /** A fresh transport (its own snapshot and rev guard), with a re-fetch answered by `onFetch`. */
+  async function load(
+    onFetch: (store: string) => Promise<unknown> = async () => ({ values: {} })
+  ): Promise<{ transport: Transport; push: (change: Push) => void }> {
+    let transport: Transport | undefined
+    let handler: ((event: { payload: { channel: string; args: unknown[] } }) => void) | undefined
+    jest.isolateModules(() => {
+      const core = jest.requireMock<typeof import('@tauri-apps/api/core')>('@tauri-apps/api/core')
+      const events = jest.requireMock<typeof import('@tauri-apps/api/event')>('@tauri-apps/api/event')
+      ;(core.invoke as jest.Mock).mockImplementation(async (cmd: string, payload?: { args: unknown[] }) =>
+        cmd === 'sidecar_invoke' ? onFetch(payload?.args[0] as string) : undefined
+      )
+      ;(events.listen as jest.Mock).mockImplementation(async (_event: unknown, listener: unknown) => {
+        handler = listener as typeof handler
+        return jest.fn()
+      })
+      transport = jest.requireActual<Transport>('../tauriTransport')
+    })
+    transport!.registerStore('gogConfigStore')
+    await flush()
+    return {
+      transport: transport!,
+      push: (change) =>
+        handler!({
+          payload: { channel: STORE_CHANGED_CHANNEL, args: [change] }
+        })
+    }
+  }
+
+  async function flush(): Promise<void> {
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+  }
+
+  const lines = (prefix: string): string[] =>
+    logInfo.mock.calls.map(([message]) => String(message)).filter((message) => message.startsWith(prefix))
+
+  const namePush = {
+    store: 'gogConfigStore',
+    key: 'userData.username',
+    value: PLANTED[0],
+    rev: 12
+  }
+
+  it('logs one line per push, naming the store, field and rev', async () => {
+    const { push } = await load()
+
+    push(namePush)
+
+    expect(logInfo.mock.calls).toEqual([
+      ['[storeChanged] store=gogConfigStore key=userData rev=12 invalidated=false deleted=false stale=false']
+    ])
+  })
+
+  it('logs a stale push as stale and still drops it', async () => {
+    const { transport, push } = await load()
+
+    push(namePush)
+    push({ ...namePush, value: 'older' })
+
+    expect(lines('[storeChanged]')[1]).toBe(
+      '[storeChanged] store=gogConfigStore key=userData rev=12 invalidated=false deleted=false stale=true'
+    )
+    expect(transport.snapshotGet('gogConfigStore', 'userData.username')).toBe(PLANTED[0])
+  })
+
+  it('logs a delete, an unknown key as `other` and a missing rev as `none`', async () => {
+    const { push } = await load()
+
+    push({ store: 'nileConfigStore', key: 'userData', deleted: true, rev: 3 })
+    push({ store: 'nileConfigStore', key: PLANTED[0], value: 1 })
+
+    expect(lines('[storeChanged]')).toEqual([
+      '[storeChanged] store=nileConfigStore key=userData rev=3 invalidated=false deleted=true stale=false',
+      '[storeChanged] store=nileConfigStore key=other rev=none invalidated=false deleted=false stale=false'
+    ])
+  })
+
+  it('logs an invalidated push and the re-fetch that applied', async () => {
+    const { push } = await load(async () => ({
+      values: { games: [], __timestamp: {} },
+      rev: 7
+    }))
+
+    push({ store: 'gog_library', key: '', invalidated: true, rev: 6 })
+    await flush()
+
+    expect(lines('[storeChanged]')).toEqual([
+      '[storeChanged] store=gog_library key=other rev=6 invalidated=true deleted=false stale=false'
+    ])
+    expect(lines('[storeRefetch]')).toEqual(['[storeRefetch] store=gog_library rev=7 keys=2 outcome=applied'])
+  })
+
+  it('logs a re-fetch superseded by a second invalidation as discarded', async () => {
+    const replies: ((reply: unknown) => void)[] = []
+    const { push } = await load(() => new Promise((resolve) => replies.push(resolve)))
+
+    push({ store: 'gog_library', key: '', invalidated: true, rev: 1 })
+    push({ store: 'gog_library', key: '', invalidated: true, rev: 2 })
+    replies[0]!({ values: { games: [] }, rev: 1 })
+    await flush()
+    replies[1]!({ values: { games: [] }, rev: 2 })
+    await flush()
+
+    expect(lines('[storeRefetch]')).toEqual([
+      '[storeRefetch] store=gog_library rev=1 keys=1 outcome=discarded',
+      '[storeRefetch] store=gog_library rev=2 keys=1 outcome=applied'
+    ])
+  })
+
+  it('logs a rejecting re-fetch as failed and keeps the console error', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const { push } = await load(async () => {
+      throw new Error('sidecar unreachable')
+    })
+
+    push({ store: 'nile_library', key: '', invalidated: true })
+    await flush()
+
+    expect(lines('[storeRefetch]')).toEqual(['[storeRefetch] store=nile_library rev=none keys=0 outcome=failed'])
+    expect(errorSpy).toHaveBeenCalled()
+  })
+
+  it('logs nothing for any other store', async () => {
+    const { push } = await load()
+
+    push({ store: 'steamConfigStore', key: 'userData', value: 1, rev: 1 })
+    push({ store: 'steamConfigStore', key: '', invalidated: true, rev: 2 })
+    await flush()
+
+    expect(logInfo).not.toHaveBeenCalled()
+  })
+
+  it('never puts a stored value in a line', async () => {
+    const secrets = {
+      username: PLANTED[0],
+      access_token: PLANTED[1],
+      title: PLANTED[2]
+    }
+    const { push } = await load(async () => ({
+      values: { userData: secrets, games: [secrets], library: [secrets] },
+      rev: 50
+    }))
+    const stores = [
+      ['gogConfigStore', 'userData'],
+      ['nileConfigStore', 'userData'],
+      ['gog_library', 'games'],
+      ['nile_library', 'library']
+    ] as const
+
+    for (const [store, key] of stores) {
+      push({ store, key, value: secrets, rev: 10 })
+      push({ store, key: `${key}.${PLANTED[2]}`, value: secrets, rev: 11 })
+      push({ store, key: '', value: secrets, invalidated: true, rev: 12 })
+    }
+    await flush()
+
+    expect(lines('[storeChanged]')).toHaveLength(12)
+    expect(lines('[storeRefetch]')).toHaveLength(4)
+    const logged = JSON.stringify(logInfo.mock.calls)
+    for (const planted of PLANTED) expect(logged).not.toContain(planted)
+  })
+})

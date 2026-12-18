@@ -2,7 +2,7 @@
 status: investigating
 trigger: "library-empty-after-sign-in: After signing in to GOG or Amazon again, the library should load on screen without restarting GameLib. It does not."
 created: 2026-12-18T00:00:00Z
-updated: 2026-12-18T12:00:00Z
+updated: 2026-12-19T00:00:00Z
 ---
 
 ## Current Focus
@@ -11,7 +11,7 @@ hypothesis: (unconfirmed, leading candidate) after the sign-out and second sign-
 bug_class: unknown (seen once per store in one gate run; never reproduced outside the signed build)
 test: one reproduction with two renderer log lines (see Resolution, next diagnostic)
 expecting: the lines tell apart "push never arrived", "push dropped as stale", "identity never restored" and "data correct, screen wrong"
-next_action: add the two renderer diagnostics (or collect the four tester observations), reproduce GOG sign-out then sign-in, read the log
+next_action: reproduce GOG or Amazon sign-out then sign-in on a build with 92.2-26, then read the log (see Instrumentation)
 
 ## Symptoms
 <!-- DATA_START: user-supplied evidence -->
@@ -89,12 +89,47 @@ candidate_causes:
 and_gate: unknown
 
 next_diagnostic: |
-  Log, names and numbers only (no values):
-  1. tauriTransport.ts storeChanged listener, for gogConfigStore, nileConfigStore, gog_library, nile_library: store, rev, invalidated, dropped-as-stale.
-  2. libraryState.ts refresh(), for gog and nile: identity present (bool), cached entry count.
-  Reading: no line 1 after sign-in = delivery; stale=true = rev guard; applied but identity=false for good = identity follower; applied, identity=true, count>0 and screen empty = Library UI.
-  Without a new build, ask the tester after reproducing: does the store's Manage Accounts tile show signed in? is there a "GOG 0" row or no row? does Refresh fix it? does changing tabs fix it?
+  Reproduce on a build with 92.2-26, then read the log with the guide in "Instrumentation (92.2-26)" below.
+  The four tester observations still help: does the store's Manage Accounts tile show signed in? is there a
+  "GOG 0" row or no row? does Refresh fix it? does changing tabs fix it?
 
 ## Operator follow-up (2026-12-18, same 0.15.6 build)
 
 A second GOG sign-out and sign-in worked: account shown signed in and the games appeared without a restart. On the failing run the Refresh button did not bring them back. So the fault is intermittent. Log of the good run: /tmp/gamelib-gate-92.2-2026-12-18T07:10:17Z/gamelib-launch-5-intermittent-ok.log
+
+## Instrumentation (92.2-26)
+
+Log lines only; no behaviour changed, and G-92.2-5 and G-92.2-6b stay open. They ship in the next build cut
+after commit `a58c3299e7` (branch wt/92.2-26; the transport lines are `ffd114d5f2`). No line carries a value:
+names, numbers and booleans only.
+
+| Line | Written by | Fields |
+|------|------------|--------|
+| `[storeChanged]` | tauriTransport.ts, each push for gogConfigStore, nileConfigStore, gog_library, nile_library | `store`, `key` (first segment of the field name, or `other`), `rev` (or `none`), `invalidated`, `deleted`, `stale` |
+| `[storeRefetch]` | tauriTransport.ts, each re-fetch (or lazy first fetch) of those four stores | `store`, `rev` read (or `none`), `keys` (top-level key count of the reply), `outcome` = applied, discarded or failed |
+| `[refreshLibrary:read]` | libraryState.ts `refresh()`, once per runner it includes | `runner` = gog or nile, `origin`, `signedIn`, `cached` (game count) |
+| `[libraryFollow]` | libraryState.ts, each GOG or Amazon library follower commit | `runner`, `count` |
+| `[identityFollow]` | authState.ts `resyncSignInIdentityFromStores`, only when GOG or Amazon signed-in changes | `gogSignedIn`, `amazonSignedIn` |
+
+Expected shapes, so they are not read as faults:
+
+- An `invalidated=true` push names no field, so it shows `key=other`.
+- A cache write is two pushes, `key=games` (or `library`) then `key=__timestamp`.
+- The boot snapshot writes no line.
+- When the login reply arrives before the identity push, `[identityFollow]` shows the store `false` at sign-in
+  and `true` once the push lands. Only a `false` that is never followed by `true` is a fault. A login reply that
+  sets the name itself writes no line, so read the last `[identityFollow]` line together with the `signedIn`
+  value of the next `[refreshLibrary:read]`.
+
+How to read a failing run, in this order:
+
+1. No `[storeChanged]` line for gogConfigStore / nileConfigStore after the sign-in: the shell's push never
+   reached the main webview (delivery).
+2. `stale=true` on the identity or library push: the rev guard dropped it.
+3. `[storeRefetch] ... outcome=discarded` with no later `applied`, or `outcome=failed`: the re-fetch lost it.
+4. Pushes applied but no `[identityFollow] gogSignedIn=true` (or `amazonSignedIn=true`): the identity follower.
+5. `[refreshLibrary:read] ... signedIn=true cached=0`, with a `[storeChanged] store=gog_library` (or
+   nile_library) push later and no `[libraryFollow]`: the library follower.
+6. `signedIn=true` and `cached` or `count` above 0 while the screen shows none: the Library screen or its filters.
+7. On the "Refresh did not bring them back" run, compare the Refresh's `[refreshLibrary:read]` line against the
+   above.
