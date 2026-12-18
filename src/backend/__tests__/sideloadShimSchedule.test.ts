@@ -6,11 +6,11 @@
  * shape (reusing the 86 and 87 scans in `infoPortGate`), with the row shapes sideload needs:
  *
  * - shim: one returned typed `requestRustInvoke(RUST_SIDELOAD_*` call whose arguments are built from the shim's parameters (the 86 shape
- *   rule, `checkShimShape`). `deletedBy` is 98, the phase of the router pair (the cross-runner channels keep a Steam TypeScript leg until
- *   98; operator decision 2026-12-15, H2): the shims' only callers are the thin sideload router (92.3-09), which goes with it.
- * - relocated: the thin router pair (92.3-09), checked by file, export and callers; 98 deletes it with the legendary and GOG routers.
+ *   rule, `checkShimShape`). `deletedBy` is the 98 sub-phase that deletes the router member calling it (98-03, 2026-12-18: `uninstall` is
+ *   98.2, `stop` is 98.3 because the kill channel reaches it, D-13): the shims' only callers are the thin sideload router (92.3-09).
+ * - relocated: the thin router pair (92.3-09), checked by file, export and callers; 98.4 deletes it (its last callers are `protocol.ts` and the quit handler's `gameTitle`, both 98.4).
  * - view: the read-only `sideloadedStore` view the router reads the library through (Decision F), checked as a relocated row is; the
- *   `sideloadedStore` cell moves to 98 with it (92.3-20).
+ *   `sideloadedStore` cell moves with it (92.3-20; the mirror itself is 98.5, 98-02).
  *
  * Discovery, in both directions against the schedule (by file and name): every exported value binding (a function or a const, never a
  * type) under `src/backend/sideloadrust/` and under the router directory, and every function outside it holding a
@@ -75,7 +75,7 @@ const VIEW_FILE = `${ROUTER_DIR}/sideloadedStoreView.ts`
 /** Directories outside `sideloadrust/` whose every exported value the schedule must list (the router pair and the view, 92.3-09). */
 const SURVIVOR_DIRS: readonly string[] = [ROUTER_DIR]
 
-/** The phases a row may be deleted by: 98 and 99, plus every `92.N` the ROADMAP declares. */
+/** The phases a row may be deleted by: 98 and 99, plus every `92.N` and `98.N` the ROADMAP declares. */
 export const ALLOWED_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
   [92, 93, 98, 99],
   roadmapText()
@@ -102,20 +102,21 @@ interface ScheduleRow {
 }
 
 /**
- * One router-called shim row. Its caller is the thin sideload router game (92.3-09), which goes with the legendary router in 98, so the
- * row goes in 98.
+ * One router-called shim row. Its caller is the thin sideload router game (92.3-09); the row goes with the sub-phase that deletes the
+ * router member calling it (98-03: `uninstall` 98.2, `stop` 98.3).
  */
 const routerShim = (
   name: string,
   channel: string,
-  callers: readonly string[] = []
+  callers: readonly string[] = [],
+  deletedBy = 98
 ): ScheduleRow => ({
   name,
   file: LIBRARY_SHIM_FILE,
   shape: 'shim',
   channel,
   callers,
-  deletedBy: 98
+  deletedBy
 })
 
 /**
@@ -123,32 +124,40 @@ const routerShim = (
  * The router (92.3-09) adds its own file to the `callers` of the rows it calls.
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
-  routerShim('sideloadStop', 'RUST_SIDELOAD_STOP', [ROUTER_GAME_FILE]),
-  routerShim('sideloadUninstall', 'RUST_SIDELOAD_UNINSTALL', [
-    ROUTER_GAME_FILE
-  ]),
+  // 98-03 (2026-12-18): re-dated by last caller. `stop` is run by the kill channel, which cannot go native until the Steam arms do (D-13), so
+  // `sideloadStop` is 98.3; `uninstall` is the uninstall flow (98.2).
+  routerShim('sideloadStop', 'RUST_SIDELOAD_STOP', [ROUTER_GAME_FILE], 98.3),
+  routerShim(
+    'sideloadUninstall',
+    'RUST_SIDELOAD_UNINSTALL',
+    [ROUTER_GAME_FILE],
+    98.2
+  ),
   // 92.3-09 (D-21, Decision F): the thin router pair and the read-only `sideloadedStore` view. 92.3-12 constructs `SideloadRouterLibrary` in
-  // `createStoreManagers` (`storeManagers/index.ts`) and `SideloadRouterGame` is built by its `getGame`; both go with the view in 98 (H2).
+  // `createStoreManagers` (`storeManagers/index.ts`) and `SideloadRouterGame` is built by its `getGame`. 98-03: the pair and the view go in 98.4,
+  // the largest sub-phase among the functions that reach them (`protocol.ts` deep-link lookups and the quit handler's `gameTitle` read
+  // `getGame(...).getGameInfo()`; the earlier members go before: uninstall 98.2, stop 98.3); the view reads the `sideloadedStore` mirror, which
+  // goes after it (98.5).
   {
     name: 'SideloadRouterGame',
     file: ROUTER_GAME_FILE,
     shape: 'relocated',
     callers: [ROUTER_LIBRARY_FILE],
-    deletedBy: 98
+    deletedBy: 98.4
   },
   {
     name: 'SideloadRouterLibrary',
     file: ROUTER_LIBRARY_FILE,
     shape: 'relocated',
     callers: [STORE_MANAGERS_INDEX_FILE, SERVICES_TYPES_FILE],
-    deletedBy: 98
+    deletedBy: 98.4
   },
   {
     name: 'sideloadedStoreView',
     file: VIEW_FILE,
     shape: 'view',
     callers: [ROUTER_GAME_FILE, ROUTER_LIBRARY_FILE],
-    deletedBy: 98
+    deletedBy: 98.4
   }
 ]
 
@@ -336,19 +345,23 @@ describe('sideloadShimSchedule', () => {
     expect([...rowChannels].sort()).toEqual([...channels].sort())
   })
 
-  it('the shims, the router pair and the view are scheduled for 98 (deletedBy: 98)', () => {
+  it('the shims, the router pair and the view are scheduled by last caller (98.2 uninstall, 98.3 stop, 98.4 the router pair and the view)', () => {
     expect(
-      SCHEDULE.filter((r) => r.deletedBy === 98)
+      SCHEDULE.filter((r) => r.deletedBy === 98.4)
         .map((r) => r.name)
         .sort()
     ).toEqual([
       'SideloadRouterGame',
       'SideloadRouterLibrary',
-      'sideloadStop',
-      'sideloadUninstall',
       'sideloadedStoreView'
     ])
-    expect(SCHEDULE.every((r) => r.deletedBy === 98)).toBe(true)
+    expect(
+      SCHEDULE.filter((r) => r.deletedBy === 98.3).map((r) => r.name)
+    ).toEqual(['sideloadStop'])
+    expect(
+      SCHEDULE.filter((r) => r.deletedBy === 98.2).map((r) => r.name)
+    ).toEqual(['sideloadUninstall'])
+    expect(SCHEDULE.some((r) => r.deletedBy === 98)).toBe(false)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => `${r.shape}:${r.name}`)
@@ -509,7 +522,7 @@ describe('sideloadShimSchedule detector (planted fixtures)', () => {
         file,
         shape: 'view',
         callers: [],
-        deletedBy: 98
+        deletedBy: 98.4
       })
       expect(structuralProblems(row('real', 'a.ts'), dir)).toEqual([])
       expect(structuralProblems(row('gone', 'a.ts'), dir)).toEqual([
