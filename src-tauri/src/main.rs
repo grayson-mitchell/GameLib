@@ -166,6 +166,9 @@ mod shell_open;
 mod shell_state;
 mod shortcuts_dispatch;
 mod sidecar;
+// Phase 98-13: the ledger of renderer channels the sidecar still serves and who takes each (tests only).
+#[cfg(test)]
+mod sidecar_served_ledger;
 mod sideload_dispatch;
 mod signin_dispatch;
 mod single_instance;
@@ -2655,6 +2658,7 @@ mod tests {
         "shell_open.rs",
         "shortcuts_dispatch.rs",
         "sidecar.rs",
+        "sidecar_served_ledger.rs",
         "sideload_dispatch.rs",
         "signin_dispatch.rs",
         "single_instance.rs",
@@ -2757,6 +2761,7 @@ mod tests {
         include_str!("shell_open.rs"),
         include_str!("shortcuts_dispatch.rs"),
         include_str!("sidecar.rs"),
+        include_str!("sidecar_served_ledger.rs"),
         include_str!("sideload_dispatch.rs"),
         include_str!("signin_dispatch.rs"),
         include_str!("single_instance.rs"),
