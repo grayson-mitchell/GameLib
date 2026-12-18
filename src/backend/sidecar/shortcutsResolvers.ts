@@ -1,6 +1,5 @@
 import type { GlobalConfigSlice } from 'backend/config'
 import {
-  resolveAddShortcut,
   resolveAddToSteam,
   resolveIsAddedToSteam,
   resolveRemoveFromSteam,
@@ -20,9 +19,9 @@ import type { IpcRegistry } from './ipcRegistry'
  * holds as `const` declarations and makes exactly one typed `requestRustInvoke` call
  * (`humbleShortcutsShimSchedule.test.ts` pins that shape, its channel and the phase that deletes it, 92.2).
  * This module only installs the six channels the renderer calls, keeping their names, arguments and results:
- * `shortcutsExists`, `addShortcut`, `removeShortcut`, `addToSteam`, `removeFromSteam` and `isAddedToSteam`.
- * The path rules, the writers and the Steam `shortcuts.vdf` edit are Rust's (`gamelib-shortcuts`); `addShortcut`
- * and `removeShortcut` have Rust raise the result notification and answer the disk re-check (`existsAfter`) the
+ * `shortcutsExists`, `removeShortcut`, `addToSteam`, `removeFromSteam` and `isAddedToSteam` (`addShortcut` is native, 98.1-15).
+ * The path rules, the writers and the Steam `shortcuts.vdf` edit are Rust's (`gamelib-shortcuts`);
+ * `removeShortcut` has Rust raise the result notification and answer the disk re-check (`existsAfter`) the
  * renderer sets its state from: whether a shortcut GameLib wrote is on disk once the op settles. A same-named
  * item GameLib did not write is not one (quick 261204-oyh); `shortcutsExists` answers the same way.
  */
@@ -61,17 +60,6 @@ export function registerShortcutsResolvers(deps: ShortcutsResolverDeps): void {
     'shortcutsExists',
     async (_event: unknown, ...args: unknown[]) =>
       resolveShortcutsExists(resolverDeps, args[0] as string, args[1] as Runner)
-  )
-  // Resolves whether shortcuts exist on disk once the add has settled, never before (261012-ca6).
-  deps.ipc.handle('addShortcut', async (_event: unknown, ...args: unknown[]) =>
-    existsAfter(
-      await resolveAddShortcut(
-        resolverDeps,
-        args[0] as string,
-        args[1] as Runner,
-        (args[2] ?? undefined) as boolean | undefined
-      )
-    )
   )
   deps.ipc.handle(
     'removeShortcut',

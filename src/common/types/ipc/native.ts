@@ -182,6 +182,14 @@ export interface NativeAsync {
   showUpdateSetting: () => Promise<boolean>
   // Phase 98.1 (98.1-17): whether an executable of this name (or this absolute path) is found; the path is never answered.
   hasExecutable: (executable: string) => Promise<boolean>
+  // Phase 98.1 (98.1-15): the shortcut buttons, answered by the Rust `shortcuts` slice, which builds the game and the shortcut
+  // settings itself. `addShortcut` resolves whether a shortcut GameLib wrote is on disk once the add has settled, never before;
+  // Rust raises the result notification.
+  addShortcut: (
+    appName: string,
+    runner: Runner,
+    fromMenu?: boolean
+  ) => Promise<boolean>
   getHeroicVersion: () => string
   // Phase 98 (98-01): the OS clipboard's text, read by the Rust `app-shell` slice through the app host on the blocking pool. It answers
   // `''` when the clipboard cannot be read and never rejects for a read failure (the sign-in dialog consumes the value directly).

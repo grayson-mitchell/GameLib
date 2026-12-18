@@ -18,12 +18,24 @@ use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
 
+use crate::game_native::{parse_get_game_info, ProdReads, RunnerReads};
+use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
+
 use gamelib_app::game::HostOs;
 use gamelib_shortcuts::game::{ShortcutGame, ShortcutSettings};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 /// What a read or an op resolves, over a `'static` future.
 pub(crate) type ReadFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
+
+/// A refused renderer argument: the zod path and code the sidecar's tuple answered, never the value.
+type Rejection = (&'static str, &'static str);
+
+/// What an op answers when the engine context is not installed yet.
+const SETTINGS_NOT_READY: &str = "shortcuts:not-ready";
+
+/// What an op answers when its inputs cannot be encoded.
+const SETTINGS_UNREADABLE: &str = "shortcuts:bad-settings";
 
 /// The logged line of a GOG executable lookup that failed.
 const EXECUTABLE_LOOKUP_FAILED: &str = "shortcuts: the GOG executable lookup failed";
@@ -81,19 +93,214 @@ pub(crate) trait ShortcutReads: Send + Sync {
     fn log(&self, line: &'static str);
 }
 
-/// The inputs of one op for one title.
+/// The inputs of one op for one title, the port of the TypeScript `shortcutInputs`. A title no library holds has an
+/// empty title (the op refuses to add or remove one, and answers `false` for a check) and no art or install. The GOG
+/// lookups are lazy: the store executable only for the Windows shortcut icon, the product icon only for an op that
+/// draws an icon and only when the install ships none. A lookup that fails is logged and left out; it never fails
+/// the op.
 pub(crate) async fn shortcut_inputs(
-    _reads: &dyn ShortcutReads,
-    _runner: &'static str,
-    _app_name: &str,
-    _op: ShortcutOp,
+    reads: &dyn ShortcutReads,
+    runner: &'static str,
+    app_name: &str,
+    op: ShortcutOp,
 ) -> Result<(ShortcutGame, ShortcutSettings), String> {
-    Err("shortcuts: not implemented".to_string())
+    let entry = reads
+        .library_entry(runner, app_name)
+        .await?
+        .unwrap_or_default();
+    let merged = reads.global_settings().await?;
+    let settings: ShortcutSettings =
+        serde_json::from_value(crate::sideload_dispatch::shortcut_settings(&merged))
+            .map_err(|_| SETTINGS_UNREADABLE.to_string())?;
+
+    let text = |value: &Value| value.as_str().map(str::to_string);
+    let install = &entry["install"];
+    let mut game = ShortcutGame {
+        app_name: app_name.to_string(),
+        runner: runner.to_string(),
+        title: text(&entry["title"]).unwrap_or_default(),
+        is_dlc: install["is_dlc"] == Value::Bool(true),
+        art_square: text(&entry["art_square"]),
+        art_cover: text(&entry["art_cover"]),
+        art_logo: text(&entry["art_logo"]),
+        install_path: text(&install["install_path"]),
+        executable: text(&install["executable"]),
+        // `storeCapabilities[runner].canAddSteamShortcut`: a Steam title is already in Steam.
+        can_add_steam_shortcut: runner != "steam",
+        gog_executable: None,
+        gog_product_icon: None,
+    };
+
+    let host = reads.host_os();
+    let is_gog = runner == "gog";
+    let draws_icon = match op {
+        ShortcutOp::SteamAdd => true,
+        ShortcutOp::Add => {
+            host != HostOs::Windows || (settings.add_steam_shortcuts && game.can_add_steam_shortcut)
+        }
+        ShortcutOp::Remove | ShortcutOp::SteamCheck => false,
+    };
+    if is_gog && op == ShortcutOp::Add && host == HostOs::Windows {
+        match reads.gog_executable(app_name).await {
+            Ok(Value::String(path)) => game.gog_executable = Some(path),
+            _ => reads.log(EXECUTABLE_LOOKUP_FAILED),
+        }
+    }
+    if is_gog && draws_icon && !ships_an_icon(reads, game.install_path.as_deref(), app_name) {
+        match reads
+            .gog_product_api(app_name)
+            .await
+            .and_then(|answer| product_icon(&answer))
+        {
+            Ok(icon) => game.gog_product_icon = icon,
+            Err(_) => reads.log(ICON_LOOKUP_FAILED),
+        }
+    }
+    Ok((game, settings))
 }
 
-/// `addShortcut` over its reads.
-async fn add_shortcut_with(_reads: &dyn ShortcutReads, _args: &[Value]) -> Result<Value, String> {
-    Err("shortcuts: not implemented".to_string())
+/// Whether the install holds one of the two icon files the crate prefers over GOG's product icon.
+fn ships_an_icon(reads: &dyn ShortcutReads, install_path: Option<&str>, app_name: &str) -> bool {
+    let Some(install_path) = install_path.filter(|path| !path.is_empty()) else {
+        return false;
+    };
+    let folder = Path::new(install_path);
+    reads.file_exists(&folder.join(format!("goggame-{app_name}.ico")))
+        || reads.file_exists(&folder.join("support").join("icon.png"))
+}
+
+/// `data.images.icon` of a product API answer. `null` is GOG having nothing for the title; an answer that is not
+/// `{ status, data }` is a failed lookup.
+fn product_icon(answer: &Value) -> Result<Option<String>, String> {
+    if answer.is_null() {
+        return Ok(None);
+    }
+    if !answer["status"].is_number() || !answer["data"].is_object() {
+        return Err(ICON_LOOKUP_FAILED.to_string());
+    }
+    Ok(answer["data"]["images"]["icon"]
+        .as_str()
+        .map(str::to_string))
+}
+
+/// Decodes `[appName, runner, fromMenu?]`.
+fn parse_add(args: &[Value]) -> Result<(String, &'static str, Option<bool>), Rejection> {
+    if args.len() > 3 {
+        return Err(("(args)", "too_big"));
+    }
+    let (app_name, runner) = parse_get_game_info(&args[..args.len().min(2)])?;
+    let from_menu = match args.get(2) {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(from_menu)) => Some(*from_menu),
+        Some(_) => return Err(("2", "invalid_type")),
+    };
+    Ok((app_name, runner, from_menu))
+}
+
+/// An add or remove outcome's disk re-check: whether a shortcut GameLib wrote is on disk once the op has settled.
+fn exists_after(outcome: &Value) -> Value {
+    Value::Bool(outcome["existsAfter"] == Value::Bool(true))
+}
+
+/// An input as the JSON the op decodes.
+fn as_json<T: serde::Serialize>(input: &T) -> Result<Value, String> {
+    serde_json::to_value(input).map_err(|_| SETTINGS_UNREADABLE.to_string())
+}
+
+/// `addShortcut` over its reads: Rust writes the files and raises the result notification.
+async fn add_shortcut_with(reads: &dyn ShortcutReads, args: &[Value]) -> Result<Value, String> {
+    let (app_name, runner, from_menu) =
+        parse_add(args).map_err(|(path, code)| invalid_args("addShortcut", &[path], &[code]))?;
+    let (game, settings) = shortcut_inputs(reads, runner, &app_name, ShortcutOp::Add).await?;
+    let mut request = json!({
+        "game": as_json(&game)?,
+        "settings": as_json(&settings)?,
+        "notify": true,
+    });
+    if let Some(from_menu) = from_menu {
+        request["fromMenu"] = Value::Bool(from_menu);
+    }
+    let outcome = reads.call(CrateOp::Add, request).await?;
+    Ok(exists_after(&outcome))
+}
+
+/// `addShortcut` (invoke, slice `shortcuts`).
+pub(crate) fn add_shortcut(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { add_shortcut_with(&ProdShortcutReads, &args).await })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The real reads
+// ---------------------------------------------------------------------------------------------
+
+/// Runs `work` on a plain thread (the op bodies refuse a tokio context), holding a `Shutdown` registrant for
+/// exactly as long as it is in flight. The crates keep their own request timeouts.
+fn on_thread<T: Send + 'static>(
+    name: &'static str,
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> ReadFuture<Result<T, String>> {
+    Box::pin(async move {
+        let registrant = gamelib_core::shutdown::global().register(name);
+        let answer = on_plain_thread(name, work).await;
+        drop(registrant);
+        answer?
+    })
+}
+
+/// The real libraries, the installed engine context and the shell's op bodies.
+struct ProdShortcutReads;
+
+impl ShortcutReads for ProdShortcutReads {
+    fn host_os(&self) -> HostOs {
+        HostOs::current()
+    }
+
+    fn library_entry(
+        &self,
+        runner: &'static str,
+        app_name: &str,
+    ) -> ReadFuture<Result<Option<Value>, String>> {
+        ProdReads.library_entry(runner, app_name)
+    }
+
+    fn global_settings(&self) -> ReadFuture<Result<Map<String, Value>, String>> {
+        on_thread("shortcuts-settings", || {
+            let engine = crate::engine_dispatch::engine_ctx()
+                .ok_or_else(|| SETTINGS_NOT_READY.to_string())?;
+            Ok(gamelib_engine::config::global_settings_merged(
+                engine,
+                &crate::settings_native::boot_facts(),
+            ))
+        })
+    }
+
+    fn file_exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+
+    fn gog_executable(&self, app_name: &str) -> ReadFuture<Result<Value, String>> {
+        let args = vec![json!(app_name)];
+        on_thread("gog_executable", move || {
+            crate::gog_dispatch::rpc_gog_op("gog_executable", &args)
+        })
+    }
+
+    fn gog_product_api(&self, app_name: &str) -> ReadFuture<Result<Value, String>> {
+        let args = vec![json!(app_name), json!([])];
+        on_thread("gog_product_api", move || {
+            crate::gog_dispatch::rpc_gog_op("gog_product_api", &args)
+        })
+    }
+
+    fn call(&self, op: CrateOp, request: Value) -> ReadFuture<Result<Value, String>> {
+        on_thread("shortcuts-op", move || match op {
+            CrateOp::Add => crate::shortcuts_dispatch::rpc_shortcuts_add(&[request]),
+        })
+    }
+
+    fn log(&self, line: &'static str) {
+        shell_log(line);
+    }
 }
 
 #[cfg(test)]
@@ -104,7 +311,6 @@ mod tests {
     use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
     use gamelib_store::host::StoreHost;
     use gamelib_testutil::FakeHome;
-    use serde_json::json;
     use std::path::PathBuf;
     use std::sync::Mutex;
 

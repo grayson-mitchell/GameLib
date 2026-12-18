@@ -15,19 +15,6 @@ const pair = {
 
 const shortcutsAsyncTable: FixtureTable<typeof shortcutsAsyncArgs> = {
   shortcutsExists: pair,
-  addShortcut: {
-    valid: [
-      ['abc', 'gog', true],
-      ['abc', 'gog', false],
-      ['abc', 'gog'],
-      ['abc', 'gog', null]
-    ],
-    invalid: [
-      ['abc', 'epic', true],
-      ['', 'gog', true],
-      ['abc', 'gog', 'yes']
-    ]
-  },
   removeShortcut: pair,
   addToSteam: pair,
   removeFromSteam: pair,

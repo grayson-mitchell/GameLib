@@ -100,7 +100,8 @@ import * as ts from 'typescript'
 // 332 -> 329 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 329.
 // 329 -> 328 at 98.1-14 (2026-12-19): `testUtils/wineFactsOracle/harness.ts` is deleted with the recorder's last cases (`callTool` is native); measured 328.
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
-const BACKEND_FILES_FLOOR = 324
+// 324 -> 323 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` is deleted (the goldens replay in Rust); measured 323.
+const BACKEND_FILES_FLOOR = 323
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const
@@ -257,19 +258,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_SHORTCUTS_EXIST',
     callers: SHORTCUT_RESOLVER_CALLERS,
     // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (the shortcuts channels, 98.1); the router callers use `addShortcuts` and its siblings, not the `resolve*` functions.
-    deletedBy: 98.1
-  },
-  // 94-22, the renderer's `addShortcut` (D-04, D-24): the game and the settings are the inputs only TypeScript
-  // holds (`const game`, then `const inputs` from the one non-exported input helper), and Rust writes the files
-  // and raises the notification (`notify: true`). The registered handle answers `existsAfter`.
-  {
-    name: 'resolveAddShortcut',
-    file: 'src/backend/humbleshortcuts/shortcuts.ts',
-    shape: 'resolver',
-    inputs: ['game', 'inputs'],
-    channel: 'RUST_SHORTCUTS_ADD',
-    callers: SHORTCUT_RESOLVER_CALLERS,
-    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (98.1).
     deletedBy: 98.1
   },
   // 94-22, the rest of the renderer's channels: remove, Add to Steam, Remove from Steam and is-added. Each gathers the

@@ -13,7 +13,6 @@
 
 /// `(channel, owning sub-phase)`, grouped by owner then sorted by channel.
 pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
-    ("addShortcut", "98.1"),
     ("addToSteam", "98.1"),
     ("isAddedToSteam", "98.1"),
     ("removeFromSteam", "98.1"),

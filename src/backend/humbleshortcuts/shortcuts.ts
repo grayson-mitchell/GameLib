@@ -28,8 +28,7 @@ import type { RustInvokeDeps } from '../host/rustInvokeDeps'
  *
  * Two families live here, both over `gamelib-shortcuts` and each deleted with the last store whose game data is
  * TypeScript (92.2):
- * - the renderer's channels, `resolveShortcutsExists`, `resolveAddShortcut`, `resolveRemoveShortcut`,
- *   `resolveAddToSteam`, `resolveRemoveFromSteam` and `resolveIsAddedToSteam`, registered by
+ * - the renderer's channels, `resolveShortcutsExists`, `resolveRemoveShortcut`, `resolveAddToSteam`, `resolveRemoveFromSteam` and `resolveIsAddedToSteam`, registered by
  *   `sidecar/shortcutsResolvers.ts`. Add and remove ask Rust to raise the result notification (`notify: true`)
  *   and resolve the op's outcome, whose `existsAfter` the registered handle answers the renderer with;
  * - the store managers' same-signature `addShortcuts`, `removeShortcuts` and `removeNonSteamGame`, which take
@@ -206,29 +205,6 @@ export async function resolveShortcutsExists(
     .title as string | undefined
   return deps.requestRustInvoke(RUST_SHORTCUTS_EXIST, [
     { appName, runner, title }
-  ])
-}
-
-/**
- * The renderer's `addShortcut`: Rust writes the shortcut files, raises the result notification and resolves
- * `{ written, failed, refused, existsAfter }`. The registered handle answers the renderer with `existsAfter`,
- * the disk re-check it sets its state from.
- */
-export async function resolveAddShortcut(
-  deps: ShortcutResolverDeps,
-  appName: string,
-  runner: Runner,
-  fromMenu: boolean | undefined
-): Promise<unknown> {
-  const game = deps.libraryManagers[runner].getGame(appName)
-  const inputs = await shortcutInputs(deps, game, 'add')
-  return deps.requestRustInvoke(RUST_SHORTCUTS_ADD, [
-    {
-      game: inputs.game,
-      settings: inputs.settings,
-      fromMenu,
-      notify: true
-    }
   ])
 }
 

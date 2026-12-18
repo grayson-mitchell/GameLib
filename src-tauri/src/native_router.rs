@@ -37,6 +37,7 @@ use crate::nile_native;
 use crate::relay_commands::echo_channel;
 use crate::runner_misc_native;
 use crate::settings_native;
+use crate::shortcuts_native;
 use crate::sideload_dispatch;
 use crate::signin_dispatch;
 use crate::steaminstall_dispatch;
@@ -665,6 +666,12 @@ pub(crate) const STEAMLAUNCH_SLICE: &str = "steamlaunch";
 /// settings reads. One durable FIFO worker, so a write the renderer has sent is applied before an exit, in the order it was
 /// sent, and a read queued behind it answers the written value.
 pub(crate) const SETTINGS_SLICE: &str = "settings";
+
+/// The slice that owns the shortcut channels in `nativeChannels.json` (Phase 98.1, 98.1-15): invoke channels only, so
+/// it has no send queue; the handlers build the input and run the `gamelib-shortcuts` op off the router's worker.
+/// Named here, with the other slices, for the manifest-slice test.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const SHORTCUTS_SLICE: &str = "shortcuts";
 
 /// Run one queued send on its slice worker: the channel picks the handler.
 fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> {
@@ -1561,6 +1568,9 @@ impl NativeRouter {
                 },
             );
         }
+        // Phase 98.1 (98.1-15): the renderer's shortcut channels, their input built in Rust. The sidecar no longer
+        // registers them (one owner).
+        invoke.insert("addShortcut", shortcuts_native::add_shortcut);
         // Phase 98.1 (98.1-07): the settings write and the reads behind it, on the durable `settings` slice. The sidecar no
         // longer registers either (one owner).
         invoke.insert("requestAppSettings", settings_native::request_app_settings);
@@ -2170,6 +2180,39 @@ mod tests {
             }
         }
         assert!(!router.queues.contains_key(LEGENDARY_SLICE));
+    }
+
+    #[test]
+    fn native_manifest_shortcuts_channels_are_registered_in_the_shortcuts_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let mut shortcuts: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == SHORTCUTS_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        shortcuts.sort_unstable();
+        assert_eq!(shortcuts, ["addShortcut"]);
+        let ctx = router.ctx();
+        for name in shortcuts {
+            // The shortcuts slice is invoke-only: no send queue exists for it.
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            let handler = router.invoke_handler(name).expect(name);
+            assert!(router.send_validator(name).is_none(), "{name}");
+            for args in vectors(&m["channels"][name], "invalid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                assert_eq!(tail(&err)["channel"], name, "{err}");
+            }
+            // The unit-test shell has no installed library, so a valid call is past the decode and fails on the
+            // first read, before any file is touched.
+            for args in vectors(&m["channels"][name], "valid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                assert!(!err.starts_with(IPC_INVALID_ARGS_MARKER), "{name}: {err}");
+                assert!(err.ends_with("not ready"), "{name}: {err}");
+            }
+        }
+        assert!(!router.queues.contains_key(SHORTCUTS_SLICE));
     }
 
     #[test]

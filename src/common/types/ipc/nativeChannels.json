@@ -6468,6 +6468,48 @@
       "returns": "boolean",
       "valid": [["wine"], ["/usr/bin/wine"]],
       "invalid": [[], [""], [5], [null], ["wine", "extra"]]
+    },
+    "addShortcut": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        {
+          "name": "fromMenu",
+          "type": "boolean",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary", true],
+        ["abc", "nile", false],
+        ["abc", "sideload", null],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "yes"],
+        ["abc", "gog", true, "extra"]
+      ]
     }
   }
 }

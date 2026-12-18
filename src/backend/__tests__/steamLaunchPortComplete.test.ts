@@ -1146,8 +1146,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  * 231 -> 229 at the same plan: the `runWineCommandForGame` and `runWineCommand` rows left with theirs; measured 229.
  * 229 -> 228 at 98.1-14 (2026-12-19): the `callTool` row left with its resolver; measured 228.
  * 228 -> 226 at the same plan: the two `enginewine/toolSettings.ts` rows left with the file; measured 226.
+ *
+ * 226 -> 225 at Phase 98.1 plan 98.1-15 (2026-12-19): the `resolveAddShortcut` row left `humbleShortcutsShimSchedule.test.ts`
+ * with its resolver; measured 225.
  */
-const PHASE_97_ROWS_FLOOR = 226
+const PHASE_97_ROWS_FLOOR = 225
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({
