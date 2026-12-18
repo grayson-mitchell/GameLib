@@ -31,7 +31,7 @@
  * REQ-31-07). Registers `setSetting` (send/listener) + `writeConfig` (invoke)
  * — the write path every Settings toggle and `ThemeSelector` depend on — plus
  * generic reads (`showUpdateSetting`,
- * `hasExecutable`, `isNative`; `getLogContent` moved to the Rust native router in
+ * `hasExecutable`; `isNative` moved to the Rust native router in Phase 98 plan 98-12; `getLogContent` moved to the Rust native router in
  * Phase 84 plan 84-05, `getSystemInfo` in Phase 88.1 plan 88.1-10). See the
  * write-path block comment above `registerSettingsFlows()`'s body for the
  * accepted D-02 Tauri↔Electron divergence.
@@ -97,7 +97,7 @@ function isContainedGameConfig(
 }
 
 /**
- * Registers the 7 settings read/write channels (6 invoke + 1 send:
+ * Registers the 6 settings read/write channels (5 invoke + 1 send:
  * `setSetting`). The name "the two settings-read invoke handlers" described
  * this module at Phase 30 plan 06 and was never updated as the write side and
  * the slice-6 diagnostics channels landed. Called once from
@@ -261,17 +261,8 @@ export function registerSettingsFlows(deps: {
       hasExecutable(executable as string)
   )
 
-  // main.ts:1567-1569 — NEW FINDING (31-RESEARCH.md Q1), runner-generic,
-  // the manager slice is the same one requestGameSettings uses.
-  deps.ipc.handle('isNative', async (_event: unknown, payload: unknown) => {
-    const { appName, runner } = (payload ?? {}) as {
-      appName?: string
-      runner?: keyof StoreManagers['library']
-    }
-    return deps.managers.library[runner as keyof StoreManagers['library']]
-      .getGame(appName as string)
-      .isNative()
-  })
+  // Phase 98 (98-12): `isNative` is a native `app-shell` channel (the Rust `game_native::is_native`: Steam from its metadata, the other
+  // runners from their install platform); the sidecar registers no handler for it (one owner).
 
   // ── GOG PRIVATE BRANCH (Phase 34.4 Plan 03, REQ-34.4-06) ──────────────────
   // Phase 92.1 (92.1-04, D-21): `getPrivateBranchPassword` and `setPrivateBranchPassword` are native `gog` channels (the Rust

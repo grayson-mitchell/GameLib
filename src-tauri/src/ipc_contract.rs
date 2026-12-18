@@ -1562,6 +1562,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "installWineVersion",
     "isEosOverlayEnabled",
     "isLoggedIn",
+    "isNative",
     "isRuntimeInstalled",
     "isSteamBottleEligible",
     "itad.getKeyStatus",

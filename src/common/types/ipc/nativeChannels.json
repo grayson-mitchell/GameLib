@@ -674,6 +674,37 @@
         ["abc", "gog", "extra"]
       ]
     },
+    "isNative": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "game",
+          "type": "{ appName: string (1..4096 UTF-16 units), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        [{ "appName": "1207658930", "runner": "gog" }],
+        [{ "appName": "abc", "runner": "legendary" }],
+        [{ "appName": "abc", "runner": "nile" }],
+        [{ "appName": "abc", "runner": "sideload" }],
+        [{ "appName": "220", "runner": "steam" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [{ "appName": "abc" }],
+        [{ "runner": "gog" }],
+        [{ "appName": "", "runner": "gog" }],
+        [{ "appName": 1, "runner": "gog" }],
+        [{ "appName": "abc", "runner": "epic" }],
+        [{ "appName": "abc", "runner": "gog", "extra": 1 }],
+        [{ "appName": "abc", "runner": "gog" }, "extra"]
+      ]
+    },
     "getInstallInfo": {
       "kind": "invoke",
       "slice": "app-shell",

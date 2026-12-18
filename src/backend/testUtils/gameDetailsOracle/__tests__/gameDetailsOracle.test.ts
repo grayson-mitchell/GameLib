@@ -16,7 +16,6 @@ import {
   writeOrCompareGameGolden,
   type GameCase,
   type GameChannel,
-  type HostOs,
   type RunnerWord,
   type Scenario,
   type TreeEntry
@@ -110,7 +109,8 @@ const FROZEN_CHANNELS = [
   'getGameInfo',
   'getExtraInfo',
   'getInstallInfo',
-  'getLaunchOptions'
+  'getLaunchOptions',
+  'isNative'
 ] as const
 type FrozenChannel = (typeof FROZEN_CHANNELS)[number]
 
@@ -186,6 +186,49 @@ const FROZEN_IDS: Partial<Record<GameChannel, readonly string[]>> = {
     'nile-empty',
     'sideload-empty',
     'steam-empty'
+  ],
+  // Phase 98 (98-12): `isNative` is served by Rust and its TypeScript (the `settingsFlowRegistration.ts` handler, the zod entry) is deleted.
+  // Its goldens stay under `golden/game/isNative`; `golden_game.rs` replays the thirty-two store cases and `game_native.rs` the seven Steam ones.
+  isNative: [
+    'gog-absent-darwin',
+    'gog-absent-linux',
+    'gog-absent-win32',
+    'gog-darwin-osx',
+    'gog-darwin-windows',
+    'gog-linux-linux',
+    'gog-linux-osx',
+    'gog-win32-windows',
+    'legendary-darwin-absent',
+    'legendary-darwin-mac',
+    'legendary-darwin-not-installed',
+    'legendary-darwin-windows',
+    'legendary-linux-mac',
+    'legendary-linux-windows',
+    'legendary-win32-mac',
+    'legendary-win32-windows',
+    'nile-darwin',
+    'nile-linux',
+    'nile-win32',
+    'sideload-absent',
+    'sideload-browser-darwin',
+    'sideload-browser-linux',
+    'sideload-browser-win32',
+    'sideload-darwin-Mac',
+    'sideload-darwin-Windows',
+    'sideload-linux-Mac',
+    'sideload-linux-Windows',
+    'sideload-linux-linux',
+    'sideload-linux-linux-capitalised',
+    'sideload-no-platform',
+    'sideload-win32-Windows',
+    'sideload-win32-linux',
+    'steam-darwin-forced-windows',
+    'steam-darwin-mac-arch-32',
+    'steam-darwin-mac-build',
+    'steam-darwin-no-metadata',
+    'steam-darwin-windows-only',
+    'steam-linux-windows-only',
+    'steam-win32-mac-arch-32'
   ]
 }
 
@@ -441,244 +484,11 @@ const PINNED_CASES: GameCase[] = [
   pinCase('steam-no-op', 'the Steam manager does nothing', 'steam', true)
 ]
 
-// ── isNative ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const nativeCase = (
-  id: string,
-  description: string,
-  runner: RunnerWord,
-  host: HostOs,
-  scenario: Scenario
-): GameCase => ({
-  id,
-  description,
-  channel: 'isNative',
-  runner,
-  args: [{ appName: APP[runner], runner }],
-  scenario: { ...scenario, host }
-})
-
-const withPlatform = (
-  runner: RunnerWord,
-  platform: string | undefined
-): Record<string, unknown> =>
-  entry(runner, {
-    install: platform === undefined ? {} : { platform },
-    is_installed: true
-  })
-
-const HOSTS: HostOs[] = ['darwin', 'linux', 'win32']
-
-const NATIVE_CASES: GameCase[] = [
-  // Epic: Windows is native on a Windows host; on a Mac a title is native when its install platform is Mac.
-  ...(
-    [
-      ['darwin', 'Mac'],
-      ['darwin', 'Windows'],
-      ['linux', 'Mac'],
-      ['linux', 'Windows'],
-      ['win32', 'Windows'],
-      ['win32', 'Mac']
-    ] as const
-  ).map(([host, platform]) =>
-    nativeCase(
-      `legendary-${host}-${platform.toLowerCase()}`,
-      `an Epic title installed for ${platform} on ${host}`,
-      'legendary',
-      host,
-      seeded('legendary', [withPlatform('legendary', platform)])
-    )
-  ),
-  nativeCase(
-    'legendary-darwin-not-installed',
-    'an Epic title with no install platform on a Mac is not native',
-    'legendary',
-    'darwin',
-    seeded('legendary', [withPlatform('legendary', undefined)])
-  ),
-  nativeCase(
-    'legendary-darwin-absent',
-    'an Epic title the mirror lacks reads the miss stub (logs) and is not native',
-    'legendary',
-    'darwin',
-    { legendary: { games: [] } }
-  ),
-  // Amazon: native only on a Windows host.
-  ...HOSTS.map((host) =>
-    nativeCase(
-      `nile-${host}`,
-      `an Amazon title on ${host}`,
-      'nile',
-      host,
-      seeded('nile', [withPlatform('nile', undefined)])
-    )
-  ),
-  // Sideload: no platform is false; Browser is true everywhere; Windows is true on a Windows host; Mac on a Mac; linux on Linux.
-  nativeCase(
-    'sideload-no-platform',
-    'an install with no platform is not native',
-    'sideload',
-    'linux',
-    seeded('sideload', [withPlatform('sideload', undefined)])
-  ),
-  nativeCase(
-    'sideload-absent',
-    'a title the library lacks has no platform',
-    'sideload',
-    'linux',
-    { sideload: [] }
-  ),
-  ...HOSTS.map((host) =>
-    nativeCase(
-      `sideload-browser-${host}`,
-      `a Browser game is native on ${host}`,
-      'sideload',
-      host,
-      seeded('sideload', [withPlatform('sideload', 'Browser')])
-    )
-  ),
-  ...(
-    [
-      ['win32', 'Windows'],
-      ['win32', 'linux'],
-      ['darwin', 'Mac'],
-      ['darwin', 'Windows'],
-      ['linux', 'linux'],
-      ['linux', 'Linux'],
-      ['linux', 'Mac'],
-      ['linux', 'Windows']
-    ] as const
-  ).map(([host, platform]) =>
-    nativeCase(
-      `sideload-${host}-${platform === 'Linux' ? 'linux-capitalised' : platform}`,
-      `a sideloaded title installed for ${platform} on ${host}`,
-      'sideload',
-      host,
-      seeded('sideload', [withPlatform('sideload', platform)])
-    )
-  ),
-  // GOG: the install platform is read first (a miss logs on every host), then Windows host, Mac with osx, Linux with linux.
-  ...(
-    [
-      ['win32', 'windows'],
-      ['darwin', 'osx'],
-      ['darwin', 'windows'],
-      ['linux', 'linux'],
-      ['linux', 'osx']
-    ] as const
-  ).map(([host, platform]) =>
-    nativeCase(
-      `gog-${host}-${platform}`,
-      `a GOG title installed for ${platform} on ${host}`,
-      'gog',
-      host,
-      seeded('gog', [withPlatform('gog', platform)])
-    )
-  ),
-  ...HOSTS.map((host) =>
-    nativeCase(
-      `gog-absent-${host}`,
-      `a GOG title the mirror lacks reads the miss stub (logs) on ${host}`,
-      'gog',
-      host,
-      { gog: [] }
-    )
-  ),
-  // Steam: native unless the metadata mirror says it must run in a bottle (macOS only).
-  nativeCase(
-    'steam-darwin-no-metadata',
-    'a Mac with no metadata yet is native',
-    'steam',
-    'darwin',
-    {
-      steam: { library: [entry('steam')] }
-    }
-  ),
-  nativeCase(
-    'steam-darwin-mac-arch-32',
-    'a 32-bit Mac title needs the bottle',
-    'steam',
-    'darwin',
-    {
-      steam: {
-        library: [entry('steam')],
-        metadata: { [APP.steam]: { mac_arch: '32' } }
-      }
-    }
-  ),
-  nativeCase(
-    'steam-darwin-windows-only',
-    'captured platforms with no Mac build need the bottle',
-    'steam',
-    'darwin',
-    {
-      steam: {
-        library: [entry('steam')],
-        metadata: {
-          [APP.steam]: { platformsCaptured: true, is_mac_native: false }
-        }
-      }
-    }
-  ),
-  nativeCase(
-    'steam-darwin-mac-build',
-    'captured platforms with a Mac build are native',
-    'steam',
-    'darwin',
-    {
-      steam: {
-        library: [entry('steam')],
-        metadata: {
-          [APP.steam]: { platformsCaptured: true, is_mac_native: true }
-        }
-      }
-    }
-  ),
-  nativeCase(
-    'steam-darwin-forced-windows',
-    'a title forced to Windows via the bottle is not native',
-    'steam',
-    'darwin',
-    {
-      steam: {
-        library: [entry('steam')],
-        metadata: { [APP.steam]: { forcedWindowsViaBottle: true } }
-      }
-    }
-  ),
-  nativeCase(
-    'steam-linux-windows-only',
-    'the bottle rules are macOS only: Linux is always native',
-    'steam',
-    'linux',
-    {
-      steam: {
-        library: [entry('steam')],
-        metadata: {
-          [APP.steam]: { platformsCaptured: true, is_mac_native: false }
-        }
-      }
-    }
-  ),
-  nativeCase(
-    'steam-win32-mac-arch-32',
-    'the bottle rules are macOS only: Windows is always native',
-    'steam',
-    'win32',
-    {
-      steam: {
-        library: [entry('steam')],
-        metadata: { [APP.steam]: { mac_arch: '32' } }
-      }
-    }
-  )
-]
-
 /** The recorder's case tables, by channel. */
 const CASES: Record<Exclude<GameChannel, FrozenChannel>, GameCase[]> = {
   isGameAvailable: AVAILABLE_CASES,
   changeInstallPath: CHANGE_PATH_CASES,
-  changeGameVersionPinnedStatus: PINNED_CASES,
-  isNative: NATIVE_CASES
+  changeGameVersionPinnedStatus: PINNED_CASES
 }
 
 const LIVE_CHANNELS = GAME_CHANNELS.filter(

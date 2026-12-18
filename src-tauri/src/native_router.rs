@@ -773,6 +773,9 @@ impl NativeRouter {
         // Phase 98 (98-11): the launch-option picker's list, answered by `game_native` (Epic and GOG read it in their crate), with a basic
         // Default named in the user's language in front of a non-empty list that has none.
         invoke.insert("getLaunchOptions", game_native::get_launch_options);
+        // Phase 98 (98-12): whether a game runs as it is on this host (Steam from its metadata, the others from their install platform),
+        // answered by `game_native`. The sidecar no longer registers it (one owner).
+        invoke.insert("isNative", game_native::is_native);
         invoke.insert("storeEmbedShow", store_embed_native::store_embed_show);
         invoke.insert("storeEmbedClose", store_embed_native::store_embed_close);
         invoke.insert("storeEmbedBack", store_embed_native::store_embed_back);

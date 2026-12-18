@@ -172,6 +172,11 @@ export interface NativeAsync {
   // Phase 98 (98-11): the launch options the game page offers, answered by the Rust `app-shell` slice: Epic and GOG read them in their crate,
   // the other runners have none; a basic Default option, named in the user's language, comes first when the list is non-empty and has none.
   getLaunchOptions: (appName: string, runner: Runner) => Promise<LaunchOption[]>
+  // Phase 98 (98-12): whether a game runs as it is on this host, answered by the Rust `app-shell` slice: Steam from its platform metadata
+  // (a title with no metadata is native), every other runner from its install platform (Epic: Windows, or a Mac build on a Mac; Amazon:
+  // Windows; sideload: a browser game anywhere, anything on Windows, a Mac or Linux build on its own host, nothing with no platform; GOG:
+  // Windows, `osx` on a Mac, `linux` on Linux).
+  isNative: (game: { appName: string; runner: Runner }) => Promise<boolean>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,

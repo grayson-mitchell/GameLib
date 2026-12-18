@@ -17,10 +17,12 @@ use std::fs;
 use std::path::PathBuf;
 
 use gamelib_app::game::{
-    extra_info_is_skipped, extra_info_op, extra_info_source, info_or_stub, install_info_op,
-    launch_options_op, prefix_of, shape_extra_info, shape_game_info, shape_install_info,
-    shape_launch_options, steam_enrich_failed_line, steam_needs_enrichment, ExtraRead, ExtraSource,
-    GameLog, DEFAULT_LAUNCH_NAME,
+    change_install_path_op, extra_info_is_skipped, extra_info_op, extra_info_source,
+    finish_availability, info_or_stub, install_info_op, is_native, launch_options_op,
+    native_needs_read, pinned_status_op, prefix_of, read_install_platform,
+    shape_change_install_path, shape_extra_info, shape_game_info, shape_install_info,
+    shape_launch_options, shape_pinned_status, stage_availability, steam_enrich_failed_line,
+    steam_needs_enrichment, ExtraRead, ExtraSource, GameLog, HostOs, DEFAULT_LAUNCH_NAME,
 };
 use serde_json::{json, Value};
 
@@ -39,6 +41,12 @@ const INSTALL_INFO_FLOOR: usize = 11;
 
 /// The fewest `getLaunchOptions` goldens the replay must cover (98-11).
 const LAUNCH_OPTIONS_FLOOR: usize = 13;
+
+/// The fewest goldens of the four 98-12 channels the replay must cover.
+const IS_NATIVE_FLOOR: usize = 39;
+const IS_GAME_AVAILABLE_FLOOR: usize = 26;
+const CHANGE_INSTALL_PATH_FLOOR: usize = 7;
+const PINNED_STATUS_FLOOR: usize = 8;
 
 const CHANNELS: [&str; 8] = [
     "getGameInfo",
@@ -510,6 +518,262 @@ fn the_launch_option_goldens_cover_every_runner_and_the_default_being_added() {
         })
         .count();
     assert!(added >= 3, "only {added} goldens added the basic default");
+}
+
+// ---------------------------------------------------------------------------------------------
+// isNative, isGameAvailable, changeInstallPath, changeGameVersionPinnedStatus (98-12)
+// ---------------------------------------------------------------------------------------------
+
+fn replay_is_native(id: &str, golden: &Value) {
+    let runner = text(golden, "runner");
+    assert!(recorded_calls(golden).is_empty(), "{id}: no call");
+    if runner == "steam" {
+        // Steam's rule is `gamelib_steamlaunch::route::is_native` over the metadata: the shell's `game_native.rs` replays these.
+        return;
+    }
+    let os = HostOs::from_word(text(golden, "host")).unwrap_or_else(|| panic!("{id}: host"));
+    let app = golden["args"][0]["appName"].as_str().unwrap();
+    let (platform, logs) = if native_needs_read(runner, os) {
+        let read = read_install_platform(runner, app, seeded_entry(golden, runner, app));
+        (read.platform, read.logs)
+    } else {
+        (None, vec![])
+    };
+    assert_eq!(
+        golden["reply"]["value"],
+        json!(is_native(runner, os, platform.as_deref())),
+        "{id}: the answer"
+    );
+    assert_logs(id, golden, &logs);
+}
+
+#[test]
+fn every_is_native_golden_replays() {
+    let cases = load_channel("isNative");
+    assert!(
+        cases.len() >= IS_NATIVE_FLOOR,
+        "only {} isNative goldens, the floor is {IS_NATIVE_FLOOR}",
+        cases.len()
+    );
+    let mut replayed = 0;
+    for (id, golden) in &cases {
+        replay_is_native(id, golden);
+        if golden["runner"] != "steam" {
+            replayed += 1;
+        }
+    }
+    assert!(replayed >= 32, "only {replayed} non-Steam isNative goldens");
+}
+
+#[test]
+fn every_runner_has_an_is_native_golden_on_every_host_it_decides_by() {
+    let cases = load_channel("isNative");
+    for runner in ["legendary", "gog", "nile", "sideload", "steam"] {
+        for host in ["darwin", "linux", "win32"] {
+            assert!(
+                cases
+                    .iter()
+                    .any(|(_, g)| g["runner"] == runner && g["host"] == host),
+                "{runner} has no isNative golden on {host}"
+            );
+        }
+    }
+}
+
+fn replay_is_game_available(id: &str, golden: &Value) {
+    let runner = text(golden, "runner");
+    let app = golden["args"][0]["appName"].as_str().unwrap();
+    let tree: Vec<String> = golden["scenario"]["tree"]
+        .as_array()
+        .map(|entries| {
+            entries
+                .iter()
+                .map(|entry| text(entry, "path").to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    let stage = stage_availability(runner, app, seeded_entry(golden, runner, app), true);
+    let answer = finish_availability(&stage.check, |path| {
+        path.strip_prefix("{root}/")
+            .is_some_and(|relative| tree.iter().any(|entry| entry == relative))
+    });
+    assert_eq!(golden["reply"]["value"], json!(answer), "{id}: the answer");
+    let mut lines = stage.logs.clone();
+    if let Some(failure) = enrichment_failure(golden, runner, app) {
+        lines.push(steam_enrich_failed_line(app, &failure));
+    }
+    assert_logs(id, golden, &lines);
+    // The only call a recording made was the Steam enrichment, held to its trigger by `check_steam_enrichment`.
+    assert!(
+        recorded_calls(golden)
+            .iter()
+            .all(|(channel, _)| channel == "steamlaunch_enrich"),
+        "{id}: the calls"
+    );
+}
+
+#[test]
+fn every_is_game_available_golden_replays() {
+    let cases = load_channel("isGameAvailable");
+    assert!(
+        cases.len() >= IS_GAME_AVAILABLE_FLOOR,
+        "only {} isGameAvailable goldens, the floor is {IS_GAME_AVAILABLE_FLOOR}",
+        cases.len()
+    );
+    for (id, golden) in &cases {
+        replay_is_game_available(id, golden);
+    }
+    for runner in ["legendary", "gog", "nile", "sideload", "steam"] {
+        assert!(
+            cases
+                .iter()
+                .any(|(_, g)| g["runner"] == runner && g["reply"]["value"] == true),
+            "{runner} has no available golden"
+        );
+        assert!(
+            cases
+                .iter()
+                .any(|(_, g)| g["runner"] == runner && g["reply"]["value"] == false),
+            "{runner} has no not-available golden"
+        );
+    }
+}
+
+fn replay_change_install_path(id: &str, golden: &Value, delta: bool) {
+    let runner = text(golden, "runner");
+    let args = &golden["args"][0];
+    let app = text(args, "appName");
+    let path = text(args, "path");
+    let call = change_install_path_op(runner, app, path);
+    let expected_calls: Vec<(String, Value)> = call
+        .iter()
+        .map(|(op, args)| (op.to_string(), Value::Array(args.clone())))
+        .collect();
+    assert_eq!(recorded_calls(golden), expected_calls, "{id}: the calls");
+
+    let moved = call.is_some();
+    let answer = call.map(|(op, _)| scripted_op(golden, op));
+    let shaped = shape_change_install_path(runner, answer);
+    assert_eq!(shaped.reply, recorded_reply(golden), "{id}: the reply");
+
+    if !delta {
+        assert_logs(id, golden, &shaped.logs);
+        return;
+    }
+    // The TypeScript wrote `Finished changing install path of <app> to <path>.` for every runner, the renderer's app name and path in it,
+    // even a runner that changed nothing. Rust writes a `Finished` line only for a runner that moved the path, names the runner, and
+    // never the app or the path; a runner that changed nothing says so instead. The difference holds when the recorded lines without the
+    // old line equal ours without the new one (Steam, which wrote nothing else, now writes its one `not supported` line).
+    let recorded = golden_logs(golden);
+    let is_old =
+        |line: &(String, String, String)| line.2.starts_with("Finished changing install path of ");
+    assert_eq!(
+        recorded.iter().filter(|line| is_old(line)).count(),
+        1,
+        "{id}: the recording wrote the old line"
+    );
+    let recorded_rest: Vec<_> = recorded
+        .iter()
+        .filter(|line| !is_old(line))
+        .cloned()
+        .collect();
+    let ours = logs_of(&shaped.logs);
+    let is_new = |line: &(String, String, String)| {
+        line.2
+            .starts_with("Finished changing the install path of a ")
+    };
+    let ours_new: Vec<_> = ours.iter().filter(|line| is_new(line)).collect();
+    let ours_rest: Vec<_> = ours.iter().filter(|line| !is_new(line)).cloned().collect();
+    if moved {
+        assert_eq!(ours_new.len(), 1, "{id}: the new Finished line");
+        assert!(
+            !ours_new[0].2.contains(app) && !ours_new[0].2.contains(path),
+            "{id}: the line names neither the app nor the path"
+        );
+        assert_eq!(ours_rest, recorded_rest, "{id}: the other lines");
+    } else {
+        assert!(
+            ours_new.is_empty(),
+            "{id}: a runner that moved nothing writes no Finished line"
+        );
+        if runner == "steam" {
+            assert!(recorded_rest.is_empty(), "{id}: Steam wrote nothing else");
+            assert_eq!(ours_rest.len(), 1, "{id}: Steam says it is not supported");
+        } else {
+            assert_eq!(ours_rest, recorded_rest, "{id}: the warning");
+        }
+    }
+    for line in &ours {
+        assert!(
+            !line.2.contains(path) && !line.2.contains(app),
+            "{id}: no line names the app or the path"
+        );
+    }
+}
+
+#[test]
+fn every_change_install_path_golden_replays() {
+    let deltas = load_deltas();
+    let cases = load_channel("changeInstallPath");
+    assert!(
+        cases.len() >= CHANGE_INSTALL_PATH_FLOOR,
+        "only {} changeInstallPath goldens, the floor is {CHANGE_INSTALL_PATH_FLOOR}",
+        cases.len()
+    );
+    let mut deltas_seen = 0;
+    for (id, golden) in &cases {
+        let delta = deltas.contains_key(&format!("changeInstallPath/{id}"));
+        deltas_seen += usize::from(delta);
+        replay_change_install_path(id, golden, delta);
+    }
+    // Every case that logged the old line is a delta; the two rejections wrote nothing and are not.
+    assert_eq!(deltas_seen, 5);
+    for runner in ["legendary", "gog", "nile", "sideload", "steam"] {
+        assert!(
+            cases.iter().any(|(_, g)| g["runner"] == runner),
+            "{runner} has no changeInstallPath golden"
+        );
+    }
+}
+
+fn replay_pinned_status(id: &str, golden: &Value) {
+    let runner = text(golden, "runner");
+    let args = golden["args"].as_array().unwrap();
+    let app = args[0].as_str().unwrap();
+    let status = args[2].as_bool().unwrap();
+    let call = pinned_status_op(runner, app, status);
+    let expected_calls: Vec<(String, Value)> = call
+        .iter()
+        .map(|(op, args)| (op.to_string(), Value::Array(args.clone())))
+        .collect();
+    assert_eq!(recorded_calls(golden), expected_calls, "{id}: the calls");
+    let answer = call.map(|(op, _)| scripted_op(golden, op));
+    let logs = shape_pinned_status(runner, app, answer);
+    assert_eq!(
+        golden["reply"]["value"],
+        Value::Null,
+        "{id}: a send answers nothing"
+    );
+    assert_logs(id, golden, &logs);
+}
+
+#[test]
+fn every_pinned_status_golden_replays() {
+    let cases = load_channel("changeGameVersionPinnedStatus");
+    assert!(
+        cases.len() >= PINNED_STATUS_FLOOR,
+        "only {} changeGameVersionPinnedStatus goldens, the floor is {PINNED_STATUS_FLOOR}",
+        cases.len()
+    );
+    for (id, golden) in &cases {
+        replay_pinned_status(id, golden);
+    }
+    for runner in ["legendary", "gog", "nile", "sideload", "steam"] {
+        assert!(
+            cases.iter().any(|(_, g)| g["runner"] == runner),
+            "{runner} has no pinned-status golden"
+        );
+    }
 }
 
 #[test]

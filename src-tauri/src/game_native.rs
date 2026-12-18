@@ -1,5 +1,5 @@
-//! The game page's renderer channels, answered by the Rust native router (Phase 98, 98-10, 98-11): `getGameInfo` for every runner,
-//! `setGameMetadataOverride`, and (98-11) `getExtraInfo`, `getInstallInfo` and `getLaunchOptions`.
+//! The game page's renderer channels, answered by the Rust native router (Phase 98, 98-10, 98-11, 98-12): `getGameInfo` for every runner,
+//! `setGameMetadataOverride`, (98-11) `getExtraInfo`, `getInstallInfo` and `getLaunchOptions`, and (98-12) `isNative`.
 //!
 //! The decisions are `gamelib_app::game` (pure, pinned to goldens recorded from the real TypeScript dispatch over the five production
 //! library managers); this file is the courier `src/backend/gamedetails/dispatch.ts` was. Each runner's library is read through the
@@ -21,9 +21,10 @@
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use gamelib_app::game::{
     extra_info_is_skipped, extra_info_op, extra_info_source, finish_game_info, info_or_stub,
-    install_info_op, launch_options_op, shape_extra_info, shape_install_info, shape_launch_options,
+    install_info_op, is_native as host_is_native, launch_options_op, native_needs_read,
+    read_install_platform, shape_extra_info, shape_install_info, shape_launch_options,
     stage_game_info, steam_enrich_failed_line, steam_needs_enrichment, ExtraRead, ExtraSource,
-    GameLog, InfoRead, LogLevel, Next, DEFAULT_LAUNCH_NAME, DEFAULT_LAUNCH_NAME_KEY,
+    GameLog, HostOs, InfoRead, LogLevel, Next, DEFAULT_LAUNCH_NAME, DEFAULT_LAUNCH_NAME_KEY,
     INSTALL_PLATFORMS, RUNNERS,
 };
 use gamelib_i18n::Catalog;
@@ -355,6 +356,89 @@ pub(crate) fn get_extra_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFu
         let (app_name, runner) = parse_get_game_info(&args)
             .map_err(|(path, code)| invalid_args("getExtraInfo", &[path], &[code]))?;
         get_extra_info_with(&ProdReads, runner, &app_name).await
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// isNative (98-12)
+// ---------------------------------------------------------------------------------------------
+
+/// The one object argument of these channels: exactly one argument, a plain object.
+fn one_object(args: &[Value]) -> Result<&serde_json::Map<String, Value>, Rejection> {
+    match args {
+        [] => Err(("(args)", "too_small")),
+        [Value::Object(map)] => Ok(map),
+        [_] => Err(("0", "invalid_type")),
+        _ => Err(("(args)", "too_big")),
+    }
+}
+
+/// The object's `appName`: a string of 1 to 4096 UTF-16 units.
+fn object_app_name(map: &serde_json::Map<String, Value>) -> Result<String, Rejection> {
+    let Some(Value::String(name)) = map.get("appName") else {
+        return Err(("0.appName", "invalid_type"));
+    };
+    match name.encode_utf16().count() {
+        0 => Err(("0.appName", "too_small")),
+        units if units > APP_NAME_MAX_UTF16 => Err(("0.appName", "too_big")),
+        _ => Ok(name.clone()),
+    }
+}
+
+/// The object's `runner`: one of the five runner words.
+fn object_runner(map: &serde_json::Map<String, Value>) -> Result<&'static str, Rejection> {
+    match map.get("runner") {
+        Some(Value::String(word)) => RUNNERS
+            .iter()
+            .find(|runner| **runner == word)
+            .copied()
+            .ok_or(("0.runner", "invalid_value")),
+        _ => Err(("0.runner", "invalid_type")),
+    }
+}
+
+/// Decodes `[{ appName, runner }]`, the sidecar's strict object (`isNative` and `isGameAvailable`): no other key is allowed.
+pub(crate) fn parse_game_object(args: &[Value]) -> Result<GameInfoArgs, Rejection> {
+    let map = one_object(args)?;
+    if map.keys().any(|key| key != "appName" && key != "runner") {
+        return Err(("0", "unrecognized_keys"));
+    }
+    Ok((object_app_name(map)?, object_runner(map)?))
+}
+
+/// The whole `isNative` flow over `reads` on `os`: Steam asks its metadata (`gamelib_steamlaunch::route::is_native`; a title with no entry
+/// is native); the other four read the install platform when their rule decides by it (a miss logs the runner's own lines) and answer.
+pub(crate) async fn is_native_with(
+    reads: &dyn RunnerReads,
+    runner: &'static str,
+    app_name: &str,
+    os: HostOs,
+) -> Result<bool, String> {
+    if runner == "steam" {
+        return Ok(gamelib_steamlaunch::route::is_native(
+            os == HostOs::Mac,
+            reads.steam_metadata(app_name).as_ref(),
+        ));
+    }
+    let platform = if native_needs_read(runner, os) {
+        let found = reads.library_entry(runner, app_name).await?;
+        let read = read_install_platform(runner, app_name, found);
+        reads.log(&read.logs);
+        read.platform
+    } else {
+        None
+    };
+    Ok(host_is_native(runner, os, platform.as_deref()))
+}
+
+/// `isNative` (invoke, slice `app-shell`): whether a game runs as it is on this host.
+pub(crate) fn is_native(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let (app_name, runner) = parse_game_object(&args)
+            .map_err(|(path, code)| invalid_args("isNative", &[path], &[code]))?;
+        is_native_with(&ProdReads, runner, &app_name, HostOs::current())
+            .await
+            .map(Value::Bool)
     })
 }
 
@@ -1555,5 +1639,183 @@ mod tests {
         assert_eq!(err(json!([{ "appName": "a" }])), "bad-args");
         assert!(parse_set_game_metadata_override(&[]).is_err());
         assert!(parse_set_game_metadata_override(&[json!({ "appName": "a" }), json!(1)]).is_err());
+    }
+
+    // ── isNative (98-12) ──────────────────────────────────────────────────────────────────────────────
+
+    fn golden_dir(channel: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/gamelib-app/tests/fixtures/golden/game")
+            .join(channel)
+    }
+
+    /// Every golden of `channel` as `(id, json)`.
+    fn goldens(channel: &str) -> Vec<(String, Value)> {
+        let mut cases: Vec<(String, Value)> = std::fs::read_dir(golden_dir(channel))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+            .map(|path| {
+                let id = path.file_stem().unwrap().to_string_lossy().into_owned();
+                (
+                    id,
+                    serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap(),
+                )
+            })
+            .collect();
+        cases.sort_by(|a, b| a.0.cmp(&b.0));
+        cases
+    }
+
+    /// The scenario's library entry for `app` in `runner`'s list.
+    fn seeded(golden: &Value, runner: &str, app: &str) -> Option<Value> {
+        let scenario = &golden["scenario"];
+        let list = match runner {
+            "legendary" => scenario["legendary"]["games"].as_array(),
+            "steam" => scenario["steam"]["library"].as_array(),
+            other => scenario[other].as_array(),
+        }?;
+        list.iter()
+            .find(|entry| entry["app_name"].as_str() == Some(app))
+            .cloned()
+    }
+
+    fn leak(text: &str) -> &'static str {
+        Box::leak(text.to_string().into_boxed_str())
+    }
+
+    fn runner_of(golden: &Value) -> &'static str {
+        RUNNERS
+            .iter()
+            .find(|runner| **runner == golden["runner"].as_str().unwrap())
+            .copied()
+            .unwrap()
+    }
+
+    fn lines_of(lines: &[GameLog]) -> Vec<(String, String, String)> {
+        let mut out: Vec<_> = lines
+            .iter()
+            .map(|l| {
+                (
+                    l.level.word().to_string(),
+                    l.prefix.to_string(),
+                    l.text.clone(),
+                )
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    fn recorded_lines(golden: &Value) -> Vec<(String, String, String)> {
+        let mut out: Vec<_> = golden["logs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| {
+                (
+                    l["level"].as_str().unwrap().to_string(),
+                    l["prefix"].as_str().unwrap().to_string(),
+                    l["text"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn every_is_native_golden_replays_through_the_flow_including_steams_rule() {
+        let cases = goldens("isNative");
+        assert!(cases.len() >= 39, "only {} isNative goldens", cases.len());
+        let mut steam = 0;
+        for (id, golden) in &cases {
+            let runner = runner_of(golden);
+            let app = leak(golden["args"][0]["appName"].as_str().unwrap());
+            let os = HostOs::from_word(golden["host"].as_str().unwrap()).unwrap();
+            let mut reads = FakeReads::new();
+            if let Some(entry) = seeded(golden, runner, app) {
+                reads.entries = vec![(app, entry)];
+            }
+            reads.metadata = golden["scenario"]["steam"]["metadata"].get(app).cloned();
+            let answer = tauri::async_runtime::block_on(is_native_with(&reads, runner, app, os));
+            assert_eq!(
+                answer,
+                Ok(golden["reply"]["value"].as_bool().unwrap()),
+                "{id}"
+            );
+            assert_eq!(
+                lines_of(&reads.logged.lock().unwrap()),
+                recorded_lines(golden),
+                "{id}: logs"
+            );
+            steam += usize::from(runner == "steam");
+        }
+        assert!(steam >= 7, "only {steam} Steam isNative goldens");
+    }
+
+    #[test]
+    fn a_steam_title_with_no_metadata_is_native_and_reads_no_library_entry() {
+        let reads = FakeReads::new();
+        for os in [HostOs::Mac, HostOs::Windows, HostOs::Linux] {
+            let answer = tauri::async_runtime::block_on(is_native_with(&reads, "steam", "220", os));
+            assert_eq!(answer, Ok(true));
+        }
+        assert_eq!(reads.entry_reads.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn amazon_and_epic_off_a_mac_read_no_entry() {
+        let reads = FakeReads::new();
+        for (runner, os) in [
+            ("nile", HostOs::Mac),
+            ("nile", HostOs::Windows),
+            ("legendary", HostOs::Windows),
+            ("legendary", HostOs::Linux),
+        ] {
+            let _ = tauri::async_runtime::block_on(is_native_with(&reads, runner, "a", os));
+        }
+        assert_eq!(reads.entry_reads.load(Ordering::SeqCst), 0);
+        assert!(reads.logged.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_object_decoder_takes_a_name_and_a_runner_and_no_other_key() {
+        assert_eq!(
+            parse_game_object(&[json!({ "appName": "abc", "runner": "gog" })]),
+            Ok(("abc".to_string(), "gog"))
+        );
+        let err = |args: &[Value]| parse_game_object(args).unwrap_err();
+        assert_eq!(err(&[]), ("(args)", "too_small"));
+        assert_eq!(err(&[json!("a")]), ("0", "invalid_type"));
+        assert_eq!(err(&[json!(null)]), ("0", "invalid_type"));
+        assert_eq!(err(&[json!({}), json!(1)]), ("(args)", "too_big"));
+        assert_eq!(
+            err(&[json!({ "runner": "gog" })]),
+            ("0.appName", "invalid_type")
+        );
+        assert_eq!(
+            err(&[json!({ "appName": "", "runner": "gog" })]),
+            ("0.appName", "too_small")
+        );
+        assert_eq!(
+            err(&[json!({ "appName": "x".repeat(4097), "runner": "gog" })]),
+            ("0.appName", "too_big")
+        );
+        assert_eq!(
+            err(&[json!({ "appName": "a" })]),
+            ("0.runner", "invalid_type")
+        );
+        assert_eq!(
+            err(&[json!({ "appName": "a", "runner": "epic" })]),
+            ("0.runner", "invalid_value")
+        );
+        assert_eq!(
+            err(&[json!({ "appName": "a", "runner": "gog", "extra": 1 })]),
+            ("0", "unrecognized_keys")
+        );
+        assert!(
+            parse_game_object(&[json!({ "appName": "x".repeat(4096), "runner": "steam" })]).is_ok()
+        );
     }
 }

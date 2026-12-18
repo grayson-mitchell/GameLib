@@ -2,12 +2,7 @@ import { z } from 'zod'
 
 import type { AppSettings, GameSettings } from '../../types'
 
-import {
-  nonEmptyString,
-  runnerArg,
-  type InvokeFns,
-  type SendFns
-} from './schemaTypes'
+import { nonEmptyString, type InvokeFns, type SendFns } from './schemaTypes'
 import {
   appSettingsSchema,
   appSettingsShape,
@@ -54,9 +49,7 @@ export const settingsAsyncArgs = {
   writeConfig: z.tuple([
     z.strictObject({ appName: nonEmptyString(), config: configArg })
   ]),
-  isNative: z.tuple([
-    z.strictObject({ appName: nonEmptyString(), runner: runnerArg() })
-  ]),
+  // Phase 98 (98-12): `isNative` is a native `app-shell` channel (`nativeChannels.json`); its strict decode lives in the Rust handler.
   hasExecutable: z.tuple([nonEmptyString()])
   // Phase 92.1 (92.1-04, D-21): `getPrivateBranchPassword` and `setPrivateBranchPassword` are native `gog` channels
   // (`nativeChannels.json`); their bounds live in the Rust decode (a password of at most 1024 UTF-16 units, never logged).
@@ -67,7 +60,6 @@ interface SettingsAsyncReturns {
   requestAppSettings: AppSettings
   requestGameSettings: Promise<GameSettings>
   writeConfig: void
-  isNative: boolean
   hasExecutable: Promise<boolean>
 }
 

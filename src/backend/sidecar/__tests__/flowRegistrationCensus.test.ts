@@ -168,7 +168,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 88.1 Plan 10 (D-19): invoke 10 -> 9 -- `getSystemInfo` is a native `info` channel.
   // Phase 92.1 Plan 04 (D-21): invoke 9 -> 7 -- `getPrivateBranchPassword` and `setPrivateBranchPassword` are native `gog` channels.
   // Phase 98 Plan 01 (2026-12-18): invoke 7 -> 6 -- `getMaxCpus` is a native `app-shell` invoke of the Rust router.
-  'settingsFlowRegistration.ts': { invoke: 6, send: 1 },
+  // Phase 98 Plan 12 (2026-12-18): invoke 6 -> 5 -- `isNative` is a native `app-shell` invoke of the Rust router.
+  'settingsFlowRegistration.ts': { invoke: 5, send: 1 },
   // Phase 72 Plan 09 (2026-11-08): send 17 -> 16 -- the renderer `removeFolder` channel deleted (D-09).
   // Quick 261115-tk8 (2026-11-15, 6254354b2): send 16 -> 11 -- the dead Heroic-era link channels
   // `openWeblate`, `openSupportPage`, `openDiscordLink`, `openGithubSponsorsPage` and
@@ -425,8 +426,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Lowered 49 -> 48 by Phase 98 Plan 11 (2026-12-18): `getInstallInfo` went native (gameDetails invoke 7 -> 6). The floor is the measured count.
  *
  * Lowered 48 -> 47 by Phase 98 Plan 11 (2026-12-18): `getLaunchOptions` went native (gameDetails invoke 6 -> 5). The floor is the measured count.
+ *
+ * Lowered 47 -> 46 by Phase 98 Plan 12 (2026-12-18): `isNative` went native (settings invoke 6 -> 5). The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 47
+const REGISTRATIONS_FLOOR = 46
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -498,7 +501,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=47 registrations, >=10 modules with at least one)', () => {
+    it('the registration counter finds the family (>=46 registrations, >=10 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

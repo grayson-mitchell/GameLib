@@ -1920,40 +1920,15 @@
     {
       "channel": "isNative",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              }
-            },
-            "required": [
-              "appName",
-              "runner"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "game",
+          "type": "{ appName: string (1..4096 UTF-16 units), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "isRuntimeInstalled",

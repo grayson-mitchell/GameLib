@@ -584,21 +584,8 @@ describe('sidecar settings generic reads (Phase 31 Plan 01)', () => {
     expect(typeof response?.result).toBe('boolean')
   })
 
-  it('isNative routes through libraryManagerMap[runner].getGame(appName).isNative(), not the unported marker', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'is-native-1', 'isNative', [
-      { appName: '999001', runner: 'steam' }
-    ])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'is-native-1') as
-      | { ok: boolean; result?: unknown; error?: string }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(response?.error).toBeUndefined()
-    expect(response?.result).toBe(true)
-    expect(mockedSteamGetGame).toHaveBeenCalledWith('999001')
-  })
+  // Phase 98 (98-12): `isNative` is a native `app-shell` invoke of the Rust router (`game_native::is_native`); its parity with every router's rule
+  // is pinned by the golden replay in `gamelib-app/tests/golden_game.rs` and `game_native.rs`, and the sidecar registers none (nativeChannelOwnership).
 
   // Invariant B (REQ-31-07) ORIGINALLY: getUserInfo (Epic-only) was
   // deliberately NOT ported in Phase 31 (31-RESEARCH.md Q1 — not reached by

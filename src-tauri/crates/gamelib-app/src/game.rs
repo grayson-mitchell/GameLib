@@ -564,6 +564,305 @@ pub fn shape_launch_options(
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// isNative, isGameAvailable, changeInstallPath and changeGameVersionPinnedStatus (98-12)
+// ---------------------------------------------------------------------------------------------
+
+/// The host the app runs on, in the three the app ships for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostOs {
+    Mac,
+    Windows,
+    Linux,
+}
+
+impl HostOs {
+    /// The host named by the word Node's `process.platform` gave (what the goldens record).
+    pub fn from_word(word: &str) -> Option<HostOs> {
+        match word {
+            "darwin" => Some(HostOs::Mac),
+            "win32" => Some(HostOs::Windows),
+            "linux" => Some(HostOs::Linux),
+            _ => None,
+        }
+    }
+
+    /// The host this build runs on.
+    pub fn current() -> HostOs {
+        if cfg!(target_os = "macos") {
+            HostOs::Mac
+        } else if cfg!(windows) {
+            HostOs::Windows
+        } else {
+            HostOs::Linux
+        }
+    }
+}
+
+/// Whether `runner`'s `isNative` reads the game's install platform on `os`. GOG and sideload read first on every host (a GOG miss logs its
+/// one line even on Windows, where the answer is `true` regardless); Epic reads only on macOS, the one host where the platform decides;
+/// Amazon never reads (its answer is the host alone). Steam reads its metadata instead, which the caller owns.
+pub fn native_needs_read(runner: &str, os: HostOs) -> bool {
+    match runner {
+        "gog" | "sideload" => true,
+        "legendary" => os == HostOs::Mac,
+        _ => false,
+    }
+}
+
+/// The install platform a runner's read answered and the lines the read wrote.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NativeRead {
+    pub platform: Option<String>,
+    pub logs: Vec<GameLog>,
+}
+
+/// The install platform in `found` (the runner's library entry, `None` for a title it lacks: the miss stub, with its log lines, for Epic,
+/// GOG and Amazon; nothing for a sideloaded title).
+pub fn read_install_platform(runner: &str, app_name: &str, found: Option<Value>) -> NativeRead {
+    let InfoRead { info, logs } = info_or_stub(runner, app_name, found, true);
+    let platform = info
+        .get("install")
+        .and_then(|install| install.get("platform"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    NativeRead { platform, logs }
+}
+
+/// Whether a game runs as it is on `os`, for the four runners that read an install platform. Epic: Windows, or a Mac build on a Mac.
+/// Amazon: Windows only. Sideload: nothing without a platform; a browser game anywhere; anything on Windows; a Mac build on a Mac; a
+/// Linux build (any case) on Linux. GOG: Windows, `osx` on a Mac, `linux` on Linux (both exact). Steam is not decided here: its rule
+/// reads the metadata (`gamelib_steamlaunch::route::is_native`), and a title with no entry is native, which is what this answers for it.
+pub fn is_native(runner: &str, os: HostOs, install_platform: Option<&str>) -> bool {
+    match runner {
+        "legendary" => {
+            os == HostOs::Windows || (os == HostOs::Mac && install_platform == Some("Mac"))
+        }
+        "nile" => os == HostOs::Windows,
+        "sideload" => {
+            let Some(platform) = install_platform.filter(|platform| !platform.is_empty()) else {
+                return false;
+            };
+            platform == "Browser"
+                || os == HostOs::Windows
+                || (os == HostOs::Mac && platform == "Mac")
+                || (os == HostOs::Linux && platform.to_lowercase() == "linux")
+        }
+        "gog" => {
+            os == HostOs::Windows
+                || (os == HostOs::Mac && install_platform == Some("osx"))
+                || (os == HostOs::Linux && install_platform == Some("linux"))
+        }
+        _ => true,
+    }
+}
+
+/// What `isGameAvailable` still has to find out once the library entry is read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Availability {
+    /// Answered without a look at the disk.
+    Known(bool),
+    /// Available exactly when this path exists on disk.
+    PathExists(String),
+}
+
+/// Whether a JSON value is a non-empty string (the JavaScript truthiness of a path).
+fn non_empty_text(value: Option<&Value>) -> Option<&str> {
+    value
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+}
+
+/// `isGameAvailable` over one runner's info: GOG, Epic, Amazon and Steam answer for an installed game whose install path is set (and that
+/// path must exist); a sideloaded title answers `true` for a browser game whatever is on disk, otherwise by its executable (never its
+/// install path), and `false` with no install.
+pub fn availability_check(runner: &str, info: &Value) -> Availability {
+    let install = info.get("install");
+    if runner == "sideload" {
+        if install
+            .and_then(|install| install.get("platform"))
+            .and_then(Value::as_str)
+            == Some("Browser")
+        {
+            return Availability::Known(true);
+        }
+        return match non_empty_text(install.and_then(|install| install.get("executable"))) {
+            Some(executable) => Availability::PathExists(executable.to_string()),
+            None => Availability::Known(false),
+        };
+    }
+    if info.get("is_installed") != Some(&Value::Bool(true)) {
+        return Availability::Known(false);
+    }
+    match non_empty_text(install.and_then(|install| install.get("install_path"))) {
+        Some(path) => Availability::PathExists(path.to_string()),
+        None => Availability::Known(false),
+    }
+}
+
+/// The read of `isGameAvailable` and the lines it wrote.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AvailabilityStage {
+    pub logs: Vec<GameLog>,
+    pub check: Availability,
+}
+
+/// Steps one and two of `isGameAvailable`: Amazon and Steam read their info through the manager (a miss reads the stub, with its lines),
+/// GOG, Epic and sideload read their library's entry directly (a miss writes nothing). `found` is the library's entry, `None` for a title it
+/// lacks; `first_steam_miss` is whether this is the first Steam miss for the id in this process.
+pub fn stage_availability(
+    runner: &str,
+    app_name: &str,
+    found: Option<Value>,
+    first_steam_miss: bool,
+) -> AvailabilityStage {
+    match runner {
+        "nile" | "steam" => {
+            let InfoRead { info, logs } = info_or_stub(runner, app_name, found, first_steam_miss);
+            AvailabilityStage {
+                logs,
+                check: availability_check(runner, &info),
+            }
+        }
+        _ => AvailabilityStage {
+            logs: vec![],
+            check: availability_check(runner, &found.unwrap_or_else(|| json!({}))),
+        },
+    }
+}
+
+/// Step three of `isGameAvailable`: `exists` answers whether a path is on disk.
+pub fn finish_availability(check: &Availability, exists: impl FnOnce(&str) -> bool) -> bool {
+    match check {
+        Availability::Known(answer) => *answer,
+        Availability::PathExists(path) => exists(path),
+    }
+}
+
+/// The op (and its arguments, host aside) that records a game's new install path; `None` for a runner that does not take it (GOG has no
+/// op that records a changed path, a sideloaded title keeps its own, and Steam owns its install folder).
+pub fn change_install_path_op(
+    runner: &str,
+    app_name: &str,
+    path: &str,
+) -> Option<(&'static str, Vec<Value>)> {
+    match runner {
+        "legendary" => Some((
+            "legendary_change_install_path",
+            vec![json!({ "appName": app_name, "newPath": path })],
+        )),
+        "nile" => Some((
+            "nile_change_install_path",
+            vec![json!(app_name), json!(path)],
+        )),
+        _ => None,
+    }
+}
+
+/// The reply of `changeInstallPath` (a rejection is the crate's own text) and every line written for it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PathShaped {
+    pub reply: Result<Value, String>,
+    pub logs: Vec<GameLog>,
+}
+
+/// What `changeInstallPath` answers once the runner's op ran (`answer` is `None` for a runner that has no op). A runner that moved the
+/// path writes one `Finished` line naming the runner, never the app or the path; one that changed nothing says so in one line and writes no
+/// `Finished` line; a rejection writes nothing and rejects with the crate's text.
+pub fn shape_change_install_path(
+    runner: &str,
+    answer: Option<Result<Value, String>>,
+) -> PathShaped {
+    match answer {
+        Some(Ok(_)) => PathShaped {
+            reply: Ok(Value::Null),
+            logs: vec![line(
+                LogLevel::Info,
+                "Backend",
+                format!(
+                    "Finished changing the install path of a {} game.",
+                    prefix_of(runner)
+                ),
+            )],
+        },
+        Some(Err(error)) => PathShaped {
+            reply: Err(error),
+            logs: vec![],
+        },
+        None => PathShaped {
+            reply: Ok(Value::Null),
+            logs: vec![match runner {
+                "gog" => line(
+                    LogLevel::Warning,
+                    "Gog",
+                    "changeGameInstallPath is not routed to Rust for GOG".to_string(),
+                ),
+                "steam" => line(
+                    LogLevel::Warning,
+                    "Steam",
+                    "changeGameInstallPath is not supported for Steam: the install folder is Steam's"
+                        .to_string(),
+                ),
+                _ => line(
+                    LogLevel::Warning,
+                    "",
+                    "changeGameInstallPath not implemented on Sideload Library Manager".to_string(),
+                ),
+            }],
+        },
+    }
+}
+
+/// The op (and its arguments, host aside) that records a game's version-pinned flag; `None` for a runner that has no pinning.
+pub fn pinned_status_op(
+    runner: &str,
+    app_name: &str,
+    status: bool,
+) -> Option<(&'static str, Vec<Value>)> {
+    match runner {
+        "gog" => Some((
+            "gog_change_pinned_status",
+            vec![json!(app_name), json!(status)],
+        )),
+        "nile" => Some((
+            "nile_change_version_pinned_status",
+            vec![json!(app_name), json!(status)],
+        )),
+        _ => None,
+    }
+}
+
+/// The lines `changeGameVersionPinnedStatus` writes once the runner's op ran (`answer` is `None` for a runner that has no pinning): a
+/// failure is one warning under the runner's own prefix and is never thrown; Epic and sideload say they have no pinning; Steam does nothing.
+pub fn shape_pinned_status(
+    runner: &str,
+    app_name: &str,
+    answer: Option<Result<Value, String>>,
+) -> Vec<GameLog> {
+    match answer {
+        Some(Ok(_)) => vec![],
+        Some(Err(error)) => vec![line(
+            LogLevel::Warning,
+            prefix_of(runner),
+            format!("Could not change the pinned status of {app_name} {error}"),
+        )],
+        None => match runner {
+            "legendary" => vec![line(
+                LogLevel::Warning,
+                "Legendary",
+                "changeVersionPinnedStatus not implemented on Legendary Library Manager"
+                    .to_string(),
+            )],
+            "sideload" => vec![line(
+                LogLevel::Warning,
+                "",
+                "changeVersionPinnedStatus not implemented on Sideload Library Manager".to_string(),
+            )],
+            _ => vec![],
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -915,6 +1214,235 @@ mod tests {
             shape_launch_options(Some(Ok(json!([]))), "Default"),
             Ok(json!([]))
         );
+    }
+
+    #[test]
+    fn host_words_name_the_three_hosts() {
+        assert_eq!(HostOs::from_word("darwin"), Some(HostOs::Mac));
+        assert_eq!(HostOs::from_word("win32"), Some(HostOs::Windows));
+        assert_eq!(HostOs::from_word("linux"), Some(HostOs::Linux));
+        assert_eq!(HostOs::from_word("freebsd"), None);
+    }
+
+    #[test]
+    fn the_native_rules_hold_every_edge_of_the_routers() {
+        use HostOs::{Linux, Mac, Windows};
+        // Sideload: no platform is false on every host, Windows included; Browser is true everywhere.
+        for os in [Mac, Windows, Linux] {
+            assert!(!is_native("sideload", os, None), "{os:?}");
+            assert!(!is_native("sideload", os, Some("")), "{os:?}");
+            assert!(is_native("sideload", os, Some("Browser")), "{os:?}");
+        }
+        assert!(is_native("sideload", Windows, Some("linux")));
+        assert!(is_native("sideload", Linux, Some("linux")));
+        assert!(is_native("sideload", Linux, Some("Linux")));
+        assert!(!is_native("sideload", Linux, Some("Windows")));
+        assert!(is_native("sideload", Mac, Some("Mac")));
+        assert!(!is_native("sideload", Mac, Some("Windows")));
+        // GOG: exact matches only.
+        assert!(!is_native("gog", Linux, Some("Linux")));
+        assert!(is_native("gog", Linux, Some("linux")));
+        assert!(!is_native("gog", Linux, Some("osx")));
+        assert!(is_native("gog", Mac, Some("osx")));
+        assert!(!is_native("gog", Mac, Some("windows")));
+        assert!(is_native("gog", Windows, None));
+        // Epic: a Mac build counts only on a Mac.
+        assert!(!is_native("legendary", Linux, Some("Mac")));
+        assert!(is_native("legendary", Mac, Some("Mac")));
+        assert!(!is_native("legendary", Mac, None));
+        assert!(is_native("legendary", Windows, Some("Mac")));
+        // Amazon: Windows only, whatever the platform.
+        assert!(is_native("nile", Windows, None));
+        assert!(!is_native("nile", Mac, Some("Mac")));
+        assert!(!is_native("nile", Linux, Some("linux")));
+    }
+
+    #[test]
+    fn only_the_runners_that_decide_by_platform_read_it() {
+        use HostOs::{Linux, Mac, Windows};
+        for os in [Mac, Windows, Linux] {
+            assert!(native_needs_read("gog", os));
+            assert!(native_needs_read("sideload", os));
+            assert!(!native_needs_read("nile", os));
+            assert!(!native_needs_read("steam", os));
+        }
+        assert!(native_needs_read("legendary", Mac));
+        assert!(!native_needs_read("legendary", Windows));
+        assert!(!native_needs_read("legendary", Linux));
+    }
+
+    #[test]
+    fn a_missing_title_reads_the_miss_stub_and_no_platform() {
+        let read = read_install_platform("gog", "1", None);
+        assert_eq!(read.platform, None);
+        assert_eq!(read.logs.len(), 1);
+        assert_eq!(read_install_platform("sideload", "s", None).logs.len(), 0);
+        let entry = json!({ "install": { "platform": "osx" } });
+        let read = read_install_platform("gog", "1", Some(entry));
+        assert_eq!(read.platform.as_deref(), Some("osx"));
+        assert!(read.logs.is_empty());
+    }
+
+    #[test]
+    fn an_installed_game_is_available_when_its_install_path_is_set_and_exists() {
+        let installed =
+            |path: Value| json!({ "is_installed": true, "install": { "install_path": path } });
+        for runner in ["gog", "legendary", "nile", "steam"] {
+            assert_eq!(
+                availability_check(runner, &installed(json!("/g"))),
+                Availability::PathExists("/g".to_string()),
+                "{runner}"
+            );
+            assert_eq!(
+                availability_check(runner, &installed(json!(""))),
+                Availability::Known(false),
+                "{runner}"
+            );
+            assert_eq!(
+                availability_check(runner, &installed(Value::Null)),
+                Availability::Known(false),
+                "{runner}"
+            );
+            assert_eq!(
+                availability_check(
+                    runner,
+                    &json!({ "is_installed": false, "install": { "install_path": "/g" } })
+                ),
+                Availability::Known(false),
+                "{runner}"
+            );
+            assert_eq!(
+                availability_check(runner, &json!({})),
+                Availability::Known(false),
+                "{runner}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_sideloaded_game_is_available_by_its_executable_never_its_install_path() {
+        let info = |install: Value| json!({ "install": install });
+        assert_eq!(
+            availability_check("sideload", &info(json!({ "platform": "Browser" }))),
+            Availability::Known(true)
+        );
+        assert_eq!(
+            availability_check(
+                "sideload",
+                &info(json!({ "platform": "Browser", "executable": "/x" }))
+            ),
+            Availability::Known(true)
+        );
+        assert_eq!(
+            availability_check(
+                "sideload",
+                &info(json!({ "executable": "/g/run.sh", "install_path": "/ignored" }))
+            ),
+            Availability::PathExists("/g/run.sh".to_string())
+        );
+        assert_eq!(
+            availability_check("sideload", &info(json!({ "install_path": "/g" }))),
+            Availability::Known(false)
+        );
+        assert_eq!(
+            availability_check("sideload", &json!({})),
+            Availability::Known(false)
+        );
+    }
+
+    #[test]
+    fn availability_reads_the_stub_with_its_lines_for_amazon_and_steam_only() {
+        let miss = |runner: &str| stage_availability(runner, "a", None, true);
+        assert_eq!(miss("nile").logs.len(), 3);
+        assert_eq!(miss("steam").logs.len(), 1);
+        assert!(stage_availability("steam", "a", None, false)
+            .logs
+            .is_empty());
+        for runner in ["gog", "legendary", "sideload"] {
+            assert!(miss(runner).logs.is_empty(), "{runner}");
+            assert_eq!(miss(runner).check, Availability::Known(false), "{runner}");
+        }
+        assert!(finish_availability(&Availability::Known(true), |_| false));
+        assert!(!finish_availability(&Availability::Known(false), |_| true));
+        assert!(finish_availability(
+            &Availability::PathExists("/g".to_string()),
+            |path| path == "/g"
+        ));
+    }
+
+    #[test]
+    fn the_install_path_moves_through_epic_and_amazon_only() {
+        assert_eq!(
+            change_install_path_op("legendary", "a", "/new"),
+            Some((
+                "legendary_change_install_path",
+                vec![json!({ "appName": "a", "newPath": "/new" })]
+            ))
+        );
+        assert_eq!(
+            change_install_path_op("nile", "n", "/new"),
+            Some(("nile_change_install_path", vec![json!("n"), json!("/new")]))
+        );
+        for runner in ["gog", "sideload", "steam"] {
+            assert_eq!(
+                change_install_path_op(runner, "a", "/new"),
+                None,
+                "{runner}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_moved_path_logs_one_finished_line_naming_the_runner_only() {
+        let shaped = shape_change_install_path("legendary", Some(Ok(Value::Null)));
+        assert_eq!(shaped.reply, Ok(Value::Null));
+        assert_eq!(shaped.logs.len(), 1);
+        assert_eq!(shaped.logs[0].level, LogLevel::Info);
+        assert!(shaped.logs[0].text.contains("Legendary"));
+        let refused = shape_change_install_path("nile", Some(Err("refused".to_string())));
+        assert_eq!(refused.reply, Err("refused".to_string()));
+        assert!(refused.logs.is_empty());
+    }
+
+    #[test]
+    fn a_runner_that_changes_nothing_says_so_and_writes_no_finished_line() {
+        for runner in ["gog", "sideload", "steam"] {
+            let shaped = shape_change_install_path(runner, None);
+            assert_eq!(shaped.reply, Ok(Value::Null), "{runner}");
+            assert_eq!(shaped.logs.len(), 1, "{runner}");
+            assert_eq!(shaped.logs[0].level, LogLevel::Warning, "{runner}");
+            assert!(!shaped.logs[0].text.starts_with("Finished"), "{runner}");
+        }
+    }
+
+    #[test]
+    fn the_pinned_flag_is_set_through_gog_and_amazon_only() {
+        assert_eq!(
+            pinned_status_op("gog", "1", true),
+            Some(("gog_change_pinned_status", vec![json!("1"), json!(true)]))
+        );
+        assert_eq!(
+            pinned_status_op("nile", "n", false),
+            Some((
+                "nile_change_version_pinned_status",
+                vec![json!("n"), json!(false)]
+            ))
+        );
+        for runner in ["legendary", "sideload", "steam"] {
+            assert_eq!(pinned_status_op(runner, "a", true), None, "{runner}");
+        }
+    }
+
+    #[test]
+    fn a_failed_pin_is_one_warning_and_the_runners_without_pinning_say_so_or_stay_quiet() {
+        let logs = shape_pinned_status("gog", "1", Some(Err("down".to_string())));
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].prefix, "Gog");
+        assert!(logs[0].text.ends_with("1 down"));
+        assert!(shape_pinned_status("nile", "n", Some(Ok(Value::Null))).is_empty());
+        assert_eq!(shape_pinned_status("legendary", "a", None).len(), 1);
+        assert_eq!(shape_pinned_status("sideload", "a", None).len(), 1);
+        assert!(shape_pinned_status("steam", "a", None).is_empty());
     }
 
     #[test]

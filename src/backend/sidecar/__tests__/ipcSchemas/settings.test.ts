@@ -85,14 +85,6 @@ const asyncTable: FixtureTable<typeof settingsAsyncArgs> = {
       [{ appName: 'abc', config: { autoUpdateGames: 'yes' } }]
     ]
   },
-  isNative: {
-    valid: [[{ appName: 'abc', runner: 'gog' }]],
-    invalid: [
-      [{ appName: 'abc', runner: 'epic' }],
-      [{ appName: 'abc' }],
-      [{ appName: 'abc', runner: 'gog', extra: 1 }]
-    ]
-  },
   hasExecutable: {
     valid: [['/usr/bin/wine'], ['wine']],
     invalid: [[''], [5], []]
