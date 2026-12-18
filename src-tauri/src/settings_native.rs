@@ -1,5 +1,6 @@
 //! The boot's settings writes (98.1-04), run once from `run_setup` before the sidecar is spawned: the
-//! first `config.json` of a fresh profile.
+//! first `config.json` of a fresh profile, then the `store/config.json` `settings` mirror brought in line
+//! with the global settings.
 //!
 //! Local document writes only: no process, no network, no thread, and nothing is held past return
 //! (T-98.1-08). A failure is one fixed log line and boot goes on.
@@ -8,7 +9,7 @@ use std::sync::Arc;
 
 use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::EngineCtx;
-use gamelib_engine::settings_write::{write_fresh_profile, WriteRefusal};
+use gamelib_engine::settings_write::{resync_settings_mirror, write_fresh_profile, WriteRefusal};
 
 use crate::{engine_dispatch, legendary_dispatch, shell_log};
 
@@ -42,6 +43,8 @@ fn boot_settings_with(
     };
     let facts = facts();
     report(log, "fresh profile", write_fresh_profile(ctx, &facts));
+    // After the fresh profile, so a new install's mirror holds the defaults just written.
+    report(log, "mirror resync", resync_settings_mirror(ctx, &facts));
 }
 
 /// One fixed line per step. Fixed words only: a setting's value can be a secret, and a path names the

@@ -4,6 +4,8 @@
 //! Its write shapes are held to goldens recorded from the TypeScript writers it replaces
 //! (`tests/golden_settings_write.rs`).
 //!
+//! The boot's two writes (98.1-04) are here too: the first `config.json` of a profile and the mirror resync.
+//!
 //! A global write stores the whole merged settings, as the TS did. A game's write stores only the keys the
 //! user set (D-981-01): no inherited global value is ever copied into `GamesConfig/<app>.json`, so a later
 //! global change keeps applying to the game.
@@ -104,12 +106,40 @@ pub fn write_fresh_profile(ctx: &EngineCtx, facts: &SettingsFacts) -> Result<boo
     Ok(true)
 }
 
-/// The boot's mirror resync (98.1-04).
+/// Brings the `settings` member of `store/config.json` in line with the merged global settings (98.1-04),
+/// the TypeScript's `{...mirror, ...settings}`: every merged key wins, a key only the mirror holds stays.
+/// Writes only when a parsed value differs, and answers whether it did.
+///
+/// The two keys a stored document may not answer (`winePrefix`, `defaultWinePrefixDir`) leave the mirror
+/// too: the TypeScript spread them as `undefined`, which its JSON dropped.
 pub fn resync_settings_mirror(
-    _ctx: &EngineCtx,
-    _facts: &SettingsFacts,
+    ctx: &EngineCtx,
+    facts: &SettingsFacts,
 ) -> Result<bool, WriteRefusal> {
-    Ok(false)
+    let _writing = lock();
+    let merged = global_settings_merged(ctx, facts);
+    let mirror = open_mirror(ctx)?;
+    let (mut settings, mut changed) = match mirror.get("settings") {
+        Some(Json::Obj(settings)) => (settings, false),
+        _ => (Obj::new(), true),
+    };
+    for (key, value) in &merged {
+        if settings.get(key).map(Json::to_value).as_ref() != Some(value) {
+            settings.insert_js(key.clone(), Json::from(value.clone()));
+            changed = true;
+        }
+    }
+    for key in ["winePrefix", "defaultWinePrefixDir"] {
+        if !merged.contains_key(key) && settings.remove(key).is_some() {
+            changed = true;
+        }
+    }
+    if changed {
+        mirror
+            .set("settings", Json::Obj(settings))
+            .map_err(|_| WriteRefusal::Io)?;
+    }
+    Ok(changed)
 }
 
 /// Sets one setting of the global document (`app_name` `default`) or of a game's.
@@ -336,10 +366,7 @@ fn write_mirror(
     key: &str,
     value: Option<&Value>,
 ) -> Result<(), WriteRefusal> {
-    let row = row_for_key("store/config").ok_or(WriteRefusal::Io)?;
-    let path = ctx.paths.user_data.join("store").join("config.json");
-    evict_removed(ctx, &path);
-    let mirror = ctx.host.open_row(row, path).map_err(|_| WriteRefusal::Io)?;
+    let mirror = open_mirror(ctx)?;
     let mut settings = match mirror.get("settings") {
         Some(Json::Obj(settings)) => settings,
         _ => in_stored_order(None, merged),
@@ -355,6 +382,14 @@ fn write_mirror(
     mirror
         .set("settings", Json::Obj(settings))
         .map_err(|_| WriteRefusal::Io)
+}
+
+/// `store/config.json`, opened through the host.
+fn open_mirror(ctx: &EngineCtx) -> Result<Arc<Store>, WriteRefusal> {
+    let row = row_for_key("store/config").ok_or(WriteRefusal::Io)?;
+    let path = ctx.paths.user_data.join("store").join("config.json");
+    evict_removed(ctx, &path);
+    ctx.host.open_row(row, path).map_err(|_| WriteRefusal::Io)
 }
 
 /// The settings document at `path`, opened through the host.
