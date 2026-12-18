@@ -1,14 +1,15 @@
 import type { LaunchOption, WineInstallation } from 'common/types'
 import type { FunnelHookCall } from 'common/types/ipc/sidecarInternal'
 import type { GlobalConfigSlice } from 'backend/config'
-import type { GameConfigs } from 'backend/game_config'
+import type { RequestRustInvoke } from 'backend/host'
 import {
   flushLogForwarder,
   gameLogWriterFromHandOff,
   logError,
   LogPrefix
 } from 'backend/logger'
-import type { StoreManagers, Stores } from 'backend/services/types'
+import type { StoreManagers } from 'backend/services/types'
+import { RUST_SETTINGS_SET } from 'common/types/sidecarTransport'
 
 /**
  * The TS side of the Rust launch funnel's ManagerHooks ops (Phase 88.3, 88.3-08, D-26, D-29): `answerFunnelHook` answers
@@ -27,9 +28,9 @@ import type { StoreManagers, Stores } from 'backend/services/types'
 export interface FunnelHookDeps {
   libraryManagers: StoreManagers['library']
   launchHooks: StoreManagers['launchHooks']
-  config: Pick<GlobalConfigSlice, 'getSettings' | 'setSetting'>
-  gameConfigs: Pick<GameConfigs, 'get'>
-  stores: Pick<Stores, 'kvs'>
+  config: Pick<GlobalConfigSlice, 'getSettings'>
+  /** The settings writes go to the Rust writer (98.1-05). */
+  requestRustInvoke: RequestRustInvoke
   /** Whether this process was started without a window (`--no-gui`). */
   isCLINoGui: boolean
 }
@@ -187,12 +188,17 @@ export async function answerFunnelHook(
       ) {
         throw new Error(hookRefusal(call[0]))
       }
-      // The global one came first in the TS: the default wine was set when it was downloaded. Only `wineVersion` is written.
+      // The global one came first in the TS: the default wine was set when it was downloaded. Only `wineVersion` is
+      // written. A write the Rust writer refuses or fails rejects the hook call.
       if (globalWine) {
-        deps.config.setSetting('wineVersion', globalWine, deps.stores.kvs)
+        await deps.requestRustInvoke(RUST_SETTINGS_SET, [
+          { appName: 'default', key: 'wineVersion', value: globalWine }
+        ])
       }
       if (gameWine) {
-        deps.gameConfigs.get(appName).setSetting('wineVersion', gameWine)
+        await deps.requestRustInvoke(RUST_SETTINGS_SET, [
+          { appName, key: 'wineVersion', value: gameWine }
+        ])
       }
       return true
     }

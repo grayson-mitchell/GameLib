@@ -2046,6 +2046,14 @@ export const RUST_HUMBLE_RECOMPUTE_OWNERSHIP =
 export const RUST_SETTINGS_SET = 'settings_set' as const
 
 /**
+ * Phase 98.1 (98.1-05): the same writer's write of several of one game's settings, for the install dialogs, the
+ * import and the launch hook. One object `{ appName, config }`; there is no global form. The keys are merged into
+ * what the game has stored; answers `true`. One refused key refuses the whole `config`, and the error names the
+ * refusal and never a value.
+ */
+export const RUST_SETTINGS_WRITE_CONFIG = 'settings_write_config' as const
+
+/**
  * Single source of truth for the sidecar→Rust `rustInvoke` channel allowlist (T-28-03).
  * `requestRustInvoke()` in sidecarRpc.ts refuses to emit a frame for any channel not listed
  * here. Must be kept in sync with Rust's `dispatch_rust_channel` match arms (plan 28-02).
@@ -2316,7 +2324,8 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_WINDOWS_SHELL_FOLDER_READ,
-  RUST_SETTINGS_SET
+  RUST_SETTINGS_SET,
+  RUST_SETTINGS_WRITE_CONFIG
 ] as const
 
 /** Phase 63 (D-03): the scanner channels, a subset of {@link RUST_INVOKE_CHANNELS}. */

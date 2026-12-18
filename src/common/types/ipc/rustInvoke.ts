@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { SAFETY_TARGET_KINDS } from '../safety'
 import { steamGameInfoSchema } from './gameInfoSchema'
-import { settingKey } from './settingsSchema'
+import { appSettingsSchema, settingKey } from './settingsSchema'
 import {
   RUST_APP_EXIT,
   RUST_APP_HIDE,
@@ -269,6 +269,7 @@ import {
   RUST_WAKE_LOCK_STOP,
   RUST_WINDOWS_SHELL_FOLDER_READ,
   RUST_SETTINGS_SET,
+  RUST_SETTINGS_WRITE_CONFIG,
   type RustInvokeChannel
 } from '../sidecarTransport'
 
@@ -2279,6 +2280,18 @@ export const rustInvokeArgs = {
           .unknown()
           .meta({ title: 'value', 'x-rust-value': true })
           .optional()
+      })
+      .strict()
+  ]),
+  // `config` is opaque to the shell's decode: the writer checks each key against its own type and refuses the whole
+  // object on one bad member.
+  [RUST_SETTINGS_WRITE_CONFIG]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        config: appSettingsSchema
+          .partial()
+          .meta({ title: 'config', 'x-rust-value': true })
       })
       .strict()
   ])

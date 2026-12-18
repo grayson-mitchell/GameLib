@@ -95,7 +95,7 @@ export default function ThirdPartyDialog({
           }
         })
       } else if (wineVersion) {
-        writeConfig({
+        await writeConfig({
           appName,
           config: {
             ...gameSettings,

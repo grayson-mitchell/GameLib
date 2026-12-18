@@ -123,9 +123,9 @@ import { checkGameUpdates } from '../utils/checkGameUpdates'
 import type { ManagerDepsSource } from '../services/managerDeps'
 import { resolveGameTitle } from '../utils/gameTitle'
 // Plan 34.6-06 (REQ-34.6-04): byte-equivalent port of moveInstall/importGame
-// (main.ts:1112-1245, D-02). sendGameStatusUpdate and writeConfig are the same `backend/utils.ts` exports main.ts itself
-// imports for these two handlers; the Epic status check is Rust's (88.1-16).
-import { sendGameStatusUpdate, writeConfig } from '../utils'
+// (main.ts:1112-1245, D-02). sendGameStatusUpdate is the same `backend/utils.ts` export main.ts itself imports for these two
+// handlers; the Epic status check is Rust's (88.1-16), and importGame's settings write is the Rust writer's (98.1-05).
+import { sendGameStatusUpdate } from '../utils'
 import { notify, showDialogBoxModalAuto } from '../dialog/dialog'
 // Gap plan 34.6-18 (REQ-34.6-05, T-34.5-C6-49-03, 34.6-VERIFICATION.md
 // CR-01): `moveInstall`/`importGame` validate their renderer-supplied `path`
@@ -141,6 +141,7 @@ import {
 import type { StatusUpdateDeps } from '../appRuntime'
 import { logError, logInfo, LogPrefix } from '../logger'
 import i18next from 'i18next'
+import { RUST_SETTINGS_WRITE_CONFIG } from 'common/types/sidecarTransport'
 import type {
   ImportGameArgs,
   MoveGameArgs,
@@ -399,9 +400,9 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
   // absolute-path shape check would have broken it. All three are STILL NOT
   // validated by this handler, and that is now a DELIBERATE,
   // re-dispositioned ACCEPTED RESIDUAL, not an open question:
-  // `settingsFlowRegistration.ts:160` (`setSetting`) and `:195`
-  // (`writeConfig`) gate only `appName` via `isContainedGameConfig` and
-  // never inspect the value, so the identical persisted setting is
+  // the `setSetting` and `writeConfig` channels (the Rust writer, 98.1-05)
+  // check the app name, the key and the value's type, never where a path
+  // points, so the identical persisted setting is
   // reachable unchecked by a wider route that is open by design. A gate
   // here would close nothing while risking rejection of legitimate
   // configurations (a shared system Wine, a prefix under `~/.wine`). See
@@ -505,21 +506,26 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
       const engineSettings = isWritableEngineOverride(engineOverride)
         ? importEngineSettings({ runner, appName, engineOverride })
         : null
-      if (engineSettings) {
-        const gameSettings = await deps.managers.library[runner]
-          .getGame(appName)
-          .getSettings()
-        writeConfig(deps, appName, { ...gameSettings, ...engineSettings })
-      } else if (winePrefix && wineVersion) {
-        const gameSettings = await deps.managers.library[runner]
-          .getGame(appName)
-          .getSettings()
-        writeConfig(deps, appName, {
-          ...gameSettings,
-          winePrefix,
-          wineVersion,
-          wineCrossoverBottle
-        })
+      // D-981-01: only the keys the import sets are sent; the writer merges them into what the game has stored.
+      const chosen =
+        engineSettings ??
+        (winePrefix && wineVersion
+          ? { winePrefix, wineVersion, wineCrossoverBottle }
+          : null)
+      let settingsStored = true
+      if (chosen) {
+        try {
+          await deps.host.requestRustInvoke(RUST_SETTINGS_WRITE_CONFIG, [
+            { appName, config: chosen }
+          ])
+        } catch (error) {
+          // The game is imported either way; the lost engine or Wine choice is logged and answered as an error.
+          logError(
+            `[installFlowRegistration] importGame settings write failed: ${String(error)}`,
+            LogPrefix.Backend
+          )
+          settingsStored = false
+        }
       }
 
       notify(deps.host, {
@@ -532,7 +538,7 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
         status: 'done'
       })
       logInfo(`imported ${title}`, LogPrefix.Backend)
-      return { status: 'done' }
+      return { status: settingsStored ? 'done' : 'error' }
     }
   )
 }

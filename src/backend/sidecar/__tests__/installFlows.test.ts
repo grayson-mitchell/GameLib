@@ -96,9 +96,8 @@ jest.mock('axios', () => {
 
 // ── backend/utils — preserve every real export (notably sendGameStatusUpdate,
 // the D-06 push this suite asserts on) except getSteamLibraries, which would
-// otherwise scan a real on-disk Steam install in CI. Plan 34.6-06 additionally
-// stubs writeConfig (moveInstall/importGame pass-through tests assert on its
-// call arguments rather than letting it write a real config.json to disk) —
+// otherwise scan a real on-disk Steam install in CI. importGame's settings
+// write is the Rust writer's (98.1-05), so it is read off the rustInvoke frames —
 // isEpicServiceOffline/getGame stay real: getGame(id, runner) just delegates
 // to the already-mocked SteamGame instance below (libraryManagerMap[runner]
 // .getGame(id)), and isEpicServiceOffline is never reached by these tests
@@ -112,16 +111,15 @@ jest.mock('axios', () => {
 // importers (notably `steam/installLocation`) a DIFFERENT `jest.fn()` than the
 // one this file imports -- Test 1b then arranged `mockResolvedValue` on one
 // instance while the handler called the other (returned undefined, `.map` of
-// undefined). Pinning the two stubs to one shared instance per test file makes
-// every factory run return the same functions.
-type SharedUtilsStubs = { getSteamLibraries: jest.Mock; writeConfig: jest.Mock }
+// undefined). Pinning the stub to one shared instance per test file makes
+// every factory run return the same function.
+type SharedUtilsStubs = { getSteamLibraries: jest.Mock }
 jest.mock('backend/utils', () => {
   const holder = globalThis as unknown as {
     __installFlowsUtils?: SharedUtilsStubs
   }
   holder.__installFlowsUtils ??= {
-    getSteamLibraries: jest.fn(),
-    writeConfig: jest.fn()
+    getSteamLibraries: jest.fn()
   }
   return {
     ...jest.requireActual('backend/utils'),
@@ -221,6 +219,7 @@ import { join } from 'node:path'
 import {
   bootFresh,
   writeInvoke,
+  findResponse,
   handlerRegistry,
   listenerRegistry
 } from './helpers/sidecarHarness'
@@ -233,7 +232,6 @@ import type { AppSettings } from 'common/types'
 // boot() then boots without a second reset.
 let i18next: typeof import('i18next').default
 let getSteamLibraries: typeof import('backend/utils').getSteamLibraries
-let writeConfig: typeof import('backend/utils').writeConfig
 let createGlobalConfig: typeof import('backend/config').createGlobalConfig
 // One boot-owned Steam session cluster per case (D-05, D-66.3-13); the boot is handed it as a prebuilt service.
 let steamSession: import('backend/services/types').SteamSessionServices
@@ -242,7 +240,6 @@ let showDialogBoxModalAuto: typeof import('../../dialog/dialog').showDialogBoxMo
 let notify: typeof import('../../dialog/dialog').notify
 let loggerModule: typeof import('../../logger')
 let mockedGlobalConfigGet: jest.Mock
-let mockedWriteConfig: jest.Mock
 let mockedShowDialogBoxModalAuto: jest.Mock
 let mockedNotify: jest.Mock
 let steamGameMocks: MockedSteamGame['__mocks']
@@ -252,7 +249,7 @@ function freshRegistry(): void {
   /* eslint-disable @typescript-eslint/no-require-imports */
   require('../bootstrap')
   i18next = require('i18next').default ?? require('i18next')
-  ;({ getSteamLibraries, writeConfig } = require('backend/utils'))
+  ;({ getSteamLibraries } = require('backend/utils'))
   ;({ createGlobalConfig } = require('backend/config'))
   steamSession = (
     require('backend/testUtils/testSteamSession') as typeof import('backend/testUtils/testSteamSession')
@@ -263,7 +260,6 @@ function freshRegistry(): void {
   loggerModule = require('../../logger')
   /* eslint-enable @typescript-eslint/no-require-imports */
   mockedGlobalConfigGet = createGlobalConfig as jest.Mock
-  mockedWriteConfig = writeConfig as jest.Mock
   mockedShowDialogBoxModalAuto = showDialogBoxModalAuto as jest.Mock
   mockedNotify = notify as jest.Mock
   steamGameMocks = (SteamGame as unknown as MockedSteamGame).__mocks
@@ -274,11 +270,18 @@ function freshRegistry(): void {
  * states. 90.2-22: the library-targets channels went native, so no case here asks `steaminstall_library_targets`;
  * it is still answered (with none) so a stray ask resolves rather than hangs.
  */
-const boot = () =>
+/** The args of every `settings_write_config` call the boot sent. */
+const settingsWrites = (frames: Array<Record<string, unknown>>) =>
+  frames
+    .filter((frame) => frame.channel === 'settings_write_config')
+    .map((frame) => frame.args)
+
+const boot = (settingsWrite: () => unknown = () => true) =>
   bootFresh({
     reuseRegistry: true,
     services: { steamSession },
     rustAnswers: {
+      settings_write_config: settingsWrite,
       steaminstall_library_targets: () => [],
       steaminstall_detect_updates: () => [],
       // 91.2-11: the Epic manager is the Rust router, so its update listing is one Rust call, answered with none.
@@ -347,14 +350,13 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
       .mockReset()
       .mockReturnValue({ title: 'Install Flows Test Game' })
     // Plan 34.6-06 defaults: moveInstall succeeds, importGame succeeds (no
-    // abort/error), getSettings returns an empty settings object so
-    // writeConfig's spread has something to merge onto.
+    // abort/error). `getSettings` is stubbed so a test can prove importGame
+    // never reads it (D-981-01).
     steamGameMocks.moveInstall.mockReset().mockResolvedValue({ status: 'done' })
     steamGameMocks.importGame
       .mockReset()
       .mockResolvedValue({ abort: false, error: undefined })
     steamGameMocks.getSettings.mockReset().mockResolvedValue({})
-    mockedWriteConfig.mockReset()
     mockedShowDialogBoxModalAuto.mockReset()
     mockedNotify.mockReset()
     // resetMocks:true wipes the mocked constructor's own mockImplementation
@@ -809,12 +811,12 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
   // RETARGETED (plan 34.6-11, REQ-34.6-05): tricky path was `..`-bearing;
   // now a legitimate, plausible absolute apostrophe-and-space path (see the
   // moveInstall retargeting comment above for the full rationale).
-  it('importGame forwards every field of its argument object through unchanged (path/platform to SteamGame.importGame(), winePrefix/wineVersion/wineCrossoverBottle to writeConfig())', async () => {
+  it('importGame forwards every field of its argument object through unchanged (path/platform to SteamGame.importGame(), only winePrefix/wineVersion/wineCrossoverBottle to the settings write, D-981-01)', async () => {
     const legitimatePath =
       "/home/deck/Games/Sid Meier's Civilization V/save source"
     const wineVersionRef = { bin: '/wine', name: 'wine-ge', type: 'wine' }
 
-    const { input } = boot()
+    const { input, frames } = boot()
     writeInvoke(input, 'import-passthrough-1', 'importGame', [
       {
         appName: '999001',
@@ -832,23 +834,52 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     expect(steamGameMocks.importGame.mock.calls[0][0]).toBe(legitimatePath)
     expect(steamGameMocks.importGame.mock.calls[0][1]).toBe('Windows')
 
-    expect(mockedWriteConfig).toHaveBeenCalledTimes(1)
-    const [, writeConfigAppName, writeConfigPayload] =
-      mockedWriteConfig.mock.calls[0]
-    expect(writeConfigAppName).toBe('999001')
-    expect(writeConfigPayload).toMatchObject({
-      winePrefix: '/prefix',
-      wineCrossoverBottle: 'MyBottle'
+    // The harness round-trips args through the real JSON-lines RPC transport, so
+    // deep equality is the "unchanged" proof for the object. Exactly the three
+    // keys the import sets: no merged game settings (D-981-01).
+    expect(settingsWrites(frames)).toStrictEqual([
+      [
+        {
+          appName: '999001',
+          config: {
+            winePrefix: '/prefix',
+            wineVersion: wineVersionRef,
+            wineCrossoverBottle: 'MyBottle'
+          }
+        }
+      ]
+    ])
+    expect(steamGameMocks.getSettings).not.toHaveBeenCalled()
+    expect(findResponse(frames, 'import-passthrough-1')).toMatchObject({
+      ok: true,
+      result: { status: 'done' }
     })
-    // The harness round-trips args through the real JSON-lines RPC transport
-    // (`writeInvoke` -> `dispatchInvoke`), so object *identity* cannot survive
-    // the wire -- a fresh, structurally-identical object is unavoidable and
-    // is NOT a sign of reshaping by the handler. Deep-equality is the correct
-    // "unchanged" proof here; strict `.toBe` above (trickyPath/platform) is
-    // reserved for primitives, which DO survive the round-trip by value.
-    expect(
-      (writeConfigPayload as { wineVersion: unknown }).wineVersion
-    ).toStrictEqual(wineVersionRef)
+  })
+
+  it('98.1-05 importGame answers an error when the settings write is refused, after the game is imported', async () => {
+    const { input, frames } = boot(() => {
+      throw new Error('settings_write_config: BadValue')
+    })
+    writeInvoke(input, 'import-refused-write-1', 'importGame', [
+      {
+        appName: '999001',
+        path: '/games/source',
+        runner: 'steam',
+        platform: 'Windows',
+        winePrefix: '/prefix',
+        wineVersion: { bin: '/wine', name: 'wine-ge', type: 'wine' }
+      }
+    ])
+    await flush()
+
+    expect(steamGameMocks.importGame).toHaveBeenCalledTimes(1)
+    expect(settingsWrites(frames)).toHaveLength(1)
+    expect(findResponse(frames, 'import-refused-write-1')).toMatchObject({
+      ok: true,
+      result: { status: 'error' }
+    })
+    // The import itself succeeded: the user is still told it was imported.
+    expect(mockedNotify).toHaveBeenCalledTimes(1)
   })
 
   // NEW (gap plan 34.6-18, REQ-34.6-05, 34.6-VERIFICATION.md CR-01): the

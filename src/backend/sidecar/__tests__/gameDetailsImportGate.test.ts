@@ -305,8 +305,12 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
   // its TS write branches, the engine id and containment guards on it and the `gameSettingWrite` import are gone. No channel or
   // `steamLibrary.has` gate moved. Registered set 6, unchanged. Prior digest:
   // b08f5fcd153266dafface8bdd0eb12a4a0c65a6c24f4bfd68ad5a95c18f0f5bb
+  // Phase 98.1 / 98.1-05 (2026-12-19): re-pin -- `writeConfig` forwards to the Rust writer (`settings_write_config`) in the same
+  // write order; its TS write, the containment and engine id guards on it and the `writeConfig` import are gone. Registered set
+  // 6, unchanged. Prior digest:
+  // de25e959ea975ae09f239bb92dd683a2185617ec9f4c2e13b03aacb1b361ea54
   const SETTINGS_FLOW_REGISTRATION_SHA256 =
-    'de25e959ea975ae09f239bb92dd683a2185617ec9f4c2e13b03aacb1b361ea54'
+    '914310ca9e3373e05661a030e612511487207a6e2e8f666c821ff1abffec89b7'
 
   it('REQ-34.2-10/D-09 Gate 7: settingsFlowRegistration.ts matches its committed sha256 digest', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')

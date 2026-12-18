@@ -258,6 +258,7 @@ import {
   RUST_DIALOG_MESSAGE,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LEGENDARY_CLEAR_CACHE,
+  RUST_SETTINGS_SET,
   RUST_DOWNLOADS_IS_RUNNING,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STORE_READ_ONLY_NOTICE,
@@ -505,7 +506,10 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
       RUST_LEGENDARY_CLEAR_CACHE,
       ['gameinfo']
     )
-    expect(setSetting).toHaveBeenCalledWith('language', 'fr', expect.anything())
+    expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_SETTINGS_SET, [
+      { appName: 'default', key: 'language', value: 'fr' }
+    ])
+    expect(setSetting).not.toHaveBeenCalled()
     expect(emitSpy).toHaveBeenCalledWith('languageChanged')
 
     emitSpy.mockRestore()
@@ -1466,7 +1470,10 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
       RUST_LEGENDARY_CLEAR_CACHE,
       ['gameinfo']
     )
-    expect(setSetting).toHaveBeenCalledWith('language', 'de', expect.anything())
+    expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_SETTINGS_SET, [
+      { appName: 'default', key: 'language', value: 'de' }
+    ])
+    expect(setSetting).not.toHaveBeenCalled()
     expect(emitSpy).toHaveBeenCalledWith('languageChanged')
 
     writeInvoke(input, 'health-after-change-lang-fail', 'health', [])
@@ -1506,7 +1513,10 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
       RUST_LEGENDARY_CLEAR_CACHE,
       ['gameinfo']
     )
-    expect(setSetting).toHaveBeenCalledWith('language', 'pt', expect.anything())
+    expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_SETTINGS_SET, [
+      { appName: 'default', key: 'language', value: 'pt' }
+    ])
+    expect(setSetting).not.toHaveBeenCalled()
     expect(emitSpy).toHaveBeenCalledWith('languageChanged')
 
     writeInvoke(input, 'health-after-change-lang-throw', 'health', [])

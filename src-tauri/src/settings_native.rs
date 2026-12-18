@@ -5,20 +5,21 @@
 //! settings. Local document writes only: no process, no network, no thread, and nothing is held past
 //! return (T-98.1-08). A failure is one fixed log line and boot goes on.
 //!
-//! The sidecar's (98.1-05): [`apply_setting`], the `settings_set` arm. The write is the engine crate's
-//! one writer; what a change also has to do (the GOG presence status) is started here. A refused write
-//! answers an error that names the refusal only, never a value or an app name (T-98.1-12).
+//! The sidecar's (98.1-05): [`apply_setting`], the `settings_set` arm, and [`apply_write_config`], the
+//! `settings_write_config` arm. The write is the engine crate's one writer; what a change also has to do
+//! (the GOG presence status) is started here. A refused write answers an error that names the refusal
+//! only, never a value or an app name (T-98.1-12).
 
 use std::sync::Arc;
 
 use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_engine::settings_write::{
-    resync_settings_mirror, set_setting, write_fresh_profile, WriteRefusal,
+    resync_settings_mirror, set_setting, write_fresh_profile, write_game_config, WriteRefusal,
 };
 use serde_json::Value;
 
-use crate::ipc_contract::SettingsSetArgs;
+use crate::ipc_contract::{SettingsSetArgs, SettingsWriteConfigArgs};
 use crate::{engine_dispatch, gog_dispatch, legendary_dispatch, shell_log};
 
 /// The boot step. Before `engine_dispatch::install` there is no context to write with.
@@ -96,6 +97,40 @@ fn apply_setting_over(
     Ok(Value::Bool(true))
 }
 
+/// The `settings_write_config` arm (98.1-05): the install dialogs', the import's and the launch hook's
+/// write of several of one game's keys, `[{appName, config}]`. Answers `true`; a write that did not happen
+/// is an error. One refused key refuses the whole `config`.
+pub(crate) fn apply_write_config(args: &[Value]) -> Result<Value, String> {
+    apply_write_config_over(
+        engine_dispatch::engine_ctx().map(Arc::as_ref),
+        &boot_facts,
+        args,
+    )
+}
+
+/// [`apply_write_config`] over a given context.
+fn apply_write_config_over(
+    ctx: Option<&EngineCtx>,
+    facts: &dyn Fn() -> SettingsFacts,
+    args: &[Value],
+) -> Result<Value, String> {
+    const BAD_ARGS: &str = "settings_write_config:bad-args";
+    SettingsWriteConfigArgs::from_args(args)?;
+    let [request] = args else {
+        return Err(BAD_ARGS.to_string());
+    };
+    let (Some(app_name), Some(config)) = (
+        request.get("appName").and_then(Value::as_str),
+        request.get("config").and_then(Value::as_object),
+    ) else {
+        return Err(BAD_ARGS.to_string());
+    };
+    let ctx = ctx.ok_or_else(|| "settings_write_config:not-ready".to_string())?;
+    write_game_config(ctx, &facts(), app_name, config)
+        .map_err(|refusal| format!("settings_write_config: {refusal:?}"))?;
+    Ok(Value::Bool(true))
+}
+
 /// One fixed line per step. Fixed words only: a setting's value can be a secret, and a path names the
 /// operator.
 fn report(log: &dyn Fn(&str), step: &str, outcome: Result<bool, WriteRefusal>) {
@@ -122,7 +157,7 @@ mod tests {
     use gamelib_testutil::FakeHome;
     use serde_json::{json, Value};
 
-    use super::{apply_setting_over, boot_facts, boot_settings_with};
+    use super::{apply_setting_over, apply_write_config_over, boot_facts, boot_settings_with};
 
     /// A fake profile with a context over it; the settings documents live under its root.
     struct Fake {
@@ -177,6 +212,14 @@ mod tests {
             lines.lock().unwrap().push(line.to_string())
         });
         lines.into_inner().unwrap()
+    }
+
+    fn write_config(fake: &Fake, request: Value) -> Result<Value, String> {
+        apply_write_config_over(
+            Some(&Fake::context(fake.home.root())),
+            &SettingsFacts::default,
+            &[request],
+        )
     }
 
     fn parsed(path: &Path) -> Value {
@@ -399,6 +442,72 @@ mod tests {
                 &|_| {}
             ),
             Err("settings_set:not-ready".to_string())
+        );
+    }
+
+    #[test]
+    fn a_config_write_merges_its_keys_and_copies_no_other_setting() {
+        let fake = Fake::new();
+        fake.boot();
+        set(
+            &fake,
+            json!({"appName": "app-a", "key": "showFps", "value": true}),
+        )
+        .0
+        .unwrap();
+        let wine = json!({"bin": "/w/wine64", "name": "Wine", "type": "wine"});
+        assert_eq!(
+            write_config(
+                &fake,
+                json!({"appName": "app-a", "config": {"winePrefix": "/p", "wineVersion": wine}})
+            ),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(
+            game(&fake, "app-a")["app-a"],
+            json!({"showFps": true, "winePrefix": "/p", "wineVersion": wine})
+        );
+    }
+
+    #[test]
+    fn a_refused_or_malformed_config_write_answers_an_error_and_writes_nothing() {
+        let fake = Fake::new();
+        fake.boot();
+        let before = tree(fake.home.root());
+        let secret = "s3cret-value";
+        for (args, error) in [
+            (
+                json!({"appName": "default", "config": {"winePrefix": secret}}),
+                "settings_write_config: BadAppName",
+            ),
+            (
+                json!({"appName": "../config", "config": {"winePrefix": secret}}),
+                "settings_write_config: BadAppName",
+            ),
+            (
+                json!({"appName": "app-a", "config": {"winePrefix": secret, "engineOverride": secret}}),
+                "settings_write_config: BadEngineOverride",
+            ),
+            (
+                json!({"appName": "app-a", "config": {"winePrefix": secret, "maxWorkers": 2}}),
+                "settings_write_config: UnknownKey",
+            ),
+            (
+                json!({"appName": "app-a", "config": secret}),
+                "settings_write_config:bad-args",
+            ),
+            (json!(secret), "settings_write_config:bad-args"),
+        ] {
+            assert_eq!(write_config(&fake, args), Err(error.to_string()));
+        }
+        assert_eq!(tree(fake.home.root()), before);
+        assert_eq!(
+            apply_write_config_over(
+                None,
+                &SettingsFacts::default,
+                &[json!({"appName": "app-a", "config": {}})]
+            ),
+            Err("settings_write_config:not-ready".to_string())
         );
     }
 

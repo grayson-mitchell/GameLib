@@ -65,6 +65,23 @@ describe('dialog wiring (source gates)', () => {
     }
   )
 
+  // 98.1-05: the write waits on the shell's writer, so an install that did not wait for it could start on the
+  // old Wine version or prefix.
+  it.each(['DownloadDialog', 'ThirdPartyDialog', 'SideloadDialog'])(
+    '%s awaits every writeConfig call',
+    (d) => {
+      const code = read(`${d}/index.tsx`)
+        .split('\n')
+        .filter((line) => !/^\s*(import\b|\/\/|\/?\*)/.test(line))
+        .join('\n')
+      const calls = code.match(/\bwriteConfig\(/g) ?? []
+      expect(calls.length).toBeGreaterThan(0)
+      expect(code.match(/\bawait writeConfig\(/g) ?? []).toHaveLength(
+        calls.length
+      )
+    }
+  )
+
   it('SideloadDialog Run installer with an engine goes through the pending-install path, not renderer-built Wine settings (CR-04)', () => {
     const src = read('SideloadDialog/index.tsx')
     expect(src).toMatch(/runWineCommandForGame\(/)

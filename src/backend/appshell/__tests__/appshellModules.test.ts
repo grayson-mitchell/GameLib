@@ -49,7 +49,6 @@ import {
   getCurrentChangelog as mockedGetCurrentChangelog
 } from '../../utils'
 import i18next from 'i18next'
-import { createTestStores } from 'backend/testUtils/testServices'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 
@@ -58,30 +57,30 @@ import {
   getCurrentChangelogEntry
 } from '../releases'
 import { changeLanguage } from '../language'
-import { RUST_LEGENDARY_CLEAR_CACHE } from 'common/types/sidecarTransport'
+import {
+  RUST_LEGENDARY_CLEAR_CACHE,
+  RUST_SETTINGS_SET
+} from 'common/types/sidecarTransport'
 import { defined } from 'backend/testUtils/indexed'
 import { logWarning } from 'backend/logger'
 
 const mockedI18nextChangeLanguage = i18next.changeLanguage as jest.Mock
-// language.ts takes its stores by parameter, and the Epic game info cache is Rust's (91.2-10): the clear is one rustInvoke call
-// through the transport stub, so no disk I/O happens.
+// The settings write is the Rust writer's (98.1-05) and the Epic game info cache is Rust's (91.2-10): both are rustInvoke
+// calls through the transport stub, so no disk I/O happens.
 const mockedRequestRustInvoke = jest.fn()
-const languageKvs = { configStore: {} } as never
 const languageDeps = {
-  stores: createTestStores({
-    kvs: languageKvs
-  }),
   requestRustInvoke: mockedRequestRustInvoke as never
 }
 
+/** The settings write `changeLanguage` sends for `language`. */
+const languageWrite = (language: string) => [
+  RUST_SETTINGS_SET,
+  [{ appName: 'default', key: 'language', value: language }]
+]
+
 /** A config slice over a fresh settings object. */
 function mockAppSettings(partial: Record<string, unknown>) {
-  const setSetting = jest.fn()
-  const config = {
-    getSettings: () => partial as never,
-    setSetting
-  }
-  return { setSetting, config }
+  return { config: { getSettings: () => partial as never } }
 }
 
 describe('backend/appshell/releases.ts (REQ-34.1-04)', () => {
@@ -127,59 +126,47 @@ describe('backend/appshell/language.ts (REQ-34.1-04)', () => {
     jest.clearAllMocks()
   })
 
-  it('REQ-34.1-04 changeLanguage calls i18next.changeLanguage, clears the Epic game info cache through Rust, writes the language setting, and emits languageChanged', async () => {
-    const { setSetting, config } = mockAppSettings({})
+  it('REQ-34.1-04 changeLanguage calls i18next.changeLanguage, writes the language setting through Rust, clears the Epic game info cache, and emits languageChanged, in that order', async () => {
     const appRuntime = createTestAppRuntime()
     const emitSpy = jest.spyOn(appRuntime.events, 'emit')
 
-    await changeLanguage({ ...languageDeps, config, appRuntime }, 'fr')
+    await changeLanguage({ ...languageDeps, appRuntime }, 'fr')
 
     expect(mockedI18nextChangeLanguage).toHaveBeenCalledWith('fr')
-    expect(mockedRequestRustInvoke).toHaveBeenCalledTimes(1)
-    expect(mockedRequestRustInvoke).toHaveBeenCalledWith(
-      RUST_LEGENDARY_CLEAR_CACHE,
-      ['gameinfo']
-    )
-    expect(setSetting).toHaveBeenCalledWith('language', 'fr', languageKvs)
+    expect(mockedRequestRustInvoke.mock.calls).toEqual([
+      languageWrite('fr'),
+      [RUST_LEGENDARY_CLEAR_CACHE, ['gameinfo']]
+    ])
     expect(emitSpy).toHaveBeenCalledWith('languageChanged')
-
-    emitSpy.mockRestore()
-  })
-
-  it('REQ-34.1-04 changeLanguage emits languageChanged LAST, after GlobalConfig.setSetting', async () => {
-    const { setSetting, config } = mockAppSettings({})
-    const appRuntime = createTestAppRuntime()
-    const emitSpy = jest.spyOn(appRuntime.events, 'emit')
-
-    await changeLanguage({ ...languageDeps, config, appRuntime }, 'de')
-
-    const setSettingOrder = setSetting.mock.invocationCallOrder[0]
+    const clearOrder = defined(
+      mockedRequestRustInvoke.mock.invocationCallOrder[1],
+      'clear call order'
+    )
     const emitOrder = defined(
       emitSpy.mock.invocationCallOrder[0],
       'emit call order'
     )
-
-    expect(setSettingOrder).toBeLessThan(emitOrder)
+    expect(clearOrder).toBeLessThan(emitOrder)
 
     emitSpy.mockRestore()
   })
 
   it('WR-31 changeLanguage persists at once and emits languageChanged only after the held Epic game info clear resolves', async () => {
     let release: () => void = () => undefined
-    mockedRequestRustInvoke.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          release = resolve
-        })
+    mockedRequestRustInvoke.mockImplementation((channel: string) =>
+      channel === RUST_LEGENDARY_CLEAR_CACHE
+        ? new Promise<void>((resolve) => {
+            release = resolve
+          })
+        : Promise.resolve(true)
     )
-    const { setSetting, config } = mockAppSettings({})
     const appRuntime = createTestAppRuntime()
     const emitSpy = jest.spyOn(appRuntime.events, 'emit')
 
-    const done = changeLanguage({ ...languageDeps, config, appRuntime }, 'it')
+    const done = changeLanguage({ ...languageDeps, appRuntime }, 'it')
     await new Promise((resolve) => setImmediate(resolve))
 
-    expect(setSetting).toHaveBeenCalledWith('language', 'it', languageKvs)
+    expect(mockedRequestRustInvoke.mock.calls[0]).toEqual(languageWrite('it'))
     expect(emitSpy).not.toHaveBeenCalledWith('languageChanged')
 
     release()
@@ -187,25 +174,49 @@ describe('backend/appshell/language.ts (REQ-34.1-04)', () => {
     expect(emitSpy).toHaveBeenCalledTimes(1)
     expect(emitSpy).toHaveBeenCalledWith('languageChanged')
 
+    mockedRequestRustInvoke.mockReset()
     emitSpy.mockRestore()
   })
 
   it('WR-31 changeLanguage still emits languageChanged when the Epic game info clear rejects', async () => {
-    mockedRequestRustInvoke.mockRejectedValueOnce(
-      new Error('legendary_clear_cache:store-unavailable')
-    )
-    const { setSetting, config } = mockAppSettings({})
+    mockedRequestRustInvoke
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(
+        new Error('legendary_clear_cache:store-unavailable')
+      )
     const appRuntime = createTestAppRuntime()
     const emitSpy = jest.spyOn(appRuntime.events, 'emit')
 
-    await changeLanguage({ ...languageDeps, config, appRuntime }, 'es')
+    await changeLanguage({ ...languageDeps, appRuntime }, 'es')
 
-    expect(setSetting).toHaveBeenCalledWith('language', 'es', languageKvs)
+    expect(mockedRequestRustInvoke.mock.calls[0]).toEqual(languageWrite('es'))
     expect(emitSpy).toHaveBeenCalledWith('languageChanged')
     expect(logWarning).toHaveBeenCalledWith(
       ['Could not clear the Epic game info cache:', expect.any(Error)],
       'Backend'
     )
+
+    emitSpy.mockRestore()
+  })
+
+  it('98.1-05 changeLanguage logs a refused language write and still clears the cache and emits languageChanged', async () => {
+    mockedRequestRustInvoke.mockRejectedValueOnce(
+      new Error('settings_set: BadValue')
+    )
+    const appRuntime = createTestAppRuntime()
+    const emitSpy = jest.spyOn(appRuntime.events, 'emit')
+
+    await changeLanguage({ ...languageDeps, appRuntime }, 'pl')
+
+    expect(logWarning).toHaveBeenCalledWith(
+      ['Could not save the language setting:', expect.any(Error)],
+      'Backend'
+    )
+    expect(mockedRequestRustInvoke).toHaveBeenLastCalledWith(
+      RUST_LEGENDARY_CLEAR_CACHE,
+      ['gameinfo']
+    )
+    expect(emitSpy).toHaveBeenCalledWith('languageChanged')
 
     emitSpy.mockRestore()
   })

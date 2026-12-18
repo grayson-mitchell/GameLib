@@ -213,10 +213,8 @@ beforeEach(() => {
 
 /**
  * Points the mocked createGlobalConfig() at a fresh settings object, carrying
- * `setSetting`/`set`/`flush` spies alongside `getSettings` — Phase 31 Plan 01
- * extends this suite's write-path coverage (`setSetting`, `writeConfig`),
- * both of which reach these three additional methods on the real
- * `GlobalConfigV0` class.
+ * `setSetting`/`set`/`flush` spies alongside `getSettings`, so the write cases
+ * can prove no TypeScript writer is called (98.1-05).
  */
 function mockAppSettings(partial: Partial<AppSettings>) {
   mockedGlobalConfigGet.mockReturnValue({
@@ -455,50 +453,57 @@ describe('sidecar settings WRITE flows (Phase 31 Plan 01 — setSetting/writeCon
     await flush()
   })
 
-  // Must-have: writeConfig persists a global ThemeSelector config change
-  // through Phase 29's configStore store layer. `writeConfig` is an invoke
-  // channel — assert the response resolves ok:true (not the unported
-  // marker) AND that the real `writeConfig()` function (backend/utils.ts)
-  // reached the global config.set()/flush() (the mocked target).
-  it('writeConfig (invoke) for appName "default" resolves ok:true and reaches the real writeConfig() function', async () => {
+  // 98.1-05: `writeConfig` is one `settings_write_config` call. The dialogs install once the invoke is
+  // answered, so the answer must come after the Rust writer's.
+  it('writeConfig (invoke) sends one settings_write_config call and answers only after the writer has', async () => {
     const { input, frames } = boot()
+    const config = { winePrefix: '/p', showFps: true }
     writeInvoke(input, 'write-config-1', 'writeConfig', [
-      { appName: 'default', config: { maxWorkers: 4 } }
+      { appName: 'Game123', config }
     ])
     await flush()
 
-    const response = frames.find((frame) => frame.id === 'write-config-1') as
-      | { ok: boolean; error?: string }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(response?.error).toBeUndefined()
+    const sent = rustFrames(frames, 'settings_write_config')
+    expect(sent.map((frame) => frame.args)).toEqual([
+      [{ appName: 'Game123', config }]
+    ])
+    expect(
+      frames.find((frame) => frame.id === 'write-config-1')
+    ).toBeUndefined()
 
-    const globalConfigInstance = mockedGlobalConfigGet() as {
-      set: jest.Mock
-      flush: jest.Mock
-    }
-    expect(globalConfigInstance.set).toHaveBeenCalledWith(
-      expect.objectContaining({ maxWorkers: 4 })
+    input.write(
+      `${JSON.stringify({ id: sent[0]?.id, ok: true, result: true })}\n`
     )
-    expect(globalConfigInstance.flush).toHaveBeenCalled()
+    await flush()
+
+    expect(frames.find((frame) => frame.id === 'write-config-1')).toMatchObject(
+      { ok: true }
+    )
+    expect(writeFailures(frames)).toEqual([])
+    expect(mockedGameConfigGet).not.toHaveBeenCalled()
   })
 
-  // WR-01 (Phase 31 Plan 04): a traversal appName on the per-game writeConfig
-  // branch is dropped BEFORE the real writeConfig() runs — no write outside
-  // gamesConfigPath, and the invoke still resolves without throwing (a
-  // dropped frame is not an error).
-  it('WR-01: writeConfig (invoke) for a traversal appName is dropped — resolves without throwing and never reaches GameConfig', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'write-config-traversal-1', 'writeConfig', [
+  // The app name is the writer's to refuse (`settings_native`'s tests): the handler forwards it, and a refusal
+  // answers the invoke as before and is pushed to the renderer.
+  it('a refused writeConfig resolves ok:true and pushes gameSettingWriteFailed once', async () => {
+    const { input, frames } = boot({
+      settings_write_config: () => {
+        throw new Error('settings_write_config: BadAppName')
+      }
+    })
+    writeInvoke(input, 'write-config-refused', 'writeConfig', [
       { appName: '../../etc/passwd', config: { language: 'fr' } }
     ])
     await flush()
 
-    const response = frames.find(
-      (frame) => frame.id === 'write-config-traversal-1'
-    ) as { ok: boolean; error?: string } | undefined
-    expect(response?.ok).toBe(true)
-    expect(mockedGameConfigGet).not.toHaveBeenCalledWith('../../etc/passwd')
+    expect(rustFrames(frames, 'settings_write_config')).toHaveLength(1)
+    expect(
+      frames.find((frame) => frame.id === 'write-config-refused')
+    ).toMatchObject({ ok: true })
+    expect(writeFailures(frames)).toEqual([
+      [{ appName: '../../etc/passwd', key: 'language' }]
+    ])
+    expect(mockedGameConfigGet).not.toHaveBeenCalled()
   })
 })
 

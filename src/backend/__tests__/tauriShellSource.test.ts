@@ -608,7 +608,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // nile_change_install_path, nile_change_version_pinned_status). The in-process functions behind them stay where a native handler calls them.
     // 98.1-05 (2026-12-19): 266 -> 266, one arm added (settings_set) and one retired (gog_presence_setting_changed, now called in process by
     // the settings write). Measured 266.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(266)
+    // 98.1-05 (2026-12-19): 266 -> 267, one arm added (settings_write_config). Measured 267.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(267)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1240,6 +1241,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 98.1 plan 05: the sidecar's `setSetting` through the one writer. PROVEN: `settings_native::tests` drives the arm's decode,
       // its refusals and the presence change; `rust_dispatch`'s routing is its exhaustive match.
       'settings_set',
+      // Phase 98.1 plan 05: the writer's several-key write for one game. PROVEN: `settings_native::tests` drives the arm's merge,
+      // its refusals and its bad-args; `rust_dispatch`'s routing is its exhaustive match.
+      'settings_write_config',
       // Phase 94 plan 29 (D-24): the sidecar's remaining Humble call (`humbleOwnership.ts`; the probe and the signed-in read left in 92.3-19). PROVEN: `humble_dispatch::tests`
       // drives the op through `gamelib_humble::dispatch_sync` (not-ready before the context installs, the fixed bad-args, and the recorded answers).
       'humble_recompute_ownership',

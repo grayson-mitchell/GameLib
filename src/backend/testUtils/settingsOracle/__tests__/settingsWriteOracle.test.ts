@@ -11,7 +11,6 @@ import {
   type RecorderSeams,
   type SettingsWriteCase
 } from '../harness'
-import { answerFunnelHook } from 'backend/launchrust/funnelHooks'
 import * as compatibilityLayers from 'backend/utils/compatibility_layers'
 
 /** The count of goldens in this family; lowering the committed MANIFEST alone cannot weaken the guard. */
@@ -38,7 +37,18 @@ const RUST_REPLAY_ONLY = [
   'refuse-app-name-slash',
   'refuse-app-name-parent-path',
   'refuse-engine-override-game',
-  'refuse-engine-override-global'
+  'refuse-engine-override-global',
+  // 98.1-05: `utils.ts` `writeConfig` is deleted, and the launch hook's arm and the `writeConfig` handler
+  // are Rust calls now.
+  'config-no-document',
+  'config-existing-entry',
+  'config-empty-payload',
+  'hook-global-wine',
+  'hook-game-wine',
+  'hook-both-wines',
+  'hook-refused-wine',
+  'refuse-write-config-app-name',
+  'refuse-engine-override-write-config'
 ]
 
 const STORED_GLOBAL = {
@@ -90,18 +100,6 @@ const APP = 'oracle-app'
 /** A Steam title's app name is its numeric app id. */
 const STEAM_APP = '1245620'
 
-const PROTON = {
-  bin: '/opt/oracle/proton/proton',
-  name: 'Proton 9',
-  type: 'proton'
-}
-
-const WINE_GE = {
-  bin: '/opt/oracle/wine-ge/bin/wine',
-  name: 'Wine GE',
-  type: 'wine'
-}
-
 /** A game's `setSetting`. The TypeScript flushes the inherited globals into the game's document. */
 function gameCases(): SettingsWriteCase[] {
   const set = (
@@ -152,105 +150,7 @@ function gameCases(): SettingsWriteCase[] {
   ]
 }
 
-/** `writeConfig` for a game: the TypeScript replaces the entry with the payload. */
-function configCases(): SettingsWriteCase[] {
-  const payload = {
-    wineVersion: PROTON,
-    winePrefix: '/opt/oracle/prefixes/dialog'
-  }
-  const base = { platform: 'mac' as const, globalDoc: STORED_GLOBAL }
-  return [
-    {
-      ...base,
-      id: 'config-no-document',
-      description: 'writeConfig for a game with no document',
-      calls: [{ op: 'writeConfig', appName: APP, config: payload }]
-    },
-    {
-      ...base,
-      id: 'config-existing-entry',
-      description: 'writeConfig over a stored entry',
-      gameDocs: { [APP]: { showFps: true } },
-      calls: [{ op: 'writeConfig', appName: APP, config: payload }]
-    },
-    {
-      ...base,
-      id: 'config-empty-payload',
-      description: 'writeConfig with an empty payload over a stored entry',
-      gameDocs: { [APP]: { showFps: true } },
-      calls: [{ op: 'writeConfig', appName: APP, config: {} }]
-    }
-  ]
-}
-
-/** The launch funnel's `wine_settings_write`. */
-function hookCases(): SettingsWriteCase[] {
-  const hook = (
-    id: string,
-    description: string,
-    wines: { global?: unknown; game?: unknown }
-  ): SettingsWriteCase => ({
-    id: `hook-${id}`,
-    description,
-    platform: 'mac',
-    globalDoc: STORED_GLOBAL,
-    gameDocs: { [APP]: { showFps: true } },
-    calls: [{ op: 'wineSettingsWrite', appName: APP, ...wines }]
-  })
-  return [
-    hook('global-wine', 'the hook writes the global wine', { global: PROTON }),
-    hook('game-wine', "the hook writes the game's wine", { game: WINE_GE }),
-    hook('both-wines', 'the hook writes both wines', {
-      global: PROTON,
-      game: WINE_GE
-    }),
-    hook('refused-wine', 'a wine without a bin is refused, nothing written', {
-      global: PROTON,
-      game: { name: 'Wine GE', type: 'wine' }
-    })
-  ]
-}
-
-/** What the renderer's channel guards refuse, through the real `registerSettingsFlows`. */
-function refuseCases(): SettingsWriteCase[] {
-  const refuse = (
-    id: string,
-    description: string,
-    call: SettingsWriteCase['calls'][number]
-  ): SettingsWriteCase => ({
-    id: `refuse-${id}`,
-    description,
-    platform: 'mac',
-    globalDoc: STORED_GLOBAL,
-    gameDocs: { [APP]: { showFps: true } },
-    guarded: true,
-    calls: [call]
-  })
-  return [
-    refuse('write-config-app-name', 'writeConfig of a parent path app name', {
-      op: 'writeConfig',
-      appName: '../config',
-      config: { language: 'de' }
-    }),
-    refuse(
-      'engine-override-write-config',
-      'writeConfig carrying an engine id outside the grammar',
-      {
-        op: 'writeConfig',
-        appName: APP,
-        config: { engineOverride: 'bogus', language: 'de' }
-      }
-    )
-  ]
-}
-
-const CASES: SettingsWriteCase[] = [
-  ...globalCases(),
-  ...gameCases(),
-  ...configCases(),
-  ...hookCases(),
-  ...refuseCases()
-]
+const CASES: SettingsWriteCase[] = [...globalCases(), ...gameCases()]
 
 const SEAMS: RecorderSeams = {
   injectDefaultWine: (answer) => {
@@ -258,9 +158,7 @@ const SEAMS: RecorderSeams = {
       .spyOn(compatibilityLayers, 'getDefaultWineBinary')
       .mockImplementation(answer)
     return () => spy.mockRestore()
-  },
-  wineSettingsWrite: (writers, wines) =>
-    answerFunnelHook(writers as never, ['wine_settings_write', wines] as never)
+  }
 }
 
 describe('settings write oracle (98.1-01)', () => {

@@ -342,7 +342,7 @@ export default function DownloadDialog({
           }
         })
       } else if (wineVersion) {
-        writeConfig({
+        await writeConfig({
           appName,
           config: {
             ...gameSettings,

@@ -18,12 +18,11 @@
 import i18next from 'i18next'
 
 import { toI18nextCode } from '../../common/languages'
-import type { GlobalConfigSlice } from '../config'
 import type { AppRuntimeSlice } from '../appRuntime'
 import { logInfo, logWarning, LogPrefix } from '../logger'
-import type { Stores } from '../services/types'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import { legendaryClearCache } from '../legendaryrust/cacheShims'
+import { RUST_SETTINGS_SET } from 'common/types/sidecarTransport'
 
 /**
  * CR-01 (Phase 34.1 code review): `i18next.changeLanguage()` MUST NOT be able to
@@ -52,11 +51,7 @@ import { legendaryClearCache } from '../legendaryrust/cacheShims'
  * the catch is never entered.
  */
 export async function changeLanguage(
-  deps: {
-    stores: Pick<Stores, 'kvs'>
-    config: Pick<GlobalConfigSlice, 'setSetting'>
-  } & AppRuntimeSlice<'events'> &
-    RustInvokeDeps,
+  deps: AppRuntimeSlice<'events'> & RustInvokeDeps,
   language: string
 ): Promise<void> {
   logInfo(['Changing Language to:', language], LogPrefix.Backend)
@@ -64,7 +59,7 @@ export async function changeLanguage(
     // `toI18nextCode` (quick-260925-bq4): `language` is the SHIPPED code, which
     // for four locales is a directory name i18next cannot parse as a language
     // tag -- it would silently lose plural resolution and render counted
-    // strings in English. Only the i18next argument is converted; `setSetting`
+    // strings in English. Only the i18next argument is converted; the settings write
     // below MUST keep the shipped form, since that is what configStore,
     // `languageLabels` and the locale directories are keyed by.
     await i18next.changeLanguage(toI18nextCode(language))
@@ -78,8 +73,18 @@ export async function changeLanguage(
       LogPrefix.Backend
     )
   }
-  // The setting is persisted first: a slow or failed clear must never block saving the choice.
-  deps.config.setSetting('language', language, deps.stores.kvs)
+  // The setting is persisted first: a slow or failed clear must never block saving the choice. The write is the
+  // Rust writer's (98.1-05); a refused or failed one is logged and does not stop what follows.
+  try {
+    await deps.requestRustInvoke(RUST_SETTINGS_SET, [
+      { appName: 'default', key: 'language', value: language }
+    ])
+  } catch (error) {
+    logWarning(
+      ['Could not save the language setting:', error],
+      LogPrefix.Backend
+    )
+  }
   // The Epic game info cache is Rust's (91.2-10, gap 2). It is awaited, resolved or rejected, before `languageChanged` goes out,
   // because the renderer's refetch follows that event and would read the old-language cache if the clear were still running
   // (WR-31). A rejection is logged, not thrown.

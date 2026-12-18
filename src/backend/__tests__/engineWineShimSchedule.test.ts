@@ -145,7 +145,7 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/bootstrap.ts',
   'src/backend/sidecar/engineWineResolvers.ts',
   'src/backend/sidecar/installFlowRegistration.ts',
-  'src/backend/sidecar/settingsFlowRegistration.ts',
+  // 98.1-05 (2026-12-19): `settingsFlowRegistration.ts` left (its two engine id guards are the Rust writer's).
   // 92.1-10: the GOG router's stop() (constructed from here on; deleted in 98 with the router pair).
   'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's stop().
@@ -655,7 +655,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.2. Callers `installFlowRegistration.ts` (98.2) and `settingsFlowRegistration.ts` (98.1).
+    // 98-02 (2026-12-17): 98 -> 98.2. Callers `installFlowRegistration.ts` (98.2); `settingsFlowRegistration.ts` left in 98.1-05.
     deletedBy: 98.2
   },
   {

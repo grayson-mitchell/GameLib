@@ -26,7 +26,6 @@ import * as fileSize from 'filesize'
 import { showDialogBoxModalAuto, type DialogBoxDeps } from './dialog/dialog'
 import type { SendFrontendMessage } from './host/frontendMessage'
 import type { GlobalConfigSlice } from './config'
-import type { GameConfigs } from './game_config'
 import type { Dialogs } from './host/dialogs'
 import type { AppState } from './host/appState'
 import type { AppPaths } from './process/context'
@@ -35,7 +34,6 @@ import type { CommandRunner, ManagerDeps, Stores } from './services/types'
 import { readdir, lstat } from 'fs/promises'
 import type { StatusUpdateDeps } from './appRuntime'
 
-import type { AppSettings } from 'common/types'
 import { isUmuSupported, type UmuDeps } from './utils/compatibility_layers'
 import { isWindows } from './constants/environment'
 import { fixAsarPath } from './process/appPaths'
@@ -1238,55 +1236,6 @@ const axiosClient = axios.create({
   httpsAgent: new https.Agent({ keepAlive: true }),
   headers: { 'User-Agent': GAMELIB_USER_AGENT }
 })
-
-export const writeConfig = (
-  deps: {
-    stores: Pick<Stores, 'kvs'>
-    config: Pick<GlobalConfigSlice, 'getSettings' | 'set' | 'flush'>
-    gameConfigs: Pick<GameConfigs, 'get'>
-  },
-  appName: string,
-  config: Partial<AppSettings>
-) => {
-  logInfo(
-    `Writing config for ${appName === 'default' ? 'GameLib' : appName}`,
-    LogPrefix.Backend
-  )
-  const oldConfig =
-    appName === 'default'
-      ? deps.config.getSettings()
-      : deps.gameConfigs.get(appName).config
-
-  // log only the changed setting
-  const sharedKeys = (
-    Object.keys(oldConfig) as (keyof typeof oldConfig)[]
-  ).filter((key) => key in config)
-  const changedKeys = sharedKeys.filter(
-    (key) => JSON.stringify(oldConfig[key]) !== JSON.stringify(config[key])
-  )
-  for (const key of changedKeys) {
-    const oldValue = oldConfig[key]
-    const newValue = config[key]
-    logInfo(
-      ['Changed config:', key, 'from', oldValue, 'to', newValue],
-      LogPrefix.Backend
-    )
-  }
-
-  if (appName === 'default') {
-    deps.config.set(config as AppSettings)
-    deps.config.flush()
-    const { configStore } = deps.stores.kvs
-    const currentConfigStore = configStore.get_nodefault('settings')
-    if (currentConfigStore) {
-      configStore.set('settings', { ...currentConfigStore, ...config })
-    }
-  } else {
-    const gameConfig = deps.gameConfigs.get(appName)
-    gameConfig.config = config as GameSettings
-    gameConfig.flush()
-  }
-}
 
 export {
   getCurrentChangelog,

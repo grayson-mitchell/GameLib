@@ -12,6 +12,7 @@ import { createIpcRegistry } from 'backend/sidecar/ipcRegistry'
 
 import { registerLaunchManagerHooks } from '../runner'
 import { answerFunnelHook, hookRefusal } from '../funnelHooks'
+import { RUST_SETTINGS_SET } from 'common/types/sidecarTransport'
 import type { FunnelHookDeps } from '../funnelHooks'
 
 const RUNNERS = ['gog', 'legendary', 'nile', 'sideload', 'steam'] as const
@@ -78,9 +79,7 @@ function fakeGame(title: string | undefined): FakeGame {
 interface Rig {
   deps: FunnelHookDeps
   getGame: jest.Mock
-  setSetting: jest.Mock
-  gameSetSetting: jest.Mock
-  gameConfigGet: jest.Mock
+  requestRustInvoke: jest.Mock
   configGetSettings: jest.Mock
   hooks: Record<
     (typeof RUNNERS)[number],
@@ -108,36 +107,24 @@ function rigOver(game: FakeGame, isCLINoGui = false): Rig {
       clearPresence: jest.fn(async () => undefined)
     }
   }
-  const setSetting = jest.fn()
-  const gameSetSetting = jest.fn()
-  const gameConfigGet = jest.fn(() => ({
-    getSettings: jest.fn(async () => ({ verboseLogs: true })),
-    setSetting: gameSetSetting
-  }))
+  const requestRustInvoke = jest.fn(async () => true)
   const configGetSettings = jest.fn(() => ({
     minimizeOnLaunch: true,
     noTrayIcon: false,
     disableLogs: false,
     disablePlaytimeSync: true
   }))
-  const kvs = { marker: 'kvs' }
   const deps = {
     libraryManagers: library,
     launchHooks: hooks,
-    config: {
-      getSettings: configGetSettings,
-      setSetting
-    },
-    gameConfigs: { get: gameConfigGet },
-    stores: { kvs },
+    config: { getSettings: configGetSettings },
+    requestRustInvoke,
     isCLINoGui
   } as unknown as FunnelHookDeps
   return {
     deps,
     getGame,
-    setSetting,
-    gameSetSetting,
-    gameConfigGet,
+    requestRustInvoke,
     configGetSettings,
     hooks
   }
@@ -486,9 +473,7 @@ describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26
       },
       cliNoGui: true
     })
-    // The rig's game config store still answers verboseLogs: true, so the two stores disagree. The answer carries the
-    // game's settings alone, and the game config store is never asked (quick 261128-dtd).
-    expect(rig.gameConfigGet).not.toHaveBeenCalled()
+    // The answer carries the game's settings alone: the hooks take no game config store (quick 261128-dtd, 98.1-05).
     expect(rig.configGetSettings).toHaveBeenCalledTimes(1)
   })
 
@@ -597,9 +582,6 @@ describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26
 
   it('wine_settings_write writes the global wineVersion first, then the game one, and only that key', async () => {
     const { call, rig } = registered(fakeGame('T'))
-    const order: string[] = []
-    rig.setSetting.mockImplementation(() => order.push('global'))
-    rig.gameSetSetting.mockImplementation(() => order.push('game'))
     await expect(
       call('wine_settings_write', {
         appName: 'some-app',
@@ -607,33 +589,40 @@ describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26
         game: OTHER_WINE
       })
     ).resolves.toBe(true)
-    expect(order).toEqual(['global', 'game'])
-    expect(rig.setSetting).toHaveBeenCalledTimes(1)
-    expect(rig.setSetting).toHaveBeenCalledWith(
-      'wineVersion',
-      WINE,
-      expect.objectContaining({ marker: 'kvs' })
-    )
-    expect(rig.gameSetSetting).toHaveBeenCalledTimes(1)
-    expect(rig.gameSetSetting).toHaveBeenCalledWith('wineVersion', OTHER_WINE)
-    expect(rig.gameConfigGet).toHaveBeenCalledWith('some-app')
-    // Every setSetting call on the fakes, whichever store, named wineVersion.
-    for (const call of [
-      ...rig.setSetting.mock.calls,
-      ...rig.gameSetSetting.mock.calls
-    ]) {
-      expect(call[0]).toBe('wineVersion')
-    }
+    expect(rig.requestRustInvoke.mock.calls).toEqual([
+      [
+        RUST_SETTINGS_SET,
+        [{ appName: 'default', key: 'wineVersion', value: WINE }]
+      ],
+      [
+        RUST_SETTINGS_SET,
+        [{ appName: 'some-app', key: 'wineVersion', value: OTHER_WINE }]
+      ]
+    ])
   })
 
   it('wine_settings_write with only one of the two writes only that one', async () => {
     const { call, rig } = registered(fakeGame('T'))
     await call('wine_settings_write', { appName: 'a', game: WINE })
-    expect(rig.setSetting).not.toHaveBeenCalled()
-    expect(rig.gameSetSetting).toHaveBeenCalledTimes(1)
     await call('wine_settings_write', { appName: 'a', global: WINE })
-    expect(rig.setSetting).toHaveBeenCalledTimes(1)
-    expect(rig.gameSetSetting).toHaveBeenCalledTimes(1)
+    expect(rig.requestRustInvoke.mock.calls).toEqual([
+      [RUST_SETTINGS_SET, [{ appName: 'a', key: 'wineVersion', value: WINE }]],
+      [
+        RUST_SETTINGS_SET,
+        [{ appName: 'default', key: 'wineVersion', value: WINE }]
+      ]
+    ])
+  })
+
+  it('wine_settings_write rejects when the Rust writer refuses, and writes no game value after a refused global one', async () => {
+    const { call, rig } = registered(fakeGame('T'))
+    rig.requestRustInvoke.mockRejectedValueOnce(
+      new Error('settings_set: BadValue')
+    )
+    await expect(
+      call('wine_settings_write', { appName: 'a', global: WINE, game: WINE })
+    ).rejects.toThrow('settings_set: BadValue')
+    expect(rig.requestRustInvoke).toHaveBeenCalledTimes(1)
   })
 
   it('wine_settings_write refuses a value that is not a wine installation and writes nothing, not even the valid half', async () => {
@@ -650,8 +639,7 @@ describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26
         'launchManagerCall: bad arguments for wine_settings_write'
       )
     }
-    expect(rig.setSetting).not.toHaveBeenCalled()
-    expect(rig.gameSetSetting).not.toHaveBeenCalled()
+    expect(rig.requestRustInvoke).not.toHaveBeenCalled()
   })
 })
 
@@ -737,8 +725,7 @@ describe('a funnel op that is not good for its op is refused naming the op only 
       }
       expect(BAD[op]?.length).toBeGreaterThan(0)
       expect(getGame).not.toHaveBeenCalled()
-      expect(rig.setSetting).not.toHaveBeenCalled()
-      expect(rig.gameSetSetting).not.toHaveBeenCalled()
+      expect(rig.requestRustInvoke).not.toHaveBeenCalled()
       expect(game.launch).not.toHaveBeenCalled()
     })
 

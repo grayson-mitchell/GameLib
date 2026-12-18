@@ -350,8 +350,7 @@ export function registerHandlers(deps: {
     libraryManagers: deps.services.managers.library,
     launchHooks: deps.services.managers.launchHooks,
     config: deps.services.config,
-    gameConfigs: deps.services.gameConfigs,
-    stores: deps.services.stores,
+    requestRustInvoke: deps.services.host.requestRustInvoke,
     isCLINoGui
   })
   // The runner's output and spawn frames (88.2-21, D-02): the shell sends `runnerOutput` and `runnerSpawned` on the sidecar's

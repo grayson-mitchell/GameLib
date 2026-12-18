@@ -289,6 +289,7 @@ pub(crate) enum RustInvokeChannel {
     ShortcutsSteamIsAdded,
     WindowsShellFolderRead,
     SettingsSet,
+    SettingsWriteConfig,
 }
 
 impl RustInvokeChannel {
@@ -559,6 +560,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::ShortcutsSteamIsAdded,
         RustInvokeChannel::WindowsShellFolderRead,
         RustInvokeChannel::SettingsSet,
+        RustInvokeChannel::SettingsWriteConfig,
     ];
 
     pub(crate) fn from_name(name: &str) -> Option<Self> {
@@ -829,6 +831,7 @@ impl RustInvokeChannel {
             "shortcuts_steam_is_added" => Some(RustInvokeChannel::ShortcutsSteamIsAdded),
             "windows_shell_folder_read" => Some(RustInvokeChannel::WindowsShellFolderRead),
             "settings_set" => Some(RustInvokeChannel::SettingsSet),
+            "settings_write_config" => Some(RustInvokeChannel::SettingsWriteConfig),
             _ => None,
         }
     }
@@ -1101,6 +1104,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::ShortcutsSteamIsAdded => "shortcuts_steam_is_added",
             RustInvokeChannel::WindowsShellFolderRead => "windows_shell_folder_read",
             RustInvokeChannel::SettingsSet => "settings_set",
+            RustInvokeChannel::SettingsWriteConfig => "settings_write_config",
         }
     }
 }
@@ -7098,5 +7102,19 @@ impl SettingsSetArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "settings_set:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "settings_set:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SettingsWriteConfigArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) config: Value,
+}
+
+impl SettingsWriteConfigArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "settings_write_config:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "settings_write_config:bad-args".to_string())
     }
 }
