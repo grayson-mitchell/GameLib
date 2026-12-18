@@ -1,6 +1,7 @@
 //! `GOGGame.update` (games.ts 1420-1730) and `getCommandParameters`: an update of an installed GOG title through
 //! `gogdl update`, the install record refreshed from the new install info, the DLC the caller dropped removed through their
-//! uninstallers, and `setup` (without the redistributables) or the Linux post-install script after it.
+//! uninstallers, and `setup` (without the redistributables) or the Linux post-install script after it. A setup that fails then
+//! is a warning and the update still answers done (`gog-update-setup-failure-is-a-warning`).
 //!
 //! The run goes under the app name's abort id, observed, with the per-game `update` log writer. A run that failed answers
 //! `error` after a `done` status update; an aborted run answers `abort` (quirk (a) of 92-11, delta
@@ -437,7 +438,8 @@ async fn update_claimed(
     write_installed(ctx, list);
     refresh_installed(ctx);
 
-    // A prefix that exists, or a Windows host: the setup an update may owe (without the redistributables).
+    // A prefix that exists, or a Windows host: the setup an update may owe (without the redistributables). The update is done
+    // once the files and record are written: a setup failure after that is reported, not the update's answer (WR-28).
     let game_settings = ports.steps.game_settings(app);
     let prefix_exists = game_settings
         .get("winePrefix")
@@ -464,7 +466,6 @@ async fn update_claimed(
                     error.category()
                 ),
             );
-            return Err(FAILED.to_string());
         }
     } else if record_platform.as_deref() == Some("linux") {
         super::install::run_post_install(ctx, ports, &record_path).await;

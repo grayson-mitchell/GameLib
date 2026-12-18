@@ -94,6 +94,8 @@ const DELTAS: &[(&str, &[&str])] = &[
         &["install--darwin--interrupted"],
     ),
     ("gog-install-language-defaults-to-en-us", &[]),
+    // No recorded case reaches the arm; `an_update_whose_setup_fails_still_answers_done_and_warns` holds it.
+    ("gog-update-setup-failure-is-a-warning", &[]),
     ("gog-update-dlc-uninstallers-scanned-in-name-order", &[]),
     // The `Running elevated` line of the Windows setup (the replay of `golden_setup.rs` holds the `setup--win32--` cases and the
     // lifecycle replay below the `uninstall--win32--` and `move--win32--` ones): `expected_case` need not change, the line is
