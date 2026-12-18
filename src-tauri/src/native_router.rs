@@ -284,6 +284,9 @@ pub(crate) enum SendPayload {
     /// The no-op a settings read queues behind the writes sent before it (`settings_native::settings_barrier`). Built by
     /// the invoke handlers, never by a send validator.
     SettingsBarrier(CheckedReply),
+    /// `changeTrayColor` (98.1-09): no argument; the `settings` slice worker applies the stored tray variant through the
+    /// host's `AppOp::TraySetIcon`, after the writes sent before it.
+    ChangeTrayColor,
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -378,6 +381,9 @@ pub(crate) enum AppOp {
     /// `shell_open::shell_open_path` (98-08): one string arg, the path of an existing non-bundle directory; the OS opener opens it. The
     /// shell's own open policy re-checks it (Rust is authoritative). It may block on the OS, so callers run it on the slice worker.
     OpenPath,
+    /// `tray::rpc_tray_set_icon` (98.1-09): one `{variant}` object, which swaps the tray image. It is posted to the main thread
+    /// and not waited on, so a queued change never holds its slice against the exit path.
+    TraySetIcon,
 }
 
 /// The ten store-embed entry points an [`AppOp::StoreEmbed`] may name (the pure crate's own closed channel set).
@@ -425,6 +431,7 @@ impl NativeHost for AppNativeHost {
             AppOp::DialogOpen => crate::dialogs::rpc_dialog_open(&args, &self.0),
             AppOp::StoreEmbed(op) => crate::store_embed_native::run_op(op, &args, &self.0),
             AppOp::OpenPath => crate::shell_open::shell_open_path(&self.0, &args),
+            AppOp::TraySetIcon => Err(APP_NOT_READY.to_string()),
         }
     }
 }
@@ -2110,6 +2117,7 @@ mod tests {
         assert_eq!(
             settings,
             [
+                "changeTrayColor",
                 "getGameSettings",
                 "hasExecutable",
                 "requestAppSettings",

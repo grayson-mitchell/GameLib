@@ -34,7 +34,7 @@ use serde_json::{json, Map, Value};
 use crate::game_native::{app_name_arg, parse_get_game_info};
 use crate::ipc_contract::{SettingsSetArgs, SettingsWriteConfigArgs};
 use crate::native_router::{
-    invalid_args, CheckedReply, NativeCtx, NativeFuture, NativeSendJob, SendPayload,
+    invalid_args, CheckedReply, NativeCtx, NativeFuture, NativeHost, NativeSendJob, SendPayload,
 };
 use crate::{engine_dispatch, gog_dispatch, legendary_dispatch, shell_log, steambridge_dispatch};
 
@@ -183,6 +183,29 @@ pub(crate) fn parse_set_setting(args: &[Value]) -> Result<SendPayload, &'static 
         return Err("invalid_type");
     }
     Ok(SendPayload::SetSetting(args[0].clone()))
+}
+
+/// Decodes `changeTrayColor`: no argument.
+pub(crate) fn parse_change_tray_color(_args: &[Value]) -> Result<SendPayload, &'static str> {
+    Err("bad-args")
+}
+
+/// The stored `trayIconVariant`, applied to the tray.
+fn apply_stored_tray_variant(
+    _engine: Option<&EngineCtx>,
+    _facts: &dyn Fn() -> SettingsFacts,
+    _host: &dyn NativeHost,
+) -> Result<(), String> {
+    Ok(())
+}
+
+/// The boot's tray sync over a given context and host.
+fn boot_tray_sync_over(
+    _engine: Option<&EngineCtx>,
+    _facts: &dyn Fn() -> SettingsFacts,
+    _host: &dyn NativeHost,
+    _log: &dyn Fn(&str),
+) {
 }
 
 /// Waits until every settings write sent before this call has run: a native send is not ordered against a native
@@ -578,13 +601,15 @@ mod tests {
     use gamelib_core::emitter::FrontendEmitter;
 
     use super::{
-        apply_setting_over, apply_write_config_over, boot_facts, boot_settings_with,
-        game_settings_over, has_executable_over, or_null, parse_set_setting,
-        request_app_settings_over, run_set_setting_over, settings_barrier, update_setting_shown,
-        write_config_over, SettingsSources, SteamRead, SETTINGS_BARRIER_JOB,
+        apply_setting_over, apply_stored_tray_variant, apply_write_config_over, boot_facts,
+        boot_settings_with, boot_tray_sync_over, game_settings_over, has_executable_over, or_null,
+        parse_change_tray_color, parse_set_setting, request_app_settings_over,
+        run_set_setting_over, settings_barrier, update_setting_shown, write_config_over,
+        SettingsSources, SteamRead, SETTINGS_BARRIER_JOB,
     };
     use crate::native_router::{
-        spawn_slice_worker_with, NativeCtx, NativeHost, NativeSendJob, SendPayload, SETTINGS_SLICE,
+        spawn_slice_worker_with, AppOp, NativeCtx, NativeHost, NativeSendJob, SendPayload,
+        SETTINGS_SLICE,
     };
 
     /// A fake profile with a context over it; the settings documents live under its root.
@@ -981,6 +1006,15 @@ mod tests {
     /// A native context whose settings queue writes over `engine`, each write late by `delay`, so a read
     /// that does not wait for it sees the old value.
     fn slow_settings_ctx(engine: Arc<EngineCtx>, delay: Duration) -> Arc<NativeCtx> {
+        slow_settings_ctx_over(engine, delay, Arc::new(TrayHost::default()))
+    }
+
+    /// [`slow_settings_ctx`] whose tray changes reach `host`.
+    fn slow_settings_ctx_over(
+        engine: Arc<EngineCtx>,
+        delay: Duration,
+        host: Arc<TrayHost>,
+    ) -> Arc<NativeCtx> {
         let ctx = Arc::new(NativeCtx::for_tests(Arc::new(NoHost), None));
         let queue =
             spawn_slice_worker_with(SETTINGS_SLICE, Shutdown::new(), true, move |job| match job
@@ -995,6 +1029,9 @@ mod tests {
                         request,
                         &|_| {},
                     )
+                }
+                SendPayload::ChangeTrayColor => {
+                    apply_stored_tray_variant(Some(&engine), &SettingsFacts::default, host.as_ref())
                 }
                 SendPayload::SettingsBarrier(reply) => {
                     reply.send(Ok(true));
@@ -1015,6 +1052,115 @@ mod tests {
                 payload: parse_set_setting(&[args]).expect("a valid send"),
             })
             .unwrap();
+    }
+
+    /// A host that records the app operations asked of it.
+    #[derive(Default)]
+    struct TrayHost(Mutex<Vec<(AppOp, Vec<Value>)>>);
+
+    impl TrayHost {
+        fn calls(&self) -> Vec<(AppOp, Vec<Value>)> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    impl NativeHost for TrayHost {
+        fn open_url(&self, _url: String) {}
+        fn reveal_path(&self, _path: String) {}
+        fn app_call(&self, op: AppOp, args: Vec<Value>) -> Result<Value, String> {
+            self.0.lock().unwrap().push((op, args));
+            Ok(Value::Null)
+        }
+    }
+
+    fn tray_call(variant: &str) -> (AppOp, Vec<Value>) {
+        (AppOp::TraySetIcon, vec![json!({ "variant": variant })])
+    }
+
+    /// The boot's tray sync over this profile; what it asked of the app.
+    fn boot_tray(fake: &Fake) -> Vec<(AppOp, Vec<Value>)> {
+        let host = TrayHost::default();
+        boot_tray_sync_over(
+            Some(&Fake::context(fake.home.root())),
+            &SettingsFacts::default,
+            &host,
+            &|line| panic!("a sync over a context logs nothing: {line}"),
+        );
+        host.calls()
+    }
+
+    #[test]
+    fn a_tray_change_sent_after_a_set_applies_the_new_variant_once() {
+        let fake = Fake::new();
+        fake.boot();
+        let engine = Arc::new(Fake::context(fake.home.root()));
+        let host = Arc::new(TrayHost::default());
+        let ctx = slow_settings_ctx_over(
+            Arc::clone(&engine),
+            Duration::from_millis(100),
+            Arc::clone(&host),
+        );
+        send(
+            &ctx,
+            json!({"appName": "default", "key": "trayIconVariant", "value": "dark"}),
+        );
+        ctx.settings_queue
+            .get()
+            .unwrap()
+            .enqueue(NativeSendJob {
+                channel: "changeTrayColor",
+                payload: parse_change_tray_color(&[]).expect("a valid send"),
+            })
+            .unwrap();
+        tauri::async_runtime::block_on(settings_barrier(&ctx)).expect("the slice runs");
+        assert_eq!(host.calls(), [tray_call("dark")]);
+    }
+
+    #[test]
+    fn the_stored_tray_variant_is_migrated_from_the_legacy_key_and_defaults_to_auto() {
+        for (stored, variant) in [
+            (r#"{}"#, "auto"),
+            (r#"{"darkTrayIcon":true}"#, "dark"),
+            (r#"{"darkTrayIcon":false}"#, "light"),
+            (
+                r#"{"darkTrayIcon":true,"trayIconVariant":"light"}"#,
+                "light",
+            ),
+        ] {
+            let fake = Fake::new();
+            std::fs::create_dir_all(fake.config().parent().unwrap()).unwrap();
+            std::fs::write(
+                fake.config(),
+                format!(r#"{{"defaultSettings":{stored},"version":"v2"}}"#),
+            )
+            .unwrap();
+            assert_eq!(boot_tray(&fake), [tray_call(variant)], "{stored}");
+        }
+    }
+
+    #[test]
+    fn a_tray_sync_without_an_engine_context_logs_one_line_and_leaves_the_tray() {
+        let host = TrayHost::default();
+        let lines = Mutex::new(Vec::new());
+        boot_tray_sync_over(None, &SettingsFacts::default, &host, &|line| {
+            lines.lock().unwrap().push(line.to_string())
+        });
+        assert!(host.calls().is_empty());
+        assert_eq!(
+            lines.into_inner().unwrap(),
+            ["tray boot sync failed: changeTrayColor:not-ready"]
+        );
+    }
+
+    #[test]
+    fn a_tray_send_takes_no_argument() {
+        assert_eq!(
+            parse_change_tray_color(&[]),
+            Ok(SendPayload::ChangeTrayColor)
+        );
+        for args in [vec![json!("dark")], vec![Value::Null]] {
+            assert_eq!(parse_change_tray_color(&args), Err("too_big"), "{args:?}");
+        }
     }
 
     #[test]
