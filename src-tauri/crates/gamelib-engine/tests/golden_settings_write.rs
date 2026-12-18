@@ -424,11 +424,8 @@ fn a_per_game_write_config_merges_the_payload_into_the_stored_entry() {
             let app = call["appName"].as_str().unwrap();
             let document = game_path(&replay.profile, app);
             let bytes = std::fs::read(&document).ok();
-            let names: Vec<String> = payload.keys().cloned().collect();
-            let want = (!names.is_empty()).then_some(names);
-            match write_game_config(&replay.ctx, &replay.facts, app, payload) {
-                Ok(written) if written == want => {}
-                other => failures.push(format!("{id}: answered {other:?}, want {want:?}")),
+            if let Err(refusal) = write_game_config(&replay.ctx, app, payload) {
+                failures.push(format!("{id}: refused with {refusal:?}"));
             }
             if payload.is_empty() && std::fs::read(&document).ok() != bytes {
                 failures.push(format!("{id}: an empty payload wrote the document"));
@@ -459,7 +456,7 @@ fn refusal_of(replay: &Replay, call: &Value) -> Option<WriteRefusal> {
     let app = call["appName"].as_str().unwrap();
     if call["op"] == "writeConfig" {
         let payload = call["config"].as_object().unwrap();
-        write_game_config(&replay.ctx, &replay.facts, app, payload).err()
+        write_game_config(&replay.ctx, app, payload).err()
     } else {
         let key = call["key"].as_str().unwrap();
         set_setting(&replay.ctx, &replay.facts, app, key, call.get("value")).err()

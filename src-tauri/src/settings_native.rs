@@ -123,19 +123,11 @@ fn apply_setting(
 /// write of several of one game's keys, `[{appName, config}]`. Answers `true`; a write that did not happen
 /// is an error. One refused key refuses the whole `config`.
 pub(crate) fn apply_write_config(args: &[Value]) -> Result<Value, String> {
-    apply_write_config_over(
-        engine_dispatch::engine_ctx().map(Arc::as_ref),
-        &boot_facts,
-        args,
-    )
+    apply_write_config_over(engine_dispatch::engine_ctx().map(Arc::as_ref), args)
 }
 
 /// [`apply_write_config`] over a given context.
-fn apply_write_config_over(
-    ctx: Option<&EngineCtx>,
-    facts: &dyn Fn() -> SettingsFacts,
-    args: &[Value],
-) -> Result<Value, String> {
+fn apply_write_config_over(ctx: Option<&EngineCtx>, args: &[Value]) -> Result<Value, String> {
     const BAD_ARGS: &str = "settings_write_config:bad-args";
     SettingsWriteConfigArgs::from_args(args)?;
     let [request] = args else {
@@ -148,7 +140,7 @@ fn apply_write_config_over(
         return Err(BAD_ARGS.to_string());
     };
     let ctx = ctx.ok_or_else(|| "settings_write_config:not-ready".to_string())?;
-    write_game_config(ctx, &facts(), app_name, config)
+    write_game_config(ctx, app_name, config)
         .map_err(|refusal| format!("settings_write_config: {refusal:?}"))?;
     Ok(Value::Bool(true))
 }
@@ -413,12 +405,15 @@ pub(crate) fn write_config(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFutur
         write_config_over(
             &ctx,
             engine_dispatch::engine_ctx().cloned(),
-            boot_facts,
+            write_game_config,
             &args,
         )
         .await
     })
 }
+
+/// One write of several of a game's keys ([`write_game_config`]).
+type GameWrite = fn(&EngineCtx, &str, &Map<String, Value>) -> Result<(), WriteRefusal>;
 
 /// [`write_config`] over a given engine context. A write that did not happen answers an error that names the refusal only
 /// (T-98.1-12), and a game's is also pushed to the renderer, which re-reads what is stored. One refused key refuses the
@@ -426,7 +421,7 @@ pub(crate) fn write_config(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFutur
 async fn write_config_over(
     ctx: &NativeCtx,
     engine: Option<Arc<EngineCtx>>,
-    facts: fn() -> SettingsFacts,
+    write: GameWrite,
     args: &[Value],
 ) -> Result<Value, String> {
     let (app_name, config) = parse_write_config(args)
@@ -437,7 +432,7 @@ async fn write_config_over(
         Some(engine) => {
             let game = app_name.clone();
             on_blocking("settings-config-write", move || {
-                write_game_config(&engine, &facts(), &game, &config)
+                write(&engine, &game, &config)
                     .map_err(|refusal| format!("writeConfig: {refusal:?}"))
             })
             .await
@@ -714,10 +709,11 @@ mod tests {
     use gamelib_core::shutdown::Shutdown;
     use gamelib_engine::config::SettingsFacts;
     use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+    use gamelib_engine::settings_write::{write_game_config, WriteRefusal};
     use gamelib_store::host::StoreHost;
     use gamelib_store::schema::{schemas, Node};
     use gamelib_testutil::FakeHome;
-    use serde_json::{json, Value};
+    use serde_json::{json, Map, Value};
 
     use gamelib_core::emitter::FrontendEmitter;
 
@@ -790,11 +786,7 @@ mod tests {
     }
 
     fn write_config(fake: &Fake, request: Value) -> Result<Value, String> {
-        apply_write_config_over(
-            Some(&Fake::context(fake.home.root())),
-            &SettingsFacts::default,
-            &[request],
-        )
+        apply_write_config_over(Some(&Fake::context(fake.home.root())), &[request])
     }
 
     fn parsed(path: &Path) -> Value {
@@ -1076,11 +1068,7 @@ mod tests {
         }
         assert_eq!(tree(fake.home.root()), before);
         assert_eq!(
-            apply_write_config_over(
-                None,
-                &SettingsFacts::default,
-                &[json!({"appName": "app-a", "config": {}})]
-            ),
+            apply_write_config_over(None, &[json!({"appName": "app-a", "config": {}})]),
             Err("settings_write_config:not-ready".to_string())
         );
     }
@@ -1747,17 +1735,21 @@ mod tests {
         let answer = tauri::async_runtime::block_on(write_config_over(
             &ctx,
             Some(Arc::new(Fake::context(fake.home.root()))),
-            SettingsFacts::default,
+            write_game_config,
             args,
         ));
         let pushed = pushes.0.lock().unwrap().clone();
         (answer, pushed)
     }
 
-    /// Facts that keep the write busy, so a reply that does not wait for it arrives first.
-    fn slow_facts() -> SettingsFacts {
+    /// A write that stays busy, so a reply that does not wait for it arrives first.
+    fn slow_write(
+        engine: &EngineCtx,
+        app_name: &str,
+        config: &Map<String, Value>,
+    ) -> Result<(), WriteRefusal> {
         std::thread::sleep(Duration::from_millis(200));
-        SettingsFacts::default()
+        write_game_config(engine, app_name, config)
     }
 
     #[test]
@@ -1768,7 +1760,7 @@ mod tests {
         let answer = tauri::async_runtime::block_on(write_config_over(
             &ctx,
             Some(Arc::new(Fake::context(fake.home.root()))),
-            slow_facts,
+            slow_write,
             &[json!({"appName": "app-a", "config": {"winePrefix": "/p", "showFps": true}})],
         ));
         // Read right after the reply: the install dialogs install on it.
@@ -1792,7 +1784,7 @@ mod tests {
         let answer = tauri::async_runtime::block_on(write_config_over(
             &ctx,
             Some(engine),
-            SettingsFacts::default,
+            write_game_config,
             &[json!({"appName": "app-a", "config": {"showFps": true}})],
         ));
         assert_eq!(answer, Ok(Value::Null));
@@ -1899,7 +1891,7 @@ mod tests {
             tauri::async_runtime::block_on(write_config_over(
                 &ctx,
                 None,
-                SettingsFacts::default,
+                write_game_config,
                 &[json!({"appName": "app-a", "config": {"showFps": true}})],
             )),
             Err("writeConfig:not-ready".to_string())

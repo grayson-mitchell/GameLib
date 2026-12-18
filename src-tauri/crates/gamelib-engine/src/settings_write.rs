@@ -212,20 +212,18 @@ pub fn write_wine_versions(
     Ok(())
 }
 
-/// The install dialogs' write: merges every key of `config` into the game's stored entry and answers the
-/// names of the written keys. Keys set earlier stay set and no inherited value is copied (D-981-01). An
-/// empty `config` writes nothing and answers `None`.
+/// The install dialogs' write: merges every key of `config` into the game's stored entry. Keys set earlier
+/// stay set and no inherited value is copied (D-981-01). An empty `config` writes nothing.
 ///
 /// There is no global form: `default` is refused.
 pub fn write_game_config(
     ctx: &EngineCtx,
-    _facts: &SettingsFacts,
     app_name: &str,
     config: &Map<String, Value>,
-) -> Result<Option<Vec<String>>, WriteRefusal> {
+) -> Result<(), WriteRefusal> {
     check_game_name(app_name)?;
     if config.is_empty() {
-        return Ok(None);
+        return Ok(());
     }
     let shape = &schemas().settings_game;
     let changes = config
@@ -246,7 +244,7 @@ pub fn write_game_config(
         }
     }
     game.replace(entry)?;
-    Ok(Some(config.keys().cloned().collect()))
+    Ok(())
 }
 
 /// A game's name names its document, so it is one plain path segment (T-85-37). `version` is the
@@ -539,13 +537,9 @@ mod tests {
             set_setting(&self.ctx, &self.facts, app, key, None).map(|_| ())
         }
 
-        fn write_config(
-            &self,
-            app: &str,
-            config: Value,
-        ) -> Result<Option<Vec<String>>, WriteRefusal> {
+        fn write_config(&self, app: &str, config: Value) -> Result<(), WriteRefusal> {
             let config: Map<String, Value> = config.as_object().cloned().unwrap();
-            write_game_config(&self.ctx, &self.facts, app, &config)
+            write_game_config(&self.ctx, app, &config)
         }
 
         fn global_document(&self) -> Value {
@@ -706,7 +700,7 @@ mod tests {
         assert_eq!(fake.document(APP), only_show_fps);
         fake.set(APP, "otherOptions", json!("-x")).unwrap();
         let written = fake.write_config(APP, json!({ "otherOptions": null }));
-        assert_eq!(written, Ok(Some(vec!["otherOptions".to_string()])));
+        assert_eq!(written, Ok(()));
         assert_eq!(fake.document(APP), only_show_fps);
     }
 
@@ -802,12 +796,11 @@ mod tests {
     #[test]
     fn write_config_merges_and_an_empty_payload_writes_nothing() {
         let fake = Fake::new();
-        assert_eq!(fake.write_config(APP, json!({})), Ok(None));
+        assert_eq!(fake.write_config(APP, json!({})), Ok(()));
         assert_eq!(fake.document(APP), Value::Null);
         fake.set(APP, "showFps", json!(true)).unwrap();
         let payload = json!({ "winePrefix": "/p", "language": "fr" });
-        let written = fake.write_config(APP, payload).unwrap().unwrap();
-        assert_eq!(written, ["language", "winePrefix"]);
+        assert_eq!(fake.write_config(APP, payload), Ok(()));
         assert_eq!(
             fake.document(APP),
             json!({
