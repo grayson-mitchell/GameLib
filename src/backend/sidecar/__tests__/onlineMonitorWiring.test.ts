@@ -164,21 +164,19 @@ describe('boot-owned monitor (66.3-11, D-05)', () => {
     expect(start).toHaveBeenCalledTimes(1)
   })
 
-  it("writes the monitor's status through to Rust, once per change (87-31; deleted with setEngineOnline in 98-09 task 3)", () => {
+  it("writes nothing to Rust when the monitor's status changes: Rust owns the engine's online flag (98-09)", () => {
     const monitor = createTestOnlineMonitor({ online: false })
     const { frames } = bootFresh({ services: { onlineMonitor: monitor } })
     const sent = () =>
-      frames
-        .filter(
-          (f) => f.kind === 'rustInvoke' && f.channel === 'engine_set_online'
-        )
-        .map((f) => (f.args as Array<{ status: string }>)[0]?.status)
+      frames.filter(
+        (f) => f.kind === 'rustInvoke' && f.channel === 'engine_set_online'
+      )
 
     monitor.setOnline(true)
     monitor.setOnline(false)
     monitor.setStatus('check-online')
 
-    // The monitor's 'offline' is a definite word; 'check-online' (not yet probed) is unknown, never offline.
-    expect(sent()).toEqual(['online', 'offline', 'unknown'])
+    // The connectivity owner in the shell sets the engine flag in process on every change; the sidecar no longer echoes it back.
+    expect(sent()).toEqual([])
   })
 })

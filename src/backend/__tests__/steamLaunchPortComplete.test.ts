@@ -1114,8 +1114,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  * 243 -> 241 at Phase 98 plan 98-06 (2026-12-18): the `engineDialogDisplayed` row left `engineWineShimSchedule.test.ts` and the
  * `steambridgeDialogDisplayed` row left `steamServicesShimSchedule.test.ts`, both with the sidecar's `dialogDisplayed` handler (their one
  * caller); measured, the tree reads 241.
+ *
+ * 241 -> 240 at Phase 98 plan 98-09 (2026-12-18): the `setEngineOnline` row left `engineWineShimSchedule.test.ts` with enginewine/engineOnline.ts
+ * (the Rust connectivity owner sets the engine's online flag itself); measured, the tree reads 240.
  */
-const PHASE_97_ROWS_FLOOR = 241
+const PHASE_97_ROWS_FLOOR = 240
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

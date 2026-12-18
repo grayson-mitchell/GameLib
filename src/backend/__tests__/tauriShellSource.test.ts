@@ -1148,8 +1148,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
 
       // Phase 87 plan 31 -- the engine's online flag. PROVEN: `engine_dispatch::tests` drives the arm's strict
       // decode (one object, one boolean) and its not-ready answer, `gamelib-engine`'s own test drives the op.
-      // The caller is the `setEngineOnline` shim (enginewine/engineOnline.ts), from the boot's online-monitor
-      // step.
+      // 98-09 (2026-12-18): the `setEngineOnline` shim is deleted and the arm has no TS caller; the connectivity owner calls
+      // `rpc_engine_set_online` in process. The arm stays for 98-13.
       'engine_set_online',
 
       // Phase 87 plan 34 -- the DXVK family's one op. PROVEN: `wine_dispatch::tests` drives the arm's strict

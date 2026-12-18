@@ -718,7 +718,6 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
   ...rowsOf('src/backend/utils/compatibility_layers.ts', 'twin', [
     'getDefaultWineBinary'
   ]),
-  ...rowsOf(`${ENGINEWINE}/engineOnline.ts`, 'shim', ['setEngineOnline']),
   {
     file: RESOLVERS_FILE,
     name: 'toggleDXVK',
@@ -902,13 +901,14 @@ describe('engineWineSurvivors', () => {
   // `engineLogLabel`, `restoreNeedsAbsentPin` and the `engineSelectionView` row are deleted).
   // 92.3-20: 45 -> 43 rows (`selectEngineForLaunch` and `endEngineLaunch` are deleted with `runLaunchEngineStep`, their one caller's chain).
   // 98-06: 43 -> 42 rows (`engineDialogDisplayed` is deleted with the sidecar's `dialogDisplayed` handler, its one caller).
-  it('the table holds 42 rows, two of them naming a wiring helper (anti-vacuity)', () => {
+  // 98-09: 42 -> 41 rows (`setEngineOnline` is deleted with enginewine/engineOnline.ts; the Rust connectivity owner sets the engine's flag itself).
+  it('the table holds 41 rows, two of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      42
+      41
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(42)
+    expect(EXPECTED_SURVIVORS).toHaveLength(41)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual(['toggleDXVK'])
@@ -984,9 +984,10 @@ describe('engineWineSurvivors', () => {
     // A walk that finds no naming file proves nothing; the survivor files and the channel list name them today.
     assertAtOrAboveFloor(
       // 97.3-13: 12 -> 11 (`enginewine/state.ts` is deleted with the session reactions).
+      // 98-09: 11 -> 10 (`enginewine/engineOnline.ts` is deleted; measured 10).
       'engineWineSurvivors files naming a channel constant',
       naming.length,
-      11
+      10
     )
     expect(
       unscheduledChannelFiles(
@@ -1008,9 +1009,10 @@ describe('engineWineSurvivors', () => {
       // 97.3-16: 32 -> 28 calls (`reconcileBottleEngineMarker`, `clearEngineSelection`, `preflightCrossover`, `isCrossoverMissing`).
       // 92.3-20: 28 -> 26 calls (`selectEngineForLaunch` and `endEngineLaunch`; measured 26).
       // 98-06: 26 -> 25 calls (`engineDialogDisplayed`; measured 25).
+      // 98-09: 25 -> 24 calls (`setEngineOnline`; measured 24).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      25
+      24
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)

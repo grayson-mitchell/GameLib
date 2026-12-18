@@ -14,7 +14,6 @@
 
 // ---- Step 1: load the platform layer FIRST, before `./handlers` (below) pulls
 //              in the backend module graph. --------------------------------
-import type { ConnectivityStatus } from 'common/types'
 import {
   createOutboundHttpTracker,
   type OutboundHttpTracker
@@ -176,20 +175,9 @@ import {
   runnerKill,
   trackedKillAll
 } from '../launchrust/runner'
-import {
-  setEngineOnline,
-  type EngineOnlineStatus
-} from '../enginewine/engineOnline'
 import { crossoverBinDirSync } from '../enginewine/twin'
 import { createAbortRegistry } from '../utils/aborthandler/aborthandler'
 import { createRustWindowRaiser } from '../launchrust/raise'
-
-/** The monitor's status as the engine's three words: only `check-online` (not yet probed) is unknown, never offline. */
-function engineOnlineStatus(status: ConnectivityStatus): EngineOnlineStatus {
-  if (status === 'online') return 'online'
-  if (status === 'offline') return 'offline'
-  return 'unknown'
-}
 
 // ---- Step 3: start the RPC server, wire the transport, signal READY -------
 
@@ -1905,15 +1893,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         // one bounded seed request; it creates no timer or handle, so exit is still by event-loop drain at stdin EOF). Rust sets the
         // engine's online flag itself, in process, on every change; nothing here writes it any more.
         const { onlineMonitor } = requireServices(state)
-        // 98-09: until Task 3 deletes this listener with `setEngineOnline`, the mirror's change of status still echoes to Rust's engine
-        // flag. The Rust connectivity owner already sets that flag in process on every change, so the echo is redundant (same values, same
-        // order) and harmless; one call per change, no timer or handle, a rejected call swallowed.
-        const host = requireHost(state)
-        onlineMonitor.onConnectivityChange((status) => {
-          void setEngineOnline(host, engineOnlineStatus(status)).catch(
-            () => undefined
-          )
-        })
         onlineMonitor.start()
       }
     },

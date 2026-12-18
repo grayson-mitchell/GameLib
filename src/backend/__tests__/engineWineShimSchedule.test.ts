@@ -44,7 +44,7 @@
  *
  * 98-02 (2026-12-17): the shell phase split into 98, 98.1, 98.2, 98.3, 98.4 and 98.5, so every row dated 98 now names the
  * sub-phase that deletes its last caller (97 D-03, "rows follow their last caller"; the family table is in 98-02-PLAN.md). A row
- * left at 98 is deleted by a named 98 plan (`setEngineOnline` by 98-09; `engineDialogDisplayed` was deleted by 98-06).
+ * left at 98 is deleted by a named 98 plan (`setEngineOnline` was deleted by 98-09; `engineDialogDisplayed` by 98-06).
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import {
@@ -85,7 +85,8 @@ import { dirname, join } from 'path'
 // 345 -> 343 at Phase 98 plan 98-07 (2026-12-18): `sidecar/storeEmbedFlowRegistration.ts` and `store/storeEmbedSeam.ts` deleted (the ten store-embed channels are native `app-shell` channels); measured 343.
 // 343 -> 341 at Phase 98 plan 98-08 (2026-12-18): `utils/filesystem/{index,unix,windows}.ts` deleted (`checkDiskSpace` is a native `app-shell` invoke) and the oracle `testUtils/filesOracle/harness.ts` added; measured 341.
 // 341 -> 340 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 340.
-const BACKEND_FILES_FLOOR = 340
+// 340 -> 339 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 339.
+const BACKEND_FILES_FLOOR = 339
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -314,17 +315,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.1. Last caller `config.ts` (settings, 98.1).
     deletedBy: 98.1
   },
-  // 87-31 (D-17): the online monitor's status, written through to `EngineCtx.online` at boot and on every
-  // change. The monitor itself (the probing) stays TS until the config and its callers move in Phase 98.
-  {
-    name: 'setEngineOnline',
-    file: 'src/backend/enginewine/engineOnline.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_SET_ONLINE',
-    callers: ['src/backend/sidecar/bootstrap.ts'],
-    // 98-02 (2026-12-17): stays 98: deleted by 98-09 with the online-monitor state machine.
-    deletedBy: 98
-  },
+  // 98-09 (2026-12-18): the `setEngineOnline` row (enginewine/engineOnline.ts) is deleted: the Rust connectivity owner sets
+  // `EngineCtx.online` itself, in process, on every change, so the sidecar writes nothing through `engine_set_online` any more.
   // 87-42 (D-03, D-15): the bottle shims. The engine switch is one typed call into Rust; the TS callbacks became values
   // and the pin download, the status update and the selection view are `steam/engine/prepareBottle.ts`'s work around it.
   // The Steam launch, the DRM launch, the install's redist step and the still-TS launch step call it through
@@ -805,8 +797,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.3. Callers `steam/bridgeWineTools.ts` and `steam/engine/steamEngineDeps.ts` (98.3).
     deletedBy: 98.3
   },
-  // 88.1-16 (D-01, D-19): whether Epic is down. Every caller asks Rust; the online answer is the engine's own flag, which the TS
-  // monitor feeds through `setEngineOnline`. The sidecar flow registrations calling it leave at the shell cutover (98).
+  // 88.1-16 (D-01, D-19): whether Epic is down. Every caller asks Rust; the online answer is the engine's own flag, which the Rust
+  // connectivity owner sets (98-09). The sidecar flow registrations calling it leave at the shell cutover (98).
   {
     name: 'isEpicServiceOffline',
     file: 'src/backend/launchrust/launchUtils.ts',
