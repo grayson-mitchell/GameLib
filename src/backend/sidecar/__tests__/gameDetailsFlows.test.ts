@@ -426,7 +426,6 @@ async function flush(): Promise<void> {
 }
 
 const ALL_13_CHANNELS: [string, unknown[]][] = [
-  ['getGameInfo', ['app-1', 'legendary']],
   ['getExtraInfo', ['app-1', 'legendary']],
   ['getGameSettings', ['app-1', 'legendary']],
   ['isGameAvailable', [{ appName: 'app-1', runner: 'legendary' }]],
@@ -472,56 +471,8 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
 
   // ── REQ-34.2-01: the 8 gamedetails/dispatch generic per-game channels ─────
 
-  it('REQ-34.2-01 getGameInfo (invoke, legendary runner) resolves the real GameInfo from the mocked manager', async () => {
-    const gameInfo = { app_name: 'app-1', title: 'Legendary Game' }
-    legendaryManager.getGame.mockReturnValue(
-      makeGameHandle({ getGameInfo: jest.fn(() => gameInfo) })
-    )
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'gi-1', 'getGameInfo', ['app-1', 'legendary'])
-    await flush()
-
-    const response = findResponse(frames, 'gi-1')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toMatchObject(gameInfo)
-    expect(legendaryManager.getGame).toHaveBeenCalledWith('app-1')
-  })
-
-  it('REQ-34.2-01/D-01 getGameInfo (invoke, steam runner) still dispatches — runner-generic port, case 1', async () => {
-    const gameInfo = { app_name: 'app-2', title: 'Steam Game' }
-    steamManager.getGame.mockReturnValue(
-      makeGameHandle({ getGameInfo: jest.fn(() => gameInfo) })
-    )
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'gi-2', 'getGameInfo', ['app-2', 'steam'])
-    await flush()
-
-    const response = findResponse(frames, 'gi-2')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toMatchObject(gameInfo)
-    expect(steamManager.getGame).toHaveBeenCalledWith('app-2')
-    // legendary's own hasGame fastpath guard must not be consulted for a
-    // non-legendary runner.
-    expect(legendaryManager.hasGame).not.toHaveBeenCalled()
-  })
-
-  it('REQ-34.2-01/D-01 getGameInfo (invoke, gog runner) still dispatches — runner-generic port, case 2', async () => {
-    const gameInfo = { app_name: 'app-3', title: 'GOG Game' }
-    gogManager.getGame.mockReturnValue(
-      makeGameHandle({ getGameInfo: jest.fn(() => gameInfo) })
-    )
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'gi-3', 'getGameInfo', ['app-3', 'gog'])
-    await flush()
-
-    const response = findResponse(frames, 'gi-3')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toMatchObject(gameInfo)
-    expect(gogManager.getGame).toHaveBeenCalledWith('app-3')
-  })
+  // Phase 98 (98-10): `getGameInfo` is a native `app-shell` channel (Rust `game_native`); its sidecar cases are pinned by the goldens in
+  // `gamelib-app/tests/fixtures/golden/game/getGameInfo`.
 
   it('REQ-34.2-01 getExtraInfo (invoke) resolves the real ExtraInfo from the mocked manager', async () => {
     const extraInfo = { about: { description: 'A game' } }

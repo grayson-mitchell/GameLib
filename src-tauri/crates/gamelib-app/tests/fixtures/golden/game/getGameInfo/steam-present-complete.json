@@ -1,0 +1,80 @@
+{
+  "kind": "game_channel",
+  "channel": "getGameInfo",
+  "runner": "steam",
+  "description": "an entry with cover art and a captured depot signal starts no enrichment",
+  "host": "linux",
+  "args": [
+    "220",
+    "steam"
+  ],
+  "scenario": {
+    "steam": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "220",
+          "title": "The steam game",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "install": {},
+          "is_installed": false,
+          "canRunOffline": true
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      }
+    },
+    "rust": {
+      "info_overrides_attach": {
+        "transform": "override-title"
+      }
+    }
+  },
+  "reply": {
+    "value": {
+      "runner": "steam",
+      "app_name": "220",
+      "title": "Overridden title",
+      "art_cover": "https://example.invalid/cover.png",
+      "art_square": "https://example.invalid/square.png",
+      "install": {},
+      "is_installed": false,
+      "canRunOffline": true
+    }
+  },
+  "rust": [
+    {
+      "channel": "info_overrides_attach",
+      "args": [
+        {
+          "gameInfo": {
+            "runner": "steam",
+            "app_name": "220",
+            "title": "The steam game",
+            "art_cover": "https://example.invalid/cover.png",
+            "art_square": "https://example.invalid/square.png",
+            "install": {},
+            "is_installed": false,
+            "canRunOffline": true
+          }
+        }
+      ]
+    }
+  ],
+  "logs": [],
+  "routerInfo": {
+    "runner": "steam",
+    "app_name": "220",
+    "title": "The steam game",
+    "art_cover": "https://example.invalid/cover.png",
+    "art_square": "https://example.invalid/square.png",
+    "install": {},
+    "is_installed": false,
+    "canRunOffline": true
+  }
+}

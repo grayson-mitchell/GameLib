@@ -1,0 +1,77 @@
+{
+  "kind": "game_channel",
+  "channel": "getGameInfo",
+  "runner": "nile",
+  "description": "an Amazon title the mirror lacks logs the library miss and the stub error, then attaches",
+  "host": "linux",
+  "args": [
+    "amzn1.adg.product.OracleApp",
+    "nile"
+  ],
+  "scenario": {
+    "nile": [],
+    "rust": {
+      "info_overrides_attach": {
+        "transform": "override-title"
+      }
+    }
+  },
+  "reply": {
+    "value": {
+      "app_name": "",
+      "runner": "nile",
+      "art_cover": "",
+      "art_square": "",
+      "install": {},
+      "is_installed": false,
+      "title": "Overridden title",
+      "canRunOffline": false
+    }
+  },
+  "rust": [
+    {
+      "channel": "info_overrides_attach",
+      "args": [
+        {
+          "gameInfo": {
+            "app_name": "",
+            "runner": "nile",
+            "art_cover": "",
+            "art_square": "",
+            "install": {},
+            "is_installed": false,
+            "title": "",
+            "canRunOffline": false
+          }
+        }
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Nile",
+      "text": "Loading amzn1.adg.product.OracleApp from metadata files"
+    },
+    {
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not find game with id amzn1.adg.product.OracleApp in user's library"
+    },
+    {
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not get game info for amzn1.adg.product.OracleApp, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ],
+  "routerInfo": {
+    "app_name": "",
+    "runner": "nile",
+    "art_cover": "",
+    "art_square": "",
+    "install": {},
+    "is_installed": false,
+    "title": "",
+    "canRunOffline": false
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "kind": "game_channel",
+  "channel": "getGameInfo",
+  "runner": "steam",
+  "description": "an entry whose cover art was never fetched answers at once and starts the enrichment",
+  "host": "linux",
+  "args": [
+    "220",
+    "steam"
+  ],
+  "scenario": {
+    "steam": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "220",
+          "title": "The steam game",
+          "art_cover": "",
+          "art_square": "https://example.invalid/square.png",
+          "install": {},
+          "is_installed": false,
+          "canRunOffline": true
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      }
+    },
+    "rust": {
+      "info_overrides_attach": {
+        "transform": "override-title"
+      },
+      "steamlaunch_enrich": {
+        "answer": "settled"
+      }
+    }
+  },
+  "reply": {
+    "value": {
+      "runner": "steam",
+      "app_name": "220",
+      "title": "Overridden title",
+      "art_cover": "",
+      "art_square": "https://example.invalid/square.png",
+      "install": {},
+      "is_installed": false,
+      "canRunOffline": true
+    }
+  },
+  "rust": [
+    {
+      "channel": "steamlaunch_enrich",
+      "args": [
+        {
+          "appId": "220"
+        }
+      ]
+    },
+    {
+      "channel": "info_overrides_attach",
+      "args": [
+        {
+          "gameInfo": {
+            "runner": "steam",
+            "app_name": "220",
+            "title": "The steam game",
+            "art_cover": "",
+            "art_square": "https://example.invalid/square.png",
+            "install": {},
+            "is_installed": false,
+            "canRunOffline": true
+          }
+        }
+      ]
+    }
+  ],
+  "logs": [],
+  "routerInfo": {
+    "runner": "steam",
+    "app_name": "220",
+    "title": "The steam game",
+    "art_cover": "",
+    "art_square": "https://example.invalid/square.png",
+    "install": {},
+    "is_installed": false,
+    "canRunOffline": true
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "kind": "game_channel",
+  "channel": "getInstallInfo",
+  "runner": "nile",
+  "description": "a rejection is logged under the Gog prefix (the TS only knew Epic and GOG) and the reply is null",
+  "host": "linux",
+  "args": [
+    "amzn1.adg.product.OracleApp",
+    "nile",
+    "Windows"
+  ],
+  "scenario": {
+    "rust": {
+      "nile_install_info": {
+        "error": "nile_install_info:not-run"
+      }
+    }
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [
+    {
+      "channel": "nile_install_info",
+      "args": [
+        "amzn1.adg.product.OracleApp"
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Gog",
+      "text": "nile_install_info:not-run"
+    }
+  ]
+}

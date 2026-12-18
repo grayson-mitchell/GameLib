@@ -1,0 +1,32 @@
+{
+  "kind": "game_channel",
+  "channel": "changeGameVersionPinnedStatus",
+  "runner": "gog",
+  "description": "GOG records the unpin in Rust",
+  "host": "linux",
+  "args": [
+    "1207658930",
+    "gog",
+    false
+  ],
+  "scenario": {
+    "rust": {
+      "gog_change_pinned_status": {
+        "answer": null
+      }
+    }
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [
+    {
+      "channel": "gog_change_pinned_status",
+      "args": [
+        "1207658930",
+        false
+      ]
+    }
+  ],
+  "logs": []
+}

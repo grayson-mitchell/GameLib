@@ -1,0 +1,18 @@
+{
+  "kind": "game_channel",
+  "channel": "getInstallInfo",
+  "runner": "steam",
+  "description": "the Steam library manager answers undefined, so the reply is null",
+  "host": "linux",
+  "args": [
+    "220",
+    "steam",
+    "Windows"
+  ],
+  "scenario": {},
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": []
+}

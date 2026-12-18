@@ -813,30 +813,28 @@
     {
       "channel": "getGameInfo",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "GameInfo | null"
     },
     {
       "channel": "getGameMetadataOverride",

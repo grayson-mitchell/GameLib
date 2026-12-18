@@ -1,0 +1,32 @@
+{
+  "kind": "game_channel",
+  "channel": "isGameAvailable",
+  "runner": "nile",
+  "description": "installed with no install path is not available",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "amzn1.adg.product.OracleApp",
+      "runner": "nile"
+    }
+  ],
+  "scenario": {
+    "nile": [
+      {
+        "runner": "nile",
+        "app_name": "amzn1.adg.product.OracleApp",
+        "title": "The nile game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {},
+        "is_installed": true,
+        "canRunOffline": true
+      }
+    ]
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": []
+}

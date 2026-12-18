@@ -1,0 +1,19 @@
+{
+  "kind": "game_channel",
+  "channel": "getLaunchOptions",
+  "runner": "nile",
+  "description": "Amazon has no launch options",
+  "host": "linux",
+  "args": [
+    "amzn1.adg.product.OracleApp",
+    "nile"
+  ],
+  "scenario": {
+    "rust": {}
+  },
+  "reply": {
+    "value": []
+  },
+  "rust": [],
+  "logs": []
+}

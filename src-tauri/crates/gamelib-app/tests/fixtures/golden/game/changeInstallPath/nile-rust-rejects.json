@@ -1,0 +1,34 @@
+{
+  "kind": "game_channel",
+  "channel": "changeInstallPath",
+  "runner": "nile",
+  "description": "a rejection rejects the invoke",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "amzn1.adg.product.OracleApp",
+      "path": "{root}/moved",
+      "runner": "nile"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "nile_change_install_path": {
+        "error": "refused"
+      }
+    }
+  },
+  "reply": {
+    "threw": "refused"
+  },
+  "rust": [
+    {
+      "channel": "nile_change_install_path",
+      "args": [
+        "amzn1.adg.product.OracleApp",
+        "{root}/moved"
+      ]
+    }
+  ],
+  "logs": []
+}

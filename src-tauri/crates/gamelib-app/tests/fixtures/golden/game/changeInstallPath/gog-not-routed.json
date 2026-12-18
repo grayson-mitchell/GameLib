@@ -1,0 +1,33 @@
+{
+  "kind": "game_channel",
+  "channel": "changeInstallPath",
+  "runner": "gog",
+  "description": "GOG warns that the call is not routed to Rust, then writes the Finished line",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "1207658930",
+      "path": "{root}/moved",
+      "runner": "gog"
+    }
+  ],
+  "scenario": {
+    "rust": {}
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Gog",
+      "text": "changeGameInstallPath is not routed to Rust for GOG"
+    },
+    {
+      "level": "info",
+      "prefix": "Backend",
+      "text": "Finished changing install path of 1207658930 to {root}/moved."
+    }
+  ]
+}

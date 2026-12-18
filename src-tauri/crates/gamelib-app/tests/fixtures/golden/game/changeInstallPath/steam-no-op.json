@@ -1,0 +1,28 @@
+{
+  "kind": "game_channel",
+  "channel": "changeInstallPath",
+  "runner": "steam",
+  "description": "the Steam manager does nothing; the Finished line is still written",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "220",
+      "path": "{root}/moved",
+      "runner": "steam"
+    }
+  ],
+  "scenario": {
+    "rust": {}
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Backend",
+      "text": "Finished changing install path of 220 to {root}/moved."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "kind": "game_channel",
+  "channel": "getGameInfo",
+  "runner": "steam",
+  "description": "a Steam title the library mirror lacks logs the double-miss warning once and answers null",
+  "host": "linux",
+  "args": [
+    "220",
+    "steam"
+  ],
+  "scenario": {
+    "steam": {
+      "library": []
+    },
+    "rust": {}
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Steam",
+      "text": "SteamGame.getGameInfo(): double cache miss for appId 220 — the library mirror (hydrated at boot from the Rust owner) missed. getGameInfo() returns the {} sentinel (logged once per appId; see 260905-luf)."
+    }
+  ],
+  "routerInfo": {}
+}

@@ -1,0 +1,21 @@
+{
+  "kind": "game_channel",
+  "channel": "getGameInfo",
+  "runner": "sideload",
+  "description": "a sideloaded title the library lacks is the empty object, which answers null without an attach",
+  "host": "linux",
+  "args": [
+    "SideloadApp",
+    "sideload"
+  ],
+  "scenario": {
+    "sideload": [],
+    "rust": {}
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": [],
+  "routerInfo": {}
+}

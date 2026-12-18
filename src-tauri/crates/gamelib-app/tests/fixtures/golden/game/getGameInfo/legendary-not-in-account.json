@@ -1,0 +1,25 @@
+{
+  "kind": "game_channel",
+  "channel": "getGameInfo",
+  "runner": "legendary",
+  "description": "a title the account does not hold answers null before any read (the fast path)",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary"
+  ],
+  "scenario": {
+    "legendary": {
+      "games": [],
+      "allGames": []
+    },
+    "rust": {}
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": [],
+  "routerInfo": null,
+  "hasGame": false
+}

@@ -1,0 +1,26 @@
+{
+  "kind": "game_channel",
+  "channel": "changeGameVersionPinnedStatus",
+  "runner": "sideload",
+  "description": "sideload warns that it is not implemented",
+  "host": "linux",
+  "args": [
+    "SideloadApp",
+    "sideload",
+    true
+  ],
+  "scenario": {
+    "rust": {}
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "",
+      "text": "changeVersionPinnedStatus not implemented on Sideload Library Manager"
+    }
+  ]
+}

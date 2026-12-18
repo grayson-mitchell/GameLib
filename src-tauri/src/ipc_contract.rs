@@ -1508,6 +1508,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getEosOverlayStatus",
     "getEpicGamesStatus",
     "getGOGLinuxInstallersLangs",
+    "getGameInfo",
     "getGameMetadataOverride",
     "getGameOverride",
     "getGameSdl",

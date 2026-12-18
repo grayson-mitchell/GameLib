@@ -2,7 +2,6 @@ import { z } from 'zod'
 
 import type {
   ExtraInfo,
-  GameInfo,
   GameSettings,
   InstallInfo,
   LaunchOption
@@ -38,7 +37,7 @@ export const gameDetailsSyncArgs = {
 
 export const gameDetailsAsyncArgs = {
   kill: z.tuple([nonEmptyString(), runnerArg()]),
-  getGameInfo: z.tuple([nonEmptyString(), runnerArg()]),
+  // Phase 98 (98-10): `getGameInfo` is a native `app-shell` channel (`nativeChannels.json`); its strict decode lives in the Rust handler.
   getExtraInfo: z.tuple([nonEmptyString(), runnerArg()]),
   getGameSettings: z.tuple([nonEmptyString(), runnerArg()]),
   getInstallInfo: z.tuple([
@@ -73,7 +72,6 @@ export type MetadataOverride = {
 
 interface GameDetailsAsyncReturns {
   kill: Promise<void>
-  getGameInfo: Promise<GameInfo | null>
   getExtraInfo: Promise<ExtraInfo | null>
   getGameSettings: Promise<GameSettings | null>
   getInstallInfo: Promise<InstallInfo | null>

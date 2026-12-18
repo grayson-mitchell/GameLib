@@ -1,0 +1,40 @@
+{
+  "kind": "game_channel",
+  "channel": "isNative",
+  "runner": "steam",
+  "description": "the bottle rules are macOS only: Windows is always native",
+  "host": "win32",
+  "args": [
+    {
+      "appName": "220",
+      "runner": "steam"
+    }
+  ],
+  "scenario": {
+    "steam": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "220",
+          "title": "The steam game",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "install": {},
+          "is_installed": false,
+          "canRunOffline": true
+        }
+      ],
+      "metadata": {
+        "220": {
+          "mac_arch": "32"
+        }
+      }
+    },
+    "host": "win32"
+  },
+  "reply": {
+    "value": true
+  },
+  "rust": [],
+  "logs": []
+}

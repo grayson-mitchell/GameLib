@@ -1,0 +1,73 @@
+{
+  "kind": "game_channel",
+  "channel": "getGameInfo",
+  "runner": "legendary",
+  "description": "a title the account holds with no mirror entry reads the miss stub (one error line), which is not empty, so it goes through the override attach",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary"
+  ],
+  "scenario": {
+    "legendary": {
+      "games": [],
+      "allGames": [
+        "LegendaryApp"
+      ]
+    },
+    "rust": {
+      "info_overrides_attach": {
+        "transform": "override-title"
+      }
+    }
+  },
+  "reply": {
+    "value": {
+      "app_name": "",
+      "runner": "legendary",
+      "art_cover": "",
+      "art_square": "",
+      "install": {},
+      "is_installed": false,
+      "title": "Overridden title",
+      "canRunOffline": false
+    }
+  },
+  "rust": [
+    {
+      "channel": "info_overrides_attach",
+      "args": [
+        {
+          "gameInfo": {
+            "app_name": "",
+            "runner": "legendary",
+            "art_cover": "",
+            "art_square": "",
+            "install": {},
+            "is_installed": false,
+            "title": "",
+            "canRunOffline": false
+          }
+        }
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for LegendaryApp, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ],
+  "routerInfo": {
+    "app_name": "",
+    "runner": "legendary",
+    "art_cover": "",
+    "art_square": "",
+    "install": {},
+    "is_installed": false,
+    "title": "",
+    "canRunOffline": false
+  },
+  "hasGame": true
+}

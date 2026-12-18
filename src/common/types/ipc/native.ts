@@ -149,6 +149,10 @@ export interface NativeAsync {
   // Phase 98 (98-08): the disk a path is on (free and total bytes, the dialog's message), whether the path can be written and whether a
   // Flatpak sandbox can reach it, answered by the Rust `app-shell` slice. A path the platform cannot root is refused.
   checkDiskSpace: (path: string) => Promise<DiskSpaceData>
+  // Phase 98 (98-10): a game's info for any runner with its metadata overrides attached, or `null` for a title the library does not hold,
+  // answered by the Rust `app-shell` slice over each runner's library (Steam: the library owner, which also starts the background metadata
+  // enrichment when the cover art or the platforms were never captured).
+  getGameInfo: (appName: string, runner: Runner) => Promise<GameInfo | null>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,

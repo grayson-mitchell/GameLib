@@ -1,0 +1,32 @@
+{
+  "kind": "game_channel",
+  "channel": "getLaunchOptions",
+  "runner": "legendary",
+  "description": "no options stay empty",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary"
+  ],
+  "scenario": {
+    "rust": {
+      "legendary_launch_options": {
+        "answer": []
+      }
+    }
+  },
+  "reply": {
+    "value": []
+  },
+  "rust": [
+    {
+      "channel": "legendary_launch_options",
+      "args": [
+        {
+          "appName": "LegendaryApp"
+        }
+      ]
+    }
+  ],
+  "logs": []
+}

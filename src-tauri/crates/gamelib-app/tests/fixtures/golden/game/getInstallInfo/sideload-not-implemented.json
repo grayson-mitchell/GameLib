@@ -1,0 +1,24 @@
+{
+  "kind": "game_channel",
+  "channel": "getInstallInfo",
+  "runner": "sideload",
+  "description": "the manager answers undefined (one warning), so the reply is null",
+  "host": "linux",
+  "args": [
+    "SideloadApp",
+    "sideload",
+    "Windows"
+  ],
+  "scenario": {},
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "",
+      "text": "getInstallInfo not implemented on Sideload Library Manager"
+    }
+  ]
+}

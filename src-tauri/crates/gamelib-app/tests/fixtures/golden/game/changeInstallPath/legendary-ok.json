@@ -1,0 +1,42 @@
+{
+  "kind": "game_channel",
+  "channel": "changeInstallPath",
+  "runner": "legendary",
+  "description": "Rust records the new path, then the 'Finished' line is written",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "LegendaryApp",
+      "path": "{root}/moved",
+      "runner": "legendary"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "legendary_change_install_path": {
+        "answer": null
+      }
+    }
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [
+    {
+      "channel": "legendary_change_install_path",
+      "args": [
+        {
+          "appName": "LegendaryApp",
+          "newPath": "{root}/moved"
+        }
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Backend",
+      "text": "Finished changing install path of LegendaryApp to {root}/moved."
+    }
+  ]
+}

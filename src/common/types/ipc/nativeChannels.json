@@ -569,6 +569,41 @@
       "valid": [["/"], ["/home/user/Games"]],
       "invalid": [[], [null], [123], ["/a", "/b"]]
     },
+    "getGameInfo": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "GameInfo | null",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
     "storeEmbedHide": {
       "kind": "invoke",
       "slice": "app-shell",

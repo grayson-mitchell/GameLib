@@ -1,0 +1,41 @@
+{
+  "kind": "game_channel",
+  "channel": "getInstallInfo",
+  "runner": "nile",
+  "description": "the info passes through",
+  "host": "linux",
+  "args": [
+    "amzn1.adg.product.OracleApp",
+    "nile",
+    "Windows"
+  ],
+  "scenario": {
+    "rust": {
+      "nile_install_info": {
+        "answer": {
+          "manifest": {
+            "download_size": 1,
+            "disk_size": 2
+          }
+        }
+      }
+    }
+  },
+  "reply": {
+    "value": {
+      "manifest": {
+        "download_size": 1,
+        "disk_size": 2
+      }
+    }
+  },
+  "rust": [
+    {
+      "channel": "nile_install_info",
+      "args": [
+        "amzn1.adg.product.OracleApp"
+      ]
+    }
+  ],
+  "logs": []
+}

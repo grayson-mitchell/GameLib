@@ -83,10 +83,8 @@ interface ScheduleRow extends ShimRow {
   deletedBy: number
 }
 
-const OVERRIDES_CALLERS = [
-  'src/backend/gamedetails/dispatch.ts',
-  'src/backend/gamedetails/overrides.ts'
-] as const
+// Phase 98 (98-10): `gamedetails/dispatch.ts` no longer imports the overrides shims (`getGameInfo` is served by Rust).
+const OVERRIDES_CALLERS = ['src/backend/gamedetails/overrides.ts'] as const
 
 /**
  * `anticheat.ts` is imported by the sidecar boot alone (the `releasesInfoReady` listener calls the status

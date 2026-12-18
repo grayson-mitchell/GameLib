@@ -1,0 +1,30 @@
+{
+  "kind": "game_channel",
+  "channel": "isNative",
+  "runner": "legendary",
+  "description": "an Epic title the mirror lacks reads the miss stub (logs) and is not native",
+  "host": "darwin",
+  "args": [
+    {
+      "appName": "LegendaryApp",
+      "runner": "legendary"
+    }
+  ],
+  "scenario": {
+    "legendary": {
+      "games": []
+    },
+    "host": "darwin"
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for LegendaryApp, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ]
+}

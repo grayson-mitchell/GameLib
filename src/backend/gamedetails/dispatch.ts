@@ -42,7 +42,6 @@ import i18next from 'i18next'
 
 import type {
   ExtraInfo,
-  GameInfo,
   GameSettings,
   InstallInfo,
   InstallPlatform,
@@ -53,7 +52,6 @@ import type {
 import { isStore, storeCapabilities } from 'common/storeCapabilities'
 
 import type { Stores, StoreManagers, ManagerDeps } from '../services/types'
-import { attachOverrides } from '../info/gameOverrides'
 import { isDelegatedInstallPolling } from '../storeManagers/steam/library/installPolling'
 import type { AbortRegistry } from '../utils/aborthandler/aborthandler'
 import type { OnlineMonitor } from '../online_monitor'
@@ -86,42 +84,8 @@ export async function isGameAvailable(
   return deps.managers.library[runner].getGame(appName).isGameAvailable()
 }
 
-export async function getGameInfo(
-  deps: GameDetailsDeps,
-  appName: string,
-  runner: Runner
-): Promise<GameInfo | null> {
-  // Fastpath since we sometimes have to request info for a GOG game as Legendary because we don't know it's a GOG game yet
-  if (
-    isStore(runner, 'legendary') &&
-    !deps.managers.library['legendary'].hasGame(appName)
-  ) {
-    return null
-  }
-  const tempGameInfo = deps.managers.library[runner]
-    .getGame(appName)
-    .getGameInfo()
-  // The game managers return an empty object if they couldn't fetch the game
-  // info, since most of the backend assumes getting it can never fail (and
-  // an empty object is a little easier to work with than `null`)
-  // The frontend can however handle being passed an explicit `null` value, so
-  // we return that here instead if the game info is empty
-  if (!Object.keys(tempGameInfo).length) return null
-  try {
-    return (await attachOverrides(deps, tempGameInfo)) as GameInfo
-  } catch (error) {
-    // WR-42: the TS returned the game's own info when no override applied, so a failed Rust lookup
-    // shows the game without its overrides rather than failing the page.
-    logWarning(
-      [
-        'attachOverrides failed, returning the game info without overrides:',
-        error
-      ],
-      LogPrefix.Backend
-    )
-    return tempGameInfo
-  }
-}
+// Phase 98 (98-10): `getGameInfo` is a native `app-shell` channel, answered by Rust (`game_native.rs`, over `gamelib_app::game`); its TS body
+// is deleted. The goldens recorded from it are `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getGameInfo`.
 
 export async function getExtraInfo(
   deps: GameDetailsDeps,

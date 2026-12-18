@@ -1,0 +1,30 @@
+{
+  "kind": "game_channel",
+  "channel": "getLaunchOptions",
+  "runner": "gog",
+  "description": "no options stay empty",
+  "host": "linux",
+  "args": [
+    "1207658930",
+    "gog"
+  ],
+  "scenario": {
+    "rust": {
+      "gog_launch_options": {
+        "answer": []
+      }
+    }
+  },
+  "reply": {
+    "value": []
+  },
+  "rust": [
+    {
+      "channel": "gog_launch_options",
+      "args": [
+        "1207658930"
+      ]
+    }
+  ],
+  "logs": []
+}

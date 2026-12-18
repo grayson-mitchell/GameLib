@@ -1,0 +1,22 @@
+{
+  "kind": "game_channel",
+  "channel": "isNative",
+  "runner": "sideload",
+  "description": "a title the library lacks has no platform",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "SideloadApp",
+      "runner": "sideload"
+    }
+  ],
+  "scenario": {
+    "sideload": [],
+    "host": "linux"
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": []
+}

@@ -1,0 +1,26 @@
+{
+  "kind": "game_channel",
+  "channel": "changeGameVersionPinnedStatus",
+  "runner": "legendary",
+  "description": "Epic warns that it is not implemented and calls nothing",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary",
+    true
+  ],
+  "scenario": {
+    "rust": {}
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "changeVersionPinnedStatus not implemented on Legendary Library Manager"
+    }
+  ]
+}

@@ -136,7 +136,6 @@ jest.mock('backend/logger', () => ({
 
 import {
   isGameAvailable,
-  getGameInfo,
   getExtraInfo,
   getGameSettings,
   kill,
@@ -207,59 +206,8 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
   })
 
   // ── getGameInfo ─────────────────────────────────────────────────────
-  it('REQ-34.2-01 getGameInfo returns null for a legendary appName when hasGame is false, WITHOUT calling getGame', async () => {
-    managerMocks.legendary.hasGame.mockReturnValue(false)
-
-    const result = await getGameInfo(dispatchDeps, 'some-app', 'legendary')
-
-    expect(result).toBeNull()
-    expect(managerMocks.legendary.getGame).not.toHaveBeenCalled()
-  })
-
-  it('REQ-34.2-01 getGameInfo returns null when getGameInfo() yields {} (the empty-object case)', async () => {
-    const gameDouble = makeGameDouble({
-      getGameInfo: jest.fn().mockReturnValue({})
-    })
-    managerMocks.steam.getGame.mockReturnValue(gameDouble)
-
-    const result = await getGameInfo(dispatchDeps, '440', 'steam')
-
-    expect(result).toBeNull()
-    expect(attachOverridesMock).not.toHaveBeenCalled()
-  })
-
-  it('REQ-34.2-01 getGameInfo returns the result of attachOverrides(...), not the raw info object', async () => {
-    const rawInfo = { app_name: '440', title: 'Portal 2' }
-    const overriddenInfo = { ...rawInfo, overrides: { title: 'Custom' } }
-    const gameDouble = makeGameDouble({
-      getGameInfo: jest.fn().mockReturnValue(rawInfo)
-    })
-    managerMocks.steam.getGame.mockReturnValue(gameDouble)
-    attachOverridesMock.mockResolvedValue(overriddenInfo)
-
-    const result = await getGameInfo(dispatchDeps, '440', 'steam')
-
-    expect(attachOverridesMock).toHaveBeenCalledWith(expect.anything(), rawInfo)
-    expect(result).toBe(overriddenInfo)
-  })
-
-  it("WR-42: getGameInfo falls back to the game's own info when attachOverrides rejects", async () => {
-    const rawInfo = { app_name: '440', title: 'Portal 2' }
-    const failure = new Error('info_overrides_attach:not-ready')
-    const gameDouble = makeGameDouble({
-      getGameInfo: jest.fn().mockReturnValue(rawInfo)
-    })
-    managerMocks.steam.getGame.mockReturnValue(gameDouble)
-    attachOverridesMock.mockRejectedValueOnce(failure)
-    logWarningMock.mockClear()
-
-    const result = await getGameInfo(dispatchDeps, '440', 'steam')
-
-    expect(result).toBe(rawInfo)
-    expect(logWarningMock).toHaveBeenCalledTimes(1)
-    const [parts] = logWarningMock.mock.calls[0] as [unknown[]]
-    expect(parts).toContain(failure)
-  })
+  // Phase 98 (98-10): `getGameInfo` is a native channel served by Rust; its cases are pinned by the goldens under
+  // `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getGameInfo` and `gamelib-app/tests/golden_game.rs`.
 
   // ── getExtraInfo ────────────────────────────────────────────────────
   it('REQ-34.2-01 getExtraInfo applies the same legendary fastpath', async () => {

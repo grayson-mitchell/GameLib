@@ -1,0 +1,33 @@
+{
+  "kind": "game_channel",
+  "channel": "getInstallInfo",
+  "runner": "gog",
+  "description": "a null answer is undefined for the manager and null for the renderer",
+  "host": "linux",
+  "args": [
+    "1207658930",
+    "gog",
+    "Windows"
+  ],
+  "scenario": {
+    "rust": {
+      "gog_install_info": {
+        "answer": null
+      }
+    }
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [
+    {
+      "channel": "gog_install_info",
+      "args": [
+        "1207658930",
+        "Windows",
+        null
+      ]
+    }
+  ],
+  "logs": []
+}

@@ -1,0 +1,33 @@
+{
+  "kind": "game_channel",
+  "channel": "changeInstallPath",
+  "runner": "sideload",
+  "description": "one warning, then the Finished line",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "SideloadApp",
+      "path": "{root}/moved",
+      "runner": "sideload"
+    }
+  ],
+  "scenario": {
+    "rust": {}
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "",
+      "text": "changeGameInstallPath not implemented on Sideload Library Manager"
+    },
+    {
+      "level": "info",
+      "prefix": "Backend",
+      "text": "Finished changing install path of SideloadApp to {root}/moved."
+    }
+  ]
+}

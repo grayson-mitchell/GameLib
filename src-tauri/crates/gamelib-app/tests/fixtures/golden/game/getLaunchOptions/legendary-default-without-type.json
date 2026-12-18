@@ -1,0 +1,50 @@
+{
+  "kind": "game_channel",
+  "channel": "getLaunchOptions",
+  "runner": "legendary",
+  "description": "a Default with no type counts as basic",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary"
+  ],
+  "scenario": {
+    "rust": {
+      "legendary_launch_options": {
+        "answer": [
+          {
+            "name": "Default",
+            "parameters": ""
+          },
+          {
+            "name": "Safe mode",
+            "parameters": "-safe"
+          }
+        ]
+      }
+    }
+  },
+  "reply": {
+    "value": [
+      {
+        "name": "Default",
+        "parameters": ""
+      },
+      {
+        "name": "Safe mode",
+        "parameters": "-safe"
+      }
+    ]
+  },
+  "rust": [
+    {
+      "channel": "legendary_launch_options",
+      "args": [
+        {
+          "appName": "LegendaryApp"
+        }
+      ]
+    }
+  ],
+  "logs": []
+}

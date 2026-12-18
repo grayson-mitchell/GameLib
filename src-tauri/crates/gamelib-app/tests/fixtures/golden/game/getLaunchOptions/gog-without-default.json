@@ -1,0 +1,45 @@
+{
+  "kind": "game_channel",
+  "channel": "getLaunchOptions",
+  "runner": "gog",
+  "description": "a Default is added in front",
+  "host": "linux",
+  "args": [
+    "1207658930",
+    "gog"
+  ],
+  "scenario": {
+    "rust": {
+      "gog_launch_options": {
+        "answer": [
+          {
+            "name": "Safe mode",
+            "parameters": "-safe"
+          }
+        ]
+      }
+    }
+  },
+  "reply": {
+    "value": [
+      {
+        "name": "Default",
+        "parameters": "",
+        "type": "basic"
+      },
+      {
+        "name": "Safe mode",
+        "parameters": "-safe"
+      }
+    ]
+  },
+  "rust": [
+    {
+      "channel": "gog_launch_options",
+      "args": [
+        "1207658930"
+      ]
+    }
+  ],
+  "logs": []
+}

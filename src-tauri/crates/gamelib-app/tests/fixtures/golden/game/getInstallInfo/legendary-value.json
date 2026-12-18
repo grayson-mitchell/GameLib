@@ -1,0 +1,44 @@
+{
+  "kind": "game_channel",
+  "channel": "getInstallInfo",
+  "runner": "legendary",
+  "description": "Rust's install info passes through",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary",
+    "Windows"
+  ],
+  "scenario": {
+    "rust": {
+      "legendary_get_install_info": {
+        "answer": {
+          "manifest": {
+            "download_size": 1,
+            "disk_size": 2
+          }
+        }
+      }
+    }
+  },
+  "reply": {
+    "value": {
+      "manifest": {
+        "download_size": 1,
+        "disk_size": 2
+      }
+    }
+  },
+  "rust": [
+    {
+      "channel": "legendary_get_install_info",
+      "args": [
+        {
+          "appName": "LegendaryApp",
+          "installPlatform": "Windows"
+        }
+      ]
+    }
+  ],
+  "logs": []
+}

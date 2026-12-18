@@ -22,6 +22,7 @@ use crate::connectivity_native;
 use crate::downloads_dispatch;
 use crate::engine_dispatch;
 use crate::files_native;
+use crate::game_native;
 use crate::gog_native;
 use crate::humble_dispatch;
 use crate::info_dispatch;
@@ -754,6 +755,9 @@ impl NativeRouter {
             connectivity_native::get_connectivity_status,
         );
         invoke.insert("checkDiskSpace", files_native::check_disk_space);
+        // Phase 98 (98-10): the game page's info for every runner, with the metadata overrides attached in process, answered by
+        // `game_native` over the runners' libraries and the Steam library owner. The sidecar no longer registers it (one owner).
+        invoke.insert("getGameInfo", game_native::get_game_info);
         invoke.insert("storeEmbedShow", store_embed_native::store_embed_show);
         invoke.insert("storeEmbedClose", store_embed_native::store_embed_close);
         invoke.insert("storeEmbedBack", store_embed_native::store_embed_back);
