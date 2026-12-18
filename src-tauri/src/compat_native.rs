@@ -12,6 +12,7 @@ use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::funnel::playtime::{
     runs_for_me_map, CtxRunsForMe, RunsForMeIo, RunsForMeState,
 };
+use gamelib_launch::runner::RunnerName;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -72,6 +73,35 @@ pub(crate) fn get_runs_for_me_map(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Nat
     })
 }
 
+/// The five libraries the rating map is asked about.
+pub(crate) trait LibraryLists {
+    /// The entries of `runner`'s library as its crate holds them, or `None` while that runner is not ready.
+    fn entries(&self, runner: RunnerName) -> Option<Vec<Value>>;
+}
+
+pub(crate) fn all_library_games(_lists: &dyn LibraryLists) -> Vec<Value> {
+    Vec::new()
+}
+
+fn crossover_index_reply(
+    _lists: &dyn LibraryLists,
+    _rate: impl FnOnce(&[Value]) -> Result<Value, String>,
+) -> Result<Value, String> {
+    Err("getCrossoverIndex: not implemented".to_string())
+}
+
+fn set_runs_for_me_reply(
+    _io: &dyn RunsForMeIo,
+    _payload: &Value,
+    _warn: &dyn Fn(&str),
+) -> Result<Value, String> {
+    Err("setRunsForMe: not implemented".to_string())
+}
+
+fn one_payload(_args: Vec<Value>) -> Result<Value, String> {
+    Err("setRunsForMe: not implemented".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,6 +111,7 @@ mod tests {
 
     /// The fewest goldens of one channel the replay accepts, so an emptied folder cannot pass it.
     const GET_CASES: usize = 7;
+    const SET_CASES: usize = 31;
 
     /// The store document and the renderer, in memory: `doc` is the file's content without its envelope.
     #[derive(Default)]
@@ -175,5 +206,151 @@ mod tests {
         }
         let io = FakeIo::seeded(&json!({ "games": { "a_gog": "AUTO", "b_gog": "auto" } }));
         assert_eq!(runs_for_me_reply(&io), Ok(json!({ "b_gog": "auto" })));
+    }
+
+    /// The lines a reply logged.
+    fn set_over(io: &FakeIo, payload: &Value) -> (Result<Value, String>, Vec<String>) {
+        let lines = Mutex::new(Vec::new());
+        let reply = set_runs_for_me_reply(io, payload, &|line| {
+            lines.lock().unwrap().push(line.to_string())
+        });
+        let lines = lines.lock().unwrap().clone();
+        (reply, lines)
+    }
+
+    const REJECTED: &str = "setRunsForMe: rejected malformed payload (appName/runner/on)";
+
+    #[test]
+    fn compat_native_set_runs_for_me_replays_every_recorded_case() {
+        let cases = goldens("setRunsForMe");
+        assert!(cases.len() >= SET_CASES, "{} cases", cases.len());
+        for (id, golden) in cases {
+            let io = FakeIo::seeded(&golden["seed"]);
+            let (reply, lines) = set_over(&io, &golden["args"][0]);
+            assert_eq!(reply, Ok(golden["reply"].clone()), "{id}");
+            assert_eq!(io.doc(), golden["after"], "{id}: the store");
+            assert_eq!(io.pushes(), golden["pushes"], "{id}: the pushes");
+            // The case the sidecar's schema refused is the case that is refused here, with the one fixed line.
+            let expected: &[&str] = if golden["wire"] == "refused" {
+                &[REJECTED]
+            } else {
+                &[]
+            };
+            assert_eq!(lines, expected, "{id}: the log");
+        }
+    }
+
+    #[test]
+    fn compat_native_set_refuses_what_the_strict_schema_refused() {
+        let longest = "a".repeat(256);
+        for payload in [
+            json!({ "appName": "a", "runner": "gog", "on": true, "extra": 1 }),
+            json!({ "appName": format!("{longest}a"), "runner": "gog", "on": true }),
+            // Two UTF-16 units each: 129 of them are 258 units.
+            json!({ "appName": "\u{1f3ae}".repeat(129), "runner": "gog", "on": true }),
+        ] {
+            let io = FakeIo::default();
+            let (reply, lines) = set_over(&io, &payload);
+            assert_eq!(reply, Ok(json!({})), "{payload}");
+            assert_eq!(io.doc(), json!({}), "{payload}");
+            assert_eq!(io.pushes(), json!([]), "{payload}");
+            assert_eq!(lines, [REJECTED], "{payload}");
+        }
+        let io = FakeIo::default();
+        let (reply, _) = set_over(
+            &io,
+            &json!({ "appName": longest, "runner": "gog", "on": true }),
+        );
+        assert_eq!(reply, Ok(json!({ format!("{longest}_gog"): "user-on" })));
+    }
+
+    #[test]
+    fn compat_native_set_takes_exactly_one_argument() {
+        let payload = json!({ "appName": "a", "runner": "gog", "on": true });
+        assert_eq!(one_payload(vec![payload.clone()]), Ok(payload.clone()));
+        for args in [vec![], vec![payload.clone(), payload.clone()]] {
+            let err = one_payload(args).unwrap_err();
+            assert!(
+                err.starts_with(crate::ipc_contract::IPC_INVALID_ARGS_MARKER),
+                "{err}"
+            );
+        }
+    }
+
+    /// Lists for some runners; a runner with none is not ready.
+    struct FakeLists(Vec<(RunnerName, Vec<Value>)>);
+
+    impl LibraryLists for FakeLists {
+        fn entries(&self, runner: RunnerName) -> Option<Vec<Value>> {
+            self.0
+                .iter()
+                .find(|(of, _)| *of == runner)
+                .map(|(_, entries)| entries.clone())
+        }
+    }
+
+    fn entry(app_name: &str, title: &str) -> Value {
+        json!({ "app_name": app_name, "title": title, "install": { "install_path": "/somewhere" } })
+    }
+
+    fn all_five() -> FakeLists {
+        FakeLists(vec![
+            (RunnerName::Steam, vec![entry("1245620", "Elden Ring")]),
+            (RunnerName::Nile, vec![entry("n-1", "Amazon Game")]),
+            (RunnerName::Legendary, vec![entry("l-1", "Epic Game")]),
+            (RunnerName::Gog, vec![entry("g-1", "Chrono Trigger")]),
+            (RunnerName::Sideload, vec![entry("s-1", "My Game")]),
+        ])
+    }
+
+    fn row(app_name: &str, title: &str, runner: &str) -> Value {
+        json!({ "appName": app_name, "title": title, "runner": runner })
+    }
+
+    #[test]
+    fn compat_native_all_library_games_gathers_the_five_runners_in_the_managers_order() {
+        assert_eq!(
+            all_library_games(&all_five()),
+            [
+                row("s-1", "My Game", "sideload"),
+                row("g-1", "Chrono Trigger", "gog"),
+                row("l-1", "Epic Game", "legendary"),
+                row("n-1", "Amazon Game", "nile"),
+                row("1245620", "Elden Ring", "steam"),
+            ]
+        );
+    }
+
+    #[test]
+    fn compat_native_all_library_games_skips_a_runner_that_is_not_ready_and_an_entry_with_no_name()
+    {
+        let lists = FakeLists(vec![(
+            RunnerName::Gog,
+            vec![
+                json!({ "title": "No app name" }),
+                json!({ "app_name": "no-title" }),
+                entry("g-2", "Kept"),
+            ],
+        )]);
+        assert_eq!(all_library_games(&lists), [row("g-2", "Kept", "gog")]);
+        assert!(all_library_games(&FakeLists(Vec::new())).is_empty());
+    }
+
+    #[test]
+    fn compat_native_crossover_index_asks_the_rating_map_about_that_list_and_answers_its_reply() {
+        let asked = Mutex::new(Vec::new());
+        let reply = crossover_index_reply(&all_five(), |args| {
+            *asked.lock().unwrap() = args.to_vec();
+            Ok(json!({ "1245620": 5, "g-1": null }))
+        });
+        assert_eq!(reply, Ok(json!({ "1245620": 5, "g-1": null })));
+        assert_eq!(
+            *asked.lock().unwrap(),
+            [json!({ "games": all_library_games(&all_five()) })]
+        );
+        assert_eq!(
+            crossover_index_reply(&all_five(), |_| Err("info:down".to_string())),
+            Err("info:down".to_string())
+        );
     }
 }
