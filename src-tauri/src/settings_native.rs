@@ -9,23 +9,32 @@
 //! `settings_write_config` arm. The write is the engine crate's one writer; what a change also has to do
 //! (the GOG presence status) is started here. A refused write answers an error that names the refusal
 //! only, never a value or an app name (T-98.1-12).
+//!
+//! The renderer's channels (98.1-07), slice `settings`: the `setSetting` send and the settings reads. The slice is one
+//! durable FIFO worker, and a read first waits on [`settings_barrier`], so a change and the read after it are answered
+//! in the order the renderer sent them.
 
 use std::sync::Arc;
 
 use gamelib_core::emitter::FrontendEmitter;
-use gamelib_engine::config::SettingsFacts;
+use gamelib_engine::config::{global_settings_merged, SettingsFacts};
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_engine::settings_write::{
     resync_settings_mirror, set_setting, write_fresh_profile, write_game_config, WriteRefusal,
 };
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::ipc_contract::{SettingsSetArgs, SettingsWriteConfigArgs};
-use crate::native_router::{NativeCtx, NativeFuture, SendPayload};
+use crate::native_router::{
+    invalid_args, CheckedReply, NativeCtx, NativeFuture, NativeSendJob, SendPayload,
+};
 use crate::{engine_dispatch, gog_dispatch, legendary_dispatch, shell_log};
 
 /// The job name of [`settings_barrier`]'s no-op: not a channel the renderer can send.
 pub(crate) const SETTINGS_BARRIER_JOB: &str = "settings:barrier";
+
+/// The longest app name the renderer may send, in UTF-16 code units.
+const APP_NAME_MAX_UTF16: usize = 4096;
 
 /// The boot step. Before `engine_dispatch::install` there is no context to write with.
 pub(crate) fn boot_settings() {
@@ -136,17 +145,55 @@ fn apply_write_config_over(
     Ok(Value::Bool(true))
 }
 
-/// Decodes `setSetting`'s one object.
-pub(crate) fn parse_set_setting(_args: &[Value]) -> Result<SendPayload, &'static str> {
-    Err("not-written")
+/// Decodes `setSetting`'s one object, `{ appName, key, value? }`: a non-empty app name of at most 4096 UTF-16
+/// units, a string key and no other member. The object is carried whole, so an absent `value` (remove the key) and a
+/// `null` one (store it) stay apart. Which keys and values are stored is the writer's to say.
+pub(crate) fn parse_set_setting(args: &[Value]) -> Result<SendPayload, &'static str> {
+    let [Value::Object(object)] = args else {
+        return Err("bad-args");
+    };
+    if object
+        .keys()
+        .any(|member| !matches!(member.as_str(), "appName" | "key" | "value"))
+    {
+        return Err("unrecognized_keys");
+    }
+    match object.get("appName") {
+        Some(Value::String(name)) if name.is_empty() => return Err("too_small"),
+        Some(Value::String(name)) if name.encode_utf16().count() > APP_NAME_MAX_UTF16 => {
+            return Err("too_big");
+        }
+        Some(Value::String(_)) => {}
+        _ => return Err("invalid_type"),
+    }
+    if !matches!(object.get("key"), Some(Value::String(_))) {
+        return Err("invalid_type");
+    }
+    Ok(SendPayload::SetSetting(args[0].clone()))
 }
 
-/// Waits until every settings write sent before this call has run.
-pub(crate) async fn settings_barrier(_ctx: &NativeCtx) -> Result<(), String> {
-    Ok(())
+/// Waits until every settings write sent before this call has run: a native send is not ordered against a native
+/// invoke, so every settings read queues one no-op behind the writes on the `settings` slice and awaits it. With no
+/// slice queue (a bare test context) there is nothing to wait for. The wait ends with the worker: the slice is durable,
+/// and a job refused because exit had begun answers an error.
+pub(crate) async fn settings_barrier(ctx: &NativeCtx) -> Result<(), String> {
+    let Some(queue) = ctx.settings_queue.get() else {
+        return Ok(());
+    };
+    let (reply, mut reached) = CheckedReply::new();
+    queue.enqueue(NativeSendJob {
+        channel: SETTINGS_BARRIER_JOB,
+        payload: SendPayload::SettingsBarrier(reply),
+    })?;
+    reached
+        .recv()
+        .await
+        .ok_or_else(|| "settings: the read was dropped at exit".to_string())?
+        .map(|_| ())
 }
 
-/// `setSetting` on the `settings` slice worker.
+/// `setSetting` on the `settings` slice worker. A write the writer refuses or fails is an error, which the worker logs
+/// (the refusal's name only, T-98.1-12), and a game's is also pushed to the renderer, which re-reads what is stored.
 pub(crate) fn run_set_setting(ctx: &NativeCtx, request: Value) -> Result<(), String> {
     run_set_setting_over(
         engine_dispatch::engine_ctx().map(Arc::as_ref),
@@ -159,34 +206,70 @@ pub(crate) fn run_set_setting(ctx: &NativeCtx, request: Value) -> Result<(), Str
 
 /// [`run_set_setting`] over a given context, emitter and presence seam.
 fn run_set_setting_over(
-    _ctx: Option<&EngineCtx>,
-    _facts: &dyn Fn() -> SettingsFacts,
-    _emitter: &dyn FrontendEmitter,
-    _request: Value,
-    _presence_changed: &dyn Fn(bool),
+    ctx: Option<&EngineCtx>,
+    facts: &dyn Fn() -> SettingsFacts,
+    emitter: &dyn FrontendEmitter,
+    request: Value,
+    presence_changed: &dyn Fn(bool),
 ) -> Result<(), String> {
-    Ok(())
+    let member = |name: &str| {
+        request
+            .get(name)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    let (app_name, key) = (member("appName"), member("key"));
+    let Err(refusal) = apply_setting_over(ctx, facts, &[request], presence_changed) else {
+        return Ok(());
+    };
+    if app_name != "default" {
+        emitter.emit(
+            "gameSettingWriteFailed",
+            vec![json!({ "appName": app_name, "key": key })],
+        );
+    }
+    Err(refusal)
 }
 
-/// `requestAppSettings` (invoke, slice `settings`): the global settings.
-pub(crate) fn request_app_settings(ctx: Arc<NativeCtx>, _args: Vec<Value>) -> NativeFuture {
+/// `requestAppSettings` (invoke, slice `settings`): the global settings over the factory defaults.
+pub(crate) fn request_app_settings(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
-        request_app_settings_over(
-            &ctx,
-            engine_dispatch::engine_ctx().cloned(),
-            SettingsFacts::default,
-        )
-        .await
+        if !args.is_empty() {
+            return Err(invalid_args(
+                "requestAppSettings",
+                &["(args)"],
+                &["too_big"],
+            ));
+        }
+        request_app_settings_over(&ctx, engine_dispatch::engine_ctx().cloned(), boot_facts).await
     })
 }
 
 /// [`request_app_settings`] over a given engine context.
 async fn request_app_settings_over(
-    _ctx: &NativeCtx,
-    _engine: Option<Arc<EngineCtx>>,
-    _facts: fn() -> SettingsFacts,
+    ctx: &NativeCtx,
+    engine: Option<Arc<EngineCtx>>,
+    facts: fn() -> SettingsFacts,
 ) -> Result<Value, String> {
-    Err("requestAppSettings:unwritten".to_string())
+    settings_barrier(ctx).await?;
+    let engine = engine.ok_or_else(|| "requestAppSettings:not-ready".to_string())?;
+    read_blocking("settings-app-read", move || {
+        Value::Object(global_settings_merged(&engine, &facts()))
+    })
+    .await
+}
+
+/// A settings read on the blocking pool (it opens documents, and the boot facts look for Steam on disk). It holds a
+/// shutdown registrant for exactly as long as it runs.
+async fn read_blocking<T: Send + 'static>(
+    name: &'static str,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    let registrant = gamelib_core::shutdown::global().register(name);
+    let answer = tauri::async_runtime::spawn_blocking(work).await;
+    drop(registrant);
+    answer.map_err(|_| format!("{name}: the read did not finish"))
 }
 
 /// One fixed line per step. Fixed words only: a setting's value can be a secret, and a path names the
@@ -673,6 +756,40 @@ mod tests {
         ))
         .expect("the read answers");
         assert_eq!(read["language"], "de");
+    }
+
+    #[test]
+    fn a_read_answers_the_stored_settings_over_the_defaults_and_writes_none() {
+        let fake = Fake::new();
+        let engine = Arc::new(Fake::context(fake.home.root()));
+        let ctx = Arc::new(NativeCtx::for_tests(Arc::new(NoHost), None));
+        let read = |engine: &Arc<EngineCtx>| {
+            tauri::async_runtime::block_on(request_app_settings_over(
+                &ctx,
+                Some(Arc::clone(engine)),
+                SettingsFacts::default,
+            ))
+            .expect("the read answers")
+        };
+
+        // No `config.json`: the factory defaults, and a read creates none.
+        let fresh = read(&engine);
+        assert_eq!(fresh["enableSteamNativeInstall"], true);
+        assert_eq!(fresh["dismissedSignInNotices"], json!([]));
+        assert_eq!(fresh["focusRow"], Value::Null);
+        assert!(!fake.config().exists());
+
+        // A profile written before a key existed reads its default; a stored value wins.
+        std::fs::create_dir_all(fake.config().parent().unwrap()).unwrap();
+        std::fs::write(
+            fake.config(),
+            r#"{"defaultSettings":{"enableSteamNativeInstall":false},"version":"v2"}"#,
+        )
+        .unwrap();
+        let engine = Arc::new(Fake::context(fake.home.root()));
+        let stored = read(&engine);
+        assert_eq!(stored["enableSteamNativeInstall"], false);
+        assert_eq!(stored["dismissedSignInNotices"], json!([]));
     }
 
     #[test]

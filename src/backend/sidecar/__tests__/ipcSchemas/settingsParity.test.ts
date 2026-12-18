@@ -2,12 +2,12 @@
  * Phase 70 (D-10, D-11): schema output and the hand-written AppSettings / GameSettings /
  * LaunchParams interfaces must be identical, both ways. The type-level checks fail `tsc`; the
  * runtime checks stop a key vanishing from both sides at once, prove every setting key has a
- * valid setSetting value, and prove the values the backend itself produces pass writeConfig.
+ * valid value, and prove the values the backend itself produces pass writeConfig.
  */
 import type { z } from 'zod'
 
 import type { AppSettings, GameSettings, LaunchParams } from 'common/types'
-import { settingsAsyncArgs, settingsSyncArgs } from 'common/types/ipc/settings'
+import { settingsAsyncArgs } from 'common/types/ipc/settings'
 import {
   appSettingsSchema,
   appSettingsShape,
@@ -182,11 +182,6 @@ const wrongValues: [keyof AppSettings, unknown][] = [
   ['dismissedSignInNotices', ['epic']]
 ]
 
-const optionalKeys = (Object.keys(appSettingsShape) as (keyof AppSettings)[])
-  .filter((k) => appSettingsShape[k].safeParse(undefined).success)
-  .sort()
-
-const wireSetSetting = settingsSyncArgs.setSetting
 const wireWriteConfig = settingsAsyncArgs.writeConfig
 
 describe('settings schema parity (D-10)', () => {
@@ -216,46 +211,22 @@ describe('settings schema parity (D-10)', () => {
   })
 })
 
-describe('setSetting per-key values (D-11, T-70-30)', () => {
+// Phase 98.1 (98.1-07): `setSetting` left zod for the Rust `settings` slice, whose writer checks a value against the
+// member of the generated contract schema for its key. That member is `appSettingsShape`'s, so the per-key values are
+// proved here; the null and absent forms are the writer's (`settings_write`'s tests).
+describe('per-key setting values (D-11, T-70-30)', () => {
   const keys = Object.keys(appSettingsShape) as (keyof AppSettings)[]
 
   it.each(keys)('accepts a valid value for %s', (key) => {
-    const parsed = wireSetSetting.safeParse([
-      { appName: 'default', key, value: validValues[key] }
-    ])
-    expect(parsed.success).toBe(true)
+    expect(appSettingsShape[key].safeParse(validValues[key]).success).toBe(true)
   })
 
-  it.each(optionalKeys)('accepts null and an absent value for %s', (key) => {
-    expect(
-      wireSetSetting.safeParse([{ appName: 'default', key, value: null }])
-        .success
-    ).toBe(true)
-    expect(
-      wireSetSetting.safeParse([{ appName: 'default', key }]).success
-    ).toBe(true)
-  })
-
-  it('rejects null for a required key', () => {
-    expect(
-      wireSetSetting.safeParse([
-        { appName: 'default', key: 'autoUpdateGames', value: null }
-      ]).success
-    ).toBe(false)
-  })
-
-  it('rejects an unknown key', () => {
-    expect(
-      wireSetSetting.safeParse([
-        { appName: 'default', key: 'unknownFutureKey', value: 1 }
-      ]).success
-    ).toBe(false)
+  it('knows no unknown key', () => {
+    expect(settingKey.safeParse('unknownFutureKey').success).toBe(false)
   })
 
   it.each(wrongValues)('rejects a wrong value for %s', (key, value) => {
-    expect(
-      wireSetSetting.safeParse([{ appName: 'default', key, value }]).success
-    ).toBe(false)
+    expect(appSettingsShape[key].safeParse(value).success).toBe(false)
   })
 })
 

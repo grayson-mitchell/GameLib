@@ -5,58 +5,12 @@ import {
   type FixtureTable
 } from 'backend/testUtils/ipcSchemaFixtures'
 
-const syncTable: FixtureTable<typeof settingsSyncArgs> = {
-  setSetting: {
-    valid: [
-      [{ appName: 'default', key: 'focusRow', value: null }],
-      [{ appName: 'default', key: 'trayIconVariant', value: 'dark' }],
-      [
-        {
-          appName: '1234',
-          key: 'wineVersion',
-          value: { bin: '/w', name: 'W', type: 'wine', legacyExtra: 1 }
-        }
-      ],
-      [{ appName: 'default', key: 'wineVersion', value: {} }],
-      [
-        {
-          appName: 'default',
-          key: 'wineVersion',
-          value: { bin: '', name: 'Default Wine - Not Found', type: 'wine' }
-        }
-      ]
-    ],
-    invalid: [
-      [
-        {
-          appName: 'default',
-          key: 'wineVersion',
-          value: { bin: '', wineserver: 5 }
-        }
-      ],
-      [{ appName: 'default', key: 'wineVersion', value: { smuggled: 1 } }],
-      [
-        {
-          appName: 'default',
-          key: 'wineVersion',
-          value: { lib: 'x'.repeat(5000) }
-        }
-      ],
-      [{ appName: 'default', key: 'unknownFutureKey', value: 1 }],
-      [{ appName: 'default', key: 'darkTrayIcon', value: true }],
-      [{ appName: 'default', key: 'autoUpdateGames', value: 'yes' }],
-      [{ appName: '', key: 'focusRow', value: 1 }],
-      [{ appName: 'default', key: '', value: 1 }],
-      [{ appName: 'default', key: 'focusRow', value: 1, extra: 1 }],
-      [{ key: 'focusRow', value: 1 }],
-      ['default', 'focusRow', 1]
-    ]
-  }
-}
+// Phase 98.1 (98.1-07): `setSetting` and `requestAppSettings` are native `settings` channels; their vectors are
+// `nativeChannels.json`'s and the Rust handlers are tested against them. The sync table is empty.
+const syncTable: FixtureTable<typeof settingsSyncArgs> = {}
 
 const asyncTable: FixtureTable<typeof settingsAsyncArgs> = {
   showUpdateSetting: { valid: [[]], invalid: [[1]] },
-  requestAppSettings: { valid: [[]], invalid: [['x']] },
   requestGameSettings: {
     valid: [['default'], ['Fortnite']],
     invalid: [[''], [5], []]

@@ -3,48 +3,22 @@ import { z } from 'zod'
 import type { AppSettings, GameSettings } from '../../types'
 
 import { nonEmptyString, type InvokeFns, type SendFns } from './schemaTypes'
-import {
-  appSettingsSchema,
-  appSettingsShape,
-  settingKey
-} from './settingsSchema'
+import { appSettingsSchema } from './settingsSchema'
 
 const noArgs = z.tuple([])
 
-// D-11: writeConfig carries a strict partial of the full AppSettings shape; setSetting validates
-// `value` against the schema of its `key`. Both live in settingsSchema.ts.
+// D-11: writeConfig carries a strict partial of the full AppSettings shape, which lives in settingsSchema.ts.
 const configArg = appSettingsSchema.partial()
 
-// setSetting is a `send`: a rejected send is dropped silently (Phase 67 D-09), and JSON turns a
-// positional `undefined` into `null` or an absent key. So every optional key also accepts null.
-const setSettingArg = z
-  .strictObject({
-    appName: nonEmptyString(),
-    key: settingKey,
-    value: z.unknown().optional()
-  })
-  .superRefine((arg, ctx) => {
-    const valueSchema: z.ZodType = appSettingsShape[arg.key]
-    const unset = arg.value === null || arg.value === undefined
-    if (unset && valueSchema.safeParse(undefined).success) return
-    const result = valueSchema.safeParse(arg.value)
-    if (!result.success) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['value'],
-        message: `invalid value for setting ${arg.key}`
-      })
-    }
-  })
-
 export const settingsSyncArgs = {
-  setSetting: z.tuple([setSettingArg])
+  // Phase 98.1 (98.1-07): `setSetting` is a native `settings` channel (`nativeChannels.json`); its shape is decoded in the Rust
+  // handler, and its key and value are checked by the Rust writer.
 }
 
 export const settingsAsyncArgs = {
   // Phase 98 (98-01): `getMaxCpus` is a native `app-shell` invoke of the Rust router (nativeChannels.json).
   showUpdateSetting: noArgs,
-  requestAppSettings: noArgs,
+  // Phase 98.1 (98.1-07): `requestAppSettings` is a native `settings` channel (`nativeChannels.json`).
   requestGameSettings: z.tuple([nonEmptyString()]),
   writeConfig: z.tuple([
     z.strictObject({ appName: nonEmptyString(), config: configArg })
@@ -57,7 +31,6 @@ export const settingsAsyncArgs = {
 
 interface SettingsAsyncReturns {
   showUpdateSetting: boolean
-  requestAppSettings: AppSettings
   requestGameSettings: Promise<GameSettings>
   writeConfig: void
   hasExecutable: Promise<boolean>

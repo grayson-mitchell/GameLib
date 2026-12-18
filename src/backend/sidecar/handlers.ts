@@ -175,7 +175,6 @@ export function registerHandlers(deps: {
     managers: deps.services.managers,
     stores: deps.services.stores,
     runner: deps.services.runner,
-    config: deps.services.config,
     gameConfigs: deps.services.gameConfigs,
     appInfo: deps.services.appInfo,
     paths: deps.services.paths,

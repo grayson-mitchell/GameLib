@@ -5524,6 +5524,110 @@
           }
         ]
       ]
+    },
+    "setSetting": {
+      "kind": "send",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "setting",
+          "type": "{ appName: string (1..4096 UTF-16 units), key: string, value?: JSON }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [
+          {
+            "appName": "default",
+            "key": "focusRow",
+            "value": null
+          }
+        ],
+        [
+          {
+            "appName": "default",
+            "key": "trayIconVariant",
+            "value": "dark"
+          }
+        ],
+        [
+          {
+            "appName": "1234",
+            "key": "wineVersion",
+            "value": {
+              "bin": "/w",
+              "name": "W",
+              "type": "wine"
+            }
+          }
+        ],
+        [
+          {
+            "appName": "Fortnite",
+            "key": "engineOverride"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["default", "focusRow", 1],
+        [
+          {
+            "key": "focusRow",
+            "value": 1
+          }
+        ],
+        [
+          {
+            "appName": "",
+            "key": "focusRow",
+            "value": 1
+          }
+        ],
+        [
+          {
+            "appName": 7,
+            "key": "focusRow"
+          }
+        ],
+        [
+          {
+            "appName": "default",
+            "value": 1
+          }
+        ],
+        [
+          {
+            "appName": "default",
+            "key": 7
+          }
+        ],
+        [
+          {
+            "appName": "default",
+            "key": "focusRow",
+            "value": 1,
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "appName": "default",
+            "key": "focusRow"
+          },
+          "extra"
+        ]
+      ]
+    },
+    "requestAppSettings": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [],
+      "returns": "AppSettings",
+      "valid": [[]],
+      "invalid": [["x"], [null], [{}]]
     }
   }
 }

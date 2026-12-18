@@ -3,13 +3,12 @@
  *
  * READ side (Phase 30 Plan 06, gap closure for Gap 2 / UAT Test 8 — see
  * `.planning/debug/settings-unreachable-tauri.md`). Registers the two READ
- * invoke handlers the Settings screen and `useSettingsContext` need at mount,
+ * invoke handler the Settings screen and `useSettingsContext` need at mount,
  * importing the REAL backend code paths unchanged (mirrors
  * `installFlowRegistration.ts`'s own objective — prove the real logic runs
- * behind the new transport, not a reimplementation):
+ * behind the new transport, not a reimplementation). `requestAppSettings`, the
+ * other one, is a native `settings` channel since 98.1-07:
  *
- *   - `requestAppSettings` -> `deps.config.getSettings()` (identical to
- *     `main.ts:998`).
  *   - `requestGameSettings(appName)` -> the exact steam-routing-then-
  *     GameConfig-fallback logic from `main.ts:1012-1015`: if the in-memory
  *     Steam library Map (`storeManagers/steam/state.ts`, exported as
@@ -28,10 +27,10 @@
  * handlers is what makes Settings reachable AND functional.
  *
  * WRITE side + generic reads (Phase 31 Plan 01, REQ-31-01/REQ-31-02/REQ-31-05/
- * REQ-31-07). Registers `setSetting` (send/listener) + `writeConfig` (invoke)
- * — the write path every Settings toggle and `ThemeSelector` depend on. Since
- * 98.1-05 neither writes anything itself: they forward to the Rust writer
- * (`settings_set`, `settings_write_config`). Also registers the generic reads (`showUpdateSetting`,
+ * REQ-31-07). Registers `writeConfig` (invoke), the install dialogs' write path. Since
+ * 98.1-05 it writes nothing itself: it forwards to the Rust writer
+ * (`settings_write_config`); `setSetting`, the Settings toggles' write, is a native
+ * `settings` channel since 98.1-07. Also registers the generic reads (`showUpdateSetting`,
  * `hasExecutable`; `isNative` moved to the Rust native router in Phase 98 plan 98-12; `getLogContent` moved to the Rust native router in
  * Phase 84 plan 84-05, `getSystemInfo` in Phase 88.1 plan 88.1-10). See the
  * write-path block comment above `registerSettingsFlows()`'s body for the
@@ -52,7 +51,6 @@
 
 import type { SendFrontendMessage } from '../host/frontendMessage'
 import type { GameConfigs } from '../game_config'
-import type { GlobalConfigSlice } from '../config'
 import type { AppInfo } from '../process/context'
 
 import type { IpcRegistry } from './ipcRegistry'
@@ -60,16 +58,13 @@ import { hasExecutable } from '../utils/os/path'
 import { isFlatpak } from '../constants/environment'
 import { logError } from '../logger'
 import type { RequestRustInvoke } from '../host'
-import {
-  RUST_SETTINGS_SET,
-  RUST_SETTINGS_WRITE_CONFIG
-} from 'common/types/sidecarTransport'
+import { RUST_SETTINGS_WRITE_CONFIG } from 'common/types/sidecarTransport'
 import type { AppSettings } from 'common/types'
 import type { BootServices, Stores, StoreManagers } from '../services/types'
 
 /**
- * Registers the 6 settings read/write channels (5 invoke + 1 send:
- * `setSetting`). The name "the two settings-read invoke handlers" described
+ * Registers the 4 settings read/write channels (all invoke; 98.1-07 moved `requestAppSettings` and the
+ * `setSetting` send to Rust). The name "the two settings-read invoke handlers" described
  * this module at Phase 30 plan 06 and was never updated as the write side and
  * the slice-6 diagnostics channels landed. Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the
@@ -80,7 +75,6 @@ export function registerSettingsFlows(deps: {
   ipc: Pick<IpcRegistry, 'handle' | 'on'>
   managers: Pick<StoreManagers, 'library'>
   stores: Pick<Stores, 'kvs'>
-  config: Pick<GlobalConfigSlice, 'getSettings'>
   gameConfigs: Pick<GameConfigs, 'get'>
   appInfo: Pick<AppInfo, 'version'>
   paths: Pick<BootServices['paths'], 'publicDir' | 'gamesConfigPath'>
@@ -103,7 +97,6 @@ export function registerSettingsFlows(deps: {
   // One write through the Rust writer. A refused or failed one is never silent: it is logged, and a game's is
   // pushed to the renderer, which re-reads what is stored. No value or app name is logged.
   async function writeInRust(
-    what: 'setSetting' | 'writeConfig',
     appName: string,
     key: string,
     write: () => Promise<unknown>
@@ -114,7 +107,7 @@ export function registerSettingsFlows(deps: {
     } catch (error) {
       failure = String(error)
     }
-    logError(`[settingsFlowRegistration] ${what} failed: ${failure}`)
+    logError(`[settingsFlowRegistration] writeConfig failed: ${failure}`)
     if (appName === 'default') return
     try {
       deps.sendFrontendMessage('gameSettingWriteFailed', { appName, key })
@@ -125,7 +118,8 @@ export function registerSettingsFlows(deps: {
     }
   }
 
-  deps.ipc.handle('requestAppSettings', async () => deps.config.getSettings())
+  // Phase 98.1 (98.1-07): `requestAppSettings` and `setSetting` are native `settings` channels (the Rust `settings_native`); this
+  // module registers neither (one owner).
 
   deps.ipc.handle(
     'requestGameSettings',
@@ -140,33 +134,6 @@ export function registerSettingsFlows(deps: {
 
   // ── WRITE PATH (Phase 31 Plan 01, REQ-31-02/REQ-31-05/REQ-31-07; Rust since 98.1-05) ──
   //
-  // `setSetting` MUST be registered via `deps.ipc.on`, NEVER `deps.ipc.handle`
-  // — per 31-RESEARCH.md Pitfall 2, a `send` channel registered as a handler
-  // compiles cleanly but fails 100% silently at runtime: `dispatchSend()`
-  // (`sidecarRpc.ts`) looks up the channel's listener list, finds an empty array, and
-  // iterates zero times — no error, no log, no rejected promise.
-  //
-  // The app name, key, value and engine id are checked by the Rust writer, which refuses what it
-  // will not write.
-  deps.ipc.on('setSetting', (_event: unknown, payload: unknown) => {
-    const { appName, key, value } = (payload ?? {}) as {
-      appName?: unknown
-      key?: unknown
-      value?: unknown
-    }
-    if (typeof appName !== 'string' || typeof key !== 'string') {
-      process.stderr.write(
-        '[settingsFlowRegistration] setSetting rejected a non-string appName or key\n'
-      )
-      return
-    }
-    void writeInRust('setSetting', appName, key, () =>
-      deps.requestRustInvoke(RUST_SETTINGS_SET, [
-        { appName, key: key as keyof AppSettings, value }
-      ])
-    )
-  })
-
   // `writeConfig` is invoked by the install dialogs, which install once it is answered: the answer waits for the
   // Rust writer (98.1-05). The app name and every key are checked there, and one refused key refuses the whole
   // `config`. The answer stays `undefined` either way.
@@ -181,14 +148,8 @@ export function registerSettingsFlows(deps: {
       )
       return
     }
-    await writeInRust(
-      'writeConfig',
-      appName,
-      Object.keys(config)[0] ?? '',
-      () =>
-        deps.requestRustInvoke(RUST_SETTINGS_WRITE_CONFIG, [
-          { appName, config }
-        ])
+    await writeInRust(appName, Object.keys(config)[0] ?? '', () =>
+      deps.requestRustInvoke(RUST_SETTINGS_WRITE_CONFIG, [{ appName, config }])
     )
   })
 

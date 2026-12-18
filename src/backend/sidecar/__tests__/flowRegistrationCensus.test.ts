@@ -171,7 +171,9 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 92.1 Plan 04 (D-21): invoke 9 -> 7 -- `getPrivateBranchPassword` and `setPrivateBranchPassword` are native `gog` channels.
   // Phase 98 Plan 01 (2026-12-18): invoke 7 -> 6 -- `getMaxCpus` is a native `app-shell` invoke of the Rust router.
   // Phase 98 Plan 12 (2026-12-18): invoke 6 -> 5 -- `isNative` is a native `app-shell` invoke of the Rust router.
-  'settingsFlowRegistration.ts': { invoke: 5, send: 1 },
+  // Phase 98.1 Plan 07 (2026-12-19): invoke 5 -> 4 and send 1 -> 0 -- `requestAppSettings` and `setSetting` are native `settings`
+  // channels of the Rust router.
+  'settingsFlowRegistration.ts': { invoke: 4, send: 0 },
   // Phase 72 Plan 09 (2026-11-08): send 17 -> 16 -- the renderer `removeFolder` channel deleted (D-09).
   // Quick 261115-tk8 (2026-11-15, 6254354b2): send 16 -> 11 -- the dead Heroic-era link channels
   // `openWeblate`, `openSupportPage`, `openDiscordLink`, `openGithubSponsorsPage` and
@@ -431,8 +433,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 47 -> 43 by Phase 98 Plan 12 (2026-12-18): `isNative` (settings invoke 6 -> 5), `isGameAvailable` and `changeInstallPath` (gameDetails invoke 5 -> 3) and
  * `changeGameVersionPinnedStatus` (gameDetails send 1 -> 0) went native. The floor is the measured count.
+ *
+ * Lowered 43 -> 41 by Phase 98.1 Plan 07 (2026-12-19): `requestAppSettings` (settings invoke 5 -> 4) and `setSetting` (settings
+ * send 1 -> 0) went native. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 43
+const REGISTRATIONS_FLOOR = 41
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {

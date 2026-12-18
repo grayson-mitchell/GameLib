@@ -2676,13 +2676,9 @@
     {
       "channel": "requestAppSettings",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "AppSettings"
     },
     {
       "channel": "requestGameSettings",
@@ -3427,131 +3423,15 @@
     {
       "channel": "setSetting",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "key": {
-                "type": "string",
-                "enum": [
-                  "autoInstallDxvk",
-                  "autoInstallVkd3d",
-                  "autoInstallDxvkNvapi",
-                  "autoSyncSaves",
-                  "battlEyeRuntime",
-                  "DXVKFpsCap",
-                  "eacRuntime",
-                  "enableDXVKFpsLimit",
-                  "enableEsync",
-                  "enableFSR",
-                  "enableMsync",
-                  "enableFsync",
-                  "enableWineWayland",
-                  "enableHDR",
-                  "enableWoW64",
-                  "gamescope",
-                  "enviromentOptions",
-                  "ignoreGameUpdates",
-                  "language",
-                  "launcherArgs",
-                  "lastUsedLaunchOption",
-                  "maxSharpness",
-                  "nvidiaPrime",
-                  "offlineMode",
-                  "otherOptions",
-                  "preferSystemLibs",
-                  "showFps",
-                  "showMangohud",
-                  "targetExe",
-                  "useGameMode",
-                  "wineCrossoverBottle",
-                  "steamEngineOverride",
-                  "engineOverride",
-                  "steamOverlayOverride",
-                  "launchWithoutSteam",
-                  "winePrefix",
-                  "wineVersion",
-                  "wrapperOptions",
-                  "savesPath",
-                  "gogSaves",
-                  "beforeLaunchScriptPath",
-                  "afterLaunchScriptPath",
-                  "disableUMU",
-                  "verboseLogs",
-                  "advertiseAvxForRosetta",
-                  "enableQuickSavesMenu",
-                  "notifyHumbleExpirations",
-                  "shareDetectedFixes",
-                  "addDesktopShortcuts",
-                  "addStartMenuShortcuts",
-                  "addSteamShortcuts",
-                  "altGogdlBin",
-                  "altCometBin",
-                  "altLegendaryBin",
-                  "altNileBin",
-                  "autoUpdateGames",
-                  "checkForUpdatesOnStartup",
-                  "checkUpdatesInterval",
-                  "customWinePaths",
-                  "trayIconVariant",
-                  "defaultInstallPath",
-                  "defaultSteamPath",
-                  "loginBackgroundPath",
-                  "sharedWinePrefix",
-                  "defaultWinePrefix",
-                  "defaultWinePrefixDir",
-                  "disableController",
-                  "disablePlaytimeSync",
-                  "disableLogs",
-                  "disableAnimations",
-                  "disableGOGPresence",
-                  "downloadNoHttps",
-                  "downloadProtonToSteam",
-                  "enableSteamNativeInstall",
-                  "enableSteamNativeDelete",
-                  "steamExperimentalInstallApp",
-                  "egsLinkedPath",
-                  "enableUpdates",
-                  "exitToTray",
-                  "gamepadRepeatDelay",
-                  "gamepadInitialRepeatDelay",
-                  "noTrayIcon",
-                  "experimentalFeatures",
-                  "framelessWindow",
-                  "focusRow",
-                  "dismissedSignInNotices",
-                  "hideChangelogsOnStartup",
-                  "hideWindowOnProtocolLaunch",
-                  "maxWorkers",
-                  "minimizeOnLaunch",
-                  "startInConsoleMode",
-                  "startInTray",
-                  "allowInstallationBrokenAnticheat",
-                  "showValveProton",
-                  "steamGridDbApiKey"
-                ]
-              },
-              "value": {}
-            },
-            "required": [
-              "appName",
-              "key"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "setting",
+          "type": "{ appName: string (1..4096 UTF-16 units), key: string, value?: JSON }",
+          "strict": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "setSteamBridgeUserRoute",

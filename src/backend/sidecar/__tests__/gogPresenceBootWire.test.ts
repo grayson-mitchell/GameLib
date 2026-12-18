@@ -7,7 +7,7 @@
  * part, the `disableGOGPresence` listener, left with 98.1-05: the settings write itself runs `presence::setting_changed`
  * (`settings_native::apply_setting`, pinned by its `cargo test`).
  *
- * This file proves, in one boot each (D-08), that a toggle leaves the sidecar as one `settings_set` call and no presence frame,
+ * This file proves, in one boot each (D-08), that a boot sends no settings write and no presence frame,
  * and that the TypeScript presence leg is gone from the bootstrap source. NO per-suite `jest.mock('os', ...)`: containment is
  * `src/backend/jest.setupContainment.ts`'s.
  */
@@ -26,16 +26,15 @@ jest.mock('axios', () => ({
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
-import { bootFresh, writeSend } from './helpers/sidecarHarness'
+import { bootFresh } from './helpers/sidecarHarness'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-/** Boots once (D-08) in a fresh module registry, with the writer answering as the shell does. */
+/** Boots once (D-08) in a fresh module registry. */
 function bootedWorld() {
   const fresh = bootFresh({
     before: () => {
       require('../bootstrap')
-    },
-    rustAnswers: { settings_set: () => true }
+    }
   })
   const rustChannels = (match: RegExp) =>
     fresh.frames
@@ -44,7 +43,7 @@ function bootedWorld() {
           frame.kind === 'rustInvoke' && match.test(String(frame.channel))
       )
       .map((frame) => [frame.channel, frame.args])
-  return { input: fresh.input, rustChannels }
+  return { rustChannels }
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -58,22 +57,9 @@ describe("98.1-05 -- GOG presence is Rust's, the disableGOGPresence change inclu
     expect(rustChannels(/^settings_|^gog_presence/)).toEqual([])
   })
 
-  it('case 2 -- toggling disableGOGPresence is one settings_set call and nothing else for presence', async () => {
-    const { input, rustChannels } = bootedWorld()
-
-    writeSend(input, 'toggle-1', 'setSetting', [
-      { appName: 'default', key: 'disableGOGPresence', value: true }
-    ])
-    await settle()
-    await settle()
-
-    expect(rustChannels(/^settings_|^gog_presence/)).toEqual([
-      [
-        'settings_set',
-        [{ appName: 'default', key: 'disableGOGPresence', value: true }]
-      ]
-    ])
-  })
+  // Case 2 (a `disableGOGPresence` toggle leaving the sidecar as one `settings_set` call) left with 98.1-07: `setSetting` is
+  // a native `settings` channel, and the change it starts is pinned by `settings_native.rs`'s
+  // `only_a_changed_global_disable_gog_presence_asks_for_the_presence_change`.
 
   it('case 3 -- the TS presence leg is gone from the bootstrap: no listener, no helper, no timer', () => {
     bootFresh()

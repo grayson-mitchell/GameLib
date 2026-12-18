@@ -15,18 +15,16 @@
  * invisible to all of them.
  *
  * What runs for REAL here (nothing below is `jest.mock`ed): `backend/config`
- * (`GlobalConfigV0.getSettings`, `setSetting`, `flush`), `backend/constants/
- * key_value_stores` (`configStore`), `backend/store_backend`,
- * `backend/constants/paths` (`configPath`), `backend/sidecar/
- * settingsFlowRegistration` (`registerSettingsFlows`: the `requestAppSettings`
- * handler and the `setSetting` listener), `backend/platform` (the handler and
- * listener registries) and `common/focusRowMigration`.
+ * (`GlobalConfigV0.getSettings`), `backend/constants/key_value_stores`
+ * (`configStore`), `backend/store_backend`, `backend/constants/paths`
+ * (`configPath`) and `common/focusRowMigration`.
+ *
+ * The write and the renderer's read are the Rust shell's since 98.1-07
+ * (`setSetting` and `requestAppSettings` are native `settings` channels): here the
+ * write is `fakeSettingsSet` (the documents as the Rust writer leaves them) and the
+ * read is the TypeScript `getSettings` off the same file.
  *
  * Mocked, and why (every mock is listed here on purpose):
- *   - `backend/storeManagers`, `backend/storeManagers/steam/state`,
- *     `backend/game_config`: exactly as `settingsFlows.test.ts` does. They sit
- *     only on the per-game branch of the settings channels, which this suite
- *     never takes.
  *   - `backend/utils/compatibility_layers` `getDefaultWineBinary` only (the rest of
  *     the module is real): `GlobalConfigV0.getFactoryDefaults()` calls it for
  *     host Wine discovery, which is irrelevant to `focusRow` and non-deterministic
@@ -43,9 +41,8 @@
  */
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 import { migrateFocusRowSelection } from 'common/focusRowMigration'
-import { ipcViews } from 'backend/testUtils/ipcViews'
-import { defined } from 'backend/testUtils/indexed'
 import { fakeSettingsSet } from 'backend/testUtils/fakeSettingsSet'
+import { RUST_SETTINGS_SET } from 'common/types/sidecarTransport'
 import {
   existsSync,
   mkdirSync,
@@ -57,21 +54,6 @@ import {
 import { tmpdir } from 'os'
 import { dirname, sep } from 'path'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
-
-jest.mock('backend/storeManagers', () => ({
-  libraryManagerMap: {
-    steam: { getGame: jest.fn() },
-    gog: { getGame: jest.fn() }
-  }
-}))
-
-jest.mock('../../storeManagers/steam/state', () => ({
-  library: new Map()
-}))
-
-jest.mock('backend/game_config', () => ({
-  GameConfig: { get: jest.fn() }
-}))
 
 jest.mock('backend/utils/compatibility_layers', () => ({
   ...jest.requireActual('backend/utils/compatibility_layers'),
@@ -86,9 +68,9 @@ interface Launch {
     focusRow: FocusRowSelection
     needsMigratedValue: boolean
   }
-  /** The real `requestAppSettings` handler, as the renderer would invoke it. */
+  /** The global settings off the real file, as the renderer's read answers them. */
   requestAppSettings: () => Promise<unknown>
-  /** The real `setSetting` listener, as `window.api.setSetting` would reach it. */
+  /** One global write, as `window.api.setSetting` leaves the documents. */
   setSetting: (payload: {
     appName: 'default'
     key: string
@@ -102,7 +84,7 @@ interface Launch {
   mirrorPath: string
 }
 
-/** `setSetting` is a send: its write runs on the turns after it. */
+/** The hydration does not await its write, so give it the turns after it. */
 const written = () => new Promise((resolve) => setImmediate(resolve))
 
 /** One launch of the app: a fresh module graph over whatever is on disk. */
@@ -110,10 +92,6 @@ function launch(): Launch {
   let l!: Launch
   jest.isolateModules(() => {
     /* eslint-disable @typescript-eslint/no-require-imports */
-    const { createIpcRegistry } = require('backend/sidecar/ipcRegistry')
-    const {
-      registerSettingsFlows
-    } = require('backend/sidecar/settingsFlowRegistration')
     const { configStore } =
       require('backend/constants/key_value_stores').createKvsStores({
         registry: createStoreRegistry(),
@@ -134,47 +112,26 @@ function launch(): Launch {
       // The jest-contained AppPaths is this launch's AppPaths.
       paths
     })
-    const ipc = createIpcRegistry()
-    const { handlerRegistry, listenerRegistry } = ipcViews(ipc)
-
     // The path comes off the live store instance (conf's own `path`), never reconstructed by hand.
     const mirrorPath = (configStore as unknown as { store: { path: string } })
       .store.path
 
-    registerSettingsFlows({
-      ipc,
-      config,
-      gameConfigs: { get: jest.fn() },
-      stores: { kvs: { configStore } },
-      // 98.1-05: `setSetting` writes through the shell; this is its global write.
-      requestRustInvoke: fakeSettingsSet({ configPath, mirrorPath })
-    })
-
-    const handler = handlerRegistry.get('requestAppSettings') as (
-      event: unknown
-    ) => Promise<unknown>
-    const listener = defined(
-      (
-        listenerRegistry.get('setSetting') as Array<
-          (event: unknown, payload: unknown) => void
-        >
-      )[0],
-      'setSetting listener'
-    )
+    const settingsSet = fakeSettingsSet({ configPath, mirrorPath })
+    const requestAppSettings = async () => config.getSettings()
     const setSetting: Launch['setSetting'] = async (payload) => {
-      listener({}, payload)
+      await settingsSet(RUST_SETTINGS_SET, [payload as never])
       await written()
     }
 
     l = {
       rendererSeed: () =>
         seedFocusRowFromMirror(configStore.get_nodefault('settings')),
-      requestAppSettings: () => handler({}),
+      requestAppSettings,
       setSetting,
       hydrate: async (overrides = {}) => {
         const applied: FocusRowSelection[] = []
         const result = await hydrateFocusRowSelection({
-          requestAppSettings: () => handler({}),
+          requestAppSettings,
           setSetting,
           applyFocusRow: (value: FocusRowSelection) => applied.push(value),
           hasUserPicked: overrides.hasUserPicked ?? (() => false),
@@ -367,7 +324,7 @@ describe('CR-01: legacy libraryTopSection reaches the renderer focusRow on first
     expect(settings.focusRow).toBeNull()
   })
 
-  it('R1: a collection pick written through the real setSetting listener seeds unchanged on the next launch', async () => {
+  it('R1: a written collection pick seeds unchanged on the next launch', async () => {
     writeLegacyProfile(paths, { libraryTopSection: 'disabled' })
     const first = launch()
     await first.hydrate()
