@@ -534,7 +534,7 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
             message: i18next.t(
               'gamelib:installFlows.importSettingsSaveFailedMessage',
               "GameLib imported {{title}}, but couldn't save the engine or Wine choice you made for it. Check the game's settings before you play. The log has the details.",
-              { title, interpolation: { escapeValue: false } }
+              { title }
             ),
             type: 'ERROR'
           })
