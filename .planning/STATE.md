@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 98
 current_phase_name: Shell cutover
 status: executing
-stopped_at: Completed 98-01-PLAN.md
-last_updated: "2026-12-18T01:21:40.196Z"
+stopped_at: Completed 98-05-PLAN.md
+last_updated: "2026-12-18T02:00:39.658Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98 execution started
-state_head: 42ceb680fe13c8249fbe1b3b05c1df2f1c46c8bc
+state_head: 67c37d91b51993c7d8b23324993e28d4af1dcd76
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 931
-  completed_plans: 915
+  completed_plans: 916
   percent: 66
 ---
 
@@ -77,9 +77,9 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98 (Shell cutover) — EXECUTING
-Plan: 1 of 13
+Plan: 5 of 13
 Status: Executing Phase 98
-Last activity: 2026-12-18 — Phase 98 execution started
+Last activity: 2026-12-18 — Completed 98-05-PLAN.md
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 66%)
@@ -1029,6 +1029,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98 P03 | 20 min | 3 tasks | 8 files |
 | Phase 98 P04 | 7 min | 2 tasks | 36 files |
 | Phase 98 P01 | 35min | 3 tasks | 54 files |
+| Phase 98 P05 | 5h | 3 tasks | 67 files |
 
 ## Accumulated Context
 
@@ -2478,6 +2479,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98]: 98-04: the TS backoff resets only on a status other than check-online, so a renderer check-online echo keeps the wait (recorded as goldens); an unknown renderer status string is refused by the closed enum (delta renderer-unknown-status-string)
 - [Phase 98]: 98-01: native app-shell handlers reach the app only through NativeHost::app_call(AppOp), a closed enum of existing rpc bodies; a host call runs off the main thread (spawn_blocking for the clipboard, a plain thread for the engine-backed App Management probe)
 - [Phase 98]: 98-01: walk floors are now 350 (non-test src/backend), 276 (census walk and DEFAULT_MIN_BACKEND_FILES); cargo fmt --all --check fails at HEAD on generated and unrelated files, so plans check their own Rust files with rustfmt --check (deferred-items.md)
+- [Phase 98]: RelaunchLatch lives in app_lifecycle.rs and rpc_app_exit returns Ok(null) while a relaunch is in flight (D-06 latch moved from TS appState to Rust)
+- [Phase 98]: notify and relaunchApp run on their own short-lived threads holding a shutdown Registrant, never on the app-shell slice worker
+- [Phase 98]: The notify log no longer echoes the renderer-supplied title or body; denial is logged once per boot
+- [Phase 98]: Five dead channels deleted (getWebviewPreloadPath, setTitleBarOverlay, devSweepEpicCookieDomain, getCometVersion, getShellPath); no live caller found
 
 ### Pending Todos
 
@@ -2942,8 +2947,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T01:21:13.865Z
-Stopped at: Completed 98-01-PLAN.md
+Last session: 2026-12-18T02:00:12.127Z
+Stopped at: Completed 98-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
