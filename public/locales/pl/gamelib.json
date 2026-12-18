@@ -22,6 +22,7 @@
                 "stalled_other": "Brak postępu pobierania od {{count}} minuty — instalacja została zatrzymana"
             },
             "launch": {
+                "didNotStart": "{{title}} nie została uruchomiona. Sprawdź log uruchamiania (Ustawienia > Log).",
                 "epic": {
                     "credentials": "Twoje logowanie do Epic Games wygasło, więc {{title}} nie została uruchomiona. Wyloguj się z Epic Games, zaloguj ponownie, a następnie naciśnij Graj.",
                     "loginFailed": "GameLib nie mógł zalogować się do Epic Games, więc {{title}} nie została uruchomiona. Sprawdź połączenie z internetem albo wyloguj się z Epic Games i zaloguj ponownie. Jeśli ta gra może działać offline, włącz w jej ustawieniach opcję „Uruchom grę w trybie bez dostępu do internetu”.",

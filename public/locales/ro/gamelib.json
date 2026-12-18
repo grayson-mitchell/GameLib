@@ -21,6 +21,7 @@
                 "stalled_other": "Nicio activitate de descărcare de {{count}} de minute — instalarea a fost oprită"
             },
             "launch": {
+                "didNotStart": "{{title}} nu a pornit. Verificați jurnalul de lansare (Setări > Buturuga).",
                 "epic": {
                     "credentials": "Autentificarea ta în Epic Games a expirat, așa că {{title}} nu a pornit. Deconectează-te de la Epic Games, conectează-te din nou, apoi apasă Joacă.",
                     "loginFailed": "GameLib nu s-a putut autentifica în Epic Games, așa că {{title}} nu a pornit. Verifică-ți conexiunea la internet sau deconectează-te de la Epic Games și conectează-te din nou. Dacă acest joc poate rula offline, activează „Rulați jocul offline” în setările lui.",

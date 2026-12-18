@@ -33,8 +33,10 @@ use gamelib_launch::hooks::{
     HookError, LaunchFacts, LaunchHookArgs, LaunchHookReply, ManagerHooks,
 };
 use gamelib_launch::runner::call_runner::{
-    call_runner, ExecResult, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
+    call_runner, take_handler_verdict, ExecResult, RunnerCallArgs, RunnerHost, RunnerProps,
+    SpawnClassArg,
 };
+use gamelib_launch::runner::error_handler::HandlerVerdict;
 use gamelib_launch::runner::stream::{LaunchLogSink, LogHandOff, OutputSink};
 use gamelib_launch::runner::{RunnerErrors, RunnerName};
 use gamelib_log::frame::FrameTarget;
@@ -236,6 +238,30 @@ fn game_call(track_key: &str, stub_args: &[&str]) -> RunnerCallArgs {
         observe: true,
         spawn_class: SpawnClassArg::Game,
     }
+}
+
+/// The game path hands its handler the output too, and keeps the verdict under the call's abort id (92.2-28).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_failed_game_run_keeps_its_handler_verdict() {
+    let home = FakeHome::new("stub-game-verdict-");
+    let recorded = Arc::new(Recorded::default());
+    let ctx = ctx_over(home.root(), recorded.clone());
+    let mut call = game_call("realapp", &["-c", "echo 'No saved credentials'; exit 1"]);
+    call.runner.bin = "/bin/sh".to_string();
+    let host = RunnerHost {
+        env: BTreeMap::new(),
+        path: String::new(),
+    };
+
+    let result = call_runner(&ctx, call, &host, recorded.clone()).await;
+
+    assert_eq!(
+        result.error.as_deref(),
+        Some("Process exited with code 1"),
+        "{result:?}"
+    );
+    assert_eq!(take_handler_verdict(&ctx, "realapp"), HandlerVerdict::Shown);
 }
 
 fn expected_lines(n: usize) -> String {

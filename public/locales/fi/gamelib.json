@@ -20,6 +20,7 @@
                 "stalled_other": "Ei latauksen edistymistä {{count}} minuuttiin — asennus pysäytettiin"
             },
             "launch": {
+                "didNotStart": "{{title}} ei käynnistynyt. Tarkista käynnistysloki (Asetukset > Loki).",
                 "epic": {
                     "credentials": "Epic Games -kirjautumisesi on vanhentunut, joten {{title}} ei käynnistynyt. Kirjaudu ulos Epic Gamesista, kirjaudu uudelleen sisään ja paina sitten Pelaa.",
                     "loginFailed": "GameLib ei voinut kirjautua Epic Gamesiin, joten {{title}} ei käynnistynyt. Tarkista internetyhteytesi tai kirjaudu ulos Epic Gamesista ja takaisin sisään. Jos tämä peli voi toimia offline-tilassa, ota pelin asetuksissa käyttöön Käynnistä peli offline-tilassa.",

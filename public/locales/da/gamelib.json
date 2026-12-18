@@ -20,6 +20,7 @@
                 "stalled_other": "Ingen downloadfremgang i {{count}} minutter — installationen blev stoppet"
             },
             "launch": {
+                "didNotStart": "{{title}} startede ikke. Tjek startloggen (Indstillinger > Log).",
                 "epic": {
                     "credentials": "Din Epic Games-login er udløbet, så {{title}} startede ikke. Log ud af Epic Games, log ind igen, og tryk derefter på Spil.",
                     "loginFailed": "GameLib kunne ikke logge ind på Epic Games, så {{title}} startede ikke. Tjek din internetforbindelse, eller log ud af Epic Games og log ind igen. Hvis dette spil kan køre offline, så slå Kør spil offline til i spillets indstillinger.",

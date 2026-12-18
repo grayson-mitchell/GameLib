@@ -573,6 +573,7 @@
                 "stalled_other": "Aucune progression du téléchargement depuis {{count}} minutes — l'installation a été arrêtée"
             },
             "launch": {
+                "didNotStart": "{{title}} ne s'est pas lancé. Consultez le journal de lancement (Options > Rapport d'événements).",
                 "epic": {
                     "credentials": "Votre connexion à Epic Games a expiré, donc {{title}} ne s'est pas lancé. Déconnectez-vous d'Epic Games, reconnectez-vous, puis appuyez sur Jouer.",
                     "loginFailed": "GameLib n'a pas pu se connecter à Epic Games, donc {{title}} ne s'est pas lancé. Vérifiez votre connexion internet, ou déconnectez-vous d'Epic Games puis reconnectez-vous. Si ce jeu peut fonctionner hors ligne, activez « Lancer le jeu hors ligne » dans ses paramètres.",

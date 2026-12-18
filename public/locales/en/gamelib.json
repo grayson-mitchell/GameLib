@@ -20,6 +20,7 @@
                 "stalled_other": "No download progress for {{count}} minutes — the install was stopped"
             },
             "launch": {
+                "didNotStart": "{{title}} didn't start. Check the launch log (Settings > Logs).",
                 "epic": {
                     "credentials": "Your Epic Games sign-in has expired, so {{title}} didn't start. Log out of Epic Games, log in again, then press Play.",
                     "loginFailed": "GameLib couldn't sign in to Epic Games, so {{title}} didn't start. Check your internet connection, or log out of Epic Games and log in again. If this game can run offline, turn on Run offline on the Run tab of its settings.",

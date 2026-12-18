@@ -23,6 +23,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use call_runner::ExecResult;
+use error_handler::HandlerVerdict;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -97,6 +98,9 @@ pub struct RunnerTables {
     /// two of its runs, each with the ticket its claim took (a run of the holder's task registers under the id; any
     /// other run under it does not, WR-01). Only ever locked with `aborts` already held, or alone to give one back.
     pub(crate) claims: Mutex<HashMap<String, u64>>,
+    /// What the error handler did with a run's texts, under the abort id the call named, until the launch that
+    /// started the run takes it (`call_runner::take_handler_verdict`).
+    pub(crate) handler_verdicts: Mutex<HashMap<String, HandlerVerdict>>,
     /// Whether the PowerShell wrapper is used; probed once, on the first call.
     pub(crate) powershell: OnceLock<bool>,
     serial: AtomicU64,
@@ -116,6 +120,7 @@ impl RunnerTables {
             aborts: Mutex::new(HashMap::new()),
             tracked: Mutex::new(HashMap::new()),
             claims: Mutex::new(HashMap::new()),
+            handler_verdicts: Mutex::new(HashMap::new()),
             powershell: OnceLock::new(),
             serial: AtomicU64::new(0),
             events: None,

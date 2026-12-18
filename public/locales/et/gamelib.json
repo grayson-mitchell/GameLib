@@ -20,6 +20,7 @@
                 "stalled_other": "Allalaadimine ei ole {{count}} minutit edenenud — paigaldamine peatati"
             },
             "launch": {
+                "didNotStart": "{{title}} ei käivitunud. Vaata käivituslogi (Seaded > Logi).",
                 "epic": {
                     "credentials": "Sinu Epic Gamesi sisselogimine on aegunud, mistõttu {{title}} ei käivitunud. Logi Epic Gamesist välja, logi uuesti sisse ja vajuta siis Mängi.",
                     "loginFailed": "GameLib ei saanud Epic Gamesi sisse logida, mistõttu {{title}} ei käivitunud. Kontrolli oma internetiühendust või logi Epic Gamesist välja ja uuesti sisse. Kui see mäng võib töötada võrguühenduseta, lülita selle seadetes sisse „Käivita mäng võrguühenduseta“.",

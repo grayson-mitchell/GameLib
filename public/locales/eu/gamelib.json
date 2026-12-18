@@ -20,6 +20,7 @@
                 "stalled_other": "Ez dago deskarga-aurrerapenik {{count}} minutuan — instalazioa gelditu egin da"
             },
             "launch": {
+                "didNotStart": "{{title}} ez da abiatu. Begiratu abiaraztearen erregistroa (Ezarpenak > Erregistroa).",
                 "epic": {
                     "credentials": "Epic Games-eko saioa iraungi da, beraz {{title}} ez da abiatu. Amaitu saioa Epic Games-en, hasi saioa berriro eta sakatu Jokatu.",
                     "loginFailed": "GameLib-ek ezin izan du Epic Games-en saioa hasi, beraz {{title}} ez da abiatu. Egiaztatu internet-konexioa, edo amaitu saioa Epic Games-en eta hasi berriro. Joko hau lineaz kanpo exekutatu badaiteke, aktibatu «Exekutatu jokoa lineaz kanpo» bere ezarpenetan.",

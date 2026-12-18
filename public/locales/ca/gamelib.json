@@ -21,6 +21,7 @@
                 "stalled_other": "Sense progrés de descàrrega des de fa {{count}} minuts — la instal·lació s'ha aturat"
             },
             "launch": {
+                "didNotStart": "{{title}} no s'ha iniciat. Comproveu el registre d'inici (Configuració > Registre).",
                 "epic": {
                     "credentials": "El teu inici de sessió a Epic Games ha caducat, per això {{title}} no s'ha iniciat. Tanca la sessió d'Epic Games, torna a iniciar-la i prem Juga.",
                     "loginFailed": "GameLib no ha pogut iniciar la sessió a Epic Games, per això {{title}} no s'ha iniciat. Comprova la connexió a internet, o tanca la sessió d'Epic Games i torna-la a iniciar. Si aquest joc es pot executar sense connexió, activa «Executa el joc sense connexió» a la seva configuració.",

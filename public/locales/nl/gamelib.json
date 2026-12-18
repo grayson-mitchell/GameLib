@@ -20,6 +20,7 @@
                 "stalled_other": "Geen downloadvoortgang gedurende {{count}} minuten — de installatie is gestopt"
             },
             "launch": {
+                "didNotStart": "{{title}} is niet gestart. Controleer het opstartlogboek (Instellingen > Logboek).",
                 "epic": {
                     "credentials": "Je Epic Games-aanmelding is verlopen, daarom is {{title}} niet gestart. Meld je af bij Epic Games, meld je opnieuw aan en druk dan op Spelen.",
                     "loginFailed": "GameLib kon niet inloggen bij Epic Games, daarom is {{title}} niet gestart. Controleer je internetverbinding, of meld je af bij Epic Games en meld je opnieuw aan. Als deze game offline kan draaien, zet je in de instellingen van de game Spel Offline Draaien aan.",

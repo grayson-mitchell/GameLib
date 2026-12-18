@@ -23,6 +23,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use gamelib_engine::launch::step::{SelectArgs, SelectReply};
+use gamelib_engine::testing::FixedClock;
 use gamelib_gog::elevation::{ElevatedFuture, ElevatedSpawn, ElevationError};
 use gamelib_gog::launch::{
     self,
@@ -34,9 +35,13 @@ use gamelib_gog::runner::SeamFuture;
 use gamelib_gog::setup::{SetupSteps, StepFailed, WineCommand};
 use gamelib_gog::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
 use gamelib_launch::prepare::installed_games;
+use gamelib_launch::runner::call_runner::note_handler_verdict;
+use gamelib_launch::runner::error_handler::HandlerVerdict;
 use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_log::frame::FrameTarget;
-use launch_golden::{build_world, call_value, same_on_host, Sentinels, World};
+use launch_golden::{
+    build_world, build_world_on_clock, call_value, same_on_host, Sentinels, World,
+};
 use serde_json::{json, Value};
 
 /// The text a run that cannot start answers with.
@@ -47,7 +52,7 @@ const LAUNCH_FLOOR: usize = 56;
 /// The tracer case: the native mac launch.
 const TRACER: &str = "launch--darwin--native";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 8] = [
+const DELTAS: [&str; 9] = [
     "gog-redmod-logs-to-the-game-log-under-gog",
     "gog-comet-stopped-on-every-launch-outcome",
     "gog-comet-redacts-tokens-across-chunks",
@@ -56,6 +61,7 @@ const DELTAS: [&str; 8] = [
     "gog-comet-disabled-log-is-not-observed",
     "gog-launch-runner-rejection-text-is-fixed",
     "gog-launch-setup-runs-on-the-launch-engine",
+    "gog-launch-failure-says-the-game-did-not-start",
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -73,6 +79,45 @@ fn apply_deltas(id: &str, expected: &mut Value) {
     delta_comet_split_token(id, expected);
     delta_comet_stopped(id, expected);
     delta_redmod_log(id, expected);
+    delta_did_not_start(id, expected);
+}
+
+/// G-92.2-2: a launch that failed before the game ran, or right as it started, says so in one dialog. The TS only
+/// logged it.
+fn delta_did_not_start(id: &str, expected: &mut Value) {
+    if !matches!(
+        id,
+        "launch--darwin--runner-error"
+            | "launch--darwin--comet-killed-after-runner-error"
+            | "launch--darwin--comet-runner-throws"
+    ) {
+        return;
+    }
+    expected["dialogs"] = json!([did_not_start()]);
+    let timeline = expected["timeline"].as_array_mut().expect("timeline");
+    let at = timeline
+        .iter()
+        .rposition(|entry| entry.as_str() == Some("flushLogForwarder"))
+        .expect("the launch's last step");
+    timeline.splice(
+        at..at,
+        [
+            json!("appState.raiseMainWindowForInAppDialog"),
+            json!("frontend showDialog Launch aborted"),
+        ],
+    );
+}
+
+/// The one dialog of a launch that did not start.
+fn did_not_start() -> Value {
+    json!({
+        "title": "Launch aborted",
+        "message": format!(
+            "{} didn't start. Check the launch log (Settings > Logs).",
+            launch_golden::TITLE
+        ),
+        "type": "ERROR",
+    })
 }
 
 /// The general log names no path (Prohibition 1): the line says what happened to the prefix, not where.
@@ -890,7 +935,7 @@ async fn an_edited_case_fails_each_comparison() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 9] = [
+    const DELTA_CASES: [&str; 11] = [
         "cyberpunk--darwin--redmod-deploy",
         "cyberpunk--win32--redmod-deploy",
         "cyberpunk--darwin--redmod-none-selected-loads-all",
@@ -900,6 +945,8 @@ fn every_delta_changes_the_case_it_names_and_only_that_one() {
         "setup--darwin--engine-refused",
         "launch--darwin--comet-disable-logs",
         "launch--darwin--comet-runner-throws",
+        "launch--darwin--runner-error",
+        "launch--darwin--comet-killed-after-runner-error",
     ];
     for (id, golden) in cases() {
         let mut expected = golden.clone();
@@ -1075,4 +1122,83 @@ async fn redmod_output_is_in_the_game_log_and_not_in_the_general_log() {
     assert!(!general.contains("REDMOD-ERR-MARKER"), "{general}");
     let game_log = values(&world.recorded.writer_lines).to_string();
     assert!(game_log.contains("REDMOD-OUT-MARKER") && game_log.contains("REDMOD-ERR-MARKER"));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The "didn't start" dialog (G-92.2-2)
+// ---------------------------------------------------------------------------------------------------------
+
+const RUNNER_ERROR: &str = "launch--darwin--runner-error";
+
+/// Runs the case with the runner noting `verdict` for the game's run, answering the dialogs shown.
+async fn dialogs_of(world: &World, golden: &Value, verdict: Option<HandlerVerdict>) -> Value {
+    *world.runner.verdict.lock().unwrap() = verdict;
+    let answer = run_entry(world, golden).await.unwrap();
+    assert_eq!(answer["launched"], json!(false));
+    values(&world.recorded.dialogs)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_run_says_the_game_did_not_start_unless_its_handler_already_spoke() {
+    let (id, golden) = case_named(RUNNER_ERROR);
+    for (verdict, want) in [
+        (HandlerVerdict::Shown, json!([])),
+        (HandlerVerdict::Ignored, json!([])),
+        (HandlerVerdict::Nothing, json!([did_not_start()])),
+    ] {
+        let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+        assert_eq!(
+            dialogs_of(&world, &golden, Some(verdict)).await,
+            want,
+            "{verdict:?}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_that_ran_past_the_bound_and_then_failed_gets_no_dialog() {
+    let (id, golden) = case_named(RUNNER_ERROR);
+    let world = build_world_on_clock(
+        &id,
+        &golden,
+        Sentinels::default(),
+        None,
+        std::sync::Arc::new(FixedClock::stepping(1_700_000_000_000, 20_000)),
+    )
+    .unwrap();
+    assert_eq!(dialogs_of(&world, &golden, None).await, json!([]));
+}
+
+/// An install or update under the same abort id may have left a verdict: the launch forgets it before anything can
+/// fail.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_left_over_verdict_does_not_silence_a_launch_that_fails_before_its_run() {
+    let (id, golden) = case_named("launch--darwin--comet-runner-throws");
+    let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+    note_handler_verdict(&world.ctx.launch, &world.app, HandlerVerdict::Shown);
+    assert_eq!(
+        dialogs_of(&world, &golden, None).await,
+        json!([did_not_start()])
+    );
+}
+
+/// Cyberpunk with mods launches as another app id than the app: the verdict is read under the abort id the run names.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_modded_cyberpunk_launch_reads_the_verdict_under_its_abort_id() {
+    let (id, mut golden) = case_named("cyberpunk--darwin--redmod-deploy");
+    golden["reply"][0]["exit"]["code"] = json!(1);
+    for (verdict, want) in [(HandlerVerdict::Shown, 0), (HandlerVerdict::Nothing, 1)] {
+        let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+        let dialogs = dialogs_of(&world, &golden, Some(verdict)).await;
+        assert_eq!(
+            dialogs.as_array().map(Vec::len),
+            Some(want),
+            "{verdict:?}: {dialogs}"
+        );
+        let calls = world.runner.calls.lock().unwrap();
+        let launch = calls.last().expect("the game ran");
+        assert!(launch.command_parts.contains(&"1597316373".to_string()));
+        assert_eq!(launch.abort_id.as_deref(), Some(world.app.as_str()));
+        assert_ne!(world.app, "1597316373");
+    }
 }

@@ -20,6 +20,7 @@
                 "stalled_other": "Không có tiến trình tải xuống trong {{count}} phút — quá trình cài đặt đã dừng"
             },
             "launch": {
+                "didNotStart": "{{title}} không khởi động. Hãy kiểm tra nhật ký khởi động (Cài Đặt > Nhật Ký).",
                 "epic": {
                     "credentials": "Phiên đăng nhập Epic Games của bạn đã hết hạn nên {{title}} không khởi động. Hãy đăng xuất khỏi Epic Games, đăng nhập lại rồi nhấn Chơi.",
                     "loginFailed": "GameLib không đăng nhập được vào Epic Games nên {{title}} không khởi động. Hãy kiểm tra kết nối internet, hoặc đăng xuất khỏi Epic Games rồi đăng nhập lại. Nếu trò chơi này có thể chạy ngoại tuyến, hãy bật Chạy Trò Chơi Ngoại Tuyến trong phần cài đặt của trò chơi.",

@@ -34,6 +34,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+use super::error_handler::HandlerVerdict;
 use super::redact::{
     changed_env_names, file_name_of, get_runner_call_without_credentials, quote_if_necessary,
     redact_parts, reduce_in_text, reduce_part,
@@ -527,6 +528,48 @@ pub fn signal_name(number: i32) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The handler's verdict
+// ---------------------------------------------------------------------------------------------
+
+/// Keeps the strongest verdict of the texts noted under `key`. An empty key notes nothing.
+fn note_verdict_in(tables: &RunnerTables, key: &str, verdict: HandlerVerdict) {
+    if key.is_empty() {
+        return;
+    }
+    let mut verdicts = lock(&tables.handler_verdicts);
+    let kept = verdicts
+        .entry(key.to_string())
+        .or_insert(HandlerVerdict::Nothing);
+    *kept = (*kept).max(verdict);
+}
+
+fn take_verdict_in(tables: &RunnerTables, key: &str) -> HandlerVerdict {
+    lock(&tables.handler_verdicts)
+        .remove(key)
+        .unwrap_or(HandlerVerdict::Nothing)
+}
+
+fn clear_verdict_in(tables: &RunnerTables, key: &str) {
+    lock(&tables.handler_verdicts).remove(key);
+}
+
+/// Notes what the error handler does with a text of the run whose abort id is `key`, as a run does itself; a
+/// test double that answers a result without running the runner calls it in the run's place.
+pub fn note_handler_verdict(ctx: &LaunchCtx, key: &str, verdict: HandlerVerdict) {
+    note_verdict_in(&ctx.runner, key, verdict);
+}
+
+/// The verdict of the runs made under the abort id `key` since it was last taken or cleared, and forgets it.
+pub fn take_handler_verdict(ctx: &LaunchCtx, key: &str) -> HandlerVerdict {
+    take_verdict_in(&ctx.runner, key)
+}
+
+/// Forgets what an earlier run under the abort id `key` left.
+pub fn clear_handler_verdict(ctx: &LaunchCtx, key: &str) {
+    clear_verdict_in(&ctx.runner, key);
+}
+
+// ---------------------------------------------------------------------------------------------
 // The run
 // ---------------------------------------------------------------------------------------------
 
@@ -544,6 +587,8 @@ struct Run {
     runner: RunnerName,
     log_prefix: Prefix,
     skip_error_handler: bool,
+    /// The abort id the call asked for, which its handler verdicts are kept under.
+    verdict_key: String,
     abort: CancellationToken,
     targets: Arc<Mutex<LogTargets>>,
     log_sanitizer: Option<LogSanitizer>,
@@ -645,10 +690,21 @@ fn chunk_callback(
 }
 
 impl Run {
+    /// Hands `error` to the error handler, and keeps what the handler does with it under `verdict_key`.
+    ///
+    /// The result a failed run answers carries none of the output the handler judged (empty stdout, the classified
+    /// message as stderr), so the verdict is kept here for the launch that started the run, under the abort id the
+    /// launch named: the app name parsed from an argv is not always the launch's app (a nile `--` tail, Cyberpunk
+    /// with mods) (G-92.2-2, the 92.2-28 plan check).
     fn error_handler(&self, error: &str) {
         if self.skip_error_handler {
             return;
         }
+        note_verdict_in(
+            &self.ctx.runner,
+            &self.verdict_key,
+            HandlerVerdict::of(error, &self.app_name),
+        );
         match &self.ctx.errors {
             Some(handler) => handler.handle(error, &self.app_name, self.runner),
             // No recorder: the production handler, which tells the user (88.2-09).
@@ -1156,6 +1212,7 @@ pub async fn call_runner(
         runner,
         log_prefix,
         skip_error_handler: args.skip_error_handler,
+        verdict_key: abort_id.clone(),
         abort: abort.clone(),
         targets,
         log_sanitizer: args.log_sanitizer,
@@ -1478,6 +1535,25 @@ mod tests {
         assert!(held_in(&tables, "a"), "a registered run read as free");
         lock(&tables.aborts).remove("a");
         assert!(!held_in(&tables, "a"), "an ended run read as held");
+    }
+
+    #[test]
+    fn the_strongest_handler_verdict_of_a_key_is_kept_until_it_is_taken() {
+        let tables = RunnerTables::new();
+        note_verdict_in(&tables, "a", HandlerVerdict::Ignored);
+        note_verdict_in(&tables, "a", HandlerVerdict::Nothing);
+        assert_eq!(take_verdict_in(&tables, "a"), HandlerVerdict::Ignored);
+        assert_eq!(take_verdict_in(&tables, "a"), HandlerVerdict::Nothing);
+        note_verdict_in(&tables, "a", HandlerVerdict::Nothing);
+        note_verdict_in(&tables, "a", HandlerVerdict::Shown);
+        note_verdict_in(&tables, "a", HandlerVerdict::Ignored);
+        assert_eq!(take_verdict_in(&tables, "a"), HandlerVerdict::Shown);
+        note_verdict_in(&tables, "a", HandlerVerdict::Shown);
+        clear_verdict_in(&tables, "a");
+        assert_eq!(take_verdict_in(&tables, "a"), HandlerVerdict::Nothing);
+        note_verdict_in(&tables, "", HandlerVerdict::Shown);
+        assert_eq!(take_verdict_in(&tables, ""), HandlerVerdict::Nothing);
+        assert_eq!(take_verdict_in(&tables, "never"), HandlerVerdict::Nothing);
     }
 
     #[test]
