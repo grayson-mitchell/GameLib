@@ -4,6 +4,10 @@
 //! Its write shapes are held to goldens recorded from the TypeScript writers it replaces
 //! (`tests/golden_settings_write.rs`).
 //!
+//! A global write stores the whole merged settings, as the TS did. A game's write stores only the keys the
+//! user set (D-981-01): no inherited global value is ever copied into `GamesConfig/<app>.json`, so a later
+//! global change keeps applying to the game.
+//!
 //! A settings document takes only a whole-document [`Op::Replace`], so there is no per-key
 //! compare-and-set: one process-wide lock is held across the read, the rebuild and the write of every
 //! document a call touches. Every write goes through the StoreHost, which persists it and reports the
@@ -12,7 +16,7 @@
 //! A write that does not happen is a [`WriteRefusal`], never a quiet no-op. No line in this module logs
 //! anything: a setting's value can be a secret (`steamGridDbApiKey`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_store::host::{Origin, Store};
@@ -54,7 +58,8 @@ pub enum WriteRefusal {
 
 /// Sets one setting of the global document (`app_name` `default`) or of a game's.
 ///
-/// `value` `None` removes the key.
+/// A game's document becomes its stored entry with the key set (D-981-01); a game with no document gets
+/// one holding only that key. `value` `None` removes the key.
 pub fn set_setting(
     ctx: &EngineCtx,
     facts: &SettingsFacts,
@@ -62,21 +67,39 @@ pub fn set_setting(
     key: &str,
     value: Option<&Value>,
 ) -> Result<SettingWritten, WriteRefusal> {
-    if app_name != GLOBAL {
-        return Err(WriteRefusal::BadAppName);
-    }
     let _writing = lock();
-    set_global(ctx, facts, key, value)
+    if app_name == GLOBAL {
+        set_global(ctx, facts, key, value)
+    } else {
+        set_game(ctx, app_name, key, value)
+    }
 }
 
-/// Merges the keys of `config` into a game's stored entry.
+/// The install dialogs' write: merges every key of `config` into the game's stored entry and answers the
+/// names of the written keys. Keys set earlier stay set and no inherited value is copied (D-981-01). An
+/// empty `config` writes nothing and answers `None`.
+///
+/// There is no global form: `default` is refused.
 pub fn write_game_config(
-    _ctx: &EngineCtx,
+    ctx: &EngineCtx,
     _facts: &SettingsFacts,
-    _app_name: &str,
-    _config: &Map<String, Value>,
+    app_name: &str,
+    config: &Map<String, Value>,
 ) -> Result<Option<Vec<String>>, WriteRefusal> {
-    Err(WriteRefusal::Io)
+    if app_name == GLOBAL {
+        return Err(WriteRefusal::BadAppName);
+    }
+    if config.is_empty() {
+        return Ok(None);
+    }
+    let _writing = lock();
+    let game = GameDocument::open(ctx, app_name)?;
+    let mut entry = game.entry();
+    for (key, value) in config {
+        entry.insert_js(key.clone(), Json::from(value.clone()));
+    }
+    game.replace(entry)?;
+    Ok(Some(config.keys().cloned().collect()))
 }
 
 fn lock() -> MutexGuard<'static, ()> {
@@ -120,6 +143,80 @@ fn set_global(
         old,
         new: value.cloned(),
     })
+}
+
+fn set_game(
+    ctx: &EngineCtx,
+    app_name: &str,
+    key: &str,
+    value: Option<&Value>,
+) -> Result<SettingWritten, WriteRefusal> {
+    let game = GameDocument::open(ctx, app_name)?;
+    let mut entry = game.entry();
+    let old = entry.get(key).map(Json::to_value);
+    match value {
+        Some(value) => {
+            entry.insert_js(key, Json::from(value.clone()));
+        }
+        None => {
+            entry.remove(key);
+        }
+    }
+    game.replace(entry)?;
+    Ok(SettingWritten {
+        key: key.to_string(),
+        old,
+        new: value.cloned(),
+    })
+}
+
+/// One game's `GamesConfig/<app>.json`.
+struct GameDocument<'a> {
+    app_name: &'a str,
+    path: PathBuf,
+    store: Arc<Store>,
+}
+
+impl<'a> GameDocument<'a> {
+    fn open(ctx: &EngineCtx, app_name: &'a str) -> Result<GameDocument<'a>, WriteRefusal> {
+        let path = ctx
+            .paths
+            .app_folder
+            .join("GamesConfig")
+            .join(format!("{app_name}.json"));
+        let store = open_document(ctx, &format!("GamesConfig/{app_name}"), &path)?;
+        Ok(GameDocument {
+            app_name,
+            path,
+            store,
+        })
+    }
+
+    /// The game's stored entry, by `readStoredGameConfig`'s rule: an entry that is not an object reads
+    /// as empty. Found by exact name: an app name may hold a `.`, which a store key path would split.
+    fn entry(&self) -> Obj {
+        match self
+            .store
+            .snapshot()
+            .into_iter()
+            .find(|(key, _)| key == self.app_name)
+        {
+            Some((_, Json::Obj(entry))) => entry,
+            _ => Obj::new(),
+        }
+    }
+
+    /// The document becomes exactly the game's entry and the version. Removing the last key of a game
+    /// with no document creates none.
+    fn replace(&self, entry: Obj) -> Result<(), WriteRefusal> {
+        if entry.is_empty() && !self.path.exists() {
+            return Ok(());
+        }
+        let mut replacement = Obj::new();
+        replacement.insert_js(self.app_name, Json::Obj(entry));
+        replacement.insert_js("version", Json::Str(DOC_VERSION.to_string()));
+        replace(&self.store, replacement)
+    }
 }
 
 /// The `settings` member of `store/config.json`: what the mirror holds with the key set, or the whole
@@ -194,4 +291,139 @@ fn in_stored_order(stored: Option<&Obj>, values: &Map<String, Value>) -> Obj {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use serde_json::{json, Map, Value};
+
+    use super::{set_setting, write_game_config, WriteRefusal};
+    use crate::config::SettingsFacts;
+    use crate::ctx::{EngineCtx, EnginePaths, Platform};
+
+    const APP: &str = "app-a";
+
+    /// A fake profile with a context over it; the settings documents live under its root.
+    struct Fake {
+        home: FakeHome,
+        ctx: EngineCtx,
+        facts: SettingsFacts,
+    }
+
+    impl Fake {
+        fn new() -> Fake {
+            let home = FakeHome::new("engine-settings-write-");
+            let root = home.root().to_path_buf();
+            let ctx = EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                Arc::new(SystemClock),
+                Platform::Mac,
+                EnginePaths {
+                    app_folder: root.join("app"),
+                    user_data: root.join("app"),
+                    tools_path: root.join("app").join("tools"),
+                    user_home: root.clone(),
+                    temp: root.join("tmp"),
+                },
+                Shutdown::new(),
+            );
+            Fake {
+                home,
+                ctx,
+                facts: SettingsFacts::default(),
+            }
+        }
+
+        fn set(&self, app: &str, key: &str, value: Value) -> Result<(), WriteRefusal> {
+            set_setting(&self.ctx, &self.facts, app, key, Some(&value)).map(|_| ())
+        }
+
+        fn unset(&self, app: &str, key: &str) -> Result<(), WriteRefusal> {
+            set_setting(&self.ctx, &self.facts, app, key, None).map(|_| ())
+        }
+
+        fn write_config(
+            &self,
+            app: &str,
+            config: Value,
+        ) -> Result<Option<Vec<String>>, WriteRefusal> {
+            let config: Map<String, Value> = config.as_object().cloned().unwrap();
+            write_game_config(&self.ctx, &self.facts, app, &config)
+        }
+
+        fn path(&self, app: &str) -> std::path::PathBuf {
+            self.home
+                .root()
+                .join("app")
+                .join("GamesConfig")
+                .join(format!("{app}.json"))
+        }
+
+        /// The game's document as parsed JSON; `Null` when there is no file.
+        fn document(&self, app: &str) -> Value {
+            std::fs::read(self.path(app))
+                .ok()
+                .map(|bytes| serde_json::from_slice(&bytes).unwrap())
+                .unwrap_or(Value::Null)
+        }
+    }
+
+    #[test]
+    fn a_game_write_copies_no_global_value() {
+        let fake = Fake::new();
+        fake.set("default", "enableEsync", json!(false)).unwrap();
+        fake.set(APP, "showFps", json!(true)).unwrap();
+        fake.set(APP, "language", json!("de")).unwrap();
+        assert_eq!(
+            fake.document(APP),
+            json!({ APP: { "showFps": true, "language": "de" }, "version": "v2" })
+        );
+    }
+
+    #[test]
+    fn write_config_merges_and_an_empty_payload_writes_nothing() {
+        let fake = Fake::new();
+        assert_eq!(fake.write_config(APP, json!({})), Ok(None));
+        assert_eq!(fake.document(APP), Value::Null);
+        fake.set(APP, "showFps", json!(true)).unwrap();
+        let payload = json!({ "winePrefix": "/p", "language": "fr" });
+        let written = fake.write_config(APP, payload).unwrap().unwrap();
+        assert_eq!(written, ["language", "winePrefix"]);
+        assert_eq!(
+            fake.document(APP),
+            json!({
+                APP: { "showFps": true, "winePrefix": "/p", "language": "fr" },
+                "version": "v2"
+            })
+        );
+        assert_eq!(
+            fake.write_config("default", json!({ "language": "fr" })),
+            Err(WriteRefusal::BadAppName)
+        );
+    }
+
+    #[test]
+    fn removing_a_key_from_a_game_with_no_document_creates_none() {
+        let fake = Fake::new();
+        fake.unset(APP, "engineOverride").unwrap();
+        assert_eq!(fake.document(APP), Value::Null);
+    }
+
+    #[test]
+    fn a_document_removed_behind_the_host_stays_removed() {
+        let fake = Fake::new();
+        fake.set(APP, "showFps", json!(true)).unwrap();
+        std::fs::remove_file(fake.path(APP)).unwrap();
+        fake.set(APP, "language", json!("de")).unwrap();
+        assert_eq!(
+            fake.document(APP),
+            json!({ APP: { "language": "de" }, "version": "v2" })
+        );
+    }
 }
