@@ -146,7 +146,7 @@ const COMPATIBILITY_LAYERS_IMPORTERS: readonly string[] = [
  */
 const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/bootstrap.ts',
-  'src/backend/sidecar/engineWineResolvers.ts',
+  // 98.1-13 (2026-12-19): `engineWineResolvers.ts` left (its `engineKeyFor` user was `getEngineState`).
   'src/backend/sidecar/installFlowRegistration.ts',
   // 98.1-05 (2026-12-19): `settingsFlowRegistration.ts` left (its two engine id guards are the Rust writer's).
   // 92.1-10: the GOG router's stop() (constructed from here on; deleted in 98 with the router pair).
@@ -472,21 +472,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // `engineSelectionChanged` listener Rust's own registry changes reach it through.
   // 87-34 (D-23): the resolvers are registered by `registerEngineWineResolvers` (one owner, D-06). 98.1-12 (2026-12-19):
   // the DXVK toggle and Winetricks rows left with their resolvers (Rust gathers their facts, `wine_facts.rs`), and the
-  // file's `wiring` moved to the `getEngineState` row.
-  // 87-52 (D-23): the renderer's `getEngineState`. TypeScript gathers the library's native and Browser facts and a Steam
-  // title's bridge facts as one request value, then makes the one typed call; Rust derives the rest. Phase 98 deletes it
-  // with the config and the library it reads.
-  {
-    name: 'getEngineState',
-    file: 'src/backend/sidecar/engineWineResolvers.ts',
-    shape: 'resolver',
-    inputs: ['request'],
-    channel: 'RUST_ENGINE_STATE_GET',
-    wiring: ['registerEngineWineResolvers'],
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 engine fact channel (`getEngineState`); its only caller is the `handlers.ts` wiring.
-    deletedBy: 98.1
-  },
+  // file's `wiring` moved to the `getEngineState` row. 98.1-13: that row left with its resolver too, and the `wiring`
+  // moved to the `runWineCommandForGame` row.
   // 87-35 (D-23): the Winetricks family's resolvers, registered by the same `registerEngineWineResolvers`. The
   // TS-only input is the Wine environment a game's tools act on (`target`: the tool settings or the reason there are
   // none, decided by `services/winetricksTarget.ts` from the game config, the live launch selection and the bottle
@@ -504,6 +491,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'resolver',
     inputs: ['facts'],
     channel: 'RUST_WINE_RUN_COMMAND_FOR_GAME',
+    wiring: ['registerEngineWineResolvers'],
     callers: ['src/backend/sidecar/handlers.ts'],
     // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 Wine fact channel.
     deletedBy: 98.1

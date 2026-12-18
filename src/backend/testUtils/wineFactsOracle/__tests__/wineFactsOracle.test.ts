@@ -6,7 +6,6 @@
 import { homedir, tmpdir } from 'os'
 import * as gameCommandFacts from 'backend/services/gameCommandFacts'
 import { registerEngineWineResolvers } from 'backend/sidecar/engineWineResolvers'
-import * as steamEngineDeps from 'backend/storeManagers/steam/engine/steamEngineDeps'
 import { GogRouterLibrary } from 'backend/storeManagers/gog/router/gogRouterLibrary'
 import { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/legendaryRouterLibrary'
 import { NileRouterLibrary } from 'backend/storeManagers/nile/router/nileRouterLibrary'
@@ -16,7 +15,6 @@ import * as compatibilityLayers from 'backend/utils/compatibility_layers'
 import {
   RUST_ENGINE_NON_CROSSOVER_ENGINE,
   RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
-  RUST_ENGINE_STATE_GET,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_WINE_RUN_COMMAND,
@@ -43,9 +41,10 @@ import {
 /**
  * The fewest cases the recorder may hold: lowering the manifest's floor alone cannot weaken this. 460 -> 181 at
  * 98.1-12 (2026-12-19): the goldens of the three DXVK toggles (47 each) and the three Winetricks channels (46 each)
- * are frozen, replayed by `wine_facts.rs` alone.
+ * are frozen, replayed by `wine_facts.rs` alone. 181 -> 121 at 98.1-13 (2026-12-19): so are the 60 goldens of
+ * `getEngineState`.
  */
-const CASE_FLOOR = 181
+const CASE_FLOOR = 121
 
 // ── Scripted inputs ──────────────────────────────────────────────────────────
 
@@ -442,164 +441,6 @@ const STEAM_STATES: Array<[string, string, Scenario[]]> = [
       script(RUST_ENGINE_NON_CROSSOVER_ENGINE, { wineBin: 1 })
     ]
   ]
-]
-
-// ── getEngineState ───────────────────────────────────────────────────────────
-
-const ENGINE_STATE_ANSWER = { engine: 'crossover', preflight: 'ok' }
-
-function engineStateCase(
-  runner: string,
-  host: HostOs,
-  name: string,
-  description: string,
-  args: unknown[],
-  inputs: Scenario = {}
-): WineFactsCase {
-  return wineCase(
-    'getEngineState',
-    runner,
-    host,
-    name,
-    description,
-    args,
-    scenario(script(RUST_ENGINE_STATE_GET, ENGINE_STATE_ANSWER), inputs)
-  )
-}
-
-const identity = (runner: string, appName = APPS[runner as RunnerWord]) => [
-  { runner, appName }
-]
-
-const STUB_SCAN = {
-  status: 'clean',
-  arch: 'x86',
-  missingSymbols: [],
-  interfaceVersions: {},
-  stubbedInterfaces: [],
-  shimExportSetVersion: '1',
-  scannedAt: '2026-01-01T00:00:00.000Z',
-  drmWrapper: 'steamstub'
-}
-
-const VERDICTS: Array<[string, string, object]> = [
-  ['drm-mode', 'a title in DRM mode', { mode: 'steamclient-layer' }],
-  ['drm-ceg', 'a CEG title', { mode: 'tcp', drm: 'ceg' }],
-  ['tcp-mode', 'a title in TCP mode', { mode: 'tcp' }],
-  [
-    'drm-scan-without-mode',
-    'a SteamStub scan and no persisted mode',
-    { scan: STUB_SCAN }
-  ],
-  ['verdict-malformed', 'a stored verdict of another shape', { mode: 'other' }]
-]
-
-const engineState: WineFactsCase[] = [
-  ...HOSTS.flatMap((host) =>
-    RUNNERS.flatMap((runner) => [
-      engineStateCase(
-        runner,
-        host,
-        'installed',
-        'an installed title with a Windows build',
-        identity(runner),
-        runner === 'steam'
-          ? scenario(foreignGame(runner), ownBottle(APPS.steam))
-          : foreignGame(runner)
-      ),
-      ...(hasNative(runner, host)
-        ? [
-            engineStateCase(
-              runner,
-              host,
-              'native',
-              'a native title',
-              identity(runner),
-              nativeGame(runner, host)
-            )
-          ]
-        : []),
-      engineStateCase(
-        runner,
-        host,
-        'not-installed',
-        'a title the library does not hold',
-        identity(runner)
-      )
-    ])
-  ),
-  ...HOSTS.map((host) =>
-    engineStateCase(
-      'sideload',
-      host,
-      'browser',
-      'a browser game',
-      identity('sideload'),
-      installed('sideload', { platform: 'Browser' })
-    )
-  ),
-  ...VERDICTS.map(([name, description, bridge]) =>
-    engineStateCase(
-      'steam',
-      'darwin',
-      name,
-      description,
-      identity('steam'),
-      scenario(
-        installed('steam', { platform: 'Windows', bridge }),
-        ownBottle(APPS.steam)
-      )
-    )
-  ),
-  engineStateCase(
-    'gog',
-    'darwin',
-    'lookup-fails',
-    'a library entry with no install record, so the native test throws',
-    identity('gog'),
-    { gog: [{ app_name: APPS.gog, runner: 'gog', title: 'Oracle gog' }] }
-  ),
-  engineStateCase(
-    'steam',
-    'darwin',
-    'id-not-digits',
-    'a Steam id that is not digits',
-    identity('steam', 'abc')
-  ),
-  engineStateCase(
-    'humble',
-    'darwin',
-    'unknown-runner',
-    'a word no runner is',
-    identity('humble', 'some-app')
-  ),
-  engineStateCase(
-    'legendary',
-    'darwin',
-    'ineligible-key',
-    'an empty app name',
-    identity('legendary', '')
-  ),
-  engineStateCase('none', 'darwin', 'no-argument', 'no argument at all', []),
-  engineStateCase('none', 'darwin', 'null', 'a null argument', [null]),
-  engineStateCase('none', 'darwin', 'string', 'a string argument', ['text']),
-  engineStateCase('none', 'darwin', 'no-app-name', 'a runner alone', [
-    { runner: 'legendary' }
-  ]),
-  engineStateCase('none', 'darwin', 'numbers', 'two numbers', [
-    { runner: 1, appName: 220 }
-  ]),
-  engineStateCase(
-    'legendary',
-    'darwin',
-    'op-rejects',
-    'the state op itself refuses',
-    identity('legendary'),
-    scenario(
-      foreignGame('legendary'),
-      refusal(RUST_ENGINE_STATE_GET, 'engine:bad-args')
-    )
-  )
 ]
 
 // ── runWineCommandForGame and callTool ───────────────────────────────────────
@@ -1012,12 +853,7 @@ const tools: WineFactsCase[] = [
   )
 ]
 
-const CASES: WineFactsCase[] = [
-  ...engineState,
-  ...commandForGame,
-  ...plainCommand,
-  ...tools
-]
+const CASES: WineFactsCase[] = [...commandForGame, ...plainCommand, ...tools]
 
 // ── The production registration ──────────────────────────────────────────────
 
@@ -1054,13 +890,6 @@ const register: RegisterResolvers = (ipc, services) => {
         runner,
         appName,
         opts
-      ),
-    steamEngineStateFacts: (appId) =>
-      Promise.resolve(
-        steamEngineDeps.steamEngineStateFacts(
-          { stores: services.stores, paths: services.paths },
-          appId
-        )
       )
   })
 }
@@ -1090,21 +919,14 @@ describe('the engine and Wine facts oracle (98.1-02)', () => {
     expect(library.steam).toBeInstanceOf(SteamLibraryManager)
   })
 
-  it('answers through the two production fact builders', async () => {
-    // Call-through spies: the real functions still run.
-    const spies = [
-      jest.spyOn(gameCommandFacts, 'gatherGameCommandFacts'),
-      jest.spyOn(steamEngineDeps, 'steamEngineStateFacts')
-    ]
-    for (const id of [
-      'callTool/legendary-darwin-installed',
-      'getEngineState/steam-darwin-installed'
-    ]) {
-      const testCase = CASES.find((c) => `${c.channel}/${c.id}` === id)
-      expect(testCase).toBeDefined()
-      await runWineFactsCase(testCase as WineFactsCase, register)
-    }
-    for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1)
+  it('answers through the production fact builder', async () => {
+    // A call-through spy: the real function still runs.
+    const spy = jest.spyOn(gameCommandFacts, 'gatherGameCommandFacts')
+    const id = 'callTool/legendary-darwin-installed'
+    const testCase = CASES.find((c) => `${c.channel}/${c.id}` === id)
+    expect(testCase).toBeDefined()
+    await runWineFactsCase(testCase as WineFactsCase, register)
+    expect(spy).toHaveBeenCalledTimes(1)
   })
 
   it.each(CASES.map((c) => [`${c.channel}/${c.id}`, c] as const))(

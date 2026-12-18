@@ -718,15 +718,11 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
   ]),
   {
     file: RESOLVERS_FILE,
-    name: 'getEngineState',
+    name: 'runWineCommandForGame',
     shape: 'resolver',
     wiring: ['registerEngineWineResolvers']
   },
-  ...rowsOf(RESOLVERS_FILE, 'resolver', [
-    'runWineCommand',
-    'runWineCommandForGame',
-    'callTool'
-  ]),
+  ...rowsOf(RESOLVERS_FILE, 'resolver', ['runWineCommand', 'callTool']),
   ...rowsOf(`${ENGINEWINE}/twin.ts`, 'twin', [
     'engineKeyFor',
     'isWritableEngineOverride',
@@ -771,7 +767,6 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
 
 /** D-23: the ten resolvers, no others, less the ones 98.1 made native. */
 const D23_RESOLVERS: readonly string[] = [
-  'getEngineState',
   'runWineCommand',
   'runWineCommandForGame',
   'callTool'
@@ -890,16 +885,17 @@ describe('engineWineSurvivors', () => {
   // 98-09: 42 -> 41 rows (`setEngineOnline` is deleted with enginewine/engineOnline.ts; the Rust connectivity owner sets the engine's flag itself).
   // 98.1-06: 41 -> 40 rows (`discoverAlternativeWine` is deleted with `config.ts`'s `getAlternativeWine`, its one caller).
   // 98.1-12: 40 -> 39 rows (`toggleDXVK` is native), then 39 -> 34 (the other two toggles and the three Winetricks).
-  it('the table holds 34 rows, one of them naming a wiring helper (anti-vacuity)', () => {
+  // 98.1-13: 34 -> 33 rows (`getEngineState` is native; the wiring helper moved to the `runWineCommandForGame` row).
+  it('the table holds 33 rows, one of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      34
+      33
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(34)
+    expect(EXPECTED_SURVIVORS).toHaveLength(33)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
-    ).toEqual(['getEngineState'])
+    ).toEqual(['runWineCommandForGame'])
   })
 
   it('SCHEDULE equals EXPECTED_SURVIVORS by (file, name, shape, wiring), in both directions', () => {
@@ -928,7 +924,7 @@ describe('engineWineSurvivors', () => {
     const resolvers = actual.filter((r) => r.shape === 'resolver')
     expect(names(resolvers)).toEqual(sorted(D23_RESOLVERS))
     expect(resolvers.every((r) => r.file === RESOLVERS_FILE)).toBe(true)
-    expect(D23_RESOLVERS).toHaveLength(4)
+    expect(D23_RESOLVERS).toHaveLength(3)
   })
 
   it('D-22: the twins outside enginewine/twin.ts are exactly getDefaultWineBinary (88.1-17 deleted the two env builders, 88.2-24 createCommandRunner)', () => {
@@ -1002,9 +998,10 @@ describe('engineWineSurvivors', () => {
       // 98.1-06: 24 -> 23 calls (`discoverAlternativeWine`; measured 23).
       // 98.1-12: 23 -> 22 calls (the `toggleDXVK` resolver; measured 22), then 22 -> 17 (the other two toggles and the
       // three Winetricks resolvers; measured 17).
+      // 98.1-13: 17 -> 16 calls (the `getEngineState` resolver; measured 16).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      17
+      16
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)
@@ -1046,7 +1043,7 @@ describe('engineWineSurvivors', () => {
       expect(shapeChanged.missing).toHaveLength(1)
       expect(shapeChanged.extra).toHaveLength(1)
 
-      const wired = base.findIndex((r) => r.name === 'getEngineState')
+      const wired = base.findIndex((r) => r.name === 'runWineCommandForGame')
       const wiringChanged = compareSurvivors(EXPECTED_SURVIVORS, [
         ...base.slice(0, wired),
         { ...base[wired]!, wiring: ['registerSomethingElse'] },

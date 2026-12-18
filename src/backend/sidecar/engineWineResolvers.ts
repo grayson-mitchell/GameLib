@@ -3,14 +3,11 @@ import type { StatusUpdateDeps } from '../appRuntime'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import type { StoreManagers } from 'backend/services/types'
 import type { Runner, WineCommandArgs } from 'common/types'
-import { hasCapability, isStore } from 'common/storeCapabilities'
+import { isStore } from 'common/storeCapabilities'
 import { sendGameStatusUpdate } from '../utils'
 import { logDebug, logError, LogPrefix } from '../logger'
 import { wineReleasesInfoReady } from '../enginewine/wineManager'
-import { engineKeyFor } from '../enginewine/twin'
-import type { SteamEngineStateFacts } from '../storeManagers/steam/engine/steamEngineDeps'
 import {
-  RUST_ENGINE_STATE_GET,
   RUST_WINE_RUN_COMMAND,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL
@@ -26,9 +23,9 @@ import type { IpcRegistry } from './ipcRegistry'
  * `requestRustInvoke` call and returns it. `engineWineShimSchedule.test.ts` pins that shape, its channel and the
  * phase that deletes each resolver, so none can grow a second call or a branch.
  *
- * The wine-command resolvers (87-36: `runWineCommand`, `runWineCommandForGame` and `callTool`) and
- * `getEngineState` remain. The DXVK toggles and the Winetricks reads and apply are native since 98.1-12, which
- * gathers their facts in Rust (`src-tauri/src/wine_facts.rs`). `registerEngineWineResolvers` also holds the
+ * The wine-command resolvers (87-36: `runWineCommand`, `runWineCommandForGame` and `callTool`) remain. The DXVK
+ * toggles and the Winetricks reads and apply are native since 98.1-12 and `getEngineState` since 98.1-13; their facts
+ * are gathered in Rust (`src-tauri/src/wine_facts.rs`). `registerEngineWineResolvers` also holds the
  * `releasesInfoReady` listener.
  *
  * The zod entries for every channel here stay: the sidecar still receives them as renderer invokes, and the
@@ -57,12 +54,6 @@ export interface EngineWineResolverDeps
   config: Pick<GlobalConfigSlice, 'getSettings'>
   /** The GOG manager: the offline-installer check `callTool` runs after a tool. */
   managers: Pick<StoreManagers, 'library'>
-  /**
-   * The facts of a Steam title's engine state that only TypeScript holds (its install bottle, whether the override and
-   * the Wine tools apply to it, its own bottle name), gathered by the Steam adapter (`steamEngineDeps.ts`) for an
-   * app id that is digits.
-   */
-  steamEngineStateFacts: (appId: string) => Promise<SteamEngineStateFacts>
 }
 
 /** What a wine command on a game is: the game, the command as the caller sent it and how it runs. */
@@ -150,67 +141,6 @@ export async function callTool(
 }
 
 /**
- * What `getEngineState` sends Rust: the game, or `identity: null` when TypeScript knows the game has no engine state, and
- * a bottle-runtime title's facts. The renderer's argument is untrusted and arrives uncast: anything that is not a
- * `{runner, appName}` of two strings with a valid engine key is a null identity, a title of a bottle-runtime store must
- * have an app id of digits, and a non-Steam game is looked up in the library only to refuse a native game and a Browser
- * install (the facts TypeScript alone holds; Rust refuses a host that is not macOS and derives the rest from the stored
- * settings). Never throws: a failing library lookup is a game with no state.
- */
-async function engineStateRequest(
-  deps: Pick<EngineWineResolverDeps, 'managers' | 'steamEngineStateFacts'>,
-  arg: unknown
-): Promise<{
-  identity: { runner: string; appName: string } | null
-  facts?: SteamEngineStateFacts
-}> {
-  if (typeof arg !== 'object' || arg === null) return { identity: null }
-  const { runner, appName } = arg as Record<string, unknown>
-  if (typeof runner !== 'string' || typeof appName !== 'string') {
-    return { identity: null }
-  }
-  if (engineKeyFor(runner, appName) === null) return { identity: null }
-  if (hasCapability(runner, 'usesBottleRuntime')) {
-    if (!/^\d+$/.test(appName)) return { identity: null }
-    return {
-      identity: { runner, appName },
-      facts: await deps.steamEngineStateFacts(appName)
-    }
-  }
-  const library = deps.managers.library
-  if (!Object.prototype.hasOwnProperty.call(library, runner)) {
-    return { identity: null }
-  }
-  try {
-    const game = library[runner as keyof typeof library].getGame(appName)
-    if (game.getGameInfo().install?.platform === 'Browser') {
-      return { identity: null }
-    }
-    if (game.isNative()) return { identity: null }
-  } catch {
-    return { identity: null }
-  }
-  return { identity: { runner, appName } }
-}
-
-/**
- * The `getEngineState` channel: the per-title engine state the game page and the badge read (the same state the Rust
- * launch step records, D-06), or `null` for a game with none. TypeScript gathers only what it alone holds (the library's
- * native and Browser facts, a Steam title's bridge facts), as a request value, and makes the one typed call; Rust derives
- * the rest and decides.
- */
-export async function getEngineState(
-  deps: Pick<
-    EngineWineResolverDeps,
-    'managers' | 'steamEngineStateFacts' | 'requestRustInvoke'
-  >,
-  arg: unknown
-): Promise<unknown> {
-  const request = await engineStateRequest(deps, arg)
-  return deps.requestRustInvoke(RUST_ENGINE_STATE_GET, [request])
-}
-
-/**
  * Registers every channel this file resolves, once per boot, from `handlers.ts` (pinned by
  * `registrationOncePerBoot.test.ts`). Every channel of the wine tools cluster is registered
  * here, or native, and the cluster's own registration file is gone (87-36): a channel has one owner (D-06).
@@ -218,9 +148,6 @@ export async function getEngineState(
 export function registerEngineWineResolvers(
   deps: EngineWineResolverDeps
 ): void {
-  deps.ipc.handle('getEngineState', (_event: unknown, ...args: unknown[]) =>
-    getEngineState(deps, args[0])
-  )
   // The renderer's wine command on a game runs `wait: false` with `runinprefix`, as the TS handler did; only a
   // pending install (Run installer) carries the caller's `wait`. The Rust op forces `runinprefix` for it too.
   deps.ipc.handle(

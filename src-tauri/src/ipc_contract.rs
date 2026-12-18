@@ -176,7 +176,6 @@ pub(crate) enum RustInvokeChannel {
     EngineLaunchSelect,
     EngineLaunchEnd,
     EngineLaunchSettingsGet,
-    EngineStateGet,
     EngineDecideLaunch,
     EngineDecideCreation,
     EngineCxResolveBinDir,
@@ -437,7 +436,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::EngineLaunchSelect,
         RustInvokeChannel::EngineLaunchEnd,
         RustInvokeChannel::EngineLaunchSettingsGet,
-        RustInvokeChannel::EngineStateGet,
         RustInvokeChannel::EngineDecideLaunch,
         RustInvokeChannel::EngineDecideCreation,
         RustInvokeChannel::EngineCxResolveBinDir,
@@ -698,7 +696,6 @@ impl RustInvokeChannel {
             "engine_launch_select" => Some(RustInvokeChannel::EngineLaunchSelect),
             "engine_launch_end" => Some(RustInvokeChannel::EngineLaunchEnd),
             "engine_launch_settings_get" => Some(RustInvokeChannel::EngineLaunchSettingsGet),
-            "engine_state_get" => Some(RustInvokeChannel::EngineStateGet),
             "engine_decide_launch" => Some(RustInvokeChannel::EngineDecideLaunch),
             "engine_decide_creation" => Some(RustInvokeChannel::EngineDecideCreation),
             "engine_cx_resolve_bin_dir" => Some(RustInvokeChannel::EngineCxResolveBinDir),
@@ -961,7 +958,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::EngineLaunchSelect => "engine_launch_select",
             RustInvokeChannel::EngineLaunchEnd => "engine_launch_end",
             RustInvokeChannel::EngineLaunchSettingsGet => "engine_launch_settings_get",
-            RustInvokeChannel::EngineStateGet => "engine_state_get",
             RustInvokeChannel::EngineDecideLaunch => "engine_decide_launch",
             RustInvokeChannel::EngineDecideCreation => "engine_decide_creation",
             RustInvokeChannel::EngineCxResolveBinDir => "engine_cx_resolve_bin_dir",
@@ -1340,6 +1336,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getDMQueueInformation",
     "getDefaultEngine",
     "getDefaultSavePath",
+    "getEngineState",
     "getEosOverlayStatus",
     "getEpicGamesStatus",
     "getExtraInfo",
@@ -4504,18 +4501,6 @@ pub(crate) struct EngineLaunchSettingsGetArgs {
 impl EngineLaunchSettingsGetArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let request = serde_json::from_value(args.first().ok_or_else(|| "engine_launch_settings_get:bad-args".to_string())?.clone()).map_err(|_| "engine_launch_settings_get:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineStateGetArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineStateGetArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_state_get:bad-args".to_string())?.clone()).map_err(|_| "engine_state_get:bad-args".to_string())?;
         Ok(Self { request })
     }
 }

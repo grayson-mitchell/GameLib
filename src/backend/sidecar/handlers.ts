@@ -255,9 +255,10 @@ export function registerHandlers(deps: {
   })
   // The runner auth channels (`login`, `logoutLegendary`, `authAmazon`, `getAmazonUserInfo`, `logoutAmazon` and the GOG pair before them) are
   // native channels of the Rust shell (92.3-15 retired the last of them with `runnerAuthFlowRegistration.ts`): nothing registers them here.
-  // Phase 87 (D-23): the scheduled resolvers of the engine and wine services (the wine commands, the tool buttons,
-  // the engine state and the wine releases listener). `gameCommandFacts` is the decision TypeScript keeps: the facts
-  // about a game only the library holds. The DXVK toggles and the Winetricks channels are native since 98.1-12.
+  // Phase 87 (D-23): the scheduled resolvers of the engine and wine services (the wine commands, the tool buttons
+  // and the wine releases listener). `gameCommandFacts` is the decision TypeScript keeps: the facts about a game only
+  // the library holds. The DXVK toggles and the Winetricks channels are native since 98.1-12, the engine state since
+  // 98.1-13.
   const engineSource = engineSourceFrom(deps.services)
   registerEngineWineResolvers({
     ipc,
@@ -267,17 +268,7 @@ export function registerHandlers(deps: {
     appRuntime: deps.services.appRuntime,
     requestRustInvoke: deps.services.host.requestRustInvoke,
     gameCommandFacts: (runner, appName, opts) =>
-      gatherGameCommandFacts(engineSource, runner, appName, opts),
-    // `getEngineState` (87-52, D-23): a Steam title's bridge facts, read through the Steam adapter, which stays a lazy
-    // import as it was behind the TS handle.
-    steamEngineStateFacts: async (appId) => {
-      const { steamEngineStateFacts } =
-        await import('backend/storeManagers/steam/engine/steamEngineDeps')
-      return steamEngineStateFacts(
-        { stores: deps.services.stores, paths: deps.services.paths },
-        appId
-      )
-    }
+      gatherGameCommandFacts(engineSource, runner, appName, opts)
   })
   // Phase 89 (89-15, D-01): Rust's Steam library owner tells the read-only mirror what changed. Read per frame, because
   // the library state is built at boot after the handlers are registered.

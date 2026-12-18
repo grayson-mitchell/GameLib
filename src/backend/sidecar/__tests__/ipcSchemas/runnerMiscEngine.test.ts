@@ -28,19 +28,10 @@ const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
   // `getLegendaryVersion`, `getAchievements` and `syncSaves` since 98.1-11; their vectors are in `nativeChannels.json`.
 }
 
-const engineTable: FixtureTable<typeof engineAsyncArgs> = {
-  getEngineState: {
-    valid: [[{ runner: 'steam', appName: '1234' }]],
-    invalid: [
-      [{ runner: 'steam' }],
-      [{ runner: '', appName: '1' }],
-      [{ runner: 'steam', appName: '1', x: 1 }],
-      []
-    ]
-  }
-  // Phase 87 Plans 28 and 49 (D-14): `listEngineOptions`, `getDefaultEngine`, `getPerGameBottleName` and
-  // `dismissEngineNotice` are native `engine` channels; their vectors are in `nativeChannels.json`.
-}
+// Phase 87 Plans 28 and 49 (D-14): `listEngineOptions`, `getDefaultEngine`, `getPerGameBottleName` and
+// `dismissEngineNotice` are native `engine` channels, and so is `getEngineState` since 98.1-13; their vectors are in
+// `nativeChannels.json`, so the engine domain has no zod invoke left to fixture.
+const engineTable: FixtureTable<typeof engineAsyncArgs> = {}
 
 // D-12: push schemas are typing only, never parsed at runtime; the fixture pins the shape the
 // backend sender passes (an EngineState carrying runner + appName).

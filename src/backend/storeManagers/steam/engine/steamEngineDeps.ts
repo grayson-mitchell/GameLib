@@ -3,19 +3,17 @@
  *
  * The decision itself is Rust's (`enginewine/decision.ts` shims). This module gathers what only the Steam side knows
  * and hands it over as values (research Pattern 2): the stored override, the bridge monitor's phase, the persisted
- * wine-binary hints (`steamEngineFacts`), what the bottle switch needs (`steamPrepareFacts`) and the facts of the
- * engine state (`steamEngineStateFacts`). Nothing here is a callback and no Rust code calls back into it.
+ * wine-binary hints (`steamEngineFacts`) and what the bottle switch needs (`steamPrepareFacts`). Nothing here is a
+ * callback and no Rust code calls back into it. The engine state's Steam facts are gathered in Rust since 98.1-13
+ * (`wine_facts::steam_engine_state_facts`).
  */
-import type { AppPaths } from 'backend/process/context'
 import type { PrepareBottleCall } from './prepareBottle'
 import type { GameSettings } from 'common/types'
-import type { EngineSelection, EngineState } from 'common/types/engine'
+import type { EngineSelection } from 'common/types/engine'
 import type { MonitorPhase } from 'backend/enginewine/decision'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamEngineBottle } from '../bottle'
-import { bridgeBottleNameFor, findBridgeInstallBottle } from '../bridgeBottle'
-import { steamWineToolsBottle } from '../bridgeWineTools'
-import { readBridgeVerdict } from '../bridge/bridgeVerdict'
+import { bridgeBottleNameFor } from '../bridgeBottle'
 import {
   steambridgeBridgeBottleSettings,
   steambridgeSessionPhase
@@ -24,7 +22,6 @@ import {
   parseBridgeBottleSettingsReply,
   parseSessionPhaseReply
 } from '../session/bridgeReplies'
-import type { SteamStoresDeps } from '../library/installRoot'
 import { readStoredTitleConfig } from '../titleSettings'
 
 /**
@@ -146,68 +143,5 @@ export async function steamPrepareFacts(
         ? await crossoverRestoreSettings(services, appId)
         : undefined,
     fallbackSettings: services.config.getSettings()
-  }
-}
-
-/**
- * WR-07: whether a persisted verdict means the engine override has no effect.
- * WR-01: a CEG verdict wins regardless of the persisted mode. The install
- * prefetch persists `tcp` for CEG titles (resolveBridgeMode), but a CEG launch
- * is refused, so the override has no effect there. Otherwise a persisted
- * `mode` decides; a title installed before the mode was persisted is resolved
- * from a steamstub scan. Read-only: a page view must not write the verdict
- * store.
- */
-export function isDrmModeFromVerdict(
-  verdict:
-    | { mode?: string; drm?: string; scan?: { drmWrapper?: string } }
-    | undefined
-): boolean {
-  if (!verdict) return false
-  if (verdict.drm === 'ceg') return true
-  if (verdict.mode !== undefined) return verdict.mode === 'steamclient-layer'
-  return verdict.scan?.drmWrapper === 'steamstub'
-}
-
-/**
- * The facts of a Steam title's engine state as values (87-52, D-23): what the TS engine state's deps held as callbacks, for the
- * one typed call into Rust's `engine_state_get`. Rust reads the effective engine itself (the stored override, the
- * older `steamEngineOverride` key as the fallback), runs the pre-flight and the notices; TypeScript keeps only what
- * lives in the bridge: the title's install bottle, whether the override and the Wine tools apply to it, and its own
- * bottle name. Read-only, like the rest of a page view.
- */
-export interface SteamEngineStateFacts {
-  bottle: string | null
-  overrideEligible: boolean
-  overlayEligible: boolean
-  wineToolsEligible: boolean
-  prefixKind: NonNullable<EngineState['prefixKind']>
-  perGameBottleName: string | null
-}
-
-export function steamEngineStateFacts(
-  deps: SteamStoresDeps & { paths: Pick<AppPaths, 'userHome'> },
-  appId: string
-): SteamEngineStateFacts {
-  const own = bridgeBottleNameFor(appId)
-  const bottle = findBridgeInstallBottle(deps.paths, appId)
-  return {
-    bottle,
-    // An override only applies in the title's own per-game bottle, outside DRM mode.
-    overrideEligible:
-      bottle === own && !isDrmModeFromVerdict(readBridgeVerdict(deps, appId)),
-    // The overlay toggle applies to every bridge title (Phase 60 D-02).
-    overlayEligible: true,
-    // isMac true: getEngineState already returns null off macOS (quick 261110-vi4).
-    wineToolsEligible:
-      bottle !== null &&
-      bottle ===
-        steamWineToolsBottle(appId, {
-          isMac: true,
-          ownBottleName: bridgeBottleNameFor,
-          findInstallBottle: (id) => findBridgeInstallBottle(deps.paths, id)
-        }),
-    prefixKind: 'bottle',
-    perGameBottleName: own
   }
 }

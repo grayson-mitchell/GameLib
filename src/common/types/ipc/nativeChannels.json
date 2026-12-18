@@ -3063,6 +3063,32 @@
       "valid": [[]],
       "invalid": [["x"], [null], [{}], [1, 2]]
     },
+    "getEngineState": {
+      "kind": "invoke",
+      "slice": "engine",
+      "args": [
+        {
+          "name": "game",
+          "type": "{ runner: string (1..64 UTF-16 units), appName: string (1..4096) }",
+          "strict": true
+        }
+      ],
+      "returns": "EngineState | null",
+      "valid": [
+        [{ "runner": "gog", "appName": "1207658924" }],
+        [{ "runner": "steam", "appName": "220" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["220"],
+        [{ "runner": "steam" }],
+        [{ "runner": "steam", "appName": "" }],
+        [{ "runner": "steam", "appName": 220 }],
+        [{ "runner": "steam", "appName": "220", "extra": true }],
+        [{ "runner": "steam", "appName": "220" }, null]
+      ]
+    },
     "dismissEngineNotice": {
       "kind": "invoke",
       "slice": "engine",

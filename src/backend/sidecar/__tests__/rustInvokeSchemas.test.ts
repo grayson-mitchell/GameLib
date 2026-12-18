@@ -241,7 +241,8 @@ describe('rustInvokeArgs', () => {
     // 98.1-10 (2026-12-19): 264 -> 263, info_crossover_rating_map retired (the native getCrossoverIndex calls it in process). Measured 263.
     // 98.1-11 (2026-12-19): 263 -> 261, gog_achievements and gog_playtime_get retired (their channels are native). Measured 261.
     // 98.1-12 (2026-12-19): 261 -> 257, wine_dxvk_install_remove and the three Winetricks calls retired (their channels are native). Measured 257.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(257)
+    // 98.1-13 (2026-12-19): 257 -> 256, engine_state_get retired (the native getEngineState calls it in process). Measured 256.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(256)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

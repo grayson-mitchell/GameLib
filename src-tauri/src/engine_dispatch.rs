@@ -23,6 +23,7 @@
 
 use super::*;
 use crate::in_app_dialog::{self, DialogFrame, RaisePolicy};
+use crate::wine_facts::{engine_state_request, ProdWineFactReads, WineFactReads};
 
 use std::path::{Path, PathBuf};
 
@@ -694,6 +695,23 @@ async fn dismiss_engine_notice_channel(
 /// engine notice (one of three strict arms) in the notices store, through the StoreHost, answering `{ok}`.
 pub(crate) fn dismiss_engine_notice(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(dismiss_engine_notice_channel(engine_ctx().cloned(), args))
+}
+
+/// The native `getEngineState` handler (slice `engine`, 98.1-13): the per-title engine state the game page and the
+/// badge read, or `null` for a game with none. The request is built in Rust (`wine_facts::engine_state_request`)
+/// and answered by the `engine_state_get` body, after the settings writes sent before this call. It reads only.
+pub(crate) fn get_engine_state(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let game = parse_game_args(&args)
+            .map_err(|(path, code)| invalid_args("getEngineState", &[path], &[code]))?;
+        engine_ctx().ok_or_else(|| "getEngineState: not ready".to_string())?;
+        settings_native::settings_barrier(&ctx).await?;
+        compat_native::held("engine-state-get", move || {
+            let reads = ProdWineFactReads::new("getEngineState")?;
+            reads.engine_state_get(&engine_state_request(&reads, &game[0]))
+        })
+        .await
+    })
 }
 
 /// The `engine_set_online` `rustInvoke` arm (87-31, D-17): the sidecar's online monitor reporting its

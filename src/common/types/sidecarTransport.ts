@@ -1165,16 +1165,6 @@ export const RUST_ENGINE_LAUNCH_END = 'engine_launch_end' as const
 export const RUST_ENGINE_LAUNCH_SETTINGS_GET =
   'engine_launch_settings_get' as const
 /**
- * Phase 87 (87-52, D-23): the renderer's `getEngineState`, one typed call from the resolver in
- * `sidecar/engineWineResolvers.ts`. The argument is `{identity, facts?}`: `identity` is the game (`{runner, appName}`)
- * or `null` when TypeScript found the game ineligible (a native game, a Browser install, an unknown runner, a failing
- * library lookup), which answers `null`; `facts` is present only for a bottle-runtime (Steam) title, whose bridge
- * bottle, eligibility and bottle name TypeScript holds, and absent for every other game, whose facts Rust derives from
- * the stored settings. Resolves the engine state the game page and the badge read, or `null`. Bounded: the CrossOver
- * pre-flight it may run carries its own probe timeouts, well under the sidecar's 60 s.
- */
-export const RUST_ENGINE_STATE_GET = 'engine_state_get' as const
-/**
  * Phase 87 (87-54, D-03, D-15): the Steam bridge's engine decisions, reached through the shims in
  * `enginewine/decision.ts`. Every one takes one object the crate decodes strictly, with the facts TypeScript holds
  * (the stored override, the process monitor's phase, the persisted wine-binary hints) as values. `engine_decide_launch`
@@ -2110,7 +2100,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_LAUNCH_END,
   RUST_ENGINE_LAUNCH_SETTINGS_GET,
-  RUST_ENGINE_STATE_GET,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_DECIDE_CREATION,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,

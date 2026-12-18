@@ -1139,8 +1139,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 237 -> 232 at the same plan: the `toggleDXVKNVAPI`, `toggleVKD3D` and three Winetricks rows left with their resolvers;
  * measured, the seven files read 232.
+ *
+ * 232 -> 231 at Phase 98.1 plan 98.1-13 (2026-12-19): the `getEngineState` row left `engineWineShimSchedule.test.ts` with
+ * its resolver; measured, the seven files read 231.
  */
-const PHASE_97_ROWS_FLOOR = 232
+const PHASE_97_ROWS_FLOOR = 231
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

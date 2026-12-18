@@ -46,7 +46,11 @@ import type {
   StoreEmbedNavReply,
   StoreEmbedStatusReply
 } from './storeEmbed'
-import type { EngineNoticeDismissal, EngineOption } from '../engine'
+import type {
+  EngineNoticeDismissal,
+  EngineOption,
+  EngineState
+} from '../engine'
 import type {
   ClaimAnnotation,
   HumbleKey,
@@ -441,6 +445,11 @@ export interface NativeAsync {
     engineSource: 'stored' | 'derived'
     legacyLabel: string | null
   }>
+  // 98.1-13: the per-title engine state, `null` for a game with none. Rust builds the request and reads only.
+  getEngineState: (args: {
+    runner: string
+    appName: string
+  }) => Promise<EngineState | null>
   // Phase 87 (87-49, D-14): records that the user dismissed an engine notice (the "no CrossOver" note, the
   // untested-CrossOver-build notice for one build, or the CrossOver trial notice for one trial, keyed by the
   // trial's estimated end day), answered by `engine_notice_dismiss`. The notices store is

@@ -80,7 +80,6 @@ function goldenMode(): GoldenMode {
  * 98.1-14) leaves this list: its goldens stay frozen on disk, replayed by `wine_facts.rs`, and keep their manifest entry.
  */
 const WINE_CHANNELS = [
-  'getEngineState',
   'runWineCommand',
   'runWineCommandForGame',
   'callTool'

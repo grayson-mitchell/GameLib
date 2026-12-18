@@ -136,7 +136,6 @@ import {
   RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_LAUNCH_END,
   RUST_ENGINE_LAUNCH_SETTINGS_GET,
-  RUST_ENGINE_STATE_GET,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_DECIDE_CREATION,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
@@ -1581,9 +1580,6 @@ export const rustInvokeArgs = {
   [RUST_ENGINE_LAUNCH_SELECT]: engineOpRequest,
   [RUST_ENGINE_LAUNCH_END]: engineOpRequest,
   [RUST_ENGINE_LAUNCH_SETTINGS_GET]: engineOpRequest,
-  // Phase 87 (87-52, D-23): `getEngineState`. `{identity, facts?}`, decoded strictly by the crate; the identity is
-  // validated there (an unknown runner or a path-shaped app name answers null) and the facts are values only.
-  [RUST_ENGINE_STATE_GET]: engineOpRequest,
   // Phase 87 (87-54, D-03): the Steam bridge's engine decisions. One object each, decoded strictly by the crate; the
   // stored override, the monitor's phase and the wine-binary hints are values TypeScript gathered, never callbacks.
   [RUST_ENGINE_DECIDE_LAUNCH]: engineOpRequest,

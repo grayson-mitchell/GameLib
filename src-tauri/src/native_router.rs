@@ -1147,6 +1147,8 @@ impl NativeRouter {
         // (one owner, D-06).
         invoke.insert("listEngineOptions", engine_dispatch::list_engine_options);
         invoke.insert("getDefaultEngine", engine_dispatch::get_default_engine);
+        // 98.1-13: the engine state the game page and the badge read, its request built in Rust.
+        invoke.insert("getEngineState", engine_dispatch::get_engine_state);
         // Phase 87 (87-49, D-14): recording that the user dismissed an engine notice, the same slice, over
         // `engine_notice_dismiss`. The notices store is read and written only through the StoreHost, and a
         // corrupt file is kept (FND-06). The sidecar no longer registers it (one owner, D-06).

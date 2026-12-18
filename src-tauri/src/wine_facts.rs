@@ -1,5 +1,5 @@
-//! The engine and Wine facts the Wine tool channels act on (98.1-12, ROADMAP 98.1 SC2): what the TypeScript
-//! resolvers assembled before they called Rust, assembled here.
+//! The engine and Wine facts the engine and Wine channels act on (98.1-12 and 98.1-13, ROADMAP 98.1 SC2): what the
+//! TypeScript resolvers assembled before they called Rust, assembled here.
 //!
 //! Every read and every op goes through [`WineFactReads`], so the golden replay (98.1-02) scripts the ops the
 //! TypeScript oracle scripted and runs the real reads over a temp profile. [`ProdWineFactReads`] reads the
@@ -15,9 +15,10 @@ use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_engine::engines::NonCrossoverEngine;
 use gamelib_engine::ids::parse_engine_override;
-use gamelib_engine::key::uses_bottle_runtime;
+use gamelib_engine::key::{engine_key_for, uses_bottle_runtime};
 use gamelib_engine::offline::MarkerKind;
 use gamelib_engine::tool_settings::Unavailable;
+use gamelib_steambridge::head::engine::{engine_state_facts, is_drm_mode_from_verdict};
 use gamelib_steambridge::prod::OwnerBridgeStore;
 use gamelib_steambridge::verdict::{read_bridge_verdict, BridgeVerdict};
 use gamelib_steaminstall::bridge_facts;
@@ -394,14 +395,58 @@ pub(crate) fn steam_tool_settings(
 
 // ── The engine state request ─────────────────────────────────────────────────────────────────────────
 
-/// The facts of a Steam title's engine state.
-pub(crate) fn steam_engine_state_facts(_reads: &dyn WineFactReads, _app_id: &str) -> Value {
-    Value::Null
+/// The facts of a Steam title's engine state (`steamEngineStateFacts`): the bridge bottle that holds its install,
+/// whether the engine override and the Wine tools apply to it, and its own bottle name. A read: a page view writes
+/// nothing.
+pub(crate) fn steam_engine_state_facts(reads: &dyn WineFactReads, app_id: &str) -> Value {
+    let found = reads.install_bottle(app_id);
+    let drm_mode = is_drm_mode_from_verdict(reads.bridge_verdict(app_id).as_ref());
+    engine_state_facts(app_id, found.as_deref(), drm_mode)
 }
 
-/// What `getEngineState` asks the engine for.
-pub(crate) fn engine_state_request(_reads: &dyn WineFactReads, _arg: &Value) -> Value {
-    json!({ "identity": null })
+/// What `getEngineState` asks the engine for (`engineStateRequest`): the game, or `identity: null` when it has no
+/// engine state, and a bottle-runtime title's facts. `arg` is judged member by member, so anything that is not a
+/// game is a null identity. A title of another store is looked up only to refuse a native game and a Browser
+/// install; the engine refuses a host that is not macOS and derives the rest from the stored settings. It never
+/// fails: a lookup that does is a game with no state.
+pub(crate) fn engine_state_request(reads: &dyn WineFactReads, arg: &Value) -> Value {
+    let (Some(runner), Some(app_name)) = (arg["runner"].as_str(), arg["appName"].as_str()) else {
+        return json!({ "identity": null });
+    };
+    // Also the Steam digits rule and the unknown runner.
+    if engine_key_for(runner, app_name).is_none() {
+        return json!({ "identity": null });
+    }
+    let identity = json!({ "runner": runner, "appName": app_name });
+    if uses_bottle_runtime(runner) {
+        return json!({
+            "identity": identity,
+            "facts": steam_engine_state_facts(reads, app_name),
+        });
+    }
+    if runs_in_wine(reads, runner, app_name) {
+        json!({ "identity": identity })
+    } else {
+        json!({ "identity": null })
+    }
+}
+
+/// Whether a title of a store without a bottle runtime has an engine state: not for a Browser install, a native
+/// game or a lookup that fails.
+fn runs_in_wine(reads: &dyn WineFactReads, runner: &str, app_name: &str) -> bool {
+    let Some(runner) = RUNNERS.iter().copied().find(|word| *word == runner) else {
+        return false;
+    };
+    let Ok(found) = reads.library_entry(runner, app_name) else {
+        return false;
+    };
+    let info = info_or_stub(runner, app_name, found, false).info;
+    // GOG's native test read `install.platform` unguarded, so an entry with no install record was a failed lookup.
+    if runner == "gog" && info["install"].is_null() {
+        return false;
+    }
+    let platform = info["install"]["platform"].as_str();
+    platform != Some("Browser") && !is_native(runner, reads.host_os(), platform)
 }
 
 #[cfg(test)]
@@ -911,7 +956,10 @@ mod tests {
                 out.extend(tree(&path));
             } else {
                 let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
-                out.insert(path.clone(), Some((std::fs::read(&path).unwrap(), modified)));
+                out.insert(
+                    path.clone(),
+                    Some((std::fs::read(&path).unwrap(), modified)),
+                );
             }
         }
         out
@@ -928,12 +976,27 @@ mod tests {
         ] {
             let (id, golden) = goldens.iter().find(|(id, _)| id == wanted).unwrap();
             let world = World::new(golden);
+            // The profile as a booted app holds it: the settings document at its current version, so the one-off
+            // boot migration (and its backup) is not counted against the read.
+            let config = world.home.root().join("appData/GameLib/config.json");
+            let stored = std::fs::read_to_string(&config).unwrap();
+            let current = stored.replace(r#""version":"v0""#, r#""version":"v2""#);
+            assert_ne!(current, stored, "{id}: the config version was not raised");
+            std::fs::write(&config, current).unwrap();
             let before = tree(world.home.root());
             let request = engine_state_request(&world, &golden["args"][0]);
             assert!(request["identity"].is_object(), "{id}: {request}");
             gamelib_engine::dispatch_sync("engine_state_get", &[request], &world.prod.engine)
                 .unwrap();
-            assert_eq!(tree(world.home.root()), before, "{id}");
+            let after = tree(world.home.root());
+            let changed: Vec<&PathBuf> = before
+                .keys()
+                .chain(after.keys())
+                .filter(|path| before.get(*path) != after.get(*path))
+                // The engine's scratch directory is neither a bottle nor a setting.
+                .filter(|path| !path.starts_with(world.home.root().join("temp")))
+                .collect();
+            assert!(changed.is_empty(), "{id}: changed {changed:?}");
         }
     }
 }
