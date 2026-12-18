@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.1"
 current_phase_name: Shell cutover — settings, engine facts and shortcuts
 status: executing
-stopped_at: Completed 98-13-PLAN.md
-last_updated: "2026-12-18T10:23:49.434Z"
+stopped_at: Completed 98.1-01-PLAN.md
+last_updated: "2026-12-18T10:52:34.240Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98.1 execution started
-state_head: 9ae598ed2ecf9dcbcc0cdd4abb223066249a3a4a
+state_head: 62326174661c04530aa60bd75677831b05ff661b
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 948
-  completed_plans: 924
+  completed_plans: 925
   percent: 66
 ---
 
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
-Plan: 1 of 17
-Status: Executing Phase 98.1
+Plan: 2 of 17
+Status: Ready to execute
 Last activity: 2026-12-18 — Phase 98.1 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
@@ -1032,6 +1032,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98 P05 | 5h | 3 tasks | 67 files |
 | Phase 98 P06 | 60min | 3 tasks | 70 files |
 | Phase 98 P07 | 3h | 3 tasks | 115 files |
+| Phase 98.1 P01 | 26min | 3 tasks | 42 files |
 
 ## Accumulated Context
 
@@ -2490,6 +2491,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98]: 98-06: Engine and download-manager dialogs keep their own unconditional raise (service called with RaisePolicy::Never); only the Steam bridge head's raise became IfHiddenByGameLib
 - [Phase 98]: 98-06: The hidden-by-GameLib flag is set only when the hide worked and cleared at the start of every raise
 - [Phase 98]: 98-07: StoreEmbedOp is an alias of gamelib_app::store_embed::Channel, the ten store-embed channels are served by Rust and pinned by 58 goldens recorded from the TS before it was deleted; the ten RUST_STORE_EMBED_* shell arms and constants stay for 98-13
+- [Phase 98.1]: 98.1-01: the Rust settings writer refuses a whole call on any refused app name, key, value or engineOverride; nothing is written
+- [Phase 98.1]: 98.1-01: a global write replaces config.json before the store/config.json mirror, so a refused document never shows as saved
 
 ### Pending Todos
 
@@ -2954,8 +2957,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T03:17:54.870Z
-Stopped at: Completed 98-07-PLAN.md
+Last session: 2026-12-18T10:52:06.068Z
+Stopped at: Completed 98.1-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
