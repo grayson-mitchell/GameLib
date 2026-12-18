@@ -203,10 +203,15 @@ fn app_name_index(parts: &[String], runner: RunnerName) -> Option<usize> {
         }
         // For legendary, the app name comes right after the command.
         RunnerName::Legendary => find(&["launch", "install", "repair", "update"]).map(|i| i + 1),
-        // For nile, the app name is the last command part.
-        RunnerName::Nile => {
-            find(&["launch", "install", "update", "verify"]).map(|_| parts.len().saturating_sub(1))
-        }
+        // For nile, the app name is the last command part before nile's `--` separator; the known-fix
+        // and caller arguments follow it (WR-29).
+        RunnerName::Nile => find(&["launch", "install", "update", "verify"]).map(|word| {
+            let end = parts[word + 1..]
+                .iter()
+                .position(|part| part == "--")
+                .map_or(parts.len(), |i| word + 1 + i);
+            end.saturating_sub(1)
+        }),
         RunnerName::Sideload | RunnerName::Steam => None,
     }
 }
@@ -217,6 +222,9 @@ fn app_name_index(parts: &[String], runner: RunnerName) -> Option<usize> {
 /// runner drops them before the spawn, so a trailing empty part no longer names the empty string for nile, and an
 /// empty part between the command word and the name no longer hides it (quick 261204-9n9,
 /// `app-name-from-filtered-parts` in `golden/runner/deltas.json`).
+///
+/// For nile the name ends at the first `--` after the command word: the arguments past it are the game's, not
+/// the app id (WR-29, `nile-app-name-ends-at-the-separator`).
 pub fn app_name_from_command_parts(parts: &[String], runner: RunnerName) -> String {
     let parts: Vec<String> = parts.iter().filter(|p| !p.is_empty()).cloned().collect();
     app_name_index(&parts, runner)
