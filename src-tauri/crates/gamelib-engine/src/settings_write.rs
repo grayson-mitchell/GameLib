@@ -80,6 +80,14 @@ pub enum WriteRefusal {
     Io,
 }
 
+/// The first `config.json` of a profile (98.1-04).
+pub fn write_fresh_profile(
+    _ctx: &EngineCtx,
+    _facts: &SettingsFacts,
+) -> Result<bool, WriteRefusal> {
+    Ok(false)
+}
+
 /// Sets one setting of the global document (`app_name` `default`) or of a game's.
 ///
 /// A game's document becomes its stored entry with the key set (D-981-01); a game with no document gets
@@ -382,7 +390,7 @@ mod tests {
     use gamelib_testutil::FakeHome;
     use serde_json::{json, Map, Value};
 
-    use super::{set_setting, write_game_config, WriteRefusal};
+    use super::{set_setting, write_fresh_profile, write_game_config, WriteRefusal};
     use crate::config::SettingsFacts;
     use crate::ctx::{EngineCtx, EnginePaths, Platform};
 
@@ -707,6 +715,25 @@ mod tests {
             fake.write_config("default", json!({ "language": "fr" })),
             Err(WriteRefusal::BadAppName)
         );
+    }
+
+    #[test]
+    fn the_fresh_profile_write_runs_only_when_there_is_no_config() {
+        let fake = Fake::new();
+        assert_eq!(write_fresh_profile(&fake.ctx, &fake.facts), Ok(true));
+        assert_eq!(fake.global_document()["version"], json!("v2"));
+        assert_eq!(write_fresh_profile(&fake.ctx, &fake.facts), Ok(false));
+        // A present document is left alone whatever it holds, a corrupt one included (T-98.1-09).
+        for held in ["{}", "not json", ""] {
+            let path = fake.home.root().join("app").join("config.json");
+            std::fs::write(&path, held).unwrap();
+            assert_eq!(
+                write_fresh_profile(&fake.ctx, &fake.facts),
+                Ok(false),
+                "{held:?}"
+            );
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), held);
+        }
     }
 
     #[test]

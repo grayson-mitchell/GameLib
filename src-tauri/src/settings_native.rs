@@ -1,0 +1,170 @@
+//! The boot's settings writes (98.1-04), run once from `run_setup` before the sidecar is spawned: the
+//! first `config.json` of a fresh profile.
+//!
+//! Local document writes only: no process, no network, no thread, and nothing is held past return
+//! (T-98.1-08). A failure is one fixed log line and boot goes on.
+
+use gamelib_engine::config::SettingsFacts;
+use gamelib_engine::ctx::EngineCtx;
+
+/// The boot step. Before `engine_dispatch::install` there is no context to write with.
+pub(crate) fn boot_settings() {}
+
+/// The facts the factory defaults are built from.
+fn boot_facts() -> SettingsFacts {
+    SettingsFacts::default()
+}
+
+fn boot_settings_with(
+    _ctx: Option<&EngineCtx>,
+    _facts: &dyn Fn() -> SettingsFacts,
+    _log: &dyn Fn(&str),
+) {
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::{Arc, Mutex};
+    use std::time::SystemTime;
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::config::SettingsFacts;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use serde_json::{json, Value};
+
+    use super::{boot_facts, boot_settings_with};
+
+    /// A fake profile with a context over it; the settings documents live under its root.
+    struct Fake {
+        home: FakeHome,
+        ctx: EngineCtx,
+    }
+
+    impl Fake {
+        fn new() -> Fake {
+            let home = FakeHome::new("shell-settings-boot-");
+            let ctx = Fake::context(home.root());
+            Fake { home, ctx }
+        }
+
+        /// A context as one process builds it: its own store host.
+        fn context(root: &Path) -> EngineCtx {
+            EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                Arc::new(SystemClock),
+                Platform::Mac,
+                EnginePaths {
+                    app_folder: root.join("app"),
+                    user_data: root.join("app"),
+                    tools_path: root.join("app").join("tools"),
+                    user_home: root.to_path_buf(),
+                    temp: root.join("tmp"),
+                },
+                Shutdown::new(),
+            )
+        }
+
+        /// One boot over this profile; the lines it logged.
+        fn boot(&self) -> Vec<String> {
+            boot(Some(&Fake::context(self.home.root())))
+        }
+
+        fn config(&self) -> PathBuf {
+            self.home.root().join("app").join("config.json")
+        }
+    }
+
+    fn boot(ctx: Option<&EngineCtx>) -> Vec<String> {
+        let lines = Mutex::new(Vec::new());
+        boot_settings_with(ctx, &SettingsFacts::default, &|line| {
+            lines.lock().unwrap().push(line.to_string())
+        });
+        lines.into_inner().unwrap()
+    }
+
+    fn parsed(path: &Path) -> Value {
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    }
+
+    /// The bytes and modification time of every file under `dir`, by path.
+    fn tree(dir: &Path) -> BTreeMap<PathBuf, (Vec<u8>, SystemTime)> {
+        let mut out = BTreeMap::new();
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                out.extend(tree(&path));
+            } else {
+                let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+                out.insert(path.clone(), (std::fs::read(&path).unwrap(), modified));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_boot_on_a_fresh_profile_writes_config_json_and_says_so() {
+        let fake = Fake::new();
+        let lines = fake.boot();
+        assert_eq!(parsed(&fake.config())["version"], json!("v2"));
+        assert!(lines.contains(&"settings boot: fresh profile written".to_string()));
+    }
+
+    #[test]
+    fn a_boot_over_an_existing_config_leaves_it_and_says_unchanged() {
+        let fake = Fake::new();
+        std::fs::create_dir_all(fake.config().parent().unwrap()).unwrap();
+        let held = r#"{"defaultSettings":{"language":"fr"},"version":"v2"}"#;
+        std::fs::write(fake.config(), held).unwrap();
+        let lines = fake.boot();
+        assert_eq!(std::fs::read_to_string(fake.config()).unwrap(), held);
+        assert!(lines.contains(&"settings boot: fresh profile unchanged".to_string()));
+    }
+
+    #[test]
+    fn a_boot_that_cannot_write_says_failed_and_returns() {
+        let fake = Fake::new();
+        // A file where the app folder should be: nothing under it can be written.
+        std::fs::write(fake.home.root().join("app"), "").unwrap();
+        let lines = fake.boot();
+        assert!(lines.contains(&"settings boot: fresh profile failed".to_string()));
+    }
+
+    #[test]
+    fn idempotency_a_second_boot_writes_nothing() {
+        let fake = Fake::new();
+        fake.boot();
+        let before = tree(fake.home.root());
+        assert!(!before.is_empty());
+        let lines = fake.boot();
+        assert_eq!(tree(fake.home.root()), before);
+        assert!(lines.iter().all(|line| line.ends_with(" unchanged")), "{lines:?}");
+    }
+
+    #[test]
+    fn a_boot_without_an_engine_context_skips_with_one_line() {
+        assert_eq!(boot(None), ["settings boot: engine context not ready"]);
+    }
+
+    #[test]
+    fn the_boot_facts_carry_the_steam_root_the_sidecar_is_handed() {
+        let found = gamelib_steamfiles::discover::discover_default().path;
+        assert_eq!(boot_facts().steam_root_default, Some(found));
+    }
+
+    #[test]
+    fn run_setup_runs_the_step_after_the_engine_context_and_before_the_sidecar() {
+        let main = include_str!("main.rs");
+        let body = &main[main.find("\nfn run_setup(").unwrap()..];
+        let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle}"));
+        let step = at("settings_native::boot_settings();");
+        assert!(at("engine_dispatch::install(") < step);
+        assert!(step < at("legendary_dispatch::install("));
+        assert!(step < at("NativeRouter::new("));
+        assert!(step < at("spawn_sidecar_state(app"));
+    }
+}

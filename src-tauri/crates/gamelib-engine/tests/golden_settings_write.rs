@@ -13,8 +13,13 @@
 //! A `refuse-` case is a call the renderer's guards in the TS dropped. The writer answers a refusal and
 //! leaves every document byte for byte. The one the TS wrote part of is a named delta.
 //!
-//! The `fresh-`, `first-load-`, `resync-` and `hook-` cases are the boot's and the launch funnel's writes:
-//! 98.1-04 and 98.1-08 replay them. Here they are only read and counted.
+//! A `fresh-` case is the boot's first `config.json` (98.1-04), replayed on `write_fresh_profile`. A
+//! `first-load-` case was a game load resetting a game while there was no global document: Rust writes
+//! the global document before any TS runs, so it no longer arises. Each is a named delta, and the boot's
+//! writes are held to leave every game document as it was.
+//!
+//! The `hook-` cases are the launch funnel's writes: 98.1-08 replays them. Here they are only read and
+//! counted.
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar, and a
 //! replay that read no case fails. POSIX only, as the TS oracle's replays are.
@@ -31,7 +36,9 @@ use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform, WineInstallationView};
-use gamelib_engine::settings_write::{set_setting, write_game_config, WriteRefusal};
+use gamelib_engine::settings_write::{
+    set_setting, write_fresh_profile, write_game_config, WriteRefusal,
+};
 use gamelib_store::host::StoreHost;
 use serde_json::{json, Map, Value};
 
@@ -39,8 +46,15 @@ use serde_json::{json, Map, Value};
 const CASE_FLOOR: usize = 34;
 
 /// The families this file replays, and those a later plan replays.
-const REPLAYED: [&str; 4] = ["global-", "game-", "config-", "refuse-"];
-const RECORDED_ONLY: [&str; 4] = ["fresh-", "first-load-", "resync-", "hook-"];
+const REPLAYED: [&str; 6] = [
+    "global-",
+    "game-",
+    "config-",
+    "refuse-",
+    "fresh-",
+    "first-load-",
+];
+const RECORDED_ONLY: [&str; 2] = ["resync-", "hook-"];
 
 fn golden_dir() -> PathBuf {
     fixtures().join("golden/settings_write")
@@ -490,6 +504,83 @@ fn a_call_the_ts_guards_dropped_is_refused_and_writes_nothing() {
 }
 
 #[test]
+fn a_fresh_profile_gets_the_factory_defaults_the_ts_wrote() {
+    let mut platforms = BTreeSet::new();
+    let mut failures = Vec::new();
+    for (id, case) in cases() {
+        if !id.starts_with("fresh-") {
+            continue;
+        }
+        assert_eq!(case["calls"][0]["op"], "freshProfile", "{id}");
+        assert!(case["before"]["config"].is_null(), "{id}");
+        platforms.insert(case["platform"].as_str().unwrap().to_string());
+        let replay = Replay::new(&case);
+        let written = write_fresh_profile(&replay.ctx, &replay.facts);
+        if written != Ok(true) {
+            failures.push(format!("{id}: answered {written:?}, want Ok(true)"));
+        }
+        let want = &case["after"];
+        if replay.config() != want["config"] {
+            failures.push(format!(
+                "{id}: config.json: golden {}, replay {}",
+                want["config"],
+                replay.config()
+            ));
+        }
+        // The mirror is the resync's write, and no game is touched.
+        if !replay.mirror().is_null() || !replay.game_documents().is_empty() {
+            failures.push(format!("{id}: more than config.json was written"));
+        }
+        let bytes = tree(replay.profile.root());
+        let again = write_fresh_profile(&replay.ctx, &replay.facts);
+        if again != Ok(false) || tree(replay.profile.root()) != bytes {
+            failures.push(format!("{id}: a second boot wrote again: {again:?}"));
+        }
+    }
+    assert_eq!(
+        platforms.into_iter().collect::<Vec<_>>(),
+        ["linux", "mac", "windows"]
+    );
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_first_game_load_no_longer_resets_a_game_because_the_boot_wrote_the_global_document() {
+    let deltas = deltas();
+    let mut replayed = 0;
+    let mut failures = Vec::new();
+    for (id, case) in cases() {
+        if !id.starts_with("first-load-") {
+            continue;
+        }
+        replayed += 1;
+        if !deltas
+            .get(&id)
+            .is_some_and(|reason| reason.starts_with("no longer arises: "))
+        {
+            failures.push(format!("{id}: no delta says it no longer arises"));
+        }
+        let replay = Replay::new(&case);
+        if write_fresh_profile(&replay.ctx, &replay.facts) != Ok(true) {
+            failures.push(format!("{id}: the boot did not write config.json"));
+        }
+        let mut games = Map::new();
+        for app in replay.game_documents() {
+            games.insert(app.clone(), replay.game(&app));
+        }
+        let games = Value::Object(games);
+        if games != case["before"]["games"] {
+            failures.push(format!("{id}: a game document changed: {games}"));
+        }
+        if games == case["after"]["games"] {
+            failures.push(format!("{id}: matches the TS golden, so its delta is stale"));
+        }
+    }
+    assert!(replayed >= 2, "only {replayed} first-load cases were replayed");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn every_case_is_replayed_here_or_recorded_for_a_later_replay() {
     let mut recorded_only = 0;
     for (id, case) in cases() {
@@ -506,7 +597,7 @@ fn every_case_is_replayed_here_or_recorded_for_a_later_replay() {
         }
     }
     assert!(
-        recorded_only >= 12,
+        recorded_only >= 7,
         "only {recorded_only} recorded-only cases"
     );
 }

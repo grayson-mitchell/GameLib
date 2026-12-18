@@ -163,6 +163,7 @@ mod relay_commands;
 mod rust_dispatch;
 mod safety_dispatch;
 mod scan_dispatch;
+mod settings_native;
 mod shell_open;
 mod shell_state;
 mod shortcuts_dispatch;
