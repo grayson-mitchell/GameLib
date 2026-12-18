@@ -5679,6 +5679,43 @@
         ["abc", 1],
         ["abc", "gog", "extra"]
       ]
+    },
+    "writeConfig": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "write",
+          "type": "{ appName: string (1..4096 UTF-16 units), config: object }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "appName": "1245620", "config": {} }],
+        [
+          {
+            "appName": "abc",
+            "config": {
+              "winePrefix": "/p",
+              "wineVersion": { "bin": "/w", "name": "W", "type": "wine" }
+            }
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc", {}],
+        [{ "config": {} }],
+        [{ "appName": "", "config": {} }],
+        [{ "appName": 7, "config": {} }],
+        [{ "appName": "abc" }],
+        [{ "appName": "abc", "config": "nope" }],
+        [{ "appName": "abc", "config": null }],
+        [{ "appName": "abc", "config": {}, "extra": 1 }],
+        [{ "appName": "abc", "config": {} }, "extra"]
+      ]
     }
   }
 }

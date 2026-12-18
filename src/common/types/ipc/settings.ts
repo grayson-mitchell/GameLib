@@ -1,12 +1,8 @@
 import { z } from 'zod'
 
 import { nonEmptyString, type InvokeFns, type SendFns } from './schemaTypes'
-import { appSettingsSchema } from './settingsSchema'
 
 const noArgs = z.tuple([])
-
-// D-11: writeConfig carries a strict partial of the full AppSettings shape, which lives in settingsSchema.ts.
-const configArg = appSettingsSchema.partial()
 
 export const settingsSyncArgs = {
   // Phase 98.1 (98.1-07): `setSetting` is a native `settings` channel (`nativeChannels.json`); its shape is decoded in the Rust
@@ -18,9 +14,8 @@ export const settingsAsyncArgs = {
   showUpdateSetting: noArgs,
   // Phase 98.1 (98.1-07): `requestAppSettings` is a native `settings` channel (`nativeChannels.json`).
   // Phase 98.1 (98.1-07): `requestGameSettings` is a native `settings` channel too.
-  writeConfig: z.tuple([
-    z.strictObject({ appName: nonEmptyString(), config: configArg })
-  ]),
+  // Phase 98.1 (98.1-17): `writeConfig` is a native `settings` channel; its shape is decoded in the Rust handler, and its
+  // keys and values are checked by the Rust writer.
   // Phase 98 (98-12): `isNative` is a native `app-shell` channel (`nativeChannels.json`); its strict decode lives in the Rust handler.
   hasExecutable: z.tuple([nonEmptyString()])
   // Phase 92.1 (92.1-04, D-21): `getPrivateBranchPassword` and `setPrivateBranchPassword` are native `gog` channels
@@ -29,7 +24,6 @@ export const settingsAsyncArgs = {
 
 interface SettingsAsyncReturns {
   showUpdateSetting: boolean
-  writeConfig: void
   hasExecutable: Promise<boolean>
 }
 

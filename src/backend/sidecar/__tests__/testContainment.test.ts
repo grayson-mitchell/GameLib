@@ -493,7 +493,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'downloadQueueFlows.test.ts',
   'electronReachLedger.test.ts',
   'electronUntouched.test.ts',
-  'engineOverrideWriteGuard.test.ts',
   'engineTempSweepBootWire.test.ts',
   'engineWineResolvers.test.ts',
   'eosOverlayFlows.test.ts',

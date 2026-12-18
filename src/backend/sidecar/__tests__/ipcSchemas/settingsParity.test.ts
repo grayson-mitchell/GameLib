@@ -7,7 +7,6 @@
 import type { z } from 'zod'
 
 import type { AppSettings, GameSettings, LaunchParams } from 'common/types'
-import { settingsAsyncArgs } from 'common/types/ipc/settings'
 import {
   appSettingsSchema,
   appSettingsShape,
@@ -182,7 +181,9 @@ const wrongValues: [keyof AppSettings, unknown][] = [
   ['dismissedSignInNotices', ['epic']]
 ]
 
-const wireWriteConfig = settingsAsyncArgs.writeConfig
+// Phase 98.1 (98.1-17): `writeConfig` left zod for the Rust `settings` slice. Its writer checks each sent key against the
+// contract schema generated from this shape.
+const configShape = appSettingsSchema.partial()
 
 describe('settings schema parity (D-10)', () => {
   it('compiles the type-level parity checks', () => {
@@ -230,7 +231,7 @@ describe('per-key setting values (D-11, T-70-30)', () => {
   })
 })
 
-describe('backend-produced settings pass writeConfig (D-11, T-70-31)', () => {
+describe('backend-produced settings satisfy the written shape (D-11, T-70-31)', () => {
   const profile = createFakeHomeProfile()
   afterAll(() => profile.dispose())
 
@@ -249,22 +250,11 @@ describe('backend-produced settings pass writeConfig (D-11, T-70-31)', () => {
           .getSettings()
       )
     )
-    const r = wireWriteConfig.safeParse([
-      { appName: 'default', config: appDefaults }
-    ])
-    expect(r.success).toBe(true)
-    expect(
-      wireWriteConfig.safeParse([
-        { appName: 'some-game', config: gameDefaults }
-      ]).success
-    ).toBe(true)
+    expect(configShape.safeParse(appDefaults).success).toBe(true)
+    expect(configShape.safeParse(gameDefaults).success).toBe(true)
   })
 
   it('a Windows-style empty wineVersion is valid', () => {
-    expect(
-      wireWriteConfig.safeParse([
-        { appName: 'default', config: { wineVersion: {} } }
-      ]).success
-    ).toBe(true)
+    expect(configShape.safeParse({ wineVersion: {} }).success).toBe(true)
   })
 })

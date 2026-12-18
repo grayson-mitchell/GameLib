@@ -12,7 +12,8 @@
 //!
 //! The renderer's channels (98.1-07), slice `settings`: the `setSetting` send and the settings reads. The slice is one
 //! durable FIFO worker, and a read first waits on [`settings_barrier`], so a change and the read after it are answered
-//! in the order the renderer sent them.
+//! in the order the renderer sent them. `writeConfig` (98.1-17), the install dialogs' save, waits on the same barrier and
+//! is answered only once it is written.
 
 use std::sync::Arc;
 
@@ -150,6 +151,18 @@ fn apply_write_config_over(
     Ok(Value::Bool(true))
 }
 
+/// The `appName` member of a settings object: a non-empty string of at most 4096 UTF-16 units.
+fn app_name_member(object: &Map<String, Value>) -> Result<&str, &'static str> {
+    match object.get("appName") {
+        Some(Value::String(name)) if name.is_empty() => Err("too_small"),
+        Some(Value::String(name)) if name.encode_utf16().count() > APP_NAME_MAX_UTF16 => {
+            Err("too_big")
+        }
+        Some(Value::String(name)) => Ok(name),
+        _ => Err("invalid_type"),
+    }
+}
+
 /// Decodes `setSetting`'s one object, `{ appName, key, value? }`: a non-empty app name of at most 4096 UTF-16
 /// units, a string key and no other member. The object is carried whole, so an absent `value` (remove the key) and a
 /// `null` one (store it) stay apart. Which keys and values are stored is the writer's to say.
@@ -163,14 +176,7 @@ pub(crate) fn parse_set_setting(args: &[Value]) -> Result<SendPayload, &'static 
     {
         return Err("unrecognized_keys");
     }
-    match object.get("appName") {
-        Some(Value::String(name)) if name.is_empty() => return Err("too_small"),
-        Some(Value::String(name)) if name.encode_utf16().count() > APP_NAME_MAX_UTF16 => {
-            return Err("too_big");
-        }
-        Some(Value::String(_)) => {}
-        _ => return Err("invalid_type"),
-    }
+    app_name_member(object)?;
     if !matches!(object.get("key"), Some(Value::String(_))) {
         return Err("invalid_type");
     }
@@ -193,7 +199,7 @@ pub(crate) async fn settings_barrier(ctx: &NativeCtx) -> Result<(), String> {
     reached
         .recv()
         .await
-        .ok_or_else(|| "settings: the read was dropped at exit".to_string())?
+        .ok_or_else(|| "settings: the call was dropped at exit".to_string())?
         .map(|_| ())
 }
 
@@ -259,20 +265,84 @@ async fn request_app_settings_over(
 ) -> Result<Value, String> {
     settings_barrier(ctx).await?;
     let engine = engine.ok_or_else(|| "requestAppSettings:not-ready".to_string())?;
-    read_blocking("settings-app-read", move || {
+    on_blocking("settings-app-read", move || {
         Value::Object(global_settings_merged(&engine, &facts()))
     })
     .await
 }
 
-/// `writeConfig` (invoke, slice `settings`): `[{appName, config}]`.
+/// Decodes `writeConfig`'s one object, `{ appName, config }`: an app name as `setSetting`'s, an object `config` and no other
+/// member. Which keys and values are stored is the writer's to say. A refusal is the argument's path and code.
+fn parse_write_config(
+    args: &[Value],
+) -> Result<(String, Map<String, Value>), (&'static str, &'static str)> {
+    let [Value::Object(object)] = args else {
+        return Err(("0", "invalid_type"));
+    };
+    if object
+        .keys()
+        .any(|member| !matches!(member.as_str(), "appName" | "config"))
+    {
+        return Err(("0", "unrecognized_keys"));
+    }
+    let app_name = app_name_member(object).map_err(|code| ("0.appName", code))?;
+    let Some(Value::Object(config)) = object.get("config") else {
+        return Err(("0.config", "invalid_type"));
+    };
+    Ok((app_name.to_string(), config.clone()))
+}
+
+/// `writeConfig` (invoke, slice `settings`): `[{appName, config}]`, the install dialogs' save of several of one game's keys.
+/// Only the sent keys are merged (D-981-01). It is answered only once the write has returned, so a dialog that awaits it
+/// installs on the saved settings.
+pub(crate) fn write_config(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        write_config_over(
+            &ctx,
+            engine_dispatch::engine_ctx().cloned(),
+            boot_facts,
+            &args,
+        )
+        .await
+    })
+}
+
+/// [`write_config`] over a given engine context. A write that did not happen answers an error that names the refusal only
+/// (T-98.1-12), and a game's is also pushed to the renderer, which re-reads what is stored. One refused key refuses the
+/// whole `config`.
 async fn write_config_over(
-    _ctx: &NativeCtx,
-    _engine: Option<Arc<EngineCtx>>,
-    _facts: fn() -> SettingsFacts,
-    _args: &[Value],
+    ctx: &NativeCtx,
+    engine: Option<Arc<EngineCtx>>,
+    facts: fn() -> SettingsFacts,
+    args: &[Value],
 ) -> Result<Value, String> {
-    Err("writeConfig:unimplemented".to_string())
+    let (app_name, config) = parse_write_config(args)
+        .map_err(|(path, code)| invalid_args("writeConfig", &[path], &[code]))?;
+    settings_barrier(ctx).await?;
+    let key = config.keys().next().cloned().unwrap_or_default();
+    let written = match engine {
+        Some(engine) => {
+            let game = app_name.clone();
+            on_blocking("settings-config-write", move || {
+                write_game_config(&engine, &facts(), &game, &config)
+                    .map_err(|refusal| format!("writeConfig: {refusal:?}"))
+            })
+            .await
+            .and_then(|written| written)
+        }
+        None => Err("writeConfig:not-ready".to_string()),
+    };
+    let Err(word) = written else {
+        return Ok(Value::Null);
+    };
+    shell_log(&format!("writeConfig failed: {word}"));
+    if app_name != "default" {
+        ctx.emitter.emit(
+            "gameSettingWriteFailed",
+            vec![json!({ "appName": app_name, "key": key })],
+        );
+    }
+    Err(word)
 }
 
 /// What a game's settings read asks of the shell beyond the engine context's documents.
@@ -332,7 +402,7 @@ async fn game_settings_over(
 ) -> Result<Value, String> {
     settings_barrier(ctx).await?;
     let engine = engine.ok_or_else(|| "settings:not-ready".to_string())?;
-    read_blocking("settings-game-read", move || {
+    on_blocking("settings-game-read", move || {
         let steam = match read {
             SteamRead::IfInLibrary => sources.in_steam_library(&app_name),
             SteamRead::Named => true,
@@ -411,16 +481,16 @@ fn or_null(read: Result<Value, String>) -> Value {
     read.unwrap_or(Value::Null)
 }
 
-/// A settings read on the blocking pool (it opens documents, and the boot facts look for Steam on disk). It holds a
+/// A settings read or write on the blocking pool (it opens documents, and the boot facts look for Steam on disk). It holds a
 /// shutdown registrant for exactly as long as it runs.
-async fn read_blocking<T: Send + 'static>(
+async fn on_blocking<T: Send + 'static>(
     name: &'static str,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
     let registrant = gamelib_core::shutdown::global().register(name);
     let answer = tauri::async_runtime::spawn_blocking(work).await;
     drop(registrant);
-    answer.map_err(|_| format!("{name}: the read did not finish"))
+    answer.map_err(|_| format!("{name}: the work did not finish"))
 }
 
 /// One fixed line per step. Fixed words only: a setting's value can be a secret, and a path names the

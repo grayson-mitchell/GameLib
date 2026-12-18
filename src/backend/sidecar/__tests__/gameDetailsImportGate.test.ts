@@ -322,8 +322,12 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
   // `gameConfigs` and `steamSession` dependencies and the module docstring's read half. The D-09 Steam-library gate is now pinned
   // by the `settings_native` case `an_app_the_steam_library_lacks_answers_game_settings`. Registered set 4 -> 3. Prior digest:
   // 25803c37be42d4bd6957f0375731c9a6f1e31b3c86a8a4e0569022b1a57be3d4
+  // Phase 98.1 / 98.1-17 (2026-12-19): re-pin -- `writeConfig` was deleted because the Rust native router serves it (the `settings`
+  // slice); with it go the one-write-at-a-time chain, the failure push, the `settings_write_config` import and docstring wording.
+  // No other channel, argument or guard moved. Registered set 3 -> 2. Prior digest:
+  // ad1c9f8b64261631e360bc0f305daca48dee4895788119c83d105509fe1f28c8
   const SETTINGS_FLOW_REGISTRATION_SHA256 =
-    'ad1c9f8b64261631e360bc0f305daca48dee4895788119c83d105509fe1f28c8'
+    'be58c06dd77c64a4d4eaed6a82841929c5ecaeb45e4b8ab279c5944ea6131102'
 
   it('REQ-34.2-10/D-09 Gate 7: settingsFlowRegistration.ts matches its committed sha256 digest', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')
@@ -346,7 +350,6 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
   // Mirrors `longRunningChannels.test.ts`'s own exact-set idiom so both
   // silent widening and silent narrowing fail.
   const EXPECTED_SETTINGS_FLOW_CHANNELS = [
-    'writeConfig',
     'showUpdateSetting',
     'hasExecutable'
     // Phase 98 Plan 12 moved `isNative` to the native `app-shell` slice, so it left.
@@ -354,9 +357,10 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
     // (`getPrivateBranchPassword`, `setPrivateBranchPassword`); Phase 92.1
     // Plan 04 (D-21) moved both to the native `gog` slice, so they left.
     // Phase 98.1 Plan 07 moved `requestAppSettings`, `requestGameSettings` and `setSetting` to the native `settings` slice.
+    // Phase 98.1 Plan 17 (98.1-17) moved `writeConfig` there too.
   ]
 
-  it('REQ-34.2-10/D-09 Gate 7 semantic pin: settingsFlowRegistration.ts registers exactly these three channels', () => {
+  it('REQ-34.2-10/D-09 Gate 7 semantic pin: settingsFlowRegistration.ts registers exactly these two channels', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')
     const stripped = stripComments(readFileSync(filePath, 'utf-8'))
     const channelPattern = /deps\.ipc\.(?:handle|on)\(\s*['"]([^'"]+)['"]/g
@@ -370,7 +374,7 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
     // intentional (a REQ-34.2-10 / D-09 do-not-touch file), state the reason
     // in the commit, then update this list AND the sha256 digest above
     // together, never one without the other.
-    expect(found.size).toBe(3)
+    expect(found.size).toBe(2)
     expect([...found].sort()).toEqual(
       [...EXPECTED_SETTINGS_FLOW_CHANNELS].sort()
     )

@@ -1,7 +1,7 @@
 /**
  * End-to-end wiring test for the sidecar's curated settings channels
- * (Phase 30 Plan 06 — gap closure for Gap 2 / UAT Test 8). The settings reads went native in 98.1-07; what is left
- * here is `writeConfig` and the generic reads.
+ * (Phase 30 Plan 06 — gap closure for Gap 2 / UAT Test 8). The settings reads went native in 98.1-07 and `writeConfig`
+ * in 98.1-17; what is left here is the generic reads.
  *
  * Drives the REAL sidecar RPC server in-process (`installFlows.test.ts`'s own
  * real-shim black-box pattern — the shims under test are the actual
@@ -139,7 +139,7 @@ import {
   steamLibraryTestHandle,
   type SteamLibraryTestHandle
 } from 'backend/testUtils/steamLibrarySeed'
-import { bootFresh, writeInvoke, type Frame } from './helpers/sidecarHarness'
+import { bootFresh, writeInvoke } from './helpers/sidecarHarness'
 import { UNPORTED_CHANNEL_MARKER } from 'common/types/sidecarTransport'
 import type { AppSettings, GameSettings } from 'common/types'
 
@@ -174,28 +174,11 @@ function freshRegistry(): void {
   mockedGogGetGame = managerStubs.library.gog.getGame
 }
 
-const boot = (rustAnswers?: Record<string, (args: unknown[]) => unknown>) =>
+const boot = () =>
   bootFresh({
     reuseRegistry: true,
-    rustAnswers,
     services: { managers: managerStubs as never, steamSession }
   })
-
-/** The `rustInvoke` frames sent on `channel`, in order. */
-const rustFrames = (frames: Frame[], channel: string) =>
-  frames.filter(
-    (frame) => frame.kind === 'rustInvoke' && frame.channel === channel
-  )
-
-/** The `gameSettingWriteFailed` pushes, as their argument lists. */
-const writeFailures = (frames: Frame[]) =>
-  frames
-    .filter(
-      (frame) =>
-        frame.kind === 'frontendMessage' &&
-        frame.channel === 'gameSettingWriteFailed'
-    )
-    .map((frame) => frame.args)
 
 // Root-level hook: runs before every describe's own beforeEach, so the mock
 // configuration below always targets the case's fresh registry.
@@ -203,11 +186,7 @@ beforeEach(() => {
   freshRegistry()
 })
 
-/**
- * Points the mocked createGlobalConfig() at a fresh settings object, carrying
- * `setSetting`/`set`/`flush` spies alongside `getSettings`, so the write cases
- * can prove no TypeScript writer is called (98.1-05).
- */
+/** Points the mocked createGlobalConfig() at a fresh settings object. */
 function mockAppSettings(partial: Partial<AppSettings>) {
   mockedGlobalConfigGet.mockReturnValue({
     getSettings: () => partial as AppSettings,
@@ -279,115 +258,8 @@ describe('sidecar settings-read flows (Phase 30 Plan 06)', () => {
   })
 })
 
-describe('sidecar settings WRITE flows (Phase 31 Plan 01 — writeConfig)', () => {
-  beforeEach(() => {
-    steamLibrary.clear()
-    mockAppSettings({ language: 'en', enableSteamNativeInstall: false })
-    mockedGameConfigGet.mockReset().mockReturnValue({
-      getSettings: async () =>
-        ({ wineVersion: { name: 'fallback' } }) as unknown as GameSettings,
-      setSetting: jest.fn()
-    })
-    mockedSteamGetGame.mockReset().mockReturnValue({
-      getSettings: async () =>
-        ({ wineVersion: { name: 'steam-routed' } }) as unknown as GameSettings
-    })
-  })
-
-  // Phase 98.1 (98.1-07): `setSetting` is a native `settings` send; its write, its refusals and the
-  // `gameSettingWriteFailed` push are `settings_native.rs`'s tests. `writeConfig` stays here until 98.1-17.
-
-  // The shell runs each rustInvoke on its own thread, so two calls in flight could be applied reversed.
-  it('a second write waits until the first is answered', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'order-1', 'writeConfig', [
-      { appName: 'Game123', config: { language: 'fr' } }
-    ])
-    writeInvoke(input, 'order-2', 'writeConfig', [
-      { appName: 'Game123', config: { language: 'de' } }
-    ])
-    await flush()
-
-    const sent = () => rustFrames(frames, 'settings_write_config')
-    expect(sent()).toHaveLength(1)
-
-    input.write(
-      `${JSON.stringify({ id: sent()[0]?.id, ok: false, error: 'lost' })}\n`
-    )
-    await flush()
-
-    expect(sent()).toHaveLength(2)
-    input.write(
-      `${JSON.stringify({ id: sent()[1]?.id, ok: true, result: true })}\n`
-    )
-    await flush()
-  })
-
-  // 98.1-05: `writeConfig` is one `settings_write_config` call. The dialogs install once the invoke is
-  // answered, so the answer must come after the Rust writer's.
-  it('writeConfig (invoke) sends one settings_write_config call and answers only after the writer has', async () => {
-    const { input, frames } = boot()
-    const config = { winePrefix: '/p', showFps: true }
-    writeInvoke(input, 'write-config-1', 'writeConfig', [
-      { appName: 'Game123', config }
-    ])
-    await flush()
-
-    const sent = rustFrames(frames, 'settings_write_config')
-    expect(sent.map((frame) => frame.args)).toEqual([
-      [{ appName: 'Game123', config }]
-    ])
-    expect(
-      frames.find((frame) => frame.id === 'write-config-1')
-    ).toBeUndefined()
-
-    input.write(
-      `${JSON.stringify({ id: sent[0]?.id, ok: true, result: true })}\n`
-    )
-    await flush()
-
-    expect(frames.find((frame) => frame.id === 'write-config-1')).toMatchObject(
-      { ok: true }
-    )
-    expect(writeFailures(frames)).toEqual([])
-    expect(mockedGameConfigGet).not.toHaveBeenCalled()
-  })
-
-  // The app name is the writer's to refuse (`settings_native`'s tests): the handler forwards it, and a refusal
-  // answers the invoke as before and is pushed to the renderer.
-  it('a writeConfig the writer answers false pushes gameSettingWriteFailed once', async () => {
-    const { input, frames } = boot({ settings_write_config: () => false })
-    writeInvoke(input, 'write-config-false', 'writeConfig', [
-      { appName: 'Game123', config: { language: 'fr' } }
-    ])
-    await flush()
-
-    expect(writeFailures(frames)).toEqual([
-      [{ appName: 'Game123', key: 'language' }]
-    ])
-  })
-
-  it('a refused writeConfig resolves ok:true and pushes gameSettingWriteFailed once', async () => {
-    const { input, frames } = boot({
-      settings_write_config: () => {
-        throw new Error('settings_write_config: BadAppName')
-      }
-    })
-    writeInvoke(input, 'write-config-refused', 'writeConfig', [
-      { appName: '../../etc/passwd', config: { language: 'fr' } }
-    ])
-    await flush()
-
-    expect(rustFrames(frames, 'settings_write_config')).toHaveLength(1)
-    expect(
-      frames.find((frame) => frame.id === 'write-config-refused')
-    ).toMatchObject({ ok: true })
-    expect(writeFailures(frames)).toEqual([
-      [{ appName: '../../etc/passwd', key: 'language' }]
-    ])
-    expect(mockedGameConfigGet).not.toHaveBeenCalled()
-  })
-})
+// Phase 98.1 (98.1-17): `writeConfig` is a native `settings` invoke. Its reply-after-write order, its merge of the sent keys,
+// its refusals and the `gameSettingWriteFailed` push are `settings_native.rs`'s tests.
 
 describe('sidecar settings generic reads (Phase 31 Plan 01)', () => {
   beforeEach(() => {

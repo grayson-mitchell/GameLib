@@ -11,30 +11,7 @@ const syncTable: FixtureTable<typeof settingsSyncArgs> = {}
 
 const asyncTable: FixtureTable<typeof settingsAsyncArgs> = {
   showUpdateSetting: { valid: [[]], invalid: [[1]] },
-  writeConfig: {
-    valid: [
-      [{ appName: 'default', config: {} }],
-      [
-        {
-          appName: 'abc',
-          config: {
-            autoUpdateGames: true,
-            wineVersion: { bin: '/w', name: 'W', type: 'wine', legacy: 'x' }
-          }
-        }
-      ]
-    ],
-    invalid: [
-      [{ appName: 'abc', config: {}, extra: 1 }],
-      [{ appName: '', config: {} }],
-      [{ appName: 'abc' }],
-      [{ appName: 'abc', config: 'nope' }],
-      [{ appName: 'abc', config: null }],
-      // D-11: an undeclared key and a wrong value type are rejected.
-      [{ appName: 'abc', config: { unknownFutureKey: [1, 2] } }],
-      [{ appName: 'abc', config: { autoUpdateGames: 'yes' } }]
-    ]
-  },
+  // Phase 98.1 (98.1-17): `writeConfig` is a native `settings` channel; its vectors are `nativeChannels.json`'s.
   hasExecutable: {
     valid: [['/usr/bin/wine'], ['wine']],
     invalid: [[''], [5], []]

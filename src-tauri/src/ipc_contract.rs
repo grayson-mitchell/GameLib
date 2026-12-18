@@ -1492,6 +1492,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "wine.isValidVersion",
     "winetricksCancelRemaining",
     "winetricksQueueState",
+    "writeConfig",
 ];
 
 /// Renderer send channels owned by the Rust native router (Phase 83), sorted.

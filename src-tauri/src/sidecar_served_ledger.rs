@@ -40,7 +40,6 @@ pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("winetricksApply", "98.1"),
     ("winetricksAvailable", "98.1"),
     ("winetricksInstalled", "98.1"),
-    ("writeConfig", "98.1"),
     ("abort", "98.2"),
     ("checkGameUpdates", "98.2"),
     ("clearAchievementCache", "98.2"),

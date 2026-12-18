@@ -1509,6 +1509,8 @@ impl NativeRouter {
             settings_native::request_game_settings,
         );
         invoke.insert("getGameSettings", settings_native::get_game_settings);
+        // Phase 98.1 (98.1-17): the install dialogs' save, answered once it is written.
+        invoke.insert("writeConfig", settings_native::write_config);
         send.insert(
             "setSetting",
             SendRoute {
@@ -2108,7 +2110,8 @@ mod tests {
                 "getGameSettings",
                 "requestAppSettings",
                 "requestGameSettings",
-                "setSetting"
+                "setSetting",
+                "writeConfig"
             ]
         );
         let ctx = router.ctx();

@@ -175,7 +175,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98.1 Plan 07 (2026-12-19): invoke 5 -> 4 and send 1 -> 0 -- `requestAppSettings` and `setSetting` are native `settings`
   // channels of the Rust router.
   // Phase 98.1 Plan 07 (2026-12-19): invoke 4 -> 3 -- `requestGameSettings` is a native `settings` channel.
-  'settingsFlowRegistration.ts': { invoke: 3, send: 0 },
+  // Phase 98.1 Plan 17 / 98.1-17 (2026-12-19): invoke 3 -> 2 -- `writeConfig` is a native `settings` invoke.
+  'settingsFlowRegistration.ts': { invoke: 2, send: 0 },
   // Phase 72 Plan 09 (2026-11-08): send 17 -> 16 -- the renderer `removeFolder` channel deleted (D-09).
   // Quick 261115-tk8 (2026-11-15, 6254354b2): send 16 -> 11 -- the dead Heroic-era link channels
   // `openWeblate`, `openSupportPage`, `openDiscordLink`, `openGithubSponsorsPage` and
@@ -441,8 +442,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 41 -> 39 by Phase 98.1 Plan 07 (2026-12-19): `requestGameSettings` (settings invoke 4 -> 3) and `getGameSettings`
  * (gameDetails invoke 3 -> 2) went native. The floor is the measured count.
+ *
+ * Lowered 39 -> 38 by Phase 98.1 Plan 17 / 98.1-17 (2026-12-19): `writeConfig` (settings invoke 3 -> 2) went native. The floor is
+ * the measured count.
  */
-const REGISTRATIONS_FLOOR = 39
+const REGISTRATIONS_FLOOR = 38
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {

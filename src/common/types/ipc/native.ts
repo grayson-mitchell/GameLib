@@ -121,6 +121,12 @@ export interface NativeAsync {
     appName: string,
     runner: Runner
   ) => Promise<GameSettings | null>
+  // Phase 98.1 (98.1-17): the install dialogs' save of several of one game's settings (only the sent keys are merged),
+  // answered once it is written. A refused or failed write rejects and is pushed back as `gameSettingWriteFailed`.
+  writeConfig: (write: {
+    appName: string
+    config: Partial<AppSettings>
+  }) => Promise<void>
   getHeroicVersion: () => string
   // Phase 98 (98-01): the OS clipboard's text, read by the Rust `app-shell` slice through the app host on the blocking pool. It answers
   // `''` when the clipboard cannot be read and never rejects for a read failure (the sign-in dialog consumes the value directly).
