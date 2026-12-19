@@ -59,6 +59,8 @@ use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::move_install::scripted::{
     MoveCall, ScriptedMover, ScriptedRemoval, ScriptedRun,
 };
+#[cfg(unix)]
+use gamelib_launch::move_install::LaunchMover;
 use gamelib_launch::move_install::{scrub_paths, Outcome, Reason, Tri};
 use gamelib_launch::runner::call_runner::join_path;
 use gamelib_launch::runner::stream::LaunchLogSink;
@@ -1766,6 +1768,53 @@ fn a_program_that_cannot_be_started_is_a_fixed_error_and_changes_nothing() {
         state["installedGames"][0][1]["install_path"],
         "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2"
     );
+}
+
+/// 98.2-19: the caller's protected roots reach the old folder's delete. The real mover and the real safety guard run
+/// over a temporary directory: an old folder that is one of those roots (a default install path, say) is left in place,
+/// and the same move without the list removes it.
+#[cfg(unix)]
+#[test]
+fn an_old_folder_that_is_a_callers_protected_root_is_not_deleted() {
+    let top = golden_of(TRACER).to_value();
+    for protected in [true, false] {
+        let mut rig = rig(&top);
+        rig.ctx = rig
+            .ctx
+            .clone()
+            .with_mover(Arc::new(LaunchMover::new(rig.ctx.launch.clone())));
+        let old = rig.root.join("games").join(APP);
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("Game.exe"), "bytes").unwrap();
+        let installed = rig.ctx.paths.config_dir.join("installed.json");
+        let record = std::fs::read_to_string(&installed)
+            .unwrap()
+            .replace(&format!("/Games/Oracle/{APP}"), &old.to_string_lossy());
+        std::fs::write(&installed, record).unwrap();
+        gamelib_legendary::library::init(&rig.ctx);
+        let new_base = rig.root.join("moved");
+        std::fs::create_dir_all(&new_base).unwrap();
+        for target in [&old, &new_base] {
+            assert!(
+                target.starts_with(&rig.root),
+                "{target:?} is outside the rig"
+            );
+        }
+
+        let mut args = json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] });
+        if protected {
+            args["protectedRoots"] = json!([old]);
+        }
+        let got = dispatch_sync(OP, &[args, host()], &rig.ctx).unwrap();
+
+        assert_eq!(got, json!({ "status": "done" }));
+        assert!(new_base.join(APP).join("Game.exe").is_file(), "not copied");
+        assert_eq!(
+            old.join("Game.exe").is_file(),
+            protected,
+            "protected: {protected}"
+        );
+    }
 }
 
 /// What the op refuses before anything runs.
