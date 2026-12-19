@@ -1,5 +1,4 @@
 import {
-  RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_LIST_UPDATEABLE,
@@ -8,7 +7,6 @@ import {
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_UNINSTALL,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -28,25 +26,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /** The request object each channel's zod tuple takes. */
 type Req<C extends RustInvokeChannel> = RustInvokeArgsOf<C>[0]
-
-/**
- * `LegendaryRouterGame.uninstall`: `legendary uninstall <app> -y` under the app name's abort id, the title marked not installed
- * and the renderer told to refresh (Rust does both). Answers the run's `{ stdout, stderr, error?, abort? }`. Unbounded.
- */
-export async function legendaryUninstall(
-  deps: RustInvokeDeps,
-  request: Req<typeof RUST_LEGENDARY_UNINSTALL>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_UNINSTALL, [request])
-}
-
-/** `LegendaryRouterGame.forceUninstall`: `legendary uninstall <app> -y --keep-files`, then the renderer refresh. Answers `null`. */
-export async function legendaryForceUninstall(
-  deps: RustInvokeDeps,
-  request: Req<typeof RUST_LEGENDARY_FORCE_UNINSTALL>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_FORCE_UNINSTALL, [request])
-}
 
 /** `LegendaryRouterGame.repair`: `legendary repair <app> -y --skip-sdl`. Answers the run's `{ stdout, stderr, error?, abort? }`. Unbounded. */
 export async function legendaryRepair(

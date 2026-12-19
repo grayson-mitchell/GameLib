@@ -450,7 +450,7 @@ function installNotAnswered(
  * left in place for the user to retry or remove. Shared with the maintenance driver (95.3-14), which sends the same facts
  * to `steambridge_uninstall`.
  */
-export function removalFactsFor(
+function removalFactsFor(
   steamGame: SteamGameHandle
 ): bbLifecycle.BridgeRemovalFacts & { selfKey: string } {
   const selfKey = knownInstallKey('steam', steamGame.appId)

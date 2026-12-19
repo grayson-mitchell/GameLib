@@ -18,7 +18,6 @@ import type { GameSettings } from 'common/types'
 import type { GogGameInfo, GogInstalledInfo } from 'common/types/gog'
 import {
   RUST_GOG_EXECUTABLE,
-  RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_IMPORT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIST_UPDATEABLE,
@@ -27,8 +26,7 @@ import {
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR,
-  RUST_GOG_SYNC_SAVES,
-  RUST_GOG_UNINSTALL
+  RUST_GOG_SYNC_SAVES
 } from 'common/types/sidecarTransport'
 import { walkStripped, type StrippedFile } from 'backend/testUtils/infoPortGate'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
@@ -38,7 +36,6 @@ import * as shortcuts from 'backend/humbleshortcuts/shortcuts'
 import * as launchRunner from 'backend/launchrust/runner'
 import * as launchEngineStep from 'backend/launchEngineStep'
 import * as backendUtils from 'backend/utils'
-import * as refusal from 'backend/safety/refusal'
 import { createGogRuntime } from '../../gogRuntime'
 import type { GogMirrorGame } from '../../mirror/GogLibraryMirror'
 import { GogRouterGame } from '../gogRouterGame'
@@ -151,10 +148,7 @@ const run = (over: Record<string, unknown> = {}) => ({
 let logError: jest.SpyInstance
 let logWarning: jest.SpyInstance
 let logInfo: jest.SpyInstance
-let removeShortcuts: jest.SpyInstance
-let removeNonSteamGame: jest.SpyInstance
 let addShortcuts: jest.SpyInstance
-let pushRefusal: jest.SpyInstance
 
 beforeEach(() => {
   logInfo = jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
@@ -162,18 +156,9 @@ beforeEach(() => {
     .spyOn(logger, 'logWarning')
     .mockImplementation(() => undefined)
   logError = jest.spyOn(logger, 'logError').mockImplementation(() => undefined)
-  removeShortcuts = jest
-    .spyOn(shortcuts, 'removeShortcuts')
-    .mockResolvedValue(undefined)
-  removeNonSteamGame = jest
-    .spyOn(shortcuts, 'removeNonSteamGame')
-    .mockResolvedValue(undefined)
   addShortcuts = jest
     .spyOn(shortcuts, 'addShortcuts')
     .mockResolvedValue(undefined)
-  pushRefusal = jest
-    .spyOn(refusal, 'pushRemovalRefusal')
-    .mockImplementation(() => undefined)
   jest.replaceProperty(environment, 'isMac', false)
   jest.replaceProperty(environment, 'isWindows', false)
   jest.replaceProperty(environment, 'isLinux', false)
@@ -320,94 +305,12 @@ describe('the tracer: the router answers what the TS manager recorded (golden/fa
 
 // ---- the Game members ----------------------------------------------------------------------------------------------------
 
-describe('GogRouterGame: uninstall and move hand Rust only the protected roots (92.3-13, T-92.3-38)', () => {
+describe('GogRouterGame: move hands Rust only the protected roots (92.3-13, T-92.3-38)', () => {
   // The census is the shell's: it builds `knownInstalls` and `knownTitles` from all five stores, so the router sends neither.
+  // The uninstall is Rust's alone since 98.2-11.
   const removal = {
     protectedRoots: expect.arrayContaining(['/home/u', '/games']) as unknown
   }
-
-  test('uninstall sends gog_uninstall once with the protected roots only, then removes the shortcuts and the Steam entry', async () => {
-    const r = rig({ [RUST_GOG_UNINSTALL]: run() })
-    await r.game().uninstall({ shouldRemovePrefix: true })
-    expect(r.calls).toEqual([
-      {
-        channel: RUST_GOG_UNINSTALL,
-        args: [APP, { shouldRemovePrefix: true }, removal]
-      }
-    ])
-    expect(removeShortcuts).toHaveBeenCalledTimes(1)
-    expect(removeNonSteamGame).toHaveBeenCalledTimes(1)
-  })
-
-  test('an unset shouldRemovePrefix sends an empty options object, not an undefined member', async () => {
-    const r = rig({ [RUST_GOG_UNINSTALL]: run() })
-    await r.game().uninstall({})
-    expect(r.calls[0]?.args[1]).toEqual({})
-  })
-
-  test.each([['refused'], ['failed']])(
-    'a %s answer runs neither post-step and sends no second notice',
-    async (flag) => {
-      const r = rig({
-        [RUST_GOG_UNINSTALL]: run({ [flag]: true, stderr: 'a-reason' })
-      })
-      const answer = await r.game().uninstall({})
-      expect(answer).toEqual({
-        stdout: '',
-        stderr: 'a-reason',
-        [flag]: true
-      })
-      expect(removeShortcuts).not.toHaveBeenCalled()
-      expect(removeNonSteamGame).not.toHaveBeenCalled()
-      expect(pushRefusal).not.toHaveBeenCalled()
-      expect(r.sendFrontendMessage).not.toHaveBeenCalled()
-    }
-  )
-
-  test('the router never reads the library managers for a census: a manager that throws changes nothing', async () => {
-    const broken: Managers = {
-      legendary: {
-        getListOfGames: (): never => {
-          throw new Error('no list')
-        }
-      }
-    }
-    const r = rig({ [RUST_GOG_UNINSTALL]: run() }, broken)
-    await r.game().uninstall({})
-    expect(r.calls[0]?.args[2]).toEqual(removal)
-    expect(r.calls[0]?.args[2]).not.toHaveProperty('knownInstalls')
-    expect(r.calls[0]?.args[2]).not.toHaveProperty('knownTitles')
-  })
-
-  test.each([
-    ['removeShortcuts', () => removeShortcuts],
-    ['removeNonSteamGame', () => removeNonSteamGame]
-  ])(
-    '92.3 WR-08: a %s that rejects after Rust removed the game is logged, still runs the other step and answers the uninstall',
-    async (_name, failing) => {
-      failing().mockRejectedValue(new Error('rust-invoke-failed'))
-      const r = rig({ [RUST_GOG_UNINSTALL]: run({ stdout: 'removed' }) })
-      await expect(r.game().uninstall({})).resolves.toEqual(
-        run({ stdout: 'removed' })
-      )
-      expect(removeShortcuts).toHaveBeenCalledTimes(1)
-      expect(removeNonSteamGame).toHaveBeenCalledTimes(1)
-      expect(logWarning).toHaveBeenCalledTimes(1)
-      expect(logWarning.mock.calls[0]?.[0]).toEqual([
-        'Could not clean up the shortcuts of',
-        APP,
-        expect.any(Error)
-      ])
-    }
-  )
-
-  test('uninstall rejects with what the transport rejected with (no TS fallback)', async () => {
-    const r = rig({
-      [RUST_GOG_UNINSTALL]: new Error('gog_uninstall:failed')
-    })
-    await expect(r.game().uninstall({})).rejects.toThrow('gog_uninstall:failed')
-    expect(removeShortcuts).not.toHaveBeenCalled()
-  })
 
   test('moveInstall sends the protected roots and maps the status', async () => {
     const r = rig({ [RUST_GOG_MOVE_INSTALL]: { status: 'done' } })
@@ -514,16 +417,6 @@ describe('GogRouterGame members', () => {
         args: [{ appName: APP, arg: '--skip-upload', locations: null }]
       }
     ])
-  })
-
-  // Phase 98 (98-12): `getExtraInfo` left the router with the native `getExtraInfo` channel (no TS caller was left).
-  test('forceUninstall sends gog_force_uninstall and logs a failure instead of rejecting', async () => {
-    const r = rig({ [RUST_GOG_FORCE_UNINSTALL]: new Error('no') })
-    await expect(r.game().forceUninstall()).resolves.toBeUndefined()
-    expect(r.calls).toEqual([
-      { channel: RUST_GOG_FORCE_UNINSTALL, args: [APP] }
-    ])
-    expect(logError).toHaveBeenCalledTimes(1)
   })
 
   test('launch logs one warning and answers false', async () => {
@@ -740,7 +633,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
+const FILES_FLOOR = 318
 
 describe('member-surface guard (T-92.1-17)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

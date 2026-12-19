@@ -3,11 +3,7 @@ import { join } from 'path'
 import { isStore, storeCapabilities } from 'common/storeCapabilities'
 import type { InstalledInfo, Runner } from 'common/types'
 import type { Game } from 'common/types/game_manager'
-import {
-  RUST_SHORTCUTS_ADD,
-  RUST_SHORTCUTS_REMOVE,
-  RUST_SHORTCUTS_STEAM_REMOVE
-} from 'common/types/sidecarTransport'
+import { RUST_SHORTCUTS_ADD } from 'common/types/sidecarTransport'
 import type { StoreManagers } from 'backend/services/types'
 import type { GlobalConfigSlice } from 'backend/config'
 import { logWarning, LogPrefix } from 'backend/logger'
@@ -23,9 +19,9 @@ import type { RustInvokeDeps } from '../host/rustInvokeDeps'
  * `humbleShortcutsShimSchedule.test.ts` pins that shape, its channel and the phase that deletes it, so none can
  * grow a second call or a branch.
  *
- * What is left are the store managers' same-signature `addShortcuts`, `removeShortcuts` and `removeNonSteamGame`,
- * which take the `Game` itself and show nothing (`notify: false`); their callers are the install, uninstall and
- * import flows (Phase 98.2). A partial failure of `addShortcuts` rejects, because Rust answers an add that wrote
+ * What is left is the store managers' same-signature `addShortcuts`, which takes the `Game` itself and shows
+ * nothing (`notify: false`); its callers are the install and import flows (Phase 98.2). The uninstall's two
+ * removals run in Rust since 98.2-11. A partial failure of `addShortcuts` rejects, because Rust answers an add that wrote
  * less than was asked with an error carrying the message. The renderer's six shortcut channels are native since
  * 98.1-15 (`shortcuts_native.rs`, which builds the same inputs in Rust).
  *
@@ -66,9 +62,6 @@ interface ShortcutInputs {
   game: ShortcutGameInput
   settings: ShortcutSettingsInput
 }
-
-/** Which op the inputs are for: what it needs decides whether a GOG icon or store executable is looked up. */
-type ShortcutOp = 'add' | 'remove' | 'steamCheck'
 
 const text = (value: string | null | undefined): string | undefined =>
   value ?? undefined
@@ -127,15 +120,14 @@ async function gogExecutable(
 }
 
 /**
- * The inputs of every op, built from the game's info and the settings. The only input helper of this file; it
+ * The inputs of the add, built from the game's info and the settings. The only input helper of this file; it
  * reads the game and the settings first, before any await, so a caller that adds a game to its store after
- * starting the add sees what the TS saw. The slow lookups are lazy: a GOG product icon only for an op that
- * draws an icon, and only when the install ships none; a GOG executable only for the Windows shortcut icon.
+ * starting the add sees what the TS saw. The slow lookups are lazy: a GOG product icon only when an icon is
+ * drawn and the install ships none; a GOG executable only for the Windows shortcut icon.
  */
 async function shortcutInputs(
   deps: ShortcutResolverDeps,
-  game: Game,
-  op: ShortcutOp
+  game: Game
 ): Promise<ShortcutInputs> {
   const info = game.getGameInfo()
   const config = deps.config.getSettings()
@@ -154,9 +146,8 @@ async function shortcutInputs(
   }
   const isGog = isStore(info.runner, 'gog')
   const drawsIcon =
-    op === 'add' &&
-    (process.platform !== 'win32' ||
-      (settings.addSteamShortcuts && canAddSteamShortcut))
+    process.platform !== 'win32' ||
+    (settings.addSteamShortcuts && canAddSteamShortcut)
   const gameInput: ShortcutGameInput = {
     appName: info.app_name,
     runner: info.runner,
@@ -171,7 +162,7 @@ async function shortcutInputs(
     executable: text(install?.executable),
     canAddSteamShortcut
   }
-  if (isGog && op === 'add' && process.platform === 'win32') {
+  if (isGog && process.platform === 'win32') {
     gameInput.gogExecutable = await gogExecutable(deps, info.app_name)
   }
   if (isGog && drawsIcon) {
@@ -195,7 +186,7 @@ export async function addShortcuts(
   game: Game,
   fromMenu?: boolean
 ): Promise<unknown> {
-  const inputs = await shortcutInputs(deps, game, 'add')
+  const inputs = await shortcutInputs(deps, game)
   return deps.requestRustInvoke(RUST_SHORTCUTS_ADD, [
     {
       game: inputs.game,
@@ -203,30 +194,5 @@ export async function addShortcuts(
       fromMenu,
       notify: false
     }
-  ])
-}
-
-/**
- * Removes the game's desktop shortcuts, for a store manager's uninstall. Shows nothing (`notify: false`) and,
- * as the TS, never rejects for a file it could not delete: an uninstall must not fail over a stale shortcut.
- */
-export async function removeShortcuts(
-  deps: ShortcutResolverDeps,
-  game: Game
-): Promise<unknown> {
-  const inputs = await shortcutInputs(deps, game, 'remove')
-  return deps.requestRustInvoke(RUST_SHORTCUTS_REMOVE, [
-    { game: inputs.game, notify: false }
-  ])
-}
-
-/** Removes the game's non-Steam shortcut and its grid art from Steam, for a store manager's uninstall. */
-export async function removeNonSteamGame(
-  deps: ShortcutResolverDeps,
-  game: Game
-): Promise<unknown> {
-  const inputs = await shortcutInputs(deps, game, 'steamCheck')
-  return deps.requestRustInvoke(RUST_SHORTCUTS_STEAM_REMOVE, [
-    { game: inputs.game, settings: inputs.settings }
   ])
 }

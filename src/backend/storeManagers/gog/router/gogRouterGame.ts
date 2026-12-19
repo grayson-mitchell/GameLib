@@ -3,13 +3,12 @@
  * router with no state and no orchestration, copying `legendaryRouterGame.ts`. Every member is one Rust shim call
  * (`gogrust/libraryShims.ts`, `gogrust/saveShims.ts`), one read of the Rust-fed
  * library mirror (`deps.gogRuntime.mirror`), one cross-store util or a fixed no-op; what stays here after a Rust call is what acts
- * on TS-owned state (the desktop shortcuts, the Steam non-Steam entry, the download queue). It has no `install` or `update`: the
- * Rust download queue runs both, with their post-install steps (93-15, 93-21).
+ * on TS-owned state (the desktop shortcuts, the download queue). It has no `install` or `update`: the Rust download queue runs
+ * both, with their post-install steps (93-15, 93-21). It has no `uninstall` either: Rust runs it (98.2-11).
  *
  * The removal census is the shell's since 92.3-13: it builds `knownInstalls` and `knownTitles` from all five stores and puts them
- * into the `gog_uninstall` and `gog_move_install` arguments, so this router sends only `protectedRootsFor` (built from settings and
- * app paths, never from the data under test). A census the shell could not read is `null`, which Rust refuses on. A refused or
- * failed uninstall answers with its notice already sent, so no second one goes.
+ * into the `gog_move_install` arguments, so this router sends only `protectedRootsFor` (built from settings and
+ * app paths, never from the data under test). A census the shell could not read is `null`, which Rust refuses on.
  *
  * `gogShimSchedule.test.ts` schedules it `deletedBy: 98` with `GogRouterLibrary` and the legendary router (the cross-runner
  * channels that reach it keep a Steam TypeScript leg until 98, H2); `gogRouter.test.ts` holds it to the thin shape. Exit contract: no timers, no handles, no work at import, no
@@ -25,20 +24,16 @@ import type {
   LaunchOption
 } from 'common/types'
 import type { GOGCloudSavesLocation, GogGameInfo } from 'common/types/gog'
-import type { Game, InstallResult, RemoveArgs } from 'common/types/game_manager'
+import type { Game, InstallResult } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type {
-  RUST_GOG_SYNC_SAVES,
-  RUST_GOG_UNINSTALL
+  RUST_GOG_MOVE_INSTALL,
+  RUST_GOG_SYNC_SAVES
 } from 'common/types/sidecarTransport'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logError, logWarning, LogPrefix } from 'backend/logger'
-import {
-  addShortcuts as addShortcutsUtil,
-  removeNonSteamGame,
-  removeShortcuts as removeShortcutsUtil
-} from 'backend/humbleshortcuts/shortcuts'
+import { addShortcuts as addShortcutsUtil } from 'backend/humbleshortcuts/shortcuts'
 import { isLinux, isMac, isWindows } from 'backend/constants/environment'
 import { shutdownWine } from 'backend/utils'
 import { protectedRootsFor } from 'backend/safety/protectedRoots'
@@ -47,11 +42,9 @@ import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 import {
-  gogForceUninstall,
   gogImport,
   gogMoveInstall,
-  gogRepair,
-  gogUninstall
+  gogRepair
 } from 'backend/gogrust/libraryShims'
 import { gogSyncSaves } from 'backend/gogrust/saveShims'
 
@@ -84,15 +77,7 @@ const execAnswer = z.looseObject({
   redistQueue: z.custom<DMQueueElement>(isQueueElement).nullish()
 })
 
-/** What `gog_uninstall` answers: the run's text, and `refused` or `failed` for a removal whose notice Rust has already sent. */
-const uninstallAnswer = z.looseObject({
-  stdout: z.string(),
-  stderr: z.string(),
-  refused: z.boolean().optional(),
-  failed: z.boolean().optional()
-})
-
-type UninstallRemoval = RustInvokeArgsOf<typeof RUST_GOG_UNINSTALL>[2]
+type MoveRemoval = RustInvokeArgsOf<typeof RUST_GOG_MOVE_INSTALL>[2]
 type SyncSavesRequest = RustInvokeArgsOf<typeof RUST_GOG_SYNC_SAVES>[0]
 
 export class GogRouterGame implements Game {
@@ -204,10 +189,6 @@ export class GogRouterGame implements Game {
     await addShortcutsUtil(this.deps, this, fromMenu)
   }
 
-  async removeShortcuts(): Promise<void> {
-    await removeShortcutsUtil(this.deps, this)
-  }
-
   /** GOG's launch is Rust's Play funnel (the `GogHooks` arm of `RoutedHooks`, 92.1-08); nothing in TS asks a GOG game to launch. */
   launch(
     _logWriter: LogWriter,
@@ -226,7 +207,7 @@ export class GogRouterGame implements Game {
    * What Rust's guard reads of the removal from here: the protected roots, built when the call starts. The census (every other
    * store's install and each key's title) is the shell's (92.3-13), put into this object before the crate reads it.
    */
-  private removal(): UninstallRemoval {
+  private removal(): MoveRemoval {
     return { protectedRoots: protectedRootsFor(this.deps) }
   }
 
@@ -270,46 +251,6 @@ export class GogRouterGame implements Game {
       }
     ])
     return z.string().parse(answer)
-  }
-
-  /**
-   * The uninstall in Rust (`gog_uninstall`: the removal under the census, the install record, the renderer refresh), then the TS
-   * post-steps that act on TS-owned state: the desktop shortcuts and the Steam non-Steam entry. A `refused` or `failed` answer runs
-   * neither, and sends no notice: Rust has already sent it. Rust has already removed the game when they run, so a post-step that
-   * rejects is logged and never turned into a failed uninstall, and one step's rejection never skips the other (92.3 WR-08).
-   */
-  async uninstall({ shouldRemovePrefix }: RemoveArgs): Promise<ExecResult> {
-    const answer = uninstallAnswer.parse(
-      await gogUninstall(this.deps, [
-        this.appName,
-        shouldRemovePrefix === undefined ? {} : { shouldRemovePrefix },
-        this.removal()
-      ])
-    )
-    if (answer.refused || answer.failed) return answer
-    for (const step of [removeShortcutsUtil, removeNonSteamGame]) {
-      try {
-        await step(this.deps, this)
-      } catch (error) {
-        logWarning(
-          ['Could not clean up the shortcuts of', this.appName, error],
-          LogPrefix.Gog
-        )
-      }
-    }
-    return answer
-  }
-
-  /** Takes the entry out of `installed.json` in Rust and deletes no file. */
-  async forceUninstall(): Promise<void> {
-    try {
-      await gogForceUninstall(this.deps, [this.appName])
-    } catch (error) {
-      logError(
-        [`Could not force-uninstall ${this.appName}:`, error],
-        LogPrefix.Gog
-      )
-    }
   }
 
   /** End the tracked GOG run for this app through the Rust registry, then the Wine session of a non-native title. */

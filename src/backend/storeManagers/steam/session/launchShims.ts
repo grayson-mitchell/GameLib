@@ -4,17 +4,14 @@ import {
   RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_STOP,
-  RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import type { gatherRemovalFacts } from '../router/uninstallFacts'
 import {
   parseEnrichAnswer,
   parseInstallAnswer,
   parsePlayAnswer,
   parseStopAnswer,
-  parseUninstallAnswer,
   parseUpdateAnswer
 } from './launchReplies'
 
@@ -68,22 +65,6 @@ export async function steamlaunchInstall(
   return parseInstallAnswer(
     await rust.requestRustInvoke(RUST_STEAMLAUNCH_INSTALL, [
       { appId, args: { ...args } }
-    ])
-  )
-}
-
-/**
- * The uninstall route of `SteamGame.uninstall()`, over the removal facts only the TS holds (`gatherRemovalFacts`,
- * 90.2-19): the uninstall's `ExecResult`, or the bridge or bottle removal the TS half runs.
- */
-export async function steamlaunchUninstall(
-  rust: RustInvokeDeps,
-  appId: string,
-  facts: ReturnType<typeof gatherRemovalFacts>
-) {
-  return parseUninstallAnswer(
-    await rust.requestRustInvoke(RUST_STEAMLAUNCH_UNINSTALL, [
-      { appId, facts: { ...facts } }
     ])
   )
 }

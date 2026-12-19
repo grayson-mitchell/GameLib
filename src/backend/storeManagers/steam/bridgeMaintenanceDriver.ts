@@ -1,18 +1,13 @@
 /**
- * The TypeScript drivers of the bridge maintenance ops (Phase 95.3, 95.3-14): the uninstall, the verify and the update of
- * a bridge game, one driver per op over its Rust channel. Scheduled `deletedBy: 96`, with `bridgeInstallDriver.ts` (OD-A:
- * one channel per op behind a thin driver, the router's answers unchanged). No caller is switched here: 95.3-15 cuts the
- * uninstall over, 95.3-16 the verify and 95.3-17 the update, and each deletes the TypeScript flow it replaces.
+ * The TypeScript drivers of the bridge maintenance ops (Phase 95.3, 95.3-14): the verify and the update of a bridge game,
+ * one driver per op over its Rust channel. The uninstall is Rust's alone since 98.2-11 (`uninstall_native.rs`). Scheduled
+ * `deletedBy: 98.3`, with the router members that call them.
  *
- * Rust does the work (`steambridge_uninstall`, `steambridge_verify`, `steambridge_update`): the guarded bottle removal and
- * the owner's observation; the verify and update contexts, estimates, depot jobs and follow-ups, and for an update the
- * one `done` and the toast through the owed finish. What stays TS, and why:
+ * Rust does the work (`steambridge_verify`, `steambridge_update`): the verify and update contexts, estimates, depot jobs
+ * and follow-ups, and for an update the one `done` and the toast through the owed finish. What stays TS, and why:
  *
  * - the facts only TS holds or asks for: whether the game runs (Rust's answer: a bridged session's phase or a launch head
- *   in flight), the in-flight
- *   table (`nativeInstallsInFlight`), the removal guard facts from the one `bridgeRemovalFacts` (a read failure sends
- *   `knownInstalls: null`, which the engine guard refuses, so the bottle is left in place), the poll roots and whether the
- *   bridge copy decides `is_installed` for the observation. The bottle is never sent: Rust derives it from the app id;
+ *   in flight) and the in-flight table (`nativeInstallsInFlight`);
  * - the engine settings for the redist pass (OD-B), decided before the op (`resolveInstallEngineSettings`) and sent as
  *   `bottleSettings` or, with no usable engine (or a game that runs), as `redistSkipped`;
  * - the abort registration: a live signal the download queue registered is reused, an abort sends `steaminstall_cancel`
@@ -21,9 +16,7 @@
  *   blocked`): the owner kept that window open, and nothing here claims it fixed;
  * - the join over a live run of the same app (an update joins, T-23-12; a verify refuses through `busy`) and the DRM tail
  *   (D-03): Rust answers `drmPrefetch` and TS only asks the prefetch op (`steambridge_drm_prefetch`) to run the downloads, whatever the outcome;
- * - the notices (OD-F): a refusal runs `refuseWithRemovalNotice(.., 'remove-bottle')` and a failure `failUninstall`,
- *   which own the notice and its `seq` (`steampoll_next_notice_seq`), so the frames the frontend dedupes on are unchanged;
- *   the auto-update attempt marker (CR-02) is recorded before an unattended update runs.
+ * - the auto-update attempt marker (CR-02), recorded before an unattended update runs.
  *
  * Log lines name the app id and an outcome word only: no path, no bottle name, no error text from Rust.
  *
@@ -36,26 +29,17 @@ import { sendGameStatusUpdate } from 'backend/utils'
 import type { SteamGameHandle } from './router/steamGameHandle'
 import { noteAutoUpdateAttempt } from './autoUpdateAttempts'
 import { bridgeBottleNameFor } from './bridgeBottle'
-import {
-  removalFactsFor,
-  resolveInstallEngineSettings
-} from './bridgeInstallDriver'
+import { resolveInstallEngineSettings } from './bridgeInstallDriver'
 import { runJoinedInstallFlight } from './installFlight'
-import { isBridgeAuthoritativeForInstallState } from './library/installRoot'
-import { pollRootsFor } from './pollRust/rustSteamPoll'
-import { refuseWithRemovalNotice } from './safeSteamRemove'
-import { noticeSeq } from './noticeSeq'
 import {
   steambridgeDrmPrefetch,
   steambridgeInstallFinish,
   steambridgeSessionPhase,
-  steambridgeUninstall,
   steambridgeUpdate,
   steambridgeVerify
 } from './session/bridgeShims'
 import {
   parseBridgeRunningReply,
-  parseBridgeUninstallReply,
   parseBridgeUpdateReply,
   parseBridgeVerifyReply,
   parseDrmPrefetchReply,
@@ -65,9 +49,6 @@ import {
 } from './session/bridgeReplies'
 import { parseInstallReply } from './session/installReplies'
 import { steaminstallCancel } from './session/installShims'
-
-/** What the op rejects with when the removal ran and the owner's observation did not (the TS observe rejection). */
-const OBSERVE_FAILED = 'steambridge_uninstall:observe-failed'
 
 /** What a rejection of the update op carries when it panicked: Rust's terminal guard sent the one `done`. */
 const UPDATE_PANIC = 'steambridge_update:panic'
@@ -82,30 +63,6 @@ const REDIST_SKIPPED_MAX = 512
 function rejectionWord(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error)
   return /^[a-z0-9_:-]{1,64}$/i.test(text) ? text : 'unknown'
-}
-
-/**
- * quick 261108-anw: a delete errored (possibly partially). Push the in-app
- * retry notice and return `failed` so the uninstall callback keeps the app
- * state and sends the single done. The title comes from the raw library Map,
- * not the game info read (its fire-and-forget side effect is forbidden on this
- * path). Relocated here unchanged from `uninstallBottle.ts` (96.3-17), its one
- * caller being the bridge uninstall below.
- */
-async function failUninstall(
-  steamGame: SteamGameHandle,
-  stderr: string
-): Promise<ExecResult> {
-  const seq = await noticeSeq(steamGame)
-  steamGame.deps.sendFrontendMessage('steamRequestNotice', {
-    appId: steamGame.appId,
-    title:
-      steamGame.deps.steamSession.libraryState.library.get(steamGame.appId)
-        ?.title ?? '',
-    kind: 'uninstall-failed',
-    seq
-  })
-  return { stdout: '', stderr, failed: true }
 }
 
 /**
@@ -210,81 +167,6 @@ function cancelOnAbort(
   }
   signal?.addEventListener('abort', onAbort, { once: true })
   return () => signal?.removeEventListener('abort', onAbort)
-}
-
-/**
- * The poll roots the observation reads, on the bridge source, with whether the bridge copy decides `is_installed`. A root
- * that cannot be resolved (a non-numeric app id has no per-game bottle, so the bridge root throws) falls back to the
- * roots without it: such an id never reaches an observation, since the removal answers its name guard first.
- */
-function observeFactsFor(steamGame: SteamGameHandle) {
-  const { deps, appId } = steamGame
-  let roots: ReturnType<typeof pollRootsFor>
-  try {
-    roots = pollRootsFor(deps, appId, 'bridge')
-  } catch {
-    roots = pollRootsFor(deps, appId, 'native')
-  }
-  return {
-    roots,
-    bridgeAuthoritative: isBridgeAuthoritativeForInstallState(deps, appId)
-  }
-}
-
-/**
- * Uninstalls a bridge game: its own per-game bridge bottle and nothing else (G-95-3), over the Rust op. A removed or absent
- * bottle answers `{ stdout: '', stderr: '' }` (Rust's observation already settled the tile and sent the toast); a refusal
- * runs the removal-refusal notice and answers `refused`; an error runs the uninstall-failed notice and answers `failed`.
- * A rejection naming the observation (`steambridge_uninstall:observe-failed`) is rethrown, as the TS observe rejection
- * was; every other rejection fails the uninstall like an unreadable reply. Never sends a bottle name or a path of the
- * bottle.
- */
-export async function driveBridgeUninstall(
-  steamGame: SteamGameHandle
-): Promise<ExecResult> {
-  const { deps, appId } = steamGame
-  const reply = await steambridgeUninstall(deps, {
-    appId,
-    removal: { ...removalFactsFor(steamGame) },
-    observe: observeFactsFor(steamGame)
-  }).then(parseBridgeUninstallReply, (error: unknown) => {
-    if (rejectionWord(error) === OBSERVE_FAILED) throw error
-    logWarning(
-      `SteamGame: the Rust bridge uninstall did not answer for appId ${appId} (${rejectionWord(error)})`,
-      LogPrefix.Steam
-    )
-    return parseBridgeUninstallReply(undefined)
-  })
-  if (reply.outcome === 'refused') {
-    logWarning(
-      `SteamGame: the bridge uninstall of appId ${appId} was refused (${reply.reason})`,
-      LogPrefix.Steam
-    )
-    return refuseWithRemovalNotice(
-      steamGame,
-      {
-        outcome: 'refused',
-        reason: reply.reason,
-        ...(reply.otherKey !== undefined ? { otherKey: reply.otherKey } : {})
-      },
-      'remove-bottle'
-    )
-  }
-  if (reply.outcome === 'error') {
-    logWarning(
-      `SteamGame: the bridge uninstall of appId ${appId} failed`,
-      LogPrefix.Steam
-    )
-    return failUninstall(
-      steamGame,
-      `Failed to remove bridge bottle: ${reply.error}`
-    )
-  }
-  logInfo(
-    `SteamGame: the bridge uninstall of appId ${appId} finished (${reply.outcome})`,
-    LogPrefix.Steam
-  )
-  return { stdout: '', stderr: '' }
 }
 
 /**

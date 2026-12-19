@@ -5,7 +5,6 @@
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_NILE_FORCE_UNINSTALL,
   RUST_NILE_IMPORT,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
@@ -16,13 +15,11 @@ import {
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
-  RUST_NILE_STOP_GAME,
-  RUST_NILE_UNINSTALL
+  RUST_NILE_STOP_GAME
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  nileForceUninstall,
   nileImport,
   nileInstallInfo,
   nileInstallState,
@@ -33,8 +30,7 @@ import {
   nileRefreshInstalled,
   nileRepair,
   nileStop,
-  nileStopGame,
-  nileUninstall
+  nileStopGame
 } from '../libraryShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
@@ -66,12 +62,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_NILE_LIBRARY_SNAPSHOT,
     call: (d) => nileLibrarySnapshot(d),
     args: []
-  },
-  {
-    name: 'nileForceUninstall',
-    channel: RUST_NILE_FORCE_UNINSTALL,
-    call: (d) => nileForceUninstall(d, ['A']),
-    args: ['A']
   },
   {
     name: 'nileImport',
@@ -132,12 +122,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_NILE_STOP_GAME,
     call: (d) => nileStopGame(d, ['A', true]),
     args: ['A', true]
-  },
-  {
-    name: 'nileUninstall',
-    channel: RUST_NILE_UNINSTALL,
-    call: (d) => nileUninstall(d, ['A']),
-    args: ['A']
   }
 ]
 
@@ -205,8 +189,8 @@ describe('nile libraryShims', () => {
     ).toThrow()
   })
 
-  it('every shim has its own channel: thirteen distinct wire names', () => {
-    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(13)
+  it('every shim has its own channel: eleven distinct wire names', () => {
+    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(11)
   })
 
   it('the channel names are the wire names the crate answers', () => {

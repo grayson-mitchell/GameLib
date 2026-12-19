@@ -209,11 +209,6 @@ export type GameConfigSlice = Pick<
 
 export interface GameConfigs {
   get(appName: string): GameConfigSlice
-  /**
-   * Drops the instance of `appName`: a game's settings were removed (an uninstall's "remove
-   * settings"). The instance holds no settings, so this only frees it.
-   */
-  forget(appName: string): void
 }
 
 /**
@@ -255,9 +250,6 @@ export function createGameConfigs(deps: {
         instances.set(appName, instance)
       }
       return instance
-    },
-    forget: (appName) => {
-      instances.delete(appName)
     }
   }
 }

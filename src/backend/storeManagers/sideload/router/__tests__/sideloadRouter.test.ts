@@ -21,7 +21,6 @@ import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { walkStripped, type StrippedFile } from 'backend/testUtils/infoPortGate'
 import * as environment from 'backend/constants/environment'
 import * as logger from 'backend/logger'
-import * as shortcuts from 'backend/humbleshortcuts/shortcuts'
 import { SideloadRouterGame } from '../sideloadRouterGame'
 import { SideloadRouterLibrary } from '../sideloadRouterLibrary'
 import { sideloadedStoreView } from '../sideloadedStoreView'
@@ -111,8 +110,6 @@ const run = (over: Record<string, unknown> = {}) => ({
 let logError: jest.SpyInstance
 let logWarning: jest.SpyInstance
 let logInfo: jest.SpyInstance
-let removeShortcuts: jest.SpyInstance
-let removeNonSteamGame: jest.SpyInstance
 
 beforeEach(() => {
   logInfo = jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
@@ -120,12 +117,6 @@ beforeEach(() => {
     .spyOn(logger, 'logWarning')
     .mockImplementation(() => undefined)
   logError = jest.spyOn(logger, 'logError').mockImplementation(() => undefined)
-  removeShortcuts = jest
-    .spyOn(shortcuts, 'removeShortcuts')
-    .mockResolvedValue(undefined)
-  removeNonSteamGame = jest
-    .spyOn(shortcuts, 'removeNonSteamGame')
-    .mockResolvedValue(undefined)
   jest.replaceProperty(environment, 'isMac', false)
   jest.replaceProperty(environment, 'isWindows', false)
   jest.replaceProperty(environment, 'isLinux', false)
@@ -318,14 +309,7 @@ describe('sideloadedStoreView (Decision F): reads only', () => {
 /** Lets the fire-and-forget promise chains the router starts settle. */
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
-describe('SideloadRouterGame: stop and uninstall', () => {
-  // The census is the shell's: it builds `knownInstalls` and `knownTitles` from all five stores, so the router sends neither. The
-  // shortcut and Steam removals are Rust's too (the crate runs them before it drops the entry), so none runs from here.
-  const removal = {
-    appName: APP,
-    protectedRoots: expect.arrayContaining(['/home/u', '/games']) as unknown
-  }
-
+describe('SideloadRouterGame: stop', () => {
   test('stop is one sideload_stop call with the app name', async () => {
     const r = rig({ sideload_stop: null })
     await r.game().stop(false)
@@ -336,53 +320,6 @@ describe('SideloadRouterGame: stop and uninstall', () => {
     const r = rig({ sideload_stop: new Error('lost') })
     await expect(r.game().stop()).resolves.toBeUndefined()
     expect(logWarning).toHaveBeenCalledTimes(1)
-  })
-
-  test('uninstall sends sideload_uninstall once with the protected roots and no census, and removes nothing from TypeScript', async () => {
-    const r = rig({ sideload_uninstall: run() }, [entry()])
-    expect(await r.game().uninstall({ deleteFiles: true })).toEqual(run())
-    expect(r.calls).toEqual([
-      {
-        channel: 'sideload_uninstall',
-        args: [{ ...removal, deleteFiles: true }]
-      }
-    ])
-    expect(r.calls[0]?.args[0]).not.toHaveProperty('knownInstalls')
-    expect(r.calls[0]?.args[0]).not.toHaveProperty('knownTitles')
-    expect(removeShortcuts).not.toHaveBeenCalled()
-    expect(removeNonSteamGame).not.toHaveBeenCalled()
-  })
-
-  test('an unset deleteFiles is left out of the request, not sent as undefined', async () => {
-    const r = rig({ sideload_uninstall: run() }, [entry()])
-    await r.game().uninstall({})
-    expect(r.calls[0]?.args[0]).toEqual(removal)
-    expect(r.calls[0]?.args[0]).not.toHaveProperty('deleteFiles')
-  })
-
-  test.each([['refused'], ['failed']])(
-    'a %s answer is the run, unchanged',
-    async (flag) => {
-      const r = rig(
-        { sideload_uninstall: run({ [flag]: true, stderr: 'a-reason' }) },
-        [entry()]
-      )
-      expect(await r.game().uninstall({})).toEqual({
-        stdout: '',
-        stderr: 'a-reason',
-        [flag]: true
-      })
-    }
-  )
-
-  test('uninstall rejects with what the transport rejected with (no TS fallback)', async () => {
-    const r = rig(
-      { sideload_uninstall: new Error('sideload_uninstall:failed') },
-      [entry()]
-    )
-    await expect(r.game().uninstall({})).rejects.toThrow(
-      'sideload_uninstall:failed'
-    )
   })
 })
 
@@ -406,9 +343,8 @@ describe('SideloadRouterGame: the fixed members', () => {
     expect(await g.repair()).toEqual(run())
     expect(await g.syncSaves()).toBe('')
     expect(await g.importGame()).toEqual(run())
-    await g.forceUninstall()
     g.onInstallOrUpdateOutput()
-    expect(logWarning).toHaveBeenCalledTimes(5)
+    expect(logWarning).toHaveBeenCalledTimes(4)
     expect(r.calls).toEqual([])
   })
 
@@ -527,7 +463,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
+const FILES_FLOOR = 318
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

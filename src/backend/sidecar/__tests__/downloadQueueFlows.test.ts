@@ -54,7 +54,8 @@ describe('download-queue channels', () => {
 
   it('the registration pattern finds a channel the sidecar does register', () => {
     const owners = sources.filter(({ code }) =>
-      /\.(?:handle|on|once)\(\s*['"`]uninstall['"`]/.test(code)
+      // 98.2-11: the control was `uninstall`, native now; `checkGameUpdates` is the sidecar's still.
+      /\.(?:handle|on|once)\(\s*['"`]checkGameUpdates['"`]/.test(code)
     )
     expect(owners.map(({ file }) => file)).toContain(
       'installFlowRegistration.ts'

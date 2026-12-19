@@ -1,6 +1,6 @@
 /**
  * The Steam `Game` (Phase 90.2, 90.2-24, SC3, D-04): what `libraryManagers.steam.getGame` answers. A thin router with
- * no state and no orchestration. Each routed member (launch, install, update, uninstall, stop) is
+ * no state and no orchestration. Each routed member (launch, install, update, stop) is
  * one Rust shim call and one branch on its answer, between the Rust result and one scheduled bridge or bottle function;
  * every other member is one call to a shim, a member read, a scheduled bridge function or a cross-store util.
  *
@@ -16,15 +16,12 @@ import type {
   LaunchOption
 } from 'common/types'
 import type { GOGCloudSavesLocation } from 'common/types/gog'
-import type { Game, InstallResult, RemoveArgs } from 'common/types/game_manager'
+import type { Game, InstallResult } from 'common/types/game_manager'
 import type { EnginePin, NonCrossoverEngine } from 'common/types/engine'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import {
-  addShortcuts as addShortcutsUtil,
-  removeShortcuts as removeShortcutsUtil
-} from 'backend/humbleshortcuts/shortcuts'
+import { addShortcuts as addShortcutsUtil } from 'backend/humbleshortcuts/shortcuts'
 import type { SteamGameHandle } from './steamGameHandle'
 import {
   findSteamGameInfo,
@@ -32,12 +29,10 @@ import {
   isNativeFromMirror,
   isSteamGameAvailable
 } from './memberReads'
-import { gatherRemovalFacts } from './uninstallFacts'
 import {
   steamlaunchInstall,
   steamlaunchPlay,
   steamlaunchStop,
-  steamlaunchUninstall,
   steamlaunchUpdate
 } from '../session/launchShims'
 import { steamlibInstallClear } from '../mirror/libraryShims'
@@ -49,10 +44,7 @@ import {
   removeDemotedNativeOrphan,
   settleInstallAnswer
 } from '../bottleInstallRoute'
-import {
-  driveBridgeUninstall,
-  driveBridgeUpdate
-} from '../bridgeMaintenanceDriver'
+import { driveBridgeUpdate } from '../bridgeMaintenanceDriver'
 import { ensureBuiltInEngineForInstall } from '../engine/pinnedEngine'
 import { moveInstall, repair, syncSaves } from '../gameMaintenance'
 
@@ -151,10 +143,6 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     await addShortcutsUtil(this.deps, this, fromMenu)
   }
 
-  async removeShortcuts(): Promise<void> {
-    await removeShortcutsUtil(this.deps, this)
-  }
-
   /** One press of Play, in Rust (`steamlaunch_play`, D-04): the launch's own boolean (the bridge head is Rust's too). */
   async launch(
     _logWriter: LogWriter,
@@ -180,20 +168,6 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     gogSaves?: GOGCloudSavesLocation[]
   ): Promise<string> {
     return syncSaves(this, arg, path, gogSaves)
-  }
-
-  /**
-   * The uninstall route in Rust over the removal facts only the TS holds (`steamlaunch_uninstall`, 90.2-18/19): the
-   * uninstall Rust ran or refused (a native one, a title in the GameLibSteam bottle, and the guided-setup request of an
-   * unprovisioned bottle since 96.3-11), or the bridge removal the TS half runs.
-   */
-  async uninstall(_args: RemoveArgs): Promise<ExecResult> {
-    const answer = await steamlaunchUninstall(
-      this.deps,
-      this.appId,
-      gatherRemovalFacts(this.deps, this.appId)
-    )
-    return 'result' in answer ? answer.result : driveBridgeUninstall(this)
   }
 
   /**

@@ -7,7 +7,6 @@ import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_EXECUTABLE,
-  RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_IMPORT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIBRARY_SNAPSHOT,
@@ -23,7 +22,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
   gogExecutable,
-  gogForceUninstall,
   gogImport,
   gogInstallInfo,
   gogLibrarySnapshot,
@@ -32,8 +30,7 @@ import {
   gogProductApi,
   gogRefresh,
   gogRefreshInstalled,
-  gogRepair,
-  gogUninstall
+  gogRepair
 } from '../libraryShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
@@ -58,12 +55,6 @@ const REQUEST_CASES: Array<{
   call: (deps: RustInvokeDeps) => Promise<unknown>
   args: unknown[]
 }> = [
-  {
-    name: 'gogUninstall',
-    channel: RUST_GOG_UNINSTALL,
-    call: (d) => gogUninstall(d, ['123', {}, { protectedRoots: ['/r'] }]),
-    args: ['123', {}, { protectedRoots: ['/r'] }]
-  },
   {
     name: 'gogLibrarySnapshot',
     channel: RUST_GOG_LIBRARY_SNAPSHOT,
@@ -123,12 +114,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_GOG_IMPORT,
     call: (d) => gogImport(d, ['123', '/g/x']),
     args: ['123', '/g/x']
-  },
-  {
-    name: 'gogForceUninstall',
-    channel: RUST_GOG_FORCE_UNINSTALL,
-    call: (d) => gogForceUninstall(d, ['123']),
-    args: ['123']
   }
 ]
 

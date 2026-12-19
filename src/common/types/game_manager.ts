@@ -43,14 +43,10 @@ export interface InstallResult {
   handedOffToSteam?: boolean
 }
 
-export type RemoveArgs = {
-  shouldRemovePrefix?: boolean
-  deleteFiles?: boolean
-}
-
 /**
  * A game of any store as TypeScript still reaches it. There is no `install` or `update` here (93-21, D-12): the Rust download
- * queue runs both, and only the Steam router keeps the two members, for the queue's bridge hand-off (D-17, until 98).
+ * queue runs both, and only the Steam router keeps the two members, for the queue's bridge hand-off (D-17, until 98). There is
+ * no `uninstall` either (98.2-11): Rust runs it, and only the Steam router keeps `forceUninstall`, for the 32-bit reinstall.
  */
 export interface Game {
   getSettings: () => Promise<GameSettings>
@@ -63,7 +59,6 @@ export interface Game {
   ) => void
   isNative: () => boolean
   addShortcuts: (fromMenu?: boolean) => Promise<void>
-  removeShortcuts: () => Promise<void>
   launch: (
     logWriter: LogWriter,
     launchArguments?: LaunchOption,
@@ -77,8 +72,6 @@ export interface Game {
     path: string,
     gogSaves?: GOGCloudSavesLocation[]
   ) => Promise<string>
-  uninstall: (args: RemoveArgs) => Promise<ExecResult>
-  forceUninstall: () => Promise<void>
   stop: (stopWine?: boolean) => Promise<void>
   isGameAvailable: () => Promise<boolean>
 }

@@ -111,7 +111,8 @@ import * as ts from 'typescript'
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const BACKEND_FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+const BACKEND_FILES_FLOOR = 318
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const

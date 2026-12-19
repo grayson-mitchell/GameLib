@@ -11,7 +11,6 @@ import {
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
-  RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
   type RustInvokeChannel
@@ -98,21 +97,6 @@ export async function steambridgeInstallFinish(
   args: OpArgs<typeof RUST_STEAMBRIDGE_INSTALL_FINISH>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_INSTALL_FINISH, [args])
-}
-
-/**
- * Removes a bridge game's own per-game bridge bottle in Rust (95.3: the engine's guarded removal, then the owner's
- * uninstall observation when the bottle is removed or already absent). `removal` is the install's guard facts and
- * `observe` the roots the TS gathered; the bottle is never an argument. Answers `{ outcome }`
- * (`removed | absent | refused | error`); `parseBridgeUninstallReply` narrows it and fails closed to an error. A rejection
- * propagates: `steambridge_uninstall:observe-failed` means the removal ran and the observation did not. The run is long
- * (it outlasts the short ceiling). The bridge maintenance driver (95.3-14) calls it.
- */
-export async function steambridgeUninstall(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_UNINSTALL>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_UNINSTALL, [args])
 }
 
 /**

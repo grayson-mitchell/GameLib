@@ -106,7 +106,8 @@ const RENDERER_CHANNELS_FLOOR = 231
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts`
 // deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const BACKEND_FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+const BACKEND_FILES_FLOOR = 318
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

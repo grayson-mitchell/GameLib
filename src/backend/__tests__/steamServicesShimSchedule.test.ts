@@ -108,7 +108,8 @@ import { join } from 'path'
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const BACKEND_FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+const BACKEND_FILES_FLOOR = 318
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -746,19 +747,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
     deletedBy: 98.3
   },
-  // 95.3-14: the bridge maintenance ops' shims and narrowers. Their one caller is the TS maintenance driver
-  // (bridgeMaintenanceDriver.ts), wired by 95.3-15 (uninstall), 95.3-16 (verify) and 95.3-17 (update); 96 deletes the
-  // driver with the rest of the bridge path (OD-A).
-  {
-    shape: 'shim',
-    name: 'steambridgeUninstall',
-    file: `${SESSION_DIR}/bridgeShims.ts`,
-    channel: 'RUST_STEAMBRIDGE_UNINSTALL',
-    why: "removes a bridge game's own per-game bottle in Rust (the guarded engine removal, then the owner's uninstall observation); the bridge maintenance driver in bridgeMaintenanceDriver.ts (95.3-14) calls it until 98 deletes the driver",
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts, the maintenance driver.
-    // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
-    deletedBy: 98.3
-  },
   {
     shape: 'shim',
     name: 'steambridgeUpdate',
@@ -794,16 +782,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseBridgeVerifyReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_verify to verified (with repaired and the report), cancelled or error, each with its drmPrefetch, failing closed to a fixed bad-reply error word so an unreadable answer is never a verified game; the bridge maintenance driver (95.3-14) reads it until 98',
-    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts, the maintenance driver.
-    // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
-    deletedBy: 98.3
-  },
-  {
-    shape: 'survivor',
-    name: 'parseBridgeUninstallReply',
-    file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_uninstall to removed, absent, refused (with a known reason) or error, failing closed to the generic removal error so an unreadable answer is never a removed bottle; the bridge maintenance driver (95.3-14) reads it until 98',
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts, the maintenance driver.
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3

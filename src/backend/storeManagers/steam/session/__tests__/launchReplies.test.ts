@@ -184,37 +184,6 @@ parserTable(
 )
 
 parserTable(
-  'parseUninstallAnswer',
-  replies.parseUninstallAnswer,
-  'steamlaunch_uninstall',
-  [
-    { result: { stdout: '', stderr: '' } },
-    { result: { stdout: '', stderr: 'running', refused: true } },
-    {
-      result: {
-        stdout: 'ok',
-        stderr: '',
-        fullCommand: 'steam://uninstall/400',
-        error: 'x',
-        abort: false,
-        handedOffToSteam: true,
-        failed: false
-      }
-    },
-    { route: 'bridge', bottle: 'GameLibBridge-400' }
-  ],
-  [
-    { result: { stdout: '' } },
-    { result: { stdout: '', stderr: '', clearPendingAdoption: true } },
-    { route: 'bridge' },
-    { route: 'native' },
-    // 96.3-11: a bottled uninstall and the unprovisioned setup request run in Rust and answer `{ result }`.
-    { route: 'bottle' },
-    { route: 'bottle-unprovisioned' }
-  ]
-)
-
-parserTable(
   'parseUpdateAnswer',
   replies.parseUpdateAnswer,
   'steamlaunch_update',

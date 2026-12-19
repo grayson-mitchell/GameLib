@@ -87,17 +87,6 @@ export function readSettingsDoc(
   return JSON.parse(readFileSync(path, 'utf-8')) as Doc
 }
 
-/** Whether the document exists (a Rust-owned one written but not yet applied counts). */
-export function settingsDocExists(
-  root: SettingsDocRoot,
-  path: string
-): boolean {
-  if (rustDocKey(root, path) !== undefined && root.mirrors?.peek(path)) {
-    return true
-  }
-  return existsSync(path)
-}
-
 /**
  * Replaces the whole document: one `replace` frame through the cell, visible to every read at once
  * (a read-only cell refuses it silently). A path the shell does not own (no root, or not the
@@ -115,16 +104,6 @@ export function writeSettingsDoc(
     )
   }
   cellFor(root, path, key).replace(data)
-}
-
-/**
- * The document's file was deleted (an uninstall's settings removal reported `removed`): drop its
- * cell so no read serves the deleted settings and the next write starts over. A path the shell does not
- * own: nothing to drop. `true` when a cell was dropped.
- */
-export function dropSettingsDoc(root: SettingsDocRoot, path: string): boolean {
-  if (rustDocKey(root, path) === undefined) return false
-  return root.mirrors?.drop(path) ?? false
 }
 
 /**

@@ -75,9 +75,11 @@ import { join } from 'path'
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const BACKEND_FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+const BACKEND_FILES_FLOOR = 318
 const SIDELOADRUST_FILES_FLOOR = 1
-const SCHEDULE_ROWS_FLOOR = 5
+// 5 -> 4 at 98.2-11 (2026-12-19): the uninstall shim row is deleted; measured 4.
+const SCHEDULE_ROWS_FLOOR = 4
 const SIDELOADRUST_DIR = 'src/backend/sideloadrust'
 const CHANNEL_PREFIXES = ['RUST_SIDELOAD_'] as const
 const LIBRARY_SHIM_FILE = `${SIDELOADRUST_DIR}/libraryShims.ts`
@@ -142,14 +144,8 @@ const routerShim = (
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
   // 98-03 (2026-12-18): re-dated by last caller. `stop` is run by the kill channel, which cannot go native until the Steam arms do (D-13), so
-  // `sideloadStop` is 98.3; `uninstall` is the uninstall flow (98.2).
+  // `sideloadStop` is 98.3; `sideloadUninstall` went with the TS uninstaller (98.2-11).
   routerShim('sideloadStop', 'RUST_SIDELOAD_STOP', [ROUTER_GAME_FILE], 98.3),
-  routerShim(
-    'sideloadUninstall',
-    'RUST_SIDELOAD_UNINSTALL',
-    [ROUTER_GAME_FILE],
-    98.2
-  ),
   // 92.3-09 (D-21, Decision F): the thin router pair and the read-only `sideloadedStore` view. 92.3-12 constructs `SideloadRouterLibrary` in
   // `createStoreManagers` (`storeManagers/index.ts`) and `SideloadRouterGame` is built by its `getGame`. 98-03: the pair and the view go in 98.4,
   // the largest sub-phase among the functions that reach them (`protocol.ts` deep-link lookups and the quit handler's `gameTitle` read
@@ -358,11 +354,14 @@ describe('sideloadShimSchedule', () => {
       k.startsWith('RUST_SIDELOAD_')
     )
     expect(channels).toHaveLength(2)
+    // 98.2-11: `RUST_SIDELOAD_UNINSTALL` lost its shim with the TS uninstaller; Task 2 retires the constant.
     const rowChannels = SHIM_ROWS.map((r) => r.channel)
-    expect([...rowChannels].sort()).toEqual([...channels].sort())
+    expect([...rowChannels, 'RUST_SIDELOAD_UNINSTALL'].sort()).toEqual(
+      [...channels].sort()
+    )
   })
 
-  it('the shims, the router pair and the view are scheduled by last caller (98.2 uninstall, 98.3 stop, 98.4 the router pair and the view)', () => {
+  it('the shim, the router pair and the view are scheduled by last caller (98.3 stop, 98.4 the router pair and the view)', () => {
     expect(
       SCHEDULE.filter((r) => r.deletedBy === 98.4)
         .map((r) => r.name)
@@ -377,7 +376,7 @@ describe('sideloadShimSchedule', () => {
     ).toEqual(['sideloadStop'])
     expect(
       SCHEDULE.filter((r) => r.deletedBy === 98.2).map((r) => r.name)
-    ).toEqual(['sideloadUninstall'])
+    ).toEqual([])
     expect(SCHEDULE.some((r) => r.deletedBy === 98)).toBe(false)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
@@ -456,9 +455,13 @@ describe('sideloadShimSchedule detector (planted fixtures)', () => {
       key(`${SIDELOADRUST_DIR}/extra.ts`, 'other'),
       key(LIBRARY_SHIM_FILE, 'sideloadStop')
     ])
-    expect(diff(found, scheduledKeys(SHIM_ROWS))).toEqual({
+    const rows = [
+      ...SHIM_ROWS,
+      routerShim('sideloadGone', 'RUST_SIDELOAD_STOP', [ROUTER_GAME_FILE])
+    ]
+    expect(diff(found, scheduledKeys(rows))).toEqual({
       unscheduled: [key(`${SIDELOADRUST_DIR}/extra.ts`, 'other')],
-      orphaned: [key(LIBRARY_SHIM_FILE, 'sideloadUninstall')]
+      orphaned: [key(LIBRARY_SHIM_FILE, 'sideloadGone')]
     })
   })
 
@@ -490,12 +493,10 @@ describe('sideloadShimSchedule detector (planted fixtures)', () => {
     ])
     const listed: ScheduleRow[] = [
       routerShim('sideloadStop', 'RUST_SIDELOAD_STOP', [importer.path]),
-      routerShim('sideloadUninstall', 'RUST_SIDELOAD_UNINSTALL', [
-        importer.path
-      ])
+      routerShim('sideloadGone', 'RUST_SIDELOAD_STOP', [importer.path])
     ]
     expect(callerProblems(listed, files)).toEqual([
-      `${key(LIBRARY_SHIM_FILE, 'sideloadUninstall')}: listed caller ${importer.path} imports the file but never calls sideloadUninstall`
+      `${key(LIBRARY_SHIM_FILE, 'sideloadGone')}: listed caller ${importer.path} imports the file but never calls sideloadGone`
     ])
     expect(callerProblems(listed, [planted(LIBRARY_SHIM_FILE, SHIM)])).toEqual(
       listed.map(

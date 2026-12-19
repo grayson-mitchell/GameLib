@@ -605,6 +605,52 @@
       "valid": [["/"], ["/home/user/Games"]],
       "invalid": [[], [null], [123], ["/a", "/b"]]
     },
+    "uninstall": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a plain name: no `/`, `\\` or NUL byte, not `.` or `..`"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        { "name": "shouldRemovePrefix", "type": "boolean" },
+        { "name": "shouldRemoveSetting", "type": "boolean" }
+      ],
+      "returns": "void",
+      "valid": [
+        ["1207658930", "gog", false, false],
+        ["abc", "legendary", true, false],
+        ["abc", "nile", false, true],
+        ["abc", "sideload", true, true],
+        ["220", "steam", false, false]
+      ],
+      "invalid": [
+        [],
+        ["abc", "gog"],
+        ["abc", "gog", true],
+        ["", "gog", false, false],
+        [1, "gog", false, false],
+        ["a/b", "gog", false, false],
+        ["a\\b", "gog", false, false],
+        ["a\u0000b", "gog", false, false],
+        [".", "gog", false, false],
+        ["..", "gog", false, false],
+        ["abc", "epic", false, false],
+        ["abc", 1, false, false],
+        ["abc", "gog", "true", false],
+        ["abc", "gog", false, null],
+        ["abc", "gog", false, false, "extra"]
+      ]
+    },
     "getGameInfo": {
       "kind": "invoke",
       "slice": "app-shell",

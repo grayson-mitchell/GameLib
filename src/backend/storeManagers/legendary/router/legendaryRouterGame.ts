@@ -3,7 +3,8 @@
  * state and no orchestration, copying `steamRouter.ts`. Every member is one Rust shim call (`legendaryrust/libraryShims.ts`),
  * one read of the Rust-fed library mirror (`deps.legendaryRuntime.mirror`), one cross-store util or a fixed no-op; what stays
  * here after a Rust call is what acts on TS-owned state (the desktop shortcuts, the Steam non-Steam entry). It has no `install`
- * or `update`: the Rust download queue runs both, with their post-install steps (93-15, 93-21).
+ * or `update`: the Rust download queue runs both, with their post-install steps (93-15, 93-21), and no `uninstall`: Rust runs
+ * it (98.2-11).
  *
  * `legendaryShimSchedule.test.ts` schedules it `deletedBy: 98`, with `LegendaryRouterLibrary`; `legendaryRouter.test.ts` holds it
  * to the thin shape. Exit contract: no timers, no handles, no work at import, no module-level state.
@@ -17,7 +18,7 @@ import type {
   LaunchOption
 } from 'common/types'
 import type { LegendaryGameInfo } from 'common/types/legendary'
-import type { Game, InstallResult, RemoveArgs } from 'common/types/game_manager'
+import type { Game, InstallResult } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type {
   RUST_LEGENDARY_IMPORT,
@@ -26,11 +27,7 @@ import type {
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
-import {
-  addShortcuts as addShortcutsUtil,
-  removeNonSteamGame,
-  removeShortcuts as removeShortcutsUtil
-} from 'backend/humbleshortcuts/shortcuts'
+import { addShortcuts as addShortcutsUtil } from 'backend/humbleshortcuts/shortcuts'
 import { isMac, isWindows } from 'backend/constants/environment'
 import { shutdownWine } from 'backend/utils'
 import { engineKeyFor } from 'backend/enginewine/twin'
@@ -38,12 +35,10 @@ import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 import {
-  legendaryForceUninstall,
   legendaryImport,
   legendaryMoveInstall,
   legendaryRepair,
-  legendarySyncSaves,
-  legendaryUninstall
+  legendarySyncSaves
 } from 'backend/legendaryrust/libraryShims'
 
 /** What the Rust move answers (`{ status, error? }`, `gamelib-legendary`'s `Status`). */
@@ -52,7 +47,7 @@ const statusAnswer = z.object({
   error: z.string().optional()
 })
 
-/** What a Rust run answers (`gamelib-legendary`'s `ExecResult`): the uninstall, repair and import. */
+/** What a Rust run answers (`gamelib-legendary`'s `ExecResult`): the repair and import. */
 const execAnswer = z.looseObject({
   stdout: z.string(),
   stderr: z.string(),
@@ -154,10 +149,6 @@ export class LegendaryRouterGame implements Game {
     await addShortcutsUtil(this.deps, this, fromMenu)
   }
 
-  async removeShortcuts(): Promise<void> {
-    await removeShortcutsUtil(this.deps, this)
-  }
-
   /**
    * Epic's launch is Rust's Play funnel (Phase 88); nothing in TS asks the Epic game to launch, so this answers false and says so.
    */
@@ -210,38 +201,6 @@ export class LegendaryRouterGame implements Game {
       path
     })
     return z.string().parse(answer)
-  }
-
-  /**
-   * The uninstall in Rust (`legendary_uninstall`: the run, the not-installed mark and the renderer refresh), then the TS post-steps
-   * that act on TS-owned state: the desktop shortcuts and the Steam non-Steam entry. They run for a title the mirror never held too.
-   */
-  async uninstall(_args: RemoveArgs): Promise<ExecResult> {
-    const answer = execAnswer.parse(
-      await legendaryUninstall(this.deps, { appName: this.appName })
-    )
-    if (answer.error) {
-      logError(
-        ['Failed to uninstall', `${this.appName}:`, answer.error],
-        LogPrefix.Legendary
-      )
-    } else if (!answer.abort) {
-      await removeShortcutsUtil(this.deps, this)
-      await removeNonSteamGame(this.deps, this)
-    }
-    return answer
-  }
-
-  /** `legendary uninstall --keep-files` in Rust: marks the title not installed and leaves its files. */
-  async forceUninstall(): Promise<void> {
-    try {
-      await legendaryForceUninstall(this.deps, { appName: this.appName })
-    } catch (error) {
-      logError(
-        [`Could not force-uninstall ${this.appName}:`, error],
-        LogPrefix.Legendary
-      )
-    }
   }
 
   /** End the tracked legendary run for this app through the Rust registry, then the Wine session of a non-native title. */

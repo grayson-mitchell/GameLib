@@ -79,7 +79,8 @@ import { dirname, join } from 'path'
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const BACKEND_FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+const BACKEND_FILES_FLOOR = 318
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
@@ -207,21 +208,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     ],
     deletedBy: 99
   },
-  // 91.2-11, D-42 wave G: the Epic library ops the thin router calls, one shim per Rust channel. 98-03 (2026-12-18): each is dated by the
-  // function that reaches the router member, not by the router (whose `stop` is the kill channel, 98.3, D-13):
-  //   98.2: uninstall (`utils/uninstaller.ts`), forceUninstall (`launchrust/runner.ts`), import and move (`installFlowRegistration.ts`),
-  //     syncSaves (also `launchrust/funnelHooks.ts`, so launch beats the settings flow), listUpdateable (`utils/checkGameUpdates.ts`),
-  //     refresh (the `refreshLibrary` handler).
-  //   98.3: repair (the `repair` channel, D-13), getInstallInfo (`dispatch.ts` is 98-11, but `macArch/recovery.ts` also reaches it).
-  //   98.4: refreshInstalled (`protocol.ts`).
-  //   98: the game-details channels, reached only by `gamedetails/dispatch.ts`: changeInstallPath (98-12), launchOptions and extraInfo
-  //     (98-11), and gameInfo (98-10; it has no non-test caller at 5578e7789e, the router reads the mirror).
-  libraryShim('legendaryUninstall', 'RUST_LEGENDARY_UNINSTALL', 98.2),
-  libraryShim(
-    'legendaryForceUninstall',
-    'RUST_LEGENDARY_FORCE_UNINSTALL',
-    98.2
-  ),
   libraryShim('legendaryRepair', 'RUST_LEGENDARY_REPAIR', 98.3),
   libraryShim('legendaryImport', 'RUST_LEGENDARY_IMPORT', 98.2),
   libraryShim('legendaryMoveInstall', 'RUST_LEGENDARY_MOVE_INSTALL', 98.2),
@@ -440,8 +426,6 @@ describe('legendaryShimSchedule', () => {
       ['legendaryIsLoggedIn', 99],
       ['legendaryClearCache', 98.2],
       ['legendaryCleanup', 98.2],
-      ['legendaryUninstall', 98.2],
-      ['legendaryForceUninstall', 98.2],
       ['legendaryRepair', 98.3],
       ['legendaryImport', 98.2],
       ['legendaryMoveInstall', 98.2],

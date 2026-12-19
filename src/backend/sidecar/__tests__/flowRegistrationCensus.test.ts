@@ -152,7 +152,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 90.2 (90.2-22, 2026-12-05): invoke 9 -> 6 -- listSteamLibraryTargets, getSteamInstallAppTargets and
   // getSteamDeleteRoute went native (the `steamlaunch` slice).
   // Phase 93 Plan 17 (D-10): invoke 6 -> 4 -- `install` and `updateGame` are native `downloads` channels.
-  'installFlowRegistration.ts': { invoke: 4, send: 0 },
+  // 98.2-11 (2026-12-19): invoke 4 -> 3, `uninstall` went native.
+  'installFlowRegistration.ts': { invoke: 3, send: 0 },
   // Phase 84 Plan 06 / 84-06 (2026-11-21): the `loggerFlowRegistration.ts` row is gone -- its last two
   // invokes (`getUploadedLogFiles`, `deleteUploadedLogFile`) moved to the Rust native router
   // (`nativeChannels.json`, slice `logger`) and the module registered nothing, so it was deleted
@@ -475,8 +476,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 21 -> 20 by Phase 98.2 Plan 07 / 98.2-07 (2026-12-19): `trayResolveRunner` is deleted. The floor is the measured
  * count.
+ *
+ * Lowered 20 -> 19 by Phase 98.2 Plan 11 / 98.2-11 (2026-12-19): `uninstall` went native. The floor is the measured
+ * count.
  */
-const REGISTRATIONS_FLOOR = 20
+const REGISTRATIONS_FLOOR = 19
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {

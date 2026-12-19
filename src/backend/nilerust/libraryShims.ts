@@ -1,5 +1,4 @@
 import {
-  RUST_NILE_FORCE_UNINSTALL,
   RUST_NILE_IMPORT,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
@@ -11,7 +10,6 @@ import {
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
   RUST_NILE_STOP_GAME,
-  RUST_NILE_UNINSTALL,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -41,14 +39,6 @@ export async function nileLibrarySnapshot(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_NILE_LIBRARY_SNAPSHOT, [])
-}
-
-/** The thin router's `forceUninstall`: `[appName]`, taking the game out of `installed.json` and deleting no file. Answers `null`. Unbounded. */
-export async function nileForceUninstall(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_NILE_FORCE_UNINSTALL>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_FORCE_UNINSTALL, args)
 }
 
 /** The thin router's `importGame`: `[appName, folderPath]`, answering the run's `ExecResult` (its `error` set from nile's `ERROR [IMPORT]` line). Unbounded. */
@@ -126,12 +116,4 @@ export async function nileStopGame(
   args: Args<typeof RUST_NILE_STOP_GAME>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_NILE_STOP_GAME, args)
-}
-
-/** The thin router's `uninstall`: `[appName]`, answering the run's `ExecResult` (the shortcut steps stay with the router). Unbounded. */
-export async function nileUninstall(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_NILE_UNINSTALL>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_UNINSTALL, args)
 }

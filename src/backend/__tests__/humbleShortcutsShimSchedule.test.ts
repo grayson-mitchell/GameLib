@@ -104,7 +104,8 @@ import * as ts from 'typescript'
 // 324 -> 323 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` is deleted (the goldens replay in Rust); measured 323.
 // 323 -> 322 at the same plan: `sidecar/shortcutsResolvers.ts` is deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const BACKEND_FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+const BACKEND_FILES_FLOOR = 318
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const
@@ -263,28 +264,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 92-02 flags F-L and F-S, resolved at 92.2-01 by a move to 98: gog (92.1), nile and sideload leave by 92.3, but
     // `legendaryRouterGame.ts` and `steam/router/steamRouter.ts` (98) still call it.
     // 98-02 (2026-12-17): 98 -> 98.2. Callers are the router games' `addShortcuts` members, run by the install flows (98.2).
-    deletedBy: 98.2
-  },
-  {
-    name: 'removeShortcuts',
-    file: 'src/backend/humbleshortcuts/shortcuts.ts',
-    shape: 'resolver',
-    inputs: ['inputs'],
-    channel: 'RUST_SHORTCUTS_REMOVE',
-    callers: SHORTCUT_RESOLVER_CALLERS,
-    // 92-02 flags F-L and F-S: as `addShortcuts` (`legendaryRouterGame.ts` and `steam/router/steamRouter.ts`, both 98).
-    // 98-02 (2026-12-17): 98 -> 98.2. Callers are the router games' `removeShortcuts` members, run by the uninstall post-steps (98.2).
-    deletedBy: 98.2
-  },
-  {
-    name: 'removeNonSteamGame',
-    file: 'src/backend/humbleshortcuts/shortcuts.ts',
-    shape: 'resolver',
-    inputs: ['inputs'],
-    channel: 'RUST_SHORTCUTS_STEAM_REMOVE',
-    callers: SHORTCUT_RESOLVER_CALLERS,
-    // 92-02 flag F-L, resolved at 92.2-01 by a move to 98: `legendaryRouterGame.ts` (98) still calls it after gog, nile and sideload leave.
-    // 98-02 (2026-12-17): 98 -> 98.2. Caller is the Epic router's uninstall post-step (98.2).
     deletedBy: 98.2
   },
   // 94-22, D-27: the ctrl+q/k/j/l hotkey channel `processShortcut` is not a game-shortcut channel and is not ported: it

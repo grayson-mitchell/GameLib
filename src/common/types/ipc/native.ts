@@ -274,6 +274,14 @@ export interface NativeAsync {
   // Phase 98 (98-12): records a game's new install path, answered by the Rust `app-shell` slice. Epic and Amazon record it through their crate;
   // GOG, sideload and Steam change nothing and log that. A rejection is the crate's own fixed text.
   changeInstallPath: (move: MoveGameArgs) => Promise<void>
+  // Phase 98.2 (98.2-11): uninstalls a game, answered by the Rust `app-shell` slice. It resolves once the whole body
+  // has run; a refused or failed removal sends its own notice and resolves too.
+  uninstall: (
+    appName: string,
+    runner: Runner,
+    shouldRemovePrefix: boolean,
+    shouldRemoveSetting: boolean
+  ) => Promise<void>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,

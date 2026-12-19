@@ -5,7 +5,6 @@ import type { StatusPromise } from '../../types'
 import { installPlatform } from './gameInfoSchema'
 import {
   nonEmptyString,
-  plainNameArg,
   runnerArg,
   wineInstallationArg,
   type InvokeFns
@@ -16,7 +15,7 @@ export const installAsyncArgs = {
   // listSteamLibraryTargets, getSteamDeleteRoute and getSteamInstallAppTargets are native invokes of the Rust
   // `steamlaunch` slice since 90.2-22 (native.ts, `nativeChannels.json`).
   // `install` and `updateGame` are native invokes of the Rust `downloads` slice since 93-17.
-  uninstall: z.tuple([plainNameArg(), runnerArg(), z.boolean(), z.boolean()]),
+  // `uninstall` is a native invoke of the Rust `app-shell` slice since 98.2-11 (native.ts, `nativeChannels.json`).
   // `path` is a bounded string, deliberately not a shape-checked absolute path (98-12: the one such schema left with `changeInstallPath`): the handler's
   // assertPlausibleAbsolutePath owns the rejection, and that is what emits the localisable
   // dialog and the terminal 'done' status (T-34.6-31). A boundary reject would skip both (D-05).
@@ -43,7 +42,6 @@ export const installAsyncArgs = {
 
 interface InstallAsyncReturns {
   checkGameUpdates: Promise<string[]>
-  uninstall: Promise<void>
   moveInstall: Promise<void>
   importGame: StatusPromise
 }

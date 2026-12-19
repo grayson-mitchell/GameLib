@@ -214,16 +214,16 @@ export type ExecResult = {
    */
   repaired?: boolean
   /**
-   * Set by an uninstall that declined and changed nothing.
-   * uninstallGameCallback then skips all post-uninstall cleanup
+   * Set by an uninstall that declined and changed nothing. The Rust
+   * uninstall (`gamelib-app`) then skips all post-uninstall cleanup
    * (quick 261107-td5).
    */
   refused?: boolean
   /**
-   * Set by an uninstall whose delete errored and may be partial.
-   * uninstallGameCallback keeps settings/prefix/fix file and clears the
-   * status so the user can retry (quick 261108-anw). Distinct from `refused`
-   * (nothing changed).
+   * Set by an uninstall whose delete errored and may be partial. The Rust
+   * uninstall keeps settings/prefix/fix file and clears the status so the
+   * user can retry (quick 261108-anw). Distinct from `refused` (nothing
+   * changed).
    */
   failed?: boolean
 }

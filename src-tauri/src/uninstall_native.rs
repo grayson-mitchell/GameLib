@@ -40,8 +40,8 @@ use gamelib_safety::wire::{Item, Known, Outcome, RemoveReply, Reply};
 use gamelib_shortcuts::game::{ShortcutGame, ShortcutSettings};
 use serde_json::{json, Map, Value};
 
-use crate::game_native::{ProdReads, RunnerReads};
-use crate::native_router::{on_plain_thread, NativeCtx};
+use crate::game_native::{parse_get_game_info, ProdReads, RunnerReads};
+use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::safety_dispatch::{
     census_all, census_over, inject_census_over, titles_over, CensusStores,
 };
@@ -612,6 +612,61 @@ pub(crate) async fn uninstall_in_process(request: UninstallRequest) -> Result<()
         request,
     )
     .await
+}
+
+// ---------------------------------------------------------------------------------------------
+// The renderer channel
+// ---------------------------------------------------------------------------------------------
+
+/// The path and code of an argument the `uninstall` channel refuses.
+type Rejection = (&'static str, &'static str);
+
+/// Decodes `[appName, runner, shouldRemovePrefix, shouldRemoveSetting]`, strictly: the app name is a plain name (1 to
+/// 4096 UTF-16 units, no path separator or NUL byte, not `.` or `..`), the runner one of the five, both flags booleans.
+fn uninstall_channel_request(args: &[Value]) -> Result<UninstallRequest, Rejection> {
+    if args.len() > 4 {
+        return Err(("(args)", "too_big"));
+    }
+    let (app_name, runner) = parse_get_game_info(&args[..args.len().min(2)])?;
+    if app_name.contains(['/', '\\', '\0']) || app_name == "." || app_name == ".." {
+        return Err(("0", "custom"));
+    }
+    let flag = |index: usize, path: &'static str| match args.get(index) {
+        Some(Value::Bool(flag)) => Ok(*flag),
+        _ => Err((path, "invalid_type")),
+    };
+    Ok(UninstallRequest {
+        app_name,
+        runner: match runner {
+            "gog" => Runner::Gog,
+            "legendary" => Runner::Legendary,
+            "nile" => Runner::Nile,
+            "sideload" => Runner::Sideload,
+            "steam" => Runner::Steam,
+            _ => return Err(("1", "invalid_value")),
+        },
+        should_remove_prefix: flag(2, "2")?,
+        should_remove_setting: flag(3, "3")?,
+    })
+}
+
+/// `uninstall` over the body `run`: decode, run, answer nothing.
+async fn uninstall_channel<F>(
+    args: &[Value],
+    run: impl FnOnce(UninstallRequest) -> F,
+) -> Result<Value, String>
+where
+    F: std::future::Future<Output = Result<(), String>>,
+{
+    let request = uninstall_channel_request(args)
+        .map_err(|(path, code)| invalid_args("uninstall", &[path], &[code]))?;
+    run(request).await?;
+    Ok(Value::Null)
+}
+
+/// `uninstall`: the renderer's Uninstall (98.2-11). It resolves once the whole body has run.
+pub(crate) fn uninstall(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { uninstall_channel(&args, uninstall_in_process).await })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1421,5 +1476,70 @@ mod tests {
         assert!(game.can_add_steam_shortcut);
         let settings = serde_json::to_value(settings).unwrap();
         assert!(settings.is_object());
+    }
+
+    #[test]
+    fn uninstall_native_the_channel_refuses_a_bad_argument_and_runs_nothing() {
+        let good = || vec![json!("g1"), json!("gog"), json!(false), json!(false)];
+        let with = |index: usize, value: Value| {
+            let mut args = good();
+            args[index] = value;
+            args
+        };
+        let mut long = good();
+        long.push(json!(true));
+        for (args, path, code) in [
+            (vec![], "0", "invalid_type"),
+            (long, "(args)", "too_big"),
+            (with(0, json!(7)), "0", "invalid_type"),
+            (with(0, json!("")), "0", "too_small"),
+            (with(0, json!("a".repeat(4097))), "0", "too_big"),
+            (with(0, json!("../g1")), "0", "custom"),
+            (with(0, json!("a\\b")), "0", "custom"),
+            (with(0, json!("a\0b")), "0", "custom"),
+            (with(0, json!(".")), "0", "custom"),
+            (with(0, json!("..")), "0", "custom"),
+            (with(1, json!("itch")), "1", "invalid_value"),
+            (with(2, json!("false")), "2", "invalid_type"),
+            (with(3, Value::Null), "3", "invalid_type"),
+            (good()[..3].to_vec(), "3", "invalid_type"),
+        ] {
+            let answer = tauri::async_runtime::block_on(uninstall_channel(&args, |_| async {
+                panic!("a refused request ran")
+            }));
+            assert_eq!(
+                answer,
+                Err(invalid_args("uninstall", &[path], &[code])),
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn uninstall_native_the_channel_runs_the_body_once_and_answers_null() {
+        let args = [json!("g1"), json!("legendary"), json!(true), json!(false)];
+        let ran = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&ran);
+        let answer =
+            tauri::async_runtime::block_on(uninstall_channel(&args, move |request| async move {
+                seen.lock().unwrap().push(request);
+                Ok(())
+            }));
+        assert_eq!(answer, Ok(Value::Null));
+        let ran = ran.lock().unwrap();
+        assert_eq!(ran.len(), 1);
+        assert_eq!(ran[0].app_name, "g1");
+        assert_eq!(ran[0].runner, Runner::Legendary);
+        assert!(ran[0].should_remove_prefix);
+        assert!(!ran[0].should_remove_setting);
+
+        let failed = tauri::async_runtime::block_on(uninstall_channel(&args, |_| async {
+            Err(SHUTTING_DOWN.to_string())
+        }));
+        assert_eq!(failed, Err(SHUTTING_DOWN.to_string()));
+        // Without an installed engine context the production body refuses before anything runs.
+        let unready =
+            tauri::async_runtime::block_on(uninstall_channel(&args, uninstall_in_process));
+        assert_eq!(unready, Err(NOT_READY.to_string()));
     }
 }

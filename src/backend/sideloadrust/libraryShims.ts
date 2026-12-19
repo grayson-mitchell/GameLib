@@ -1,7 +1,4 @@
-import {
-  RUST_SIDELOAD_STOP,
-  RUST_SIDELOAD_UNINSTALL
-} from 'common/types/sidecarTransport'
+import { RUST_SIDELOAD_STOP } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
@@ -17,31 +14,13 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  * Every argument list is the channel's own zod tuple (`RustInvokeArgsOf`), so a tuple change is a type error here.
  */
 
-/** The positional arguments a call on channel `C` sends: the channel's own zod tuple. */
-type Args<
-  C extends typeof RUST_SIDELOAD_STOP | typeof RUST_SIDELOAD_UNINSTALL
-> = RustInvokeArgsOf<C>
-
 /**
  * The thin router's `stop`: the tracked kill of the named game's run and, for a game under wine, its wine run and wineserver. Best effort
  * in Rust; an app the library lacks touches nothing and answers `null`. Bounded.
  */
 export async function sideloadStop(
   deps: RustInvokeDeps,
-  appName: string
+  appName: RustInvokeArgsOf<typeof RUST_SIDELOAD_STOP>[0]
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_SIDELOAD_STOP, [appName])
-}
-
-/**
- * The thin router's `uninstall`: `[{ appName, deleteFiles?, knownInstalls?, protectedRoots?, knownTitles? }]`. The game's folder is
- * removed (when asked) only through the `gamelib-safety` guard under the census; a census that could not be read (`knownInstalls: null`
- * or left out) refuses and deletes nothing. Answers `{ stdout, stderr }` with `refused` or `failed` set when it did not go through.
- * Unbounded.
- */
-export async function sideloadUninstall(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_SIDELOAD_UNINSTALL>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_SIDELOAD_UNINSTALL, args)
 }

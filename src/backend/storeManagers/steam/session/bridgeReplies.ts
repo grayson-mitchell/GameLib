@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from 'util'
 import type { GameSettings } from 'common/types'
 import type { InstallResult } from 'common/types/game_manager'
-import { REMOVAL_REASONS, type RemovalReason } from 'common/types/safety'
 import { logWarning, LogPrefix } from 'backend/logger'
 import type { ProvisionBottleResult } from '../bridgeBottleLifecycle'
 import { parseInstallReply } from './installReplies'
@@ -93,55 +92,6 @@ export function parseBridgeUpdateReply(raw: unknown): BridgeInstallReply {
  */
 export function parseInstallFinishReply(raw: unknown): boolean {
   return isObj(raw) && raw.sent === true
-}
-
-/** What `steambridge_uninstall` answers: the removal's outcome, which the driver maps to an `ExecResult`. */
-export type BridgeUninstallReply =
-  | { outcome: 'removed' | 'absent' }
-  | { outcome: 'refused'; reason: RemovalReason; otherKey?: string }
-  | { outcome: 'error'; error: string }
-
-/** What the TS read an unreadable removal reply as (`UNEXPECTED_REMOVE_REPLY`, `bridgeBottleLifecycle.ts`), byte for byte. */
-const UNEXPECTED_REMOVE_REPLY = 'Bottle removal answered unexpectedly'
-
-/**
- * Narrows `steambridge_uninstall` (95.3): `removed` and `absent`; `refused` with a `reason` in the known removal words and
- * an optional string `otherKey`; `error` with its text. Every other shape, a rejection included, and a refusal naming a
- * reason outside the words, is `{ outcome: 'error', error: <the generic removal copy> }` with one warning: an unreadable
- * answer is a removal that did not complete, never a removed bottle. A caller that must tell the observation failing
- * (`steambridge_uninstall:observe-failed`) from the rest reads the rejection before this.
- */
-export function parseBridgeUninstallReply(raw: unknown): BridgeUninstallReply {
-  if (isObj(raw)) {
-    switch (raw.outcome) {
-      case 'removed':
-      case 'absent':
-        return { outcome: raw.outcome }
-      case 'refused':
-        if (
-          typeof raw.reason === 'string' &&
-          (REMOVAL_REASONS as readonly string[]).includes(raw.reason) &&
-          (raw.otherKey === undefined || typeof raw.otherKey === 'string')
-        ) {
-          return {
-            outcome: 'refused',
-            reason: raw.reason as RemovalReason,
-            ...(raw.otherKey !== undefined ? { otherKey: raw.otherKey } : {})
-          }
-        }
-        break
-      case 'error':
-        if (typeof raw.error === 'string') {
-          return { outcome: 'error', error: raw.error }
-        }
-        break
-    }
-  }
-  logWarning(
-    'steambridge_uninstall: the reply is not a removal outcome',
-    LogPrefix.Steam
-  )
-  return { outcome: 'error', error: UNEXPECTED_REMOVE_REPLY }
 }
 
 /**

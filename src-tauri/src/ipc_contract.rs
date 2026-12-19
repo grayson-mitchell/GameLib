@@ -1340,6 +1340,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "toggleDXVK",
     "toggleDXVKNVAPI",
     "toggleVKD3D",
+    "uninstall",
     "updateEosOverlayInfo",
     "updateGame",
     "uploadLogFile",

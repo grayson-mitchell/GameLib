@@ -1,6 +1,5 @@
 import {
   RUST_GOG_EXECUTABLE,
-  RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_IMPORT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIBRARY_SNAPSHOT,
@@ -10,7 +9,6 @@ import {
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR,
-  RUST_GOG_UNINSTALL,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -31,18 +29,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /** The positional arguments a call on channel `C` sends: the channel's own zod tuple. */
 type Args<C extends RustInvokeChannel> = RustInvokeArgsOf<C>
-
-/**
- * The thin router's `uninstall`: `gogdl` removes the install under the removal census, `[appName, { shouldRemovePrefix? }, { knownInstalls
- * | null, protectedRoots?, knownTitles? }]`. A census that could not be read (`knownInstalls: null`) refuses on the crate's
- * `gamelib-safety` guard and deletes nothing. Unbounded.
- */
-export async function gogUninstall(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_UNINSTALL>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_UNINSTALL, args)
-}
 
 /**
  * The boot pull of the library mirror (92.1-06): `[]`, answering the whole Rust library state as `{ rev, games, installed,
@@ -131,12 +117,4 @@ export async function gogImport(
   args: Args<typeof RUST_GOG_IMPORT>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_GOG_IMPORT, args)
-}
-
-/** The thin router's `forceUninstall`: `[appName]`, taking the entry out of `installed.json` and deleting no file. Answers `null`. */
-export async function gogForceUninstall(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_FORCE_UNINSTALL>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_FORCE_UNINSTALL, args)
 }

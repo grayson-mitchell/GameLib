@@ -76,30 +76,6 @@ const CASES: ReadonlyArray<{
     reply: { result: { status: 'done' }, nativeOrphan: false }
   },
   {
-    name: 'steamlaunchUninstall',
-    call: (rust) =>
-      shims.steamlaunchUninstall(rust, '400', {
-        roots: { steamRoot: '/Steam' },
-        bridgeAuthoritative: false,
-        knownInstalls: null,
-        protectedRoots: ['/Applications']
-      }),
-    channel: 'steamlaunch_uninstall',
-    args: [
-      {
-        appId: '400',
-        facts: {
-          roots: { steamRoot: '/Steam' },
-          bridgeAuthoritative: false,
-          knownInstalls: null,
-          protectedRoots: ['/Applications']
-        }
-      }
-    ],
-    // 96.3-11: a bottled uninstall is Rust's `{ result }`; the bridge route is the one answer left to the TS.
-    reply: { route: 'bridge', bottle: 'GameLibSteamBridge-400' }
-  },
-  {
     name: 'steamlaunchUpdate',
     call: (rust) => shims.steamlaunchUpdate(rust, '400', true),
     channel: 'steamlaunch_update',

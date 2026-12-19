@@ -161,7 +161,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 246 -> 245 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` is deleted; measured 245.
     // 98.2-01 (2026-12-19): 245 -> 244, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 244.
     // 98.2-04 (2026-12-19): 244 -> 243, `steam/bridge/directLaunchVerdictCore.ts` is deleted (the verdict view is Rust's); measured 243.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 243)
+    // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 240)
   })
 
   const FORBIDDEN = [
@@ -468,7 +469,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 246 -> 245 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` is deleted; measured 245.
     // 98.2-01 (2026-12-19): 245 -> 244, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 244.
     // 98.2-04 (2026-12-19): 244 -> 243, `steam/bridge/directLaunchVerdictCore.ts` is deleted (the verdict view is Rust's); measured 243.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 243)
+    // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 240)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

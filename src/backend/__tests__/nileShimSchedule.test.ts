@@ -78,14 +78,16 @@ import { dirname, join } from 'path'
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const BACKEND_FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+const BACKEND_FILES_FLOOR = 318
 // 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
 // 2 -> 1 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` is deleted; measured 1.
 const NILERUST_FILES_FLOOR = 1
 // 24 -> 22 at Phase 93 plan 93-21 (2026-12-17): the install and update shim rows went with the TS download queue.
 // 22 -> 20 at Phase 93 plan 93-22 (2026-12-17): the two bus listener rows are deleted with their frames.
 // 20 -> 18 at Phase 98 plan 98-12 (2026-12-18): `nileChangeInstallPath` and `nileChangeVersionPinnedStatus` are deleted with their router members; measured 18.
-const SCHEDULE_ROWS_FLOOR = 18
+// 18 -> 16 at 98.2-11 (2026-12-19): the two uninstall shim rows are deleted; measured 16.
+const SCHEDULE_ROWS_FLOOR = 16
 const NILERUST_DIR = 'src/backend/nilerust'
 const CHANNEL_PREFIXES = ['RUST_NILE_'] as const
 const LIBRARY_SHIM_FILE = `${NILERUST_DIR}/libraryShims.ts`
@@ -170,18 +172,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     [BOOTSTRAP_FILE],
     98.5
   ),
-  // D-21: the thin router's library and game ops (92.3-09): the library ops are called by `NileRouterLibrary`, the game ops by `NileRouterGame`.
-  // 98-03 (2026-12-18), by the function that reaches each member: forceUninstall by `launchrust/runner.ts`, import and move by `installFlowRegistration.ts`,
-  // uninstall by `utils/uninstaller.ts`, listUpdates by `utils/checkGameUpdates.ts`, refresh by the `refreshLibrary` handler (all 98.2);
-  // installInfo by `dispatch.ts` (98-11) and `macArch/recovery.ts` (98.3); repair, stop and stopGame by the `repair` and `kill` channels
-  // (98.3, D-13); installState and refreshInstalled have no caller outside the router (`protocol.ts` refreshes GOG and Epic only), so they
-  // go with the router library (98.4).
-  routerShim(
-    'nileForceUninstall',
-    'RUST_NILE_FORCE_UNINSTALL',
-    [ROUTER_GAME_FILE],
-    98.2
-  ),
   routerShim('nileImport', 'RUST_NILE_IMPORT', [ROUTER_GAME_FILE], 98.2),
   routerShim(
     'nileInstallInfo',
@@ -219,7 +209,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   routerShim('nileRepair', 'RUST_NILE_REPAIR', [ROUTER_GAME_FILE], 98.3),
   routerShim('nileStop', 'RUST_NILE_STOP', [ROUTER_GAME_FILE], 98.3),
   routerShim('nileStopGame', 'RUST_NILE_STOP_GAME', [ROUTER_GAME_FILE], 98.3),
-  routerShim('nileUninstall', 'RUST_NILE_UNINSTALL', [ROUTER_GAME_FILE], 98.2),
   // 92.3-09 (D-21): the thin router pair over the shims and the mirror. 92.3-12 constructs `NileRouterLibrary` in `createStoreManagers`
   // (`storeManagers/index.ts`) and `NileRouterGame` is built by its `getGame`. 98-03: both go in 98.4, the largest sub-phase among the
   // functions that reach them (`protocol.ts` deep-link lookups, the quit handler's `gameTitle`); the mirror they read goes after them (98.5).
@@ -470,8 +459,11 @@ describe('nileShimSchedule', () => {
   // sides. A channel listed here must have no shim row.
   // Phase 98 plan 98-13 (2026-12-18): `RUST_NILE_CHANGE_INSTALL_PATH` and `RUST_NILE_CHANGE_VERSION_PINNED_STATUS`, listed here by 98-12, are retired
   // (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
+  // 98.2-11 (2026-12-19): the two uninstall shims went with the TS uninstaller; Task 2 retires their constants.
   const SHIMLESS_CHANNELS: readonly string[] = [
+    'RUST_NILE_FORCE_UNINSTALL',
     'RUST_NILE_INSTALL',
+    'RUST_NILE_UNINSTALL',
     'RUST_NILE_UPDATE'
   ]
 
@@ -502,12 +494,10 @@ describe('nileShimSchedule', () => {
     // them (their channels are native), so no row is dated 98 now.
     expect(byPhase(98)).toEqual([])
     expect(byPhase(98.2)).toEqual([
-      'nileForceUninstall',
       'nileImport',
       'nileListUpdates',
       'nileMoveInstall',
-      'nileRefresh',
-      'nileUninstall'
+      'nileRefresh'
     ])
     expect(byPhase(98.3)).toEqual([
       'nileInstallInfo',
@@ -530,7 +520,8 @@ describe('nileShimSchedule', () => {
     expect([98, 98.2, 98.3, 98.4, 98.5].flatMap(byPhase)).toHaveLength(
       SCHEDULE.length
     )
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(13)
+    // 98.2-11: 13 -> 11, the uninstall and force-uninstall shims are deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(11)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

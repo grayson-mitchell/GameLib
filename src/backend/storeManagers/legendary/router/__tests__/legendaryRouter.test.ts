@@ -10,7 +10,6 @@
 import type { ManagerDeps } from 'backend/services/types'
 import type { GameSettings } from 'common/types'
 import {
-  RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_LIST_UPDATEABLE,
@@ -18,8 +17,7 @@ import {
   RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
-  RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_UNINSTALL
+  RUST_LEGENDARY_SYNC_SAVES
 } from 'common/types/sidecarTransport'
 import { legendaryGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { walkStripped, type StrippedFile } from 'backend/testUtils/infoPortGate'
@@ -97,8 +95,6 @@ const run = (over: Record<string, unknown> = {}) => ({
   ...over
 })
 
-let removeShortcuts: jest.SpyInstance
-let removeNonSteamGame: jest.SpyInstance
 let addShortcuts: jest.SpyInstance
 let logError: jest.SpyInstance
 let logWarning: jest.SpyInstance
@@ -109,12 +105,6 @@ beforeEach(() => {
     .spyOn(logger, 'logWarning')
     .mockImplementation(() => undefined)
   logError = jest.spyOn(logger, 'logError').mockImplementation(() => undefined)
-  removeShortcuts = jest
-    .spyOn(shortcuts, 'removeShortcuts')
-    .mockResolvedValue(undefined)
-  removeNonSteamGame = jest
-    .spyOn(shortcuts, 'removeNonSteamGame')
-    .mockResolvedValue(undefined)
   addShortcuts = jest
     .spyOn(shortcuts, 'addShortcuts')
     .mockResolvedValue(undefined)
@@ -122,26 +112,7 @@ beforeEach(() => {
   jest.replaceProperty(environment, 'isWindows', false)
 })
 
-describe('the tracer: an uninstall and a game-info read', () => {
-  test('uninstall sends legendary_uninstall once, then removes the shortcuts and the Steam entry', async () => {
-    const r = rig({ [RUST_LEGENDARY_UNINSTALL]: run() })
-    seed(r.mirror, [legendaryGameInfoFixture({ app_name: APP })])
-    await r.game().uninstall({})
-    expect(r.calls).toEqual([
-      { channel: RUST_LEGENDARY_UNINSTALL, args: [{ appName: APP }] }
-    ])
-    expect(removeShortcuts).toHaveBeenCalledTimes(1)
-    expect(removeNonSteamGame).toHaveBeenCalledTimes(1)
-  })
-
-  test('a title the mirror never held still gets both post-steps', async () => {
-    const r = rig({ [RUST_LEGENDARY_UNINSTALL]: run() })
-    await r.game('NeverLoaded').uninstall({})
-    expect(r.of(RUST_LEGENDARY_UNINSTALL)).toHaveLength(1)
-    expect(removeShortcuts).toHaveBeenCalledTimes(1)
-    expect(removeNonSteamGame).toHaveBeenCalledTimes(1)
-  })
-
+describe('the tracer: a game-info read', () => {
   test('a mirror hit answers the mirror entry; a miss answers the sentinel and logs the existing line once', () => {
     const r = rig()
     const entry = legendaryGameInfoFixture({ app_name: APP, title: 'Hit' })
@@ -169,33 +140,6 @@ describe('the tracer: an uninstall and a game-info read', () => {
 })
 
 describe('LegendaryRouterGame members', () => {
-  test('uninstall keeps the post-steps off for a failed or an aborted run and returns the run', async () => {
-    const failed = rig({ [RUST_LEGENDARY_UNINSTALL]: run({ error: 'boom' }) })
-    expect(await failed.game().uninstall({})).toMatchObject({ error: 'boom' })
-    const aborted = rig({ [RUST_LEGENDARY_UNINSTALL]: run({ abort: true }) })
-    expect(await aborted.game().uninstall({})).toMatchObject({ abort: true })
-    expect(removeShortcuts).not.toHaveBeenCalled()
-    expect(removeNonSteamGame).not.toHaveBeenCalled()
-    expect(logError).toHaveBeenCalledTimes(1)
-  })
-
-  test('uninstall rejects with what the transport rejected with (no TS fallback)', async () => {
-    const r = rig({ [RUST_LEGENDARY_UNINSTALL]: new Error('not-ready') })
-    await expect(r.game().uninstall({})).rejects.toThrow('not-ready')
-    expect(removeShortcuts).not.toHaveBeenCalled()
-  })
-
-  test('forceUninstall sends legendary_force_uninstall and logs a failure instead of rejecting', async () => {
-    const r = rig({ [RUST_LEGENDARY_FORCE_UNINSTALL]: null })
-    await r.game().forceUninstall()
-    expect(r.calls).toEqual([
-      { channel: RUST_LEGENDARY_FORCE_UNINSTALL, args: [{ appName: APP }] }
-    ])
-    const bad = rig({ [RUST_LEGENDARY_FORCE_UNINSTALL]: new Error('x') })
-    await expect(bad.game().forceUninstall()).resolves.toBeUndefined()
-    expect(logError).toHaveBeenCalledTimes(1)
-  })
-
   test('repair sends legendary_repair and answers the run, logging its error', async () => {
     const r = rig({ [RUST_LEGENDARY_REPAIR]: run({ error: 'nope' }) })
     expect(await r.game().repair()).toMatchObject({ error: 'nope' })
@@ -482,7 +426,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
+const FILES_FLOOR = 318
 
 describe('member-surface guard (T-91.2-24)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

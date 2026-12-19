@@ -139,7 +139,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 246 -> 245 at Phase 98.2 plan 98.2-01 (2026-12-19): `launchrust/funnelHooks.ts` deleted with the launch hook channel;
 // measured 245.
 // 245 -> 244 at Phase 98.2 plan 98.2-04 (2026-12-19): `steam/bridge/directLaunchVerdictCore.ts` deleted; measured 244.
-const DEFAULT_MIN_BACKEND_FILES = 244
+// 244 -> 241 at Phase 98.2 plan 98.2-11 (2026-12-19): `utils/uninstaller.ts`, `steam/router/uninstallFacts.ts` and
+// `steam/noticeSeq.ts` deleted (`uninstall` is native); measured 241.
+const DEFAULT_MIN_BACKEND_FILES = 241
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

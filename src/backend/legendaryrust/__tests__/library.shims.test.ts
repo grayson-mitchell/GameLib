@@ -6,7 +6,6 @@
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_LIST_UPDATEABLE,
@@ -14,13 +13,11 @@ import {
   RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
-  RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_UNINSTALL
+  RUST_LEGENDARY_SYNC_SAVES
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  legendaryForceUninstall,
   legendaryGetInstallInfo,
   legendaryImport,
   legendaryListUpdateable,
@@ -28,8 +25,7 @@ import {
   legendaryRefresh,
   legendaryRefreshInstalled,
   legendaryRepair,
-  legendarySyncSaves,
-  legendaryUninstall
+  legendarySyncSaves
 } from '../libraryShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
@@ -56,18 +52,6 @@ const REQUEST_CASES: Array<{
   call: (deps: RustInvokeDeps) => Promise<unknown>
   args: unknown[]
 }> = [
-  {
-    name: 'legendaryUninstall',
-    channel: RUST_LEGENDARY_UNINSTALL,
-    call: (d) => legendaryUninstall(d, app),
-    args: [app]
-  },
-  {
-    name: 'legendaryForceUninstall',
-    channel: RUST_LEGENDARY_FORCE_UNINSTALL,
-    call: (d) => legendaryForceUninstall(d, app),
-    args: [app]
-  },
   {
     name: 'legendaryRepair',
     channel: RUST_LEGENDARY_REPAIR,
@@ -160,13 +144,13 @@ describe('libraryShims', () => {
   )
 
   it('the channel names are the wire names the crate answers', () => {
-    expect(RUST_LEGENDARY_UNINSTALL).toBe('legendary_uninstall')
+    expect(RUST_LEGENDARY_REPAIR).toBe('legendary_repair')
     expect(RUST_LEGENDARY_REFRESH_INSTALLED).toBe('legendary_refresh_installed')
   })
 
   it('the schemas refuse a stray key and a platform the crate would refuse', () => {
     expect(() =>
-      rustInvokeArgs[RUST_LEGENDARY_UNINSTALL].parse([{ ...app, extra: 1 }])
+      rustInvokeArgs[RUST_LEGENDARY_REPAIR].parse([{ ...app, extra: 1 }])
     ).toThrow()
     expect(() =>
       rustInvokeArgs[RUST_LEGENDARY_IMPORT].parse([

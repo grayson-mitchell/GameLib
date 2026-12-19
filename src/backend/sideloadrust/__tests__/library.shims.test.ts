@@ -11,7 +11,7 @@ import {
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import { sideloadStop, sideloadUninstall } from '../libraryShims'
+import { sideloadStop } from '../libraryShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -40,25 +40,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_SIDELOAD_STOP,
     call: (d) => sideloadStop(d, 'a'),
     args: ['a']
-  },
-  {
-    name: 'sideloadUninstall',
-    channel: RUST_SIDELOAD_UNINSTALL,
-    call: (d) =>
-      sideloadUninstall(d, [
-        {
-          appName: 'a',
-          deleteFiles: true,
-          protectedRoots: ['/r']
-        }
-      ]),
-    args: [
-      {
-        appName: 'a',
-        deleteFiles: true,
-        protectedRoots: ['/r']
-      }
-    ]
   }
 ]
 

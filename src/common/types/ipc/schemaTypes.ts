@@ -27,21 +27,6 @@ export function nonEmptyString(max = 4096) {
   return z.string().min(1).max(max)
 }
 
-/**
- * Shape-only plain name: one directory entry's worth of text, with no `/`, no backslash, no NUL and
- * not `.` or `..`. It is fs-free (no access, no settings). It stops a renderer value from naming
- * another directory when a handler joins it into a file name. It is defence in depth: the Rust
- * guard's trust root (quick 261120-ux8) stays the containment check. It deliberately does not
- * reject `:` or dots inside a name, because Amazon ids (`amzn1.adg.product.<uuid>`) carry dots and
- * none of the five runners' ids contain a separator.
- */
-export function plainNameArg(max = 4096) {
-  return nonEmptyString(max)
-    .refine((n) => !/[/\\]/.test(n), 'path separator')
-    .refine((n) => !n.includes(String.fromCharCode(0)), 'NUL byte')
-    .refine((n) => n !== '.' && n !== '..', 'dot name')
-}
-
 const RUNNERS = ['legendary', 'gog', 'sideload', 'nile', 'steam'] as const
 // Drift guard both ways: a Runner added to or removed from the union fails tsc here.
 type RunnerListMatchesUnion = Runner extends (typeof RUNNERS)[number]

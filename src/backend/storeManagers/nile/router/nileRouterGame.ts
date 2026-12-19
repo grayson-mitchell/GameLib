@@ -3,7 +3,8 @@
  * router with no state and no orchestration, copying `gogRouterGame.ts`. Every member is one Rust shim call (`nilerust/libraryShims.ts`),
  * one read of the Rust-fed library mirror (`deps.nileRuntime.mirror`), one cross-store util or a fixed no-op; what stays here after a
  * Rust call is what acts on TS-owned state (the desktop shortcuts, the Steam non-Steam entry) and the abort registry entry of a
- * repair. It has no `install` or `update`: the Rust download queue runs both, with their post-install steps (93-15, 93-21).
+ * repair. It has no `install` or `update`: the Rust download queue runs both, with their post-install steps (93-15, 93-21),
+ * and no `uninstall`: Rust runs it (98.2-11).
  *
  * The move census is the shell's since 92.3-13: it builds `knownInstalls` from all five stores and puts it into the
  * `nile_move_install` arguments, so this router sends only `protectedRootsFor`. A census the shell could not read is `null`, which
@@ -16,26 +17,20 @@
 import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
 import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
-import type { Game, InstallResult, RemoveArgs } from 'common/types/game_manager'
+import type { Game, InstallResult } from 'common/types/game_manager'
 import type { NileGameInfo } from 'common/types/nile'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
-import {
-  addShortcuts as addShortcutsUtil,
-  removeNonSteamGame,
-  removeShortcuts as removeShortcutsUtil
-} from 'backend/humbleshortcuts/shortcuts'
+import { addShortcuts as addShortcutsUtil } from 'backend/humbleshortcuts/shortcuts'
 import { isWindows } from 'backend/constants/environment'
 import { protectedRootsFor } from 'backend/safety/protectedRoots'
 import {
-  nileForceUninstall,
   nileImport,
   nileMoveInstall,
   nileRepair,
   nileStop,
-  nileStopGame,
-  nileUninstall
+  nileStopGame
 } from 'backend/nilerust/libraryShims'
 
 /** What the Rust move answers (`{ status, error? }`). */
@@ -44,7 +39,7 @@ const statusAnswer = z.object({
   error: z.string().optional()
 })
 
-/** What a Rust run answers (`ExecResult`): the import, the repair and the uninstall. */
+/** What a Rust run answers (`ExecResult`): the import and the repair. */
 const execAnswer = z.looseObject({
   stdout: z.string(),
   stderr: z.string(),
@@ -151,10 +146,6 @@ export class NileRouterGame implements Game {
     await addShortcutsUtil(this.deps, this, fromMenu)
   }
 
-  async removeShortcuts(): Promise<void> {
-    await removeShortcutsUtil(this.deps, this)
-  }
-
   /** Amazon's launch is Rust's Play funnel (`NileHooks`, 92.3-10); nothing in TS asks an Amazon game to launch. */
   launch(
     _logWriter: LogWriter,
@@ -207,48 +198,6 @@ export class NileRouterGame implements Game {
   /** Amazon Games has no cloud saves. */
   syncSaves(): Promise<string> {
     return Promise.resolve('')
-  }
-
-  /**
-   * The uninstall in Rust (`nile_uninstall`: nile's removal, the install state, the renderer refresh), then the TS post-steps that act
-   * on TS-owned state: the desktop shortcuts and the Steam non-Steam entry, only when the run neither failed nor aborted. The
-   * shortcut inputs (the entry's `installPath` and the rest) are read BEFORE the call: after it the library holds no install path
-   * (92.2-20). Rust has already removed the game when they run, so a post-step that rejects is logged and never turned into a
-   * failed uninstall, and one step's rejection never skips the other (92.3 WR-08).
-   */
-  async uninstall(_args?: RemoveArgs): Promise<ExecResult> {
-    const before = structuredClone(this.getGameInfo())
-    // The same game, answering the entry as it was before Rust removed the install.
-    const asBefore: Game = Object.assign(Object.create(this) as Game, {
-      getGameInfo: () => before
-    })
-    const answer = execAnswer.parse(
-      await nileUninstall(this.deps, [this.appName])
-    )
-    if (answer.error || answer.abort) return answer
-    for (const step of [removeShortcutsUtil, removeNonSteamGame]) {
-      try {
-        await step(this.deps, asBefore)
-      } catch (error) {
-        logWarning(
-          ['Could not clean up the shortcuts of', this.appName, error],
-          LogPrefix.Nile
-        )
-      }
-    }
-    return answer
-  }
-
-  /** Takes the entry out of nile's `installed.json` in Rust and deletes no file. */
-  async forceUninstall(): Promise<void> {
-    try {
-      await nileForceUninstall(this.deps, [this.appName])
-    } catch (error) {
-      logError(
-        [`Could not force-uninstall ${this.appName}:`, error],
-        LogPrefix.Nile
-      )
-    }
   }
 
   /**

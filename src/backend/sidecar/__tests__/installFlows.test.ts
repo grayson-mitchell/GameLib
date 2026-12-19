@@ -21,7 +21,7 @@
  *
  * Mocked only at the DEEPEST boundary this plan's own module docstring names:
  *   - `storeManagers/steam/router/steamRouter` (the `SteamRouterGame` class, 90.2-24) — a factory mock
- *     whose `install`/`update`/`uninstall`/`getGameInfo` are plain jest.fn()s
+ *     whose `install`/`update`/`getGameInfo` are plain jest.fn()s
  *     exposed on the mocked constructor's own `__mocks` property (avoids the
  *     babel-jest-hoist "mock"-prefix TDZ hazard of referencing outer consts
  *     from inside a `jest.mock()` factory). This is what keeps a real
@@ -48,7 +48,7 @@
  * Every other module in the registration/transport/store path
  * (`installFlowRegistration.ts`, `handlers.ts`, `sidecarRpc.ts`,
  * `bootstrap.ts`, `platform/index.ts`, `store_backend.ts`,
- * `backend/utils/uninstaller.ts`, `backend/utils/checkGameUpdates.ts`,
+ * `backend/utils/checkGameUpdates.ts`,
  * `backend/storeManagers` incl. all six library managers,
  * `storeManagers/steam/installLocation.ts`,
  * `storeManagers/steam/nativeInstallSetting.ts`) runs for real, unmodified.
@@ -151,19 +151,18 @@ jest.mock('backend/config', () => {
 // `steamlaunch` slice), so the eligibility-verdict, InstallApp-setting, bridge-bottle and install-root seams they
 // read are no longer mocked here; their cases moved to `steamlaunch_dispatch.rs`'s handler tests.
 
-// ── SteamGame — the deepest boundary this plan's install/uninstall/updateGame
+// ── SteamGame — the deepest boundary this plan's install/updateGame
 // channels touch. Mocked so a real `install` invoke never reaches the real
 // depot-download orchestrator, PICS, or the filesystem. Mock fns are exposed
 // on the mocked constructor's own `__mocks` property rather than referenced
 // via outer `const`s, to avoid the babel-jest-hoist "mock"-prefix TDZ hazard. ─
 // Plan 34.6-06 (REQ-34.6-04): moveInstall/importGame/getSettings added to the
 // same __mocks factory shape — the deepest boundary these two new channels
-// touch, mirroring install/update/uninstall/getGameInfo exactly.
+// touch, mirroring install/update/getGameInfo exactly.
 // 90.2-24: `LibraryManager.getGame` answers the Steam router (`SteamRouterGame`), so the router is the boundary mocked.
 jest.mock('../../storeManagers/steam/router/steamRouter', () => {
   const install = jest.fn()
   const update = jest.fn()
-  const uninstall = jest.fn()
   const getGameInfo = jest.fn()
   const moveInstall = jest.fn()
   const importGame = jest.fn()
@@ -171,7 +170,6 @@ jest.mock('../../storeManagers/steam/router/steamRouter', () => {
   const ctor = jest.fn().mockImplementation(() => ({
     install,
     update,
-    uninstall,
     getGameInfo,
     moveInstall,
     importGame,
@@ -180,7 +178,6 @@ jest.mock('../../storeManagers/steam/router/steamRouter', () => {
   ;(ctor as unknown as { __mocks: Record<string, jest.Mock> }).__mocks = {
     install,
     update,
-    uninstall,
     getGameInfo,
     moveInstall,
     importGame,
@@ -196,13 +193,8 @@ jest.mock('../../storeManagers/steam/router/steamRouter', () => {
 // platformApi fallback chain, which shellFilesFlows.test.ts/wineToolsFlows
 // .test.ts already cover).
 //
-// 260905-mv5 (site 2): `notify` is ALSO now a bare `jest.fn()`, not real via
-// requireActual — this suite's Test 4 lineage needs to observe the `title`
-// argument `uninstallGameCallback`'s catch branch (`backend/utils/
-// uninstaller.ts`) passes to it under a `{}` GameInfo, and nothing else in
-// this file asserted on `notify`'s real Notification/rustInvoke side effect
-// before this change (verified by grep — zero prior references), so no
-// existing assertion is weakened by making it observable. ──────────────────
+// 260905-mv5 (site 2): `notify` is a bare `jest.fn()` too, so a case can
+// observe the OS notification it is handed. ─────────────────────────────────
 jest.mock('../../dialog/dialog', () => ({
   ...jest.requireActual('../../dialog/dialog'),
   showDialogBoxModalAuto: jest
@@ -318,7 +310,6 @@ type MockedSteamGame = {
   __mocks: {
     install: jest.Mock
     update: jest.Mock
-    uninstall: jest.Mock
     getGameInfo: jest.Mock
     moveInstall: jest.Mock
     importGame: jest.Mock
@@ -343,9 +334,6 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     steamGameMocks.update
       .mockReset()
       .mockResolvedValue({ status: 'error', error: 'not implemented' })
-    steamGameMocks.uninstall
-      .mockReset()
-      .mockResolvedValue({ stdout: '', stderr: '' })
     steamGameMocks.getGameInfo
       .mockReset()
       .mockReturnValue({ title: 'Install Flows Test Game' })
@@ -366,7 +354,6 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     ;(SteamGame as unknown as jest.Mock).mockImplementation(() => ({
       install: steamGameMocks.install,
       update: steamGameMocks.update,
-      uninstall: steamGameMocks.uninstall,
       getGameInfo: steamGameMocks.getGameInfo,
       moveInstall: steamGameMocks.moveInstall,
       importGame: steamGameMocks.importGame,
@@ -408,99 +395,14 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
   )
 
   // `install` and `updateGame` are native invokes of the Rust `downloads` slice (93-17): their
-  // validation and enqueue are tested in `downloads_dispatch.rs`.
-  it('93-17: install and updateGame are no longer registered on the sidecar', () => {
+  // validation and enqueue are tested in `downloads_dispatch.rs`. `uninstall` is native since 98.2-11
+  // (`uninstall_native.rs` and the `golden_uninstall` cases of `gamelib-app`).
+  it('93-17, 98.2-11: install, updateGame and uninstall are not registered on the sidecar', () => {
     boot()
-    for (const channel of ['install', 'updateGame']) {
+    for (const channel of ['install', 'updateGame', 'uninstall']) {
       expect(handlerRegistry.has(channel)).toBe(false)
       expect(listenerRegistry.has(channel)).toBe(false)
     }
-  })
-
-  // Test 4: uninstall resolves and delegates to the runner-generic
-  // uninstallGameCallback (registered UNCHANGED, D-05b).
-  it('Test 4: uninstall resolves and delegates to the real uninstallGameCallback', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'uninstall-1', 'uninstall', [
-      '999001',
-      'steam',
-      false,
-      false
-    ])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'uninstall-1')
-    expect(response).toMatchObject({ id: 'uninstall-1', ok: true })
-    expect(steamGameMocks.uninstall).toHaveBeenCalledTimes(1)
-    expect(steamGameMocks.getGameInfo).toHaveBeenCalled()
-
-    // uninstallGameCallback's own 'uninstalling' status push, proving the
-    // real (unmodified) function ran, not a reimplementation.
-    const uninstallingFrame = frames.find(
-      (frame) =>
-        frame.kind === 'frontendMessage' &&
-        frame.channel === 'gameStatusUpdate' &&
-        ((frame.args as unknown[])?.[0] as { status?: string })?.status ===
-          'uninstalling'
-    )
-    expect(uninstallingFrame).toBeDefined()
-  })
-
-  // Test 4b (260905-mv5, site 2): uninstallGameCallback's catch branch
-  // (`backend/utils/uninstaller.ts`) re-reads `game.getGameInfo()` itself,
-  // exactly like the install-failure surfaces 260905-luf already fixed.
-  // Steam's `getGameInfo()` can return `{} as GameInfo` on a double cache
-  // miss (D-01, kept as the sentinel — not relitigated here); this pins
-  // that the uninstall-error OS notification never renders a nameless
-  // subject in that case.
-  it('260905-mv5 (site 2): notifies with a non-empty title on an uninstall() rejection, even when getGameInfo() returns {}', async () => {
-    steamGameMocks.getGameInfo.mockReturnValue({})
-    steamGameMocks.uninstall.mockRejectedValue(new Error('uninstall failed'))
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'uninstall-mv5-1', 'uninstall', [
-      '999002',
-      'steam',
-      false,
-      false
-    ])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'uninstall-mv5-1')
-    expect(response).toMatchObject({ id: 'uninstall-mv5-1', ok: true })
-    expect(mockedNotify).toHaveBeenCalledTimes(1)
-    const notifyArg = mockedNotify.mock.calls[0][0] as { title?: string }
-    expect(notifyArg.title).toBeTruthy()
-  })
-
-  // No-regression (260905-mv5, site 2): the fallback must never shadow a
-  // real, present title. `appName` ('999002') below is a value that would
-  // never plausibly be mistaken for the live title, so this assertion is
-  // defeated by a PRECEDENCE-SWAP revert (`appName || live || fallback`
-  // instead of `live || fallback || appName` inside gameTitle.ts's
-  // pickTitle) -- re-verified by hand for this site specifically (not just
-  // by analogy to askForceUninstall.test.ts's sibling no-regression test):
-  // swapping pickTitle's operand order turns this test RED (received
-  // '999002', not 'Real Live Title'), confirming the assertion discriminates
-  // the axis under test.
-  it('260905-mv5 (site 2, no regression): notifies with the LIVE title on an uninstall() rejection, never the raw appName', async () => {
-    steamGameMocks.getGameInfo.mockReturnValue({ title: 'Real Live Title' })
-    steamGameMocks.uninstall.mockRejectedValue(new Error('uninstall failed'))
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'uninstall-mv5-2', 'uninstall', [
-      '999002',
-      'steam',
-      false,
-      false
-    ])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'uninstall-mv5-2')
-    expect(response).toMatchObject({ id: 'uninstall-mv5-2', ok: true })
-    expect(mockedNotify).toHaveBeenCalledTimes(1)
-    const notifyArg = mockedNotify.mock.calls[0][0] as { title?: string }
-    expect(notifyArg.title).toBe('Real Live Title')
   })
 
   // Test 5: checkGameUpdates resolves a string[] across all runners (D-12,

@@ -95,7 +95,8 @@ import { dirname, join } from 'path'
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const BACKEND_FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+const BACKEND_FILES_FLOOR = 318
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -193,9 +194,7 @@ const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
   'src/backend/storeManagers/steam/engine/prepareBottle.ts',
   // 87-65 (F3): shutdownWine routes a CrossOver bottle overlay's Stop to the bottle's wineserver kill.
-  'src/backend/utils.ts',
-  // 87-70 (F5): removePrefix routes a non-Steam game's own per-game bottle to the crate's removal op.
-  'src/backend/utils/uninstaller.ts'
+  'src/backend/utils.ts'
 ]
 /** Every non-test importer of `enginewine/launch.ts` (the check is per file, so every row of that file lists them all). */
 const LAUNCH_SHIM_IMPORTERS: readonly string[] = [
@@ -329,21 +328,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // `shutdownWine` in `utils.ts`, the non-Steam CrossOver overlay Stop, which ports with the 98 shell cutover.
     // 98-02 (2026-12-17): 98 -> 98.3. Last caller `shutdownWine` in `utils.ts`, reached from the Epic and GOG router `stop()` that the `kill` channel runs (kill is 98.3).
     deletedBy: 98.3
-  },
-  // 96.3-15: `requestBottleReap` (the one-call shim of the reap op) went with its last caller, `bridgeBottleReap.ts`, and the
-  // setup it served; the Rust lifecycle reaps in process. The op itself, `engine_bottle_reap_survivors`, lost its channel in 96.4-06.
-  // 87-70 (F5, the user's 2026-11-24 gap decision 5): the non-Steam uninstall removes a game's own per-game bottle
-  // through the crate op. Its one caller is `utils/uninstaller.ts` `removePrefix`, which serves every non-Steam
-  // runner; no ROADMAP section names that file (Phase 91 ports Epic and Phase 92 GOG, Amazon and sideload, each as
-  // "uninstall a game"), so it goes with the join phase, 98, like the other shims whose callers have no single owner.
-  {
-    name: 'removeGameBottle',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_BOTTLE_REMOVE_PER_GAME',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.2. Last caller `removePrefix` in `utils/uninstaller.ts` (uninstall, 98.2).
-    deletedBy: 98.2
   },
   // 95.1-15 (D-06): the Steam bridge's per-game bottle removal. `library/acfState.ts` (96) is its last live caller, so
   // it goes with that phase.

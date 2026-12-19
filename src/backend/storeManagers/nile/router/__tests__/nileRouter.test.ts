@@ -126,8 +126,6 @@ const run = (over: Record<string, unknown> = {}) => ({
 let logError: jest.SpyInstance
 let logWarning: jest.SpyInstance
 let logInfo: jest.SpyInstance
-let removeShortcuts: jest.SpyInstance
-let removeNonSteamGame: jest.SpyInstance
 let addShortcuts: jest.SpyInstance
 
 beforeEach(() => {
@@ -136,12 +134,6 @@ beforeEach(() => {
     .spyOn(logger, 'logWarning')
     .mockImplementation(() => undefined)
   logError = jest.spyOn(logger, 'logError').mockImplementation(() => undefined)
-  removeShortcuts = jest
-    .spyOn(shortcuts, 'removeShortcuts')
-    .mockResolvedValue(undefined)
-  removeNonSteamGame = jest
-    .spyOn(shortcuts, 'removeNonSteamGame')
-    .mockResolvedValue(undefined)
   addShortcuts = jest
     .spyOn(shortcuts, 'addShortcuts')
     .mockResolvedValue(undefined)
@@ -294,94 +286,6 @@ describe('the tracer: the router answers what the TS manager recorded (golden/fa
   })
 })
 
-// ---- the uninstall post-steps ---------------------------------------------------------------------------------------------
-
-describe('NileRouterGame.uninstall: the shortcut inputs are read before Rust removes the install', () => {
-  const installedEntry = () =>
-    entry({
-      is_installed: true,
-      install: { install_path: '/games/Oracle App A', platform: 'Windows' }
-    })
-
-  /** What each post-step was told the game's install path was, in call order. */
-  function trace() {
-    const order: string[] = []
-    const paths: Array<string | undefined> = []
-    const record =
-      (name: string) =>
-      (_deps: unknown, game: { getGameInfo: () => NileGameInfo }) => {
-        order.push(name)
-        paths.push(game.getGameInfo().install.install_path)
-        return Promise.resolve(undefined)
-      }
-    removeShortcuts.mockImplementation(record('removeShortcuts'))
-    removeNonSteamGame.mockImplementation(record('removeNonSteamGame'))
-    return { order, paths }
-  }
-
-  test('a done uninstall reads the entry first, calls nile_uninstall, then runs removeShortcuts and removeNonSteamGame with the install path read before', async () => {
-    const t = trace()
-    // Rust's uninstall as it behaves: the library loses the install path, then the run answers.
-    const r: Rig = rig({
-      nile_uninstall: () => {
-        seed(r.mirror, [entry()])
-        return run()
-      }
-    })
-    seed(r.mirror, [installedEntry()])
-    expect(await r.game().uninstall({})).toEqual(run())
-    expect(r.calls).toEqual([{ channel: 'nile_uninstall', args: [APP] }])
-    // The mirror no longer holds the install path, yet both steps were told the path from before the call.
-    expect(r.mirror.game(APP)?.install.install_path).toBeUndefined()
-    expect(t.order).toEqual(['removeShortcuts', 'removeNonSteamGame'])
-    expect(t.paths).toEqual(['/games/Oracle App A', '/games/Oracle App A'])
-  })
-
-  test.each([
-    ['failed', { error: 'boom' }],
-    ['aborted', { abort: true }]
-  ])('a %s uninstall runs neither post-step', async (_name, over) => {
-    const r = rig({ nile_uninstall: run(over) })
-    seed(r.mirror, [installedEntry()])
-    const answer = await r.game().uninstall({})
-    expect(answer).toEqual(run(over))
-    expect(removeShortcuts).not.toHaveBeenCalled()
-    expect(removeNonSteamGame).not.toHaveBeenCalled()
-  })
-
-  test.each([
-    ['removeShortcuts', () => removeShortcuts],
-    ['removeNonSteamGame', () => removeNonSteamGame]
-  ])(
-    '92.3 WR-08: a %s that rejects after Rust removed the game is logged, still runs the other step and answers the uninstall',
-    async (_name, failing) => {
-      failing().mockRejectedValue(new Error('rust-invoke-failed'))
-      const r = rig({ nile_uninstall: run({ stdout: 'removed' }) })
-      seed(r.mirror, [installedEntry()])
-      await expect(r.game().uninstall({})).resolves.toEqual(
-        run({ stdout: 'removed' })
-      )
-      expect(removeShortcuts).toHaveBeenCalledTimes(1)
-      expect(removeNonSteamGame).toHaveBeenCalledTimes(1)
-      expect(logWarning).toHaveBeenCalledTimes(1)
-      expect(logWarning.mock.calls[0]?.[0]).toEqual([
-        'Could not clean up the shortcuts of',
-        APP,
-        expect.any(Error)
-      ])
-    }
-  )
-
-  test('the uninstall answers the TS ExecResult unchanged and sends nothing else to Rust', async () => {
-    const r = rig({ nile_uninstall: run({ stdout: 'removed' }) })
-    seed(r.mirror, [installedEntry()])
-    expect(await r.game().uninstall({ shouldRemovePrefix: true })).toEqual(
-      run({ stdout: 'removed' })
-    )
-    expect(r.calls).toEqual([{ channel: 'nile_uninstall', args: [APP] }])
-  })
-})
-
 // ---- the Game members ------------------------------------------------------------------------------------------------------
 
 /** Lets the fire-and-forget promise chains the router starts settle. */
@@ -485,7 +389,7 @@ describe('NileRouterGame members', () => {
     })
   })
 
-  describe('stop, forceUninstall and the fixed members', () => {
+  describe('stop and the fixed members', () => {
     test('stop ends a run under the app name, then the tracked game run with the wine flag', async () => {
       const r = rig({ nile_stop: { aborted: false }, nile_stop_game: null })
       await r.game().stop(false)
@@ -503,17 +407,6 @@ describe('NileRouterGame members', () => {
       await expect(r.game().stop()).resolves.toBeUndefined()
       expect(r.of('nile_stop_game')).toHaveLength(1)
       expect(logWarning).toHaveBeenCalledTimes(1)
-    })
-
-    test('forceUninstall is one shim call and a rejection is logged, never thrown', async () => {
-      const r = rig({ nile_force_uninstall: null })
-      await r.game().forceUninstall()
-      expect(r.calls).toEqual([
-        { channel: 'nile_force_uninstall', args: [APP] }
-      ])
-      const bad = rig({ nile_force_uninstall: new Error('io') })
-      await expect(bad.game().forceUninstall()).resolves.toBeUndefined()
-      expect(logError).toHaveBeenCalledTimes(1)
     })
 
     test('isNative is the host, whatever the title; syncSaves, launch and the output hook are the TS answers', async () => {
@@ -647,7 +540,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
-const FILES_FLOOR = 321
+// 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
+const FILES_FLOOR = 318
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

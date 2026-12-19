@@ -1,6 +1,6 @@
 /**
  * The settings-document seam (Phase 85 plan 15, D-01, research Pattern 3): `readSettingsDoc`,
- * `writeSettingsDoc`, `dropSettingsDoc` and the reset's `dropAllSettingsDocs` (C-WR-01), and
+ * `writeSettingsDoc` and the reset's `dropAllSettingsDocs` (C-WR-01), and
  * GameConfig reading on top of them (it has no write method since 98.1-06).
  *
  * Over the boot's root a per-game document is a mirror cell keyed `GamesConfig/<app>`: a write
@@ -24,18 +24,14 @@ import type { AppSettings } from 'common/types'
 import { createGameConfigs } from '../../game_config'
 import {
   dropAllSettingsDocs,
-  dropSettingsDoc,
   readSettingsDoc,
-  settingsDocExists,
   writeSettingsDoc
 } from '../settingsDocs'
 import type { StoreFrame, StoreFrameSink } from '../storeFrames'
 import type { StoreBootEnv } from '../storeRoot'
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 import { createTestAppPaths } from '../../testUtils/testAppPaths'
-import { createTestAppRuntime } from '../../testUtils/testAppRuntime'
 import { fakeSafetyRustInvoke } from '../../testUtils/fakeSafetyRust'
-import { uninstallGameCallback } from '../../utils/uninstaller'
 import { resetHeroic } from '../../utils'
 import { isStoreMirrorEvent, type StoreMirrorEvent } from '../mirrorCell'
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
@@ -206,15 +202,14 @@ describe('the tracer: one per-game setting end to end', () => {
   })
 })
 
-describe('readSettingsDoc / writeSettingsDoc / dropSettingsDoc', () => {
+describe('readSettingsDoc / writeSettingsDoc', () => {
   it('a missing Rust-owned document reads as absent and creates no cell', () => {
     const { root } = build({ silent: true })
     expect(readSettingsDoc(root, gamePath())).toBeUndefined()
-    expect(settingsDocExists(root, gamePath())).toBe(false)
     expect(root.mirrors.peek(gamePath())).toBeUndefined()
   })
 
-  it('a written document exists before it is applied and reads back whole', () => {
+  it('a written document reads back whole before it is applied', () => {
     const { root, frames } = build({ silent: true })
     writeSettingsDoc(root, configPath(), {
       defaultSettings: { language: 'de' },
@@ -223,26 +218,10 @@ describe('readSettingsDoc / writeSettingsDoc / dropSettingsDoc', () => {
     expect(frames.map((f) => [f.store, f.op])).toEqual([
       ['settings/global', 'replace']
     ])
-    expect(settingsDocExists(root, configPath())).toBe(true)
     expect(readSettingsDoc(root, configPath())).toEqual({
       defaultSettings: { language: 'de' },
       version: 'v2'
     })
-  })
-
-  it('dropSettingsDoc forgets the cell, so a later read goes to disk (absent after a removal)', () => {
-    const { root } = build()
-    writeSettingsDoc(root, gamePath(), {
-      [APP]: { maxSharpness: 1 },
-      version: 'v2'
-    })
-    expect(readSettingsDoc(root, gamePath())).toBeDefined()
-    rmSync(gamePath())
-    // The cell still holds the deleted document until it is dropped.
-    expect(readSettingsDoc(root, gamePath())).toBeDefined()
-    expect(dropSettingsDoc(root, gamePath())).toBe(true)
-    expect(readSettingsDoc(root, gamePath())).toBeUndefined()
-    expect(dropSettingsDoc(root, gamePath())).toBe(false)
   })
 
   it('a path that is not a settings document is read from the file and takes no write', () => {
@@ -262,139 +241,6 @@ describe('readSettingsDoc / writeSettingsDoc / dropSettingsDoc', () => {
     mkdirSync(gamesConfig())
     writeFileSync(gamePath(), '{not json')
     expect(() => readSettingsDoc(docs, gamePath())).toThrow()
-    expect(dropSettingsDoc(docs, gamePath())).toBe(false)
-  })
-})
-
-/**
- * T-85-38, the TS half: an uninstall whose settings removal reports `removed` drops the document's
- * cell, so this process stops serving the deleted settings and the next read goes to disk. The
- * Rust half (eviction of open and queued stores, nothing recreated, the drain included) is `cargo
- * test --bin gamelib-shell safety`.
- */
-describe('uninstall drops the settings cell when the removal reports removed (T-85-38)', () => {
-  function uninstallDeps(
-    root: ReturnType<typeof build>['root'],
-    requestRustInvoke: RequestRustInvoke,
-    gameConfigs?: ReturnType<typeof build>['gameConfigs']
-  ) {
-    const game = {
-      uninstall: async () => ({}),
-      getSettings: async () => ({ winePrefix: '' }),
-      getGameInfo: () => ({ title: 'Game' })
-    }
-    return {
-      libraryManagers: {
-        sideload: {
-          getGame: () => game,
-          getListOfGames: () => []
-        }
-      },
-      paths: createTestAppPaths(userData, {
-        configPath: configPath(),
-        gamesConfigPath: gamesConfig()
-      }),
-      sendFrontendMessage: jest.fn(),
-      notifications: { show: jest.fn() },
-      config: {
-        getSettings: () => ({ defaultInstallPath: '', sharedWinePrefix: '' })
-      },
-      requestRustInvoke,
-      appRuntime: createTestAppRuntime(),
-      storeRoot: root,
-      gameConfigs
-    } as unknown as Parameters<typeof uninstallGameCallback>[0]
-  }
-
-  it('a removed settings document reads absent afterwards; the cell is gone', async () => {
-    seedGlobal()
-    const { root } = build()
-    writeGame(root, { maxSharpness: 3 })
-    expect(existsSync(gamePath())).toBe(true)
-    expect(root.mirrors.peek(gamePath())).toBeDefined()
-
-    const { requestRustInvoke, calls } = fakeSafetyRustInvoke()
-    await uninstallGameCallback(
-      uninstallDeps(root, requestRustInvoke),
-      undefined,
-      APP,
-      'sideload',
-      false,
-      true
-    )
-
-    const removal = calls.find((c) => c.channel === RUST_SAFETY_REMOVE_TREE)
-    expect(JSON.stringify(removal?.args)).toContain(`${APP}.json`)
-    expect(existsSync(gamePath())).toBe(false)
-    expect(root.mirrors.peek(gamePath())).toBeUndefined()
-    expect(readSettingsDoc(root, gamePath())).toBeUndefined()
-  })
-
-  it('a removed settings document also drops the GameConfig instance, and its old overrides are gone (C-WR-02)', async () => {
-    seedGlobal()
-    const { root, gameConfigs } = build()
-    const before = gameConfigs.get(APP)
-    writeGame(root, { maxSharpness: 3 })
-    expect((await before.getSettings()).maxSharpness).toBe(3)
-
-    const { requestRustInvoke } = fakeSafetyRustInvoke()
-    await uninstallGameCallback(
-      uninstallDeps(root, requestRustInvoke, gameConfigs),
-      undefined,
-      APP,
-      'sideload',
-      false,
-      true
-    )
-
-    const after = gameConfigs.get(APP)
-    expect(after).not.toBe(before)
-    expect((await after.getSettings()).maxSharpness).not.toBe(3)
-  })
-
-  it('a written-but-unapplied document is sent for removal and its cell dropped too', async () => {
-    seedGlobal()
-    const { root, frames } = build({ silent: true })
-    writeGame(root, { maxSharpness: 3 })
-    expect(frames).toHaveLength(1)
-    expect(existsSync(gamePath())).toBe(false)
-
-    const { requestRustInvoke, calls } = fakeSafetyRustInvoke()
-    await uninstallGameCallback(
-      uninstallDeps(root, requestRustInvoke),
-      undefined,
-      APP,
-      'sideload',
-      false,
-      true
-    )
-    const removal = calls.find((c) => c.channel === RUST_SAFETY_REMOVE_TREE)
-    expect(JSON.stringify(removal?.args)).toContain(`${APP}.json`)
-    expect(readSettingsDoc(root, gamePath())).toBeUndefined()
-  })
-
-  it('a refused removal keeps the cell and the settings', async () => {
-    seedGlobal()
-    const { root } = build()
-    writeGame(root, { maxSharpness: 3 })
-    const { requestRustInvoke } = fakeSafetyRustInvoke({
-      checkVerdict: 'no',
-      reason: 'nested-known-install'
-    })
-    await uninstallGameCallback(
-      uninstallDeps(root, requestRustInvoke),
-      undefined,
-      APP,
-      'sideload',
-      false,
-      true
-    )
-    expect(existsSync(gamePath())).toBe(true)
-    expect(root.mirrors.peek(gamePath())).toBeDefined()
-    expect(
-      (readSettingsDoc(root, gamePath())?.[APP] as Record<string, unknown>)
-        .maxSharpness
-    ).toBe(3)
   })
 })
 
@@ -518,7 +364,6 @@ describe('reset drops every settings cell when the removal reports removed (C-WR
     for (const path of docs) {
       expect(root.mirrors.peek(path)).toBeUndefined()
       expect(readSettingsDoc(root, path)).toBeUndefined()
-      expect(settingsDocExists(root, path)).toBe(false)
     }
     expect(appState.relaunch).not.toHaveBeenCalled()
 

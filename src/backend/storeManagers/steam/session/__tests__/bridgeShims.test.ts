@@ -53,29 +53,6 @@ const CASES: ReadonlyArray<{
     args: [{ appId: '200510' }]
   },
   {
-    name: 'steambridgeUninstall',
-    call: (rust) =>
-      shims.steambridgeUninstall(rust, {
-        appId: '200510',
-        removal: { knownInstalls: [], selfKey: 'steam:200510' },
-        observe: {
-          roots: { steamRoot: '/steam' },
-          bridgeAuthoritative: false
-        }
-      }),
-    channel: 'steambridge_uninstall',
-    args: [
-      {
-        appId: '200510',
-        removal: { knownInstalls: [], selfKey: 'steam:200510' },
-        observe: {
-          roots: { steamRoot: '/steam' },
-          bridgeAuthoritative: false
-        }
-      }
-    ]
-  },
-  {
     name: 'steambridgeRemoveAllCopies',
     call: (rust) =>
       shims.steambridgeRemoveAllCopies(rust, {
@@ -247,7 +224,6 @@ describe('the bridge reply narrowers (95-01)', () => {
       'parseBridgeBottleSettingsReply',
       'parseBridgeInstallReply',
       'parseBridgeRunningReply',
-      'parseBridgeUninstallReply',
       'parseBridgeUpdateReply',
       'parseBridgeVerifyReply',
       'parseDrmPrefetchReply',
@@ -371,84 +347,6 @@ describe('parseInstallFinishReply (95.2-11)', () => {
   ])('answers false on %s', (_label, raw) => {
     expect(replies.parseInstallFinishReply(raw)).toBe(false)
   })
-})
-
-describe('parseBridgeUninstallReply (95.3-14)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  const failedClosed = {
-    outcome: 'error',
-    error: 'Bottle removal answered unexpectedly'
-  }
-
-  it.each([
-    ['a removed bottle', { outcome: 'removed' }, { outcome: 'removed' }],
-    ['an absent bottle', { outcome: 'absent' }, { outcome: 'absent' }],
-    [
-      'a refusal with its reason',
-      { outcome: 'refused', reason: 'is-protected-root' },
-      { outcome: 'refused', reason: 'is-protected-root' }
-    ],
-    [
-      'a refusal naming the other game',
-      { outcome: 'refused', reason: 'nested-known-install', otherKey: 'gog:1' },
-      { outcome: 'refused', reason: 'nested-known-install', otherKey: 'gog:1' }
-    ],
-    [
-      'a bottle-only refusal word',
-      { outcome: 'refused', reason: 'in-use' },
-      { outcome: 'refused', reason: 'in-use' }
-    ],
-    [
-      'an error with its text',
-      { outcome: 'error', error: 'Bottle removal for app 7 did not complete' },
-      { outcome: 'error', error: 'Bottle removal for app 7 did not complete' }
-    ]
-  ])('passes %s with no warning', (_label, raw, expected) => {
-    expect(replies.parseBridgeUninstallReply(raw)).toEqual(expected)
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('drops members it does not know', () => {
-    expect(
-      replies.parseBridgeUninstallReply({ outcome: 'removed', extra: 1 })
-    ).toEqual({ outcome: 'removed' })
-  })
-
-  it.each([
-    ['an unknown outcome word', { outcome: 'gone' }],
-    ['no outcome', {}],
-    ['a non-string outcome', { outcome: 7 }],
-    ['a refusal with no reason', { outcome: 'refused' }],
-    [
-      'a refusal with a reason outside the words',
-      { outcome: 'refused', reason: 'nope' }
-    ],
-    ['a refusal with a non-string reason', { outcome: 'refused', reason: 7 }],
-    [
-      'a refusal with a non-string otherKey',
-      { outcome: 'refused', reason: 'is-protected-root', otherKey: 7 }
-    ],
-    ['an error with no text', { outcome: 'error' }],
-    ['an error with a non-string text', { outcome: 'error', error: 7 }],
-    ['an array', [{ outcome: 'removed' }]],
-    ['a bare string', 'removed'],
-    ['null', null],
-    ['undefined', undefined],
-    ['a rejection', new Error('steambridge:not-ready')]
-  ])(
-    'fails closed to the generic removal error with one warning on %s',
-    (_label, raw) => {
-      expect(replies.parseBridgeUninstallReply(raw)).toEqual(failedClosed)
-      expect(warn).toHaveBeenCalledTimes(1)
-    }
-  )
 })
 
 describe('parseRemoveAllCopiesReply (96.3-12)', () => {

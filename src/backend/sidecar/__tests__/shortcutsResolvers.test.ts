@@ -8,15 +8,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import {
-  RUST_SHORTCUTS_ADD,
-  RUST_SHORTCUTS_REMOVE,
-  RUST_SHORTCUTS_STEAM_REMOVE
-} from 'common/types/sidecarTransport'
+import { RUST_SHORTCUTS_ADD } from 'common/types/sidecarTransport'
 import {
   addShortcuts,
-  removeNonSteamGame,
-  removeShortcuts,
   type ShortcutResolverDeps
 } from 'backend/humbleshortcuts/shortcuts'
 import type { Game } from 'common/types/game_manager'
@@ -141,24 +135,6 @@ describe('the store managers resolvers (same signature, notify false)', () => {
     expect(read).toBe(true)
     await pending
   })
-
-  it('removeShortcuts and removeNonSteamGame send their own channel with notify false and the Steam path', async () => {
-    const remove = rig()
-    await removeShortcuts(remove.deps, game(legendaryInfo))
-    expect((remove.calls[0] as Call)[0]).toBe(RUST_SHORTCUTS_REMOVE)
-    expect(sent(remove)).toMatchObject({
-      game: { appName: 'AppName' },
-      notify: false
-    })
-
-    const steam = rig()
-    await removeNonSteamGame(steam.deps, game(legendaryInfo))
-    expect((steam.calls[0] as Call)[0]).toBe(RUST_SHORTCUTS_STEAM_REMOVE)
-    expect(sent(steam)).toMatchObject({
-      game: { appName: 'AppName' },
-      settings: { defaultSteamPath: '/steam' }
-    })
-  })
 })
 
 describe('the GOG lookups of an input', () => {
@@ -224,13 +200,5 @@ describe('the GOG lookups of an input', () => {
       await addShortcuts(rigged.deps, gog({}))
       expect(sent(rigged).game).not.toHaveProperty('gogExecutable')
     })
-  })
-
-  it('a removal looks neither up', async () => {
-    const rigged = rig()
-    await removeShortcuts(rigged.deps, gog({}))
-    await removeNonSteamGame(rigged.deps, gog({}))
-    expect(rigged.productApi).not.toHaveBeenCalled()
-    expect(rigged.getExecutable).not.toHaveBeenCalled()
   })
 })

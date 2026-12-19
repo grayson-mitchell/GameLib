@@ -4,7 +4,7 @@
  * re-routed onto the real download queue in Phase 32 Plan 02, D-01; `moveInstall`/
  * `importGame` added Phase 34.6 Plan 06, REQ-34.6-04/REQ-34.6-13, D-02).
  *
- * Registers exactly ten invoke handlers the Tauri build's install-slice
+ * Registers exactly three invoke handlers the Tauri build's install-slice
  * needs onto platformApi's `ipcMain` recorder, importing the REAL backend
  * code paths unchanged (mirrors `steamFlowRegistration.ts`'s own objective —
  * prove the real logic runs behind the new transport, not a
@@ -30,10 +30,8 @@
  *   - `updateGame` -> the identical re-route shape, deriving
  *     `params.path`/`platformToInstall` from `gameInfo.install` exactly like
  *     `ipc_handler.ts`'s own `updateGame` handler, then `addToQueue()`.
- *   - `uninstall` -> `uninstallGameCallback` (`backend/utils/uninstaller.ts`)
- *     reused UNCHANGED (D-05b). It already emits its own
- *     `uninstalling`/`done` status updates and already suppresses the
- *     duplicate Steam toast (GAME-03) — no reshaping needed.
+ *   - `uninstall`: native Rust since Phase 98.2 (98.2-11), the `app-shell` slice
+ *     (`uninstall_native.rs`); not registered here.
  *   - `getSteamUpdateInfo`: native Rust since Phase 90.1 (90.1-20, D-06), the
  *     `steaminstall` slice (`nativeChannels.json`); not registered here.
  *   - `getSteamOptInDlc`: native Rust since Phase 90.1 (90.1-20, D-06), the same
@@ -64,7 +62,7 @@
  *     re-dispositioned as a deliberate, accepted residual — see
  *     `.planning/todos/completed/2026-08-24-importgame-wineprefix-wineversion-not-contained-by-34-6-11.md`.
  *
- * `uninstallGameCallback`/`checkGameUpdates`/`addToQueue` all "genuinely span
+ * `checkGameUpdates`/`addToQueue` both "genuinely span
  * multiple store managers" (checklist step 2's own curated-import carve-out)
  * via the managers library, which each imports for itself — that import is
  * correct, not a discipline violation (RESEARCH Q2 confirmed the cost is
@@ -115,10 +113,6 @@ import {
 // init order differs) — this fix is per-file, not "once is enough", because
 // each curated registration module is its own independent entry point into
 // the bundle's module graph.
-import {
-  uninstallGameCallback,
-  type UninstallerDeps
-} from '../utils/uninstaller'
 import { checkGameUpdates } from '../utils/checkGameUpdates'
 import type { ManagerDepsSource } from '../services/managerDeps'
 import { resolveGameTitle } from '../utils/gameTitle'
@@ -142,12 +136,7 @@ import type { StatusUpdateDeps } from '../appRuntime'
 import { logError, logInfo, LogPrefix } from '../logger'
 import i18next from 'i18next'
 import { RUST_SETTINGS_WRITE_CONFIG } from 'common/types/sidecarTransport'
-import type {
-  ImportGameArgs,
-  MoveGameArgs,
-  Runner,
-  StatusPromise
-} from 'common/types'
+import type { ImportGameArgs, MoveGameArgs, StatusPromise } from 'common/types'
 
 // Plan 34.6-19 (REQ-34.6-05): moveInstall's and importGame's rejection
 // dialogs share the same title. Resolving it through one call site keeps
@@ -176,54 +165,13 @@ function statusDeps(
 }
 
 /**
- * Registers the four install-slice invoke handlers (`install` and `updateGame` are not among
+ * Registers the three install-slice invoke handlers (`install` and `updateGame` are not among
  * them: they are native invokes of the Rust `downloads` slice). Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the
  * imports above; the caller decides when registration onto the handler
  * registry happens.
  */
 export function registerInstallFlows(deps: InstallFlowDeps): void {
-  // uninstallGameCallback's own signature types its first parameter as
-  // the Event type Electron itself exports (uninstaller.ts sources it
-  // directly out of that module) — no file under src/backend/sidecar/ may
-  // import that module, even for a type-only
-  // reference, so the substitution is wrapped in a same-body, widened-event
-  // cast rather than changing uninstallGameCallback itself. The function
-  // body reached at runtime is entirely unmodified; only the type of the
-  // (always-unused, always-undefined-at-runtime, per sidecarRpc's
-  // dispatchInvoke) event parameter is widened here.
-  deps.ipc.handle('uninstall', (event: unknown, ...args: unknown[]) =>
-    (
-      uninstallGameCallback as (
-        deps: UninstallerDeps,
-        event: unknown,
-        appName: string,
-        runner: Runner,
-        shouldRemovePrefix: boolean,
-        shouldRemoveSetting: boolean
-      ) => Promise<void>
-    )(
-      {
-        libraryManagers: deps.managers.library,
-        config: deps.config,
-        notifications: deps.host.notifications,
-        paths: deps.paths,
-        sendFrontendMessage: deps.host.sendFrontendMessage,
-        requestRustInvoke: deps.host.requestRustInvoke,
-        appRuntime: deps.appRuntime,
-        // 85-15: a removed settings document's mirror cell is dropped (dropSettingsDoc).
-        storeRoot: deps.storeRoot,
-        // C-WR-02: and its cached per-game config instance is forgotten.
-        gameConfigs: deps.gameConfigs
-      },
-      event,
-      args[0] as string,
-      args[1] as Runner,
-      args[2] as boolean,
-      args[3] as boolean
-    )
-  )
-
   // Phase 90.1 (90.1-20, D-06, D-15): `getSteamUpdateInfo` and `getSteamOptInDlc` are native invokes of the Rust
   // `steaminstall` slice (`nativeChannels.json`, `steaminstall_dispatch.rs`), with the same replies. The sidecar
   // registers neither, so each channel has one owner (no fallback).
@@ -336,7 +284,7 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
 
         // No `event` property (sidecar invoke handlers never have a real one — this handler's
         // own `_event` is always `undefined` at runtime, per sidecarRpc.ts's dispatchInvoke,
-        // exactly like the `uninstall` handler's cast above): takes
+        // exactly like every handler here): takes
         // `showDialogBoxModalAuto`'s `sendFrontendMessage('showDialog', ...)` branch
         // (`dialog.ts:23-31`), which never throws. `main.ts`'s own `event` argument was always
         // the real invoke event; omitting it here is the same mechanical, non-semantic

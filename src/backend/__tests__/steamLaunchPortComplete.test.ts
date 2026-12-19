@@ -710,7 +710,8 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
       t.f.endsWith('steamLaunchShimSchedule.test.ts')
     )
     const rows = relocationRows(launch?.text ?? '')
-    assertAtOrAboveFloor('router rows', rows.router, 5)
+    // 98.2-11 (2026-12-19): 5 -> 4, the `driveBridgeUninstall` router branch row is deleted; measured 4.
+    assertAtOrAboveFloor('router rows', rows.router, 4)
     assertAtOrAboveFloor('launch shim rows', rows.shims, 2)
     // 95.3-17 (2026-12-10): 20 -> 19. The update's two rows (bridgeUpdateRoute.ts, in the schedule and in ROUTER_BRANCHES) left
     // with the deleted route; driveBridgeUpdate's rows name bridgeMaintenanceDriver.ts (STEAM_DIR), as the uninstall's do.
@@ -735,7 +736,7 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
     expect(phase902Rows('    deletedBy: 97\n')).toBe(0)
     const empty = relocationRows('')
     expect(empty).toEqual({ router: 0, shims: 0, bridge: 0 })
-    expect(() => assertAtOrAboveFloor('router rows', empty.router, 5)).toThrow(
+    expect(() => assertAtOrAboveFloor('router rows', empty.router, 4)).toThrow(
       /router rows/
     )
     expect(
@@ -1165,8 +1166,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  * measured 209.
  *
  * 209 -> 208 at the same plan: the `gogAchievementsClear` row left `gogShimSchedule.test.ts` with its shim; measured 208.
+ *
+ * 208 -> 199 at Phase 98.2 plan 98.2-11 (2026-12-19): the uninstall rows left the shim schedules with the TS uninstaller;
+ * measured 199.
  */
-const PHASE_97_ROWS_FLOOR = 208
+const PHASE_97_ROWS_FLOOR = 199
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

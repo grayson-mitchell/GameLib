@@ -15,7 +15,6 @@ import {
   RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_STOP,
-  RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE
 } from 'common/types/sidecarTransport'
 import * as environment from 'backend/constants/environment'
@@ -25,7 +24,6 @@ import * as bottleInstallRoute from '../../bottleInstallRoute'
 import * as acfState from '../../library/acfState'
 import * as uninstallPolling from '../../library/uninstallPolling'
 import * as bridgeMaintenanceDriver from '../../bridgeMaintenanceDriver'
-import * as uninstallFacts from '../uninstallFacts'
 import * as autoUpdateAttempts from '../../autoUpdateAttempts'
 import * as bridgeStopProbe from '../../bridge/bridgeStopProbe'
 
@@ -109,19 +107,10 @@ function scripted(
   return { deps, rust, of }
 }
 
-const FACTS = {
-  roots: { steamRoot: '/steam' },
-  bridgeAuthoritative: false,
-  knownInstalls: [],
-  protectedRoots: []
-}
-
 let installBottleOrBridge: jest.SpyInstance
 let removeDemotedNativeOrphan: jest.SpyInstance
 let removeSteamInstallCopy: jest.SpyInstance
 let pollUninstallOnce: jest.SpyInstance
-let driveBridgeUninstall: jest.SpyInstance
-let gatherRemovalFacts: jest.SpyInstance
 let driveBridgeUpdate: jest.SpyInstance
 let clearAutoUpdateAttempt: jest.SpyInstance
 let noteAutoUpdateAttempt: jest.SpyInstance
@@ -147,12 +136,6 @@ beforeEach(() => {
   pollUninstallOnce = jest
     .spyOn(uninstallPolling, 'pollUninstallOnce')
     .mockResolvedValue(undefined as never)
-  driveBridgeUninstall = jest
-    .spyOn(bridgeMaintenanceDriver, 'driveBridgeUninstall')
-    .mockResolvedValue(undefined as never)
-  gatherRemovalFacts = jest
-    .spyOn(uninstallFacts, 'gatherRemovalFacts')
-    .mockReturnValue(FACTS as never)
   driveBridgeUpdate = jest
     .spyOn(bridgeMaintenanceDriver, 'driveBridgeUpdate')
     .mockResolvedValue(undefined as never)
@@ -383,71 +366,6 @@ describe('SteamRouterGame.update', () => {
     )
     expect(clearAutoUpdateAttempt).toHaveBeenCalledWith(r.deps, APP)
   })
-})
-
-describe('SteamRouterGame.uninstall', () => {
-  const EXEC = { stdout: '', stderr: '' }
-
-  it('sends the TS-only removal facts and answers the result Rust ran', async () => {
-    const r = scripted({ [RUST_STEAMLAUNCH_UNINSTALL]: { result: EXEC } })
-    await expect(
-      new SteamRouterGame(APP, r.deps).uninstall({} as never)
-    ).resolves.toEqual(EXEC)
-    expect(gatherRemovalFacts).toHaveBeenCalledWith(r.deps, APP)
-    expect(r.rust()).toEqual([
-      {
-        channel: RUST_STEAMLAUNCH_UNINSTALL,
-        args: [{ appId: APP, facts: FACTS }]
-      }
-    ])
-    expect(driveBridgeUninstall).not.toHaveBeenCalled()
-  })
-
-  it('a bridge answer removes the bridge copy', async () => {
-    driveBridgeUninstall.mockResolvedValue(EXEC)
-    const r = scripted({
-      [RUST_STEAMLAUNCH_UNINSTALL]: {
-        route: 'bridge',
-        bottle: 'GameLibSteamBridge-70'
-      }
-    })
-    const game = new SteamRouterGame(APP, r.deps)
-    await expect(game.uninstall({} as never)).resolves.toEqual(EXEC)
-    expect(driveBridgeUninstall).toHaveBeenCalledWith(game)
-  })
-
-  // 96.3-11: a title in the GameLibSteam bottle is uninstalled in Rust, and so is the unprovisioned bottle's
-  // guided-setup request (the frame and the bare refusal), so both come back as a plain `{ result }`.
-  it("a bottled title's uninstall returns Rust's result untouched", async () => {
-    const bottled = { stdout: '', stderr: 'delete-failed', failed: true }
-    const r = scripted({ [RUST_STEAMLAUNCH_UNINSTALL]: { result: bottled } })
-    await expect(
-      new SteamRouterGame(APP, r.deps).uninstall({} as never)
-    ).resolves.toEqual(bottled)
-    expect(driveBridgeUninstall).not.toHaveBeenCalled()
-    expect(r.deps.sendFrontendMessage).not.toHaveBeenCalled()
-  })
-
-  it('an unprovisioned bottle is refused by Rust, with the setup frame sent there and not here', async () => {
-    const refused = { stdout: '', stderr: '', refused: true }
-    const r = scripted({ [RUST_STEAMLAUNCH_UNINSTALL]: { result: refused } })
-    await expect(
-      new SteamRouterGame(APP, r.deps).uninstall({} as never)
-    ).resolves.toEqual(refused)
-    expect(r.deps.sendFrontendMessage).not.toHaveBeenCalled()
-    expect(driveBridgeUninstall).not.toHaveBeenCalled()
-  })
-
-  it.each([{ route: 'bottle' }, { route: 'bottle-unprovisioned' }])(
-    'the retired bottle route %j is not a uninstall answer',
-    async (retired) => {
-      const r = scripted({ [RUST_STEAMLAUNCH_UNINSTALL]: retired })
-      await expect(
-        new SteamRouterGame(APP, r.deps).uninstall({} as never)
-      ).rejects.toThrow()
-      expect(driveBridgeUninstall).not.toHaveBeenCalled()
-    }
-  )
 })
 
 describe('SteamRouterGame.stop', () => {

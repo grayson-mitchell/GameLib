@@ -688,7 +688,7 @@ describe('noRollbackFlag', () => {
  * `removeBridgeBottle`, the one-call shim of the bridge bottle removal op (`deletedBy: 96`), 67 to 68. Plan 96.1-09 (OD-2)
  * deleted the five bottle shims that existed only for the TS bridge provision (the fallback creation and its cancel, the
  * created-bottle removal and the two creation markers), 68 to 63. Plan 96.3-15 deleted `requestBottleReap` with its last
- * caller (`bridgeBottleReap.ts`), 60 to 59. Plan 96.4-03 deleted `markGameRunning` and `markGameStopped`, the dead engine-ledger
+ * caller (`bridgeBottleReap.ts`), 60 to 59. Plan 98.2-11 deleted `removeGameBottle` with the TS uninstaller. Plan 96.4-03 deleted `markGameRunning` and `markGameStopped`, the dead engine-ledger
  * recorders (their only caller was `recordGameRunning` and `recordGameStopped`, which had none; the crate op stays for the
  * launch op's in-process ledger mark), 59 to 57.
  */
@@ -736,9 +736,6 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
   ...rowsOf(`${ENGINEWINE}/bottles.ts`, 'shim', [
     'prepareBottleForEngine',
     'killBottleWineServerWith',
-    // 87-70 (F5): the per-game bottle removal. The user's 2026-11-24 gap decision 5 is the authority that extends the
-    // D-22/D-23/D-24 survivor list by this one row: `utils/uninstaller.ts` `removePrefix` is its only caller.
-    'removeGameBottle',
     // 95.1-15: the one-call shim of the bridge bottle removal op (`RUST_ENGINE_BOTTLE_REMOVE_BRIDGE`); its caller is
     // `steam/bridgeBottleLifecycle.ts`. Scheduled with `deletedBy: 96`.
     'removeBridgeBottle'
@@ -873,13 +870,14 @@ describe('engineWineSurvivors', () => {
   // helper moved to the `callTool` row.
   // 98.1-14: 31 -> 30 rows (`callTool` is native), then 30 -> 28 (the two `toolSettings.ts` shims); no row names a
   // wiring helper any more.
-  it('the table holds 28 rows, none of them naming a wiring helper (anti-vacuity)', () => {
+  // 98.2-11 (2026-12-19): 28 -> 27 rows (`removeGameBottle` is deleted with the TS uninstaller).
+  it('the table holds 27 rows, none of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      28
+      27
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(28)
+    expect(EXPECTED_SURVIVORS).toHaveLength(27)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual([])
@@ -989,9 +987,10 @@ describe('engineWineSurvivors', () => {
       // 98.1-13: 17 -> 16 calls (the `getEngineState` resolver), then 16 -> 14 (the two run-command resolvers; measured 14).
       // 98.1-14: 14 -> 13 calls (the `callTool` resolver; measured 13), then 13 -> 11 (the two `toolSettings.ts`
       // shims; measured 11).
+      // 98.2-11: 11 -> 10 calls (the per-game bottle removal shim lost its caller with the TS uninstaller; measured 10).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      11
+      10
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)

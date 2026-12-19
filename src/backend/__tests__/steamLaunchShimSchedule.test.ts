@@ -142,7 +142,6 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/gameMaintenance.ts`,
   `${STEAM_DIR}/installFlight.ts`,
   `${STEAM_DIR}/moveNative.ts`,
-  `${STEAM_DIR}/noticeSeq.ts`,
   // 97.3-09: the head and overlay recorder rigs (headRig.ts, overlayRig.ts) are deleted with the head they recorded.
   // 90.2-24: the router class implements it.
   ROUTER
@@ -158,8 +157,7 @@ const BRIDGE_AND_BOTTLE_MODULES = [
   `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
   `${STEAM_DIR}/gameMaintenance.ts`,
   `${STEAM_DIR}/installFlight.ts`,
-  `${STEAM_DIR}/moveNative.ts`,
-  `${STEAM_DIR}/noticeSeq.ts`
+  `${STEAM_DIR}/moveNative.ts`
 ] as const
 
 /**
@@ -208,14 +206,6 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       deletedBy: 98.3
     },
     {
-      name: 'steamlaunchUninstall',
-      channel: 'RUST_STEAMLAUNCH_UNINSTALL',
-      why: "SteamGame.uninstall()'s route over the TS-only removal facts: the result, or the bridge or bottle removal",
-      usedBy: [ROUTER],
-      // 98-03 (2026-12-18): 98 -> 98.3: the router uninstall member, whose bridge arm (`driveBridgeUninstall`) is 98.3.
-      deletedBy: 98.3
-    },
-    {
       name: 'steamlaunchUpdate',
       channel: 'RUST_STEAMLAUNCH_UPDATE',
       why: "SteamGame.update()'s route: the update's result, or the bridge update the TS runs",
@@ -247,7 +237,6 @@ const REPLY_ROWS: readonly ScheduleRow[] = (
     ['parsePlayAnswer', "steamlaunch_play's answer, strictly", 98.4],
     ['parseStopAnswer', "steamlaunch_stop's phase answer, strictly", 98.3],
     ['parseInstallAnswer', "steamlaunch_install's answer, strictly", 98.3],
-    ['parseUninstallAnswer', "steamlaunch_uninstall's answer, strictly", 98.3],
     ['parseUpdateAnswer', "steamlaunch_update's answer, strictly", 98.3],
     ['parseEnrichAnswer', "steamlaunch_enrich's answer, strictly", 98.4]
   ] as const
@@ -366,34 +355,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
     deletedBy: 98.3
   },
-  // 95.3-14: two install-driver helpers the maintenance drivers share (the removal facts are the one `bridgeRemovalFacts`
-  // read with its fallback; the DRM runner's bin dir is read the same way for every redist pass).
-  {
-    shape: 'relocated',
-    name: 'removalFactsFor',
-    file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
-    from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: "the facts the bridge bottle removal's guard decides on, from the one bridgeRemovalFacts with a read failure falling back to unreadable known installs (null), which Rust refuses; the install driver sends them as `removal` and the maintenance driver sends the same to the uninstall; its last caller is bridgeMaintenanceDriver.ts, which 98 cuts over (D-964-01)",
-    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts.
-    // The maintenance driver (98) is the last caller.
-    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
-    deletedBy: 98.3
-  },
-  // 95.3-14: the three maintenance drivers, one per op (OD-A), each wired by its cutover plan and deleted with the bridge
-  // path in 96. Each replaces the TS flow it is named for: the keep-TS-only-state half of it, over the Rust op.
-  {
-    shape: 'relocated',
-    name: 'driveBridgeUninstall',
-    file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-    from: `${STEAM_DIR}/uninstallBridge.ts`,
-    why: 'the bridge uninstall over steambridge_uninstall: the removal facts and the observation facts as arguments, the removal-refusal and uninstall-failed notices (OD-F) on the typed outcome; replaced uninstallBridgeGame, which 95.3-15 deleted when it cut the router over; its last caller is the uninstall member of the router, which 98 cuts over (D-964-01)',
-    usedBy: [ROUTER],
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds router/steamRouter.ts (the uninstall member).
-    // The router (98) is the last caller.
-    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
-    deletedBy: 98.3
-  },
   {
     shape: 'relocated',
     name: 'driveBridgeVerify',
@@ -447,25 +408,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 96.3-18 (D-03, D-06): 96.4 -> 98. The importer pass finds one live caller, the router's install member
     // (router/steamRouter.ts:130); the router is cut over in 98.
     // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
-    deletedBy: 98.3
-  },
-  // H8 (90.2-19): the native uninstall's TS-only facts (poll roots, the bridge-authoritative read, other stores' installs
-  // with titles, protected roots), gathered by one call. The uninstall shell calls it until the router's uninstall
-  // member replaces the shell (90.2-24/25 repoint usedBy); its last input, the bridge-authoritative read, is 95's.
-  {
-    shape: 'relocated',
-    name: 'gatherRemovalFacts',
-    file: `${STEAM_DIR}/router/uninstallFacts.ts`,
-    from: `${STEAM_DIR}/uninstallRouteShell.ts`,
-    why: 'the removal facts only the TS holds, which steaminstallUninstallNative takes beside the appId and mode: the native poll roots, isBridgeAuthoritativeForInstallState, collectKnownInstalls with titles and protectedRootsFor',
-    // 90.2-23: steamlaunchUninstall takes its facts (a type import).
-    // 90.2-24: the router's uninstall gathers them for steamlaunchUninstall.
-    usedBy: [LAUNCH_SHIMS, ROUTER],
-    // 95-04 (D-05): 95 -> 95.3. The router's uninstall member is the one live caller and launchShims.ts imports only its type.
-    // 95.3-15 (OD-E): 95.3 -> 98. The bridge uninstall's own facts now cross as the op's arguments (the driver gathers them), but the
-    // router's uninstall still gathers this file's facts for the native route (steamlaunchUninstall), and `knownInstalls` spans every
-    // other store's TS library until 98, so the row waits for the router (D-06: a row moves to its last caller's phase, never retires early).
-    // 98-03 (2026-12-18): 98 -> 98.3: the router's uninstall member, whose bridge arm (`driveBridgeUninstall`) is 98.3
     deletedBy: 98.3
   },
   // D-04 (90.2-21, RESEARCH H9): the handle the bridge and bottle modules take in place of the SteamGame class, so the
@@ -881,7 +823,6 @@ const ROUTER_VALUE_MODULES: readonly string[] = [
   `${STEAM_DIR}/gameMaintenance`,
   `${STEAM_DIR}/mirror/libraryShims`,
   `${STEAM_DIR}/router/memberReads`,
-  `${STEAM_DIR}/router/uninstallFacts`,
   `${SESSION_DIR}/launchShims`
 ]
 
@@ -962,14 +903,6 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     name: 'removeDemotedNativeOrphan',
     file: `${STEAM_DIR}/bottleInstallRoute.ts`,
     // 98-03 (2026-12-18): 98 -> 98.3: the router's install pre-step in `bottleInstallRoute.ts` (98.3)
-    deletedBy: 98.3
-  },
-  {
-    // 95.3-15: the uninstall's bridge arm over the Rust op; it replaced `uninstallBridgeGame` (uninstallBridge.ts, deleted).
-    name: 'driveBridgeUninstall',
-    file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 98 with its schedule row. The importer pass finds router/steamRouter.ts.
-    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
     deletedBy: 98.3
   }
   // 96.3-11: `requestBottleSetupForUninstall` and `uninstallBottleGameDirectly` are no longer router branches: the
@@ -1234,9 +1167,12 @@ describe('steamLaunchShimSchedule', () => {
       String(r.channel)
     )
     // 98.2-04 (2026-12-19): 8 -> 6, the one-shot launch and direct-launch verdict shims are deleted with their channels.
-    expect(channels).toHaveLength(6)
+    // 98.2-11 (2026-12-19): 6 -> 5, the uninstall shim went with the TS uninstaller.
+    expect(channels).toHaveLength(5)
     expect([...channels].sort()).toEqual(
-      RUST_STEAMLAUNCH_CHANNELS.filter((c) => c !== 'steamlaunch_route')
+      RUST_STEAMLAUNCH_CHANNELS.filter(
+        (c) => c !== 'steamlaunch_route' && c !== 'steamlaunch_uninstall'
+      )
         .map((c) => `RUST_${c.toUpperCase()}`)
         .sort()
     )
@@ -1279,7 +1215,7 @@ describe('steamLaunchShimSchedule', () => {
       true
     )
     const names = routerMembers(sf).map((m) => m.name)
-    for (const member of ['launch', 'install', 'update', 'uninstall', 'stop'])
+    for (const member of ['launch', 'install', 'update', 'repair', 'stop'])
       expect(names).toContain(member)
   })
 

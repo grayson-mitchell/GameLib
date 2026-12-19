@@ -26,7 +26,7 @@ const DECLARING_FILES = new Set([
   'backend/sidecar/sidecarRpc.ts'
 ])
 
-type Owner = '98.3' | '98.4' | '98.5'
+type Owner = '98.2' | '98.3' | '98.4' | '98.5'
 
 const owned = (
   owner: Owner,
@@ -71,6 +71,21 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_STEAMINSTALL_UPDATE_NATIVE'
     ]
   ),
+  // 98.2-11 (2026-12-19): the uninstall shims went with `utils/uninstaller.ts`. Retired by this plan's second task.
+  ...owned('98.2', 'retired by 98.2-11 Task 2: the uninstall flow is native', [
+    'RUST_LEGENDARY_UNINSTALL',
+    'RUST_LEGENDARY_FORCE_UNINSTALL',
+    'RUST_GOG_UNINSTALL',
+    'RUST_GOG_FORCE_UNINSTALL',
+    'RUST_NILE_UNINSTALL',
+    'RUST_NILE_FORCE_UNINSTALL',
+    'RUST_SIDELOAD_UNINSTALL',
+    'RUST_STEAMLAUNCH_UNINSTALL',
+    'RUST_STEAMBRIDGE_UNINSTALL',
+    'RUST_ENGINE_BOTTLE_REMOVE_PER_GAME',
+    'RUST_SHORTCUTS_REMOVE',
+    'RUST_SHORTCUTS_STEAM_REMOVE'
+  ]),
   // No sender before Phase 98 and no owner's TypeScript left to wait for: 98.5 removes the sidecar, which ends the wire.
   ...owned(
     '98.5',

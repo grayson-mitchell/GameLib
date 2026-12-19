@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import type { ExecResult } from 'common/types'
 import type { InstallResult } from 'common/types/game_manager'
 import type { BottleOrBridgeRoute } from '../bottleInstallRoute'
 
@@ -86,18 +85,6 @@ const installResult = z.strictObject({
   handedOffToSteam: z.boolean().optional()
 }) satisfies z.ZodType<InstallResult>
 
-/** One TS `ExecResult` as the crate narrows it (`adoption.rs` `parseExecReply`, `clearPendingAdoption` consumed). */
-const execResult = z.strictObject({
-  stdout: z.string(),
-  stderr: z.string(),
-  fullCommand: z.string().optional(),
-  error: z.string().optional(),
-  abort: z.boolean().optional(),
-  handedOffToSteam: z.boolean().optional(),
-  refused: z.boolean().optional(),
-  failed: z.boolean().optional()
-}) satisfies z.ZodType<ExecResult>
-
 /**
  * What an install answers (`install_route.rs` `InstallAnswer::to_json`): the install ran (or was refused) here, which
  * since 96.3-13 includes the bottled depot install, the route notice and the bottle setup request, or the bridge install
@@ -119,23 +106,6 @@ export function parseInstallAnswer(
   reply: unknown
 ): z.infer<typeof installAnswer> {
   return strict('steamlaunch_install', installAnswer, reply)
-}
-
-/**
- * What an uninstall answers (`uninstall_route.rs` `UninstallAnswer::to_json`): the uninstall ran (or was refused) in
- * Rust, which since 96.3-11 includes a title in the GameLibSteam bottle and the unprovisioned bottle's setup request,
- * or the bridge bottle the TS half removes from.
- */
-const uninstallAnswer = z.union([
-  z.strictObject({ result: execResult }),
-  z.strictObject({ route: z.literal('bridge'), bottle: z.string() })
-])
-
-/** Parses `steamlaunch_uninstall`. */
-export function parseUninstallAnswer(
-  reply: unknown
-): z.infer<typeof uninstallAnswer> {
-  return strict('steamlaunch_uninstall', uninstallAnswer, reply)
 }
 
 /**
