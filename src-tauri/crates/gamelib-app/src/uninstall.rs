@@ -5,6 +5,9 @@
 //! game's own bottle), the settings and logs, and the fix file. Pinned to `tests/fixtures/golden/uninstall/`, recorded from
 //! the real TypeScript.
 //!
+//! Where this departs from the TypeScript, `golden/uninstall/deltas.json` names it: only a clean answer from the store goes
+//! on to any removal, and no post-step failure turns a finished uninstall into a failed one.
+//!
 //! Every removal here is a request to a port: this module touches no file and deletes nothing itself. The guard's inputs
 //! come from the census and the app's own settings and paths, never from the game being removed.
 
@@ -46,12 +49,18 @@ const DONE: &str = "done";
 /// The store an uninstall is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Runner {
+    Legendary,
+    Gog,
+    Nile,
     Sideload,
 }
 
 impl Runner {
     pub fn parse(word: &str) -> Option<Self> {
         match word {
+            "legendary" => Some(Runner::Legendary),
+            "gog" => Some(Runner::Gog),
+            "nile" => Some(Runner::Nile),
             "sideload" => Some(Runner::Sideload),
             _ => None,
         }
@@ -59,6 +68,9 @@ impl Runner {
 
     pub fn as_str(self) -> &'static str {
         match self {
+            Runner::Legendary => "legendary",
+            Runner::Gog => "gog",
+            Runner::Nile => "nile",
             Runner::Sideload => "sideload",
         }
     }
@@ -66,6 +78,9 @@ impl Runner {
     /// The store word of the fix file's name (`storeMap`); a sideloaded game has no fix file.
     fn store_name(self) -> Option<&'static str> {
         match self {
+            Runner::Legendary => Some("epic"),
+            Runner::Gog => Some("gog"),
+            Runner::Nile => Some("amazon"),
             Runner::Sideload => None,
         }
     }
@@ -143,6 +158,17 @@ pub enum Removal {
 /// The store's own uninstall, with what it is handed.
 #[derive(Debug, Clone)]
 pub enum RunnerCall {
+    Legendary {
+        app_name: String,
+    },
+    Gog {
+        app_name: String,
+        should_remove_prefix: bool,
+        protected_roots: Vec<String>,
+    },
+    Nile {
+        app_name: String,
+    },
     Sideload {
         app_name: String,
         protected_roots: Vec<String>,
@@ -272,6 +298,8 @@ enum RunEnd {
 struct StoreReply {
     refused: bool,
     failed: bool,
+    error: bool,
+    abort: bool,
 }
 
 impl StoreReply {
@@ -280,17 +308,29 @@ impl StoreReply {
         reply.get("stdout")?.as_str()?;
         reply.get("stderr")?.as_str()?;
         let flag = |name: &str| reply.get(name).and_then(Value::as_bool) == Some(true);
+        let error = reply.get("error").and_then(Value::as_str);
         Some(StoreReply {
             refused: flag("refused"),
             failed: flag("failed"),
+            error: error.is_some_and(|text| !text.is_empty()),
+            abort: flag("abort"),
         })
     }
 }
 
-/// The router's part: the store's uninstall.
+/// The router's part: the store's uninstall, then its post-steps.
 fn run_store<P: UninstallPorts>(request: &UninstallRequest, ports: &P) -> RunEnd {
     let app_name = request.app_name.clone();
+    // Nile's post-steps run on the game as it was: afterwards the library holds no install path (92.2-20).
+    let before = matches!(request.runner, Runner::Nile).then(|| ports.game());
     let call = match request.runner {
+        Runner::Legendary => RunnerCall::Legendary { app_name },
+        Runner::Gog => RunnerCall::Gog {
+            app_name,
+            should_remove_prefix: request.should_remove_prefix,
+            protected_roots: ports.protected_roots(),
+        },
+        Runner::Nile => RunnerCall::Nile { app_name },
         Runner::Sideload => RunnerCall::Sideload {
             app_name,
             protected_roots: ports.protected_roots(),
@@ -306,9 +346,36 @@ fn run_store<P: UninstallPorts>(request: &UninstallRequest, ports: &P) -> RunEnd
         return RunEnd::Failed;
     };
     if reply.refused || reply.failed {
-        RunEnd::Stopped
-    } else {
-        RunEnd::Uninstalled
+        return RunEnd::Stopped;
+    }
+    if reply.error {
+        ports.warn("uninstall: the store uninstall answered an error");
+        return RunEnd::Failed;
+    }
+    if reply.abort {
+        return RunEnd::Stopped;
+    }
+    match request.runner {
+        Runner::Legendary | Runner::Gog => remove_shortcut_entries(ports, &ports.game()),
+        Runner::Nile => {
+            if let Some(game) = &before {
+                remove_shortcut_entries(ports, game);
+            }
+        }
+        // Rust's sideload uninstall removes them itself, while the library entry is still there.
+        Runner::Sideload => {}
+    }
+    RunEnd::Uninstalled
+}
+
+/// The desktop and menu shortcuts, then the Steam non-Steam entry. The game is already uninstalled, so a failure is a
+/// warning, and one step's failure never skips the other (92.3 WR-08).
+fn remove_shortcut_entries<P: UninstallPorts>(ports: &P, game: &P::Game) {
+    if ports.remove_shortcuts(game).is_err() {
+        ports.warn("uninstall: could not remove the shortcuts");
+    }
+    if ports.remove_steam_shortcut(game).is_err() {
+        ports.warn("uninstall: could not remove the Steam shortcut entry");
     }
 }
 

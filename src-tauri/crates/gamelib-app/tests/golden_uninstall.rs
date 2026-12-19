@@ -24,6 +24,14 @@ use serde_json::{json, Value};
 /// lowering the JSON alone) cannot turn the replay vacuous.
 const CASE_FLOOR: usize = 94;
 
+/// The fewest cases each ported runner replays, so no arm goes unheld by losing its own goldens.
+const RUNNER_FLOORS: [(&str, usize); 4] = [
+    ("legendary", 28),
+    ("gog", 18),
+    ("nile", 18),
+    ("sideload", 13),
+];
+
 /// The runners whose arm is not ported yet: their cases are counted and skipped.
 const PENDING_RUNNERS: [&str; 1] = ["steam"];
 
@@ -289,6 +297,22 @@ impl UninstallPorts for Scripted<'_> {
 
     fn run_uninstall(&self, call: &RunnerCall) -> Result<Value, String> {
         let (channel, args) = match call {
+            RunnerCall::Legendary { app_name } => {
+                ("legendary_uninstall", json!([{ "appName": app_name }]))
+            }
+            RunnerCall::Gog {
+                app_name,
+                should_remove_prefix,
+                protected_roots,
+            } => (
+                "gog_uninstall",
+                json!([
+                    app_name,
+                    { "shouldRemovePrefix": should_remove_prefix },
+                    { "protectedRoots": protected_roots }
+                ]),
+            ),
+            RunnerCall::Nile { app_name } => ("nile_uninstall", json!([app_name])),
             RunnerCall::Sideload {
                 app_name,
                 protected_roots,
@@ -349,6 +373,7 @@ fn every_ported_uninstall_case_replays() {
     let cases = goldens();
     let mut deltas = deltas();
     let (mut replayed, mut skipped, mut departed) = (0, 0, 0);
+    let mut by_runner: BTreeMap<&str, usize> = BTreeMap::new();
     for (name, golden) in &cases {
         let runner = golden["input"]["runner"].as_str().unwrap();
         assert!(name.starts_with(&format!("{runner}--")), "{name}");
@@ -369,6 +394,14 @@ fn every_ported_uninstall_case_replays() {
         };
         replay(name, golden, &effects);
         replayed += 1;
+        *by_runner.entry(runner).or_default() += 1;
+    }
+    for (runner, floor) in RUNNER_FLOORS {
+        let count = by_runner.get(runner).copied().unwrap_or_default();
+        assert!(
+            count >= floor,
+            "{runner}: {count} cases replayed, below {floor}"
+        );
     }
     assert!(
         deltas.is_empty(),
@@ -381,7 +414,6 @@ fn every_ported_uninstall_case_replays() {
         "uninstall goldens: {replayed} replayed ({departed} by a named delta), {skipped} skipped (pending {PENDING_RUNNERS:?})"
     )
     .unwrap();
-    assert!(replayed > 0);
     assert!(
         cases.len() >= CASE_FLOOR,
         "{} cases, below the floor {CASE_FLOOR}",
