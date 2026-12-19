@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 6/25 plans executed
+**Plans:** 7/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3025,7 +3025,7 @@ Plans:
 **Wave 6**
 - [x] 98.2-06-PLAN.md — Native `launch`; the TS launch handler, its census rows and recorder deleted in the same commit
 **Wave 7**
-- [ ] 98.2-07-PLAN.md — Tray launches without the sidecar; runner-less recents dropped (D-982-02); trayResolveRunner deleted
+- [x] 98.2-07-PLAN.md — Tray launches without the sidecar; runner-less recents dropped (D-982-02); trayResolveRunner deleted
 **Wave 8**
 - [ ] 98.2-08-PLAN.md — Uninstall goldens for every runner (census and self key pinned); non-Steam uninstall orchestration in gamelib-app
 **Wave 9**
