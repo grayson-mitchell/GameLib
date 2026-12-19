@@ -1,0 +1,67 @@
+{
+  "input": {
+    "args": [
+      false
+    ],
+    "online": true,
+    "rejects": [
+      "wiki",
+      "gog",
+      "epic",
+      "cleanup"
+    ]
+  },
+  "effects": [
+    {
+      "clear": "wiki",
+      "args": [
+        {}
+      ]
+    },
+    {
+      "clear": "gog",
+      "args": [
+        {
+          "keepInstalled": false
+        }
+      ]
+    },
+    {
+      "clear": "epic",
+      "args": [
+        "all"
+      ]
+    },
+    {
+      "clear": "amazon-install-info"
+    },
+    {
+      "clear": "amazon-library"
+    },
+    {
+      "cleanup": true
+    },
+    {
+      "push": "refreshLibrary",
+      "args": []
+    }
+  ],
+  "logs": [
+    {
+      "message": "Could not clear the Epic caches:",
+      "error": "legendary_clear_cache failed"
+    },
+    {
+      "message": "Could not clear the GOG caches:",
+      "error": "gog_clear_cache failed"
+    },
+    {
+      "message": "Could not clear the wiki game info cache:",
+      "error": "info_wiki_cache_clear failed"
+    },
+    {
+      "message": "Could not run legendary cleanup:",
+      "error": "legendary_cleanup failed"
+    }
+  ]
+}

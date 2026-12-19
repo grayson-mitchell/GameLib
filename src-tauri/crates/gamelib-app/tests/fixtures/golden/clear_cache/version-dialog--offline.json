@@ -1,0 +1,73 @@
+{
+  "input": {
+    "args": [
+      true,
+      true
+    ],
+    "online": false,
+    "rejects": []
+  },
+  "effects": [
+    {
+      "waitOnline": true
+    },
+    {
+      "showDialog": [
+        [
+          "box.cache-cleared.title",
+          "Cache Cleared"
+        ],
+        [
+          "box.cache-cleared.message",
+          "GameLib Cache Was Cleared!"
+        ],
+        "MESSAGE",
+        [
+          {
+            "text": [
+              "box.ok",
+              "OK"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "online": true
+    },
+    {
+      "clear": "wiki",
+      "args": [
+        {}
+      ]
+    },
+    {
+      "clear": "gog",
+      "args": [
+        {
+          "keepInstalled": false
+        }
+      ]
+    },
+    {
+      "clear": "epic",
+      "args": [
+        "all"
+      ]
+    },
+    {
+      "clear": "amazon-install-info"
+    },
+    {
+      "clear": "amazon-library"
+    },
+    {
+      "cleanup": true
+    },
+    {
+      "push": "refreshLibrary",
+      "args": []
+    }
+  ],
+  "logs": []
+}
