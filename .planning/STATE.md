@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
 status: executing
-stopped_at: Completed 98.2-10-PLAN.md
-last_updated: "2026-12-19T07:29:35.717Z"
+stopped_at: Completed 98.2-11-PLAN.md
+last_updated: "2026-12-19T09:36:27.913Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: 72d541b3641487cba6d884f4089aee3d1856ffd8
+state_head: e933256d6d90f380dbb4f9a4896ce40404be27e8
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 951
+  completed_plans: 952
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
-Plan: 11 of 25
+Plan: 12 of 25
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
@@ -1059,6 +1059,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.2 P08 | 25min | 2 tasks | 7 files |
 | Phase 98.2 P09 | 28min | 2 tasks | 4 files |
 | Phase 98.2 P10 | 80min | 2 tasks | 21 files |
+| Phase 98.2 P11 | 125min | 2 tasks | 108 files |
 
 ## Accumulated Context
 
@@ -2570,6 +2571,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.2]: 98.2-10: no deleteFiles is sent for a sideload uninstall (the renderer offers no such choice)
 - [Phase 98.2]: 98.2-10: the sidecar mirror drops a shell-removed settings document by the storeMirrorEvent op dropped
 - [Phase 98.2]: 98.2-10: the TS uninstall handler stays until 98.2-11 deletes it with the native channel flip
+- [Phase 98.2]: uninstall, forceUninstall and removeShortcuts left the Game interface; the Steam router keeps forceUninstall for macArch.ts (98.2-11)
+- [Phase 98.2]: The orphan census counts an op name repeated in a TS ops mirror as a sender, so steampoll_next_notice_seq was retired by hand (98.2-11)
 
 ### Pending Todos
 
@@ -3035,8 +3038,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T07:29:05.598Z
-Stopped at: Completed 98.2-10-PLAN.md
+Last session: 2026-12-19T09:35:58.082Z
+Stopped at: Completed 98.2-11-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

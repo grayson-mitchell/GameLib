@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 10/25 plans executed
+**Plans:** 11/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3033,7 +3033,7 @@ Plans:
 **Wave 10**
 - [x] 98.2-10-PLAN.md — Uninstall body on production ports over temp dirs; census on every guard request; recovery wire
 **Wave 11**
-- [ ] 98.2-11-PLAN.md — Native `uninstall`; the TS uninstall deleted in the same commit; its wires retired
+- [x] 98.2-11-PLAN.md — Native `uninstall`; the TS uninstall deleted in the same commit; its wires retired
 **Wave 12**
 - [ ] 98.2-12-PLAN.md — Import body: goldens, gamelib-app import, settings through write_game_config (D-981-01)
 **Wave 13**
