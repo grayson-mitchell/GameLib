@@ -1,0 +1,28 @@
+{
+  "input": {
+    "args": [
+      "__proto__"
+    ],
+    "rejects": [],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "__proto__",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "log": "warning",
+      "prefix": "Backend",
+      "message": "refreshLibrary failed runner=__proto__: unknown runner"
+    }
+  ],
+  "answer": {
+    "rejected": "refreshLibrary: unknown runner '__proto__'"
+  }
+}

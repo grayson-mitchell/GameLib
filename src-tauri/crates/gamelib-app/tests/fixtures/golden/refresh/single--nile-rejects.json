@@ -1,0 +1,34 @@
+{
+  "input": {
+    "args": [
+      "nile"
+    ],
+    "rejects": [
+      "nile"
+    ],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "nile",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "nile"
+    },
+    {
+      "log": "warning",
+      "prefix": "Nile",
+      "message": "refreshLibrary failed runner=nile:",
+      "error": "nile refresh failed"
+    }
+  ],
+  "answer": {
+    "rejected": "nile refresh failed"
+  }
+}

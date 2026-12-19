@@ -1,0 +1,34 @@
+{
+  "input": {
+    "args": [
+      "gog"
+    ],
+    "rejects": [
+      "gog"
+    ],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "gog",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "gog"
+    },
+    {
+      "log": "warning",
+      "prefix": "Gog",
+      "message": "refreshLibrary failed runner=gog:",
+      "error": "gog refresh failed"
+    }
+  ],
+  "answer": {
+    "rejected": "gog refresh failed"
+  }
+}

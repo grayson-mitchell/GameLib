@@ -1,0 +1,31 @@
+{
+  "input": {
+    "args": [
+      "sideload"
+    ],
+    "rejects": [],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "sideload",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "sideload"
+    },
+    {
+      "log": "info",
+      "prefix": "Sideload",
+      "message": "refreshLibrary complete runner=sideload managers=1"
+    }
+  ],
+  "answer": {
+    "resolved": true
+  }
+}

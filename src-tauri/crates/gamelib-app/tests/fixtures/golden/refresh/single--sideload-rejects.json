@@ -1,0 +1,34 @@
+{
+  "input": {
+    "args": [
+      "sideload"
+    ],
+    "rejects": [
+      "sideload"
+    ],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "sideload",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "sideload"
+    },
+    {
+      "log": "warning",
+      "prefix": "Sideload",
+      "message": "refreshLibrary failed runner=sideload:",
+      "error": "sideload refresh failed"
+    }
+  ],
+  "answer": {
+    "rejected": "sideload refresh failed"
+  }
+}

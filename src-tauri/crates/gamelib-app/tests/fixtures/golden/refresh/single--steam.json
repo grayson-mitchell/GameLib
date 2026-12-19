@@ -1,0 +1,35 @@
+{
+  "input": {
+    "args": [
+      "steam"
+    ],
+    "rejects": [],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "steam",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "steam"
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "refreshLibrary complete runner=steam managers=1"
+    },
+    {
+      "rust": "humble_recompute_ownership",
+      "args": []
+    }
+  ],
+  "answer": {
+    "resolved": true
+  }
+}

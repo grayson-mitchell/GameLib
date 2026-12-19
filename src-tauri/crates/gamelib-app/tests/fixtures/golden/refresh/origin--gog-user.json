@@ -1,0 +1,32 @@
+{
+  "input": {
+    "args": [
+      "gog",
+      "user"
+    ],
+    "rejects": [],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "gog",
+          "origin": "user"
+        }
+      ]
+    },
+    {
+      "refresh": "gog"
+    },
+    {
+      "log": "info",
+      "prefix": "Gog",
+      "message": "refreshLibrary complete runner=gog managers=1"
+    }
+  ],
+  "answer": {
+    "resolved": true
+  }
+}
