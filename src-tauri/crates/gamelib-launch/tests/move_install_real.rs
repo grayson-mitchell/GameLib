@@ -31,7 +31,7 @@ use gamelib_engine::ctx::Platform;
 use gamelib_engine::testing::RecordingLog;
 use gamelib_launch::move_install::{
     move_on_unix, removal_request, Known, LaunchMover, MoveInput, MoveOutcome, MoveSink,
-    MoveSpawner, Outcome, Reason, RemovalGuard, Tri,
+    MoveSpawner, Outcome, Reason, RemovalGuard, Tri, DESTINATION_OVERLAPS, SOURCE_PROTECTED,
 };
 use gamelib_launch::move_install::{move_on_windows, MoveFuture, OnData, RunOutcome, StartFailure};
 use gamelib_log::{Level, Prefix};
@@ -385,6 +385,111 @@ fn a_move_that_failed_keeps_the_old_folder() {
     assert!(tree.old.join("Game.sh").is_file());
     assert!(tree.old.join("data").join("pak0.bin").is_file());
     assert!(tree.outside_file.is_file());
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The source check before any file is moved (98.2-20)
+// ---------------------------------------------------------------------------------------------------------
+
+/// Every file of [`build_tree`]'s install is where it was built.
+fn assert_untouched(tree: &Tree, what: &str) {
+    for file in ["Game.sh", "data/pak0.bin", "data/nested/deep.txt"] {
+        assert!(tree.old.join(file).is_file(), "{what}: {file} left");
+    }
+    assert!(tree.old.join("outside-link").exists(), "{what}");
+    assert!(tree.outside_file.is_file(), "{what}");
+}
+
+/// Both movers over one request, each of which must refuse it with `want` and move nothing.
+fn both_refuse(rig: &Rig, tree: &Tree, request: &MoveInput<'_>, want: &str, what: &str) {
+    let recorded = Arc::new(Recorded::default());
+    let sink: Arc<dyn MoveSink> = recorded.clone();
+
+    let got = block_on(move_on_unix(&mover(rig), &sink, request)).unwrap();
+    assert_eq!(
+        got,
+        MoveOutcome::Error {
+            error: want.to_string()
+        },
+        "{what} (unix)"
+    );
+    assert_untouched(tree, what);
+
+    let got = block_on(move_on_windows(
+        &FakeRobocopyMover::new(rig),
+        &sink,
+        request,
+    ))
+    .unwrap();
+    assert_eq!(
+        got,
+        MoveOutcome::Error {
+            error: want.to_string()
+        },
+        "{what} (windows)"
+    );
+    assert_untouched(tree, what);
+    assert!(recorded.progress.lock().unwrap().is_empty(), "{what}");
+}
+
+/// A recorded install path that is a protected folder, or holds one, or is a link to such a folder, would have that
+/// folder's files moved before the delete guard was ever asked. Nothing moves.
+#[test]
+fn a_source_that_is_or_holds_a_protected_folder_is_never_moved() {
+    for (what, protected) in [("is the root", "."), ("holds the root", "data/nested")] {
+        let rig = Rig::new();
+        let tree = build_tree(&rig);
+        let mut guard = guard(&rig, Vec::new());
+        guard
+            .protected_roots
+            .push(tree.old.join(protected).to_string_lossy().into_owned());
+        both_refuse(&rig, &tree, &input(&tree, &guard), SOURCE_PROTECTED, what);
+        assert_eq!(fs::read_dir(&tree.new_base).unwrap().count(), 0, "{what}");
+    }
+
+    // The recorded path is a link; the folder it names is the protected one.
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    let mut guard = guard(&rig, Vec::new());
+    guard
+        .protected_roots
+        .push(tree.old.to_string_lossy().into_owned());
+    let link = rig.root().join("Linked");
+    std::os::unix::fs::symlink(&tree.old, &link).unwrap();
+    let mut through_the_link = input(&tree, &guard);
+    through_the_link.install_path = link.to_str();
+    both_refuse(
+        &rig,
+        &tree,
+        &through_the_link,
+        SOURCE_PROTECTED,
+        "a link to the root",
+    );
+}
+
+/// `rsync --remove-source-files` removes a file the destination already holds, and a destination that is the source
+/// holds every one: picking the folder the game is already in emptied the install (measured with macOS openrsync).
+#[test]
+fn a_destination_that_is_the_install_or_inside_it_moves_nothing() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    let guard = guard(&rig, Vec::new());
+    let parent = tree.old.parent().unwrap().to_path_buf();
+    // A folder whose entry for this game is a link back to the install.
+    let linked_base = rig.root().join("LinkedBase");
+    fs::create_dir_all(&linked_base).unwrap();
+    std::os::unix::fs::symlink(&tree.old, linked_base.join("Oracle")).unwrap();
+
+    for (what, chosen) in [
+        ("the folder it is in", parent),
+        ("the install itself", tree.old.clone()),
+        ("a folder inside it", tree.old.join("data")),
+        ("a link back to it", linked_base),
+    ] {
+        let mut request = input(&tree, &guard);
+        request.new_install_path = chosen.to_str().unwrap();
+        both_refuse(&rig, &tree, &request, DESTINATION_OVERLAPS, what);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------

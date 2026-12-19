@@ -1844,6 +1844,8 @@ fn deltas_names_the_replay_differences() {
             "move-folder-without-a-name-is-no-install-path",
             "move-logs-name-no-path",
             "move-old-folder-delete-through-safety",
+            // 98.2-20 (2026-12-20): the source check before any file moves.
+            "move-refuses-a-protected-or-overlapping-source",
             "move-start-failure-text",
             "move-windows-destination-is-win32",
             "move-windows-robocopy-copies-then-deletes-through-safety",
