@@ -3,22 +3,47 @@
 
 use std::path::Path;
 
+use gamelib_engine::config::global_settings_merged;
 use gamelib_engine::ctx::EngineCtx;
+use gamelib_safety::{protected_roots_for, RootInputs};
 use serde_json::Value;
+
+use crate::legendary_dispatch;
 
 /// The protected roots over the given folders and global settings (`None` when there are none). A removal driven by a test
 /// passes a temporary directory here.
+///
+/// Both folders come from the app's paths and `settings` is the global settings object: none of them may come from the thing
+/// being removed. A setting that is absent or not text drops only its own entry.
 pub(crate) fn protected_roots_from(
-    _user_home: &Path,
-    _app_folder: &Path,
-    _settings: Option<&Value>,
+    user_home: &Path,
+    app_folder: &Path,
+    settings: Option<&Value>,
 ) -> Vec<String> {
-    Vec::new()
+    let setting = |key: &str| {
+        settings
+            .and_then(|settings| settings.get(key))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    protected_roots_for(&RootInputs {
+        user_home: user_home.to_path_buf(),
+        app_folder: app_folder.to_path_buf(),
+        default_install_path: setting("defaultInstallPath"),
+        shared_wine_prefix: setting("sharedWinePrefix"),
+    })
 }
 
-/// [`protected_roots_from`] over the shell's own app paths and merged global settings.
-pub(crate) fn protected_roots_now(_engine: &EngineCtx) -> Vec<String> {
-    Vec::new()
+/// [`protected_roots_from`] over the shell's own app paths and merged global settings. It does not wait for pending settings
+/// writes: a removal the renderer asks for awaits `settings_native::settings_barrier` first.
+pub(crate) fn protected_roots_now(engine: &EngineCtx) -> Vec<String> {
+    let facts = legendary_dispatch::settings_facts(&|key| std::env::var(key).ok());
+    let settings = Value::Object(global_settings_merged(engine, &facts));
+    protected_roots_from(
+        &engine.paths.user_home,
+        &engine.paths.app_folder,
+        Some(&settings),
+    )
 }
 
 #[cfg(test)]

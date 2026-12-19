@@ -37,6 +37,7 @@ use serde_json::{json, Value};
 
 use crate::in_app_dialog;
 use crate::native_router::on_plain_thread;
+use crate::safety_native::protected_roots_now;
 use crate::{
     gog_dispatch, knownfix_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch,
     safety_dispatch, sideload_dispatch, steaminstall_dispatch,
@@ -365,34 +366,6 @@ async fn steam_size_text(
     UNKNOWN_SIZE.to_owned()
 }
 
-/// The protected roots a Steam removal is given: the home folders, GameLib's own folders and Wine prefixes, and the two
-/// folders the settings name. Built from settings and app paths only, never from the download being removed.
-fn steam_protected_roots(home: &Path, app_folder: &Path, settings: &Value) -> Vec<String> {
-    let games = home.join("Games").join("GameLib");
-    let prefixes = games.join("Prefixes");
-    let text = |path: &Path| path.to_string_lossy().into_owned();
-    let setting = |key: &str| settings[key].as_str().unwrap_or_default().to_owned();
-    let candidates = [
-        text(home),
-        text(app_folder),
-        text(&games),
-        text(&prefixes),
-        text(&prefixes.join("default")),
-        text(&prefixes.join("shared")),
-        setting("defaultInstallPath"),
-        setting("sharedWinePrefix"),
-    ]
-    .into_iter()
-    .chain(protected_roots(home));
-    let mut roots: Vec<String> = Vec::new();
-    for root in candidates {
-        if !root.is_empty() && !roots.contains(&root) {
-            roots.push(root);
-        }
-    }
-    roots
-}
-
 /// What a `steaminstall_delete_cancelled` answer came to. Anything that is not a delete is a refusal.
 fn steam_cancel_delete_of(reply: &Value) -> CancelDelete {
     match reply["status"].as_str() {
@@ -402,20 +375,6 @@ fn steam_cancel_delete_of(reply: &Value) -> CancelDelete {
         Some("deleted") => CancelDelete::Done,
         _ => CancelDelete::Refused,
     }
-}
-
-/// The folders no removal may take out, whatever the census says: the user's home and the folders people keep their own
-/// files in.
-fn protected_roots(home: &Path) -> Vec<String> {
-    std::iter::once(home.to_path_buf())
-        .chain(
-            ["Desktop", "Documents", "Downloads", "Applications"]
-                .iter()
-                .map(|name| home.join(name)),
-        )
-        .map(|root| root.to_string_lossy().into_owned())
-        .filter(|root| !root.is_empty())
-        .collect()
 }
 
 type LogFn = Arc<dyn Fn(Level, &str) + Send + Sync>;
@@ -478,12 +437,10 @@ impl ShellHost {
                 })
                 .collect::<Vec<_>>()
         });
-        let paths = &self.launch.engine.paths;
-        let settings = Value::Object(gamelib_engine::config::global_settings(&self.launch.engine));
         let request = json!({
             "appId": app,
             "knownInstalls": known,
-            "protectedRoots": steam_protected_roots(&paths.user_home, &paths.app_folder, &settings),
+            "protectedRoots": protected_roots_now(&self.launch.engine),
         });
         match self
             .stores
@@ -551,7 +508,7 @@ impl ShellHost {
             }],
             known_installs: self.stores.known_installs(runner, app),
             self_key: Some(known_install_key(runner, app)),
-            protected_roots: protected_roots(&self.launch.engine.paths.user_home),
+            protected_roots: protected_roots_now(&self.launch.engine),
         };
         let token = self.shutdown.token();
         let mut retries = 0;
