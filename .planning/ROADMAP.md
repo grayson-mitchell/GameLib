@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 2/25 plans executed
+**Plans:** 3/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3017,7 +3017,7 @@ Plans:
 **Wave 2**
 - [x] 98.2-02-PLAN.md — Eighteen orphaned sidecar-to-Rust wires and the runner-call transport retired
 **Wave 3**
-- [ ] 98.2-03-PLAN.md — Protected roots goldened from the TS and built once by the shell for every Rust removal
+- [x] 98.2-03-PLAN.md — Protected roots goldened from the TS and built once by the shell for every Rust removal
 **Wave 4**
 - [ ] 98.2-04-PLAN.md — steamDirectLaunchVerdict, steamLaunchWithoutSteamOnce, steamPlayHere, abort and clearAchievementCache native
 **Wave 5**

@@ -21,3 +21,17 @@ channels. None of it was in the plan's files.
   that mock or spy it).
 - `src-tauri/crates/gamelib-launch`: the `launch_runner_call` op (dispatched by name) is now reached only by the shell's
   kill, abort and tracked-kill tests (`launch_dispatch.rs`), `bin/stub_game.rs` and the crate's own tests.
+
+## From 98.2-03 (2026-12-19)
+
+Rust removals that still build their own short protected-root list. 98.2-03 routed the download host's two cancel
+deletes through `protected_roots_now`; these were not in the plan's files. Each deletes GameLib's own data under a trust
+root, so the list is a second anchor there, not the only one. The plan's must-have "every Rust removal that builds its
+own protected roots uses that one function" is therefore met for the shell's download deletes, not for these.
+
+- `gamelib-engine`: `bottles/lifecycle.rs` `remove_created_bottle_dir` and `fallback/prune.rs` `remove_guarded` pass the
+  home folder only. Measured: with `defaultInstallPath` naming the target, both still delete it.
+- `gamelib-wine`: `runtimes.rs` and `manager/mod.rs` `remove_guarded` pass home, app folder and tools folder.
+- `gamelib-knownfix`: `overlay/install.rs` passes its own `protected` list.
+- Not audited for this: the trust-rooted deletes in `gamelib-shortcuts` (`remove.rs`, `steam/art.rs`) and
+  `gamelib-steambridge` `clone/fs.rs`.

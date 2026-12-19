@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
 status: executing
-stopped_at: Completed 98.2-02-PLAN.md
-last_updated: "2026-12-19T02:14:11.628Z"
+stopped_at: Completed 98.2-03-PLAN.md
+last_updated: "2026-12-19T02:51:26.456Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: "0b95b89cd6bba182687e232cad6fec540b1d2e1c"
+state_head: 9b811ce720bc9afcf7ef16e6e3330ecb379874c1
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 943
+  completed_plans: 944
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
-Plan: 3 of 25
+Plan: 4 of 25
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
@@ -1051,6 +1051,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.1 P16 | 56 min | 2 tasks | 15 files |
 | Phase 98.2 P01 | 37min | 2 tasks | 51 files |
 | Phase 98.2 P02 | 52min | 2 tasks | 31 files |
+| Phase 98.2 P03 | 28min | 2 tasks | 21 files |
 
 ## Accumulated Context
 
@@ -2548,6 +2549,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.2]: 98.2-02: the Wine check before a launch keeps its Rust body for the Steam bridge; its argument type lives in inprocess_args.rs
 - [Phase 98.2]: 98.2-02: the runner-call path is deleted; the runner output listener stays for wine commands and spawnAsync (runnerKill row, 98.3)
 - [Phase 98.2]: 98.2-02: legendary games_list, apply_mac_arch and library_init crate ops stay, listed in-process only; no orphaned channel has a 98.2 owner
+- [Phase 98.2]: 98.2-03: protected_roots_now takes &EngineCtx; every renderer-triggered removal awaits the settings barrier before calling it
+- [Phase 98.2]: 98.2-03: trust-rooted removals of GameLib's own data keep short root lists for now (deferred-items.md)
 
 ### Pending Todos
 
@@ -3013,8 +3016,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T02:13:43.298Z
-Stopped at: Completed 98.2-02-PLAN.md
+Last session: 2026-12-19T02:50:48.830Z
+Stopped at: Completed 98.2-03-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
