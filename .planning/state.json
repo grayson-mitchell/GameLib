@@ -726,12 +726,12 @@
     {
       "number": "98.1",
       "name": "Shell cutover — settings, engine facts and shortcuts",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "98.2",
       "name": "Shell cutover — Play, refresh and game management",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "98.3",
@@ -766,8 +766,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 65 of 72 · 66% · ready to verify"
+    "label": "Advance to the next step",
+    "reason": "Phase 66 of 72 · 66% · executing"
   },
-  "updated_at": "2026-12-18T21:58:52.495Z"
+  "updated_at": "2026-12-19T00:35:33.940Z"
 }

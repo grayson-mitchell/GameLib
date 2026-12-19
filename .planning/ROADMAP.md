@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 25 plans
+**Plans:** 0/25 plans executed
 
 Plans:
 **Wave 1**

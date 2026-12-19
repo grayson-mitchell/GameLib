@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "98.1"
-current_phase_name: Shell cutover — settings, engine facts and shortcuts
-status: verifying
+current_phase: "98.2"
+current_phase_name: Shell cutover — Play, refresh and game management
+status: executing
 stopped_at: Completed 98.1-16-PLAN.md
-last_updated: "2026-12-18T22:01:46.562Z"
-last_activity: 2026-12-18
-last_activity_desc: Phase 98.1 execution started
-state_head: 7353c33f2eb6dee72e1ed8793ef2c8db43436097
+last_updated: "2026-12-19T00:35:33.906Z"
+last_activity: 2026-12-19
+last_activity_desc: Phase 98.2 execution started
+state_head: 93c590032e439f2ac95378d02bca959423da4f3c
 progress:
   total_phases: 47
   completed_phases: 31
-  total_plans: 948
+  total_plans: 973
   completed_plans: 941
   percent: 66
 ---
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 98.1 — Shell cutover — settings, engine facts and shortcuts
+**Current focus:** Phase 98.2 — Shell cutover — Play, refresh and game management
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
-Plan: 17 of 17
-Status: Phase complete — ready for verification
-Last activity: 2026-12-18 — Phase 98.1 execution started
+Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
+Plan: 1 of 25
+Status: Executing Phase 98.2
+Last activity: 2026-12-19 — Phase 98.2 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 66%)
