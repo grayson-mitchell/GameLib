@@ -16,7 +16,6 @@ import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
 import {
   nileInstallInfo,
   nileInstallState,
-  nileListUpdates,
   nileRefreshInstalled
 } from 'backend/nilerust/libraryShims'
 import { NileRouterGame } from './nileRouterGame'
@@ -64,11 +63,6 @@ export class NileRouterLibrary implements LibraryManager {
   async getInstallInfo(appName: string): Promise<NileInstallInfo> {
     const answer = await nileInstallInfo(this.deps, [appName])
     return z.looseObject({}).parse(answer) as unknown as NileInstallInfo
-  }
-
-  /** The app names nile reports updateable. */
-  async listUpdateableGames(): Promise<string[]> {
-    return z.array(z.string()).parse(await nileListUpdates(this.deps))
   }
 
   /** The game became installed (`true`) or is gone (`false`) in Rust's library; the mirror takes the change from Rust's frame. */

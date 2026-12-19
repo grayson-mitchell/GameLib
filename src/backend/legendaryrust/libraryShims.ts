@@ -1,6 +1,5 @@
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
@@ -46,13 +45,6 @@ export async function legendaryGetInstallInfo(
   request: Req<typeof RUST_LEGENDARY_GET_INSTALL_INFO>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_LEGENDARY_GET_INSTALL_INFO, [request])
-}
-
-/** `LegendaryRouterLibrary.listUpdateableGames`: the app names with a newer build than the installed one. Unbounded. */
-export async function legendaryListUpdateable(
-  deps: RustInvokeDeps
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_LIST_UPDATEABLE, [])
 }
 
 /** `LegendaryRouterLibrary.refreshInstalled`: `installed.json` and the third-party list into the installed map. Answers `null`. */

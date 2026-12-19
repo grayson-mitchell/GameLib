@@ -42,13 +42,11 @@
  *     Electron creates it at app-start via `makeSureFoldersExist`, a
  *     concern this narrow wiring suite has no reason to reproduce). A plain
  *     `{ getSettings: () => settings }` stub avoids that disk dependency
- *     while still exercising the real `isSteamNativeInstallEnabled()` and
- *     `checkGameUpdates()` bodies.
+ *     while still exercising the real `isSteamNativeInstallEnabled()` body.
  *
  * Every other module in the registration/transport/store path
- * (`installFlowRegistration.ts`, `handlers.ts`, `sidecarRpc.ts`,
+ * (`handlers.ts`, `sidecarRpc.ts`,
  * `bootstrap.ts`, `platform/index.ts`, `store_backend.ts`,
- * `backend/utils/checkGameUpdates.ts`,
  * `backend/storeManagers` incl. all six library managers,
  * `storeManagers/steam/installLocation.ts`,
  * `storeManagers/steam/nativeInstallSetting.ts`) runs for real, unmodified.
@@ -135,8 +133,8 @@ jest.mock('backend/constants/environment', () => ({
 
 // ── backend/config mock — mirrors nativeInstallSetting.test.ts's own
 // strategy: avoid a real on-disk config.json write while still exercising
-// the real isSteamNativeInstallEnabled()/checkGameUpdates() bodies against a
-// controllable settings object ───────────────────────────────────────────────
+// the real isSteamNativeInstallEnabled() body against a controllable
+// settings object ────────────────────────────────────────────────────────────
 jest.mock('backend/config', () => {
   // The factory the boot's 'config' step would call; its return value is the settings object
   // each test points it at.
@@ -211,24 +209,8 @@ function freshRegistry(): void {
   steamGameMocks = (SteamGame as unknown as MockedSteamGame).__mocks
 }
 
-/**
- * The Steam manager's update listing is a Rust detection pass (`steaminstall_detect_updates`), answered with no
- * states.
- */
 const boot = () =>
-  bootFresh({
-    reuseRegistry: true,
-    services: { steamSession },
-    rustAnswers: {
-      steaminstall_detect_updates: () => [],
-      // 91.2-11: the Epic manager is the Rust router, so its update listing is one Rust call, answered with none.
-      legendary_list_updateable: () => [],
-      // 92.1-10: the GOG manager is the Rust router too, so its update listing is one Rust call, answered with none.
-      gog_list_updateable: () => [],
-      // 92.3-12: the Amazon manager is the thin router over Rust too, so its update listing is one Rust call, answered with none.
-      nile_list_updates: () => []
-    }
-  })
+  bootFresh({ reuseRegistry: true, services: { steamSession } })
 
 // Plan 34.6-19 (REQ-34.6-05): the fork's own installFlows catalog strings,
 // read from the REAL public/locales/en/gamelib.json (four levels up from
@@ -288,13 +270,10 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
       update: steamGameMocks.update,
       getGameInfo: steamGameMocks.getGameInfo
     }))
-    // Opt-in setting defaults to false (D-13 safety valve). autoUpdateGames is
-    // pinned false here (its factory default is true) so D-12's checkGameUpdates,
-    // which only calls autoUpdate() when this is truthy, never queues downloads. defaultInstallPath is set here purely as a realistic
+    // Opt-in setting defaults to false (D-13 safety valve). defaultInstallPath is set here purely as a realistic
     // suite-wide settings default.
     mockSettings({
       enableSteamNativeInstall: false,
-      autoUpdateGames: false,
       defaultInstallPath: '/home/deck/Games'
     })
   })
@@ -325,78 +304,19 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
   // validation and enqueue are tested in `downloads_dispatch.rs`. `uninstall` is native since 98.2-11
   // (`uninstall_native.rs` and the `golden_uninstall` cases of `gamelib-app`), and `importGame` since 98.2-13
   // (`import_native.rs` and the `golden_import` cases).
-  it('93-17, 98.2-11, 98.2-13, 98.2-20: install, updateGame, uninstall, importGame and moveInstall are not registered on the sidecar', () => {
+  // `checkGameUpdates` is native since 98.2-22 (`updates_native.rs` and the `golden_updates` cases).
+  it('93-17, 98.2-11, 98.2-13, 98.2-20, 98.2-22: install, updateGame, uninstall, importGame, moveInstall and checkGameUpdates are not registered on the sidecar', () => {
     boot()
     for (const channel of [
       'install',
       'updateGame',
       'uninstall',
       'importGame',
-      'moveInstall'
+      'moveInstall',
+      'checkGameUpdates'
     ]) {
       expect(handlerRegistry.has(channel)).toBe(false)
       expect(listenerRegistry.has(channel)).toBe(false)
-    }
-  })
-
-  // Test 5: checkGameUpdates resolves a string[] across all runners (D-12,
-  // all runners) — a happy-path wiring assertion only. The per-runner
-  // isolation property this comment used to claim is proven by the WR-05
-  // test immediately below, not here: nothing in this test's mocked
-  // environment throws, so it would pass with or without that guard.
-  it('Test 5: checkGameUpdates resolves a string[] without rejecting', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'updates-1', 'checkGameUpdates', [])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'updates-1') as
-      | { ok: boolean; result: unknown }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(Array.isArray(response?.result)).toBe(true)
-  })
-
-  // WR-05: Test 5 above documents per-runner isolation but cannot prove it —
-  // nothing in the mocked environment happens to throw, so it passes either
-  // way. This one actually makes one manager reject and asserts the other
-  // runners' already-collected results still come back.
-  it('WR-05: one runner rejecting must not discard the other runners’ update results', async () => {
-    // The managers are built by the boot now (66.1-23): boot first, then spy on its table.
-    const { input, frames, services } = boot()
-    const libraryManagerMap = services.managers.library
-    const runners = Object.keys(
-      libraryManagerMap
-    ) as (keyof typeof libraryManagerMap)[]
-    const failingRunner = runners[0]
-
-    const spies = runners.map((runner) =>
-      jest
-        .spyOn(libraryManagerMap[runner], 'listUpdateableGames')
-        .mockImplementation(async () => {
-          if (runner === failingRunner) {
-            throw new Error(`${runner} CLI/credentials absent`)
-          }
-          return [`${runner}-updateable`]
-        })
-    )
-
-    try {
-      writeInvoke(input, 'updates-isolation-1', 'checkGameUpdates', [])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'updates-isolation-1'
-      ) as { ok: boolean; result?: unknown } | undefined
-
-      // The whole call must NOT reject just because one manager did.
-      expect(response?.ok).toBe(true)
-      expect(response?.result).toEqual(
-        runners
-          .filter((runner) => runner !== failingRunner)
-          .map((runner) => `${runner}-updateable`)
-      )
-    } finally {
-      spies.forEach((spy) => spy.mockRestore())
     }
   })
 

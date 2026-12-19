@@ -52,13 +52,6 @@ export class SideloadRouterLibrary implements LibraryManager {
     return sideloadedStoreView(this.deps).games()
   }
 
-  listUpdateableGames(): Promise<string[]> {
-    logWarning(
-      `listUpdateableGames not implemented on Sideload Library Manager`
-    )
-    return Promise.resolve([])
-  }
-
   getInstallInfo(): Promise<undefined> {
     logWarning(`getInstallInfo not implemented on Sideload Library Manager`)
     return Promise.resolve(undefined)

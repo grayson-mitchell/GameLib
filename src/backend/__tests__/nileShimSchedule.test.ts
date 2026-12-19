@@ -82,7 +82,8 @@ import { dirname, join } from 'path'
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
-const BACKEND_FILES_FLOOR = 310
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 310 -> 307, measured 307.
+const BACKEND_FILES_FLOOR = 307
 // 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
 // 2 -> 1 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` is deleted; measured 1.
 const NILERUST_FILES_FLOOR = 1
@@ -93,7 +94,8 @@ const NILERUST_FILES_FLOOR = 1
 // 98.2-13 (2026-12-19): 16 -> 15, the `nileImport` row is deleted with its shim.
 // 98.2-16 (2026-12-20): 15 -> 14, the `nileRefresh` row is deleted with its shim.
 // 98.2-20 (2026-12-20): 14 -> 13, the move shim row is deleted; measured 13.
-const SCHEDULE_ROWS_FLOOR = 13
+// 98.2-22 (2026-12-20): 13 -> 12, the update-list shim row is deleted; measured 12.
+const SCHEDULE_ROWS_FLOOR = 12
 const NILERUST_DIR = 'src/backend/nilerust'
 const CHANNEL_PREFIXES = ['RUST_NILE_'] as const
 const LIBRARY_SHIM_FILE = `${NILERUST_DIR}/libraryShims.ts`
@@ -193,12 +195,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   ),
   // 92.3-19: the three sign-in read shims 92.3-15 added ahead of a caller (`nileIsLoggedIn`, `nileProbeSession`, `nileUserData`) are
   // deleted with their channels: the sign-in owner calls the crate in process and nothing in TypeScript ever called them.
-  routerShim(
-    'nileListUpdates',
-    'RUST_NILE_LIST_UPDATES',
-    [ROUTER_LIBRARY_FILE],
-    98.2
-  ),
+  // 98.2-22 (2026-12-20): the `nileListUpdates` row is deleted with its shim (the update check is Rust).
   // 98.2-16 (2026-12-20): the `nileRefresh` row is deleted with its shim (the refresh is Rust).
   routerShim(
     'nileRefreshInstalled',
@@ -461,6 +458,7 @@ describe('nileShimSchedule', () => {
   // (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_NILE_INSTALL',
+    'RUST_NILE_LIST_UPDATES',
     'RUST_NILE_UPDATE'
   ]
 
@@ -495,7 +493,8 @@ describe('nileShimSchedule', () => {
     // them (their channels are native), so no row is dated 98 now.
     expect(byPhase(98)).toEqual([])
     // 98.2-20 (2026-12-20): `nileMoveInstall` left with its shim (the move is Rust).
-    expect(byPhase(98.2)).toEqual(['nileListUpdates'])
+    // 98.2-22 (2026-12-20): `nileListUpdates` left with its shim, so no row is dated 98.2.
+    expect(byPhase(98.2)).toEqual([])
     expect(byPhase(98.3)).toEqual([
       'nileInstallInfo',
       'nileRepair',
@@ -521,7 +520,8 @@ describe('nileShimSchedule', () => {
     // 98.2-13: 11 -> 10, the import shim is deleted.
     // 98.2-16 (2026-12-20): 10 -> 9, the refresh shim is deleted.
     // 98.2-20 (2026-12-20): 9 -> 8, the move shim is deleted.
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(8)
+    // 98.2-22 (2026-12-20): 8 -> 7, the update-list shim is deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(7)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

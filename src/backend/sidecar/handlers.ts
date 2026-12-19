@@ -6,10 +6,7 @@
  * Registers the `health` invoke handler (27-02's own dispatch-path proof,
  * kept for `bootstrap.test.ts`'s Behavior 3 assertion), the curated Steam
  * QR-login channels (`registerSteamAuthFlows()`,
- * `steamAuthFlowRegistration.ts` — Phase 30 Plan 01, D-01/D-02/D-08), the
- * curated install-slice channels (`registerInstallFlows(services)`,
- * `installFlowRegistration.ts` — Phase 30 Plan 02,
- * D-05a/D-05b/D-07/D-08/D-12), the curated app-shell channels
+ * `steamAuthFlowRegistration.ts` — Phase 30 Plan 01, D-01/D-02/D-08), the curated app-shell channels
  * (`registerAppShellFlows()`, `appShellFlowRegistration.ts` — Phase 34.1 Plan
  * 04, D-03/D-08/D-09/D-13), the curated game-details/settings/override
  * channels (`registerGameDetailsFlows({ managers, stores })`,
@@ -58,7 +55,6 @@ import type { LogSink } from '../process/types'
 import type { BootServices, ShellState } from '../services/types'
 
 import { registerSteamAuthFlows } from './steamAuthFlowRegistration'
-import { registerInstallFlows } from './installFlowRegistration'
 import {
   registerAppShellFlows,
   registerProcessShortcut
@@ -111,7 +107,6 @@ export function registerHandlers(deps: {
   )
 
   registerSteamAuthFlows({ ...deps.services, ipc })
-  registerInstallFlows({ ...deps.services, ipc })
   // Phase 98 (98-05, D-10): the dev-only `devSweepEpicCookieDomain` channel and its registration are gone (unreachable from the
   // renderer, and the Rust cookie-clear arm it drove is still the logout path's).
   // Phase 98 (98-06): `openDialog` is answered by the Rust native router (the `app-shell` slice's `AppOp::DialogOpen`); the sidecar

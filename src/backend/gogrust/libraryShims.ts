@@ -1,7 +1,6 @@
 import {
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIBRARY_SNAPSHOT,
-  RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR,
   type RustInvokeChannel
@@ -44,13 +43,6 @@ export async function gogInstallInfo(
   args: Args<typeof RUST_GOG_INSTALL_INFO>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_GOG_INSTALL_INFO, args)
-}
-
-/** The thin router's `listUpdateableGames`: `[]`, answering the app names with an update. Unbounded. */
-export async function gogListUpdateable(
-  deps: RustInvokeDeps
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_LIST_UPDATEABLE, [])
 }
 
 /** The thin router's `refreshInstalled`: `[]`, reading `installed.json` into the installed map. Answers `null`. */

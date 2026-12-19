@@ -54,12 +54,11 @@ describe('download-queue channels', () => {
 
   it('the registration pattern finds a channel the sidecar does register', () => {
     const owners = sources.filter(({ code }) =>
-      // 98.2-11: the control was `uninstall`, native now; `checkGameUpdates` is the sidecar's still.
-      /\.(?:handle|on|once)\(\s*['"`]checkGameUpdates['"`]/.test(code)
+      // 98.2-11: the control was `uninstall`, native now. 98.2-22: then `checkGameUpdates`, native now; `health` is the
+      // sidecar's for as long as the sidecar runs.
+      /\.(?:handle|on|once)\(\s*['"`]health['"`]/.test(code)
     )
-    expect(owners.map(({ file }) => file)).toContain(
-      'installFlowRegistration.ts'
-    )
+    expect(owners.map(({ file }) => file)).toContain('handlers.ts')
   })
 
   it('REQ-32-08 source gate: no file under src/backend/sidecar/ imports the real electron module', () => {

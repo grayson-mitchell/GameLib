@@ -79,7 +79,8 @@ function listTsFiles(dir: string): string[] {
 // 32 -> 31 at 98.1-11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted; measured 31.
 // 31 -> 30 at 98.1-15 (2026-12-19): `shortcutsResolvers.ts` is deleted; measured 30.
 // 30 -> 29 at 98.2-17 (2026-12-20): `steamFlowRegistration.ts` is deleted; measured 29.
-const SIDECAR_FILES_FLOOR = 29
+// 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted; 29 -> 28, measured 28.
+const SIDECAR_FILES_FLOOR = 28
 // 2 -> 1 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` deleted, so the directory holds `dispatch.ts` alone; measured 1.
 const GAMEDETAILS_FILES_FLOOR = 1
 

@@ -155,7 +155,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // 98.2-11 (2026-12-19): invoke 4 -> 3, `uninstall` went native.
   // 98.2-13 (2026-12-19): invoke 3 -> 2, `importGame` went native.
   // 98.2-20 (2026-12-20): invoke 2 -> 1, `moveInstall` went native.
-  'installFlowRegistration.ts': { invoke: 1, send: 0 },
+  // 98.2-22 (2026-12-20): the `installFlowRegistration.ts` row is gone: `checkGameUpdates` went native, so the module
+  // registered nothing and is deleted.
   // Phase 84 Plan 06 / 84-06 (2026-11-21): the `loggerFlowRegistration.ts` row is gone -- its last two
   // invokes (`getUploadedLogFiles`, `deleteUploadedLogFile`) moved to the Rust native router
   // (`nativeChannels.json`, slice `logger`) and the module registered nothing, so it was deleted
@@ -481,8 +482,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 16 -> 15 by Phase 98.2 Plan 20 / 98.2-20 (2026-12-20): `moveInstall` went native. The floor is the measured
  * count.
+ *
+ * Lowered 15 -> 14 by Phase 98.2 Plan 22 / 98.2-22 (2026-12-20): `checkGameUpdates` went native. The floor is the
+ * measured count.
  */
-const REGISTRATIONS_FLOOR = 15
+const REGISTRATIONS_FLOOR = 14
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -576,7 +580,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 9 -> 8 (2026-12-19, Phase 98.1 Plan 10): `enrichmentFlowRegistration.ts` is deleted (its last two channels are native).
       // 8 -> 7 at Phase 98.1 Plan 11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted.
       // 7 -> 6 (2026-12-20, Phase 98.2 Plan 17): `steamFlowRegistration.ts` is deleted.
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(6)
+      // 6 -> 5 (2026-12-20, Phase 98.2 Plan 22): `installFlowRegistration.ts` is deleted.
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(5)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {

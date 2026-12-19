@@ -119,7 +119,8 @@ function violations(
 // 98.2-16 (2026-12-20): 239 -> 237, two TS modules deleted with the TS refresh (measured 237).
 // 98.2-17 (2026-12-20): 237 -> 236, sidecar/steamFlowRegistration.ts deleted with the focus frame (measured 236).
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 236 -> 233, measured 233.
-const BACKEND_FILES_FLOOR = 233
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 233 -> 230, measured 230.
+const BACKEND_FILES_FLOOR = 230
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

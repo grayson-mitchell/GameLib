@@ -8,15 +8,13 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 
 import { initHeadless } from 'backend/logger'
-import type { DownloadQueueClient } from 'backend/downloads/queueClient'
 import type { ManagerDeps } from 'backend/services/types'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import {
   createTestManagerDeps,
   createTestServices
 } from 'backend/testUtils/testServices'
-import type { GameInfo, Runner } from 'common/types'
-import type { Game } from 'common/types/game_manager'
+import type { Runner } from 'common/types'
 import { createStoreManagers } from '..'
 import { GogRouterGame } from '../gog/router/gogRouterGame'
 import { GogRouterLibrary } from '../gog/router/gogRouterLibrary'
@@ -27,7 +25,6 @@ import { SideloadRouterGame } from '../sideload/router/sideloadRouterGame'
 import { SideloadRouterLibrary } from '../sideload/router/sideloadRouterLibrary'
 import SteamLibraryManager from '../steam/library'
 
-const flush = () => new Promise((resolve) => setImmediate(resolve))
 const RUNNERS: Runner[] = ['sideload', 'gog', 'legendary', 'nile', 'steam']
 
 type Built = ReturnType<typeof createStoreManagers>
@@ -167,8 +164,8 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
   })
 })
 
-// 92.3 WR-09: the source gates and the autoUpdate cases 92.3-20 removed with the sideload/nile arms, rewritten over runners that
-// still have TypeScript routers. None of the code they hold was deleted by the phase.
+// 92.3 WR-09: the source gates 92.3-20 removed with the sideload/nile arms, rewritten over runners that still have TypeScript
+// routers. The autoUpdate cases that sat beside them went with `autoUpdate` (98.2-22: the update check is Rust's).
 describe('createStoreManagers: nothing is constructed at import (source gate)', () => {
   const read = (rel: string) =>
     stripSourceComments(readFileSync(join(__dirname, rel), 'utf-8'))
@@ -239,98 +236,5 @@ describe('createStoreManagers: nothing is constructed at import (source gate)', 
     const src = read('../../launchrust/launcher.ts')
     expect(src.split('\n').filter((line) => /^let\s/.test(line))).toEqual([])
     expect(src).toMatch(/export function createLauncher/)
-  })
-})
-
-describe('createStoreManagers: autoUpdate reaches a queue created later (blocker 1)', () => {
-  const gameInfo = {
-    title: 'T',
-    runner: 'gog',
-    install: { install_path: '/g', platform: 'windows' }
-  } as unknown as GameInfo
-  const fakeGame = (ignore: boolean) =>
-    ({
-      getSettings: () => Promise.resolve({ ignoreGameUpdates: ignore }),
-      getGameInfo: () => gameInfo,
-      isGameAvailable: () => Promise.resolve(true)
-    }) as unknown as Game
-  /** The GOG slot answers `game` for every app: autoUpdate reads only `getGame`. */
-  const withGame = (built: Built, game: Game) => {
-    ;(built.library as Record<string, unknown>).gog = { getGame: () => game }
-  }
-
-  beforeAll(() => {
-    initHeadless()
-  })
-
-  const scriptedClient = (
-    elements: unknown[],
-    enqueue: DownloadQueueClient['enqueue']
-  ) =>
-    ({
-      enqueue,
-      info: () => Promise.resolve({ elements, finished: [], state: 'idle' })
-    }) as unknown as DownloadQueueClient
-
-  it('never calls getQueueClient during construction, then enqueues into the later client', async () => {
-    const holder: { client?: DownloadQueueClient } = {}
-    const getQueueClient = jest.fn(() => holder.client as DownloadQueueClient)
-    const built = build({ getQueueClient })
-    expect(getQueueClient).toHaveBeenCalledTimes(0)
-
-    const enqueue = jest.fn().mockResolvedValue(undefined)
-    holder.client = scriptedClient([], enqueue)
-    withGame(built, fakeGame(false))
-
-    built.autoUpdate('gog', ['g1'])
-    await flush()
-
-    expect(getQueueClient).toHaveBeenCalledTimes(1)
-    expect(enqueue).toHaveBeenCalledTimes(1)
-    const element = enqueue.mock.calls[0]?.[0] as {
-      params: { appName: string; unattended?: boolean }
-      type: string
-    }
-    expect(element.params.appName).toBe('g1')
-    expect(element.params.unattended).toBe(true)
-    expect(element.type).toBe('update')
-  })
-
-  it('skips a game already in the queue, so a user-queued update stays attended (74-REVIEW WR-03)', async () => {
-    const enqueue = jest.fn().mockResolvedValue(undefined)
-    const built = build({
-      getQueueClient: () =>
-        scriptedClient([{ params: { appName: 'g1', runner: 'gog' } }], enqueue)
-    })
-    withGame(built, fakeGame(false))
-    built.autoUpdate('gog', ['g1'])
-    await flush()
-    expect(enqueue).not.toHaveBeenCalled()
-  })
-
-  it('enqueues nothing when the queue cannot be read', async () => {
-    const enqueue = jest.fn()
-    const built = build({
-      getQueueClient: () =>
-        ({
-          enqueue,
-          info: () => Promise.reject(new Error('unreadable'))
-        }) as unknown as DownloadQueueClient
-    })
-    withGame(built, fakeGame(false))
-    built.autoUpdate('gog', ['g1'])
-    await flush()
-    expect(enqueue).not.toHaveBeenCalled()
-  })
-
-  it('never reads the queue for a game that ignores updates', async () => {
-    const getQueueClient = jest.fn()
-    const built = build({
-      getQueueClient: getQueueClient as unknown as () => DownloadQueueClient
-    })
-    withGame(built, fakeGame(true))
-    built.autoUpdate('gog', ['g1'])
-    await flush()
-    expect(getQueueClient).not.toHaveBeenCalled()
   })
 })

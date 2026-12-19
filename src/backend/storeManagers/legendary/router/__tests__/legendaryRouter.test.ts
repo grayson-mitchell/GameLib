@@ -11,7 +11,6 @@ import type { ManagerDeps } from 'backend/services/types'
 import type { GameSettings } from 'common/types'
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES
@@ -296,21 +295,16 @@ describe('LegendaryRouterLibrary members', () => {
 
   // Phase 98 (98-12): `getLaunchOptions`, `changeGameInstallPath` and `changeVersionPinnedStatus` left the router with the native
   // `getLaunchOptions`, `changeInstallPath` and `changeGameVersionPinnedStatus` channels (no TS caller was left).
-  test('getInstallInfo and listUpdateableGames send their channels', async () => {
+  test('getInstallInfo sends its channel', async () => {
     const info = { manifest: {}, game: {} }
-    const r = rig({
-      [RUST_LEGENDARY_GET_INSTALL_INFO]: info,
-      [RUST_LEGENDARY_LIST_UPDATEABLE]: ['A']
-    })
+    const r = rig({ [RUST_LEGENDARY_GET_INSTALL_INFO]: info })
     const library = r.library()
     expect(await library.getInstallInfo(APP, 'Windows')).toBe(info)
-    expect(await library.listUpdateableGames()).toEqual(['A'])
     expect(r.calls).toEqual([
       {
         channel: RUST_LEGENDARY_GET_INSTALL_INFO,
         args: [{ appName: APP, installPlatform: 'Windows' }]
-      },
-      { channel: RUST_LEGENDARY_LIST_UPDATEABLE, args: [] }
+      }
     ])
   })
 
@@ -374,7 +368,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
-const FILES_FLOOR = 310
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 310 -> 307, measured 307.
+const FILES_FLOOR = 307
 
 describe('member-surface guard (T-91.2-24)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

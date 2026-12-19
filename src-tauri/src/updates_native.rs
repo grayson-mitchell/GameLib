@@ -29,7 +29,7 @@ use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
 use crate::game_native::{is_game_available_with, ProdReads, RunnerReads};
-use crate::native_router::{on_plain_thread, NativeCtx};
+use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::settings_native::{boot_facts, get_game_settings, settings_barrier};
 
 /// The registrant one check holds from before its thread starts until the body returns.
@@ -315,8 +315,6 @@ pub(crate) fn install(native: Arc<NativeCtx>) {
 
 /// [`check_updates_with`] over the running app: the games with an update, in library order, after queueing the
 /// unattended updates when `autoUpdateGames` is on.
-// 98.2-22 Task 1 routes `checkGameUpdates` to this body and removes the attribute.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn check_updates_in_process() -> Result<Vec<String>, String> {
     let native = NATIVE.get().cloned().ok_or("checkGameUpdates:not-ready")?;
     let env = UpdateEnv {
@@ -328,6 +326,23 @@ pub(crate) async fn check_updates_in_process() -> Result<Vec<String>, String> {
         attempts: session_attempts(),
     };
     check_updates_with(env).await
+}
+
+/// The `checkGameUpdates` channel over `check`: it takes no argument, and a call carrying one is refused before any check.
+pub(crate) async fn check_updates_channel<F, Fut>(args: &[Value], check: F) -> Result<Value, String>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<String>, String>>,
+{
+    if !args.is_empty() {
+        return Err(invalid_args("checkGameUpdates", &["(args)"], &["too_big"]));
+    }
+    check().await.map(|updates| json!(updates))
+}
+
+/// `checkGameUpdates` (invoke, slice `app-shell`): the app names with an update.
+pub(crate) fn check_game_updates(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { check_updates_channel(&args, check_updates_in_process).await })
 }
 
 #[cfg(test)]

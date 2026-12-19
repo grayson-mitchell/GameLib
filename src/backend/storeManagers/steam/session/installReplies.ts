@@ -4,11 +4,6 @@ import type {
   InstallErrorAction,
   InstallResult
 } from 'common/types/game_manager'
-import type {
-  SteamUpdateEstimate,
-  SteamUpdateKind,
-  SteamUpdateState
-} from '../mirror/updateTypes'
 
 /**
  * The narrowers for what the `steaminstall_*` shims answer (`installShims.ts`, Phase 90.1, D-23). Each reads the
@@ -47,23 +42,6 @@ const optional = (v: unknown, check: (x: unknown) => boolean): boolean =>
 
 const isString = (v: unknown): v is string => typeof v === 'string'
 const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean'
-const isNumber = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isFinite(v)
-
-/** Every element narrowed by `narrow`, or null when any one is not: a list is whole or not at all. */
-function narrowList<T>(
-  raw: unknown,
-  narrow: (item: unknown) => T | null
-): T[] | null {
-  if (!Array.isArray(raw)) return null
-  const out: T[] = []
-  for (const item of raw) {
-    const narrowed = narrow(item)
-    if (narrowed === null) return null
-    out.push(narrowed)
-  }
-  return out
-}
 
 /**
  * The fixed text a narrowed failure carries where the op has no copy of its own (the estimate, the bridge context, an
@@ -158,98 +136,6 @@ export function parseInstallReply(reply: unknown): InstallReply {
       skippedDepots: [...handoff.skippedDepots]
     }
   }
-}
-
-/** Narrows one `SteamUpdateEstimate`, or null. */
-function narrowEstimate(raw: unknown): SteamUpdateEstimate | null {
-  if (
-    !isRecord(raw) ||
-    !isString(raw.targetBuild) ||
-    !isNumber(raw.downloadBytes) ||
-    !isNumber(raw.peakBytes) ||
-    !isBoolean(raw.oldManifestAvailable) ||
-    !isNumber(raw.computedAt)
-  ) {
-    return null
-  }
-  return {
-    targetBuild: raw.targetBuild,
-    downloadBytes: raw.downloadBytes,
-    peakBytes: raw.peakBytes,
-    oldManifestAvailable: raw.oldManifestAvailable,
-    computedAt: raw.computedAt
-  }
-}
-
-// A frozen array, not a module-level Set: the module-state census (moduleStateCensus.test.ts) counts every top-level
-// `new Set`, and an unmutated array literal holds no state.
-const UPDATE_REASONS: readonly unknown[] = Object.freeze([
-  'branch-unresolved',
-  'pics-timeout',
-  'pics-failed',
-  'acf-unreadable'
-])
-
-/** Narrows one `SteamUpdateState`, or null. */
-function narrowUpdateState(raw: unknown): SteamUpdateState | null {
-  if (!isRecord(raw)) return null
-  const { kind, state } = raw
-  if (kind !== 'bridge' && kind !== 'registered') return null
-  if (state !== 'stale' && state !== 'current' && state !== 'unknown') {
-    return null
-  }
-  if (
-    !isString(raw.appId) ||
-    !isString(raw.installedBuild) ||
-    !isString(raw.branch) ||
-    !isNumber(raw.checkedAt) ||
-    !optional(raw.targetBuild, isString) ||
-    !optional(raw.reason, (r) => UPDATE_REASONS.includes(r))
-  ) {
-    return null
-  }
-  const out: SteamUpdateState = {
-    appId: raw.appId,
-    kind: kind as SteamUpdateKind,
-    state,
-    installedBuild: raw.installedBuild,
-    branch: raw.branch,
-    checkedAt: raw.checkedAt
-  }
-  if (raw.targetBuild !== undefined) out.targetBuild = raw.targetBuild as string
-  if (raw.reason !== undefined) {
-    out.reason = raw.reason as NonNullable<SteamUpdateState['reason']>
-  }
-  if (raw.pending !== undefined) {
-    const p = raw.pending
-    if (
-      !isRecord(p) ||
-      !isNumber(p.bytesToDownload) ||
-      !isNumber(p.bytesDownloaded) ||
-      !isNumber(p.scheduledAutoUpdate)
-    ) {
-      return null
-    }
-    out.pending = {
-      bytesToDownload: p.bytesToDownload,
-      bytesDownloaded: p.bytesDownloaded,
-      scheduledAutoUpdate: p.scheduledAutoUpdate
-    }
-  }
-  if (raw.estimate !== undefined) {
-    const estimate = narrowEstimate(raw.estimate)
-    if (!estimate) return null
-    out.estimate = estimate
-  }
-  return out
-}
-
-/**
- * Narrows `steaminstall_detect_updates`: the states the owner recorded, in library order. A malformed reply (one bad
- * state included) or a rejection is no states, which is what the TS pass answered when its owner refused.
- */
-export function parseUpdateStates(reply: unknown): SteamUpdateState[] {
-  return narrowList(reply, narrowUpdateState) ?? []
 }
 
 /** An `ExecResult` plus the uninstall's flag that the route shell clears the pending adoption. */

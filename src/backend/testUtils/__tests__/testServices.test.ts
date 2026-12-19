@@ -21,9 +21,8 @@ describe('createTestManagers', () => {
     expect(managers.library.gog.getGame('x')).toBe(game)
   })
 
-  it('has throwing autoUpdate/initAll', () => {
+  it('has a throwing initAll', () => {
     const managers = createTestManagers()
-    expect(() => managers.autoUpdate('gog', [])).toThrow('unscripted')
     expect(() => managers.initAll()).toThrow('unscripted')
   })
 

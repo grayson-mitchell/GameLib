@@ -152,7 +152,10 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 236 -> 233 at Phase 98.2 plan 98.2-20 (2026-12-20): `steam/moveNative.ts`, `steam/bridge/bridgeScan.ts` and
 // `steam/library/installReconcile.ts` deleted (`moveInstall` is native); measured 233. The same commit lowers
 // `installFlows.test.ts`'s jestMock baseline by one (its dialog mock).
-const DEFAULT_MIN_BACKEND_FILES = 233
+// 233 -> 230 at Phase 98.2 plan 98.2-22 (2026-12-20): `utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts` and
+// `downloads/updateElement.ts` deleted (`checkGameUpdates` is native); measured 230. The same commit drops the two deleted
+// suites' jestMock baselines.
+const DEFAULT_MIN_BACKEND_FILES = 230
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

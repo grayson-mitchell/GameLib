@@ -2,7 +2,6 @@ import {
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_LIST_UPDATES,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
@@ -52,11 +51,6 @@ export async function nileInstallState(
   args: Args<typeof RUST_NILE_INSTALL_STATE>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_NILE_INSTALL_STATE, args)
-}
-
-/** The thin router's `listUpdateableGames`: `[]`, answering the app names nile reports updateable. Unbounded. */
-export async function nileListUpdates(deps: RustInvokeDeps): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_LIST_UPDATES, [])
 }
 
 /** The thin router's `refreshInstalled`: `[]`, reading `installed.json` into the installed map again. Answers `null`. */

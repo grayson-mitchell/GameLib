@@ -86,7 +86,6 @@ function unscriptedMembers<T extends object>(
 export function createTestManagers(
   overrides: {
     library?: { [R in Runner]?: Partial<LibraryManager> }
-    autoUpdate?: StoreManagers['autoUpdate']
     initAll?: StoreManagers['initAll']
   } = {}
 ): StoreManagers {
@@ -102,11 +101,6 @@ export function createTestManagers(
   const typedLibrary = library as unknown as StoreManagers['library']
   return {
     library: typedLibrary,
-    autoUpdate:
-      overrides.autoUpdate ??
-      (() => {
-        throw new Error('unscripted manager call: autoUpdate')
-      }),
     initAll:
       overrides.initAll ??
       (() => {

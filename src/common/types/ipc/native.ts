@@ -290,6 +290,9 @@ export interface NativeAsync {
     shouldRemovePrefix: boolean,
     shouldRemoveSetting: boolean
   ) => Promise<void>
+  // Phase 98.2 (98.2-22): checks every store for updates, answered by the Rust `app-shell` slice; it queues the
+  // unattended updates when `autoUpdateGames` is on and resolves with the app names that have one.
+  checkGameUpdates: () => Promise<string[]>
   // Phase 98.2 (98.2-20): moves an installed game into another folder, answered by the Rust `app-shell` slice. It
   // resolves once the whole move has run; a failed move shows its dialog and resolves, a rejected path rejects.
   moveInstall: (args: MoveGameArgs) => Promise<void>

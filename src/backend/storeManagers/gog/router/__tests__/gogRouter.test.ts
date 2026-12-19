@@ -18,7 +18,6 @@ import type { GameSettings } from 'common/types'
 import type { GogGameInfo, GogInstalledInfo } from 'common/types/gog'
 import {
   RUST_GOG_INSTALL_INFO,
-  RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES
@@ -432,19 +431,6 @@ describe('GogRouterLibrary members', () => {
     expect(await none.library().getInstallInfo(APP, 'windows')).toBeUndefined()
   })
 
-  test('listUpdateableGames answers the names, and rejects as the TS did when Rust cannot get a builds list', async () => {
-    const r = rig({ [RUST_GOG_LIST_UPDATEABLE]: ['1', '2'] })
-    expect(await r.library().listUpdateableGames()).toEqual(['1', '2'])
-    const bad = rig({
-      [RUST_GOG_LIST_UPDATEABLE]: new Error(
-        'gog_list_updateable:builds-unavailable'
-      )
-    })
-    await expect(bad.library().listUpdateableGames()).rejects.toThrow(
-      'gog_list_updateable:builds-unavailable'
-    )
-  })
-
   // Phase 98 (98-12): `getLaunchOptions` left the router with the native `getLaunchOptions` channel (no TS caller was left).
 
   // Phase 98 (98-12): `changeVersionPinnedStatus` and `changeGameInstallPath` left the router with the native `changeGameVersionPinnedStatus`
@@ -515,7 +501,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
-const FILES_FLOOR = 310
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 310 -> 307, measured 307.
+const FILES_FLOOR = 307
 
 describe('member-surface guard (T-92.1-17)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

@@ -112,7 +112,8 @@ import { join } from 'path'
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
-const BACKEND_FILES_FLOOR = 310
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 310 -> 307, measured 307.
+const BACKEND_FILES_FLOOR = 307
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -237,16 +238,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // uninstallRouteShell.ts) and of games.ts, gameLaunch.ts and steamLaunchedDeps.ts: 90.2-25 deleted them, and with them
   // the five shims only they called (handoff, resume, update-native, uninstall-native, read-acf-installdir).
 
-  {
-    shape: 'shim',
-    name: 'steaminstallDetectUpdates',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_DETECT_UPDATES',
-    why: 'one update-detection pass (S3); the Steam library manager (library/index.ts) is the one caller and ports with the manager class in 98',
-    usedBy: [`${STEAM_DIR}/library/index.ts`],
-    // 98-03 (2026-12-18): 98 -> 98.2: its caller is the Steam library's update check (`library/index.ts` listUpdateableGames), update check and auto-update are 98.2
-    deletedBy: 98.2
-  },
+  // 98.2-22 (2026-12-20): the `steaminstallDetectUpdates` row is deleted with its function (the update check is Rust).
 
   {
     shape: 'shim',
@@ -266,15 +258,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 90.1-21 Task 2: the reply narrowers. Each deletedBy is its shims' latest; `wiredIn` names the plan that wires the
   // first caller, which then drops `wiredIn` for `usedBy`.
 
-  {
-    shape: 'survivor',
-    name: 'parseUpdateStates',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_detect_updates to SteamUpdateState[], failing closed to none; the Steam library manager (library/index.ts, 98) reads it',
-    usedBy: [`${STEAM_DIR}/library/index.ts`],
-    // 98-03 (2026-12-18): 98 -> 98.2: its caller is the Steam library's update check (`library/index.ts` listUpdateableGames), update check and auto-update are 98.2
-    deletedBy: 98.2
-  },
+  // 98.2-22 (2026-12-20): the `parseUpdateStates` row is deleted with its function (the update check is Rust).
   {
     shape: 'survivor',
     name: 'parseExecReply',
@@ -1283,8 +1267,8 @@ describe('steamServicesShimSchedule', () => {
       // 90.1-23 (D-07): bridge/originalRestore.ts (97) sends the cancel for its select-files job, so 95 -> 97.
       // 97.3-16 (D-03): 97 -> 98, last callers the 98 install and maintenance drivers.
       // 98-03 (2026-12-18): 98 -> 98.3 (the install and maintenance drivers) and 98.2 (the library's update check).
+      // 98.2-22 (2026-12-20): `steaminstallDetectUpdates` is deleted with the TS update check.
       steaminstallCancel: 98.3,
-      steaminstallDetectUpdates: 98.2,
       // 93-19: the two update-prompt shims are deleted with the TS launch gate (the gate runs the ops in the shell).
       // 90.2-14 (ruling 7): the router's repair reaches gameMaintenance.ts until Phase 101.
       // 98.2-20 (2026-12-20): `steaminstallHelperRequest` and `steaminstallLibraryTargets` are deleted with moveNative.ts.

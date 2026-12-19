@@ -519,7 +519,7 @@ export interface InstallParams extends InstallArgs {
   runner: Runner
   size?: string
   /**
-   * Set only by autoUpdate. Tells the store manager no user is present, so it
+   * Set only by the update check's auto-update (Rust). Tells the store manager no user is present, so it
    * must not prompt, sign in interactively or unlock the Keychain gate.
    */
   unattended?: boolean

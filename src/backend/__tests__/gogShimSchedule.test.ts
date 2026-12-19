@@ -87,7 +87,8 @@ import { dirname, join } from 'path'
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
-const BACKEND_FILES_FLOOR = 310
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 310 -> 307, measured 307.
+const BACKEND_FILES_FLOOR = 307
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 // 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
@@ -101,7 +102,8 @@ const GOGRUST_FILES_FLOOR = 3
 // 98.2-13 (2026-12-19): 19 -> 16, the `gogImport`, `gogExecutable` and `gogProductApi` rows are deleted with their shims.
 // 98.2-16 (2026-12-20): 16 -> 15, the `gogRefresh` row is deleted with its shim.
 // 98.2-20 (2026-12-20): 15 -> 14, the move shim row is deleted; measured 14.
-const SCHEDULE_ROWS_FLOOR = 14
+// 98.2-22 (2026-12-20): 14 -> 13, the update-list shim row is deleted; measured 13.
+const SCHEDULE_ROWS_FLOOR = 13
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
@@ -208,13 +210,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     LIBRARY_CALLERS,
     98.3
   ),
-  routerShim(
-    'gogListUpdateable',
-    LIBRARY_SHIM_FILE,
-    'RUST_GOG_LIST_UPDATEABLE',
-    LIBRARY_CALLERS,
-    98.2
-  ),
+  // 98.2-22 (2026-12-20): the `gogListUpdateable` row is deleted with its shim (the update check is Rust).
   // 98.2-16 (2026-12-20): the `gogRefresh` row is deleted with its shim (the refresh is Rust).
   routerShim(
     'gogRefreshInstalled',
@@ -536,6 +532,7 @@ describe('gogShimSchedule', () => {
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_GOG_APPLY_MAC_ARCH',
     'RUST_GOG_INSTALL',
+    'RUST_GOG_LIST_UPDATEABLE',
     'RUST_GOG_REDIST_QUEUE_ELEMENT',
     'RUST_GOG_UPDATE'
   ]
@@ -580,7 +577,7 @@ describe('gogShimSchedule', () => {
     expect(byPhase(98.2)).toEqual([
       // 98.2-13: `gogImport`, `gogExecutable` and `gogProductApi` left with the TS import and its shortcuts add.
       'gogClearCache',
-      'gogListUpdateable',
+      // 98.2-22: `gogListUpdateable` left with the TS update check.
       'gogSyncSaves'
     ])
     expect(byPhase(98.3)).toEqual([
@@ -608,7 +605,8 @@ describe('gogShimSchedule', () => {
     // 98.2-13: 12 -> 9, the import, executable and product API shims are deleted.
     // 98.2-16 (2026-12-20): 9 -> 8, the refresh shim is deleted.
     // 98.2-20 (2026-12-20): 8 -> 7, the move shim is deleted.
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(7)
+    // 98.2-22 (2026-12-20): 7 -> 6, the update-list shim is deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(6)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

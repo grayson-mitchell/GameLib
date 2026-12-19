@@ -11,11 +11,7 @@ import { readFileSync } from 'fs'
 import { t } from 'i18next'
 import { join } from 'path'
 import * as replies from '../installReplies'
-import {
-  parseExecReply,
-  parseInstallReply,
-  parseUpdateStates
-} from '../installReplies'
+import { parseExecReply, parseInstallReply } from '../installReplies'
 
 const GOLDEN = 'src-tauri/crates/gamelib-steaminstall/tests/fixtures/golden'
 
@@ -75,8 +71,7 @@ describe('the narrower tests', () => {
   it('cover every exported narrower', () => {
     expect(Object.keys(replies).sort()).toEqual([
       'parseExecReply',
-      'parseInstallReply',
-      'parseUpdateStates'
+      'parseInstallReply'
     ])
   })
 })
@@ -128,53 +123,6 @@ describe('parseInstallReply', () => {
         handoff: { manifestPath: '/a.acf', skippedDepots: [1] }
       }
     ]))
-})
-
-describe('parseUpdateStates', () => {
-  it('reads recorded detection passes, reasons, pending and estimates included', () => {
-    for (const kase of [
-      'bridge-and-registered-one-pass',
-      'bridge-branch-password-gated',
-      'pics-timeout-keeps-prior',
-      'registered-acf-update-pending',
-      'record-estimate-survives-a-pass'
-    ]) {
-      const states = goldenMember(
-        'update_detect',
-        kase,
-        'detectSteamUpdates',
-        'states'
-      )
-      expect(Array.isArray(states) && states.length > 0).toBe(true)
-      expect({ kase, parsed: parseUpdateStates(states) }).toEqual({
-        kase,
-        parsed: states
-      })
-    }
-  })
-
-  it('fails closed to no states, one bad state included', () => {
-    const good = {
-      appId: '440',
-      kind: 'bridge',
-      state: 'stale',
-      installedBuild: '100',
-      branch: 'public',
-      checkedAt: 1
-    }
-    return expectFailsClosed(
-      parseUpdateStates,
-      [],
-      [
-        [good, { ...good, state: 'old' }],
-        [{ ...good, kind: 'native' }],
-        [{ ...good, reason: 'because' }],
-        [{ ...good, pending: { bytesToDownload: 1 } }],
-        [{ ...good, estimate: { targetBuild: '2' } }],
-        [{ ...good, checkedAt: '1' }]
-      ]
-    )
-  })
 })
 
 describe('parseExecReply', () => {

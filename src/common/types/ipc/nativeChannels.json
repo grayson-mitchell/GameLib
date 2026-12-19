@@ -605,6 +605,14 @@
       "valid": [["/"], ["/home/user/Games"]],
       "invalid": [[], [null], [123], ["/a", "/b"]]
     },
+    "checkGameUpdates": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "string[]",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [{}], [1, 2]]
+    },
     "moveInstall": {
       "kind": "invoke",
       "slice": "app-shell",

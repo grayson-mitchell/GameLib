@@ -50,6 +50,7 @@ use crate::steamsvc_dispatch;
 use crate::store_embed_native;
 use crate::store_native;
 use crate::uninstall_native;
+use crate::updates_native;
 use crate::wine_dispatch;
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::paths::{LogTarget, Platform};
@@ -879,6 +880,9 @@ impl NativeRouter {
         // Phase 98.2 (98.2-11): the renderer's uninstall, `uninstall_native` over `gamelib_app::uninstall`. It deletes files; the
         // sidecar no longer registers it (one owner).
         invoke.insert("uninstall", uninstall_native::uninstall);
+        // Phase 98.2 (98.2-22): the renderer's update check, `updates_native` over `gamelib_app::updates`; it can queue
+        // unattended updates. The sidecar no longer registers it (one owner).
+        invoke.insert("checkGameUpdates", updates_native::check_game_updates);
         // Phase 98.2 (98.2-20): the renderer's move of an installed game, `move_native` over `gamelib_app::move_game`. It
         // moves and deletes files; the sidecar no longer registers it (one owner).
         invoke.insert("moveInstall", move_native::move_install);

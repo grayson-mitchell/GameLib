@@ -2,13 +2,8 @@ import type { SteamGameInfo } from 'common/types/steam'
 import type { ManagerDeps } from 'backend/services/types'
 import { InstallPlatform, InstallInfo } from 'common/types'
 import { LibraryManager } from 'common/types/game_manager'
-import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { SteamRouterGame } from '../router/steamRouter'
 import { findSteamGameInfo } from '../router/memberReads'
-import { steaminstallDetectUpdates } from '../session/installShims'
-import { parseUpdateStates } from '../session/installReplies'
-import type { SteamUpdateState } from '../mirror/updateTypes'
-import { wasAutoUpdateAttempted } from '../autoUpdateAttempts'
 
 /** The collaborators SteamLibraryManager uses; narrowed by its own plan. */
 export type SteamManagerDeps = ManagerDeps
@@ -74,63 +69,6 @@ export default class SteamLibraryManager implements LibraryManager {
     }
   ): Promise<InstallInfo | undefined> {
     return undefined
-  }
-
-  /**
-   * checkGameUpdates calls listUpdateableGames then listAutoUpdateableGames, so the first hands
-   * its detection pass to the second (one-shot): one refresh is one detection pass (todo
-   * 2026-11-13).
-   */
-  private pendingDetection: Promise<SteamUpdateState[]> | undefined
-
-  /**
-   * One whole-library detection pass, in Rust (`steaminstall_detect_updates`, 90.1-25). A malformed reply is no
-   * states; a rejection propagates to the callers' own catch, which logs it as the TS pass's failure did.
-   */
-  private detectUpdates(): Promise<SteamUpdateState[]> {
-    return steaminstallDetectUpdates(this.deps).then(parseUpdateStates)
-  }
-
-  /** Phase 74: stale appIds (bridge and registered) for the badge list; 'unknown' is never listed (D-15). */
-  async listUpdateableGames(): Promise<string[]> {
-    const p = this.detectUpdates()
-    this.pendingDetection = p
-    // Nobody may await it (no auto list follows): never an unhandled rejection.
-    p.catch(() => undefined)
-    try {
-      return (await p)
-        .filter((s) => s.state === 'stale')
-        .map((s) => s.appId)
-        .sort()
-    } catch (error) {
-      logWarning(['Steam update detection failed:', error], LogPrefix.Steam)
-      return []
-    }
-  }
-
-  /** Phase 74 D-02: only bridge games are ever queued without a click; CR-02 drops an already-attempted build. */
-  async listAutoUpdateableGames(): Promise<string[]> {
-    const p = this.pendingDetection ?? this.detectUpdates()
-    this.pendingDetection = undefined
-    try {
-      const out: string[] = []
-      for (const s of await p) {
-        if (s.state !== 'stale' || s.kind !== 'bridge') continue
-        if (wasAutoUpdateAttempted(this.deps, s)) {
-          logInfo(
-            `Steam: skipping auto-update for appId ${s.appId}: build ${s.targetBuild ?? '?'} already attempted this session`,
-            LogPrefix.Steam
-          )
-          continue
-        }
-        out.push(s.appId)
-      }
-      logInfo(`Steam: auto-update candidates=${out.length}`, LogPrefix.Steam)
-      return out.sort()
-    } catch (error) {
-      logWarning(['Steam update detection failed:', error], LogPrefix.Steam)
-      return []
-    }
   }
 
   /**

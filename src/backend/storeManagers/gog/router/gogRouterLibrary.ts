@@ -17,7 +17,6 @@ import type { RUST_GOG_INSTALL_INFO } from 'common/types/sidecarTransport'
 import type { ManagerDeps } from 'backend/services/types'
 import {
   gogInstallInfo,
-  gogListUpdateable,
   gogRefreshInstalled
 } from 'backend/gogrust/libraryShims'
 import { GogRouterGame } from './gogRouterGame'
@@ -81,14 +80,6 @@ export class GogRouterLibrary implements LibraryManager {
     return answer === null || answer === undefined
       ? undefined
       : (z.looseObject({}).parse(answer) as unknown as GogInstallInfo)
-  }
-
-  /**
-   * The app names with an update. When Rust cannot get a game's builds it rejects with `gog_list_updateable:builds-unavailable`,
-   * and this rejects with it: the TS rejected there too, so the caller's own catch decides what a failed check means.
-   */
-  async listUpdateableGames(): Promise<string[]> {
-    return z.array(z.string()).parse(await gogListUpdateable(this.deps))
   }
 
   /** A no-op: the mirror takes the install state from Rust's frame. */

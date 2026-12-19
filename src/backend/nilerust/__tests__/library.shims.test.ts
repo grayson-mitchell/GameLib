@@ -8,7 +8,6 @@ import {
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_LIST_UPDATES,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
@@ -20,7 +19,6 @@ import {
   nileInstallInfo,
   nileInstallState,
   nileLibrarySnapshot,
-  nileListUpdates,
   nileRefreshInstalled,
   nileRepair,
   nileStop,
@@ -66,12 +64,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_NILE_INSTALL_STATE,
     call: (d) => nileInstallState(d, ['A', false]),
     args: ['A', false]
-  },
-  {
-    name: 'nileListUpdates',
-    channel: RUST_NILE_LIST_UPDATES,
-    call: (d) => nileListUpdates(d),
-    args: []
   },
   {
     name: 'nileRefreshInstalled',
@@ -130,8 +122,9 @@ describe('nile libraryShims', () => {
   )
 
   // 98.2-16 (2026-12-20): ten -> nine, the refresh shim is deleted. 98.2-20: nine -> eight, the move shim is deleted.
-  it('every shim has its own channel: eight distinct wire names', () => {
-    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(8)
+  // 98.2-22 (2026-12-20): eight -> seven, the update-list shim is deleted.
+  it('every shim has its own channel: seven distinct wire names', () => {
+    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(7)
   })
 
   it('the channel names are the wire names the crate answers', () => {

@@ -8,7 +8,6 @@ import {
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIBRARY_SNAPSHOT,
-  RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR
 } from 'common/types/sidecarTransport'
@@ -17,7 +16,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import {
   gogInstallInfo,
   gogLibrarySnapshot,
-  gogListUpdateable,
   gogRefreshInstalled,
   gogRepair
 } from '../libraryShims'
@@ -55,12 +53,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_GOG_INSTALL_INFO,
     call: (d) => gogInstallInfo(d, ['123', null, { branch: 'b' }]),
     args: ['123', null, { branch: 'b' }]
-  },
-  {
-    name: 'gogListUpdateable',
-    channel: RUST_GOG_LIST_UPDATEABLE,
-    call: (d) => gogListUpdateable(d),
-    args: []
   },
   {
     name: 'gogRefreshInstalled',

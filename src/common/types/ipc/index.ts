@@ -8,7 +8,6 @@ import type { EngineAsync, EngineFrontendMessages } from './engine'
 import type { GameDetailsSync, GameDetailsAsync } from './gameDetails'
 import type { GogFrontendMessages } from './gog'
 import type { HumbleFrontendMessages } from './humble'
-import type { InstallAsync } from './install'
 import type { LegendaryFrontendMessages } from './legendary'
 import type { LoggerFrontendMessages } from './logger'
 import type { NativeAsync, NativeSync } from './native'
@@ -33,7 +32,6 @@ export type SyncIPCFunctions = AppShellSync &
 export type AsyncIPCFunctions = AppShellAsync &
   EngineAsync &
   GameDetailsAsync &
-  InstallAsync &
   NativeAsync &
   OauthLoginAsync &
   RunnerMiscAsync &

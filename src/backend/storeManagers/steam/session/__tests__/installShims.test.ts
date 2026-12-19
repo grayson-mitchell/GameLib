@@ -40,18 +40,6 @@ const CASES: ReadonlyArray<{
   },
 
   {
-    name: 'steaminstallDetectUpdates',
-    call: (rust) =>
-      shims.steaminstallDetectUpdates(rust, {
-        appIds: ['440'],
-        force: true,
-        timeoutMs: 3000
-      }),
-    channel: 'steaminstall_detect_updates',
-    args: [{ appIds: ['440'], force: true, timeoutMs: 3000 }]
-  },
-
-  {
     name: 'steaminstallValidate',
     call: (rust) => shims.steaminstallValidate(rust, '730'),
     channel: 'steaminstall_validate',
@@ -75,7 +63,8 @@ describe('steaminstall shims', () => {
     // 93-19: 9 -> 7, the two update-prompt shims are deleted (the launch gate runs the ops in the shell).
     // 93-21: 7 -> 5, the cancel-delete and queue-head shims are deleted with the TS download queue (the Rust queue runs both ops).
     // 98.2-20: 5 -> 3, the helper request and library targets shims went with the TS move.
-    expect(CASES).toHaveLength(3)
+    // 98.2-22 (2026-12-20): 3 -> 2, the detection shim went with the TS update check.
+    expect(CASES).toHaveLength(2)
   })
 
   for (const c of CASES) {
@@ -86,14 +75,6 @@ describe('steaminstall shims', () => {
       expect(calls).toEqual([{ channel: c.channel, args: c.args }])
     })
   }
-
-  it('steaminstallDetectUpdates with no args sends a whole-library pass', async () => {
-    const { rust, calls } = rustReturning([])
-    await shims.steaminstallDetectUpdates(rust)
-    expect(calls).toEqual([
-      { channel: 'steaminstall_detect_updates', args: [{}] }
-    ])
-  })
 
   it('a rejection from Rust propagates unchanged', async () => {
     const err = new Error('steaminstall:not-ready')

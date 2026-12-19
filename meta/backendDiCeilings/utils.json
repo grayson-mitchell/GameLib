@@ -1,6 +1,5 @@
 {
   "jestMock": {
-    "src/backend/utils/__tests__/checkGameUpdates.test.ts": 1,
     "src/backend/utils/__tests__/macArch.test.ts": 3,
     "src/backend/utils/aborthandler/__tests__/aborthandler.test.ts": 1
   }

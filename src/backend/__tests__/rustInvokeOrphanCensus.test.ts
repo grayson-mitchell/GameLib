@@ -26,7 +26,7 @@ const DECLARING_FILES = new Set([
   'backend/sidecar/sidecarRpc.ts'
 ])
 
-type Owner = '98.3' | '98.4' | '98.5'
+type Owner = '98.2' | '98.3' | '98.4' | '98.5'
 
 const owned = (
   owner: Owner,
@@ -43,6 +43,13 @@ const owned = (
  * `rustInvoke` channel.
  */
 const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
+  // The four update-list wires the TS update check sent (98.2-22 Task 1 deleted their shims).
+  ...owned('98.2', 'retired by 98.2-22 Task 2', [
+    'RUST_GOG_LIST_UPDATEABLE',
+    'RUST_LEGENDARY_LIST_UPDATEABLE',
+    'RUST_NILE_LIST_UPDATES',
+    'RUST_STEAMINSTALL_DETECT_UPDATES'
+  ]),
   // The hand-off deletion and its 14 channels of the folded todo `2026-12-17-phase-93-download-queue-live-checks` (no TS
   // sender after 93-22), plus the steaminstall ops the native install path replaced.
   ...owned(
@@ -213,7 +220,7 @@ describe('rustInvoke orphan census (98-13)', () => {
 
   it('every entry names its sub-phase and a reason', () => {
     for (const [name, { owner, why }] of Object.entries(ORPHANS_OWNED_LATER)) {
-      expect({ name, owner: /^98\.[3-5]$/.test(owner) }).toEqual({
+      expect({ name, owner: /^98\.[2-5]$/.test(owner) }).toEqual({
         name,
         owner: true
       })

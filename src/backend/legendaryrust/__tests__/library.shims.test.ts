@@ -7,7 +7,6 @@
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES
@@ -16,7 +15,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
   legendaryGetInstallInfo,
-  legendaryListUpdateable,
   legendaryRefreshInstalled,
   legendaryRepair,
   legendarySyncSaves
@@ -64,12 +62,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_LEGENDARY_GET_INSTALL_INFO,
     call: (d) => legendaryGetInstallInfo(d, { ...app, installPlatform: 'Mac' }),
     args: [{ ...app, installPlatform: 'Mac' }]
-  },
-  {
-    name: 'legendaryListUpdateable',
-    channel: RUST_LEGENDARY_LIST_UPDATEABLE,
-    call: (d) => legendaryListUpdateable(d),
-    args: []
   },
   {
     name: 'legendaryRefreshInstalled',

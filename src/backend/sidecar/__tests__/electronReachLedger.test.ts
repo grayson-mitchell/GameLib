@@ -127,11 +127,8 @@ const ENTRY_POINTS = [
   // entry point. See the BASELINE_ELECTRON_REACHING_MODULES header comment
   // below for the measured before/after.
   join(REPO_ROOT, 'src/backend/sidecar/appShellFlowRegistration.ts'),
-  // Phase 34.6 Plan 06 (REQ-34.6-04/13, 2026-08-24): this plan's
-  // moveInstall/importGame port. installFlowRegistration.ts was never
-  // previously an entry point. See the BASELINE_ELECTRON_REACHING_MODULES
-  // header comment below for the measured before/after.
-  join(REPO_ROOT, 'src/backend/sidecar/installFlowRegistration.ts'),
+  // 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted (its last channel, `checkGameUpdates`, is native), so
+  // it is no longer an entry point. The header comments below that name it are its history.
   // Phase 91.1 Plan 22 (D-22): the EOS overlay registration module (a 34.6-08 entry point) is deleted, the eight channels being native
   // `legendary` channels. `eos_overlay.ts` stays in the walk through the other entry points (it was already in the baseline below).
   // Phase 94 Plan 04 (D-03): the login-window seam install moved out of humbleLoginFlowRegistration.ts

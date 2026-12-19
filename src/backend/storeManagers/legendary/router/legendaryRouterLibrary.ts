@@ -8,7 +8,6 @@
  * thin shape and to the member surface the rest of the backend calls. Exit contract: no timers, no handles, no work at import, no
  * module-level state.
  */
-import { z } from 'zod'
 import type { InstallPlatform } from 'common/types'
 import type {
   LegendaryGameInfo,
@@ -21,7 +20,6 @@ import type { ManagerDeps } from 'backend/services/types'
 import { logWarning, LogPrefix } from 'backend/logger'
 import {
   legendaryGetInstallInfo,
-  legendaryListUpdateable,
   legendaryRefreshInstalled
 } from 'backend/legendaryrust/libraryShims'
 import { LegendaryRouterGame } from './legendaryRouterGame'
@@ -81,10 +79,6 @@ export class LegendaryRouterLibrary implements LibraryManager {
       installPlatform: installPlatform as InstallInfoRequest['installPlatform']
     })
     return answer as LegendaryInstallInfo
-  }
-
-  async listUpdateableGames(): Promise<string[]> {
-    return z.array(z.string()).parse(await legendaryListUpdateable(this.deps))
   }
 
   /** A no-op: the mirror takes the install state from Rust's frame. */

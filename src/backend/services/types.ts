@@ -86,7 +86,6 @@ export interface StoreManagers {
     /** `steam` keeps its concrete type: the manager holds the per-boot launch-watch registry. */
     steam: SteamLibraryManager
   }
-  autoUpdate(runner: Runner, gamesToUpdate: string[]): string[]
   initAll(): Promise<unknown[]>
 }
 

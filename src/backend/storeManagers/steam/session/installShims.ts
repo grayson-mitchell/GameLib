@@ -1,15 +1,12 @@
-import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
   RUST_STEAMINSTALL_CANCEL,
-  RUST_STEAMINSTALL_DETECT_UPDATES,
-  RUST_STEAMINSTALL_VALIDATE,
-  type RustInvokeChannel
+  RUST_STEAMINSTALL_VALIDATE
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /**
  * The typed async shims over Rust's Steam install ops (`gamelib-steaminstall`, Phase 90.1, D-23). The install, update,
- * uninstall and depot path is Rust's; the TypeScript that survives 90.1 (the bridge, the library manager) reaches it
+ * uninstall and depot path is Rust's; the TypeScript that survives 90.1 (the bridge, game maintenance) reaches it
  * only through these until its own slice ports.
  *
  * Each shim is exactly one returned typed `requestRustInvoke(RUST_STEAMINSTALL_*)` call (the 86 shape rule, enforced by
@@ -30,10 +27,8 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  *
  * 96.4-03: the native depot install shim is deleted too (no caller since 96.3-17); its channel retires in 96.4-06.
  * 98.2-20: the helper request and library targets shims went with the TypeScript move, which was their last caller.
+ * 98.2-22: the update-detection shim went with the TypeScript update check (the check is Rust's).
  */
-
-/** The one object a channel takes, as its zod tuple types it. */
-type OpArgs<C extends RustInvokeChannel> = RustInvokeArgsOf<C>[0]
 
 /**
  * Cancels the app's install run and every cancellable op in flight for it (validate, helper waits, bridge depot jobs,
@@ -44,17 +39,6 @@ export async function steaminstallCancel(
   appId: string
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMINSTALL_CANCEL, [{ appId }])
-}
-
-/**
- * One update-detection pass over the installed Steam apps (or `appIds` of them). Answers the `SteamUpdateState`s the
- * owner recorded, in library order. The default `{}` is a whole-library pass.
- */
-export async function steaminstallDetectUpdates(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_DETECT_UPDATES> = {}
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_DETECT_UPDATES, [args])
 }
 
 /**

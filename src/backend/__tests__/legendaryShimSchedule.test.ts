@@ -83,7 +83,8 @@ import { dirname, join } from 'path'
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
-const BACKEND_FILES_FLOOR = 310
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 310 -> 307, measured 307.
+const BACKEND_FILES_FLOOR = 307
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
@@ -220,11 +221,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     'RUST_LEGENDARY_GET_INSTALL_INFO',
     98.3
   ),
-  libraryShim(
-    'legendaryListUpdateable',
-    'RUST_LEGENDARY_LIST_UPDATEABLE',
-    98.2
-  ),
+  // 98.2-22 (2026-12-20): the `legendaryListUpdateable` row is deleted with its shim (the update check is Rust).
   // 98.2-16 (2026-12-20): the `legendaryRefresh` row is deleted with its shim (the refresh is Rust).
   libraryShim(
     'legendaryRefreshInstalled',
@@ -432,7 +429,6 @@ describe('legendaryShimSchedule', () => {
       ['legendaryRepair', 98.3],
       ['legendarySyncSaves', 98.2],
       ['legendaryGetInstallInfo', 98.3],
-      ['legendaryListUpdateable', 98.2],
       ['legendaryRefreshInstalled', 98.4]
     ])
     // 93-22 (D-16): the progress listener row is deleted with its frame.

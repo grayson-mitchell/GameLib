@@ -156,7 +156,6 @@ jest.mock('backend/storeManagers', () => {
     // scripted table so the suite keeps driving the same fakes.
     createStoreManagers: () => ({
       library: libraryManagerMap,
-      autoUpdate: () => [],
       initAll: async () => [],
       launcher: {}
     })

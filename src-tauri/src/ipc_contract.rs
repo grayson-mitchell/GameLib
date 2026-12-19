@@ -1053,6 +1053,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "callTool",
     "changeInstallPath",
     "checkDiskSpace",
+    "checkGameUpdates",
     "checkSteamInstalled",
     "clipboardReadText",
     "deleteUploadedLogFile",

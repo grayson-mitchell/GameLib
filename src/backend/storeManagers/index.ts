@@ -8,10 +8,7 @@ import { createLauncher } from 'backend/launchrust/launcher'
 import type { Launcher } from 'backend/launchrust/launcher'
 import type { ManagerDeps, StoreManagers } from 'backend/services/types'
 
-import { logInfo, logWarning, RunnerToLogPrefixMap } from 'backend/logger'
-import { buildUpdateQueueElement } from 'backend/downloads/updateElement'
-
-import type { DMQueueElement, Runner } from 'common/types'
+import type { Runner } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
 
 // launcher.ts reaches store-specific code only through this module (D-13).
@@ -23,7 +20,7 @@ export interface CreateStoreManagersDeps {
   /** The runner commandRunner is built on: stop paths kill through the registry spawns use. */
   runner: ManagerDeps['runner']
   clock: ManagerDeps['clock']
-  /** Called only when an update is enqueued (the queue is built after the managers). */
+  /** Read only when something is enqueued (the queue is built after the managers). */
   getQueueClient: ManagerDeps['getQueueClient']
   /** Config, paths and host slices (D-66.3-01/03), passed through to every manager's deps. */
   config: ManagerDeps['config']
@@ -122,65 +119,8 @@ export function createStoreManagers(
     steam: new SteamLibraryManager(managerDeps)
   } satisfies Record<Runner, LibraryManager>)
 
-  function autoUpdate(runner: Runner, gamesToUpdate: string[]) {
-    const logPrefix = RunnerToLogPrefixMap[runner]
-    // Read lazily so construction never touches the queue.
-    let queue: ReturnType<typeof deps.getQueueClient> | undefined
-    const getQueue = () => (queue ??= deps.getQueueClient())
-    gamesToUpdate.forEach(async (appName) => {
-      const game = library[runner].getGame(appName)
-      const { ignoreGameUpdates } = await game.getSettings()
-      const gameInfo = game.getGameInfo()
-      const gameIsAvailable = await game.isGameAvailable()
-      let alreadyQueued = false
-      if (!ignoreGameUpdates && gameIsAvailable) {
-        try {
-          const { elements } = await getQueue().info()
-          alreadyQueued = elements.some(
-            (el) => el.params.appName === appName && el.params.runner === runner
-          )
-        } catch (error) {
-          logWarning(
-            `Auto-update could not queue ${gameInfo.title}: ${String(error)}`,
-            logPrefix
-          )
-          return
-        }
-      }
-      // An enqueue replaces an element in place, so re-queueing here would turn a user's attended
-      // update into an unattended one (74-REVIEW WR-03).
-      if (alreadyQueued) {
-        logInfo(
-          `Skipping auto-update for ${gameInfo.title}: already in the download queue`,
-          logPrefix
-        )
-      } else if (!ignoreGameUpdates && gameIsAvailable) {
-        logInfo(`Auto-Updating ${gameInfo.title}`, logPrefix)
-        const dmQueueElement: DMQueueElement = buildUpdateQueueElement(
-          gameInfo,
-          appName,
-          { unattended: true }
-        )
-        getQueue()
-          .enqueue(dmQueueElement)
-          .catch((error: unknown) => {
-            logWarning(
-              `Auto-update could not queue ${gameInfo.title}: ${String(error)}`,
-              logPrefix
-            )
-          })
-        // remove from the array to avoid downloading the same game twice
-        gamesToUpdate = gamesToUpdate.filter((game) => game !== appName)
-      } else {
-        logInfo(`Skipping auto-update for ${gameInfo.title}`, logPrefix)
-      }
-    })
-    return gamesToUpdate
-  }
-
   return {
     library,
-    autoUpdate,
     initAll: () =>
       Promise.all(
         Object.values(library as Record<Runner, LibraryManager>).map(
