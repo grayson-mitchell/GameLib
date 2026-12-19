@@ -5,10 +5,7 @@
  * pass the same zod schema the sidecar checks before the frame is written.
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH,
-  RUST_LAUNCH_EPIC_SERVICE_OFFLINE
-} from 'common/types/sidecarTransport'
+import { RUST_LAUNCH_EPIC_SERVICE_OFFLINE } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import { isEpicServiceOffline } from '../launchUtils'
@@ -57,31 +54,5 @@ describe('isEpicServiceOffline', () => {
     const deps = fakeTransport(new Error('not-ready'))
     await expect(isEpicServiceOffline(deps)).rejects.toThrow('not-ready')
     expect(deps.calls).toHaveLength(1)
-  })
-})
-
-const wine = {
-  name: 'Wine-9',
-  type: 'wine' as const,
-  bin: '/w/wine',
-  wineserver: '/w/wineserver'
-}
-const checkArgs = {
-  appName: 'Fortnite',
-  runner: 'legendary' as const,
-  wineVersion: wine,
-  verboseLogs: true,
-  disableLogs: false
-}
-
-// The `checkWineBeforeLaunchRust` shim went in 92.3-20 with the setups that called it; the channel stays (Rust's launch funnel carries it),
-// so its argument schema stays pinned here.
-describe('the launch_check_wine_before_launch channel', () => {
-  it('sends arguments the sidecar schema accepts, and refuses a missing wine and an unknown key', () => {
-    const schema = rustInvokeArgs[RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH]
-    expect(schema.safeParse([checkArgs]).success).toBe(true)
-    const { wineVersion: _dropped, ...withoutWine } = checkArgs
-    expect(schema.safeParse([withoutWine]).success).toBe(false)
-    expect(schema.safeParse([{ ...checkArgs, extra: 1 }]).success).toBe(false)
   })
 })

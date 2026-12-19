@@ -188,29 +188,12 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 87 plan 42: engine_bottle_prepare may download DXVK, so it has no limit of its own beyond the shutdown.
     // Not a dialog channel either. (96.1-09: engine_bottle_create_fallback is no longer a TS-facing channel.)
     'RUST_ENGINE_BOTTLE_PREPARE',
-    // Phase 87 plan 52: engine_launch_select is the whole launch-time engine step, which may download the 228 MB
-    // pinned engine and run the bottle switch: no limit of its own beyond the shutdown. Not a dialog channel either.
-    'RUST_ENGINE_LAUNCH_SELECT',
     // Phase 87 plan 54: engine_decide_launch runs the G29 pre-flight, up to two 15 s probes
     // each followed by a capped wineserver stop, which together can pass the sidecar's 60 s cap. Not dialog channels.
     'RUST_ENGINE_DECIDE_LAUNCH',
     // Phase 87 plan 56a: engine_fallback_ensure is the first-need ~228 MB pinned-engine download, ended by its own result, the
     // caller's engine_cancel or the shutdown (D-17). Not a dialog channel.
     'RUST_ENGINE_FALLBACK_ENSURE',
-    // Phase 87 plan 36's wine command calls retired: the two run-command ones at 98.1-13, the Wine tool buttons' at
-    // 98.1-14 (their channels are native).
-    // Phase 88.1 plan 08: launch_verify_wine_prefix may wait on a wineboot for a cold prefix (haveToWait), past the generic
-    // 60 s cap; the wine command core bounds and reaps it and the shutdown cancels it. Not a dialog channel either.
-    'RUST_LAUNCH_VERIFY_WINE_PREFIX',
-    // Phase 88.1 plan 15: launch_prepare may download the umu runtime and probe Gamescope; launch_prepare_wine_begin may create a
-    // prefix with a wineboot; launch_prepare_wine_finish may install a verb, a DXVK tool, a runtime or a known-fix overlay. Rust
-    // bounds each step and the shutdown ends them. Not dialog channels either.
-    'RUST_LAUNCH_PREPARE',
-    'RUST_LAUNCH_PREPARE_WINE_BEGIN',
-    'RUST_LAUNCH_PREPARE_WINE_FINISH',
-    // Phase 88.1 plan 16: launch_check_wine_before_launch asks the user a question through a native dialog (a human answers,
-    // no limit) and may download a default wine; the shutdown ends both. Not a dialog-open channel of its own.
-    'RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH',
     // Phase 88.2 plan 15: launch_runner_call runs one store CLI command to its end, as long as the install or game it hosts takes
     // (the TS callRunner it replaces had no timeout); ended by its abort id, launch_runner_kill or the shutdown. Not a dialog channel.
     'RUST_LAUNCH_RUNNER_CALL',

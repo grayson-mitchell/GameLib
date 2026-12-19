@@ -43,25 +43,6 @@ const owned = (
  * `rustInvoke` channel.
  */
 const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
-  // The twelve launch-path channels of the folded todo `2026-12-17-retire-fifteen-orphaned-sidecar-to-rust-channels`.
-  ...owned(
-    '98.2',
-    'launch path (92.3-20 left no sender): retired with the launch TypeScript 98.2 deletes',
-    [
-      'RUST_ENGINE_LAUNCH_SELECT',
-      'RUST_ENGINE_LAUNCH_END',
-      'RUST_KNOWNFIX_LAUNCH_OVERRIDES',
-      'RUST_LAUNCH_SETUP_ENV_VARS',
-      'RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS',
-      'RUST_LAUNCH_SETUP_WRAPPERS',
-      'RUST_LAUNCH_KNOWN_FIX_ENV',
-      'RUST_LAUNCH_VERIFY_WINE_PREFIX',
-      'RUST_LAUNCH_PREPARE',
-      'RUST_LAUNCH_PREPARE_WINE_BEGIN',
-      'RUST_LAUNCH_PREPARE_WINE_FINISH',
-      'RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH'
-    ]
-  ),
   // Known-fix registry and the runner library ops: the launch and refresh TypeScript that named them is 98.2's.
   ...owned(
     '98.2',
@@ -217,7 +198,8 @@ describe('rustInvoke orphan census (98-13)', () => {
   it('anti-vacuity: the transport declares channels and the source walk reads files', () => {
     // 98.1-15 (2026-12-19): 250 -> 247, three shortcut channels retired; the census reads 248.
     // 98.1-16 (2026-12-19): 247 -> 245, `wine_valid` and `wine_discover_crossover` retired; the census reads 246.
-    expect(channels.length).toBeGreaterThan(245)
+    // 98.2-02 (2026-12-19): 245 -> 233, twelve launch-path channels retired; the census reads 234.
+    expect(channels.length).toBeGreaterThan(233)
     expect(sources.length).toBeGreaterThan(500)
   })
 

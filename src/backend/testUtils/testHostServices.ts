@@ -6,7 +6,6 @@
  */
 
 import {
-  RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_LAUNCH_SETTINGS_GET,
   RUST_STEAMPOLL_STATUS
 } from 'common/types/sidecarTransport'
@@ -30,12 +29,9 @@ export function createTestHostServices(
     invocations.push([channel, args])
     if (rustInvoke) return rustInvoke(channel, args)
     // No scripted behaviour: the steampoll registry reads empty, as with no poll running; the engine layer with
-    // no launch selected skips its step and hands the stored settings back (87-52), as Rust does.
+    // no launch selected hands the stored settings back (87-52), as Rust does.
     if (channel === RUST_STEAMPOLL_STATUS) {
       return Promise.resolve(EMPTY_POLL_STATUS)
-    }
-    if (channel === RUST_ENGINE_LAUNCH_SELECT) {
-      return Promise.resolve({ kind: 'skip' })
     }
     if (channel === RUST_ENGINE_LAUNCH_SETTINGS_GET) {
       return Promise.resolve((args[0] as { stored: unknown }).stored)

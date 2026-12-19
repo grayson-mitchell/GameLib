@@ -1087,19 +1087,6 @@ export const RUST_ENGINE_BOTTLE_REMOVE_PER_GAME =
   'engine_bottle_remove_per_game' as const
 
 /**
- * Phase 87 (SVC-02, 87-52): the launch-time engine step of a non-Steam launch, reached through the shims in
- * `enginewine/launch.ts` (D-01, D-15). Every one takes one object the crate decodes strictly.
- * `engine_launch_select` runs the whole step (eligibility, the effective engine, the prefix, the game's own bottle,
- * the offline refusal, the decision, the first-need pinned-engine download, the bottle switch and the registry) and
- * answers `{kind, key?, selection?, prefix?, logLines?, launchSettings?}`; it may download the 228 MB pinned engine and
- * wait on a dialog, so it has no limit of its own beyond the app shutdown (it joins the sidecar's unbounded list).
- * `engine_launch_end` releases everything a launch held and answers `null`; it is bounded (an in-memory table and one
- * spawn handle). The launch's 180 s no-kill deadline (`engine_launch_arm_deadline`) is armed in Rust by the launch
- * itself (88.1-16), so it has no channel.
- */
-export const RUST_ENGINE_LAUNCH_SELECT = 'engine_launch_select' as const
-export const RUST_ENGINE_LAUNCH_END = 'engine_launch_end' as const
-/**
  * Phase 87 (87-52): `getLaunchSettings` over `{key, stored}`: the stored settings with the running launch's engine
  * overlaid (a `null` key, or a key with no registered selection, answers the stored settings unchanged). Bounded: it
  * reads the in-memory registry and the overlay context.
@@ -1180,15 +1167,6 @@ export const RUST_ENGINE_CANCEL = 'engine_cancel' as const
  */
 export const RUST_ENGINE_FALLBACK_ENSURE = 'engine_fallback_ensure' as const
 /**
- * Phase 88 (SVC-03, 88-12, D-01, D-19): the known-fix launch overrides of a non-Steam game, reached through
- * `readKnownFixLaunchOverrides` in `launchrust/knownFixes.ts`. `knownfix_launch_overrides` takes one object,
- * `{appName, runner, installPath}` (`installPath` is `null` when the install folder is unknown), and answers
- * `{launchArgs, exeOverride?}`: the fix's `launchArgs` as they are and its `exeOverride` once checked against
- * the install folder. A disk read, so it stays inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
- */
-export const RUST_KNOWNFIX_LAUNCH_OVERRIDES =
-  'knownfix_launch_overrides' as const
-/**
  * Phase 88 (SVC-03, 88-12, D-01, D-19): the install-time download of a game's remote known fixes, reached
  * through `fetchRemoteKnownFixes` in `launchrust/knownFixes.ts`. `knownfix_fetch_remote` takes one object,
  * `{appName, runner}`, and answers `null` whatever happened (an indeterminate answer is a log line in Rust).
@@ -1226,48 +1204,6 @@ export const RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV =
  */
 export const RUST_KNOWNFIX_REPORT_DETECTED = 'knownfix_report_detected' as const
 /**
- * Phase 88.1 (SVC-03, 88.1-07, D-01, D-19): the wrapper env of a launch, reached through `setupWrapperEnvVars` in
- * `launchrust/builders.ts`. `launch_setup_wrapper_env_vars` takes one object, `{appName, appRunner}`, and answers the
- * `HEROIC_APP_NAME`, `HEROIC_APP_RUNNER`, `GAMEID` and per-store variables as a string map. A pure computation, so it
- * stays inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
- */
-export const RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS =
-  'launch_setup_wrapper_env_vars' as const
-/**
- * Phase 88.1 (SVC-03, 88.1-07, D-01, D-19): the game environment of a launch, reached through `setupEnvVars` in
- * `launchrust/builders.ts`. `launch_setup_env_vars` takes `[gameSettings, installPath]` (`installPath` is `null` when
- * the game has none) and answers the GPU offload, HUD, `STEAM_COMPAT_INSTALL_PATH`, the user's own variables and an
- * empty `LD_PRELOAD` as a string map. The shell appends the process environment itself (T-88.1-14), so the sidecar
- * sends none. A pure computation, so it stays inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
- */
-export const RUST_LAUNCH_SETUP_ENV_VARS = 'launch_setup_env_vars' as const
-/**
- * Phase 88.1 (SVC-03, 88.1-07, D-01, D-19): the wrapper list of a launch, reached through `setupWrappers` in
- * `launchrust/builders.ts`. `launch_setup_wrappers` takes `[gameSettings, mangoHudCommand, gameModeBin,
- * gameScopeCommand]` (each `null` when absent; the settings are read for their `wrapperOptions` only) and answers the
- * words in order. An unterminated quote in a wrapper option rejects with `launch_setup_wrappers:<message>`. A pure
- * computation, so it stays inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
- */
-export const RUST_LAUNCH_SETUP_WRAPPERS = 'launch_setup_wrappers' as const
-/**
- * Phase 88.1 (SVC-03, 88.1-07, D-01, D-19): the tier-1 known-fix env of a game, reached through
- * `getKnownFixesEnvVariables` in `launchrust/builders.ts`. `launch_known_fix_env` takes `[appName, runner]` and
- * answers the fix's `envVariables` as an object of string values (numbers and booleans as their `String()` text, anything
- * else dropped with a warning; `{}` when there is none; quick 261129-cn8). A disk read, so it stays inside
- * the 60 s `RUST_INVOKE_TIMEOUT_MS`.
- */
-export const RUST_LAUNCH_KNOWN_FIX_ENV = 'launch_known_fix_env' as const
-/**
- * Phase 88.1 (SVC-03, 88.1-08, D-01, D-19): the prefix check of a game, reached through `verifyWinePrefix` in
- * `launchrust/builders.ts`. `launch_verify_wine_prefix` takes `[gameSettings]` (the shell appends the process
- * environment and the Darwin release itself, T-88.1-14) and answers `{ res: { stdout, stderr, code? } }`, the TS reply
- * shape. It creates the prefix with a `wineboot --init` (or umu's `createprefix`) run as a Helper when the registry is
- * missing, and that wait can pass the 60 s `RUST_INVOKE_TIMEOUT_MS`, so the channel is in the unbounded set. A prefix
- * directory that cannot be made rejects with `launch_verify_wine_prefix:failed`.
- */
-export const RUST_LAUNCH_VERIFY_WINE_PREFIX =
-  'launch_verify_wine_prefix' as const
-/**
  * Phase 88.1 (SVC-03, 88.1-11, D-01, D-19): whether the Epic status page says a service is down, `isEpicServiceOffline`.
  * `launch_epic_service_offline` takes `[service?]` (`'Epic Games Store'`, `'Fortnite'` or `'Rocket League'`, the first
  * when absent) and answers a boolean. It makes one JSON GET of the status page through the engine fetch seam (nothing
@@ -1276,58 +1212,6 @@ export const RUST_LAUNCH_VERIFY_WINE_PREFIX =
  */
 export const RUST_LAUNCH_EPIC_SERVICE_OFFLINE =
   'launch_epic_service_offline' as const
-/**
- * Phase 88.1 (SVC-03, 88.1-11, D-01, D-19, D-30): the prepare step of a launch, `prepareLaunch`. `launch_prepare` takes
- * `[args]` (the settings, runner, app name, title, `canRunOffline`, the third-party app, the install path, `isNative`,
- * the legendary `storeExpired` flag and the Epic namespace: the facts only the TS has; the shell appends the process
- * environment, the Steam Deck, Flatpak and Darwin facts itself) and answers the TS reply (`success`, `failureReason`,
- * `mangoHudCommand`, `gameModeBin`, `gameScopeCommand`, `offlineMode`) plus `log`, the per-game log lines as
- * `{ level, parts }` for the TS `LogWriter` to write (it stays the only writer until 88.3). It may download the umu
- * runtime, which can outlast the 60 s `RUST_INVOKE_TIMEOUT_MS`; the `launchrust/prepare.ts` shim lists the channel in
- * the unbounded set, the app shutdown still ends it.
- */
-export const RUST_LAUNCH_PREPARE = 'launch_prepare' as const
-/**
- * Phase 88.1 (SVC-03, 88.1-12, D-01, D-19, D-26, D-30): the first half of `prepareWineLaunch`, up to the store-setup
- * point. `launch_prepare_wine_begin` takes `[args]` (the runner, app name, title, `canRunOffline`, the folder name and
- * the game's stored settings: the facts only the TS has; the shell appends the wine host facts itself) and answers
- * `{ success, failureReason?, prefixUpdated, updatedFolder?, settings?, log }`: whether the launch goes on, whether the
- * prefix or CrossOver bottle gained this game (what tells the adapter to run the TS store-setup hook, which stays TS
- * until 88.3), `updatedFolder` (`{ path, crossoverBottle? }`, the folder that gained it, with the bottle's name),
- * the launch settings the finish step is handed, and the per-game log lines as `{ level, parts }` or
- * `{ slot: 'eosOverlay' }` for the adapter to fill from the runner's `isOverlayEnabled` hook. It may create a wine
- * prefix (`wineboot`), which can outlast the 60 s `RUST_INVOKE_TIMEOUT_MS`; the `launchrust/prepare.ts` shim lists the
- * channel in the unbounded set, the app shutdown still ends it.
- */
-export const RUST_LAUNCH_PREPARE_WINE_BEGIN =
-  'launch_prepare_wine_begin' as const
-/**
- * Phase 88.1 (SVC-03, 88.1-13, D-01, D-19, D-26, D-30): the second half of `prepareWineLaunch`, from the store-setup point
- * to the returned env. `launch_prepare_wine_finish` takes `[args]` (the runner, app name, title, install path and folder
- * name, the launch `settings` and `prefixUpdated` the begin step answered, the game's own `storedSettings`, whether the
- * store merges its own tier-1 env, whether the game is a GOG one and the `cometSupport` flag; the shell appends the wine
- * host facts, the bundled `public` directory and the online answer itself) and answers `{ success, envVars, knownFixEnv,
- * log }`: the wine env with the known-fix env merged over it, the overlay env alone, and the per-game log lines as
- * `{ level, parts }` for the adapter's `LogWriter` to write. It may install a winetricks verb, a DXVK tool, a runtime or a
- * known-fix overlay, which can outlast the 60 s `RUST_INVOKE_TIMEOUT_MS`; the `launchrust/prepare.ts` shim lists the
- * channel in the unbounded set, the app shutdown still ends it.
- */
-export const RUST_LAUNCH_PREPARE_WINE_FINISH =
-  'launch_prepare_wine_finish' as const
-/**
- * Phase 88.1 (SVC-03, 88.1-14, D-28, D-19, D-30): `checkWineBeforeLaunch` and `downloadDefaultWine`, the wine self-heal
- * before a launch. `launch_check_wine_before_launch` takes `[args]` (the runner, app name, the game's own `wineVersion`,
- * its `verboseLogs` and the global `disableLogs`; the shell appends the wine host facts, the Darwin release the macOS
- * release choice reads) and answers `{ ok, wineVersion?, persistGameWine, globalWineVersion?, log }`: whether the launch
- * goes on, the wine the caller ends up with when it is not the game's own, and the settings writes as DATA (the game's
- * `wineVersion` when `persistGameWine`, the global `wineVersion` when `globalWineVersion` is set; Rust writes no config,
- * the adapter applies them), with the per-game log lines as `{ level, parts }` for the adapter's `LogWriter`. It may ask
- * the user (the shell's native message box, a dismissal is "No") and may download a wine, which can outlast the 60 s
- * `RUST_INVOKE_TIMEOUT_MS`; the `launchrust/launchUtils.ts` shim lists the channel in the unbounded set, the app shutdown
- * still ends it.
- */
-export const RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH =
-  'launch_check_wine_before_launch' as const
 /**
  * Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): `callRunner`, helper class, as one streaming call. `launch_runner_call` takes
  * `[args]` (`{ streamId?, commandParts, runner, env?, wrappers?, logMessagePrefix?, logTargets?, logSanitizer?, abortId?,
@@ -1991,29 +1875,17 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_BOTTLE_REMOVE_PER_GAME,
-  RUST_ENGINE_LAUNCH_SELECT,
-  RUST_ENGINE_LAUNCH_END,
   RUST_ENGINE_LAUNCH_SETTINGS_GET,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_DECIDE_CREATION,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
   RUST_ENGINE_CANCEL,
   RUST_ENGINE_FALLBACK_ENSURE,
-  RUST_KNOWNFIX_LAUNCH_OVERRIDES,
   RUST_KNOWNFIX_FETCH_REMOTE,
   RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
   RUST_KNOWNFIX_REPORT_DETECTED,
-  RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
-  RUST_LAUNCH_SETUP_ENV_VARS,
-  RUST_LAUNCH_SETUP_WRAPPERS,
-  RUST_LAUNCH_KNOWN_FIX_ENV,
-  RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_LAUNCH_EPIC_SERVICE_OFFLINE,
-  RUST_LAUNCH_PREPARE,
-  RUST_LAUNCH_PREPARE_WINE_BEGIN,
-  RUST_LAUNCH_PREPARE_WINE_FINISH,
-  RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH,
   RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,

@@ -483,7 +483,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(code).not.toContain('RustInvokeChannel::TraySetIcon')
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 245 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 233 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -623,7 +623,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 253 -> 250 at 98.1-14 (2026-12-19): the tool-settings, non-crossover-engine and GOG offline-installer arms are retired.
     // 98.1-15 (2026-12-19): 250 -> 247, the shortcuts_exist, shortcuts_steam_add and shortcuts_steam_is_added arms are retired. Measured 247.
     // 98.1-16 (2026-12-19): 247 -> 245, the wine_valid and wine_discover_crossover arms are retired (no TS sender). Measured 245.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(245)
+    // 98.2-02 (2026-12-19): 245 -> 233, twelve launch-path arms retired (no TS sender). Measured 233.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(233)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1027,8 +1028,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // decode (a fixed bad-args literal, not-ready before install); `gamelib-engine`'s own tests and the 77 launch
       // goldens drive the ops (the step, the deadline and its watch, the end of a launch, the settings overlay). The
       // callers are the shims in `enginewine/launch.ts`, reached through `launchEngineStep.ts` and the launcher.
-      'engine_launch_select',
-      'engine_launch_end',
       'engine_launch_settings_get',
       // Phase 87 plan 54: the Steam bridge's engine decisions (`enginewine/decision.ts` shims) and the CrossOver bin-dir
       // lookup (its shim is 87-55's). PROVEN: `engine_dispatch::tests` drives each arm's decode and not-ready.
@@ -1054,9 +1053,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // `gamelib-engine`'s `golden_bridge_bottle_remove` replays the 26 recorded removals. NOT ATTEMPTED here: a live
       // rustInvoke round trip (no TS caller until 95.1-15).
       'engine_bottle_remove_bridge',
-      // Phase 88 plan 12: the managers' known-fix launch overrides (`launchrust/knownFixes.ts` shim). PROVEN:
-      // `knownfix_dispatch::tests` drives the arm's decode, not-ready and a seeded read.
-      'knownfix_launch_overrides',
       // Phase 88 plan 12: the download manager's install-time remote fixes fetch (`launchrust/knownFixes.ts` shim).
       // PROVEN: `knownfix_dispatch::tests` drives the arm's decode, not-ready and the crate's strict decode.
       'knownfix_fetch_remote',
@@ -1069,32 +1065,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 88 plan 15: the Steam library's opt-in detected-fix report (`launchrust/knownFixes.ts` shim).
       // PROVEN: `knownfix_dispatch::tests` drives the arm's decode, not-ready and the crate's strict decode.
       'knownfix_report_detected',
-      // Phase 88.1 plan 07: the managers' wrapper env (`launchrust/builders.ts` shim). PROVEN: `launch_dispatch::tests` drives the
-      // arm's decode, not-ready and the crate's strict decode.
-      'launch_setup_wrapper_env_vars',
-      // Phase 88.1 plan 07: the managers' game env, wrapper list and tier-1 known-fix env, and the wine env wired with its callers
-      // in 88.1-08. PROVEN: `launch_dispatch::tests` drives each arm's decode, not-ready and a real answer on a FakeHome.
-      'launch_setup_env_vars',
-      'launch_setup_wrappers',
-      'launch_known_fix_env',
-      // Phase 88.1 plan 08: the prefix check (`launchrust/builders.ts` shim). PROVEN: `launch_dispatch::tests` drives the arm's decode,
-      // not-ready and a crossover wine's empty result over a FakeHome; `gamelib-launch`'s tests drive the crate's strict decode.
-      'launch_verify_wine_prefix',
       // Phase 88.1 plan 11: the Epic status check (its shim is `launchrust/launchUtils.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode, not-ready and
       // the offline answer over a FakeHome; `gamelib-launch`'s `utils_pieces.rs` replays golden/epic_status over recorded exchanges.
       'launch_epic_service_offline',
-      // Phase 88.1 plan 11: the prepare step (its shim is `launchrust/prepare.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode, not-ready, the
-      // reply with its log and the host facts the shell reads; `gamelib-launch`'s `golden_launch.rs` replays golden/prepare_launch.
-      'launch_prepare',
-      // Phase 88.1 plan 12: the first half of the wine prepare step (its shim is `launchrust/prepare.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode,
-      // not-ready and the reply; `gamelib-launch`'s `golden_launch.rs` replays the begin half of golden/prepare_wine.
-      'launch_prepare_wine_begin',
-      // Phase 88.1 plan 13: the second half of the wine prepare step (its shim is `launchrust/prepare.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode,
-      // not-ready and the host facts the shell builds; `gamelib-launch`'s `golden_launch.rs` replays the finish half of golden/prepare_wine.
-      'launch_prepare_wine_finish',
-      // Phase 88.1 plan 14: `checkWineBeforeLaunch`, the wine self-heal (its shim is `launchrust/launchUtils.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode,
-      // not-ready and the dismissal of a context with no dialog source; `gamelib-launch`'s `utils_pieces.rs` replays golden/check_wine.
-      'launch_check_wine_before_launch',
       // Phase 88.2 plan 15: a runner command, helper class, as one streaming call (its shim is `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode,
       // not-ready, the host facts the shell builds and a real `/bin/sh` call; `gamelib-launch`'s `golden_runner.rs` and `runner_real.rs` drive the crate.
       'launch_runner_call',

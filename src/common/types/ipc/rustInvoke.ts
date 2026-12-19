@@ -127,8 +127,6 @@ import {
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_BOTTLE_REMOVE_PER_GAME,
-  RUST_ENGINE_LAUNCH_SELECT,
-  RUST_ENGINE_LAUNCH_END,
   RUST_ENGINE_LAUNCH_SETTINGS_GET,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_DECIDE_CREATION,
@@ -137,15 +135,9 @@ import {
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_FETCH_REMOTE,
-  RUST_KNOWNFIX_LAUNCH_OVERRIDES,
   RUST_KNOWNFIX_REPORT_DETECTED,
   RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
   RUST_LAUNCH_EPIC_SERVICE_OFFLINE,
-  RUST_LAUNCH_KNOWN_FIX_ENV,
-  RUST_LAUNCH_PREPARE,
-  RUST_LAUNCH_PREPARE_WINE_BEGIN,
-  RUST_LAUNCH_PREPARE_WINE_FINISH,
-  RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH,
   RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
@@ -218,10 +210,6 @@ import {
   RUST_DOWNLOADS_IS_RUNNING,
   RUST_DOWNLOADS_MARK_QUITTING,
   RUST_DOWNLOADS_RUN_SETTLED,
-  RUST_LAUNCH_SETUP_ENV_VARS,
-  RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
-  RUST_LAUNCH_SETUP_WRAPPERS,
-  RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_WINE_RELEASES_INFO_READY,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE,
@@ -1527,11 +1515,6 @@ export const rustInvokeArgs = {
   [RUST_ENGINE_BOTTLE_KILL_WINESERVER]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_REMOVE_BRIDGE]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_REMOVE_PER_GAME]: engineOpRequest,
-  // Phase 87 (SVC-02, 87-52): the launch-time engine step of a non-Steam launch. One object each, decoded strictly by
-  // the crate (every request struct denies unknown fields; the runner, app name and title are length-bounded there and
-  // the engine key is derived, never taken from the caller, T-87-53).
-  [RUST_ENGINE_LAUNCH_SELECT]: engineOpRequest,
-  [RUST_ENGINE_LAUNCH_END]: engineOpRequest,
   [RUST_ENGINE_LAUNCH_SETTINGS_GET]: engineOpRequest,
   // Phase 87 (87-54, D-03): the Steam bridge's engine decisions. One object each, decoded strictly by the crate; the
   // stored override, the monitor's phase and the wine-binary hints are values TypeScript gathered, never callbacks.
@@ -1542,18 +1525,6 @@ export const rustInvokeArgs = {
   // Phase 87 (87-56a, T-87-90): the pinned-engine download. One object naming a pin id (never a URL or a path) and the
   // cancel id `[A-Za-z0-9_-]{1,64}`, decoded strictly by the crate.
   [RUST_ENGINE_FALLBACK_ENSURE]: engineOpRequest,
-  // Phase 88 (SVC-03, 88-12, D-19): the known-fix launch overrides of a non-Steam game. One strict object, the
-  // fields the Rust serde decode takes with `deny_unknown_fields`; `installPath` is `null` (or absent) when the
-  // install folder is unknown. The shell decodes the same set again and the crate a third time.
-  [RUST_KNOWNFIX_LAUNCH_OVERRIDES]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam']),
-        installPath: z.string().nullable().optional()
-      })
-      .strict()
-  ]),
   // Phase 88 (SVC-03, 88-12, D-19): the install-time remote fixes fetch. One strict object, `{appName, runner}`;
   // the crate bounds the app name again (1 to 256 UTF-16 units) and the shell decodes the runner a second time.
   [RUST_KNOWNFIX_FETCH_REMOTE]: z.tuple([
@@ -1605,50 +1576,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  // Phase 88.1 (SVC-03, 88.1-07, D-19): the wrapper env of a launch. One strict object, `{appName, appRunner}`; the
-  // runner is one of the five names and the shell decodes the same set again before the crate does a third time.
-  [RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        appRunner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam'])
-      })
-      .strict()
-  ]),
-  // Phase 88.1 (SVC-03, 88.1-07, D-19): the game environment. `[gameSettings, installPath]`, the settings opaque to the
-  // generated decode (`x-rust-value`, checked as a JSON object; the crate reads the fields it knows and ignores the
-  // rest) and `installPath` null when the game has none. The shell appends the process environment itself (T-88.1-14).
-  [RUST_LAUNCH_SETUP_ENV_VARS]: z.tuple([
-    knownFixGameSettings,
-    z.string().nullable().optional().meta({ title: 'installPath' })
-  ]),
-  // Phase 88.1 (SVC-03, 88.1-07, D-19): the wrapper list. `[gameSettings, mangoHudCommand, gameModeBin,
-  // gameScopeCommand]`, each of the three null when absent; the settings are read for their `wrapperOptions` only.
-  [RUST_LAUNCH_SETUP_WRAPPERS]: z.tuple([
-    knownFixGameSettings,
-    z
-      .array(z.string().meta({ title: 'word' }))
-      .nullable()
-      .optional()
-      .meta({ title: 'mangoHudCommand' }),
-    z.string().nullable().optional().meta({ title: 'gameModeBin' }),
-    z
-      .array(z.string().meta({ title: 'word' }))
-      .nullable()
-      .optional()
-      .meta({ title: 'gameScopeCommand' })
-  ]),
-  // Phase 88.1 (SVC-03, 88.1-07, D-19): the tier-1 known-fix env of a game. `[appName, runner]`; the crate bounds the app
-  // name (1 to 256 UTF-16 units) and decodes the runner against the closed set of five.
-  [RUST_LAUNCH_KNOWN_FIX_ENV]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z
-      .enum(['gog', 'legendary', 'nile', 'sideload', 'steam'])
-      .meta({ title: 'runner' })
-  ]),
-  // Phase 88.1 (SVC-03, 88.1-08, D-19): the prefix check. `[gameSettings]`; the shell appends the process environment and
-  // the Darwin release itself (T-88.1-14).
-  [RUST_LAUNCH_VERIFY_WINE_PREFIX]: z.tuple([knownFixGameSettings]),
   // Phase 88.1 (SVC-03, 88.1-11, D-19): the Epic status check. `[service?]`; absent is the Epic Games Store. The crate
   // answers a boolean.
   [RUST_LAUNCH_EPIC_SERVICE_OFFLINE]: z.tuple([
@@ -1656,76 +1583,6 @@ export const rustInvokeArgs = {
       .enum(['Epic Games Store', 'Fortnite', 'Rocket League'])
       .optional()
       .meta({ title: 'service' })
-  ]),
-  // Phase 88.1 (SVC-03, 88.1-11, D-19, D-30): the prepare step of a launch. One strict object with the facts only the TS has;
-  // `settings` is the merged game settings, opaque to the generated decode (`x-rust-value`) and checked as a JSON object by
-  // the crate. The shell appends the process facts itself (T-88.1-14). The crate answers the TS reply plus `log`.
-  [RUST_LAUNCH_PREPARE]: z.tuple([
-    z
-      .object({
-        settings: knownFixGameSettings,
-        runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam']),
-        appName: z.string(),
-        title: z.string(),
-        canRunOffline: z.boolean(),
-        thirdPartyManagedApp: z.string().optional(),
-        installPath: z.string().optional(),
-        isNative: z.boolean(),
-        storeExpired: z.boolean(),
-        namespace: z.string().optional()
-      })
-      .strict()
-  ]),
-  // Phase 88.1 (SVC-03, 88.1-12, D-19, D-26, D-30): the first half of `prepareWineLaunch`. One strict object with the facts
-  // only the TS has; `storedSettings` is the game's stored settings, opaque to the generated decode (`x-rust-value`) and
-  // checked as a JSON object by the crate. The shell appends the wine host facts itself (T-88.1-14).
-  [RUST_LAUNCH_PREPARE_WINE_BEGIN]: z.tuple([
-    z
-      .object({
-        runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam']),
-        appName: z.string(),
-        title: z.string(),
-        canRunOffline: z.boolean(),
-        folderName: z.string().optional(),
-        storedSettings: knownFixGameSettings
-      })
-      .strict()
-  ]),
-  // Phase 88.1 (SVC-03, 88.1-13, D-19, D-26, D-30): the second half of `prepareWineLaunch`. One strict object with the facts
-  // only the TS has; `settings` (the launch settings the begin step answered) and `storedSettings` (the game's own) are
-  // opaque to the generated decode (`x-rust-value`) and checked as JSON objects by the crate. The shell appends the tool
-  // facts itself (the wine host, the bundled `public` directory, the online answer; T-88.1-14).
-  [RUST_LAUNCH_PREPARE_WINE_FINISH]: z.tuple([
-    z
-      .object({
-        runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam']),
-        appName: z.string(),
-        title: z.string(),
-        installPath: z.string().optional(),
-        folderName: z.string().optional(),
-        settings: knownFixGameSettings,
-        storedSettings: knownFixGameSettings,
-        prefixUpdated: z.boolean(),
-        mergesTier1Env: z.boolean(),
-        isGog: z.boolean(),
-        cometSupport: z.boolean().optional()
-      })
-      .strict()
-  ]),
-  // Phase 88.1 (SVC-03, 88.1-14, D-28, D-19, D-30): `checkWineBeforeLaunch`. One strict object with the facts only the TS has;
-  // `wineVersion` (the game's own wine) is opaque to the generated decode (`x-rust-value`, the shell-style six-key decode is
-  // the crate's). The shell appends the wine host facts itself (T-88.1-14). The crate answers the check and the writes as
-  // data; it writes no config (Pitfall 7).
-  [RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam']),
-        wineVersion: wineInstallation,
-        verboseLogs: z.boolean().optional(),
-        disableLogs: z.boolean().optional()
-      })
-      .strict()
   ]),
   // Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): a runner command, helper class, as one streaming call. One strict object. `env` is
   // the caller's variables as `[key, value]` pairs (a JSON object would lose their order, which the logged command line lists

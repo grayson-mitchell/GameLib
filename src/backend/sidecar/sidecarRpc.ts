@@ -45,14 +45,9 @@ import {
   RUST_WINE_RELEASES_INFO_READY,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_DECIDE_LAUNCH,
-  RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
-  RUST_LAUNCH_PREPARE,
-  RUST_LAUNCH_PREPARE_WINE_BEGIN,
-  RUST_LAUNCH_PREPARE_WINE_FINISH,
-  RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH,
   RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_WINE_COMMAND,
   RUST_LAUNCH_SPAWN_ASYNC,
@@ -90,7 +85,6 @@ import {
   RUST_NILE_UPDATE,
   RUST_SIDELOAD_UNINSTALL,
   RUST_LAUNCH_WINDOW_RAISE,
-  RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_DIALOG_MESSAGE,
   RUST_INVOKE_CHANNELS,
   RUST_STEAMSVC_REFRESH,
@@ -222,10 +216,8 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * removal and selection ops are bounded. (The fallback creation, which ran `wineboot -i` and `wineserver -w` before it
  * installed DXVK, left this list in 96.1-09: the bridge provision is `steambridge_bottle_provision`, a long channel.)
  *
- * Thirteenth (Phase 87, 87-52): `engine_launch_select` is the whole launch-time engine step, which may download the
- * 228 MB pinned engine and run the bottle switch: no limit of its own beyond the app shutdown. The end
- * of a launch is bounded.
- *
+ * Thirteenth (Phase 87, 87-52) was the whole launch-time engine step, retired by 98.2-02: it had no sidecar sender, and the
+ * Rust launch runs the op in process. *
  * Fourteenth (Phase 87, 87-54): `engine_decide_launch` runs the G29 pre-flight, up to two
  * 15 s `--demo-status` probes with a 2 s settle between them and a capped wineserver stop after each, which together can
  * pass the generic 60 s cap; the TS they replace had no cap at all. Each probe, stop and spawn carries its own limit in
@@ -241,30 +233,10 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * the TS reporter let run with no cap of its own beyond the caller's abort. Rust bounds it by its cancel id
  * (`engine_cancel`) and the app shutdown (D-17), so no entry can outlive the sidecar.
  *
- * Eighteenth (Phase 88.1, 88.1-08): `launch_verify_wine_prefix` creates a missing wine prefix with a `wineboot --init`
- * (or umu's `createprefix`) and waits for it when the prefix has no registry yet, which a cold prefix can take past 60 s
- * (`haveToWait`); the TS it replaces had no cap. The wine command core runs it as a Helper, bounds and reaps it, and
- * the app shutdown cancels it, so no entry can outlive the sidecar. The other `launch_*` channels are pure computations
- * or one disk read and stay bounded.
- *
- * Nineteenth (Phase 88.1, 88.1-15): `launch_prepare` may download the umu runtime when the game runs under Proton, is online
- * and no `umu-run` is on the `PATH` (an archive of tens of megabytes plus an extraction, T-88.1-27), and probes Gamescope
- * with a helper. Rust bounds every spawn and download and the app shutdown ends them, so no entry can outlive the sidecar.
- *
- * Twentieth (Phase 88.1, 88.1-15): `launch_prepare_wine_begin` creates a missing wine prefix (a `wineboot` that a cold prefix
- * can hold past 60 s) and reads the CrossOver bottle and the Winetricks log. The wine command core bounds and reaps each
- * child (T-88.1-37) and the app shutdown cancels it, so no entry can outlive the sidecar.
- *
- * Twenty-first (Phase 88.1, 88.1-15): `launch_prepare_wine_finish` may install a Winetricks verb, a DXVK-family tool, the EAC or
- * BattlEye runtime or a known-fix overlay, and run a known fix's programs in the prefix, each of which can exceed 60 s. Rust
- * bounds each step (Helper timeouts, download cancels) and the app shutdown ends them (T-88.1-37).
- *
- * Twenty-second (Phase 88.1, 88.1-16): `launch_check_wine_before_launch` asks the user through a native dialog (a human
- * answers, with no time limit, as the TS `showMessageBox` it replaces) and may download and install a default wine, an
- * archive of hundreds of megabytes. The dialog waits for the person and the install carries its own cancel; the app
- * shutdown ends both (T-88.1-41). `launch_epic_service_offline` makes one status request with the engine fetch's own
- * timeout and stays bounded.
- *
+ * Eighteenth to twenty-second (Phase 88.1: the prefix check, the three prepare steps and the Wine check before a launch)
+ * were retired by 98.2-02: they had no sidecar sender. The Rust launch runs the steps in process, and the Wine check's
+ * other caller is the shell's Steam bridge. `launch_epic_service_offline` makes one status request with the engine
+ * fetch's own timeout and stays bounded. *
  * Twenty-third (Phase 88.2, 88.2-15): `launch_runner_call` runs one store CLI command (legendary, gogdl, nile, comet, a sideload
  * script) to its end, as long as the install, update, repair or game it hosts takes; the TS `callRunner` it replaces had no
  * timeout either. Rust bounds the run by its abort id, `launch_runner_kill` on the stream id and the app shutdown (the
@@ -393,14 +365,8 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_SAFETY_REMOVE_TREE,
   RUST_WINE_RELEASES_INFO_READY,
   RUST_ENGINE_BOTTLE_PREPARE,
-  RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_FALLBACK_ENSURE,
-  RUST_LAUNCH_VERIFY_WINE_PREFIX,
-  RUST_LAUNCH_PREPARE,
-  RUST_LAUNCH_PREPARE_WINE_BEGIN,
-  RUST_LAUNCH_PREPARE_WINE_FINISH,
-  RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH,
   RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_WINE_COMMAND,
   RUST_LAUNCH_SPAWN_ASYNC,

@@ -168,29 +168,17 @@ pub(crate) enum RustInvokeChannel {
     EngineBottleKillWineserver,
     EngineBottleRemoveBridge,
     EngineBottleRemovePerGame,
-    EngineLaunchSelect,
-    EngineLaunchEnd,
     EngineLaunchSettingsGet,
     EngineDecideLaunch,
     EngineDecideCreation,
     EngineCxResolveBinDir,
     EngineCancel,
     EngineFallbackEnsure,
-    KnownfixLaunchOverrides,
     KnownfixFetchRemote,
     KnownfixApplyRegistry,
     KnownfixResolveOverlayEnv,
     KnownfixReportDetected,
-    LaunchSetupWrapperEnvVars,
-    LaunchSetupEnvVars,
-    LaunchSetupWrappers,
-    LaunchKnownFixEnv,
-    LaunchVerifyWinePrefix,
     LaunchEpicServiceOffline,
-    LaunchPrepare,
-    LaunchPrepareWineBegin,
-    LaunchPrepareWineFinish,
-    LaunchCheckWineBeforeLaunch,
     LaunchRunnerCall,
     LaunchRunnerKill,
     LaunchRunnerAbort,
@@ -417,29 +405,17 @@ impl RustInvokeChannel {
         RustInvokeChannel::EngineBottleKillWineserver,
         RustInvokeChannel::EngineBottleRemoveBridge,
         RustInvokeChannel::EngineBottleRemovePerGame,
-        RustInvokeChannel::EngineLaunchSelect,
-        RustInvokeChannel::EngineLaunchEnd,
         RustInvokeChannel::EngineLaunchSettingsGet,
         RustInvokeChannel::EngineDecideLaunch,
         RustInvokeChannel::EngineDecideCreation,
         RustInvokeChannel::EngineCxResolveBinDir,
         RustInvokeChannel::EngineCancel,
         RustInvokeChannel::EngineFallbackEnsure,
-        RustInvokeChannel::KnownfixLaunchOverrides,
         RustInvokeChannel::KnownfixFetchRemote,
         RustInvokeChannel::KnownfixApplyRegistry,
         RustInvokeChannel::KnownfixResolveOverlayEnv,
         RustInvokeChannel::KnownfixReportDetected,
-        RustInvokeChannel::LaunchSetupWrapperEnvVars,
-        RustInvokeChannel::LaunchSetupEnvVars,
-        RustInvokeChannel::LaunchSetupWrappers,
-        RustInvokeChannel::LaunchKnownFixEnv,
-        RustInvokeChannel::LaunchVerifyWinePrefix,
         RustInvokeChannel::LaunchEpicServiceOffline,
-        RustInvokeChannel::LaunchPrepare,
-        RustInvokeChannel::LaunchPrepareWineBegin,
-        RustInvokeChannel::LaunchPrepareWineFinish,
-        RustInvokeChannel::LaunchCheckWineBeforeLaunch,
         RustInvokeChannel::LaunchRunnerCall,
         RustInvokeChannel::LaunchRunnerKill,
         RustInvokeChannel::LaunchRunnerAbort,
@@ -666,29 +642,17 @@ impl RustInvokeChannel {
             "engine_bottle_kill_wineserver" => Some(RustInvokeChannel::EngineBottleKillWineserver),
             "engine_bottle_remove_bridge" => Some(RustInvokeChannel::EngineBottleRemoveBridge),
             "engine_bottle_remove_per_game" => Some(RustInvokeChannel::EngineBottleRemovePerGame),
-            "engine_launch_select" => Some(RustInvokeChannel::EngineLaunchSelect),
-            "engine_launch_end" => Some(RustInvokeChannel::EngineLaunchEnd),
             "engine_launch_settings_get" => Some(RustInvokeChannel::EngineLaunchSettingsGet),
             "engine_decide_launch" => Some(RustInvokeChannel::EngineDecideLaunch),
             "engine_decide_creation" => Some(RustInvokeChannel::EngineDecideCreation),
             "engine_cx_resolve_bin_dir" => Some(RustInvokeChannel::EngineCxResolveBinDir),
             "engine_cancel" => Some(RustInvokeChannel::EngineCancel),
             "engine_fallback_ensure" => Some(RustInvokeChannel::EngineFallbackEnsure),
-            "knownfix_launch_overrides" => Some(RustInvokeChannel::KnownfixLaunchOverrides),
             "knownfix_fetch_remote" => Some(RustInvokeChannel::KnownfixFetchRemote),
             "knownfix_apply_registry" => Some(RustInvokeChannel::KnownfixApplyRegistry),
             "knownfix_resolve_overlay_env" => Some(RustInvokeChannel::KnownfixResolveOverlayEnv),
             "knownfix_report_detected" => Some(RustInvokeChannel::KnownfixReportDetected),
-            "launch_setup_wrapper_env_vars" => Some(RustInvokeChannel::LaunchSetupWrapperEnvVars),
-            "launch_setup_env_vars" => Some(RustInvokeChannel::LaunchSetupEnvVars),
-            "launch_setup_wrappers" => Some(RustInvokeChannel::LaunchSetupWrappers),
-            "launch_known_fix_env" => Some(RustInvokeChannel::LaunchKnownFixEnv),
-            "launch_verify_wine_prefix" => Some(RustInvokeChannel::LaunchVerifyWinePrefix),
             "launch_epic_service_offline" => Some(RustInvokeChannel::LaunchEpicServiceOffline),
-            "launch_prepare" => Some(RustInvokeChannel::LaunchPrepare),
-            "launch_prepare_wine_begin" => Some(RustInvokeChannel::LaunchPrepareWineBegin),
-            "launch_prepare_wine_finish" => Some(RustInvokeChannel::LaunchPrepareWineFinish),
-            "launch_check_wine_before_launch" => Some(RustInvokeChannel::LaunchCheckWineBeforeLaunch),
             "launch_runner_call" => Some(RustInvokeChannel::LaunchRunnerCall),
             "launch_runner_kill" => Some(RustInvokeChannel::LaunchRunnerKill),
             "launch_runner_abort" => Some(RustInvokeChannel::LaunchRunnerAbort),
@@ -917,29 +881,17 @@ impl RustInvokeChannel {
             RustInvokeChannel::EngineBottleKillWineserver => "engine_bottle_kill_wineserver",
             RustInvokeChannel::EngineBottleRemoveBridge => "engine_bottle_remove_bridge",
             RustInvokeChannel::EngineBottleRemovePerGame => "engine_bottle_remove_per_game",
-            RustInvokeChannel::EngineLaunchSelect => "engine_launch_select",
-            RustInvokeChannel::EngineLaunchEnd => "engine_launch_end",
             RustInvokeChannel::EngineLaunchSettingsGet => "engine_launch_settings_get",
             RustInvokeChannel::EngineDecideLaunch => "engine_decide_launch",
             RustInvokeChannel::EngineDecideCreation => "engine_decide_creation",
             RustInvokeChannel::EngineCxResolveBinDir => "engine_cx_resolve_bin_dir",
             RustInvokeChannel::EngineCancel => "engine_cancel",
             RustInvokeChannel::EngineFallbackEnsure => "engine_fallback_ensure",
-            RustInvokeChannel::KnownfixLaunchOverrides => "knownfix_launch_overrides",
             RustInvokeChannel::KnownfixFetchRemote => "knownfix_fetch_remote",
             RustInvokeChannel::KnownfixApplyRegistry => "knownfix_apply_registry",
             RustInvokeChannel::KnownfixResolveOverlayEnv => "knownfix_resolve_overlay_env",
             RustInvokeChannel::KnownfixReportDetected => "knownfix_report_detected",
-            RustInvokeChannel::LaunchSetupWrapperEnvVars => "launch_setup_wrapper_env_vars",
-            RustInvokeChannel::LaunchSetupEnvVars => "launch_setup_env_vars",
-            RustInvokeChannel::LaunchSetupWrappers => "launch_setup_wrappers",
-            RustInvokeChannel::LaunchKnownFixEnv => "launch_known_fix_env",
-            RustInvokeChannel::LaunchVerifyWinePrefix => "launch_verify_wine_prefix",
             RustInvokeChannel::LaunchEpicServiceOffline => "launch_epic_service_offline",
-            RustInvokeChannel::LaunchPrepare => "launch_prepare",
-            RustInvokeChannel::LaunchPrepareWineBegin => "launch_prepare_wine_begin",
-            RustInvokeChannel::LaunchPrepareWineFinish => "launch_prepare_wine_finish",
-            RustInvokeChannel::LaunchCheckWineBeforeLaunch => "launch_check_wine_before_launch",
             RustInvokeChannel::LaunchRunnerCall => "launch_runner_call",
             RustInvokeChannel::LaunchRunnerKill => "launch_runner_kill",
             RustInvokeChannel::LaunchRunnerAbort => "launch_runner_abort",
@@ -4378,30 +4330,6 @@ impl EngineBottleRemovePerGameArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct EngineLaunchSelectArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineLaunchSelectArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_launch_select:bad-args".to_string())?.clone()).map_err(|_| "engine_launch_select:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineLaunchEndArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineLaunchEndArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_launch_end:bad-args".to_string())?.clone()).map_err(|_| "engine_launch_end:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct EngineLaunchSettingsGetArgs {
     pub(crate) request: Value,
 }
@@ -4470,37 +4398,6 @@ impl EngineFallbackEnsureArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let request = serde_json::from_value(args.first().ok_or_else(|| "engine_fallback_ensure:bad-args".to_string())?.clone()).map_err(|_| "engine_fallback_ensure:bad-args".to_string())?;
         Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct KnownfixLaunchOverridesArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) runner: KnownfixLaunchOverridesArgsRunner,
-    #[serde(rename = "installPath")]
-    #[serde(default)]
-    pub(crate) install_path: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum KnownfixLaunchOverridesArgsRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-impl KnownfixLaunchOverridesArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "knownfix_launch_overrides:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "knownfix_launch_overrides:bad-args".to_string())
     }
 }
 
@@ -4609,107 +4506,6 @@ impl KnownfixReportDetectedArgs {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchSetupWrapperEnvVarsArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    #[serde(rename = "appRunner")]
-    pub(crate) app_runner: LaunchSetupWrapperEnvVarsArgsAppRunner,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchSetupWrapperEnvVarsArgsAppRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-impl LaunchSetupWrapperEnvVarsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_setup_wrapper_env_vars:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_setup_wrapper_env_vars:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct LaunchSetupEnvVarsArgs {
-    pub(crate) game_settings: Value,
-    pub(crate) install_path: Option<String>,
-}
-
-impl LaunchSetupEnvVarsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let game_settings = serde_json::from_value(args.first().ok_or_else(|| "launch_setup_env_vars:bad-args".to_string())?.clone()).map_err(|_| "launch_setup_env_vars:bad-args".to_string())?;
-        let install_path = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "launch_setup_env_vars:bad-args".to_string())?;
-        Ok(Self { game_settings, install_path })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct LaunchSetupWrappersArgs {
-    pub(crate) game_settings: Value,
-    pub(crate) mango_hud_command: Option<Vec<String>>,
-    pub(crate) game_mode_bin: Option<String>,
-    pub(crate) game_scope_command: Option<Vec<String>>,
-}
-
-impl LaunchSetupWrappersArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let game_settings = serde_json::from_value(args.first().ok_or_else(|| "launch_setup_wrappers:bad-args".to_string())?.clone()).map_err(|_| "launch_setup_wrappers:bad-args".to_string())?;
-        let mango_hud_command = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "launch_setup_wrappers:bad-args".to_string())?;
-        let game_mode_bin = args.get(2).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "launch_setup_wrappers:bad-args".to_string())?;
-        let game_scope_command = args.get(3).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "launch_setup_wrappers:bad-args".to_string())?;
-        Ok(Self { game_settings, mango_hud_command, game_mode_bin, game_scope_command })
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchKnownFixEnvArgsRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct LaunchKnownFixEnvArgs {
-    pub(crate) app_name: String,
-    pub(crate) runner: LaunchKnownFixEnvArgsRunner,
-}
-
-impl LaunchKnownFixEnvArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "launch_known_fix_env:bad-args".to_string())?.clone()).map_err(|_| "launch_known_fix_env:bad-args".to_string())?;
-        let runner = serde_json::from_value(args.get(1).ok_or_else(|| "launch_known_fix_env:bad-args".to_string())?.clone()).map_err(|_| "launch_known_fix_env:bad-args".to_string())?;
-        Ok(Self { app_name, runner })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct LaunchVerifyWinePrefixArgs {
-    pub(crate) game_settings: Value,
-}
-
-impl LaunchVerifyWinePrefixArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let game_settings = serde_json::from_value(args.first().ok_or_else(|| "launch_verify_wine_prefix:bad-args".to_string())?.clone()).map_err(|_| "launch_verify_wine_prefix:bad-args".to_string())?;
-        Ok(Self { game_settings })
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub(crate) enum LaunchEpicServiceOfflineArgsService {
     #[serde(rename = "Epic Games Store")]
@@ -4729,169 +4525,6 @@ impl LaunchEpicServiceOfflineArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let service = args.first().filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "launch_epic_service_offline:bad-args".to_string())?;
         Ok(Self { service })
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchPrepareArgs {
-    pub(crate) settings: Value,
-    pub(crate) runner: LaunchPrepareArgsRunner,
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) title: String,
-    #[serde(rename = "canRunOffline")]
-    pub(crate) can_run_offline: bool,
-    #[serde(rename = "thirdPartyManagedApp")]
-    #[serde(default)]
-    pub(crate) third_party_managed_app: Option<String>,
-    #[serde(rename = "installPath")]
-    #[serde(default)]
-    pub(crate) install_path: Option<String>,
-    #[serde(rename = "isNative")]
-    pub(crate) is_native: bool,
-    #[serde(rename = "storeExpired")]
-    pub(crate) store_expired: bool,
-    #[serde(default)]
-    pub(crate) namespace: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchPrepareArgsRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-impl LaunchPrepareArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_prepare:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_prepare:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchPrepareWineBeginArgs {
-    pub(crate) runner: LaunchPrepareWineBeginArgsRunner,
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) title: String,
-    #[serde(rename = "canRunOffline")]
-    pub(crate) can_run_offline: bool,
-    #[serde(rename = "folderName")]
-    #[serde(default)]
-    pub(crate) folder_name: Option<String>,
-    #[serde(rename = "storedSettings")]
-    pub(crate) stored_settings: Value,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchPrepareWineBeginArgsRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-impl LaunchPrepareWineBeginArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_prepare_wine_begin:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_prepare_wine_begin:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchPrepareWineFinishArgs {
-    pub(crate) runner: LaunchPrepareWineFinishArgsRunner,
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) title: String,
-    #[serde(rename = "installPath")]
-    #[serde(default)]
-    pub(crate) install_path: Option<String>,
-    #[serde(rename = "folderName")]
-    #[serde(default)]
-    pub(crate) folder_name: Option<String>,
-    pub(crate) settings: Value,
-    #[serde(rename = "storedSettings")]
-    pub(crate) stored_settings: Value,
-    #[serde(rename = "prefixUpdated")]
-    pub(crate) prefix_updated: bool,
-    #[serde(rename = "mergesTier1Env")]
-    pub(crate) merges_tier1_env: bool,
-    #[serde(rename = "isGog")]
-    pub(crate) is_gog: bool,
-    #[serde(rename = "cometSupport")]
-    #[serde(default)]
-    pub(crate) comet_support: Option<bool>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchPrepareWineFinishArgsRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-impl LaunchPrepareWineFinishArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_prepare_wine_finish:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_prepare_wine_finish:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchCheckWineBeforeLaunchArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) runner: LaunchCheckWineBeforeLaunchArgsRunner,
-    #[serde(rename = "wineVersion")]
-    pub(crate) wine_version: Value,
-    #[serde(rename = "verboseLogs")]
-    #[serde(default)]
-    pub(crate) verbose_logs: Option<bool>,
-    #[serde(rename = "disableLogs")]
-    #[serde(default)]
-    pub(crate) disable_logs: Option<bool>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchCheckWineBeforeLaunchArgsRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-impl LaunchCheckWineBeforeLaunchArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_check_wine_before_launch:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_check_wine_before_launch:bad-args".to_string())
     }
 }
 

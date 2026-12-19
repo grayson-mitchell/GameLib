@@ -236,8 +236,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::EngineBottleRemovePerGame => {
             engine_dispatch::rpc_bottle_remove_per_game(args)
         }
-        RustInvokeChannel::EngineLaunchSelect => engine_dispatch::rpc_launch_select(args),
-        RustInvokeChannel::EngineLaunchEnd => engine_dispatch::rpc_launch_end(args),
         RustInvokeChannel::EngineLaunchSettingsGet => {
             engine_dispatch::rpc_launch_settings_get(args)
         }
@@ -246,9 +244,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::EngineCxResolveBinDir => engine_dispatch::rpc_cx_resolve_bin_dir(args),
         RustInvokeChannel::EngineCancel => engine_dispatch::rpc_cancel(args),
         RustInvokeChannel::EngineFallbackEnsure => engine_dispatch::rpc_fallback_ensure(args),
-        RustInvokeChannel::KnownfixLaunchOverrides => {
-            knownfix_dispatch::rpc_knownfix_launch_overrides(args)
-        }
         RustInvokeChannel::KnownfixFetchRemote => {
             knownfix_dispatch::rpc_knownfix_fetch_remote(args)
         }
@@ -261,27 +256,8 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::KnownfixReportDetected => {
             knownfix_dispatch::rpc_knownfix_report_detected(args)
         }
-        RustInvokeChannel::LaunchSetupWrapperEnvVars => {
-            launch_dispatch::rpc_launch_setup_wrapper_env_vars(args)
-        }
-        RustInvokeChannel::LaunchSetupEnvVars => launch_dispatch::rpc_launch_setup_env_vars(args),
-        RustInvokeChannel::LaunchSetupWrappers => launch_dispatch::rpc_launch_setup_wrappers(args),
-        RustInvokeChannel::LaunchKnownFixEnv => launch_dispatch::rpc_launch_known_fix_env(args),
-        RustInvokeChannel::LaunchVerifyWinePrefix => {
-            launch_dispatch::rpc_launch_verify_wine_prefix(args)
-        }
         RustInvokeChannel::LaunchEpicServiceOffline => {
             launch_dispatch::rpc_launch_epic_service_offline(args)
-        }
-        RustInvokeChannel::LaunchPrepare => launch_dispatch::rpc_launch_prepare(args),
-        RustInvokeChannel::LaunchPrepareWineBegin => {
-            launch_dispatch::rpc_launch_prepare_wine_begin(args)
-        }
-        RustInvokeChannel::LaunchPrepareWineFinish => {
-            launch_dispatch::rpc_launch_prepare_wine_finish(args)
-        }
-        RustInvokeChannel::LaunchCheckWineBeforeLaunch => {
-            launch_dispatch::rpc_launch_check_wine_before_launch(args)
         }
         RustInvokeChannel::LaunchRun => launch_dispatch::rpc_launch_run(args),
         RustInvokeChannel::LaunchReadoptedAnnounce => {
