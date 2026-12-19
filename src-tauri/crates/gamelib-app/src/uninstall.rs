@@ -1,9 +1,47 @@
 //! The uninstall orchestration (98.2-08): what `uninstallGameCallback` and the routers' `uninstall` did, over ports.
 //!
-//! Pinned to `tests/fixtures/golden/uninstall/`, recorded from the real TypeScript.
+//! The order is the safety property. The stored prefix is checked before the store uninstalls anything; a refusal, a failure
+//! or a call that did not answer ends the uninstall with one `done` and nothing more removed; only then go the prefix (or the
+//! game's own bottle), the settings and logs, and the fix file. Pinned to `tests/fixtures/golden/uninstall/`, recorded from
+//! the real TypeScript.
+//!
+//! Every removal here is a request to a port: this module touches no file and deletes nothing itself. The guard's inputs
+//! come from the census and the app's own settings and paths, never from the game being removed.
+
+use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
+
+/// The reason words a removal notice may carry (`REMOVAL_REASONS`, `common/types/safety.ts`).
+const REMOVAL_REASONS: [&str; 21] = [
+    "ok",
+    "not-absolute",
+    "dot-segment",
+    "nul-byte",
+    "is-protected-root",
+    "is-trust-root",
+    "outside-trust-root",
+    "no-trust-root",
+    "nested-known-install",
+    "inside-known-install",
+    "known-installs-unreadable",
+    "canonicalize-failed",
+    "not-a-prefix",
+    "folder-looks-shared",
+    "delete-failed",
+    "rust-invoke-failed",
+    "bad-reply",
+    "in-use",
+    "unsafe-name",
+    "guard-objects-after-cxbottle",
+    "still-present",
+];
+const BAD_REPLY: &str = "bad-reply";
+const NO_ANSWER: &str = "rust-invoke-failed";
+
+const UNINSTALLING: &str = "uninstalling";
+const DONE: &str = "done";
 
 /// The store an uninstall is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +60,13 @@ impl Runner {
     pub fn as_str(self) -> &'static str {
         match self {
             Runner::Sideload => "sideload",
+        }
+    }
+
+    /// The store word of the fix file's name (`storeMap`); a sideloaded game has no fix file.
+    fn store_name(self) -> Option<&'static str> {
+        match self {
+            Runner::Sideload => None,
         }
     }
 }
@@ -175,4 +220,361 @@ pub trait UninstallPorts {
 }
 
 /// One uninstall, from the `uninstalling` status to the terminal one.
-pub fn uninstall<P: UninstallPorts>(_request: &UninstallRequest, _ports: &P) {}
+pub fn uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
+    send_status(ports, request, UNINSTALLING);
+    let title = ports.title();
+
+    // D-14: the prefix is checked BEFORE the store uninstalls anything, so a refusal leaves the game, its settings and the
+    // prefix as they were, and pressing Uninstall again runs the same checks.
+    if request.should_remove_prefix {
+        if let Err(blocked) = check_stored_prefix(request, ports) {
+            push_refusal(ports, request, "uninstall", "refused", &title, blocked);
+            send_status(ports, request, DONE);
+            return;
+        }
+    }
+
+    match run_store(request, ports) {
+        RunEnd::Uninstalled => {}
+        RunEnd::Stopped => {
+            send_status(ports, request, DONE);
+            return;
+        }
+        RunEnd::Failed => {
+            ports.notify_uninstall_error(&title);
+            send_status(ports, request, DONE);
+            return;
+        }
+    }
+
+    // The game is uninstalled from here on: a refused or failed removal below is reported and does not undo that.
+    if request.should_remove_prefix {
+        remove_prefix(request, ports, &title);
+    }
+    if request.should_remove_setting {
+        remove_settings_and_logs(request, ports);
+    }
+    remove_fix_file(request, ports);
+    ports.notify_uninstalled(&title);
+    send_status(ports, request, DONE);
+}
+
+/// How the store's uninstall ended.
+enum RunEnd {
+    Uninstalled,
+    /// It declined or failed, and has told the user itself.
+    Stopped,
+    /// The call did not answer, or answered something unreadable.
+    Failed,
+}
+
+/// The store's answer (`ExecResult`), as far as the orchestration reads it.
+struct StoreReply {
+    refused: bool,
+    failed: bool,
+}
+
+impl StoreReply {
+    /// `None` for an answer that is not an `ExecResult`: what happened to the game is then unknown.
+    fn parse(reply: &Value) -> Option<Self> {
+        reply.get("stdout")?.as_str()?;
+        reply.get("stderr")?.as_str()?;
+        let flag = |name: &str| reply.get(name).and_then(Value::as_bool) == Some(true);
+        Some(StoreReply {
+            refused: flag("refused"),
+            failed: flag("failed"),
+        })
+    }
+}
+
+/// The router's part: the store's uninstall.
+fn run_store<P: UninstallPorts>(request: &UninstallRequest, ports: &P) -> RunEnd {
+    let app_name = request.app_name.clone();
+    let call = match request.runner {
+        Runner::Sideload => RunnerCall::Sideload {
+            app_name,
+            protected_roots: ports.protected_roots(),
+        },
+    };
+    let Some(reply) = ports
+        .run_uninstall(&call)
+        .ok()
+        .as_ref()
+        .and_then(StoreReply::parse)
+    else {
+        ports.warn("uninstall: the store uninstall did not answer");
+        return RunEnd::Failed;
+    };
+    if reply.refused || reply.failed {
+        RunEnd::Stopped
+    } else {
+        RunEnd::Uninstalled
+    }
+}
+
+fn send_status<P: UninstallPorts>(ports: &P, request: &UninstallRequest, status: &'static str) {
+    ports.send_status(&StatusUpdate {
+        app_name: request.app_name.clone(),
+        runner: request.runner.as_str(),
+        status,
+    });
+}
+
+fn push_refusal<P: UninstallPorts>(
+    ports: &P,
+    request: &UninstallRequest,
+    kind: &'static str,
+    outcome: &'static str,
+    title: &str,
+    blocked: Blocked,
+) {
+    let other_title = blocked
+        .other_key
+        .as_deref()
+        .and_then(|key| ports.known_title(key))
+        .filter(|other| !other.is_empty());
+    ports.push_refusal(&Refusal {
+        kind,
+        outcome,
+        reason: blocked.reason.unwrap_or_else(|| BAD_REPLY.to_string()),
+        title: title.to_string(),
+        app_name: request.app_name.clone(),
+        runner: request.runner.as_str(),
+        other_title,
+    });
+}
+
+/// `<runner>:<appName>`: the census entry that is the game itself.
+fn self_key(request: &UninstallRequest) -> String {
+    format!("{}:{}", request.runner.as_str(), request.app_name)
+}
+
+/// The stored Wine prefix an uninstall may remove: the game's own. A game that stores none, or stores the shared default
+/// prefix (which holds every game without one of its own), has no target (D-19). The pre-check and the removal both ask
+/// this, so they cannot disagree.
+fn prefix_target<P: UninstallPorts>(ports: &P, stored: &Value) -> Option<String> {
+    let prefix = stored.get("winePrefix")?.as_str()?;
+    let shared = ports.default_wine_prefix();
+    (!prefix.is_empty() && shared.as_deref() != Some(prefix)).then(|| prefix.to_string())
+}
+
+fn prefix_request<P: UninstallPorts>(
+    request: &UninstallRequest,
+    ports: &P,
+    prefix: String,
+) -> SafetyRequest {
+    let self_key = self_key(request);
+    SafetyRequest {
+        targets: vec![Target {
+            id: "prefix",
+            path: prefix,
+            kind: "prefix",
+            trust_root: None,
+        }],
+        known_installs: ports.known_installs(Some(&self_key)),
+        self_key: Some(self_key),
+        protected_roots: ports.protected_roots(),
+    }
+}
+
+/// The check before the store runs. Nothing to check is permission.
+fn check_stored_prefix<P: UninstallPorts>(
+    request: &UninstallRequest,
+    ports: &P,
+) -> Result<(), Blocked> {
+    let target = ports
+        .stored_settings()
+        .and_then(|stored| prefix_target(ports, &stored));
+    match target {
+        Some(prefix) => ports.check_removal(&prefix_request(request, ports, prefix)),
+        None => Ok(()),
+    }
+}
+
+/// Check first, delete only when nothing objects.
+fn guarded_remove<P: UninstallPorts>(ports: &P, request: &SafetyRequest) -> Removal {
+    match ports.check_removal(request) {
+        Ok(()) => ports.remove_tree(request),
+        Err(blocked) => Removal::Refused(blocked),
+    }
+}
+
+/// The game's own per-game bottle when it has one, else its stored prefix.
+fn remove_prefix<P: UninstallPorts>(request: &UninstallRequest, ports: &P, title: &str) {
+    // Without the stored settings no path is known, so there is nothing this could delete.
+    let Some(stored) = ports.stored_settings() else {
+        return;
+    };
+    let (kind, removal) = match remove_own_bottle(request, ports, &stored) {
+        Some(removal) => ("remove-bottle", removal),
+        None => {
+            let Some(prefix) = prefix_target(ports, &stored) else {
+                return;
+            };
+            let guarded = prefix_request(request, ports, prefix);
+            ("remove-prefix", guarded_remove(ports, &guarded))
+        }
+    };
+    match removal {
+        Removal::Removed => {}
+        Removal::Refused(blocked) => push_refusal(ports, request, kind, "refused", title, blocked),
+        Removal::Failed(blocked) => push_refusal(ports, request, kind, "failed", title, blocked),
+    }
+}
+
+/// `None` when the game has no bottle of its own, so nothing was touched. A call that did not answer, or answered
+/// something unreadable, is a failure: the bottle's state is unconfirmed.
+fn remove_own_bottle<P: UninstallPorts>(
+    request: &UninstallRequest,
+    ports: &P,
+    stored: &Value,
+) -> Option<Removal> {
+    let self_key = self_key(request);
+    let reply = ports.remove_game_bottle(&BottleRequest {
+        runner: request.runner.as_str(),
+        app_name: request.app_name.clone(),
+        stored: stored.clone(),
+        known_installs: ports.known_installs(Some(&self_key)),
+        self_key,
+        protected_roots: ports.protected_roots(),
+    });
+    let failed = |reason: &str| {
+        Removal::Failed(Blocked {
+            reason: Some(reason.to_string()),
+            other_key: None,
+        })
+    };
+    let Ok(reply) = reply else {
+        // Fixed words only: the error can carry a path.
+        ports.warn("removePrefix: the per-game bottle removal did not answer");
+        return Some(failed(NO_ANSWER));
+    };
+    let word = |name: &str| reply.get(name).and_then(Value::as_str);
+    let reason = word("reason").map(notice_reason);
+    let other_key = reply.get("otherKey");
+    match (word("outcome"), reason) {
+        (Some("not-bottle-backed"), _) => None,
+        (Some("removed"), _) => Some(Removal::Removed),
+        (Some("refused"), Some(reason)) if other_key.map_or(true, Value::is_string) => {
+            Some(Removal::Refused(Blocked {
+                reason: Some(reason.to_string()),
+                other_key: word("otherKey").map(str::to_string),
+            }))
+        }
+        (Some("failed"), Some(reason)) => Some(failed(reason)),
+        _ => {
+            ports.warn("removePrefix: the per-game bottle removal gave an unreadable answer");
+            Some(failed(BAD_REPLY))
+        }
+    }
+}
+
+/// A word the notice can carry; one the vocabulary lacks reads as `bad-reply`.
+fn notice_reason(word: &str) -> &str {
+    if REMOVAL_REASONS.contains(&word) {
+        word
+    } else {
+        BAD_REPLY
+    }
+}
+
+/// `<dir>/<name>` with `.` and `..` resolved lexically, as `path.join` built it. `name` holds the renderer's appName, so it
+/// never replaces the folder (`Path::join` would, for a name that starts at a root); the guard's trust root is what keeps
+/// the result inside `dir`.
+fn file_in(dir: &str, name: &str) -> String {
+    let mut out = PathBuf::new();
+    for part in Path::new(&format!("{dir}/{name}")).components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out.to_string_lossy().into_owned()
+}
+
+/// GameLib's own per-game files, deleted through the guard with their folder as the trust root. Only the files that exist
+/// are sent; `None` when there is none.
+fn remove_app_data<P: UninstallPorts>(
+    ports: &P,
+    op: &str,
+    trust_root: &str,
+    candidates: &[(&'static str, String)],
+) -> Option<Removal> {
+    let targets: Vec<Target> = candidates
+        .iter()
+        .filter(|(_, path)| ports.app_data_present(path))
+        .map(|(id, path)| Target {
+            id,
+            path: path.clone(),
+            kind: "app-data",
+            trust_root: Some(trust_root.to_string()),
+        })
+        .collect();
+    if targets.is_empty() {
+        return None;
+    }
+    let removed = guarded_remove(
+        ports,
+        &SafetyRequest {
+            targets,
+            known_installs: ports.known_installs(None),
+            self_key: None,
+            protected_roots: ports.protected_roots(),
+        },
+    );
+    let objection = match &removed {
+        Removal::Removed => None,
+        Removal::Refused(blocked) => Some(("refused", blocked)),
+        Removal::Failed(blocked) => Some(("failed", blocked)),
+    };
+    if let Some((outcome, blocked)) = objection {
+        let reason = blocked.reason.as_deref().unwrap_or(BAD_REPLY);
+        ports.warn(&format!("[safety] {op} {outcome}: {reason}"));
+    }
+    Some(removed)
+}
+
+/// The settings document and the logs. The cached copy of the settings goes only when the files did.
+fn remove_settings_and_logs<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
+    let dir = ports.games_config_dir();
+    let app = &request.app_name;
+    let files = [
+        ("settings", file_in(&dir, &format!("{app}.json"))),
+        ("log", file_in(&dir, &format!("{app}.log"))),
+        (
+            "last-play-log",
+            file_in(&dir, &format!("{app}-lastPlay.log")),
+        ),
+    ];
+    if remove_app_data(ports, "remove-settings", &dir, &files) == Some(Removal::Removed) {
+        ports.drop_settings_doc(&files[0].1);
+        ports.forget_game_config(app);
+    }
+}
+
+/// The downloaded fix file, re-fetched at the next install. Local and bundled fixes live elsewhere.
+fn remove_fix_file<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
+    let Some(store) = request.runner.store_name() else {
+        return;
+    };
+    let dir = ports.fixes_dir();
+    let path = file_in(&dir, &format!("{}-{store}.json", request.app_name));
+    remove_app_data(ports, "remove-fix-file", &dir, &[("fix-file", path)]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_in;
+
+    #[test]
+    fn an_app_name_never_replaces_the_folder() {
+        let file = |name: &str| file_in("/a/GamesConfig", name).replace('\\', "/");
+        assert_eq!(file("app.json"), "/a/GamesConfig/app.json");
+        assert_eq!(file("/etc/passwd"), "/a/GamesConfig/etc/passwd");
+        assert_eq!(file("../config.json"), "/a/config.json");
+        assert_eq!(file("./x/../app.log"), "/a/GamesConfig/app.log");
+    }
+}
