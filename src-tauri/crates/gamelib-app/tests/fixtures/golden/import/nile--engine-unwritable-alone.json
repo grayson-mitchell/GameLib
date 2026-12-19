@@ -1,0 +1,56 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/own",
+    "runner": "nile",
+    "platform": "Windows",
+    "engineOverride": "/bin/sh",
+    "title": "Test Game",
+    "engineSettings": null
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "nile",
+          "status": "importing"
+        }
+      ]
+    },
+    {
+      "rust": "nile_import",
+      "args": [
+        "own-app",
+        "/gamelib-golden/games/own"
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "shortcuts": "own-app"
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.install.imported"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "nile",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/own",
+    "runner": "legendary",
+    "platform": "Windows",
+    "winePrefix": "/gamelib-golden/prefixes/own",
+    "wineVersion": {
+      "bin": "/gamelib-golden/wine/bin/wine64",
+      "name": "Golden Wine",
+      "type": "wine"
+    },
+    "title": "Test Game",
+    "engineSettings": null
+  },
+  "effects": [
+    {
+      "rust": "launch_epic_service_offline",
+      "args": [
+        null
+      ],
+      "reply": true
+    },
+    {
+      "frontend": "showDialog",
+      "args": [
+        "box.warning.title",
+        "box.warning.epic.import",
+        "ERROR",
+        null,
+        null
+      ]
+    }
+  ],
+  "answer": {
+    "status": "error"
+  }
+}

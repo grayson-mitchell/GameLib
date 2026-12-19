@@ -1,0 +1,64 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/own",
+    "runner": "sideload",
+    "platform": "Mac",
+    "winePrefix": "/gamelib-golden/prefixes/own",
+    "wineVersion": {
+      "bin": "/gamelib-golden/wine/bin/wine64",
+      "name": "Golden Wine",
+      "type": "wine"
+    },
+    "title": "Test Game",
+    "engineSettings": null
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "sideload",
+          "status": "importing"
+        }
+      ]
+    },
+    {
+      "rust": "settings_write_config",
+      "args": [
+        {
+          "appName": "own-app",
+          "config": {
+            "winePrefix": "/gamelib-golden/prefixes/own",
+            "wineVersion": {
+              "bin": "/gamelib-golden/wine/bin/wine64",
+              "name": "Golden Wine",
+              "type": "wine"
+            }
+          }
+        }
+      ],
+      "reply": true
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.install.imported"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "sideload",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}

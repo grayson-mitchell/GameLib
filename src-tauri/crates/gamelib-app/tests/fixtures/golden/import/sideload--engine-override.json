@@ -1,0 +1,58 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/own",
+    "runner": "sideload",
+    "platform": "Windows",
+    "engineOverride": "automatic",
+    "title": "Test Game",
+    "engineSettings": {
+      "engineOverride": "automatic",
+      "wineCrossoverBottle": "GameLib-sideload-own-app"
+    }
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "sideload",
+          "status": "importing"
+        }
+      ]
+    },
+    {
+      "rust": "settings_write_config",
+      "args": [
+        {
+          "appName": "own-app",
+          "config": {
+            "engineOverride": "automatic",
+            "wineCrossoverBottle": "GameLib-sideload-own-app"
+          }
+        }
+      ],
+      "reply": true
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.install.imported"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "sideload",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/own",
+    "runner": "legendary",
+    "platform": "Windows",
+    "winePrefix": "/gamelib-golden/prefixes/own",
+    "wineVersion": {
+      "bin": "/gamelib-golden/wine/bin/wine64",
+      "name": "Golden Wine",
+      "type": "wine"
+    },
+    "title": "Test Game",
+    "engineSettings": null
+  },
+  "effects": [
+    {
+      "rust": "launch_epic_service_offline",
+      "args": [
+        null
+      ],
+      "reply": false
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "legendary",
+          "status": "importing"
+        }
+      ]
+    },
+    {
+      "rust": "legendary_import",
+      "args": [
+        {
+          "appName": "own-app",
+          "folderPath": "/gamelib-golden/games/own",
+          "platform": "Windows"
+        }
+      ],
+      "reject": "legendary_import:failed"
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.import.failed"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "legendary",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "error"
+  }
+}

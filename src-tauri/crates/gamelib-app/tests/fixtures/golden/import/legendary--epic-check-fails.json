@@ -1,0 +1,22 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/own",
+    "runner": "legendary",
+    "platform": "Windows",
+    "title": "Test Game",
+    "engineSettings": null
+  },
+  "effects": [
+    {
+      "rust": "launch_epic_service_offline",
+      "args": [
+        null
+      ],
+      "reject": "launch_epic_service_offline:failed"
+    }
+  ],
+  "answer": {
+    "rejected": true
+  }
+}

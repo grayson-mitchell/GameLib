@@ -1,0 +1,81 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/own",
+    "runner": "gog",
+    "platform": "Windows",
+    "title": "Test Game",
+    "engineSettings": null
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "gog",
+          "status": "importing"
+        }
+      ]
+    },
+    {
+      "rust": "gog_import",
+      "args": [
+        "own-app",
+        "/gamelib-golden/games/own"
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": "",
+        "redistQueue": {
+          "type": "update",
+          "params": {
+            "appName": "gog-redist",
+            "runner": "gog",
+            "gameInfo": {}
+          }
+        }
+      }
+    },
+    {
+      "queue": "info",
+      "reply": {
+        "elements": []
+      }
+    },
+    {
+      "queue": "enqueue",
+      "element": {
+        "type": "update",
+        "params": {
+          "appName": "gog-redist",
+          "runner": "gog",
+          "gameInfo": {}
+        }
+      },
+      "reject": "downloads_enqueue:closed"
+    },
+    {
+      "shortcuts": "own-app"
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.install.imported"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "gog",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "games/own",
+    "runner": "gog",
+    "platform": "Windows",
+    "winePrefix": "/gamelib-golden/prefixes/own",
+    "wineVersion": {
+      "bin": "/gamelib-golden/wine/bin/wine64",
+      "name": "Golden Wine",
+      "type": "wine"
+    },
+    "title": "Test Game",
+    "engineSettings": null
+  },
+  "effects": [
+    {
+      "frontend": "showDialog",
+      "args": [
+        "gamelib:installFlows.pathRejectedTitle",
+        "gamelib:installFlows.pathRejectedBodyImport",
+        "ERROR",
+        null,
+        null
+      ]
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "gog",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "rejected": true
+  }
+}

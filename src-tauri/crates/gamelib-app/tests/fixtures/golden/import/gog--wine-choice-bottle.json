@@ -1,0 +1,80 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/own",
+    "runner": "gog",
+    "platform": "Windows",
+    "winePrefix": "/gamelib-golden/prefixes/own",
+    "wineVersion": {
+      "bin": "/gamelib-golden/wine/bin/wine64",
+      "name": "Golden Wine",
+      "type": "wine"
+    },
+    "wineCrossoverBottle": "Shared",
+    "title": "Test Game",
+    "engineSettings": null
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "gog",
+          "status": "importing"
+        }
+      ]
+    },
+    {
+      "rust": "gog_import",
+      "args": [
+        "own-app",
+        "/gamelib-golden/games/own"
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "shortcuts": "own-app"
+    },
+    {
+      "rust": "settings_write_config",
+      "args": [
+        {
+          "appName": "own-app",
+          "config": {
+            "winePrefix": "/gamelib-golden/prefixes/own",
+            "wineVersion": {
+              "bin": "/gamelib-golden/wine/bin/wine64",
+              "name": "Golden Wine",
+              "type": "wine"
+            },
+            "wineCrossoverBottle": "Shared"
+          }
+        }
+      ],
+      "reply": true
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.install.imported"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "gog",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}

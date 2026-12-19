@@ -1,0 +1,63 @@
+{
+  "a-failed-run-answers-error": {
+    "reason": "The TS handler answered `done` for a store import that answered an `error`, so a failed import and a good one had the same answer. The failure notification and the done status are unchanged.",
+    "cases": {
+      "legendary--error": { "answer": { "status": "error" } },
+      "gog--error": { "answer": { "status": "error" } },
+      "nile--error": { "answer": { "status": "error" } },
+      "gog--redist-on-error": { "answer": { "status": "error" } }
+    }
+  },
+  "an-aborted-run-answers-abort": {
+    "reason": "The TS handler answered `done` for an aborted store import. The failure notification and the done status are unchanged.",
+    "cases": {
+      "gog--abort": { "answer": { "status": "abort" } },
+      "nile--abort": { "answer": { "status": "abort" } }
+    }
+  },
+  "an-aborted-legendary-import-adds-no-shortcuts": {
+    "reason": "The TS legendary router looked only at `error`, so an aborted import, which recorded no game, still added its shortcuts. The GOG and Amazon routers already added none. It also answers `abort`, not `done`.",
+    "cases": {
+      "legendary--abort": {
+        "answer": { "status": "abort" },
+        "effects": [
+          {
+            "rust": "launch_epic_service_offline",
+            "args": [null],
+            "reply": false
+          },
+          {
+            "frontend": "gameStatusUpdate",
+            "args": [
+              {
+                "appName": "own-app",
+                "runner": "legendary",
+                "status": "importing"
+              }
+            ]
+          },
+          {
+            "rust": "legendary_import",
+            "args": [
+              {
+                "appName": "own-app",
+                "folderPath": "/gamelib-golden/games/own",
+                "platform": "Windows"
+              }
+            ],
+            "reply": { "stdout": "", "stderr": "", "abort": true }
+          },
+          {
+            "notify": { "title": "Test Game", "body": "notify.import.failed" }
+          },
+          {
+            "frontend": "gameStatusUpdate",
+            "args": [
+              { "appName": "own-app", "runner": "legendary", "status": "done" }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
