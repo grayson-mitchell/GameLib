@@ -223,7 +223,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 97.3: Steam bridge cutover, TS deletion and live gate** (completed 2026-12-18)
 - [ ] **Phase 98: Shell cutover** — split 2026-12-17 into 98 / 98.1 / 98.2 / 98.3 / 98.4 / 98.5 (operator-approved; the sub-phases share `98-CONTEXT.md`, the sidecar keeps running until 98.5, and 98.5 runs the live gate)
 - [ ] **Phase 98.1: Shell cutover — settings, engine facts and shortcuts** — planned (17 plans)
-- [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — planned (19 plans)
+- [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — planned (25 plans)
 - [ ] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — not planned
 - [ ] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — not planned
 - [ ] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — not planned
@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 19 plans
+**Plans:** 25 plans
 
 Plans:
 **Wave 1**
@@ -3021,35 +3021,47 @@ Plans:
 **Wave 4**
 - [ ] 98.2-04-PLAN.md — steamDirectLaunchVerdict, steamLaunchWithoutSteamOnce, steamPlayHere, abort and clearAchievementCache native
 **Wave 5**
-- [ ] 98.2-05-PLAN.md — Native `launch` (both arms) behind the settings barrier; the tray calls it; TS launch handler deleted
+- [ ] 98.2-05-PLAN.md — Launch body: goldens and one shared Rust launch with the settings barrier inside; the tray uses it
 **Wave 6**
-- [ ] 98.2-06-PLAN.md — Tray launches without the sidecar; runner-less recents dropped (D-982-02); trayResolveRunner deleted
+- [ ] 98.2-06-PLAN.md — Native `launch`; the TS launch handler, its census rows and recorder deleted in the same commit
 **Wave 7**
-- [ ] 98.2-07-PLAN.md — Uninstall goldens for every runner; non-Steam uninstall orchestration in gamelib-app
+- [ ] 98.2-07-PLAN.md — Tray launches without the sidecar; runner-less recents dropped (D-982-02); trayResolveRunner deleted
 **Wave 8**
-- [ ] 98.2-08-PLAN.md — Steam and bridge uninstall arms with their notices
+- [ ] 98.2-08-PLAN.md — Uninstall goldens for every runner (census and self key pinned); non-Steam uninstall orchestration in gamelib-app
 **Wave 9**
-- [ ] 98.2-09-PLAN.md — Native `uninstall` on production ports; recovery wire; TS uninstall deleted
+- [ ] 98.2-09-PLAN.md — Steam and bridge uninstall arms with their notices
 **Wave 10**
-- [ ] 98.2-10-PLAN.md — Native `importGame`, settings through write_game_config; TS import and the generic write wire deleted
+- [ ] 98.2-10-PLAN.md — Uninstall body on production ports over temp dirs; census on every guard request; recovery wire
 **Wave 11**
-- [ ] 98.2-11-PLAN.md — Steam refresh roots and in-flight ids built in Rust
+- [ ] 98.2-11-PLAN.md — Native `uninstall`; the TS uninstall deleted in the same commit; its wires retired
 **Wave 12**
-- [ ] 98.2-12-PLAN.md — Native `refreshLibrary` for every runner; boot refresh settled; TS refresh deleted
+- [ ] 98.2-12-PLAN.md — Import body: goldens, gamelib-app import, settings through write_game_config (D-981-01)
 **Wave 13**
-- [ ] 98.2-13-PLAN.md — Focus reconcile run by Rust; the focus frame deleted
+- [ ] 98.2-13-PLAN.md — Native `importGame`; the TS import deleted in the same commit; import wires and the generic write wire retired
 **Wave 14**
-- [ ] 98.2-14-PLAN.md — Move goldens for every runner (Steam included); non-Steam move orchestration in gamelib-app
+- [ ] 98.2-14-PLAN.md — Steam refresh roots and in-flight ids built in Rust
 **Wave 15**
-- [ ] 98.2-15-PLAN.md — Steam Move as the MoveApp flow (D-982-01); native `moveInstall`; TS move deleted
+- [ ] 98.2-15-PLAN.md — Refresh body for every runner; GOG call preparation in process; boot refresh settled
 **Wave 16**
-- [ ] 98.2-16-PLAN.md — Native `checkGameUpdates` with auto-update and a Rust attempt map; TS update check deleted
+- [ ] 98.2-16-PLAN.md — Native `refreshLibrary`; the TS refresh deleted in the same commit; refresh wires retired
 **Wave 17**
-- [ ] 98.2-17-PLAN.md — Native Clear Cache with a bounded wait for connectivity; the Amazon stores' TS mirror deleted
+- [ ] 98.2-17-PLAN.md — Focus reconcile run by Rust; the focus frame deleted
 **Wave 18**
-- [ ] 98.2-18-PLAN.md — Native Reset GameLib (D-08); the TS reset and the shell-files module deleted
+- [ ] 98.2-18-PLAN.md — Move goldens for every runner (Steam included); non-Steam move orchestration in gamelib-app
 **Wave 19**
-- [ ] 98.2-19-PLAN.md — Close-out census, resolved todos closed, whole suite once
+- [ ] 98.2-19-PLAN.md — Steam Move as the MoveApp flow (D-982-01); the move body on production ports over temp dirs
+**Wave 20**
+- [ ] 98.2-20-PLAN.md — Native `moveInstall`; the TS move and installReconcile.ts deleted in the same commit; move wires retired
+**Wave 21**
+- [ ] 98.2-21-PLAN.md — Update-check body with auto-update and a Rust attempt map
+**Wave 22**
+- [ ] 98.2-22-PLAN.md — Native `checkGameUpdates`; the TS check and attempt map deleted; list wires retired
+**Wave 23**
+- [ ] 98.2-23-PLAN.md — Native Clear Cache with a bounded wait for connectivity; the Amazon stores' TS mirror deleted
+**Wave 24**
+- [ ] 98.2-24-PLAN.md — Native Reset GameLib (D-08) over temp-dir-tested paths; the TS reset and the shell-files module deleted
+**Wave 25**
+- [ ] 98.2-25-PLAN.md — Close-out census (recorders included), resolved todos closed, whole suite once
 
 ### Phase 98.3: Shell cutover — bridge install and maintenance orchestrator (INSERTED)
 
