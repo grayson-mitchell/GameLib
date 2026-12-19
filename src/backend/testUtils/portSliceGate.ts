@@ -74,7 +74,8 @@ export const RUST_FILES_FLOOR = 40
 // 98.2-13 (2026-12-19): 247 -> 245, two TS modules deleted with the TS import (measured 245).
 // 98.2-16 (2026-12-20): 245 -> 243, `refreshShim.ts` and `humbleOwnership.ts` are deleted; measured 243.
 // 98.2-17 (2026-12-20): 243 -> 242, `sidecar/steamFlowRegistration.ts` is deleted with the focus frame; measured 242.
-export const BACKEND_FILES_FLOOR = 242
+// 98.2-20 (2026-12-20): 242 -> 239, `moveNative.ts`, `bridge/bridgeScan.ts` and `library/installReconcile.ts` are deleted; measured 239.
+export const BACKEND_FILES_FLOOR = 239
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

@@ -98,7 +98,8 @@ import { dirname, join } from 'path'
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
-const BACKEND_FILES_FLOOR = 314
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
+const BACKEND_FILES_FLOOR = 310
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds

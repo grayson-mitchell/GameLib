@@ -605,6 +605,47 @@
       "valid": [["/"], ["/home/user/Games"]],
       "invalid": [[], [null], [123], ["/a", "/b"]]
     },
+    "moveInstall": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ appName: string (1..4096 characters), path: string (<= 4096), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true,
+          "note": "`path` is bounded but not shape-checked here: the handler refuses it with a dialog and the `done` status"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "appName": "abc", "path": "/games/new", "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/new", "runner": "legendary" }],
+        [{ "appName": "abc", "path": "games/relative", "runner": "nile" }],
+        [{ "appName": "abc", "path": "", "runner": "sideload" }],
+        [{ "appName": "220", "path": "/games/new", "runner": "steam" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [{ "path": "/games/new", "runner": "gog" }],
+        [{ "appName": "", "path": "/games/new", "runner": "gog" }],
+        [{ "appName": 7, "path": "/games/new", "runner": "gog" }],
+        [{ "appName": "abc", "runner": "gog" }],
+        [{ "appName": "abc", "path": null, "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/new" }],
+        [{ "appName": "abc", "path": "/games/new", "runner": "epic" }],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/new",
+            "runner": "gog",
+            "extra": true
+          }
+        ],
+        [{ "appName": "abc", "path": "/games/new", "runner": "gog" }, "again"]
+      ]
+    },
     "importGame": {
       "kind": "invoke",
       "slice": "app-shell",

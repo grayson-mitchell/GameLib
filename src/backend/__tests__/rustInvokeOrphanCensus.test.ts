@@ -26,7 +26,7 @@ const DECLARING_FILES = new Set([
   'backend/sidecar/sidecarRpc.ts'
 ])
 
-type Owner = '98.3' | '98.4' | '98.5'
+type Owner = '98.2' | '98.3' | '98.4' | '98.5'
 
 const owned = (
   owner: Owner,
@@ -71,6 +71,14 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_STEAMINSTALL_UPDATE_NATIVE'
     ]
   ),
+  ...owned('98.2', 'retired by 98.2-20 Task 2', [
+    'RUST_STEAMLIB_RECONCILE',
+    'RUST_STEAMINSTALL_HELPER_REQUEST',
+    'RUST_STEAMINSTALL_LIBRARY_TARGETS',
+    'RUST_LEGENDARY_MOVE_INSTALL',
+    'RUST_GOG_MOVE_INSTALL',
+    'RUST_NILE_MOVE_INSTALL'
+  ]),
   // No sender before Phase 98 and no owner's TypeScript left to wait for: 98.5 removes the sidecar, which ends the wire.
   ...owned(
     '98.5',

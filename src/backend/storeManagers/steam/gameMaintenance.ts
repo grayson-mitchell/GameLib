@@ -1,4 +1,4 @@
-// Maintenance cluster (moveInstall, repair, syncSaves) lifted out of SteamGame (62-08, mechanical this->steamGame).
+// Maintenance cluster (repair, syncSaves; the move is Rust's since 98.2-20) lifted out of SteamGame (62-08, mechanical this->steamGame).
 // Public SteamGame entry points keep a delegating stub on the class; internal
 // helpers are called directly by sibling lifted modules (this one may import
 // gameEligibility and gameInstall), importing forward only
@@ -7,50 +7,13 @@
 // (quick-261107-an2).
 import { ExecResult } from 'common/types'
 import { GOGCloudSavesLocation } from 'common/types/gog'
-import { InstallResult } from 'common/types/game_manager'
 import { logWarning, LogPrefix } from 'backend/logger'
 import { findBridgeInstallBottle } from './bridgeBottle'
 import { driveBridgeVerify } from './bridgeMaintenanceDriver'
 import { readAcfUpdateState } from './library/acfUpdateState'
-import { moveRegisteredSteamGame } from './moveNative'
 import { steaminstallValidate } from './session/installShims'
 import { parseExecReply } from './session/installReplies'
 import type { SteamGameHandle } from './router/steamGameHandle'
-
-// quick 261122-9sl: Move install. A Steam-registered install asks Mac Steam to MoveApp
-// (moveNative.ts); a bridge install is refused for now. NEVER rejects: the 'moveInstall' IPC
-// handler has no catch, and a rejection would skip its terminal 'done' status and leave the row
-// stuck on "Moving...".
-export async function moveInstall(
-  steamGame: SteamGameHandle,
-  newInstallPath: string
-): Promise<InstallResult> {
-  try {
-    if (findBridgeInstallBottle(steamGame.deps.paths, steamGame.appId)) {
-      return {
-        status: 'error',
-        error: "Move isn't available for bridge games yet"
-      }
-    }
-    if (
-      (await readAcfUpdateState(steamGame.deps, steamGame.appId, 'native')) ===
-      null
-    ) {
-      return {
-        status: 'error',
-        error: `Steam doesn't list ${steamGame.getGameInfo().title} as installed in one of its libraries, so GameLib can't ask Steam to move it.`
-      }
-    }
-    return await moveRegisteredSteamGame(steamGame, newInstallPath)
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    logWarning(
-      `SteamGame.moveInstall failed for appId ${steamGame.appId}: ${message}`,
-      LogPrefix.Steam
-    )
-    return { status: 'error', error: message }
-  }
-}
 
 // repair() is Verify (quick 261120-p2j), routed like SteamGame.update(): a bridge install runs a
 // chunk-level depot verify that runs in Rust (bridgeMaintenanceDriver.ts, 95.3); a Steam-registered install asks Mac Steam to

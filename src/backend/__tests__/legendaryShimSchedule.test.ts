@@ -82,7 +82,8 @@ import { dirname, join } from 'path'
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
-const BACKEND_FILES_FLOOR = 314
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
+const BACKEND_FILES_FLOOR = 310
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
@@ -212,7 +213,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   },
   libraryShim('legendaryRepair', 'RUST_LEGENDARY_REPAIR', 98.3),
   // 98.2-13 (2026-12-19): the `legendaryImport` row is deleted with its shim (the import is Rust).
-  libraryShim('legendaryMoveInstall', 'RUST_LEGENDARY_MOVE_INSTALL', 98.2),
+  // 98.2-20 (2026-12-20): the `legendaryMoveInstall` row is deleted with its shim (the move is Rust).
   libraryShim('legendarySyncSaves', 'RUST_LEGENDARY_SYNC_SAVES', 98.2),
   libraryShim(
     'legendaryGetInstallInfo',
@@ -429,7 +430,6 @@ describe('legendaryShimSchedule', () => {
       ['legendaryClearCache', 98.2],
       ['legendaryCleanup', 98.2],
       ['legendaryRepair', 98.3],
-      ['legendaryMoveInstall', 98.2],
       ['legendarySyncSaves', 98.2],
       ['legendaryGetInstallInfo', 98.3],
       ['legendaryListUpdateable', 98.2],

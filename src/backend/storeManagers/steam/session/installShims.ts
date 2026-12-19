@@ -2,8 +2,6 @@ import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DETECT_UPDATES,
-  RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_VALIDATE,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
@@ -31,6 +29,7 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  * channels retire in 95.3-20.
  *
  * 96.4-03: the native depot install shim is deleted too (no caller since 96.3-17); its channel retires in 96.4-06.
+ * 98.2-20: the helper request and library targets shims went with the TypeScript move, which was their last caller.
  */
 
 /** The one object a channel takes, as its zod tuple types it. */
@@ -67,22 +66,4 @@ export async function steaminstallValidate(
   appId: string
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMINSTALL_VALIDATE, [{ appId }])
-}
-
-/**
- * One InstallApp (`kind: 'install'`) or MoveApp (`kind: 'move'`) request to running Mac Steam through the bundled
- * helper. Answers the helper outcome (`{ kind: 'ok' | 'unavailable' | 'error' | ... }`).
- */
-export async function steaminstallHelperRequest(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_HELPER_REQUEST>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_HELPER_REQUEST, [args])
-}
-
-/** The registered Steam libraries an install can target. Answers `SteamLibraryTarget[]`. */
-export async function steaminstallLibraryTargets(
-  rust: RustInvokeDeps
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_LIBRARY_TARGETS, [])
 }

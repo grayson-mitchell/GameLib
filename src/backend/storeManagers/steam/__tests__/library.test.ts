@@ -1,12 +1,6 @@
-import {
-  createTestManagerDeps,
-  createTestStores
-} from 'backend/testUtils/testServices'
 /**
- * Unit tests for SteamLibraryManager — LIB-01, LIB-02, LIB-03.
- *
- * Task 1 converted the buildInstalledMap todos (LIB-02) — those tests are now green.
- * Task 2 converts the refresh / playtime / fallback todos (LIB-01, LIB-03).
+ * Unit tests for `buildInstalledMap` (LIB-02). The `SteamLibraryManager` cases left with the behaviour they covered:
+ * the refresh is Rust's (98.2-16) and so is the boot install-state reconcile (98.2-20).
  *
  * Mock strategy:
  *  - backend/logger uses factory form to prevent transitive fs-extra native crash
@@ -15,37 +9,20 @@ import {
  */
 
 // ── Imports ───────────────────────────────────────────────────────────────────
-import SteamLibraryManager from '../library'
 import { buildInstalledMap } from '../library/installedMap'
 import { existsSync, readdirSync, readFileSync } from 'graceful-fs'
 import {
   vdf,
   mockedFsSteamFiles
 } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
-import { createTestHostServices } from 'backend/testUtils/testHostServices'
-import {
-  nextSteamLibraryTestRev,
-  steamLibraryTestHandle
-} from 'backend/testUtils/steamLibrarySeed'
-import {
-  createSteamLibShimFake,
-  routeSteamLib
-} from 'backend/testUtils/steamLibShimFake'
-import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
-import { RUST_STEAMLIB_RECONCILE } from 'common/types/sidecarTransport'
-import { logWarning } from 'backend/logger'
 import { getSteamLibraries } from 'backend/utils'
-const sendFrontendMessage = jest.fn()
-import { notify } from '../../../dialog/dialog'
 import { t as i18nextT } from 'i18next'
-import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
-const steamUser = createMockSteamUser()
 import { listReadyBridgeBottleNames } from '../bridgeBottle'
 import { join } from 'path'
 import { bridgeAllowlist } from '../bridge/allowlist'
-import type { Stores } from 'backend/services/types'
 
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
+import type { Stores } from 'backend/services/types'
 
 const libDeps = {
   config: createTestGlobalConfig(),
@@ -53,30 +30,6 @@ const libDeps = {
 }
 
 const { steamMetadataStore } = jest.requireMock<Stores['steam']>('../stores')
-const steamStoresModule = jest.requireMock<Stores['steam']>('../stores')
-
-// The boot-owned anonymous client (D-66.3-14): a scripted `get`, no CM connection.
-// The steam:// hand-off goes through deps.openExternal; this recording fake is what it calls.
-const shell = { openExternal: jest.fn() }
-// The library owner is a recording double (Phase 89): init() is one boot reconcile, with its reply scripted.
-const steamLib = createSteamLibShimFake()
-const steamTestDeps = createTestManagerDeps({
-  requestRustInvoke: routeSteamLib(
-    steamLib,
-    mockedFsSteamFiles().requestRustInvoke
-  ),
-  config: createTestGlobalConfig({ defaultSteamPath: '/steam' }),
-  sendFrontendMessage,
-  steamUser,
-  openExternal: {
-    ...createTestHostServices().openExternal,
-    openExternal: (...a: unknown[]) => shell.openExternal(...a)
-  },
-  stores: createTestStores({ steam: steamStoresModule })
-})
-
-// The boot-owned Steam library state the code under test reads (D-66.3-13): one instance per file.
-const library = steamLibraryTestHandle(steamTestDeps.steamSession.libraryState)
 
 // ── Logger mock (factory form — prevents transitive fs-extra native crash) ───
 // steam/games.ts imports the shared shortcuts module, whose import graph does not load under
@@ -166,7 +119,7 @@ jest.mock('../bridgeBottle', () => ({
 // native ?? bottle ?? bridge precedence holds unless a test explicitly
 // opts a game into bridge eligibility.
 jest.mock('../bridge/allowlist', () => ({
-  // seedIds is a plain function: the reconcile shim reads it on every pass, and resetMocks would blank a jest.fn.
+  // seedIds is a plain function, so resetMocks cannot blank it.
   bridgeAllowlist: {
     has: jest.fn(),
     knownBadReason: jest.fn(),
@@ -203,27 +156,14 @@ beforeEach(() => {
 
 // ── Describe block ────────────────────────────────────────────────────────────
 
-describe('SteamLibraryManager', () => {
-  let manager: SteamLibraryManager
-  let leaseRelease: jest.Mock
-
+describe('buildInstalledMap', () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    manager = new SteamLibraryManager(steamTestDeps)
-    // Default lease: no client (the inert session hands none out).
-    leaseRelease = jest.fn()
-    jest.mocked(steamUser.acquireAuthenticated).mockImplementation(() =>
-      Promise.resolve({
-        ok: true,
-        client: null,
-        release: leaseRelease
-      } as never)
-    )
     // Default: getSteamLibraries returns empty so buildInstalledMap is fast
     jest.mocked(getSteamLibraries).mockResolvedValue([])
     // Default: metadata store returns undefined (no cached artwork)
     ;(steamMetadataStore.get as jest.Mock).mockReturnValue(undefined)
-    // Defaults so init()/migrateStaleArtUrls have empty caches to scan
+    // Empty caches
     ;(steamMetadataStore.entries as jest.Mock).mockReturnValue([])
     // Default: no game is bridge-eligible (D-UAT-24-02, 24-17) — every
     // pre-existing test keeps the native ?? bottle ?? bridge precedence.
@@ -326,97 +266,8 @@ describe('SteamLibraryManager', () => {
     expect(result.has(570)).toBe(false)
   })
 
-  // Since Phase 89 the owner (`gamelib-steamlib`) serves the persisted library, rewrites stale cover art URLs, surfaces
-  // an interrupted install as resumable (one notification per title), clears a breadcrumb whose manifest is already
-  // fully installed and diffs the install state, all in one bounded boot reconcile (D-13); its goldens pin each. What
-  // init() adds is the one call and its inputs, and surviving a refusal.
-  describe('init() boots through the owner', () => {
-    const bootCalls = () =>
-      steamLib
-        .callsOn(RUST_STEAMLIB_RECONCILE)
-        .map((c) => c.args[0] as Record<string, any>)
-        .filter((a) => a.mode === 'boot')
-
-    beforeEach(() => {
-      steamLib.calls.length = 0
-      steamLib.reply(RUST_STEAMLIB_RECONCILE, () => ({
-        rev: nextSteamLibraryTestRev(),
-        upserts: [],
-        surfaced: [],
-        flippedNative: [],
-        complete: true,
-        skipped: false
-      }))
-    })
-
-    it('makes one boot reconcile and writes neither store: no cache load, no resume surface and no art migration in TS', async () => {
-      jest.useFakeTimers()
-      try {
-        const setIntervalSpy = jest.spyOn(global, 'setInterval')
-
-        await manager.init()
-
-        expect(bootCalls()).toHaveLength(1)
-        // Nothing heavy may run on boot for a detected interrupted install.
-        expect(setIntervalSpy).not.toHaveBeenCalled()
-        expect(steamMetadataStore.set).not.toHaveBeenCalled()
-        expect(sendFrontendMessage).not.toHaveBeenCalled()
-        expect(notify).not.toHaveBeenCalled()
-        setIntervalSpy.mockRestore()
-      } finally {
-        jest.useRealTimers()
-      }
-    })
-
-    it("T-23-14: names the installs a live process owns, so the owner's surface skips them", async () => {
-      steamTestDeps.steamSession.gameSession.nativeInstallsInFlight.set(
-        '730',
-        {} as never
-      )
-      try {
-        await manager.init()
-        expect(bootCalls()[0]?.inFlight).toEqual(['730'])
-      } finally {
-        steamTestDeps.steamSession.gameSession.nativeInstallsInFlight.delete(
-          '730'
-        )
-      }
-      steamLib.calls.length = 0
-      await manager.init()
-      expect(bootCalls()[0]?.inFlight).toEqual([])
-    })
-
-    it('the entries the owner surfaces are in the mirror when init() resolves', async () => {
-      library.set('730', steamGameInfoFixture({ app_name: '730' }))
-      steamLib.reply(RUST_STEAMLIB_RECONCILE, () => ({
-        rev: nextSteamLibraryTestRev(),
-        upserts: [
-          steamGameInfoFixture({
-            app_name: '730',
-            install: { steamResumePending: true }
-          })
-        ],
-        surfaced: ['730'],
-        flippedNative: [],
-        complete: true,
-        skipped: false
-      }))
-
-      await manager.init()
-
-      expect(library.get('730')?.install?.steamResumePending).toBe(true)
-    })
-
-    it('never throws when the owner refuses the boot reconcile, logs it once and does not block startup', async () => {
-      steamLib.reply(RUST_STEAMLIB_RECONCILE, () =>
-        Promise.reject(new Error('steamlib_reconcile:shutting-down'))
-      )
-
-      await expect(manager.init()).resolves.toBeUndefined()
-
-      expect(logWarning).toHaveBeenCalledTimes(1)
-    })
-  })
+  // 98.2-20: the boot reconcile `init()` made went with `installReconcile.ts`; the diff, its goldens and the focus pass are
+  // Rust's (`gamelib-steamlib`, `gamelib_app::install_reconcile`).
   // 90.1-22: the startup-resume tests of resumeInterruptedSteamInstall (D-05, D-04) are deleted with library/resume.ts:
   // the resume is Rust's (steaminstall_resume), held to the golden/resume_cancel resume cases by resume.rs.
 })

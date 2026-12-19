@@ -208,8 +208,8 @@ interface Forbidden {
 const FORBIDDEN: readonly Forbidden[] = [
   // Word-bounded, so `steambridgePlaceShim` and `steambridgeResolveLaunchExe` (the shims) never match. `placeShimForGame`
   // alone also skips a following colon: `placeShimForGame: ...` is a log prefix the Rust walk emits verbatim and
-  // `golden_walk` pins in the walk goldens, so it stays in bridgeScan.ts and
-  // shimOriginals.ts. A call, an import or a mention in code still matches.
+  // `golden_walk` pins in the walk goldens, so it stayed in bridgeScan.ts and
+  // shimOriginals.ts (both since deleted). A call, an import or a mention in code still matches.
   { name: 'placeShimForGame', re: /\bplaceShimForGame\b(?!:)/ },
   { name: 'placeShimForGameInner', re: /\bplaceShimForGameInner\b/ },
   { name: 'resolveBridgeLaunchExe', re: /\bresolveBridgeLaunchExe\b/ },
@@ -636,9 +636,8 @@ const KEPT = [
   // managed-PE readers `gamelib-scan`'s `tests/readers.rs` replays.
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/interface_versions.json',
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/managed.json',
-  // What of the TS scan, originals and import-scan files 97, 101 and 95.3 still import (95-14): each export is a survivor
-  // row in steamServicesShimSchedule.test.ts with its exact callers.
-  `${STEAM}/bridge/bridgeScan.ts`, // isContainedWithin (101); the three walk exports were deleted in 97.3-16
+  // 98.2-20 (2026-12-20): what was left of the TS scan, `bridge/bridgeScan.ts` (`isContainedWithin`), is deleted with its
+  // last caller, moveNative.ts.
   // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
   `${STEAM}/session/bridgeShims.ts`,
   `${STEAM}/session/bridgeReplies.ts`
@@ -664,7 +663,8 @@ const SELF = join(__dirname, 'steamBridgeInstallPortComplete.test.ts')
 // 1187 -> 1185 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` and `common/types/ipc/shortcuts.ts` deleted; measured 1185.
 // 98.2-01 (2026-12-19): 1185 -> 1184, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 1184.
 // 98.2-13 (2026-12-19): 1184 -> 1183 with the TS import deletions (measured 1183).
-const SCANNED_FILES_FLOOR = 1183
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 1183 -> 1181, measured 1181.
+const SCANNED_FILES_FLOOR = 1181
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

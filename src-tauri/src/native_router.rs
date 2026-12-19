@@ -34,6 +34,7 @@ use crate::launch_native;
 use crate::legendary_native;
 use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
+use crate::move_native;
 use crate::native_handlers;
 use crate::nile_native;
 use crate::refresh_native;
@@ -878,6 +879,9 @@ impl NativeRouter {
         // Phase 98.2 (98.2-11): the renderer's uninstall, `uninstall_native` over `gamelib_app::uninstall`. It deletes files; the
         // sidecar no longer registers it (one owner).
         invoke.insert("uninstall", uninstall_native::uninstall);
+        // Phase 98.2 (98.2-20): the renderer's move of an installed game, `move_native` over `gamelib_app::move_game`. It
+        // moves and deletes files; the sidecar no longer registers it (one owner).
+        invoke.insert("moveInstall", move_native::move_install);
         // Phase 98.2 (98.2-16): the renderer's library refresh, `refresh_native` over `gamelib_app::refresh`. The sidecar no
         // longer registers it (one owner).
         invoke.insert("refreshLibrary", refresh_native::refresh_library);

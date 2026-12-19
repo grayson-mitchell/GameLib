@@ -149,7 +149,10 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // and lowers `library.updates.test.ts`'s by one (its mock of the deleted shim).
 // 237 -> 236 at Phase 98.2 plan 98.2-17 (2026-12-20): `sidecar/steamFlowRegistration.ts` deleted (the window-focus reconcile
 // is the shell's); measured 236. The same commit drops the deleted wire suite's jestMock baseline.
-const DEFAULT_MIN_BACKEND_FILES = 236
+// 236 -> 233 at Phase 98.2 plan 98.2-20 (2026-12-20): `steam/moveNative.ts`, `steam/bridge/bridgeScan.ts` and
+// `steam/library/installReconcile.ts` deleted (`moveInstall` is native); measured 233. The same commit lowers
+// `installFlows.test.ts`'s jestMock baseline by one (its dialog mock).
+const DEFAULT_MIN_BACKEND_FILES = 233
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

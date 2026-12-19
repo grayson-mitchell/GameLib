@@ -1,7 +1,6 @@
 import * as logger from 'backend/logger'
 import {
   readMacRunningAppId,
-  readRunningAppId,
   readRunningAppIdOrThrow,
   type RunningPollProbeDeps
 } from '../library/runningPoll'
@@ -29,18 +28,16 @@ describe('running probe and poll', () => {
     return { deps, calls, run }
   }
 
-  it('rust: the three readers forward strict and never spawn', async () => {
+  // 98.2-20: `readRunningAppId` went with the TypeScript move, its last caller.
+  it('rust: both readers forward strict and never spawn', async () => {
     const { deps, calls, run } = probeDeps(() => 440)
-    expect(await readRunningAppId(deps, 'win32')).toBe(440)
     expect(await readRunningAppIdOrThrow(deps, 'win32')).toBe(440)
     expect(await readMacRunningAppId(deps)).toBe(440)
     expect(calls.map((c) => c.channel)).toEqual([
       'steampoll_read_running_app_id',
-      'steampoll_read_running_app_id',
       'steampoll_read_running_app_id'
     ])
     expect(calls.map((c) => c.args[0])).toEqual([
-      { strict: false },
       { strict: true },
       { strict: false }
     ])
@@ -51,7 +48,7 @@ describe('running probe and poll', () => {
     const { deps } = probeDeps(() => {
       throw new Error('boom')
     })
-    expect(await readRunningAppId(deps, 'darwin')).toBe(0)
+    expect(await readMacRunningAppId(deps)).toBe(0)
     await expect(readRunningAppIdOrThrow(deps, 'darwin')).rejects.toThrow(
       'boom'
     )

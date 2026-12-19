@@ -33,10 +33,11 @@ use serde_json::{json, Map, Value};
 
 use crate::game_native::{ProdReads, RunnerReads};
 use crate::in_app_dialog::{DialogFrame, RaisePolicy};
-use crate::native_router::{on_plain_thread, NativeCtx};
+use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::safety_dispatch::{inject_census_over, CensusStores};
 use crate::safety_native::protected_roots_from;
 use crate::settings_native::settings_barrier;
+use crate::sideload_dispatch::{non_empty_text, short_text};
 use crate::uninstall_native::{CensusProvider, InstalledStores};
 
 /// The registrant one move holds from before its thread starts until the body returns.
@@ -349,13 +350,77 @@ pub(crate) fn install(native: Arc<NativeCtx>) {
 }
 
 /// [`move_with`] over the running app.
-// 98.2-20 Task 1 routes `moveInstall` here and removes this attribute.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn move_in_process(request: MoveRequest) -> Result<(), String> {
     let engine = engine_dispatch::engine_ctx()
         .cloned()
         .ok_or_else(|| NOT_READY.to_string())?;
     move_with(MoveEnv::production(engine, NATIVE.get().cloned()), request).await
+}
+
+// ---------------------------------------------------------------------------------------------
+// The renderer channel
+// ---------------------------------------------------------------------------------------------
+
+/// The path and code of an argument the `moveInstall` channel refuses.
+type Rejection = (&'static str, &'static str);
+
+/// The members of the renderer's `moveInstall` object; any other is refused.
+const MEMBERS: [&str; 3] = ["appName", "path", "runner"];
+
+/// Decodes the one object of `moveInstall`, strictly: a non-empty `appName` and a `path`, each of at most 4096
+/// characters, and one of the five runners. `path` is deliberately not checked for shape here: the body refuses it with
+/// a dialog and the `done` status (T-34.6-31).
+fn move_channel_request(args: &[Value]) -> Result<MoveRequest, Rejection> {
+    let object = match args {
+        [Value::Object(object)] => object,
+        [] | [_] => return Err(("0", "invalid_type")),
+        _ => return Err(("(args)", "too_big")),
+    };
+    if object.keys().any(|key| !MEMBERS.contains(&key.as_str())) {
+        return Err(("0", "unrecognized_keys"));
+    }
+    let app_name = match object.get("appName") {
+        Some(value @ Value::String(name)) if non_empty_text(value) => name.clone(),
+        Some(Value::String(name)) if name.is_empty() => return Err(("0.appName", "too_small")),
+        Some(Value::String(_)) => return Err(("0.appName", "too_big")),
+        _ => return Err(("0.appName", "invalid_type")),
+    };
+    let path = match object.get("path") {
+        Some(value @ Value::String(path)) if short_text(value) => path.clone(),
+        Some(Value::String(_)) => return Err(("0.path", "too_big")),
+        _ => return Err(("0.path", "invalid_type")),
+    };
+    let runner = match object.get("runner").and_then(Value::as_str) {
+        Some("gog") => Runner::Gog,
+        Some("legendary") => Runner::Legendary,
+        Some("nile") => Runner::Nile,
+        Some("sideload") => Runner::Sideload,
+        Some("steam") => Runner::Steam,
+        _ => return Err(("0.runner", "invalid_value")),
+    };
+    Ok(MoveRequest {
+        app_name,
+        runner,
+        path,
+    })
+}
+
+async fn move_channel<F>(
+    args: &[Value],
+    run: impl FnOnce(MoveRequest) -> F,
+) -> Result<Value, String>
+where
+    F: std::future::Future<Output = Result<(), String>>,
+{
+    let request = move_channel_request(args)
+        .map_err(|(path, code)| invalid_args("moveInstall", &[path], &[code]))?;
+    run(request).await?;
+    Ok(Value::Null)
+}
+
+/// `moveInstall`: the renderer's Move (98.2-20). It resolves once the whole move has run; a rejected path rejects.
+pub(crate) fn move_install(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { move_channel(&args, move_in_process).await })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -767,6 +832,40 @@ mod tests {
             }
             json!(roots)
         }
+    }
+
+    #[test]
+    fn move_native_the_channel_decodes_the_one_object_strictly() {
+        let object = json!({ "appName": "abc", "path": "games/relative", "runner": "gog" });
+        let request = move_channel_request(std::slice::from_ref(&object)).unwrap();
+        assert_eq!(request.app_name, "abc");
+        // A relative path decodes: the body refuses it, with its dialog.
+        assert_eq!(request.path, "games/relative");
+        assert_eq!(request.runner, Runner::Gog);
+
+        let refused = |args: &[Value], want: Rejection| {
+            assert_eq!(move_channel_request(args).unwrap_err(), want, "{args:?}");
+        };
+        let with = |key: &str, value: Value| {
+            let mut object = object.clone();
+            object[key] = value;
+            vec![object]
+        };
+        refused(&[], ("0", "invalid_type"));
+        refused(&[json!("abc")], ("0", "invalid_type"));
+        refused(&[object.clone(), json!("again")], ("(args)", "too_big"));
+        refused(&with("extra", json!(true)), ("0", "unrecognized_keys"));
+        refused(&with("appName", json!("")), ("0.appName", "too_small"));
+        refused(&with("appName", json!(7)), ("0.appName", "invalid_type"));
+        refused(&with("path", Value::Null), ("0.path", "invalid_type"));
+        refused(
+            &with("path", json!("a".repeat(4097))),
+            ("0.path", "too_big"),
+        );
+        refused(
+            &with("runner", json!("epic")),
+            ("0.runner", "invalid_value"),
+        );
     }
 
     #[test]

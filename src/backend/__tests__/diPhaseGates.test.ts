@@ -165,7 +165,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.2-13 (2026-12-19): 240 -> 238, two TS modules deleted with the TS import (measured 238).
     // 98.2-16 (2026-12-20): 238 -> 236, `refreshShim.ts` and `humbleOwnership.ts` are deleted (measured 236).
     // 98.2-17 (2026-12-20): 236 -> 235, `sidecar/steamFlowRegistration.ts` is deleted with the focus frame (measured 235).
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 235)
+    // 98.2-20 (2026-12-20): 235 -> 232, moveNative.ts, bridgeScan.ts and installReconcile.ts are deleted (measured 232).
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 232)
   })
 
   const FORBIDDEN = [
@@ -477,7 +478,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.2-13 (2026-12-19): 240 -> 238, as above (measured 238).
     // 98.2-16 (2026-12-20): 238 -> 236, `refreshShim.ts` and `humbleOwnership.ts` are deleted (measured 236).
     // 98.2-17 (2026-12-20): 236 -> 235, as above (measured 235).
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 235)
+    // 98.2-20 (2026-12-20): 235 -> 232, moveNative.ts, bridgeScan.ts and installReconcile.ts are deleted (measured 232).
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 232)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

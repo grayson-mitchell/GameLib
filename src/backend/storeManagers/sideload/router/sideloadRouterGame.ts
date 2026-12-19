@@ -2,7 +2,7 @@
  * The sideload `Game` (Phase 92.3, 92.3-09, D-21, D-12): what `libraryManagers.sideload.getGame` answers once 92.3-12 constructs it. A
  * thin router with no state and no orchestration, in the GOG router's shape. The library entry is read through the read-only
  * `sideloadedStore` view (Decision F); `stop` is one Rust shim call (`sideloadrust/libraryShims.ts`) and uninstall is Rust's
- * (98.2-11), as is import (98.2-13); the members a sideloaded game never had (repair, move, saves) keep the fixed answer and the warning the
+ * (98.2-11), as are import (98.2-13) and move (98.2-20); the members a sideloaded game never had (repair, saves) keep the fixed answer and the warning the
  * TypeScript manager gave; launch is Rust's Play funnel (`SideloadHooks`, 92.3-10).
  *
  * `sideloadShimSchedule.test.ts` schedules it `deletedBy: 98` with `SideloadRouterLibrary` and the view; `sideloadRouter.test.ts`
@@ -16,7 +16,7 @@ import type {
   GameSettings,
   LaunchOption
 } from 'common/types'
-import type { Game, InstallResult } from 'common/types/game_manager'
+import type { Game } from 'common/types/game_manager'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logWarning, LogPrefix } from 'backend/logger'
@@ -95,13 +95,6 @@ export class SideloadRouterGame implements Game {
     logWarning(
       `onInstallOrUpdateOutput not implemented on Sideload Game Manager. called for ID = ${this.appName}`
     )
-  }
-
-  moveInstall(): Promise<InstallResult> {
-    logWarning(
-      `moveInstall not implemented on Sideload Game Manager. called for ID = ${this.appName}`
-    )
-    return Promise.resolve({ status: 'error' })
   }
 
   repair(): Promise<ExecResult> {

@@ -64,7 +64,6 @@ export interface Game {
     args?: string[],
     skipVersionCheck?: boolean
   ) => Promise<boolean>
-  moveInstall: (newInstallPath: string) => Promise<InstallResult>
   repair: () => Promise<ExecResult>
   syncSaves: (
     arg: string,
@@ -106,11 +105,4 @@ export interface LibraryManager {
    */
   listAutoUpdateableGames?: () => Promise<string[]>
   installState: (appName: string, state: boolean) => void
-  /**
-   * Optional — only Steam implements this.
-   * Re-reads ACF manifests on BrowserWindow 'focus' to reconcile install badges
-   * without background polling (D-01/D-02). Focus handler in main.ts invokes
-   * this via optional chaining so other runners remain unaffected.
-   */
-  refreshInstallState?: () => Promise<void>
 }

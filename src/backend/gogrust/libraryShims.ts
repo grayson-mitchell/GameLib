@@ -2,7 +2,6 @@ import {
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_LIST_UPDATEABLE,
-  RUST_GOG_MOVE_INSTALL,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR,
   type RustInvokeChannel
@@ -59,17 +58,6 @@ export async function gogRefreshInstalled(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_GOG_REFRESH_INSTALLED, [])
-}
-
-/**
- * The thin router's `moveInstall`: `[appName, newInstallPath, removal]` under the removal census (a census that could not be read
- * refuses and moves nothing). Unbounded.
- */
-export async function gogMoveInstall(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_MOVE_INSTALL>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_MOVE_INSTALL, args)
 }
 
 /** The thin router's `repair`: `[appName]`, answering the run's result. Unbounded. */

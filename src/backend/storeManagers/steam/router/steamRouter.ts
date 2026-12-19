@@ -45,7 +45,7 @@ import {
 } from '../bottleInstallRoute'
 import { driveBridgeUpdate } from '../bridgeMaintenanceDriver'
 import { ensureBuiltInEngineForInstall } from '../engine/pinnedEngine'
-import { moveInstall, repair, syncSaves } from '../gameMaintenance'
+import { repair, syncSaves } from '../gameMaintenance'
 
 /** What an update may be asked for. `install` and `update` are this router's own members; `Game` has neither (93-21, D-17). */
 export type SteamUpdateOverwrites = {
@@ -135,10 +135,6 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     _skipVersionCheck?: boolean
   ): Promise<boolean> {
     return steamlaunchPlay(this.deps, this.appId)
-  }
-
-  moveInstall(newInstallPath: string): Promise<InstallResult> {
-    return moveInstall(this, newInstallPath)
   }
 
   /** Verify (quick 261120-p2j): the bridge depot verify, or Steam's own validate. */

@@ -216,7 +216,8 @@ describe('IPC schema coverage (D-15)', () => {
     // margin; `callTool` had already left at 98.1-14).
     // 19 -> 15 at 98.2-04 (2026-12-19): the three Steam game-page actions went native; measured 18, the same 3-wide margin.
     // 15 -> 12 at 98.2-11 (2026-12-19): `uninstall` went native; measured 15, the same 3-wide margin.
-    expect(reg.invoke.size).toBeGreaterThan(12)
+    // 98.2-20 (2026-12-20): 12 -> 11, `moveInstall` went native; measured 12.
+    expect(reg.invoke.size).toBeGreaterThan(11)
     // The send floor 22 -> 20 at 98.2-04: `abort` and `clearAchievementCache` went native; measured 21.
     // 20 -> 19 at 98.2-17 (2026-12-20): the window-focus frame is deleted; measured 20.
     expect(reg.send.size).toBeGreaterThan(19)

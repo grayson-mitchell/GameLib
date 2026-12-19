@@ -1,7 +1,6 @@
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
-  RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
@@ -31,14 +30,6 @@ export async function legendaryRepair(
   request: Req<typeof RUST_LEGENDARY_REPAIR>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_LEGENDARY_REPAIR, [request])
-}
-
-/** `LegendaryRouterGame.moveInstall`: moves the install under a new parent folder. Answers `{ status: 'done' | 'error', error? }`. Unbounded. */
-export async function legendaryMoveInstall(
-  deps: RustInvokeDeps,
-  request: Req<typeof RUST_LEGENDARY_MOVE_INSTALL>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_MOVE_INSTALL, [request])
 }
 
 /** `LegendaryRouterGame.syncSaves`: one cloud-save sync. Answers everything legendary printed, or `No path provided.` for an empty path. Unbounded. */

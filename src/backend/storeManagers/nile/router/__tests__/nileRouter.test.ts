@@ -307,51 +307,6 @@ describe('NileRouterGame members', () => {
     })
   })
 
-  describe('moveInstall hands Rust the protected roots and no runner host', () => {
-    test("sends [appName, path, { protectedRoots }] and maps the status; the census is the shell's (92.3-13)", async () => {
-      const r = rig({ nile_move_install: { status: 'done' } })
-      expect(await r.game().moveInstall('/new')).toEqual({ status: 'done' })
-      expect(r.calls).toEqual([
-        {
-          channel: 'nile_move_install',
-          args: [
-            APP,
-            '/new',
-            {
-              protectedRoots: expect.arrayContaining([
-                '/home/u',
-                '/games'
-              ]) as unknown
-            }
-          ]
-        }
-      ])
-      const bad = rig({
-        nile_move_install: { status: 'error', error: 'nope' }
-      })
-      expect(await bad.game().moveInstall('/new')).toEqual({
-        status: 'error',
-        error: 'nope'
-      })
-    })
-
-    test('a manager that cannot list changes nothing: the router sends no knownInstalls', async () => {
-      const broken: Managers = {
-        legendary: {
-          getListOfGames: (): never => {
-            throw new Error('no list')
-          }
-        }
-      }
-      const r = rig({ nile_move_install: { status: 'error' } }, broken)
-      await r.game().moveInstall('/new')
-      expect(r.calls[0]?.args[2]).toEqual({
-        protectedRoots: expect.any(Array) as unknown
-      })
-      expect(r.calls[0]?.args[2]).not.toHaveProperty('knownInstalls')
-    })
-  })
-
   describe('stop and the fixed members', () => {
     test('stop ends a run under the app name, then the tracked game run with the wine flag', async () => {
       const r = rig({ nile_stop: { aborted: false }, nile_stop_game: null })
@@ -499,7 +454,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
-const FILES_FLOOR = 314
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
+const FILES_FLOOR = 310
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

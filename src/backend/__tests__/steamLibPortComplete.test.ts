@@ -128,10 +128,9 @@ const CONVERTED_FILES = [
   // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall and the remove-all sweep are Rust's).
   'src/backend/storeManagers/steam/mirror/libraryShims.ts',
   // 89-17: the enrichment, the focus and boot reconcile, restore-local and the map fill (the Refresh apply left in 90-18).
-  'src/backend/storeManagers/steam/library/installReconcile.ts',
   'src/backend/storeManagers/steam/library/index.ts',
   'src/backend/storeManagers/steam/router/steamRouter.ts',
-  'src/backend/storeManagers/steam/moveNative.ts',
+  // 98.2-20 (2026-12-20): library/installReconcile.ts and moveNative.ts are deleted (the reconcile and the move are Rust's).
   // 98.2-17 (2026-12-20): sidecar/steamFlowRegistration.ts is deleted (the window-focus reconcile is the shell's).
   // 89-19: the Mac arch writers and the update-state cache's readers and writers are shims over the owner.
   'src/backend/storeManagers/steam/library/macArch.ts',
@@ -549,9 +548,11 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     reason:
       "pollUninstallOnce: one uninstall tick through the owner's steamlib_uninstall_observe shim; no TS poll state"
   },
+  // 98.2-20 (2026-12-20): `readRunningAppId` is deleted with moveNative.ts, its last caller.
   [`${LIB}/runningPoll.ts`]: {
-    disposition: 'survivor',
-    rows: ['readRunningAppId']
+    disposition: 'phase90-helper',
+    reason:
+      "the on-demand running-app reads over Rust's probe, for the router's uninstall guards; no TS poll state"
   },
   [`${STEAM}/pollRust/rustSteamPoll.ts`]: {
     disposition: 'survivor',
@@ -618,8 +619,6 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
  * is a census row or one of these, so a new file cannot appear unclassified.
  */
 const ADJACENT: Readonly<Record<string, string>> = {
-  [`${LIB}/installReconcile.ts`]:
-    'the boot, focus and after-Refresh reconcile caller of steamlibReconcile (89-17); the owner holds the diff',
   [`${LIB}/installStop.ts`]: 'stops an install; no library state'
 }
 
@@ -632,7 +631,7 @@ const CENSUS_DIRS = [LIB, `${STEAM}/pollRust`]
  * `startUninstallPolling` (90.1) is deleted with its last caller (90.1-24, 2026-12-04). 90.2-14's census (D-07)
  * re-checked the rest: `startInstallPolling` stays 90.2 (its one caller, installRouteShell.ts, dies in 90.2; 90.2-25
  * deleted both); `isDelegatedInstallPolling` is split into its own row at 98 (gamedetails/dispatch.ts kill()); `readRunningAppId`
- * moves to 101 (moveNative.ts, ruling 7); `invokeSteamPoll` moves to 101 (95-04, D-06: runningPoll.ts and installReconcile.ts, never retired early).
+ * moved to 101 (moveNative.ts, ruling 7) and is deleted with it (98.2-20); `invokeSteamPoll` moves to 101 (95-04, D-06: runningPoll.ts, never retired early).
  */
 const D30_POLL_CONTROLS: Readonly<
   Record<string, { file: string; deletedBy: number }>
@@ -642,7 +641,6 @@ const D30_POLL_CONTROLS: Readonly<
     file: `${LIB}/installPolling.ts`,
     deletedBy: 98.3
   },
-  readRunningAppId: { file: `${LIB}/runningPoll.ts`, deletedBy: 101 },
   invokeSteamPoll: {
     file: `${STEAM}/pollRust/rustSteamPoll.ts`,
     deletedBy: 101
@@ -833,11 +831,12 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     }
   })
 
-  it("D-30: each of the three surviving poll controls (three files) is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07, re-checked 90.2-14)", () => {
+  it("D-30: each of the two surviving poll controls (two files) is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07, re-checked 90.2-14)", () => {
     // 90.2-25: 4 -> 3, startInstallPolling deleted with the install route shell.
-    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(3)
+    // 98.2-20 (2026-12-20): 3 -> 2, `readRunningAppId` is deleted with moveNative.ts.
+    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(2)
     const files = new Set(Object.values(D30_POLL_CONTROLS).map((c) => c.file))
-    expect(files.size).toBe(3)
+    expect(files.size).toBe(2)
     for (const [name, { file, deletedBy }] of Object.entries(
       D30_POLL_CONTROLS
     )) {
@@ -920,7 +919,8 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     // 17 -> 16 at 97.3-13 (2026-12-15): the `bottleSettles` member left with the launch gate's early cancel.
     // 16 -> 14 at 97.3-17 (2026-12-15): steamlibBridgeRunningSet and steamlibBridgeRunningClear left with their channel.
     // 14 -> 13 at the 97.3 review (CR-61): the `bridgeLaunchesInFlight` member left with its last reader.
-    expect(facts.length).toBeGreaterThanOrEqual(13)
+    // 13 -> 11 at 98.2-20 (2026-12-20): the `steamlibReconcile` and `readRunningAppId` rows left with the TS move.
+    expect(facts.length).toBeGreaterThanOrEqual(11)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

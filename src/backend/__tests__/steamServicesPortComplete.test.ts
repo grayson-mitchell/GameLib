@@ -199,7 +199,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
 // 98.2-13 (2026-12-19): 1065 -> 1063 with the TS import deletions (measured 1063).
 // 98.2-16 (2026-12-20): 1063 -> 1061, `refreshShim.ts` and its test are deleted (measured 1061).
-const SCANNED_FILES_FLOOR = 1061
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 1061 -> 1057, measured 1057.
+const SCANNED_FILES_FLOOR = 1057
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

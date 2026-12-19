@@ -12,7 +12,6 @@ import type { GameSettings } from 'common/types'
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
-  RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES
@@ -150,38 +149,6 @@ describe('LegendaryRouterGame members', () => {
         present: false
       })
     }
-  })
-
-  test('moveInstall sends legendary_move_install and maps the status', async () => {
-    const r = rig({ [RUST_LEGENDARY_MOVE_INSTALL]: { status: 'done' } })
-    expect(await r.game().moveInstall('/new')).toEqual({ status: 'done' })
-    expect(r.calls).toEqual([
-      {
-        channel: RUST_LEGENDARY_MOVE_INSTALL,
-        args: [{ appName: APP, newInstallPath: '/new' }]
-      }
-    ])
-    const bad = rig({
-      [RUST_LEGENDARY_MOVE_INSTALL]: { status: 'error', error: 'disk' }
-    })
-    expect(await bad.game().moveInstall('/new')).toEqual({
-      status: 'error',
-      error: 'disk'
-    })
-  })
-
-  test('the move sends no census: the shell builds it from all five stores (92.3-13, T-92.3-38)', async () => {
-    // A manager that cannot list changes nothing: the router no longer reads the library managers for a census.
-    const broken = {
-      gog: {
-        getListOfGames: (): never => {
-          throw new Error('no list')
-        }
-      }
-    }
-    const r = rig({ [RUST_LEGENDARY_MOVE_INSTALL]: { status: 'done' } }, broken)
-    await r.game().moveInstall('/new')
-    expect(r.calls[0]?.args).toEqual([{ appName: APP, newInstallPath: '/new' }])
   })
 
   test('syncSaves sends legendary_sync_saves and answers what legendary printed', async () => {
@@ -406,7 +373,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
-const FILES_FLOOR = 314
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
+const FILES_FLOOR = 310
 
 describe('member-surface guard (T-91.2-24)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

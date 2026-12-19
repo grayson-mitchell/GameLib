@@ -15,7 +15,6 @@
 pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("checkGameUpdates", "98.2"),
     ("clearCache", "98.2"),
-    ("moveInstall", "98.2"),
     ("resetHeroic", "98.2"),
     ("getSteamInstallSize", "98.3"),
     ("kill", "98.3"),
@@ -100,7 +99,8 @@ mod tests {
                 .map(|(_, o)| *o)
         };
         // D-08: release check, changelog, login background and the frontend-ready handshake are 98.4,
-        // Reset GameLib is 98.2. D-13: Steam Move and Verify (kill, repair) are ported by 98.3.
+        // Reset GameLib is 98.2. D-982-01: Steam Move is 98.2's and left the ledger at 98.2-20; Verify and Stop (`repair`,
+        // `kill`) are ported by 98.3.
         for name in [
             "getLatestReleases",
             "getCurrentChangelog",

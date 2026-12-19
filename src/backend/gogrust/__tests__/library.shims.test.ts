@@ -9,7 +9,6 @@ import {
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_LIST_UPDATEABLE,
-  RUST_GOG_MOVE_INSTALL,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR
 } from 'common/types/sidecarTransport'
@@ -19,7 +18,6 @@ import {
   gogInstallInfo,
   gogLibrarySnapshot,
   gogListUpdateable,
-  gogMoveInstall,
   gogRefreshInstalled,
   gogRepair
 } from '../libraryShims'
@@ -69,12 +67,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_GOG_REFRESH_INSTALLED,
     call: (d) => gogRefreshInstalled(d),
     args: []
-  },
-  {
-    name: 'gogMoveInstall',
-    channel: RUST_GOG_MOVE_INSTALL,
-    call: (d) => gogMoveInstall(d, ['123', '/new', { protectedRoots: ['/r'] }]),
-    args: ['123', '/new', { protectedRoots: ['/r'] }]
   },
   {
     name: 'gogRepair',

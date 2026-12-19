@@ -42,19 +42,7 @@ export function readMacRunningAppId(
 }
 
 /**
- * Reads the currently running Steam game AppID, cross-platform (the probe is Rust, D-13). On
- * macOS the Rust op adds the process-scan fallback described on {@link readMacRunningAppId}.
- * Returns 0 when no game is running or on any error. Never throws.
- */
-export function readRunningAppId(
-  deps: RunningPollProbeDeps,
-  _platform: NodeJS.Platform = process.platform
-): Promise<number> {
-  return readRunningAppIdViaRust(deps, false)
-}
-
-/**
- * readRunningAppId for a safety guard: a rejected rustInvoke throws instead of reading as "no
+ * The running app id for a safety guard: a rejected rustInvoke throws instead of reading as "no
  * game running", so decideSteamNativeDelete's running-check-failed refusal can fire (WR-01, 75
  * review).
  */

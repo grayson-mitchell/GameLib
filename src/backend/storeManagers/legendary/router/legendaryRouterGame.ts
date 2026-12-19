@@ -3,7 +3,7 @@
  * state and no orchestration, copying `steamRouter.ts`. Every member is one Rust shim call (`legendaryrust/libraryShims.ts`),
  * one read of the Rust-fed library mirror (`deps.legendaryRuntime.mirror`), one cross-store util or a fixed no-op; what stays
  * here after a Rust call is what acts on TS-owned state. It has no `install` or `update`: the Rust download queue runs both, with
- * their post-install steps (93-15, 93-21), no `uninstall` (98.2-11) and no import or shortcut add (98.2-13): Rust runs them.
+ * their post-install steps (93-15, 93-21), no `uninstall` (98.2-11), no import or shortcut add (98.2-13) and no move (98.2-20): Rust runs them.
  *
  * `legendaryShimSchedule.test.ts` schedules it `deletedBy: 98`, with `LegendaryRouterLibrary`; `legendaryRouter.test.ts` holds it
  * to the thin shape. Exit contract: no timers, no handles, no work at import, no module-level state.
@@ -12,7 +12,7 @@ import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
 import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
 import type { LegendaryGameInfo } from 'common/types/legendary'
-import type { Game, InstallResult } from 'common/types/game_manager'
+import type { Game } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type { RUST_LEGENDARY_SYNC_SAVES } from 'common/types/sidecarTransport'
 import type { ManagerDeps } from 'backend/services/types'
@@ -25,16 +25,9 @@ import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 import {
-  legendaryMoveInstall,
   legendaryRepair,
   legendarySyncSaves
 } from 'backend/legendaryrust/libraryShims'
-
-/** What the Rust move answers (`{ status, error? }`, `gamelib-legendary`'s `Status`). */
-const statusAnswer = z.object({
-  status: z.enum(['done', 'error', 'abort']),
-  error: z.string().optional()
-})
 
 /** What a Rust run answers (`gamelib-legendary`'s `ExecResult`): the repair. */
 const execAnswer = z.looseObject({
@@ -114,21 +107,6 @@ export class LegendaryRouterGame implements Game {
       LogPrefix.Legendary
     )
     return Promise.resolve(false)
-  }
-
-  /** The move in Rust (`legendary_move_install`); Rust records the new path. */
-  async moveInstall(newInstallPath: string): Promise<InstallResult> {
-    const answer = statusAnswer.parse(
-      await legendaryMoveInstall(this.deps, {
-        appName: this.appName,
-        newInstallPath
-        // The census (every other store's installs, null when one could not be listed) is the shell's: the old folder's delete
-        // must not take another store's install, and the shell builds that list from all five stores (92.3-13).
-      })
-    )
-    return answer.status === 'error'
-      ? { status: 'error', error: answer.error }
-      : { status: 'done' }
   }
 
   async repair(): Promise<ExecResult> {

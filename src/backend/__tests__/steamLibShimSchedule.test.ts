@@ -114,7 +114,8 @@ import * as ts from 'typescript'
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
-const BACKEND_FILES_FLOOR = 314
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
+const BACKEND_FILES_FLOOR = 310
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const
@@ -256,21 +257,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // apply shim (`steamlibApplyRefresh`) and the `rustRefresh.ts` leg of the reconcile are gone; the Rust Refresh calls the
   // owner itself.
 
-  {
-    name: 'steamlibReconcile',
-    file: LIBRARY_SHIMS,
-    shape: 'apply-shim',
-    helper: 'callAndApplyFrame',
-    channel: 'RUST_STEAMLIB_RECONCILE',
-    usedBy: [
-      'src/backend/storeManagers/steam/library/index.ts',
-      'src/backend/storeManagers/steam/library/installReconcile.ts'
-    ],
-    // 90.2-14 (H7, ruling 7, D-07): 90.2 -> 101. Both callers survive 90.2: library/index.ts (the LibraryManager's boot
-    // reconcile, 98) and installReconcile.ts, whose refreshInstallState is also moveNative.ts's reconcile collaborator
-    // (after a Move) and so lives to Phase 101. H7 proposed 98 from the manager alone; the raw census found moveNative.ts.
-    deletedBy: 101
-  },
   // 89-18 (D-26, D-02, D-03 group 2): the session flags. The native install's run tokens are pushed to the owner, which
   // holds the in-flight flag the install poll reads (`StateSink::native_in_flight`); `steamlibSessionNative` applies no
   // reply. `bridgeFailedThisSession` is the owner's set: the awaited call applies the app's flag to the mirror, and the
@@ -388,13 +374,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: D30,
     // 98-03 (2026-12-18): 98 -> 98.3: called by `gamedetails/dispatch.ts` kill(), and kill is the Steam Stop channel (D-13), 98.3
     deletedBy: 98.3
-  },
-  {
-    name: 'readRunningAppId',
-    file: 'src/backend/storeManagers/steam/library/runningPoll.ts',
-    shape: 'survivor',
-    why: D30,
-    deletedBy: 101
   },
   {
     name: 'invokeSteamPoll',
@@ -774,7 +753,7 @@ describe('steamLibShimSchedule', () => {
   // file as its own row, so four.
   // 90.2-25: the adoption-state listener and startInstallPolling are deleted with their consumers, so one listener and
   // three poll controls are left.
-  it('holds the rows 89-15 schedules: the mirror, one listener, three join tables and the three surviving poll controls', () => {
+  it('holds the rows 89-15 schedules: the mirror, one listener, three join tables and the two surviving poll controls', () => {
     const count = (shape: Shape) =>
       SCHEDULE.filter((r) => r.shape === shape).length
     expect(count('view')).toBe(1)
@@ -785,7 +764,8 @@ describe('steamLibShimSchedule', () => {
     expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(1)
     expect(
       SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
-    ).toHaveLength(3)
+      // 98.2-20 (2026-12-20): 3 -> 2, `readRunningAppId` is deleted with moveNative.ts.
+    ).toHaveLength(2)
     expect(SCHEDULE.length).toBeGreaterThanOrEqual(9)
   })
 
@@ -850,7 +830,6 @@ describe('steamLibShimSchedule', () => {
       'steamlibBridgeFailed',
       'steamlibInstallClear',
       'steamlibMacArch',
-      'steamlibReconcile',
       'steamlibUninstallObserve'
     ])
     // 2026-12-10 (95.3-18): steamlibUpdateInvalidate is deleted (95.3-17 removed its last caller; the channel retires in 95.3-20).
@@ -867,7 +846,7 @@ describe('steamLibShimSchedule', () => {
       // uninstall observe (`pollUninstallOnce`, whose one caller is the router's install pre-step) are 98 rows.
       // 98-03: 98 -> 98.3 for both: the 32-bit reinstall prompts and the bridge install route's pre-step.
       steamlibMacArch: 98.3,
-      steamlibReconcile: 101,
+      // 98.2-20 (2026-12-20): `steamlibReconcile` is deleted with installReconcile.ts (the diff's callers are Rust's).
       steamlibUninstallObserve: 98.3
     })
   })
@@ -897,13 +876,12 @@ describe('steamLibShimSchedule', () => {
     }
   })
 
-  it('the three surviving poll controls keep the phase of their last TS caller (re-scheduled 90-03, re-checked 90.1-03 and 90.2-14, D-07; startUninstallPolling deleted 90.1-24, startInstallPolling 90.2-25)', () => {
+  it('the two surviving poll controls keep the phase of their last TS caller (re-scheduled 90-03, re-checked 90.1-03 and 90.2-14, D-07; startUninstallPolling deleted 90.1-24, startInstallPolling 90.2-25)', () => {
     const rows = SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
-      // 95-04 (D-06): runningPoll.ts and installReconcile.ts (101) are the last callers.
+      // 95-04 (D-06): runningPoll.ts (101) is the last caller.
+      // 98.2-20 (2026-12-20): installReconcile.ts, moveNative.ts and the `readRunningAppId` row are deleted.
       invokeSteamPoll: 101,
-      // 90.2-14: moveNative.ts (ruling 7, Phase 101).
-      readRunningAppId: 101,
       // 90.2-14 (H7): gamedetails/dispatch.ts kill() (98). 98-03: 98 -> 98.3, kill is the Steam Stop channel (D-13).
       isDelegatedInstallPolling: 98.3
     })

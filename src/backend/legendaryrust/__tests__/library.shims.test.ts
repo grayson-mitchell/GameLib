@@ -8,7 +8,6 @@ import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
-  RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES
@@ -18,7 +17,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import {
   legendaryGetInstallInfo,
   legendaryListUpdateable,
-  legendaryMoveInstall,
   legendaryRefreshInstalled,
   legendaryRepair,
   legendarySyncSaves
@@ -53,17 +51,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_LEGENDARY_REPAIR,
     call: (d) => legendaryRepair(d, app),
     args: [app]
-  },
-  {
-    name: 'legendaryMoveInstall',
-    channel: RUST_LEGENDARY_MOVE_INSTALL,
-    call: (d) => legendaryMoveInstall(d, { ...app, newInstallPath: '/new' }),
-    args: [
-      {
-        ...app,
-        newInstallPath: '/new'
-      }
-    ]
   },
   {
     name: 'legendarySyncSaves',

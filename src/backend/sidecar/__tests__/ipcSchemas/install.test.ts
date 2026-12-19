@@ -5,23 +5,12 @@ import {
   type FixtureTable
 } from 'backend/testUtils/ipcSchemaFixtures'
 const table: FixtureTable<typeof installAsyncArgs> = {
-  checkGameUpdates: { valid: [[]], invalid: [['extra']] },
+  checkGameUpdates: { valid: [[]], invalid: [['extra']] }
   // 90.2-22: listSteamLibraryTargets, getSteamDeleteRoute and getSteamInstallAppTargets went native (the
   // `steamlaunch` slice); their vectors live in nativeChannels.json.
   // 90.1-20: getSteamUpdateInfo and getSteamOptInDlc went native (the `steaminstall` slice); their vectors live in
   // nativeChannels.json.
-  moveInstall: {
-    valid: [
-      [{ appName: '220', path: '/Volumes/Games', runner: 'steam' }],
-      // Relative paths reach the handler on purpose: assertPlausibleAbsolutePath owns that
-      // rejection (dialog + terminal 'done').
-      [{ appName: '220', path: 'relative/dir', runner: 'steam' }]
-    ],
-    invalid: [
-      [{ appName: '220', path: 42, runner: 'steam' }],
-      [{ appName: '220', path: '/x', runner: 'steam', extra: 1 }]
-    ]
-  }
+  // 98.2-20: moveInstall went native (the `app-shell` slice); its vectors live in nativeChannels.json.
 }
 
 describe('install IPC schemas', () => {

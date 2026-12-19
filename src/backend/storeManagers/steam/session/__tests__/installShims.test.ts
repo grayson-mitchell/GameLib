@@ -56,33 +56,6 @@ const CASES: ReadonlyArray<{
     call: (rust) => shims.steaminstallValidate(rust, '730'),
     channel: 'steaminstall_validate',
     args: [{ appId: '730' }]
-  },
-  {
-    name: 'steaminstallHelperRequest',
-    call: (rust) =>
-      shims.steaminstallHelperRequest(rust, {
-        kind: 'move',
-        appId: '730',
-        libraryPath: '/Volumes/Games/SteamLibrary',
-        wait: true,
-        addLibrary: true
-      }),
-    channel: 'steaminstall_helper_request',
-    args: [
-      {
-        kind: 'move',
-        appId: '730',
-        libraryPath: '/Volumes/Games/SteamLibrary',
-        wait: true,
-        addLibrary: true
-      }
-    ]
-  },
-  {
-    name: 'steaminstallLibraryTargets',
-    call: (rust) => shims.steaminstallLibraryTargets(rust),
-    channel: 'steaminstall_library_targets',
-    args: []
   }
 ]
 
@@ -101,7 +74,8 @@ describe('steaminstall shims', () => {
     // 97.3-14: 10 -> 9, `steaminstallSelectFiles` (its one caller, the original-file restore, is deleted) is deleted.
     // 93-19: 9 -> 7, the two update-prompt shims are deleted (the launch gate runs the ops in the shell).
     // 93-21: 7 -> 5, the cancel-delete and queue-head shims are deleted with the TS download queue (the Rust queue runs both ops).
-    expect(CASES).toHaveLength(5)
+    // 98.2-20: 5 -> 3, the helper request and library targets shims went with the TS move.
+    expect(CASES).toHaveLength(3)
   })
 
   for (const c of CASES) {

@@ -4,11 +4,7 @@
  * (`gogrust/libraryShims.ts`, `gogrust/saveShims.ts`), one read of the Rust-fed
  * library mirror (`deps.gogRuntime.mirror`), one cross-store util or a fixed no-op; what stays here after a Rust call is what acts
  * on TS-owned state. It has no `install` or `update`: the Rust download queue runs both, with their post-install steps (93-15,
- * 93-21). It has no `uninstall` (98.2-11) and no import or shortcut add (98.2-13): Rust runs them.
- *
- * The removal census is the shell's since 92.3-13: it builds `knownInstalls` and `knownTitles` from all five stores and puts them
- * into the `gog_move_install` arguments, so this router sends only `protectedRootsFor` (built from settings and
- * app paths, never from the data under test). A census the shell could not read is `null`, which Rust refuses on.
+ * 93-21). It has no `uninstall` (98.2-11) no import or shortcut add (98.2-13) and no move (98.2-20): Rust runs them.
  *
  * `gogShimSchedule.test.ts` schedules it `deletedBy: 98` with `GogRouterLibrary` and the legendary router (the cross-runner
  * channels that reach it keep a Steam TypeScript leg until 98, H2); `gogRouter.test.ts` holds it to the thin shape. Exit contract: no timers, no handles, no work at import, no
@@ -18,30 +14,20 @@ import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
 import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
 import type { GOGCloudSavesLocation, GogGameInfo } from 'common/types/gog'
-import type { Game, InstallResult } from 'common/types/game_manager'
+import type { Game } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
-import type {
-  RUST_GOG_MOVE_INSTALL,
-  RUST_GOG_SYNC_SAVES
-} from 'common/types/sidecarTransport'
+import type { RUST_GOG_SYNC_SAVES } from 'common/types/sidecarTransport'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logError, logWarning, LogPrefix } from 'backend/logger'
 import { isLinux, isMac, isWindows } from 'backend/constants/environment'
 import { shutdownWine } from 'backend/utils'
-import { protectedRootsFor } from 'backend/safety/protectedRoots'
 import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
-import { gogMoveInstall, gogRepair } from 'backend/gogrust/libraryShims'
+import { gogRepair } from 'backend/gogrust/libraryShims'
 import { gogSyncSaves } from 'backend/gogrust/saveShims'
-
-/** What the Rust move answers (`{ status, error? }`). */
-const statusAnswer = z.object({
-  status: z.enum(['done', 'error', 'abort']),
-  error: z.string().optional()
-})
 
 /** What a Rust run answers (`ExecResult`): the repair. */
 const execAnswer = z.looseObject({
@@ -51,7 +37,6 @@ const execAnswer = z.looseObject({
   abort: z.boolean().optional()
 })
 
-type MoveRemoval = RustInvokeArgsOf<typeof RUST_GOG_MOVE_INSTALL>[2]
 type SyncSavesRequest = RustInvokeArgsOf<typeof RUST_GOG_SYNC_SAVES>[0]
 
 export class GogRouterGame implements Game {
@@ -129,24 +114,6 @@ export class GogRouterGame implements Game {
    * What Rust's guard reads of the removal from here: the protected roots, built when the call starts. The census (every other
    * store's install and each key's title) is the shell's (92.3-13), put into this object before the crate reads it.
    */
-  private removal(): MoveRemoval {
-    return { protectedRoots: protectedRootsFor(this.deps) }
-  }
-
-  /** The move in Rust (`gog_move_install`) under the removal census; Rust records the new path and re-runs the setup. */
-  async moveInstall(newInstallPath: string): Promise<InstallResult> {
-    const answer = statusAnswer.parse(
-      await gogMoveInstall(this.deps, [
-        this.appName,
-        newInstallPath,
-        this.removal()
-      ])
-    )
-    return answer.status === 'error'
-      ? { status: 'error', error: answer.error }
-      : { status: 'done' }
-  }
-
   async repair(): Promise<ExecResult> {
     const answer = execAnswer.parse(await gogRepair(this.deps, [this.appName]))
     if (answer.error) {

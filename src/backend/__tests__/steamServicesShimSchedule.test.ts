@@ -111,7 +111,8 @@ import { join } from 'path'
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
-const BACKEND_FILES_FLOOR = 314
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
+const BACKEND_FILES_FLOOR = 310
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -207,9 +208,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       // replaced; the update's abort listener is installFlight.ts's, through runJoinedInstallFlight; 95.3-17 deleted
       // updateBridge.ts).
       `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-      `${STEAM_DIR}/installFlight.ts`,
-      // 90.1-25: moveNative.ts's abort listener ends a MoveApp helper wait (90.2, before 97).
-      `${STEAM_DIR}/moveNative.ts`
+      `${STEAM_DIR}/installFlight.ts`
+      // 98.2-20 (2026-12-20): moveNative.ts, the third caller, is deleted (the move is Rust's).
     ],
     // 97.3-16 (D-03): 97 -> 98, last caller `moveNative.ts`, `installFlight.ts` and `bridgeMaintenanceDriver.ts`, the install and maintenance drivers.
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install and maintenance drivers, the install flight and the lease client (`bridgeInstallDriver.ts`, `bridgeMaintenanceDriver.ts`, `installFlight.ts`, `moveNative.ts`), 98.3
@@ -260,31 +260,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // the bridge-DLL-only repair in steam/gameMaintenance.ts"), so gameMaintenance.ts is the surviving caller, to 101.
     deletedBy: 101
   },
-  {
-    shape: 'shim',
-    name: 'steaminstallHelperRequest',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_HELPER_REQUEST',
-    why: 'MoveApp through the helper (S22): moveNative.ts (kind move); the install kind went with the route shell (90.2-25)',
-    usedBy: [`${STEAM_DIR}/moveNative.ts`],
-    // 90.2-14 (ruling 7, D-07): 90.2 -> 101. The install kind dies with the route shell (the adoption tail is Rust's,
-    // 90.2-13); the move kind survives in moveNative.ts, which the router's moveInstall reaches through gameMaintenance.ts
-    // (90.2-24) until Phase 101 (Steam Verify & Move install) replaces it. The window now admits 101.
-    deletedBy: 101
-  },
-  {
-    shape: 'shim',
-    name: 'steaminstallLibraryTargets',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_LIBRARY_TARGETS',
-    // 90.2-22 (2026-12-05): the install-form channels went native (the `steamlaunch` slice), so moveNative.ts is the
-    // one caller left.
-    why: 'the registered Steam libraries (S21, S23): moveNative.ts reads them',
-    usedBy: [`${STEAM_DIR}/moveNative.ts`],
-    // 90.2-14 (ruling 7, D-07): 90.2 -> 101. listSteamLibraryTargets goes native in 90.2-22; moveNative.ts survives to
-    // Phase 101 (Steam Verify & Move install), so it is the last caller.
-    deletedBy: 101
-  },
   // 2026-12-10 (95.3-18): the five shim rows for the bridge depot download, verify, update estimate, update context and
   // installed-depot read are deleted with their shims, and the four narrower rows with theirs (95.3-16 and 95.3-17 removed
   // the last callers; the channels retire in 95.3-20).
@@ -309,26 +284,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/gameMaintenance.ts`],
     // 90.2-14 (ruling 7, D-07, STM-02-p3c): 90.2 -> 101. uninstallRouteShell.ts dies in 90.2; gameMaintenance.ts's repair
     // survives behind the router (90.2-24) until Phase 101 replaces it, so the survivor's phase wins.
-    deletedBy: 101
-  },
-
-  {
-    shape: 'survivor',
-    name: 'parseMoveAppOutcome',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows a MoveApp helper request, failing to unavailable; moveNative.ts reads it',
-    usedBy: [`${STEAM_DIR}/moveNative.ts`],
-    // 90.2-14 (ruling 7, D-07): 90.2 -> 101, with steaminstallHelperRequest: moveNative.ts survives to Phase 101.
-    deletedBy: 101
-  },
-  {
-    shape: 'survivor',
-    name: 'parseLibraryTargets',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    // 90.2-22 (2026-12-05): the sidecar's install-form channels went native; moveNative.ts is the one reader left.
-    why: 'narrows steaminstall_library_targets, whole or none; moveNative.ts reads it',
-    usedBy: [`${STEAM_DIR}/moveNative.ts`],
-    // 90.2-14 (ruling 7, D-07): 90.2 -> 101, with steaminstallLibraryTargets: moveNative.ts (Phase 101) is the last reader.
     deletedBy: 101
   },
 
@@ -954,18 +909,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeInstallDriver.ts as its one caller.
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
     deletedBy: 98.3
-  },
+  }
   // 95-14 (SC4, D-06): bridgeScan.ts, shimOriginals.ts and importScan.ts shrank to what 96, 97 and 101 still import. A raw
   // importer pass (comments intact) found each caller below; the importer-PE walk, the managed scan, the arch read, the
   // served families, the backup and restore writers and the objdump wrapper are Rust's now.
-  {
-    shape: 'survivor',
-    name: 'isContainedWithin',
-    file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
-    why: "the resolve-and-relative bottle containment check (never a string prefix); the DRM stage and restore, the original restore, the contained atomic writer (containedWrite.ts, 95 WR-07) and the move-install path guard call it, and moveNative.ts, the last of them, is Phase 101's",
-    usedBy: [`${STEAM_DIR}/moveNative.ts`],
-    deletedBy: 101
-  }
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`
@@ -1339,10 +1286,9 @@ describe('steamServicesShimSchedule', () => {
       steaminstallCancel: 98.3,
       steaminstallDetectUpdates: 98.2,
       // 93-19: the two update-prompt shims are deleted with the TS launch gate (the gate runs the ops in the shell).
-      // 90.2-14 (ruling 7): the router's repair and moveInstall reach gameMaintenance.ts until Phase 101.
-      steaminstallValidate: 101,
-      steaminstallHelperRequest: 101,
-      steaminstallLibraryTargets: 101
+      // 90.2-14 (ruling 7): the router's repair reaches gameMaintenance.ts until Phase 101.
+      // 98.2-20 (2026-12-20): `steaminstallHelperRequest` and `steaminstallLibraryTargets` are deleted with moveNative.ts.
+      steaminstallValidate: 101
       // 2026-12-10 (95.3-18): the download-depots, verify, estimate-update, bridge-update-context and read-acf-installed-depots
       // shims went after 95.3-16 and 95.3-17 removed their callers; the channels retire in 95.3-20.
     })

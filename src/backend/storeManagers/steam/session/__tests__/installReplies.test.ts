@@ -14,8 +14,6 @@ import * as replies from '../installReplies'
 import {
   parseExecReply,
   parseInstallReply,
-  parseLibraryTargets,
-  parseMoveAppOutcome,
   parseUpdateStates
 } from '../installReplies'
 
@@ -78,8 +76,6 @@ describe('the narrower tests', () => {
     expect(Object.keys(replies).sort()).toEqual([
       'parseExecReply',
       'parseInstallReply',
-      'parseLibraryTargets',
-      'parseMoveAppOutcome',
       'parseUpdateStates'
     ])
   })
@@ -212,80 +208,6 @@ describe('parseExecReply', () => {
         { stdout: '', stderr: 1 },
         { stdout: '', stderr: '', refused: 'yes' },
         { stdout: '', stderr: '', error: false }
-      ]
-    ))
-})
-
-describe('parseMoveAppOutcome', () => {
-  it('reads recorded MoveApp outcomes', () => {
-    for (const kase of [
-      'move-error-stage',
-      'move-not-settled',
-      'move-wait-ok-add-library',
-      'move-refused',
-      'move-non-numeric-appid'
-    ]) {
-      const outcome = goldenMember(
-        'helper',
-        kase,
-        'requestSteamMoveApp',
-        'outcome'
-      )
-      expect({ kase, parsed: parseMoveAppOutcome(outcome) }).toEqual({
-        kase,
-        parsed: outcome
-      })
-    }
-  })
-
-  it('reads addedLibrary false as absent', () => {
-    expect(
-      parseMoveAppOutcome({
-        kind: 'error',
-        stage: 'AddLibraryFolder',
-        code: 2,
-        addedLibrary: false
-      })
-    ).toEqual({ kind: 'error', stage: 'AddLibraryFolder', code: 2 })
-  })
-
-  it('fails closed to unavailable', () =>
-    expectFailsClosed(
-      parseMoveAppOutcome,
-      { kind: 'unavailable', reason: 'unreadable-reply' },
-      [
-        { kind: 'ok', tracked: true, finished: true, installState: 4 },
-        { kind: 'not-settled', reason: 'r', installState: null },
-        { kind: 'refused' },
-        { kind: 'error', stage: 'MoveApp', code: 18, addedLibrary: 'yes' }
-      ]
-    ))
-})
-
-describe('parseLibraryTargets', () => {
-  it('reads recorded library target lists', () => {
-    for (const kase of ['library-targets-several', 'library-targets-one']) {
-      const targets = golden(
-        'install_location',
-        kase,
-        'listSteamLibraryTargets'
-      )
-      expect({ kase, parsed: parseLibraryTargets(targets) }).toEqual({
-        kase,
-        parsed: targets
-      })
-    }
-  })
-
-  it('fails closed to no targets, one bad target included', () =>
-    expectFailsClosed(
-      parseLibraryTargets,
-      [],
-      [
-        [
-          { path: '/a', steamappsDir: '/a/steamapps', isPrimary: true },
-          { path: '/b', steamappsDir: '/b/steamapps' }
-        ]
       ]
     ))
 })

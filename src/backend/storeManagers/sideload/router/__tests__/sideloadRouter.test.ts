@@ -339,13 +339,13 @@ describe('SideloadRouterGame: the fixed members', () => {
     const g = r.game()
     expect('install' in g).toBe(false)
     expect('update' in g).toBe(false)
-    expect(await g.moveInstall()).toEqual({ status: 'error' })
+    expect('moveInstall' in g).toBe(false)
     expect(await g.repair()).toEqual(run())
     expect(await g.syncSaves()).toBe('')
     expect('importGame' in g).toBe(false)
     expect('addShortcuts' in g).toBe(false)
     g.onInstallOrUpdateOutput()
-    expect(logWarning).toHaveBeenCalledTimes(4)
+    expect(logWarning).toHaveBeenCalledTimes(3)
     expect(r.calls).toEqual([])
   })
 
@@ -466,7 +466,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
-const FILES_FLOOR = 314
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
+const FILES_FLOOR = 310
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

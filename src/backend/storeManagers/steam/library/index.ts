@@ -1,13 +1,10 @@
 import type { SteamGameInfo } from 'common/types/steam'
-import { isMac } from 'backend/constants/environment'
 import type { ManagerDeps } from 'backend/services/types'
 import { InstallPlatform, InstallInfo } from 'common/types'
 import { LibraryManager } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { SteamRouterGame } from '../router/steamRouter'
 import { findSteamGameInfo } from '../router/memberReads'
-import { steamlibReconcile } from '../mirror/libraryShims'
-import { refreshInstallState, verifyFlippedNative } from './installReconcile'
 import { steaminstallDetectUpdates } from '../session/installShims'
 import { parseUpdateStates } from '../session/installReplies'
 import type { SteamUpdateState } from '../mirror/updateTypes'
@@ -20,34 +17,12 @@ export default class SteamLibraryManager implements LibraryManager {
   constructor(private readonly deps: SteamManagerDeps) {}
 
   /**
-   * On startup: the owner serves the persisted library at once (it hydrates the mirror at boot), then one bounded boot
-   * reconcile (D-13) SURFACES (never auto-drives) any in-progress install detected on disk or by breadcrumb as
-   * resumable (D-07, softened by steam-startup-resume-crash / D-04), clears a breadcrumb whose manifest is already
-   * fully installed (260821-rb5), diffs the install state and rewrites stale art URLs, all in Rust. It is bounded at
-   * 12 s here over the owner's 10 s: on a timeout or a refusal one line is logged and startup goes on. The native
-   * installs in flight are named in the call so the surface skips a title a live install owns (T-23-14). The
-   * background sync this once started when online and logged in went with the TypeScript refresh (98.2-16); nothing in
-   * production calls `init` (98.2-15), so neither it nor the reconcile runs today.
+   * Nothing in production calls `init` (98.2-15). The boot install-state reconcile it made went with `installReconcile.ts`
+   * at 98.2-20: window focus and a finished move run the reconcile in Rust (`gamelib_app::install_reconcile`). What is
+   * left names a later keyring read's log line 'startup' rather than an empty label (a 'startup' note arms no grant,
+   * quick-260817-d61).
    */
   async init(): Promise<void> {
-    // quick 261029-pkp / D-09: the shell used to re-arm persisted "Restart Steam to finish" holds
-    // at start. Phase 81 removed that re-arm; boot migrates any hold an older build persisted into
-    // a watched pending-adoption record (adoptionWatch.migrateRestartHolds) and no hold survives.
-    try {
-      const outcome = await steamlibReconcile(this.deps, { mode: 'boot' })
-      await verifyFlippedNative(this.deps, outcome.flippedNative, isMac)
-    } catch (err) {
-      logWarning(
-        [
-          'Steam: the boot install-state reconcile did not finish (never blocks startup):',
-          err
-        ],
-        LogPrefix.Steam
-      )
-    }
-
-    // quick-260817-d61: names a later keyring read's log line 'startup' rather than an empty label (a 'startup' note
-    // arms no grant).
     if (this.deps.steamUser.isLoggedIn()) {
       this.deps.steamSession.authTrigger.noteSteamAuthTrigger('startup')
     }
@@ -160,17 +135,12 @@ export default class SteamLibraryManager implements LibraryManager {
 
   /**
    * Steam install state is always derived from ACF on disk (D-10).
-   * This method is intentionally a no-op — callers that need to reconcile
-   * install badges should use refreshInstallState() instead.
+   * This method is intentionally a no-op: the reconcile that reads the ACF files is Rust's
+   * (`gamelib_app::install_reconcile`).
    * The LibraryManager interface requires this method, but for Steam the
    * source of truth is always the ACF StateFlags bit 4, never a boolean flag.
    */
   installState(_appName: string, _state: boolean): void {
     // Intentional no-op: Steam install state derives from ACF (D-10).
-    // Use refreshInstallState() to reconcile badges from live ACF data.
-  }
-
-  async refreshInstallState(): Promise<void> {
-    return refreshInstallState(this.deps)
   }
 }

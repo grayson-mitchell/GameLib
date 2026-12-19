@@ -46,3 +46,11 @@ a decision on an unreadable census, which today refuses the delete only.
 
 `steamsvc_dispatch.rs` still has its own Rust copy of the macOS arch check for the Refresh path, beside
 `gamelib_app::install_reconcile` (noted by 98.2-17). 98.2-20 did not touch that file.
+
+`verifyMacArchGroundTruth` (`steam/library/macArch.ts`) has had no production caller since 98.2-20: its one caller was
+`installReconcile.ts`, and the shell runs the same check (`gamelib_app::install_reconcile`, `verify_flipped_native`).
+It, its tests, the `check` and `verdict` ops of `steamlibMacArch` and the sidecar's `steampoll_mac_arch_verdict` wire
+are left for 98.3, which the schedule already names for the Mac arch shim.
+
+`init()` of the Steam library manager is kept (the `LibraryManager` interface requires it) with only the startup
+auth-trigger note; nothing in production calls it.

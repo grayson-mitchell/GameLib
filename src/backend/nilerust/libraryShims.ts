@@ -3,7 +3,6 @@ import {
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_NILE_LIST_UPDATES,
-  RUST_NILE_MOVE_INSTALL,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
@@ -58,18 +57,6 @@ export async function nileInstallState(
 /** The thin router's `listUpdateableGames`: `[]`, answering the app names nile reports updateable. Unbounded. */
 export async function nileListUpdates(deps: RustInvokeDeps): Promise<unknown> {
   return deps.requestRustInvoke(RUST_NILE_LIST_UPDATES, [])
-}
-
-/**
- * The thin router's `moveInstall`: `[appName, newInstallPath, { knownInstalls, protectedRoots? }]` under the removal census (a census
- * that could not be read, `knownInstalls: null`, refuses and moves nothing). The census object crosses untouched; 92.3-13 changes who
- * builds it. Unbounded.
- */
-export async function nileMoveInstall(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_NILE_MOVE_INSTALL>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_MOVE_INSTALL, args)
 }
 
 /** The thin router's `refreshInstalled`: `[]`, reading `installed.json` into the installed map again. Answers `null`. */

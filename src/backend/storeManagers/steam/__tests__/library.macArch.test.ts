@@ -5,10 +5,7 @@ import {
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
-import {
-  RUST_STEAMLIB_MAC_ARCH,
-  RUST_STEAMLIB_RECONCILE
-} from 'common/types/sidecarTransport'
+import { RUST_STEAMLIB_MAC_ARCH } from 'common/types/sidecarTransport'
 import {
   createTestManagerDeps,
   createTestStores
@@ -21,12 +18,9 @@ import {
 
 // ── Imports ───────────────────────────────────────────────────────────────────
 import { createTestHostServices } from 'backend/testUtils/testHostServices'
-import SteamLibraryManager from '../library'
-import { stopInstallPolling } from '../library/installStop'
 import { verifyMacArchGroundTruth } from '../library/macArch'
-import { existsSync, readdirSync, readFileSync } from 'graceful-fs'
+import { existsSync, readdirSync } from 'graceful-fs'
 import { mockedFsSteamFiles } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
-import { getSteamLibraries, getFileSize } from 'backend/utils'
 const sendFrontendMessage = jest.fn()
 import { t as i18nextT } from 'i18next'
 import { listReadyBridgeBottleNames } from '../bridgeBottle'
@@ -75,22 +69,14 @@ const dialog = { showMessageBox: jest.fn() }
 // Rust owns the Mach-O read; its verdict is scripted from the same lipo output the cases set on
 // `probe`: an x86_64 slice is '64', an i386-only list is '32', anything else is inconclusive.
 const fsInvoke = mockedFsSteamFiles().requestRustInvoke
-// The library owner is a recording double (Phase 89): a focus reconcile is one call to it, with its reply scripted.
+// The library owner is a recording double (Phase 89), with its replies scripted per case.
 const steamLib = createSteamLibShimFake()
-// The appIds the Rust poll registry reports as live installs (E3b).
-let livePolls: string[] = []
 const requestRustInvoke = (
   channel: string,
   argv: readonly unknown[]
 ): Promise<unknown> => {
   if (channel.startsWith('steamlib_')) {
     return steamLib.requestRustInvoke(channel, argv)
-  }
-  if (channel === 'steampoll_status' && livePolls.length > 0) {
-    return Promise.resolve({
-      installs: livePolls.map((appId) => ({ appId })),
-      uninstalls: []
-    })
   }
   if (channel !== 'steampoll_mac_arch_verdict') return fsInvoke(channel, argv)
   try {
@@ -411,162 +397,5 @@ describe('verifyMacArchGroundTruth() — MAC32-03', () => {
     await expect(
       verifyMacArchGroundTruth(steamTestDeps, APP_ID, INSTALL_PATH, 'native')
     ).resolves.toBeUndefined()
-  })
-})
-
-// ── quick 261024-exo: arch check after a delegated steam://install ────────────
-
-describe('delegated install -> verifyMacArchGroundTruth (quick 261024-exo)', () => {
-  const APP_ID = '226840'
-  const STEAMAPPS = join('/steam', 'steamapps')
-  const INSTALL_PATH = join(STEAMAPPS, 'common', 'oldgame')
-  const MACOS_DIR = join(INSTALL_PATH, 'OldGame.app', 'Contents', 'MacOS')
-
-  let envMock: any
-  let manifestPresent = false
-
-  // flushAsync() waits on setImmediate, which fake timers freeze — drain the
-  // microtask queue instead (verifyMacArchGroundTruth is sync-probe + awaits).
-  const flushMicrotasks = async () => {
-    for (let i = 0; i < 25; i++) await Promise.resolve()
-  }
-
-  const macArchOps = () =>
-    steamLib.callsOn(RUST_STEAMLIB_MAC_ARCH).map((c) => c.args[0])
-
-  const seedGame = () =>
-    library.set(APP_ID, {
-      runner: 'steam',
-      app_name: APP_ID,
-      title: 'Old Game',
-      is_installed: false,
-      install: {},
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] },
-      canRunOffline: true,
-      installable: true
-    } as any)
-
-  beforeEach(() => {
-    jest.useFakeTimers()
-    envMock = jest.requireMock('backend/constants/environment')
-    envMock.isWindows = false
-    envMock.isMac = true
-    envMock.isLinux = false
-    manifestPresent = false
-    library.clear()
-    seedGame()
-    jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-    jest.mocked(listReadyBridgeBottleNames).mockReturnValue([])
-    jest.mocked(isSteamBottleProvisioned).mockReturnValue(false)
-    jest
-      .mocked(getFileSize)
-      .mockImplementation((bytes: unknown) => `${String(bytes)} B`)
-    ;(existsSync as jest.Mock).mockImplementation(
-      (p: string) => !String(p).includes('appmanifest_') || manifestPresent
-    )
-    ;(readdirSync as jest.Mock).mockImplementation((dir: string) => {
-      if (dir === STEAMAPPS) return [`appmanifest_${APP_ID}.acf`]
-      if (dir === INSTALL_PATH) return ['OldGame.app']
-      if (dir === MACOS_DIR) return ['OldGame']
-      return []
-    })
-    ;(readFileSync as jest.Mock).mockReturnValue('content')
-    probe.mockReset()
-    probe.mockImplementation((cmd: string) => {
-      if (cmd === 'lipo') return 'i386\n'
-      throw new Error(`unexpected command ${cmd}`)
-    })
-    ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-      art_cover: 'cover.jpg'
-    })
-    ;(steamMetadataStore.set as jest.Mock).mockReset()
-    dialog.showMessageBox.mockReset()
-    dialog.showMessageBox.mockResolvedValue({ response: 1 })
-    steamLib.calls.length = 0
-    // The owner holds the reconciled entry, so its verdict reply carries it (a null entry would remove it from the mirror).
-    steamLib.reply(RUST_STEAMLIB_MAC_ARCH, (args) =>
-      (args[0] as { op: string }).op === 'check'
-        ? { needed: true }
-        : {
-            rev: nextSteamLibraryTestRev(),
-            entry: steamGameInfoFixture({
-              app_name: APP_ID,
-              title: 'Old Game',
-              is_installed: true,
-              mac_arch: '32'
-            })
-          }
-    )
-  })
-
-  afterEach(async () => {
-    await stopInstallPolling(steamTestDeps, APP_ID)
-    envMock.isMac = false
-    envMock.isLinux = true
-    livePolls = []
-    library.clear()
-    jest.useRealTimers()
-  })
-
-  const reconcileReply = (flippedNative: string[]) => ({
-    rev: nextSteamLibraryTestRev(),
-    upserts: [
-      steamGameInfoFixture({
-        app_name: APP_ID,
-        title: 'Old Game',
-        is_installed: true,
-        install: {
-          install_path: INSTALL_PATH,
-          install_size: '50000 B',
-          platform: 'Mac'
-        }
-      })
-    ],
-    surfaced: [],
-    flippedNative,
-    complete: true,
-    skipped: false
-  })
-
-  it('E3: a focus reconcile that flips a native install with no live poll runs the arch check once (the prompt is the verdict frame listener, never here)', async () => {
-    steamLib.reply(RUST_STEAMLIB_RECONCILE, () => reconcileReply([APP_ID]))
-
-    await new SteamLibraryManager(steamTestDeps).refreshInstallState()
-    await flushMicrotasks()
-    expect(
-      steamLib
-        .callsOn(RUST_STEAMLIB_RECONCILE)
-        .map((c) => (c.args[0] as { mode: string }).mode)
-    ).toEqual(['focus'])
-    expect(library.get(APP_ID)?.is_installed).toBe(true)
-    expect(macArchOps()).toEqual([
-      { appId: APP_ID, op: 'check', source: 'native' },
-      { appId: APP_ID, op: 'verdict', verdict: '32' }
-    ])
-    expect(dialog.showMessageBox).not.toHaveBeenCalled()
-  })
-
-  it('E3b: a live install poll for the app owns the check: the focus reconcile runs none', async () => {
-    steamLib.reply(RUST_STEAMLIB_RECONCILE, () => reconcileReply([APP_ID]))
-    livePolls = [APP_ID]
-
-    await new SteamLibraryManager(steamTestDeps).refreshInstallState()
-    await flushMicrotasks()
-
-    expect(library.get(APP_ID)?.is_installed).toBe(true)
-    expect(macArchOps()).toEqual([])
-    expect(dialog.showMessageBox).not.toHaveBeenCalled()
-  })
-
-  it('E3c: a reconcile that flipped nothing runs no arch check', async () => {
-    steamLib.reply(RUST_STEAMLIB_RECONCILE, () => reconcileReply([]))
-
-    await new SteamLibraryManager(steamTestDeps).refreshInstallState()
-    await flushMicrotasks()
-
-    expect(macArchOps()).toEqual([])
-    expect(dialog.showMessageBox).not.toHaveBeenCalled()
   })
 })

@@ -19,7 +19,6 @@ import type { GogGameInfo, GogInstalledInfo } from 'common/types/gog'
 import {
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIST_UPDATEABLE,
-  RUST_GOG_MOVE_INSTALL,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES
@@ -288,29 +287,6 @@ describe('the tracer: the router answers what the TS manager recorded (golden/fa
 
 // ---- the Game members ----------------------------------------------------------------------------------------------------
 
-describe('GogRouterGame: move hands Rust only the protected roots (92.3-13, T-92.3-38)', () => {
-  // The census is the shell's: it builds `knownInstalls` and `knownTitles` from all five stores, so the router sends neither.
-  // The uninstall is Rust's alone since 98.2-11.
-  const removal = {
-    protectedRoots: expect.arrayContaining(['/home/u', '/games']) as unknown
-  }
-
-  test('moveInstall sends the protected roots and maps the status', async () => {
-    const r = rig({ [RUST_GOG_MOVE_INSTALL]: { status: 'done' } })
-    expect(await r.game().moveInstall('/new')).toEqual({ status: 'done' })
-    expect(r.calls).toEqual([
-      { channel: RUST_GOG_MOVE_INSTALL, args: [APP, '/new', removal] }
-    ])
-    const bad = rig({
-      [RUST_GOG_MOVE_INSTALL]: { status: 'error', error: 'nope' }
-    })
-    expect(await bad.game().moveInstall('/new')).toEqual({
-      status: 'error',
-      error: 'nope'
-    })
-  })
-})
-
 describe('GogRouterGame members', () => {
   test('has no install, update, checkMacArch, import or shortcut-add member: Rust runs them (93-21, 98.2-13)', () => {
     const g = rig().game()
@@ -538,7 +514,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
-const FILES_FLOOR = 314
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
+const FILES_FLOOR = 310
 
 describe('member-surface guard (T-92.1-17)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

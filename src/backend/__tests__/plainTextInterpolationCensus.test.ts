@@ -54,13 +54,8 @@ const CENSUS: CensusFile[] = [
   },
   // 94-30: the `src/backend/humble/expirationAlerts.ts` entry is deleted with the file (the expiration alerts are Rust's).
   // 93-21: the `src/backend/downloadmanager/utils.ts` entry is deleted with the file (the queue's install notices are Rust's).
-  {
-    file: 'src/backend/sidecar/installFlowRegistration.ts',
-    plain: [],
-    // 98.2-13: the import's settings-save dialog left with the TS import (Rust shows it).
-    escaped: ['box.error.moving'],
-    inert: []
-  },
+  // 98.2-20 (2026-12-20): the `sidecar/installFlowRegistration.ts` entry is gone with its last options-carrying call (the move's
+  // error dialog is Rust's).
   // 91.2-14: the `legendary/launchFailure.ts` entry (3 escaped calls) is deleted with the file (Epic's launch is Rust's).
   {
     file: 'src/backend/sidecar/appShellFlowRegistration.ts',
@@ -213,7 +208,8 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       // 93-21: 4 files, 1 escaped, 3 inert; downloadmanager/utils.ts (install.failed and install.stalled) is deleted with the TS queue.
       // 98-11 (2026-12-18): 3 files, 2 inert; gamedetails/dispatch.ts (launch.default, 1 inert) is deleted with getLaunchOptions.
       // 98.1 review WR-01 (2026-12-19): 2 escaped; importGame's settings-not-saved ERROR frame is added.
-    }).toEqual({ files: 3, plain: 1, escaped: 1, inert: 2 })
+      // 98.2-20 (2026-12-20): 2 files, 0 escaped; the move's error dialog is Rust's.
+    }).toEqual({ files: 2, plain: 1, escaped: 0, inert: 2 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

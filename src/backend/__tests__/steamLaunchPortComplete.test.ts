@@ -1173,8 +1173,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 194 -> 189 at Phase 98.2 plan 98.2-16 (2026-12-20): the two refresh shim rows and two refresh member rows of the steam
  * services schedule and the humble recompute row left with the TS refresh; measured 189.
+ *
+ * 189 -> 182 at Phase 98.2 plan 98.2-20 (2026-12-20): five steam services rows and two steam library rows left their
+ * schedules with the TS move; measured 182.
  */
-const PHASE_97_ROWS_FLOOR = 189
+const PHASE_97_ROWS_FLOOR = 182
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

@@ -108,7 +108,8 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
 // 1186 -> 1184 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` and `common/types/ipc/shortcuts.ts` deleted; measured 1184.
 // 98.2-01 (2026-12-19): 1184 -> 1183, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 1183.
 // 98.2-13 (2026-12-19): 1183 -> 1182 with the TS import deletions (measured 1182).
-const SCANNED_FILES_FLOOR = 1182
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 1182 -> 1180, measured 1180.
+const SCANNED_FILES_FLOOR = 1180
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

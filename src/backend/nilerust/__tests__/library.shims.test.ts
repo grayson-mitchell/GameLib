@@ -22,7 +22,6 @@ import {
   nileInstallState,
   nileLibrarySnapshot,
   nileListUpdates,
-  nileMoveInstall,
   nileRefreshInstalled,
   nileRepair,
   nileStop,
@@ -43,8 +42,6 @@ function fakeTransport(answer: unknown): RustInvokeDeps & {
     }) as unknown as RustInvokeDeps['requestRustInvoke']
   }
 }
-
-const CENSUS = { protectedRoots: ['/e'] }
 
 /** Every shim: its channel, the arguments it is called with, and the frame args it must send. */
 const REQUEST_CASES: Array<{
@@ -76,12 +73,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_NILE_LIST_UPDATES,
     call: (d) => nileListUpdates(d),
     args: []
-  },
-  {
-    name: 'nileMoveInstall',
-    channel: RUST_NILE_MOVE_INSTALL,
-    call: (d) => nileMoveInstall(d, ['A', '/new', CENSUS]),
-    args: ['A', '/new', CENSUS]
   },
   {
     name: 'nileRefreshInstalled',
@@ -139,13 +130,6 @@ describe('nile libraryShims', () => {
     }
   )
 
-  it('nileMoveInstall passes the inputs object through untouched', async () => {
-    const deps = fakeTransport(null)
-    const inputs = { protectedRoots: ['/r'] }
-    await nileMoveInstall(deps, ['A', '/new', inputs])
-    expect(deps.calls[0]?.[1][2]).toBe(inputs)
-  })
-
   it("the census is the shell's: a sidecar-sent knownInstalls or a stray key is refused, and so is a missing inputs object (92.3-13)", () => {
     expect(() =>
       rustInvokeArgs[RUST_NILE_MOVE_INSTALL].parse([
@@ -173,9 +157,9 @@ describe('nile libraryShims', () => {
     ).toThrow()
   })
 
-  // 98.2-16 (2026-12-20): ten -> nine, the refresh shim is deleted.
-  it('every shim has its own channel: nine distinct wire names', () => {
-    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(9)
+  // 98.2-16 (2026-12-20): ten -> nine, the refresh shim is deleted. 98.2-20: nine -> eight, the move shim is deleted.
+  it('every shim has its own channel: eight distinct wire names', () => {
+    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(8)
   })
 
   it('the channel names are the wire names the crate answers', () => {

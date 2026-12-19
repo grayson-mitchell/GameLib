@@ -141,7 +141,7 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/engine/pinnedEngine.ts`,
   `${STEAM_DIR}/gameMaintenance.ts`,
   `${STEAM_DIR}/installFlight.ts`,
-  `${STEAM_DIR}/moveNative.ts`,
+  // 98.2-20 (2026-12-20): moveNative.ts is deleted (the move is Rust's).
   // 97.3-09: the head and overlay recorder rigs (headRig.ts, overlayRig.ts) are deleted with the head they recorded.
   // 90.2-24: the router class implements it.
   ROUTER
@@ -156,8 +156,7 @@ const BRIDGE_AND_BOTTLE_MODULES = [
   `${STEAM_DIR}/bridgeInstallDriver.ts`,
   `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
   `${STEAM_DIR}/gameMaintenance.ts`,
-  `${STEAM_DIR}/installFlight.ts`,
-  `${STEAM_DIR}/moveNative.ts`
+  `${STEAM_DIR}/installFlight.ts`
 ] as const
 
 /**
@@ -170,7 +169,8 @@ const BRIDGE_AND_BOTTLE_MODULES = [
  * 98.2-04 (2026-12-19) lowered it 8 -> 7: `bridge/directLaunchVerdictCore.ts` is deleted (the verdict view is Rust's); the
  * walk reads 7 after.
  */
-const BRIDGE_FILES_FLOOR = 7
+// 98.2-20 (2026-12-20): 7 -> 6, `bridge/bridgeScan.ts` is deleted with its last caller, moveNative.ts; measured 6.
+const BRIDGE_FILES_FLOOR = 6
 
 /**
  * The steamlaunch shims (90.2-23, D-23): one per op, each a row with its channel and why. A shim no file calls yet
