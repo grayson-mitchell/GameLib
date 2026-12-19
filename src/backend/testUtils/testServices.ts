@@ -86,7 +86,6 @@ function unscriptedMembers<T extends object>(
 export function createTestManagers(
   overrides: {
     library?: { [R in Runner]?: Partial<LibraryManager> }
-    launchHooks?: Partial<StoreManagers['launchHooks']>
     autoUpdate?: StoreManagers['autoUpdate']
     initAll?: StoreManagers['initAll']
   } = {}
@@ -101,13 +100,8 @@ export function createTestManagers(
   }
   // The one cast: each runner object is a Proxy that throws on any unscripted member.
   const typedLibrary = library as unknown as StoreManagers['library']
-  const launchHooks = {} as Record<string, unknown>
-  for (const runner of RUNNERS) {
-    launchHooks[runner] = overrides.launchHooks?.[runner] ?? {}
-  }
   return {
     library: typedLibrary,
-    launchHooks: launchHooks as StoreManagers['launchHooks'],
     autoUpdate:
       overrides.autoUpdate ??
       (() => {

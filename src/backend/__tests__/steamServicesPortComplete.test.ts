@@ -196,7 +196,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 1076 -> 1072 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 1072.
 // 1072 -> 1069 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts`, `common/types/ipc/shortcuts.ts` and the
 // recorder's harness deleted (the six shortcut channels are native); measured 1069.
-const SCANNED_FILES_FLOOR = 1069
+// 98.2-01 (2026-12-19): 1069 -> 1068, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 1068.
+const SCANNED_FILES_FLOOR = 1068
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

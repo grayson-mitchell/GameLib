@@ -18,7 +18,6 @@
  */
 
 import type { GameInfo, Runner } from 'common/types'
-import type { Game } from 'common/types/game_manager'
 import type { StoreManagers } from 'backend/services/types'
 
 // Type-only reference, erased at compile time: no runtime import of the store managers here.
@@ -54,23 +53,4 @@ export function resolveGameTitle(
 ): string {
   const { title } = libraryManagers[runner].getGame(appName).getGameInfo()
   return pickTitle(title, appName, fallback?.title)
-}
-
-/**
- * Quick task 260905-mv5 (D-02/D-03, sites 1 and 2): the `Game`-instance
- * counterpart of `resolveGameTitle` above, for the two callers
- * (`askForceUninstall` in `backend/utils.ts`, `uninstallGameCallback` in
- * `backend/utils/uninstaller.ts`) that already hold a `Game` object and
- * only need its title for a user-facing DISPLAY STRING (a dialog title or
- * an OS notification title) -- never a filesystem path component. Sites 3
- * and 4 (`shortcutsExists`, both the Electron and sidecar handlers) do NOT
- * use this: a title feeding `shortcutFiles()` is a path-component contract,
- * not a display-string contract, and the two must not be conflated (a
- * synthesized fallback title becomes a plausible-looking but never-written
- * filesystem path -- see `shortcutsExistsFallback.test.ts`'s D-03 guard
- * instead).
- */
-export function resolveTitleForGame(game: Game, appName: string): string {
-  const { title } = game.getGameInfo()
-  return pickTitle(title, appName)
 }

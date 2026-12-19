@@ -136,7 +136,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // caller); measured 247.
 // 247 -> 246 at Phase 98.1 plan 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` deleted (the six shortcut
 // channels are native); measured 246.
-const DEFAULT_MIN_BACKEND_FILES = 246
+// 246 -> 245 at Phase 98.2 plan 98.2-01 (2026-12-19): `launchrust/funnelHooks.ts` deleted with the launch hook channel;
+// measured 245.
+const DEFAULT_MIN_BACKEND_FILES = 245
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

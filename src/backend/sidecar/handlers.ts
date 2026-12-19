@@ -76,10 +76,7 @@ import {
   registerSteamCredentialsMissingListener,
   registerSteamLeaseDropListener
 } from 'backend/storeManagers/steam/session/signInFrames'
-import {
-  registerLaunchManagerHooks,
-  registerRunnerOutputListener
-} from 'backend/launchrust/runner'
+import { registerRunnerOutputListener } from 'backend/launchrust/runner'
 import { registerSteamDownloadHandOff } from 'backend/storeManagers/steam/downloadHandOff'
 import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/mirror/LegendaryLibraryMirror'
 import { registerLegendaryMacArchVerdictListener } from 'backend/storeManagers/legendary/mirror/oneWayFrames'
@@ -89,7 +86,6 @@ import {
 } from 'backend/storeManagers/gog/mirror/oneWayFrames'
 import { registerNileLibraryChangedListener } from 'backend/storeManagers/nile/mirror/oneWayFrames'
 import { managerDepsFromServices } from '../services/managerDeps'
-import { isCLINoGui } from '../constants/environment'
 import { registerStoreWriteHandlers } from './storeWriteHandlers'
 
 /**
@@ -252,15 +248,6 @@ export function registerHandlers(deps: {
   registerSteamCredentialsMissingListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
-  // The Rust launch crate's ManagerHooks (88.2-20, 88.3-08, D-26): it asks a manager for a game's title, to remove a game
-  // whose folder is gone and, for the launch funnel, the seven funnel ops, over `launchManagerCall`. Leaves with the
-  // managers in 92.2 (D-16; moved 92 -> 92.2).
-  registerLaunchManagerHooks(ipc, {
-    libraryManagers: deps.services.managers.library,
-    launchHooks: deps.services.managers.launchHooks,
-    config: deps.services.config,
-    isCLINoGui
-  })
   // The runner's output and spawn frames (88.2-21, D-02): the shell sends `runnerOutput` and `runnerSpawned` on the sidecar's
   // stdin ahead of a watched call's reply, and the one stream table the runner and spawnAsync adapters opened their streams in
   // hands each to the caller that asked. Registered once; it creates no timer or handle.

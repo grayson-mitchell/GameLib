@@ -10,17 +10,10 @@ import {
   RUST_LAUNCH_WINE_COMMAND
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
-import {
-  LAUNCH_MANAGER_OPS,
-  launchManagerCallUnion,
-  sidecarInternalSendArgs
-} from 'common/types/ipc/sidecarInternal'
+import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 import type { RunnerStreams } from 'backend/runnerStream'
-import { answerFunnelHook, hookRefusal } from './funnelHooks'
-import type { FunnelHookDeps } from './funnelHooks'
-import { resolveTitleForGame } from 'backend/utils/gameTitle'
 
 /**
  * The runner command transport (Phase 88.2, 88.2-15, D-02, D-19): `callRunner`'s helper path lives in Rust
@@ -184,66 +177,4 @@ export function registerRunnerOutputListener(
     if (!parsed.success) return
     streams.spawned(parsed.data[0])
   })
-}
-
-/**
- * Why a `launchManagerCall` was refused. The only thing the message may name is an op the call carried, cut to 32 characters
- * with anything outside `[A-Za-z0-9_-]` shown as `?`; the runner and the app name (the payload) are never in it, whatever was
- * wrong with them, because a forged call's text can carry a path or a token.
- */
-function managerCallRefusal(args: unknown[]): string {
-  const [op] = args
-  if (
-    typeof op !== 'string' ||
-    !(LAUNCH_MANAGER_OPS as readonly string[]).includes(op)
-  ) {
-    const named =
-      typeof op === 'string'
-        ? ` '${op.slice(0, 32).replace(/[^A-Za-z0-9_-]/g, '?')}'`
-        : ''
-    return `launchManagerCall: unknown op${named}`
-  }
-  return hookRefusal(op)
-}
-
-/**
- * Answers the shell's `launchManagerCall` (88.2-18, 88.2-20, 88.3-08, D-26): the Rust launch crate's ManagerHooks, called as
- * `[op, payload]`.
- *
- * - `game_title` resolves the title the dialog shows, the manager's title with the app name as its fallback
- *   (`resolveTitleForGame`), as text.
- * - `force_uninstall` awaits the manager's `forceUninstall()` for the game and resolves `true` once it is done.
- * - every other op is one of the funnel's seven (`launch_facts`, `launch`, `sync_saves`, `set_presence`, `clear_presence`,
- *   `persist_bottle_wine_version`, `update_gog_playtime`) and is answered by `answerFunnelHook`, the one place a funnel op
- *   reaches a manager.
- *
- * The frame is validated by the sidecar's boundary and again here, so a forged call is refused before any manager is
- * touched. A refusal never carries the runner or the app name. A manager that throws rejects the call, which the shell maps
- * to its own fixed hook failure. One call at boot (88.2-21); it creates no timer or handle.
- */
-export function registerLaunchManagerHooks(
-  ipc: Pick<IpcRegistry, 'handle'>,
-  deps: FunnelHookDeps
-): void {
-  ipc.handle(
-    'launchManagerCall',
-    async (_event: unknown, ...args: unknown[]) => {
-      const parsed = launchManagerCallUnion.safeParse(args)
-      if (!parsed.success) throw new Error(managerCallRefusal(args))
-      const call = parsed.data
-      if (call[0] === 'game_title') {
-        const { runner, appName } = call[1]
-        return resolveTitleForGame(
-          deps.libraryManagers[runner].getGame(appName),
-          appName
-        )
-      }
-      if (call[0] === 'force_uninstall') {
-        const { runner, appName } = call[1]
-        await deps.libraryManagers[runner].getGame(appName).forceUninstall()
-        return true
-      }
-      return answerFunnelHook(deps, call)
-    }
-  )
 }

@@ -103,7 +103,8 @@ import * as ts from 'typescript'
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 323 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` is deleted (the goldens replay in Rust); measured 323.
 // 323 -> 322 at the same plan: `sidecar/shortcutsResolvers.ts` is deleted (the six shortcut channels are native); measured 322.
-const BACKEND_FILES_FLOOR = 322
+// 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
+const BACKEND_FILES_FLOOR = 321
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const

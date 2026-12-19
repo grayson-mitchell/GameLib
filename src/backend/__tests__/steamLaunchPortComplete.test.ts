@@ -1152,8 +1152,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 225 -> 219 at the same plan: the other five shortcut channel rows and the `registerShortcutsResolvers` row left with
  * `sidecar/shortcutsResolvers.ts` (the channels are native); measured 219.
+ *
+ * 219 -> 216 at Phase 98.2 plan 98.2-01 (2026-12-19): the two funnel hook twin rows and the funnel hook glue row left with
+ * `launchrust/funnelHooks.ts`; measured 216.
  */
-const PHASE_97_ROWS_FLOOR = 219
+const PHASE_97_ROWS_FLOOR = 216
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

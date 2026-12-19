@@ -283,7 +283,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * `launch_games_list` are registry lookups and signals bounded by the child grace and stay bounded.
  *
  * Twenty-seventh (Phase 88.3, 88.3-06): `launch_run` is one whole Play through the Rust launch funnel. It answers when the game's
- * process is over (the funnel waits on the TS `launch` hook over `launchManagerCall` for the session), which can be hours, so no
+ * process is over (the funnel, all Rust, waits for the session), which can be hours, so no
  * wall-clock value is right for it. The funnel holds its own registrant and the shutdown token ends it, so no entry can outlive
  * the sidecar; a second Play of the same game joins the first rather than starting another.
  *

@@ -40,3 +40,10 @@ Updated by 98-13 (2026-12-18).
 - **98.2** owns all of it (ROADMAP 98.2 SC1 names the presence-hook retirement): the Rust `presence_side` answer, the deletion of
   `presenceHookRunner`, the `set_presence` and `clear_presence` union members, the two `funnelHooks.ts` cases and the four
   `StoreLaunchHooks` members. Phase 98 itself changed none of it.
+
+## Resolution
+
+Done in 98.2-01 (2026-12-19). `RoutedHooks` answers `unavailable` for presence outside GOG and has no sidecar side; the
+whole `launchManagerCall` channel, `presenceHookRunner`, `funnelHooks.ts` and `buildLaunchHooks` are deleted. The
+Steam-only arms were confirmed unreachable and went with the channel; the funnel now refuses a Steam game at its entry.
+`launchHookChannelRetired.test.ts` keeps the names out of code.

@@ -1144,14 +1144,6 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
     reason:
       'The Launcher the TS managers call, built once per boot: every member is one shim behind a reply narrowing. Its last member, launchRun, leaves with the launch channel and the gamelib://launch deep link.'
   },
-  {
-    file: 'src/backend/launchrust/funnelHooks.ts',
-    exports: ['answerFunnelHook'],
-    // 98-02 (2026-12-17): 98 -> 98.2. The funnel's Steam hook arm and presence hooks leave with Play (98.2).
-    deletedBy: 98.2,
-    reason:
-      'Answers the seven ManagerHooks ops the Rust funnel sends back for the managers that are still TypeScript; its Steam arm stays until the shell cutover (operator 2026-12-12; moved 92.2 -> 98 at 92.2-01).'
-  },
   // 90.2-25: the `createRustLaunchFlights` row (90.2) is deleted with the glue: its last callers, the Steam dispatch, the
   // adoption restart and directLaunch/, moved into Rust. flights.ts keeps one shim row, launchFlightEnd (97).
   {
@@ -1187,7 +1179,7 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
  */
 const LAUNCH_GLUE_FILES: readonly string[] = [
   'src/backend/launchrust/launcher.ts',
-  'src/backend/launchrust/funnelHooks.ts',
+  // 98.2-01 (2026-12-19): the funnel hook file left this list; it is deleted with the hook channel.
   'src/backend/launchrust/raise.ts',
   'src/backend/launchBuilderReply.ts',
   'src/backend/launchEngineStep.ts'
@@ -1278,23 +1270,26 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 8 shim files are read, 19 rows are scheduled in them, and the glue table names the exports in its files', () => {
+  it('anti-vacuity: 7 shim files are read, 16 rows are scheduled in them, and the glue table names the exports in its files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     // 97.3-09: 12 -> 11 files and 44 -> 43 rows (`launchrust/flights.ts` and its one row, `launchFlightEnd`, are deleted).
     // 92.3-20 (2026-12-17): 11 -> 9 (`launchrust/builders.ts` and `launchrust/prepare.ts` are deleted; measured 9).
     // 93-21 (2026-12-17): 9 -> 8 files and 20 -> 19 rows (`launchrust/knownFixes.ts` and its last row, `fetchRemoteKnownFixes`, are deleted with the TS download queue).
-    assertAtOrAboveFloor('launch shim files', shimFiles.length, 8)
+    // 98.2-01 (2026-12-19): 8 -> 7 files (`launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 7).
+    assertAtOrAboveFloor('launch shim files', shimFiles.length, 7)
     // 92.1-17 (merge of main, 2026-12-15): 44 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (47 - 3; verify by measuring).
     // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
     // 97.3-15: 43 -> 41 (the two overlay-archive twin rows move to meta/steamBridgeArchives.ts), then 41 -> 34 (the seven known-fix shim and
     // twin rows deleted above).
     // 92.3-20: 34 -> 20 (the 14 rows deleted with `builders.ts`, `prepare.ts` and the known-fix launch-override shims; measured 20).
     // 98-06: 19 -> 18 (`engineDialogDisplayed` is deleted with the sidecar's `dialogDisplayed` handler; measured 18).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 18)
+    // 98.2-01 (2026-12-19): 18 -> 16 (the `answerFunnelHook` and `hookRefusal` rows are deleted with that file; measured 16).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 16)
     // 97.3-15: 17 -> 15 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted).
     // 92.3-20: 15 -> 5 (`launchAdapters.ts`, `knownFixLaunchReply.ts` and the `launchBuilderReply.ts` settlers are deleted; measured 5).
-    assertAtOrAboveFloor('launch glue exports', glueExports.length, 5)
+    // 98.2-01 (2026-12-19): 5 -> 4 (the `answerFunnelHook` glue row is deleted with its file; measured 4).
+    assertAtOrAboveFloor('launch glue exports', glueExports.length, 4)
     assertAtOrAboveFloor(
       'launch glue files',
       new Set(LAUNCH_GLUE.map((g) => g.file)).size,

@@ -135,7 +135,6 @@ jest.mock('backend/storeManagers', () => {
     // The boot builds its managers through this factory (66.1-23); it hands back the stub table.
     createStoreManagers: () => ({
       library: libraryManagerMap,
-      launchHooks: {},
       autoUpdate: () => [],
       initAll: async () => [],
       launcher: {}

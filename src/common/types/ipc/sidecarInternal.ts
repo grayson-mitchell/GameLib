@@ -396,161 +396,13 @@ const downloadsBridgeCancelFrame = z.strictObject({
   runToken: downloadsBridgeRunToken
 })
 
-// Phase 88.2 (88.2-20, D-26) and 88.3 (88.3-08): the shell's ManagerHooks call into the TS managers, `[op, payload]`. The
-// op names the manager action and the payload is one strict object per op. 88.2's two ops carry `{ runner, appName }`
-// (`game_title`, the title to show a person; `force_uninstall`, remove a game whose folder is gone from the installed
-// list); 88.3's eight funnel ops carry the payloads `launch_dispatch.rs` sends (88.3-06). The app name is bounded as the crate
-// bounds it (non-empty, 256), so a forged call is refused at the boundary. Never renderer-reachable.
-//
-// Phase 92.3 (92.3-18, 92.2-HANDOFF item 5): Steam is the only runner whose game ops the sidecar still answers. Rust answers
-// the five game ops (`game_title`, `force_uninstall`, `launch_facts`, `launch`, `sync_saves`) for legendary, GOG, sideload and
-// nile itself (`RoutedHooks`, an exhaustive match with no arm that falls through to the sidecar), so those payloads carry
-// `runner: 'steam'` and a call for another runner is refused here. The wine write-back (`persist_bottle_wine_version`) stays
-// open to every runner until Phase 98 moves the settings stores, and presence goes to the sidecar for every runner but GOG
-// (GOG's presence is Rust's, 92.1-10).
-const managerHookRunner = z.enum([
-  'gog',
-  'legendary',
-  'nile',
-  'sideload',
-  'steam'
-])
-const steamHookRunner = z.literal('steam')
-const presenceHookRunner = z.enum(['legendary', 'nile', 'sideload', 'steam'])
-const managerHookGame = z.strictObject({
-  runner: steamHookRunner,
-  appName: nonEmptyString(256)
-})
-const presenceHookGame = z.strictObject({
-  runner: presenceHookRunner,
-  appName: nonEmptyString(256)
-})
-const hookGameOps = ['game_title', 'force_uninstall'] as const
-const hookFunnelOps = [
-  'launch_facts',
-  'launch',
-  'sync_saves',
-  'set_presence',
-  'clear_presence',
-  'persist_bottle_wine_version',
-  'update_gog_playtime'
-] as const
-
-/** One ISO instant (`Date.prototype.toISOString` text) the shell sends for a playtime post. */
-const hookInstant = z
-  .string()
-  .min(1)
-  .max(64)
-  .refine((text) => !Number.isNaN(new Date(text).getTime()), 'not an instant')
-
-/**
- * The per-game log's state the funnel hands the `launch` op (`LogHandOffWire`): the typed `launch` target of the same game
- * the call names, the writer's own switch and whether the rotation is still owed (true only when the writer is not
- * disabled and nobody claimed it yet).
- */
-const hookLogHandOff = z.strictObject({
-  target: z.strictObject({
-    kind: z.literal('game'),
-    appName: nonEmptyString(256),
-    runner: steamHookRunner,
-    type: z.literal('launch')
-  }),
-  disabled: z.boolean(),
-  rotate: z.boolean()
-})
-
-const hookLaunchPayload = z
-  .strictObject({
-    runner: steamHookRunner,
-    appName: nonEmptyString(256),
-    // The Play's launch option, opaque here (a `LaunchOption` the manager reads); an absent one is absent, never null.
-    launchArguments: z.record(z.string(), z.unknown()).optional(),
-    args: z.array(z.string().max(32768)).max(4096).optional(),
-    skipVersionCheck: z.boolean().optional(),
-    log: hookLogHandOff
-  })
-  .refine(
-    ({ runner, appName, log }) =>
-      log.target.runner === runner && log.target.appName === appName,
-    'log target is another game'
-  )
-
-const hookSyncSavesPayload = z.strictObject({
-  runner: steamHookRunner,
-  appName: nonEmptyString(256),
-  direction: z.enum(['--skip-upload', '--skip-download']),
-  // The game settings' `savesPath` as stored: a game with none sends null (the TS passed undefined).
-  savesPath: z.string().max(32768).nullable(),
-  gogSaves: z
-    .array(
-      z.object({ name: z.string().max(4096), location: z.string().max(32768) })
-    )
-    .max(256)
-})
-
-const hookClearPresencePayload = z.strictObject({ runner: presenceHookRunner })
-
-// The wine values are opaque here and narrowed to a wine installation by the handler (T-88.1-40, T-88.3-18).
-const hookPersistBottleWinePayload = z.strictObject({
-  runner: managerHookRunner,
-  appName: nonEmptyString(256),
-  wine: z.unknown()
-})
-
-const hookGogPlaytimePayload = z.strictObject({
-  appName: nonEmptyString(256),
-  start: hookInstant,
-  end: hookInstant
-})
-
-/** The seven funnel ops (88.3-06's `SidecarManagerHooks`), each `[op, strict payload]`. */
-const funnelHookCall = z.union([
-  z.tuple([z.literal('launch_facts'), managerHookGame]),
-  z.tuple([z.literal('launch'), hookLaunchPayload]),
-  z.tuple([z.literal('sync_saves'), hookSyncSavesPayload]),
-  z.tuple([z.literal('set_presence'), presenceHookGame]),
-  z.tuple([z.literal('clear_presence'), hookClearPresencePayload]),
-  z.tuple([
-    z.literal('persist_bottle_wine_version'),
-    hookPersistBottleWinePayload
-  ]),
-  z.tuple([z.literal('update_gog_playtime'), hookGogPlaytimePayload])
-])
-/**
- * One `launchManagerCall` as a union of strict per-op tuples (an op enum and one strict payload per op): the handler's
- * second validation, whose result is typed per op.
- */
-export const launchManagerCallUnion = z.union([
-  z.tuple([z.literal('game_title'), managerHookGame]),
-  z.tuple([z.literal('force_uninstall'), managerHookGame]),
-  funnelHookCall
-])
-
-/** The op names a `launchManagerCall` carries, in the order the shell sends them. */
-export const LAUNCH_MANAGER_OPS = [...hookGameOps, ...hookFunnelOps] as const
-
-/** One funnel hook call (`[op, payload]`) as validated off the wire (88.3-08). */
-export type FunnelHookCall = z.infer<typeof funnelHookCall>
-
-// The channel table takes a tuple, so the boundary's schema is a pair (the op, any payload) whose check is the union above:
-// the same strictness at the boundary, and a wrong payload for the op is refused the same way.
-const launchManagerCall = z
-  .tuple([z.enum([...hookGameOps, ...hookFunnelOps]), z.unknown()])
-  .refine(
-    (args) => launchManagerCallUnion.safeParse(args).success,
-    'launchManagerCall: payload does not fit the op'
-  )
-
 const noArgs = z.tuple([])
 
 export const sidecarInternalInvokeArgs = {
   health: noArgs,
   trayResolveRunner: z.tuple([nonEmptyString(256)]),
   // The `gamelib://` prefix check stays in bootstrap.ts (D-05).
-  handleProtocolUrl: z.tuple([nonEmptyString(8192)]),
-  // Shell-originated: the Rust launch crate asks a TS manager for a game's title, to remove a game (88.2-18, 88.2-20, D-26) or
-  // one of the funnel's eight hook ops (88.3-06, 88.3-08).
-  launchManagerCall
+  handleProtocolUrl: z.tuple([nonEmptyString(8192)])
 }
 
 export const sidecarInternalSendArgs = {
@@ -597,7 +449,6 @@ export const sidecarInternalCallers = {
   handleProtocolUrl: 'shell',
   shellWindowFocused: 'shell',
   storeMirrorEvent: 'shell',
-  launchManagerCall: 'shell',
   steamLibraryChanged: 'shell',
   steamMacArchVerdict: 'shell',
   legendaryMacArchVerdict: 'shell',

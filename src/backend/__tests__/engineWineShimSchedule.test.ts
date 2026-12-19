@@ -94,7 +94,8 @@ import { dirname, join } from 'path'
 // 329 -> 328 at 98.1-14 (2026-12-19): `testUtils/wineFactsOracle/harness.ts` is deleted with the recorder's last cases (`callTool` is native); measured 328.
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
-const BACKEND_FILES_FLOOR = 322
+// 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
+const BACKEND_FILES_FLOOR = 321
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -269,12 +270,6 @@ const RUNNER_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts'
   // 92.2-04/92.2-10: the nile oracle's scripted runner and launch rig recorded what the TS asked the runner shim; they went with the nile
   // TypeScript (92.3-18).
-]
-
-// 91.1-13: the importers of `launchrust/funnelHooks.ts`: the runner shim, and the legendary oracle launch rig (91.1-05) that
-// answers the funnel ops the way the TS funnel did.
-const FUNNEL_HOOK_IMPORTERS: readonly string[] = [
-  'src/backend/launchrust/runner.ts'
 ]
 
 /**
@@ -740,10 +735,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: RUNNER_SHIM_IMPORTERS,
     // 92-02 flag F-L, resolved at 92.2-01 by a move to 98: `nile/games.ts` and `sideload/games.ts` left in 92.3, but
     // `legendaryRouterGame.ts` and `gogRouterGame.ts` (98) still call it.
-    // 92.1-17: also carries the `registerLaunchManagerHooks` wiring, which `askForceUninstall`'s row owned until 92.1 deleted it;
-    // the wiring stays here and follows the row to 98: it serves the Steam hook arm (operator 2026-12-12).
-    wiring: ['registerLaunchManagerHooks'],
-    // 98-02 (2026-12-17): 98 -> 98.3. Callers are the Epic and GOG router `stop()` through `bestEffortKill.ts` (the `kill` channel, 98.3). The `registerLaunchManagerHooks` wiring serves the funnel hook arm (`answerFunnelHook`, 98.2), so 98.2 moves it to whichever row still needs it.
+    // 98-02 (2026-12-17): 98 -> 98.3. Callers are the Epic and GOG router `stop()` through `bestEffortKill.ts` (the `kill` channel, 98.3). 98.2-01 (2026-12-19): the hook handler's wiring this row carried from 92.1-17 is deleted with the hook channel.
     deletedBy: 98.3
   },
   {
@@ -775,31 +767,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   },
   // 88.2-20 (D-26, D-19): the deleted-folder prompt. The TS `askForceUninstall` shim (one call to Rust, which asks the user and on Yes
   // asks the managers back through `launchManagerCall`) was deleted with the GOG TS in 92.1-17 (`gog/games.ts` was its one caller).
-  // `registerLaunchManagerHooks`, which answers that call and the funnel's other manager hook ops, lives until the `ManagerHooks`
-  // channel is deleted (92.3, D-16), so its `wiring` moved to the `trackedKill` row above (98).
-  // 88.3-08 (D-26, D-29): the TS side of the Rust launch funnel's eight manager hook ops. `answerFunnelHook` answers each
-  // `launchManagerCall` op as the TS funnel (`runLaunchEventCallback`) made the same call, `hookRefusal` is the one refusal text
-  // that names only the op; `registerLaunchManagerHooks` (the `trackedKill` row's wiring) hands every funnel op to it. They
-  // are pinned by `managerHooks.test.ts`, which drives each op's answer and refusal against scripted managers. Both go in 98:
-  // the Steam arm of the TS funnel hooks stays until then (operator 2026-12-12; 92.2-01 moved it off 92.2).
-  {
-    name: 'answerFunnelHook',
-    file: 'src/backend/launchrust/funnelHooks.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/managerHooks.test.ts',
-    callers: FUNNEL_HOOK_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.2. The funnel's Steam hook arm and presence hooks leave with Play (98.2).
-    deletedBy: 98.2
-  },
-  {
-    name: 'hookRefusal',
-    file: 'src/backend/launchrust/funnelHooks.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/managerHooks.test.ts',
-    callers: FUNNEL_HOOK_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.2. Same family as `answerFunnelHook` (98.2).
-    deletedBy: 98.2
-  },
+  // 98.2-01 (2026-12-19): the handler that answered that call and the funnel's other hook ops, and the two 88.3-08 twins
+  // beside it, are deleted with the channel; the funnel's hooks are all Rust.
   // 88.3-10 (D-01, D-04, D-25): one Play of a non-Steam game, through the Rust launch funnel. `launchRun` is the one typed
   // `RUST_LAUNCH_RUN` call, reached through the Launcher's `launchEventCallback` member from its two entry points: the sidecar
   // `launch` handler's non-Steam arm (`steamFlowRegistration.ts`) and the `gamelib://launch` deep link (`protocol.ts`). Both go

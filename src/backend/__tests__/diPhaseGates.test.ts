@@ -159,7 +159,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 253 -> 250 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 250.
     // 250 -> 246 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 246.
     // 246 -> 245 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` is deleted; measured 245.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 245)
+    // 98.2-01 (2026-12-19): 245 -> 244, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 244.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 244)
   })
 
   const FORBIDDEN = [
@@ -464,7 +465,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 253 -> 250 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 250.
     // 250 -> 246 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 246.
     // 246 -> 245 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` is deleted; measured 245.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 245)
+    // 98.2-01 (2026-12-19): 245 -> 244, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 244.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 244)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

@@ -68,7 +68,8 @@ export const RUST_FILES_FLOOR = 40
 // 260 -> 257 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 257.
 // 257 -> 253 at 98.1-14 (2026-12-19): the engine and Wine fact modules deleted (no TS caller was left); measured 253.
 // 253 -> 252 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` is deleted; measured 252.
-export const BACKEND_FILES_FLOOR = 252
+// 252 -> 251 at 98.2-01 (2026-12-19): `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 251.
+export const BACKEND_FILES_FLOOR = 251
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

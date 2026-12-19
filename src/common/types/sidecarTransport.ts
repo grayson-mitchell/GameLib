@@ -1403,7 +1403,7 @@ export const RUST_LAUNCH_GAMES_LIST = 'launch_games_list' as const
  * Phase 88.3 (SVC-03, 88.3-06, D-19): one Play through the Rust launch funnel (`launchEventCallback`). `launch_run` takes `[params]`
  * (`{ appName, runner, launchArguments?, skipVersionCheck?, args? }`, the renderer's `LaunchParams`; the shell appends the process
  * environment and the wine host facts itself, T-88.1-14) and answers `{ status: 'done' | 'error' | 'abort' }`. A launch spans a whole
- * play session (the funnel waits on the TS `launch` hook over `launchManagerCall` until the game's process is over), so the channel is
+ * play session (the funnel, all Rust, waits for the game's process to be over), so the channel is
  * unbounded (`UNBOUNDED_RUST_CHANNELS`); the app shutdown ends it. A second Play of the same game joins the first. There is no sidecar
  * fallback (D-19): before the shell is ready it answers `launch_run:not-ready`.
  */

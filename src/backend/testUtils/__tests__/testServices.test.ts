@@ -21,10 +21,8 @@ describe('createTestManagers', () => {
     expect(managers.library.gog.getGame('x')).toBe(game)
   })
 
-  it('has empty launchHooks per runner and throwing autoUpdate/initAll', () => {
+  it('has throwing autoUpdate/initAll', () => {
     const managers = createTestManagers()
-    expect(managers.launchHooks.nile).toEqual({})
-    expect(managers.launchHooks.sideload).toEqual({})
     expect(() => managers.autoUpdate('gog', [])).toThrow('unscripted')
     expect(() => managers.initAll()).toThrow('unscripted')
   })

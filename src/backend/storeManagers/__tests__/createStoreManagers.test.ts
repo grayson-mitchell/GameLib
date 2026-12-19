@@ -86,7 +86,6 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
     for (const runner of RUNNERS) {
       expect(depsOf(built.library[runner]).libraryManagers).toBe(built.library)
     }
-    expect(built.launchHooks).toBeDefined()
     expect(typeof built.launcher.launchEventCallback).toBe('function')
   })
 
@@ -139,11 +138,6 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
     expect(game).toBeInstanceOf(SideloadRouterGame)
   })
 
-  it('buildLaunchHooks answers nile: {} (the setup runs in Rust through the prefix hook, 92.3-10)', () => {
-    const built: Built = build()
-    expect(built.launchHooks.nile).toEqual({})
-  })
-
   it('managers reach the launcher that was built beside them', () => {
     const built = build()
     expect(depsOf(built.library.gog).launcher).toBe(built.launcher)
@@ -170,15 +164,6 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
     const built = build()
     const gog = built.library.gog
     expect(depsOf(built.library.legendary).libraryManagers.gog).toBe(gog)
-  })
-})
-
-describe('createStoreManagers: launch hooks', () => {
-  it('no runner has a storeExpired hook: Epic reads its expired flag in Rust (92.3-20, A10)', () => {
-    const built = build()
-    for (const runner of Object.keys(built.launchHooks) as Runner[]) {
-      expect(built.launchHooks[runner]).not.toHaveProperty('storeExpired')
-    }
   })
 })
 
@@ -236,10 +221,10 @@ describe('createStoreManagers: nothing is constructed at import (source gate)', 
     expect(launcherEnd).toBeGreaterThan(0)
     expect(launcherCall.slice(0, launcherEnd)).not.toMatch(/onlineMonitor/)
     const depsAt = src.indexOf('const managerDeps')
-    const hooksAt = src.indexOf('const launchHooks')
+    const launcherDeclAt = src.indexOf('const launcher')
     expect(depsAt).toBeGreaterThan(-1)
-    expect(hooksAt).toBeGreaterThan(depsAt)
-    expect(src.slice(depsAt, hooksAt)).toMatch(
+    expect(launcherDeclAt).toBeGreaterThan(depsAt)
+    expect(src.slice(depsAt, launcherDeclAt)).toMatch(
       /onlineMonitor: deps\.onlineMonitor/
     )
     // No other value is ever given as a monitor (the type declaration is not a value).

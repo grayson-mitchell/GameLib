@@ -207,7 +207,8 @@ const SELF = join(__dirname, 'steamInstallPortComplete.test.ts')
 // 1193 -> 1191 at 98.1-11 (2026-12-19): the deleted runner-channel files under the walked roots; measured 1191.
 // 1191 -> 1187 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 1187.
 // 1187 -> 1185 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` and `common/types/ipc/shortcuts.ts` deleted; measured 1185.
-const SCANNED_FILES_FLOOR = 1185
+// 98.2-01 (2026-12-19): 1185 -> 1184, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 1184.
+const SCANNED_FILES_FLOOR = 1184
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

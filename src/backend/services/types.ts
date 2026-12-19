@@ -16,7 +16,6 @@ import type { SpawnAsync } from 'backend/spawnAsync'
 import type { QuitHandler } from 'backend/quitHandler'
 import type { Runner } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
-import type { StoreLaunchHooks } from 'backend/storeManagers'
 import type { DownloadQueueClient } from 'backend/downloads/queueClient'
 import type { Launcher } from 'backend/launchrust/launcher'
 import type { HostServices } from 'backend/host'
@@ -87,7 +86,6 @@ export interface StoreManagers {
     /** `steam` keeps its concrete type: the manager holds the per-boot launch-watch registry. */
     steam: SteamLibraryManager
   }
-  launchHooks: Record<Runner, StoreLaunchHooks>
   autoUpdate(runner: Runner, gamesToUpdate: string[]): string[]
   initAll(): Promise<unknown[]>
 }

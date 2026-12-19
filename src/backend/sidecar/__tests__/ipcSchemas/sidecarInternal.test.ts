@@ -19,17 +19,6 @@ import {
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 
-function launchTarget(runner = 'steam') {
-  return { kind: 'game', appName: 'a', runner, type: 'launch' }
-}
-function launchLog() {
-  return { target: launchTarget(), disabled: false, rotate: false }
-}
-/** A good `launch` payload for the game `steam`/`a` (92.3-18: Steam is the only runner whose game ops cross), with `over` laid on top. */
-function launchVector(over: Record<string, unknown> = {}) {
-  return { runner: 'steam', appName: 'a', log: launchLog(), ...over }
-}
-
 function bridgeRun(mode: string, answer: unknown) {
   return {
     runToken: 'dl-1',
@@ -148,194 +137,6 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   handleProtocolUrl: {
     valid: [['gamelib://launch/steam/220']],
     invalid: [[], [''], [1], ['gamelib://x'.padEnd(9000, 'x')]]
-  },
-  // 88.2-18 / 88.2-20 / 88.3-08: the shell's ManagerHooks call, `[op, payload]`: 88.2's two ops carry `{ runner, appName }`,
-  // each of the eight funnel ops (88.3-06) its own strict payload
-  launchManagerCall: {
-    valid: [
-      ['game_title', { runner: 'steam', appName: 'some-app' }],
-      ['force_uninstall', { runner: 'steam', appName: '480' }],
-      ['launch_facts', { runner: 'steam', appName: 'a' }],
-      ['launch', launchVector()],
-      [
-        'launch',
-        launchVector({
-          launchArguments: { type: 'basic', name: 'Default' },
-          args: ['--a', '-b'],
-          skipVersionCheck: false
-        })
-      ],
-      [
-        'sync_saves',
-        {
-          runner: 'steam',
-          appName: 'a',
-          direction: '--skip-upload',
-          savesPath: '/saves',
-          gogSaves: [{ name: 'Slot', location: '/g' }]
-        }
-      ],
-      [
-        'sync_saves',
-        {
-          runner: 'steam',
-          appName: 'a',
-          direction: '--skip-download',
-          savesPath: null,
-          gogSaves: []
-        }
-      ],
-      // GOG's presence is Rust's (92.1-10): the sidecar takes presence for every other runner.
-      ['set_presence', { runner: 'legendary', appName: 'a' }],
-      ['clear_presence', { runner: 'nile' }],
-      [
-        'persist_bottle_wine_version',
-        { runner: 'steam', appName: '480', wine: { bin: '/w', name: 'n' } }
-      ],
-      [
-        'update_gog_playtime',
-        {
-          appName: 'a',
-          start: '2026-11-28T10:00:00.000Z',
-          end: '2026-11-28T10:30:00.000Z'
-        }
-      ]
-    ],
-    invalid: [
-      [],
-      ['game_title'],
-      ['delete_everything', { runner: 'steam', appName: 'a' }],
-      ['game_title', { runner: 'epic', appName: 'a' }],
-      ['game_title', { runner: 'steam', appName: '' }],
-      ['game_title', { runner: 'steam', appName: 'a'.repeat(257) }],
-      ['game_title', { runner: 'steam', appName: 'a', extra: 1 }],
-      ['game_title', { runner: 'steam', appName: 'a' }, 'third'],
-      // a payload that fits another op
-      ['launch', { runner: 'steam', appName: 'a' }],
-      ['launch_facts', launchVector()],
-      ['clear_presence', { runner: 'steam', appName: 'a' }],
-      ['set_presence', { runner: 'steam' }],
-      // 92.3-18: a game op names Steam only; Rust answers it for every other runner, and GOG's presence is Rust's
-      ...['gog', 'legendary', 'nile', 'sideload'].flatMap((runner) => [
-        ['game_title', { runner, appName: 'a' }],
-        ['force_uninstall', { runner, appName: 'a' }],
-        ['launch_facts', { runner, appName: 'a' }],
-        [
-          'launch',
-          launchVector({
-            runner,
-            log: { ...launchLog(), target: launchTarget(runner) }
-          })
-        ],
-        [
-          'sync_saves',
-          {
-            runner,
-            appName: 'a',
-            direction: '--skip-upload',
-            savesPath: '/s',
-            gogSaves: []
-          }
-        ]
-      ]),
-      ['set_presence', { runner: 'gog', appName: 'a' }],
-      ['clear_presence', { runner: 'gog' }],
-      // launch
-      ['launch', launchVector({ extra: 1 })],
-      ['launch', launchVector({ args: [1] })],
-      ['launch', launchVector({ skipVersionCheck: 'yes' })],
-      ['launch', launchVector({ launchArguments: 'basic' })],
-      ['launch', launchVector({ log: { disabled: false, rotate: false } })],
-      [
-        'launch',
-        launchVector({
-          log: { target: { kind: 'general' }, disabled: false, rotate: false }
-        })
-      ],
-      [
-        'launch',
-        launchVector({
-          log: {
-            target: { ...launchTarget(), type: 'install' },
-            disabled: false,
-            rotate: false
-          }
-        })
-      ],
-      [
-        'launch',
-        launchVector({
-          log: {
-            target: { ...launchTarget(), appName: 'other' },
-            disabled: false,
-            rotate: false
-          }
-        })
-      ],
-      ['launch', launchVector({ log: { ...launchLog(), rotate: 'yes' } })],
-      // sync_saves
-      [
-        'sync_saves',
-        {
-          runner: 'steam',
-          appName: 'a',
-          direction: '--force',
-          savesPath: '/s',
-          gogSaves: []
-        }
-      ],
-      [
-        'sync_saves',
-        {
-          runner: 'steam',
-          appName: 'a',
-          direction: '--skip-upload',
-          savesPath: 3,
-          gogSaves: []
-        }
-      ],
-      [
-        'sync_saves',
-        {
-          runner: 'steam',
-          appName: 'a',
-          direction: '--skip-upload',
-          savesPath: '/s',
-          gogSaves: ['x']
-        }
-      ],
-      ['sync_saves', { runner: 'steam', appName: 'a' }],
-      // clear_presence
-      ['clear_presence', {}],
-      ['clear_presence', { runner: 'epic' }],
-      // persist_bottle_wine_version
-      [
-        'persist_bottle_wine_version',
-        { runner: 'steam', appName: '480', extra: 1, wine: {} }
-      ],
-      ['persist_bottle_wine_version', { appName: '480', wine: {} }],
-      // update_gog_playtime
-      [
-        'update_gog_playtime',
-        { appName: 'a', start: 'not a date', end: '2026-11-28T10:30:00.000Z' }
-      ],
-      [
-        'update_gog_playtime',
-        { appName: 'a', start: '2026-11-28T10:00:00.000Z' }
-      ],
-      ['update_gog_playtime', { appName: 'a', start: '', end: '' }],
-      [
-        'update_gog_playtime',
-        {
-          runner: 'steam',
-          appName: 'a',
-          start: '2026-11-28T10:00:00.000Z',
-          end: '2026-11-28T10:30:00.000Z'
-        }
-      ],
-      // 98.1-08: the Wine settings write is the shell's own; it is no op here.
-      ['wine_settings_write', { appName: 'a' }]
-    ]
   }
 }
 
@@ -827,14 +628,14 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the twenty channels with the right kind and caller', () => {
+  // 98.2-01 (2026-12-19): 20 -> 19, the manager-hook channel is retired.
+  it('registers the nineteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
       'handleProtocolUrl',
       'shellWindowFocused',
       'storeMirrorEvent',
-      'launchManagerCall',
       'steamLibraryChanged',
       'steamMacArchVerdict',
       'legendaryMacArchVerdict',
@@ -886,7 +687,7 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(20) // 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added
+    ).toBe(19) // 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
   })
 
   it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {

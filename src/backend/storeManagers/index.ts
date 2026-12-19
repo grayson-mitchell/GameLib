@@ -13,53 +13,8 @@ import { buildUpdateQueueElement } from 'backend/downloads/updateElement'
 
 import type { DMQueueElement, Runner } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
-import type LogWriter from 'backend/logger/targetWriter'
 
 // launcher.ts reaches store-specific code only through this module (D-13).
-
-/**
- * Store-specific launch work that launcher.ts used to branch on by runner.
- * Members are optional because most runners have none of them; the Record type
- * below still forces every runner to have an entry. Each body is the exact
- * statement(s) launcher.ts ran for that runner before the hook existed.
- */
-export interface StoreLaunchHooks {
-  /** Setup that runs after the wine prefix is prepared, before the game starts. */
-  prepareLaunch?: (appName: string, logWriter: LogWriter) => Promise<void>
-  /** Presence announced just before the game process starts. */
-  setPresence?: (appName: string) => Promise<void>
-  /** Presence cleared after the game process ends. */
-  clearPresence?: () => Promise<void>
-  /** Whether the store's overlay is enabled for this game. */
-  isOverlayEnabled?: (appName: string) => Promise<boolean>
-}
-
-/**
- * The per-runner launch hooks. Every runner's launch is Rust's funnel now, so no body reads the boot's
- * manager deps; the parameter stays so the boot's call site does not change.
- */
-export function buildLaunchHooks(
-  _deps: ManagerDeps
-): Record<Runner, StoreLaunchHooks> {
-  const hooks = {
-    sideload: {},
-    // 92.1-12: GOG's launch is Rust's funnel too. Every method the TS arm answered (setup, presence set and clear) is routed to
-    // `GogHooks` by `RoutedHooks` (92.1-08, 92.1-10), so `launchManagerCall` never asks the sidecar for them with runner gog.
-    gog: {},
-    // 91.2-28: Epic's launch is Rust's funnel, which runs the wine prepare, the store setup, the EOS overlay check and the
-    // expired-session read (R8, `legendary_store/config.json`) itself (gamelib-legendary launch/steps.rs); 92.3-20 deleted
-    // the TS `storeExpired` hook with the last TS registration of that file.
-    legendary: {},
-    // 92.3-12: Amazon's launch is Rust's funnel too. The nile setup (prefix and runtime) runs in Rust through the prefix hook (92.3-10),
-    // and every funnel op is routed to `NileHooks` by `RoutedHooks`, so `launchManagerCall` never asks the sidecar for nile.
-    nile: {},
-    // 96.3-09 (PD-11): every Steam Play is Rust's `steamlaunch_play`, never the funnel, so the steam persist hook was
-    // unreachable. The Steam bottle's engine write is the native install-form channel (steamlaunch slice).
-    steam: {}
-  } satisfies Record<Runner, StoreLaunchHooks>
-  // Widened so a call site can write `launchHooks[runner].prepareLaunch?.()`.
-  return hooks
-}
 
 export interface CreateStoreManagersDeps {
   stores: ManagerDeps['stores']
@@ -150,7 +105,6 @@ export function createStoreManagers(
     steamUser: deps.steamUser,
     loginWindowSeam: deps.loginWindowSeam
   }
-  const launchHooks = buildLaunchHooks(managerDeps)
   const launcher = createLauncher({
     requestRustInvoke: deps.requestRustInvoke
   })
@@ -226,7 +180,6 @@ export function createStoreManagers(
 
   return {
     library,
-    launchHooks,
     autoUpdate,
     initAll: () =>
       Promise.all(

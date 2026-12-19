@@ -112,7 +112,8 @@ function violations(
 // 254 -> 251 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 251.
 // 251 -> 247 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 247.
 // 247 -> 246 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` is deleted; measured 246.
-const BACKEND_FILES_FLOOR = 246
+// 98.2-01 (2026-12-19): 246 -> 245, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 245.
+const BACKEND_FILES_FLOOR = 245
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

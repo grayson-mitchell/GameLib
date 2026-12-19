@@ -106,7 +106,8 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
 // 1192 -> 1190 at 98.1-11 (2026-12-19): the deleted runner-channel files under the walked roots; measured 1190.
 // 1190 -> 1186 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 1186.
 // 1186 -> 1184 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` and `common/types/ipc/shortcuts.ts` deleted; measured 1184.
-const SCANNED_FILES_FLOOR = 1184
+// 98.2-01 (2026-12-19): 1184 -> 1183, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 1183.
+const SCANNED_FILES_FLOOR = 1183
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
