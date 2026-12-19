@@ -1,0 +1,25 @@
+---
+created: 2026-12-19T00:00:00Z
+title: 'Library empty after sign-in: reproduce on the next signed build with the trace, fix it, then remove the trace'
+area: library
+severity: major
+platform: macos
+ready: live-gate
+files:
+  - .planning/debug/library-empty-after-sign-in.md
+---
+
+## Problem
+
+After a GOG or Amazon sign-out and sign-in, the store's games did not show until GameLib was restarted (G-92.2-5,
+G-92.2-6b, seen on the signed 0.15.6 build). The cause is not found. Plan 92.2-35 did not reproduce it on the dev
+build, so both gaps stay open. The 92.2-26 trace is still in the source.
+
+## Next step
+
+1. Reproduce on the next signed build, which carries the trace: the 92.3 gate's items 5 and 6 run this flow.
+2. Read `gamelib.log` with the guide "How to read a failing run" in the debug note
+   `.planning/debug/library-empty-after-sign-in.md`.
+3. Fix the layer it names, with a regression test.
+4. Remove the 92.2-26 trace and its tests (the list in 92.2-36-PLAN.md's Task 2). This removal is owed whether the
+   fix lands in that layer or elsewhere.

@@ -11,7 +11,7 @@ hypothesis: (unconfirmed, leading candidate) after the sign-out and second sign-
 bug_class: unknown (seen once per store in one gate run; never reproduced outside the signed build)
 test: one reproduction with two renderer log lines (see Resolution, next diagnostic)
 expecting: the lines tell apart "push never arrived", "push dropped as stale", "identity never restored" and "data correct, screen wrong"
-next_action: reproduce GOG or Amazon sign-out then sign-in on a build with 92.2-26, then read the log (see Instrumentation)
+next_action: reproduce on the next signed build with the trace (92.3 gate items 5 and 6); the dev build did not reproduce (92.2-35)
 
 ## Symptoms
 <!-- DATA_START: user-supplied evidence -->
@@ -140,3 +140,103 @@ How to read a failing run, in this order:
 - Build: dev, `pnpm tauri:dev`
 - Log: `~/Library/Logs/GameLib/gamelib.log`, read from byte offset 0 (the file was started by this run)
 - Instrument proof (boot, line 124): `[refreshLibrary:read] runner=gog origin=mount signedIn=true cached=10`
+
+### Operator's reply
+
+GOG round 1: games present (the UI showed "GOG 9"). Amazon round 1: games present ("Amazon 3"). Then: "did gog an
+extra time, not missing, going to stop here". Neither store lost its games, so the observations a to d were not
+needed.
+
+Rounds run: GOG 2, Amazon 1. The plan allowed up to five per store; the operator chose to stop.
+
+### Check against the log
+
+The sign-in lines match the rounds: GOG `Login Successful` at 15:22:55 and 15:28:59, Amazon
+`Authentication successful` at 15:26:11, each followed by a `[refreshLibrary] runner=<store> origin=login-success`
+line, store pushes and a `[refreshLibrary:read]` line.
+
+### Trace excerpt (tag lines and fixed store lines only; local time)
+
+```text
+(15:22:11) [storeChanged] store=gog_library key=other rev=2 invalidated=true deleted=false stale=false
+(15:22:11) [storeChanged] store=gog_library key=games rev=3 invalidated=false deleted=false stale=false
+(15:22:11) [libraryFollow] runner=gog count=4
+(15:22:11) [storeChanged] store=gog_library key=__timestamp rev=4 invalidated=false deleted=false stale=false
+(15:22:11) [storeRefetch] store=gog_library rev=4 keys=2 outcome=applied
+(15:22:11) [libraryFollow] runner=gog count=4
+(15:22:11) [storeChanged] store=gogConfigStore key=other rev=1 invalidated=true deleted=false stale=false
+(15:22:11) [storeRefetch] store=gogConfigStore rev=1 keys=0 outcome=applied
+(15:22:55) [Gog]: Login Successful
+(15:22:55) [storeChanged] store=gogConfigStore key=isLoggedIn rev=2 invalidated=false deleted=false stale=false
+(15:22:55) [storeChanged] store=gogConfigStore key=userData rev=3 invalidated=false deleted=false stale=false
+(15:22:55) [identityFollow] gogSignedIn=true amazonSignedIn=true
+(15:22:55) [refreshLibrary] runner=gog origin=login-success
+(15:23:01) [storeChanged] store=gog_library key=games rev=5 invalidated=false deleted=false stale=false
+(15:23:01) [libraryFollow] runner=gog count=10
+(15:23:01) [storeChanged] store=gog_library key=__timestamp rev=6 invalidated=false deleted=false stale=false
+(15:23:01) [refreshLibrary:read] runner=gog origin=login-success signedIn=true cached=10
+(15:23:01) [Gog]: refreshLibrary complete runner=gog managers=1
+(15:25:26) [storeChanged] store=nileConfigStore key=userData rev=1 invalidated=false deleted=true stale=false
+(15:25:26) [identityFollow] gogSignedIn=true amazonSignedIn=false
+(15:25:26) [storeChanged] store=nile_library key=other rev=3 invalidated=true deleted=false stale=false
+(15:25:26) [storeRefetch] store=nile_library rev=3 keys=0 outcome=applied
+(15:25:26) [libraryFollow] runner=nile count=0
+(15:26:11) [Nile]: Authentication successful
+(15:26:11) [storeChanged] store=nileConfigStore key=userData rev=2 invalidated=false deleted=false stale=false
+(15:26:11) [identityFollow] gogSignedIn=true amazonSignedIn=true
+(15:26:11) [refreshLibrary] runner=nile origin=login-success
+(15:26:12) [storeChanged] store=nile_library key=library rev=4 invalidated=false deleted=false stale=false
+(15:26:12) [storeChanged] store=nile_library key=__timestamp rev=5 invalidated=false deleted=false stale=false
+(15:26:12) [libraryFollow] runner=nile count=3
+(15:26:12) [refreshLibrary:read] runner=nile origin=login-success signedIn=true cached=3
+(15:26:12) [Nile]: refreshLibrary complete runner=nile managers=1
+(15:27:45) [storeChanged] store=gog_library key=other rev=8 invalidated=true deleted=false stale=false
+(15:27:45) [storeChanged] store=gog_library key=games rev=9 invalidated=false deleted=false stale=false
+(15:27:45) [libraryFollow] runner=gog count=4
+(15:27:45) [storeChanged] store=gog_library key=__timestamp rev=10 invalidated=false deleted=false stale=false
+(15:27:45) [storeRefetch] store=gog_library rev=10 keys=2 outcome=applied
+(15:27:45) [libraryFollow] runner=gog count=4
+(15:27:45) [storeChanged] store=gogConfigStore key=other rev=4 invalidated=true deleted=false stale=false
+(15:27:45) [storeRefetch] store=gogConfigStore rev=4 keys=0 outcome=applied
+(15:28:59) [Gog]: Login Successful
+(15:28:59) [storeChanged] store=gogConfigStore key=isLoggedIn rev=5 invalidated=false deleted=false stale=false
+(15:28:59) [storeChanged] store=gogConfigStore key=userData rev=6 invalidated=false deleted=false stale=false
+(15:28:59) [identityFollow] gogSignedIn=true amazonSignedIn=true
+(15:28:59) [refreshLibrary] runner=gog origin=login-success
+(15:29:02) [storeChanged] store=nile_library key=__timestamp rev=6 invalidated=false deleted=false stale=false
+(15:29:02) [storeChanged] store=gog_library key=games rev=11 invalidated=false deleted=false stale=false
+(15:29:02) [libraryFollow] runner=gog count=10
+(15:29:02) [Gog]: refreshLibrary complete runner=gog managers=1
+(15:29:02) [storeChanged] store=gog_library key=__timestamp rev=12 invalidated=false deleted=false stale=false
+(15:29:02) [refreshLibrary:read] runner=gog origin=login-success signedIn=true cached=10
+```
+
+### Reading by the guide
+
+No round failed, so none of the seven steps matches a fault. In the lines of these rounds:
+
+- Steps 1 to 3: the `[storeChanged]` pushes arrived after each sign-in, every one reads `stale=false`, and every
+  `[storeRefetch]` reads `outcome=applied`.
+- Step 4: `[identityFollow]` shows the store `true` at each of the three sign-ins.
+- Step 5: each sign-in has a `[libraryFollow]` commit with the full count (GOG 10, Amazon 3) and a
+  `[refreshLibrary:read]` with `signedIn=true` and `cached` above 0.
+- Steps 6 and 7: not applicable, the operator saw the games and Refresh was not needed.
+
+### Unexplained, not recorded as faults
+
+- The log's GOG count is 10 (`cached=10` at boot, after each sign-in and at the last `nav-tabs-games-tab` read;
+  `[libraryFollow] count=10` after each sign-in). The operator reported "GOG 9". The log does not say why.
+- Right after each GOG sign-out the GOG library follower committed `count=4` (15:22:11 and 15:27:45, twice each),
+  with the re-fetch reading `keys=2`. The Amazon follower committed `count=0` after its sign-out. The log does not
+  say what the four entries are.
+- No `[identityFollow]` line with `gogSignedIn=false` was written at either GOG sign-out. The Amazon sign-out wrote
+  `amazonSignedIn=false`.
+
+### Result
+
+The dev build did not reproduce the fault in 2 GOG rounds and 1 Amazon round. This does not close G-92.2-5 or
+G-92.2-6b: the fault is intermittent, the failures were seen on the signed build, and the sample is small. The trace
+stays in the source. The 92.3 signed-build gate's items 5 and 6 run the same flow with it. The obligation is tracked
+in `.planning/todos/pending/2026-12-19-library-empty-after-sign-in-reproduce-on-signed-build.md`.
+
+Outcome: not-reproduced
