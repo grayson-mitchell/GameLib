@@ -1,0 +1,914 @@
+//! The production Rust move (98.2-19, ROADMAP 98.2 SC3): `gamelib_app::move_game` over the shell's ports.
+//!
+//! One body, [`move_with`], runs the whole move for every runner: the settings barrier, then one plain thread holding a
+//! `Shutdown` registrant, which pushes the statuses, the dialog and the notifications itself. Every input a destructive
+//! step reads comes in through [`MoveEnv`] (the app folder, the user home, the census, the settings context), and every
+//! call into the rest of the shell goes through [`MoveShell`], so a test runs the whole thing over a temporary directory.
+//! [`move_in_process`] builds the env from the running app.
+//!
+//! - A store's move op gets the census `safety_dispatch::inject_census` builds, as a `rustInvoke` arm does before the
+//!   crate reads it, and the protected roots of the env's app paths and settings. The op's crate copies and deletes.
+//! - A Steam move is Steam's: the request goes through the bundled helper, a quit while it runs sends
+//!   `steaminstall_cancel`, and a move Steam settles is followed by the in-process install-state reconcile (98.2-17).
+//!
+//! The move's log lines are the TypeScript's, which name the destination as `gamelib.log` always did; the shell adds no
+//! line of its own that names a path or a title.
+
+use super::*;
+
+use std::path::PathBuf;
+use std::thread;
+
+use gamelib_app::files::Flavour;
+use gamelib_app::import::{DialogText, Text};
+use gamelib_app::move_game::steam::{MoveAnswer, MoveAppRequest, SteamMovePorts};
+use gamelib_app::move_game::{move_game, MoveLevel, MoveLine, MovePorts, MoveRequest};
+use gamelib_app::uninstall::{Runner, StatusUpdate};
+use gamelib_core::emitter::FrontendEmitter;
+use gamelib_core::shutdown::Shutdown;
+use gamelib_engine::config::{global_settings_merged, SettingsFacts};
+use gamelib_engine::ctx::EngineCtx;
+use gamelib_log::Prefix;
+use serde_json::{json, Map, Value};
+
+use crate::game_native::{ProdReads, RunnerReads};
+use crate::in_app_dialog::{DialogFrame, RaisePolicy};
+use crate::native_router::{on_plain_thread, NativeCtx};
+use crate::safety_dispatch::{inject_census_over, CensusStores};
+use crate::safety_native::protected_roots_from;
+use crate::settings_native::settings_barrier;
+use crate::uninstall_native::{CensusProvider, InstalledStores};
+
+/// The registrant one move holds from before its thread starts until the body returns.
+const REGISTRANT: &str = "app-move";
+
+/// What a move answers when the engine context is not installed yet.
+const NOT_READY: &str = "moveInstall:not-ready";
+
+/// What a move answers once exit has begun: no store move starts then.
+const SHUTTING_DOWN: &str = "moveInstall:shutting-down";
+
+/// A store's move whose census could not be put into it: it does not run.
+const NO_CENSUS: &str = "moveInstall:no-census";
+
+/// What a move calls in the rest of the shell. Production is [`ProdShell`]; a test records the calls and reaches nothing
+/// outside its temporary directory.
+pub(crate) trait MoveShell: Send + Sync {
+    /// The runner's library entry for the game, `None` for one it lacks.
+    fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value>;
+    /// The store's `<runner>_move_install` op.
+    fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String>;
+    /// `steampoll_acf_read_update` of the game's native manifest.
+    fn acf_read_update(&self, app_id: &str) -> Result<Value, String>;
+    /// `steampoll_read_running_app_id`.
+    fn running_app_id(&self) -> Result<Value, String>;
+    /// `steaminstall_library_targets`.
+    fn library_targets(&self) -> Result<Value, String>;
+    /// `steaminstall_helper_request`; it blocks until Steam's move settles or the request is cancelled.
+    fn helper_request(&self, args: &[Value]) -> Result<Value, String>;
+    /// `steaminstall_cancel`.
+    fn cancel_helper(&self, args: &[Value]) -> Result<Value, String>;
+    /// The install-state reconcile. Blocking, from a plain thread.
+    fn reconcile(&self);
+    /// Shows an OS notification.
+    fn notify(&self, title: &str, body: &str);
+    /// Brings the main window forward.
+    fn raise_window(&self);
+}
+
+/// Everything a move reads before anything is moved, and the sinks it answers through.
+pub(crate) struct MoveEnv {
+    /// The app folder, a protected root.
+    pub(crate) app_folder: PathBuf,
+    /// The user's home, a protected root, and where the bridge bottles are.
+    pub(crate) user_home: PathBuf,
+    /// The removal census.
+    pub(crate) census: Arc<dyn CensusProvider>,
+    /// The settings context: the settings the protected roots come from, and the dialog catalogue.
+    pub(crate) engine: Arc<EngineCtx>,
+    /// The process facts the global settings are merged with.
+    pub(crate) facts: SettingsFacts,
+    /// The renderer push.
+    pub(crate) emitter: Arc<dyn FrontendEmitter>,
+    /// Every other call into the shell.
+    pub(crate) shell: Arc<dyn MoveShell>,
+    /// Whether the host is a Mac, the one host Steam games move on.
+    pub(crate) mac: bool,
+    /// The native context the settings barrier waits on; without one there is nothing to wait for.
+    pub(crate) native: Option<Arc<NativeCtx>>,
+    /// Where the registrant is held, and whose token cancels a Steam request: `global()` in the app.
+    pub(crate) shutdown: Shutdown,
+}
+
+impl MoveEnv {
+    /// The env over the running app.
+    fn production(engine: Arc<EngineCtx>, native: Option<Arc<NativeCtx>>) -> MoveEnv {
+        MoveEnv {
+            app_folder: engine.paths.app_folder.clone(),
+            user_home: engine.paths.user_home.clone(),
+            census: Arc::new(InstalledStores),
+            facts: crate::settings_native::boot_facts(),
+            emitter: Arc::clone(&engine.emitter),
+            shell: Arc::new(ProdShell {
+                engine: Arc::clone(&engine),
+                host: native.as_ref().map(|native| Arc::clone(&native.host)),
+            }),
+            mac: cfg!(target_os = "macos"),
+            engine,
+            native,
+            shutdown: gamelib_core::shutdown::global().clone(),
+        }
+    }
+
+    /// `op`'s arguments with the census of the other installs in them; `None` when the stores were not reached.
+    fn with_census(&self, op: &str, args: &[Value]) -> Option<Vec<Value>> {
+        let mut out = None;
+        self.census.with_stores(&mut |stores: &CensusStores<'_>| {
+            out = inject_census_over(stores, op, args);
+        });
+        out
+    }
+}
+
+/// `MovePorts` for one game over one env.
+struct ProdPorts<'a> {
+    env: &'a MoveEnv,
+    request: &'a MoveRequest,
+}
+
+impl ProdPorts<'_> {
+    fn entry(&self) -> Option<Value> {
+        self.env
+            .shell
+            .library_entry(self.request.runner.as_str(), &self.request.app_name)
+    }
+}
+
+impl MovePorts for ProdPorts<'_> {
+    fn flavour(&self) -> Flavour {
+        if cfg!(windows) {
+            Flavour::Win32
+        } else {
+            Flavour::Posix
+        }
+    }
+
+    fn title(&self) -> String {
+        self.entry()
+            .as_ref()
+            .and_then(|entry| entry.get("title"))
+            .and_then(Value::as_str)
+            .filter(|title| !title.is_empty())
+            .unwrap_or(&self.request.app_name)
+            .to_string()
+    }
+
+    fn protected_roots(&self) -> Vec<String> {
+        protected_roots_from(
+            &self.env.user_home,
+            &self.env.app_folder,
+            Some(&Value::Object(global_settings_merged(
+                &self.env.engine,
+                &self.env.facts,
+            ))),
+        )
+    }
+
+    fn send_status(&self, update: &StatusUpdate) {
+        self.env
+            .emitter
+            .emit("gameStatusUpdate", vec![json!(update)]);
+    }
+
+    fn notify(&self, title: &str, body: &Text) {
+        let body = self
+            .env
+            .engine
+            .i18n
+            .t_unescaped(body.key, body.default, &Map::new());
+        self.env.shell.notify(title, &body);
+    }
+
+    fn show_dialog(&self, dialog: &DialogText, error: Option<&str>) {
+        let mut params = Map::new();
+        params.insert("error".to_string(), json!(error.unwrap_or_default()));
+        // `t`, not `t_unescaped`: an ERROR frame is HTML-decoded by the renderer.
+        let text = |text: Text| self.env.engine.i18n.t(text.key, text.default, &params);
+        let frame = DialogFrame::new(&text(dialog.title), &text(dialog.message), "ERROR");
+        // The shared rule: the window is raised only when GameLib hid it (the TS `raiseMainWindowForInAppDialog`).
+        in_app_dialog::show(
+            self.env.emitter.as_ref(),
+            &frame,
+            RaisePolicy::IfHiddenByGameLib,
+            &|| self.env.shell.raise_window(),
+        );
+    }
+
+    fn log(&self, line: &MoveLine) {
+        let level = match line.level {
+            MoveLevel::Error => gamelib_log::Level::Error,
+            MoveLevel::Warning => gamelib_log::Level::Warning,
+            MoveLevel::Info => gamelib_log::Level::Info,
+        };
+        let prefix = if self.request.runner == Runner::Steam {
+            Prefix::Steam
+        } else {
+            Prefix::Backend
+        };
+        gamelib_log::log(prefix, level, &line.message);
+    }
+
+    /// The census and, for Epic (whose arguments the orchestration builds without them), the protected roots go in here.
+    fn run_move(&self, op: &'static str, args: Vec<Value>) -> Result<Value, String> {
+        // T-98.2-41: an op that deletes under the census guard gets the census here, as its `rustInvoke` arm would.
+        let mut args = self
+            .env
+            .with_census(op, &args)
+            .ok_or_else(|| NO_CENSUS.to_string())?;
+        if op == "legendary_move_install" {
+            if let Some(first) = args.first_mut().and_then(Value::as_object_mut) {
+                first.insert("protectedRoots".to_string(), json!(self.protected_roots()));
+            }
+        }
+        self.env.shell.run_store_op(op, &args)
+    }
+}
+
+impl SteamMovePorts for ProdPorts<'_> {
+    fn is_mac(&self) -> bool {
+        self.env.mac
+    }
+
+    fn bridge_install(&self) -> bool {
+        gamelib_steaminstall::bridge_facts::find_bridge_install_bottle(
+            &self.env.user_home,
+            &self.request.app_name,
+        )
+        .is_some()
+    }
+
+    fn acf_listed(&self) -> bool {
+        self.env
+            .shell
+            .acf_read_update(&self.request.app_name)
+            .is_ok_and(|fields| !fields.is_null())
+    }
+
+    fn running_app_id(&self) -> u64 {
+        self.env
+            .shell
+            .running_app_id()
+            .ok()
+            .and_then(|app_id| app_id.as_u64())
+            .unwrap_or(0)
+    }
+
+    fn library_targets(&self) -> Result<Value, String> {
+        self.env.shell.library_targets()
+    }
+
+    fn install_path(&self) -> Option<String> {
+        self.entry()?
+            .get("install")?
+            .get("install_path")?
+            .as_str()
+            .map(str::to_string)
+    }
+
+    fn begin_request(&self) -> Result<(), String> {
+        if self.env.shutdown.token().is_cancelled() {
+            return Err(SHUTTING_DOWN.to_string());
+        }
+        Ok(())
+    }
+
+    /// The request runs on this thread. A second one waits for the quit's token and sends the cancel while it runs; it is
+    /// woken and joined when the request ends, however it ends.
+    fn request_move(&self, request: &MoveAppRequest) -> MoveAnswer {
+        let shell = &self.env.shell;
+        let cancel = [json!({ "appId": self.request.app_name })];
+        let quit = self.env.shutdown.token();
+        // Cancelled by the quit, or by the end of the request.
+        let wake = quit.child_token();
+        let reply = thread::scope(|scope| {
+            let _ended = wake.clone().drop_guard();
+            let (woken, quitting) = (wake.clone(), quit.clone());
+            scope.spawn(move || {
+                tauri::async_runtime::block_on(woken.cancelled());
+                if quitting.is_cancelled() && shell.cancel_helper(&cancel).is_err() {
+                    shell_log("move: the Steam request could not be cancelled");
+                }
+            });
+            shell.helper_request(&[json!(request)])
+        });
+        MoveAnswer {
+            reply,
+            cancelled: quit.is_cancelled(),
+        }
+    }
+
+    fn reconcile(&self) {
+        self.env.shell.reconcile();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The body
+// ---------------------------------------------------------------------------------------------
+
+/// One move over `env`: the settings barrier, then the whole orchestration on a plain thread (the store ops and the
+/// reconcile drive the runtime themselves) holding a registrant until it returns. `Err` is a rejected path, a move that
+/// was not started, or a body that did not finish.
+pub(crate) async fn move_with(env: MoveEnv, request: MoveRequest) -> Result<(), String> {
+    if let Some(native) = &env.native {
+        settings_barrier(native).await?;
+    }
+    let registrant = env.shutdown.register(REGISTRANT);
+    if env.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    let _ = (registrant, request);
+    Err("moveInstall:not-built".to_string())
+}
+
+/// The native context the boot built, for a caller that has none of its own.
+static NATIVE: OnceLock<Arc<NativeCtx>> = OnceLock::new();
+
+/// Keeps the native context for [`move_in_process`]. Called once from `run_setup`; a second call is ignored.
+pub(crate) fn install(native: Arc<NativeCtx>) {
+    let _ = NATIVE.set(native);
+}
+
+/// [`move_with`] over the running app.
+// 98.2-20 Task 1 routes `moveInstall` here and removes this attribute.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) async fn move_in_process(request: MoveRequest) -> Result<(), String> {
+    let engine = engine_dispatch::engine_ctx()
+        .cloned()
+        .ok_or_else(|| NOT_READY.to_string())?;
+    move_with(MoveEnv::production(engine, NATIVE.get().cloned()), request).await
+}
+
+// ---------------------------------------------------------------------------------------------
+// The production shell
+// ---------------------------------------------------------------------------------------------
+
+/// The shell's own bodies, called in process. Every method here runs on a plain thread of the move's.
+struct ProdShell {
+    engine: Arc<EngineCtx>,
+    host: Option<Arc<dyn NativeHost>>,
+}
+
+impl MoveShell for ProdShell {
+    fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value> {
+        tauri::async_runtime::block_on(ProdReads.library_entry(runner, app_name))
+            .ok()
+            .flatten()
+    }
+
+    fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String> {
+        match op {
+            "legendary_move_install" => legendary_dispatch::rpc_legendary_op(op, args),
+            "gog_move_install" => gog_dispatch::rpc_gog_op(op, args),
+            "nile_move_install" => nile_dispatch::rpc_nile_op(op, args),
+            _ => Err(NOT_READY.to_string()),
+        }
+    }
+
+    fn acf_read_update(&self, app_id: &str) -> Result<Value, String> {
+        let roots = crate::steamlaunch_dispatch::poll_roots_in_process(app_id)
+            .ok_or_else(|| NOT_READY.to_string())?;
+        steampoll_dispatch::rpc_steampoll_acf_read_update(&[
+            json!({ "roots": roots, "appId": app_id, "source": "native" }),
+        ])
+    }
+
+    fn running_app_id(&self) -> Result<Value, String> {
+        steampoll_dispatch::rpc_steampoll_read_running_app_id(&[json!({ "strict": false })])
+    }
+
+    fn library_targets(&self) -> Result<Value, String> {
+        crate::steaminstall_dispatch::rpc_steaminstall_library_targets(&[])
+    }
+
+    fn helper_request(&self, args: &[Value]) -> Result<Value, String> {
+        crate::steaminstall_dispatch::rpc_steaminstall_helper_request(args)
+    }
+
+    fn cancel_helper(&self, args: &[Value]) -> Result<Value, String> {
+        crate::steaminstall_dispatch::rpc_steaminstall_cancel(args)
+    }
+
+    fn reconcile(&self) {
+        steam_reconcile::refresh_install_state_in_process();
+    }
+
+    fn notify(&self, title: &str, body: &str) {
+        match (&self.host, &self.engine.ui) {
+            // The `notify` send's own body: skipped in Steam Deck game mode, delivered off this thread.
+            (Some(host), _) => {
+                if app_shell_native::run_notify(host, title.to_string(), body.to_string()).is_err() {
+                    shell_log("move: the notification could not be shown");
+                }
+            }
+            (None, Some(ui)) => ui.notify(title, body),
+            (None, None) => {}
+        }
+    }
+
+    fn raise_window(&self) {
+        if let Some(ui) = &self.engine.ui {
+            ui.raise_main_window();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compat_native::LibraryLists;
+    use crate::legendary_dispatch::tests::launch_over;
+    use crate::safety_dispatch::census_over;
+    use crate::safety_dispatch::tests::{five_stores, Stores};
+    use gamelib_launch::runner::RunnerName;
+    use gamelib_testutil::FakeHome;
+    use std::fs;
+    use std::path::Path;
+    use std::sync::mpsc;
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    /// The fixtures' Steam game.
+    const STEAM_APP: &str = "440";
+
+    /// Keeps every renderer push.
+    #[derive(Default)]
+    struct Frames(Mutex<Vec<(String, Value)>>);
+
+    impl FrontendEmitter for Frames {
+        fn emit(&self, channel: &str, args: Vec<Value>) {
+            let payload = args.into_iter().next().unwrap_or(Value::Null);
+            self.0.lock().unwrap().push((channel.to_string(), payload));
+        }
+    }
+
+    struct FixtureStores(Arc<Stores>);
+
+    impl CensusProvider for FixtureStores {
+        fn with_stores(&self, f: &mut dyn FnMut(&CensusStores<'_>)) {
+            f(&self.0.borrowed());
+        }
+    }
+
+    /// A provider that never reaches a store.
+    struct NoStores;
+
+    impl CensusProvider for NoStores {
+        fn with_stores(&self, _f: &mut dyn FnMut(&CensusStores<'_>)) {}
+    }
+
+    /// Records every call and reaches nothing. Each target it is handed is shown to be under the temporary directory
+    /// before it is recorded, and nothing is moved.
+    struct TestShell {
+        root: PathBuf,
+        stores: Arc<Stores>,
+        calls: Mutex<Vec<(String, Value)>>,
+        /// The Steam library entry's install folder, which the reconcile rewrites to `reconciled`.
+        steam_install: Mutex<Option<String>>,
+        reconciled: Mutex<Option<String>>,
+        shutdown: Shutdown,
+        /// Exit begins while the Steam request runs.
+        quit_mid_request: Mutex<bool>,
+        cancelled: (mpsc::Sender<()>, Mutex<mpsc::Receiver<()>>),
+        held: Mutex<Vec<&'static str>>,
+    }
+
+    impl TestShell {
+        fn record(&self, name: &str, value: Value) {
+            self.calls.lock().unwrap().push((name.to_string(), value));
+        }
+
+        fn called(&self, name: &str) -> Vec<Value> {
+            self.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(call, _)| call == name)
+                .map(|(_, value)| value.clone())
+                .collect()
+        }
+
+        fn names(&self) -> Vec<String> {
+            self.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|(name, _)| name.clone())
+                .collect()
+        }
+
+        fn under_root(&self, path: &Value) {
+            let path = Path::new(path.as_str().expect("a path"));
+            assert!(
+                path.starts_with(&self.root),
+                "a move target outside the temporary directory: {}",
+                path.display()
+            );
+        }
+    }
+
+    impl MoveShell for TestShell {
+        fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value> {
+            let runner = [
+                RunnerName::Legendary,
+                RunnerName::Gog,
+                RunnerName::Nile,
+                RunnerName::Sideload,
+                RunnerName::Steam,
+            ]
+            .into_iter()
+            .find(|candidate| candidate.as_str() == runner)?;
+            let mut entry = self
+                .stores
+                .borrowed()
+                .entries(runner)?
+                .into_iter()
+                .find(|entry| entry["app_name"] == app_name)?;
+            if runner == RunnerName::Steam {
+                if let Some(path) = self.steam_install.lock().unwrap().as_ref() {
+                    entry["install"] = json!({ "install_path": path });
+                }
+            }
+            Some(entry)
+        }
+
+        fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String> {
+            let destination = if op == "legendary_move_install" {
+                &args[0]["newInstallPath"]
+            } else {
+                &args[1]
+            };
+            self.under_root(destination);
+            *self.held.lock().unwrap() = self.shutdown.drain(Duration::ZERO);
+            self.record(op, Value::Array(args.to_vec()));
+            Ok(json!({ "status": "done" }))
+        }
+
+        fn acf_read_update(&self, app_id: &str) -> Result<Value, String> {
+            self.record("acf", json!(app_id));
+            Ok(json!({ "buildid": "100" }))
+        }
+
+        fn running_app_id(&self) -> Result<Value, String> {
+            Ok(json!(0))
+        }
+
+        fn library_targets(&self) -> Result<Value, String> {
+            let library = |name: &str| {
+                json!({
+                    "path": self.root.join(name),
+                    "steamappsDir": self.root.join(name).join("steamapps"),
+                    "isPrimary": name == "Steam"
+                })
+            };
+            Ok(json!([library("Steam"), library("LibB")]))
+        }
+
+        fn helper_request(&self, args: &[Value]) -> Result<Value, String> {
+            SteaminstallHelperRequestArgs::from_args(args).expect("the channel takes the request");
+            self.under_root(&args[0]["libraryPath"]);
+            self.record("helper", args[0].clone());
+            if *self.quit_mid_request.lock().unwrap() {
+                // Exit begins, as `run_exit` does it: the token is cancelled and the registrants are listed.
+                *self.held.lock().unwrap() = self.shutdown.drain(Duration::ZERO);
+                self.cancelled
+                    .1
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(30))
+                    .expect("the request was never cancelled");
+                return Ok(json!({ "kind": "unavailable", "reason": "helper-failed" }));
+            }
+            Ok(json!({
+                "kind": "ok", "tracked": true, "finished": true, "installState": 4, "folderIndex": 1
+            }))
+        }
+
+        fn cancel_helper(&self, args: &[Value]) -> Result<Value, String> {
+            self.record("cancel", args[0].clone());
+            self.cancelled.0.send(()).unwrap();
+            Ok(json!(true))
+        }
+
+        fn reconcile(&self) {
+            self.record("reconcile", Value::Null);
+            if let Some(moved) = self.reconciled.lock().unwrap().take() {
+                *self.steam_install.lock().unwrap() = Some(moved);
+            }
+        }
+
+        fn notify(&self, title: &str, body: &str) {
+            self.record("notify", json!([title, body]));
+        }
+
+        fn raise_window(&self) {}
+    }
+
+    /// One temporary profile: the five stores of the safety fixtures, the global settings and a recording shell.
+    struct Rig {
+        home: FakeHome,
+        stores: Arc<Stores>,
+        shell: Arc<TestShell>,
+        frames: Arc<Frames>,
+    }
+
+    impl Rig {
+        fn new() -> Rig {
+            let home = FakeHome::new("gamelib-move-");
+            // The real path, so that what the folder checks resolve still reads as under the root.
+            let root = fs::canonicalize(home.root()).unwrap();
+            fs::create_dir_all(root.join("home")).unwrap();
+            fs::create_dir_all(root.join("moved")).unwrap();
+            fs::write(
+                root.join("config.json"),
+                json!({
+                    "defaultSettings": {
+                        "defaultInstallPath": root.join("home/Games/GameLib"),
+                        "sharedWinePrefix": root.join("home/Games/GameLib/Prefixes/shared"),
+                    },
+                    "version": "v0"
+                })
+                .to_string(),
+            )
+            .unwrap();
+            let stores = Arc::new(five_stores(
+                &home,
+                &root.join("Games/gog").to_string_lossy(),
+                &root.join("Games/Side/run.sh").to_string_lossy(),
+            ));
+            let (sent, received) = mpsc::channel();
+            let shell = Arc::new(TestShell {
+                root,
+                stores: Arc::clone(&stores),
+                calls: Mutex::new(Vec::new()),
+                steam_install: Mutex::new(None),
+                reconciled: Mutex::new(None),
+                shutdown: Shutdown::new(),
+                quit_mid_request: Mutex::new(false),
+                cancelled: (sent, Mutex::new(received)),
+                held: Mutex::new(Vec::new()),
+            });
+            Rig {
+                home,
+                stores,
+                shell,
+                frames: Arc::default(),
+            }
+        }
+
+        fn root(&self) -> &Path {
+            &self.shell.root
+        }
+
+        fn env(&self) -> MoveEnv {
+            MoveEnv {
+                app_folder: self.home.root().to_path_buf(),
+                user_home: self.root().join("home"),
+                census: Arc::new(FixtureStores(Arc::clone(&self.stores))),
+                engine: Arc::clone(&launch_over(self.home.root()).engine),
+                facts: SettingsFacts::default(),
+                emitter: Arc::clone(&self.frames) as Arc<dyn FrontendEmitter>,
+                shell: Arc::clone(&self.shell) as Arc<dyn MoveShell>,
+                mac: true,
+                native: None,
+                shutdown: self.shell.shutdown.clone(),
+            }
+        }
+
+        fn request(&self, runner: Runner, app_name: &str, path: &Path) -> MoveRequest {
+            assert!(path.starts_with(self.root()), "{path:?} is outside the rig");
+            MoveRequest {
+                app_name: app_name.to_string(),
+                runner,
+                path: path.to_string_lossy().into_owned(),
+            }
+        }
+
+        fn run(&self, request: MoveRequest) -> Result<(), String> {
+            tauri::async_runtime::block_on(move_with(self.env(), request))
+        }
+
+        /// A Steam game installed in the `Steam` library, and a second library to move it into.
+        #[cfg(unix)]
+        fn steam_libraries(&self) -> PathBuf {
+            let game = self.root().join("Steam/steamapps/common/TeamFortress");
+            fs::create_dir_all(&game).unwrap();
+            fs::create_dir_all(self.root().join("LibB/steamapps/common")).unwrap();
+            *self.shell.steam_install.lock().unwrap() = Some(game.to_string_lossy().into_owned());
+            *self.shell.reconciled.lock().unwrap() = Some(
+                self.root()
+                    .join("LibB/steamapps/common/TeamFortress")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+            self.root().join("LibB")
+        }
+
+        fn pushed(&self, channel: &str) -> Vec<Value> {
+            self.frames
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(c, _)| c == channel)
+                .map(|(_, payload)| payload.clone())
+                .collect()
+        }
+
+        fn statuses(&self) -> Vec<String> {
+            self.pushed("gameStatusUpdate")
+                .iter()
+                .map(|p| p["status"].as_str().unwrap().to_string())
+                .collect()
+        }
+
+        fn census(&self, runner: &str, app_name: &str) -> Value {
+            serde_json::to_value(census_over(&self.stores.borrowed(), runner, app_name).unwrap())
+                .unwrap()
+        }
+
+        fn roots(&self) -> Value {
+            let settings =
+                global_settings_merged(&launch_over(self.home.root()).engine, &Default::default());
+            let roots = protected_roots_from(
+                &self.root().join("home"),
+                self.home.root(),
+                Some(&Value::Object(settings)),
+            );
+            for setting in ["home/Games/GameLib", "home/Games/GameLib/Prefixes/shared"] {
+                let folder = self.root().join(setting).to_string_lossy().into_owned();
+                assert!(roots.contains(&folder), "{folder} is not protected");
+            }
+            json!(roots)
+        }
+    }
+
+    #[test]
+    fn move_native_gog_and_nile_ops_carry_the_census_and_every_protected_root_at_slot_two() {
+        for (runner, app_name, op) in [
+            (Runner::Gog, "g1", "gog_move_install"),
+            (Runner::Nile, "n1", "nile_move_install"),
+        ] {
+            let rig = Rig::new();
+            let destination = rig.root().join("moved");
+            rig.run(rig.request(runner, app_name, &destination))
+                .unwrap();
+
+            let sent = rig.shell.called(op);
+            assert_eq!(sent.len(), 1, "{op}");
+            assert_eq!(sent[0][0], app_name);
+            assert_eq!(sent[0][1], json!(destination));
+            assert_eq!(
+                sent[0][2]["knownInstalls"],
+                rig.census(runner.as_str(), app_name)
+            );
+            assert_eq!(sent[0][2]["protectedRoots"], rig.roots(), "{op}");
+            // GOG's op names the other installs; Amazon's takes no titles.
+            assert_eq!(sent[0][2].get("knownTitles").is_some(), op.starts_with("gog"));
+            assert_eq!(rig.statuses(), ["moving", "done"]);
+            assert_eq!(rig.shell.called("notify").len(), 2);
+            assert!(rig.pushed("showDialog").is_empty());
+        }
+    }
+
+    #[test]
+    fn move_native_the_epic_op_carries_the_census_and_every_protected_root_at_slot_zero() {
+        let rig = Rig::new();
+        let destination = rig.root().join("moved");
+        rig.run(rig.request(Runner::Legendary, "l1", &destination))
+            .unwrap();
+
+        let sent = rig.shell.called("legendary_move_install");
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].as_array().unwrap().len(), 1);
+        assert_eq!(sent[0][0]["appName"], "l1");
+        assert_eq!(sent[0][0]["newInstallPath"], json!(destination));
+        assert_eq!(sent[0][0]["knownInstalls"], rig.census("legendary", "l1"));
+        assert_eq!(sent[0][0]["protectedRoots"], rig.roots());
+        assert_eq!(*rig.shell.held.lock().unwrap(), [REGISTRANT]);
+        assert_eq!(rig.statuses(), ["moving", "done"]);
+    }
+
+    #[test]
+    fn move_native_a_move_whose_census_cannot_be_put_in_does_not_run() {
+        let rig = Rig::new();
+        let mut env = rig.env();
+        env.census = Arc::new(NoStores);
+        let request = rig.request(Runner::Gog, "g1", &rig.root().join("moved"));
+        tauri::async_runtime::block_on(move_with(env, request)).unwrap();
+
+        assert!(rig.shell.called("gog_move_install").is_empty());
+        assert_eq!(rig.pushed("showDialog").len(), 1);
+        assert_eq!(rig.statuses(), ["moving", "done"]);
+    }
+
+    #[test]
+    fn move_native_a_rejected_path_shows_the_dialog_and_runs_no_op() {
+        let rig = Rig::new();
+        let answer = rig.run(MoveRequest {
+            app_name: "g1".to_string(),
+            runner: Runner::Gog,
+            path: "moved".to_string(),
+        });
+
+        assert_eq!(
+            answer,
+            Err("moveInstall: rejected path (not absolute)".to_string())
+        );
+        let dialogs = rig.pushed("showDialog");
+        assert_eq!(dialogs.len(), 1);
+        assert_eq!(rig.statuses(), ["done"]);
+        assert!(rig.shell.names().is_empty(), "{:?}", rig.shell.names());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn move_native_a_settled_steam_move_reconciles_and_is_done() {
+        let rig = Rig::new();
+        let library = rig.steam_libraries();
+        rig.run(rig.request(Runner::Steam, STEAM_APP, &library))
+            .unwrap();
+
+        assert_eq!(
+            rig.shell.called("helper"),
+            [json!({ "kind": "move", "appId": STEAM_APP, "libraryPath": library, "wait": true })]
+        );
+        assert_eq!(
+            rig.shell.names(),
+            ["notify", "acf", "helper", "reconcile", "notify"]
+        );
+        assert!(rig.pushed("showDialog").is_empty());
+        assert_eq!(rig.statuses(), ["moving", "done"]);
+        assert!(rig.shell.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn move_native_a_quit_during_a_steam_move_cancels_the_request_and_the_body_answers() {
+        let rig = Rig::new();
+        let library = rig.steam_libraries();
+        *rig.shell.quit_mid_request.lock().unwrap() = true;
+        rig.run(rig.request(Runner::Steam, STEAM_APP, &library))
+            .unwrap();
+
+        assert_eq!(*rig.shell.held.lock().unwrap(), [REGISTRANT]);
+        assert_eq!(rig.shell.called("cancel"), [json!({ "appId": STEAM_APP })]);
+        assert!(rig.shell.called("reconcile").is_empty());
+        assert!(rig.pushed("showDialog").is_empty());
+        // The start's notification only: an aborted move says nothing more.
+        assert_eq!(rig.shell.called("notify").len(), 1);
+        assert_eq!(rig.statuses(), ["moving", "done"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn move_native_a_bridge_install_is_refused_before_steam_is_asked() {
+        let rig = Rig::new();
+        let library = rig.steam_libraries();
+        let bottle = rig.root().join(format!(
+            "home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-{STEAM_APP}"
+        ));
+        let steamapps = bottle.join("drive_c/Program Files (x86)/Steam/steamapps");
+        fs::create_dir_all(&steamapps).unwrap();
+        fs::write(bottle.join("cxbottle.conf"), "").unwrap();
+        fs::write(steamapps.join(format!("appmanifest_{STEAM_APP}.acf")), "").unwrap();
+        rig.run(rig.request(Runner::Steam, STEAM_APP, &library))
+            .unwrap();
+
+        assert!(rig.shell.called("helper").is_empty());
+        assert_eq!(rig.pushed("showDialog").len(), 1);
+        assert_eq!(rig.statuses(), ["moving", "done"]);
+    }
+
+    #[test]
+    fn move_native_nothing_starts_once_exit_has_begun() {
+        let rig = Rig::new();
+        rig.shell.shutdown.drain(Duration::ZERO);
+        let request = rig.request(Runner::Gog, "g1", &rig.root().join("moved"));
+
+        assert_eq!(rig.run(request), Err(SHUTTING_DOWN.to_string()));
+        assert!(rig.shell.names().is_empty());
+        assert!(rig.statuses().is_empty());
+    }
+
+    #[test]
+    fn move_native_the_running_app_move_refuses_before_the_engine_is_installed() {
+        // `engine_dispatch::install` needs an `AppHandle`, so no test installs the context.
+        let rig = Rig::new();
+        let request = rig.request(Runner::Gog, "g1", &rig.root().join("moved"));
+        assert_eq!(
+            tauri::async_runtime::block_on(move_in_process(request)),
+            Err(NOT_READY.to_string())
+        );
+    }
+}

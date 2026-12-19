@@ -157,6 +157,8 @@ mod legendary_native;
 mod log_dispatch;
 mod log_upload;
 mod login_window;
+// 98.2-19: the Rust move body over `gamelib_app::move_game`.
+mod move_native;
 mod native_handlers;
 mod native_router;
 mod nile_dispatch;
@@ -2093,6 +2095,8 @@ fn run_setup(
     import_native::install(Arc::clone(&native_ctx));
     // 98.2-15: and the library refresh.
     refresh_native::install(Arc::clone(&native_ctx));
+    // 98.2-19: and the move.
+    move_native::install(Arc::clone(&native_ctx));
     app.manage(NativeRouter::new(native_ctx));
     let state = spawn_sidecar_state(app, store_boot_env.as_deref())?;
     start_single_instance_accept_loop(app, &state, primary_listener);
@@ -2587,6 +2591,7 @@ mod tests {
         "legendary_native.rs",
         "log_dispatch.rs",
         "log_upload.rs",
+        "move_native.rs",
         "login_window.rs",
         "login_window/devtools.rs",
         "login_window/humble_cookies.rs",
@@ -2703,6 +2708,7 @@ mod tests {
         include_str!("legendary_native.rs"),
         include_str!("log_dispatch.rs"),
         include_str!("log_upload.rs"),
+        include_str!("move_native.rs"),
         include_str!("login_window.rs"),
         include_str!("login_window/devtools.rs"),
         include_str!("login_window/humble_cookies.rs"),

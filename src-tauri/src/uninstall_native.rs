@@ -72,7 +72,7 @@ pub(crate) trait CensusProvider: Send + Sync {
 }
 
 /// The process's installed store contexts.
-struct InstalledStores;
+pub(crate) struct InstalledStores;
 
 impl CensusProvider for InstalledStores {
     fn with_stores(&self, f: &mut dyn FnMut(&CensusStores<'_>)) {
