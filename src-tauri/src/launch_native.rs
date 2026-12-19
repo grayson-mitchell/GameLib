@@ -145,7 +145,9 @@ async fn launch_in_process_over(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
     use gamelib_core::clock::SystemClock;
     use gamelib_core::shutdown::Shutdown;
@@ -155,8 +157,12 @@ mod tests {
     use gamelib_testutil::FakeHome;
     use serde_json::{json, Value};
 
-    use super::{run_launch, LaunchDeps};
-    use crate::native_router::{AppOp, NativeCtx, NativeHost};
+    use super::{launch_in_process_over, run_launch, LaunchDeps};
+    use crate::native_router::{AppOp, NativeCtx, NativeHost, NativeSendJob};
+    use crate::settings_native::{barrier_probe_ctx, parse_set_setting, slow_set_setting_ctx};
+
+    /// How late the slow slice stores a setting: long against the microseconds a launch takes to reach its read.
+    const WRITE_DELAY: Duration = Duration::from_millis(100);
 
     /// What the fakes were asked, in order.
     type Seen = Arc<Mutex<Vec<String>>>;
@@ -309,5 +315,88 @@ mod tests {
             assert_eq!(answer, Ok(json!({ "status": "error" })));
         }
         assert!(seen(&log).is_empty());
+    }
+
+    /// Sends `setSetting` of a global setting, as the renderer does just before it asks for a launch.
+    fn send_setting(ctx: &NativeCtx, key: &str, value: Value) {
+        let request = json!({ "appName": "default", "key": key, "value": value });
+        ctx.settings_queue
+            .get()
+            .expect("the slice is installed")
+            .enqueue(NativeSendJob {
+                channel: "setSetting",
+                payload: parse_set_setting(&[request]).expect("a valid send"),
+            })
+            .expect("the send is queued");
+    }
+
+    /// W4: a setting sent just before the launch is stored before the launch reads it, through the in-shell entry
+    /// point (the tray's).
+    #[test]
+    fn an_in_process_launch_waits_for_a_setting_sent_just_before_it() {
+        let home = FakeHome::new("shell-launch-barrier-");
+        store_settings(&home, json!({ "minimizeOnLaunch": false }));
+        let engine = engine_over(&home);
+        let log = Seen::default();
+        let ctx = slow_set_setting_ctx(
+            Arc::new(RecordingHost(Arc::clone(&log))),
+            Arc::clone(&engine),
+            WRITE_DELAY,
+        );
+        send_setting(&ctx, "minimizeOnLaunch", Value::Bool(true));
+
+        let answer = tauri::async_runtime::block_on(launch_in_process_over(
+            Arc::clone(&ctx),
+            "70".to_string(),
+            "steam".to_string(),
+            deps(&log, Some(engine), Value::Null),
+        ));
+
+        assert_eq!(answer, Ok(json!({ "status": "done" })));
+        assert_eq!(seen(&log), ["HideMainWindow", "play 70"]);
+    }
+
+    /// The same wait through the shared body with a funnel runner: the barrier has been answered by the time the
+    /// funnel is handed the request.
+    #[test]
+    fn a_funnel_launch_runs_the_barrier_before_it_reaches_the_funnel() {
+        let (ctx, reached) = barrier_probe_ctx();
+        let log = Seen::default();
+        let at_funnel = Arc::new(Mutex::new(None));
+        let mut deps = deps(&log, None, Value::Null);
+        let (counter, record) = (Arc::clone(&reached), Arc::clone(&at_funnel));
+        deps.funnel = Box::new(move |_| {
+            *record.lock().unwrap() = Some(counter.load(Ordering::SeqCst));
+            Ok(json!({ "status": "done" }))
+        });
+
+        let request = json!({ "appName": "Alpha", "runner": "gog" });
+        let answer = run(&ctx, request, deps);
+
+        assert_eq!(answer, Ok(json!({ "status": "done" })));
+        assert_eq!(*at_funnel.lock().unwrap(), Some(1));
+    }
+
+    /// The exit drain waits for a launch in flight, by name, and for nothing once it has answered.
+    #[test]
+    fn a_launch_holds_a_registrant_named_launch_for_exactly_as_long_as_it_runs() {
+        let shutdown = Shutdown::new();
+        let log = Seen::default();
+        let ctx = ctx_over(&log);
+        let during = Arc::new(Mutex::new(Vec::new()));
+        let mut deps = deps(&log, None, Value::Null);
+        deps.shutdown = shutdown.clone();
+        let (watched, record) = (shutdown.clone(), Arc::clone(&during));
+        deps.funnel = Box::new(move |_| {
+            // A zero budget does not wait: it answers the names held right now.
+            *record.lock().unwrap() = watched.drain(Duration::ZERO);
+            Ok(json!({ "status": "done" }))
+        });
+
+        let request = json!({ "appName": "Alpha", "runner": "gog" });
+        run(&ctx, request, deps).expect("the launch answers");
+
+        assert_eq!(*during.lock().unwrap(), ["launch"]);
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
     }
 }

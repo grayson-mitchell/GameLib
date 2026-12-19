@@ -666,6 +666,47 @@ fn report(log: &dyn Fn(&str), step: &str, outcome: Result<bool, WriteRefusal>) {
     log(&format!("settings boot: {step} {word}"));
 }
 
+/// A context over `host` whose settings slice stores each `setSetting` over `engine` only after `delay`, and answers
+/// barriers: a read that does not wait for a write sent before it sees the old value. For the tests of the handlers that
+/// wait on one.
+#[cfg(test)]
+pub(crate) fn slow_set_setting_ctx(
+    host: Arc<dyn NativeHost>,
+    engine: Arc<EngineCtx>,
+    delay: std::time::Duration,
+) -> Arc<NativeCtx> {
+    struct NullEmitter;
+    impl FrontendEmitter for NullEmitter {
+        fn emit(&self, _channel: &str, _args: Vec<Value>) {}
+    }
+
+    let ctx = Arc::new(NativeCtx::for_tests(host, None));
+    let queue = crate::native_router::spawn_slice_worker_with(
+        "settings",
+        gamelib_core::shutdown::Shutdown::new(),
+        true,
+        move |job| match job.payload {
+            SendPayload::SetSetting(request) => {
+                std::thread::sleep(delay);
+                run_set_setting_over(
+                    Some(&engine),
+                    &SettingsFacts::default,
+                    &NullEmitter,
+                    request,
+                    &|_| {},
+                )
+            }
+            SendPayload::SettingsBarrier(reply) => {
+                reply.send(Ok(true));
+                Ok(())
+            }
+            other => Err(format!("unexpected job: {other:?}")),
+        },
+    );
+    let _ = ctx.settings_queue.set(queue);
+    ctx
+}
+
 /// A context whose settings queue only answers barriers, and the count of those it answered, for the tests of the
 /// handlers that wait on one.
 #[cfg(test)]
