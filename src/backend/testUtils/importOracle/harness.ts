@@ -219,9 +219,11 @@ export async function runImportCase(
     engineOverride: testCase.engineOverride
   }
 
+  const importGame = handlers['importGame']
+  if (!importGame) throw new Error('importGame was not registered')
   let answered: unknown
   try {
-    answered = await handlers['importGame'](undefined, request)
+    answered = await importGame(undefined, request)
   } catch {
     answered = { rejected: true }
   }

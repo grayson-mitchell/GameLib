@@ -20,6 +20,7 @@ use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::import_engine_settings;
 use gamelib_engine::ctx::EngineCtx;
+use gamelib_engine::settings_write::write_game_config;
 use serde_json::{json, Map, Value};
 
 use crate::game_native::{ProdReads, RunnerReads};
@@ -173,12 +174,10 @@ impl ImportPorts for ProdPorts<'_> {
         }
     }
 
+    // D-981-01: the writer merges these keys, and no others, into what the game has stored.
     fn write_settings(&self, config: &Map<String, Value>) -> Result<(), String> {
-        crate::settings_native::apply_write_config_over(
-            Some(&self.env.engine),
-            &[json!({ "appName": self.request.app_name, "config": config })],
-        )
-        .map(|_| ())
+        write_game_config(&self.env.engine, &self.request.app_name, config)
+            .map_err(|refusal| format!("import: {refusal:?}"))
     }
 
     fn send_status(&self, update: &StatusUpdate) {
@@ -338,6 +337,7 @@ mod tests {
     use super::*;
     use crate::legendary_dispatch::tests::launch_over;
     use gamelib_app::uninstall::Runner;
+    use gamelib_engine::config::read_stored_game_config;
     use gamelib_testutil::FakeHome;
     use std::fs;
     use std::sync::Mutex;
@@ -567,6 +567,151 @@ mod tests {
             [REGISTRANT]
         );
         assert!(rig.shell.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    fn wine_request(rig: &Rig, app_name: &str, bottle: Option<&str>) -> ImportRequest {
+        let mut request = rig.request(Runner::Gog, app_name);
+        request.wine_prefix = Some("/prefixes/own".to_string());
+        request.wine_version = Some(wine());
+        request.wine_crossover_bottle = bottle.map(str::to_string);
+        request
+    }
+
+    fn wine() -> Value {
+        json!({ "bin": "/wine/bin/wine64", "name": "Test Wine", "type": "wine" })
+    }
+
+    impl Rig {
+        fn game_file(&self, app_name: &str) -> std::path::PathBuf {
+            self.home
+                .root()
+                .join("GamesConfig")
+                .join(format!("{app_name}.json"))
+        }
+
+        /// The game's entry of its settings file on disk.
+        fn stored(&self, app_name: &str) -> Value {
+            let text = fs::read_to_string(self.game_file(app_name)).expect("a settings file");
+            serde_json::from_str::<Value>(&text).unwrap()[app_name].clone()
+        }
+    }
+
+    #[test]
+    fn a_wine_choice_writes_exactly_the_keys_that_were_sent() {
+        for (bottle, expected) in [
+            (
+                None,
+                json!({ "winePrefix": "/prefixes/own", "wineVersion": wine() }),
+            ),
+            (
+                Some("Shared"),
+                json!({
+                    "winePrefix": "/prefixes/own",
+                    "wineVersion": wine(),
+                    "wineCrossoverBottle": "Shared",
+                }),
+            ),
+        ] {
+            let rig = Rig::new();
+            assert_eq!(
+                rig.run(wine_request(&rig, "g1", bottle)),
+                Ok(Imported::Done)
+            );
+            assert_eq!(rig.stored("g1"), expected, "{bottle:?}");
+        }
+    }
+
+    #[test]
+    fn an_engine_choice_writes_exactly_the_keys_of_import_engine_settings() {
+        let rig = Rig::new();
+        let mut request = wine_request(&rig, "g1", Some("Sent"));
+        request.engine_override = Some("automatic".to_string());
+        let expected =
+            import_engine_settings(&json!("gog"), &json!("g1"), &json!("automatic")).unwrap();
+        // The override and the bottle computed from the game, never the sent bottle or the Wine choice.
+        assert_eq!(expected.as_object().unwrap().len(), 2);
+
+        assert_eq!(rig.run(request), Ok(Imported::Done));
+
+        assert_eq!(rig.stored("g1"), expected);
+    }
+
+    #[test]
+    fn an_import_with_no_choice_writes_no_settings_file() {
+        let rig = Rig::new();
+        let mut request = rig.request(Runner::Gog, "g1");
+        request.engine_override = Some("legacy:x".to_string());
+        request.wine_prefix = Some("/prefixes/own".to_string());
+        assert_eq!(rig.run(request), Ok(Imported::Done));
+        assert!(!rig.game_file("g1").exists());
+    }
+
+    #[test]
+    fn the_write_keeps_what_was_stored_and_the_settings_read_sees_it() {
+        let rig = Rig::new();
+        fs::create_dir_all(rig.home.root().join("GamesConfig")).unwrap();
+        fs::write(
+            rig.game_file("g1"),
+            json!({ "g1": { "language": "de" }, "version": "v0" }).to_string(),
+        )
+        .unwrap();
+        // Read first, so the store holds the document before the import writes it.
+        let before = read_stored_game_config(&rig.engine, "g1").unwrap();
+        assert_eq!(Value::Object(before), json!({ "language": "de" }));
+
+        assert_eq!(rig.run(wine_request(&rig, "g1", None)), Ok(Imported::Done));
+
+        let expected = json!({
+            "language": "de",
+            "winePrefix": "/prefixes/own",
+            "wineVersion": wine(),
+        });
+        let after = read_stored_game_config(&rig.engine, "g1").unwrap();
+        assert_eq!(Value::Object(after), expected);
+        assert_eq!(rig.stored("g1"), expected);
+    }
+
+    #[test]
+    fn a_failed_write_keeps_the_game_imported_shows_the_dialog_and_answers_error() {
+        let rig = Rig::new();
+        // A file where the settings folder belongs: no settings file can be written, on any host or as any user.
+        fs::write(rig.home.root().join("GamesConfig"), b"not a folder").unwrap();
+
+        assert_eq!(rig.run(wine_request(&rig, "g1", None)), Ok(Imported::Error));
+
+        assert_eq!(rig.shell.called("gog_import").len(), 1);
+        let dialogs = rig.frames.on("showDialog");
+        assert_eq!(dialogs.len(), 1);
+        assert_eq!(dialogs[0][0], "Settings not saved");
+        assert!(dialogs[0][1]
+            .as_str()
+            .unwrap()
+            .starts_with("GameLib imported Test Game, but couldn't save"));
+        assert_eq!(dialogs[0][2], "ERROR");
+        assert_eq!(
+            rig.shell.called("notify"),
+            [json!(["Test Game", "Game Imported"])]
+        );
+        assert_eq!(rig.frames.statuses(), ["importing", "done"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_settings_folder_fails_the_write_and_answers_error() {
+        use std::os::unix::fs::PermissionsExt;
+        let rig = Rig::new();
+        let folder = rig.home.root().join("GamesConfig");
+        fs::create_dir_all(&folder).unwrap();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o500)).unwrap();
+
+        let answer = rig.run(wine_request(&rig, "g1", None));
+
+        // Restored first, so a failed assertion still leaves a folder the fixture can remove.
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(answer, Ok(Imported::Error));
+        assert!(!rig.game_file("g1").exists());
+        assert_eq!(rig.frames.on("showDialog")[0][0], "Settings not saved");
+        assert_eq!(rig.frames.statuses(), ["importing", "done"]);
     }
 
     #[test]

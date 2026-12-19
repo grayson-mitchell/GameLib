@@ -149,12 +149,12 @@ const IDS = CASES.map(caseId)
 describe('import goldens recorded from the TypeScript (98.2-12)', () => {
   const goldens = new Map<string, ImportGolden>()
 
-  it.each(CASES.map((testCase) => [caseId(testCase), testCase]))(
+  it.each(CASES.map((testCase) => [caseId(testCase), testCase] as const))(
     '%s',
     async (id, testCase) => {
-      const golden = await runImportCase(testCase as ImportCase, wiring)
-      goldens.set(id as string, golden)
-      writeOrCompareImportGolden(id as string, golden)
+      const golden = await runImportCase(testCase, wiring)
+      goldens.set(id, golden)
+      writeOrCompareImportGolden(id, golden)
     }
   )
 
