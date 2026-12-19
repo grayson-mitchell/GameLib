@@ -208,6 +208,8 @@ mod terminate_veto;
 mod tray;
 // 98.2-10: the Rust uninstall body over `gamelib_app::uninstall`.
 mod uninstall_native;
+// 98.2-21: the Rust update check and auto-update over `gamelib_app::updates`.
+mod updates_native;
 mod wake_lock;
 mod wine_dispatch;
 mod wine_facts;
@@ -2088,6 +2090,8 @@ fn run_setup(
     refresh_native::install(Arc::clone(&native_ctx));
     // 98.2-19: and the move.
     move_native::install(Arc::clone(&native_ctx));
+    // 98.2-21: and the update check.
+    updates_native::install(Arc::clone(&native_ctx));
     app.manage(NativeRouter::new(native_ctx));
     let state = spawn_sidecar_state(app, store_boot_env.as_deref())?;
     start_single_instance_accept_loop(app, &state, primary_listener);
@@ -2649,6 +2653,7 @@ mod tests {
         "tray/icon.rs",
         "tray/recent.rs",
         "uninstall_native.rs",
+        "updates_native.rs",
         "wake_lock.rs",
         "wake_lock/linux.rs",
         "wake_lock/macos.rs",
@@ -2766,6 +2771,7 @@ mod tests {
         include_str!("tray/icon.rs"),
         include_str!("tray/recent.rs"),
         include_str!("uninstall_native.rs"),
+        include_str!("updates_native.rs"),
         include_str!("wake_lock.rs"),
         include_str!("wake_lock/linux.rs"),
         include_str!("wake_lock/macos.rs"),
