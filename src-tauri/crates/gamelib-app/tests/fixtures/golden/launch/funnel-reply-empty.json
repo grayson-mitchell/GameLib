@@ -1,0 +1,29 @@
+{
+  "args": [
+    {
+      "appName": "Alpha",
+      "runner": "gog"
+    }
+  ],
+  "settings": {
+    "minimizeOnLaunch": false,
+    "noTrayIcon": false
+  },
+  "crate": {
+    "reply": {}
+  },
+  "calls": [
+    {
+      "channel": "launch_run",
+      "args": [
+        {
+          "appName": "Alpha",
+          "runner": "gog"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "error"
+  }
+}

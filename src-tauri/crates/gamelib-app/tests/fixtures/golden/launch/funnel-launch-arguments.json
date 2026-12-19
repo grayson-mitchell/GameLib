@@ -1,0 +1,41 @@
+{
+  "args": [
+    {
+      "appName": "Alpha",
+      "runner": "gog",
+      "launchArguments": {
+        "type": "basic",
+        "name": "Play",
+        "parameters": "-x"
+      }
+    }
+  ],
+  "settings": {
+    "minimizeOnLaunch": false,
+    "noTrayIcon": false
+  },
+  "crate": {
+    "reply": {
+      "status": "done"
+    }
+  },
+  "calls": [
+    {
+      "channel": "launch_run",
+      "args": [
+        {
+          "appName": "Alpha",
+          "runner": "gog",
+          "launchArguments": {
+            "type": "basic",
+            "name": "Play",
+            "parameters": "-x"
+          }
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}

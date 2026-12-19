@@ -1,0 +1,29 @@
+{
+  "args": [
+    {
+      "appName": "Alpha",
+      "runner": "nile"
+    }
+  ],
+  "settings": {
+    "minimizeOnLaunch": true,
+    "noTrayIcon": false
+  },
+  "crate": {
+    "error": "launch_run:not-ready"
+  },
+  "calls": [
+    {
+      "channel": "launch_run",
+      "args": [
+        {
+          "appName": "Alpha",
+          "runner": "nile"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "error"
+  }
+}

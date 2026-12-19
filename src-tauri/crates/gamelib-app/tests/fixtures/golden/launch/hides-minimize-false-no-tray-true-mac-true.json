@@ -1,0 +1,8 @@
+{
+  "settings": {
+    "minimizeOnLaunch": false,
+    "noTrayIcon": true
+  },
+  "isMac": true,
+  "hides": false
+}

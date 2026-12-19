@@ -104,7 +104,12 @@ import { isMac } from '../constants/environment'
 import type { BootServices } from '../services/types'
 import type LogWriter from '../logger/targetWriter'
 import { logInfo, logWarning, LogPrefix, RunnerToLogPrefixMap } from '../logger'
-import type { LaunchParams, Runner, StatusPromise } from 'common/types'
+import type {
+  AppSettings,
+  LaunchParams,
+  Runner,
+  StatusPromise
+} from 'common/types'
 // SHELL_WINDOW_FOCUSED: the third channel registerSteamFlows() below owns (quick-260908-ci2).
 // Adds zero new files to this module's curated import graph -- the managers library (the
 // consumer below dispatches through it) is already this file's load-bearing FIRST import.
@@ -277,6 +282,21 @@ async function handleRefreshLibrary(
 }
 
 /**
+ * Whether a Steam Play hides GameLib first (quick 261108-kpc). macOS restores a
+ * hidden app from the Dock, so it needs no tray icon; elsewhere the tray is the
+ * way back. Its matrix is recorded for `gamelib_app::launch` (98.2-05).
+ */
+export function hidesOnLaunch(
+  {
+    minimizeOnLaunch,
+    noTrayIcon
+  }: Pick<AppSettings, 'minimizeOnLaunch' | 'noTrayIcon'>,
+  isMacHost: boolean
+): boolean {
+  return Boolean(minimizeOnLaunch && (isMacHost || !noTrayIcon))
+}
+
+/**
  * The `launch` handler body, extracted for the same one-line-registration
  * reason as `handleRefreshLibrary` above.
  *
@@ -354,9 +374,7 @@ async function handleLaunch(
   if (storeCapabilities[runner].launchHandedToClient) {
     // "Hide GameLib for every launch" (quick 261108-kpc). Done here, not inside
     // the Play: protocol.ts also calls that and owns its own (shortcut) decision.
-    // macOS restores from the Dock, so it needs no tray icon; elsewhere the tray is the way back.
-    const { minimizeOnLaunch, noTrayIcon } = deps.config.getSettings()
-    if (minimizeOnLaunch && (isMac || !noTrayIcon)) {
+    if (hidesOnLaunch(deps.config.getSettings(), isMac)) {
       deps.appState.hideMainWindow()
     }
     // 90.2-24 (SC3): the Steam router's Play is one Rust call (the single flight, the route, the recent game) and,

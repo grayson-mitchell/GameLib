@@ -1,0 +1,28 @@
+{
+  "args": [
+    {
+      "appName": "206060",
+      "runner": "steam"
+    }
+  ],
+  "settings": {
+    "minimizeOnLaunch": false,
+    "noTrayIcon": true
+  },
+  "crate": {
+    "reply": true
+  },
+  "calls": [
+    {
+      "channel": "steamlaunch_play",
+      "args": [
+        {
+          "appId": "206060"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}
