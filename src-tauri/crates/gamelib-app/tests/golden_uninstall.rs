@@ -25,16 +25,14 @@ use serde_json::{json, Value};
 /// lowering the JSON alone) cannot turn the replay vacuous.
 const CASE_FLOOR: usize = 94;
 
-/// The fewest cases each ported runner replays, so no arm goes unheld by losing its own goldens.
-const RUNNER_FLOORS: [(&str, usize); 4] = [
+/// The fewest cases each runner replays, so no arm goes unheld by losing its own goldens.
+const RUNNER_FLOORS: [(&str, usize); 5] = [
     ("legendary", 28),
     ("gog", 18),
     ("nile", 18),
     ("sideload", 13),
+    ("steam", 17),
 ];
-
-/// The cases whose arm is not ported yet: counted and skipped.
-const PENDING_PREFIX: &str = "steam--bridge-";
 
 fn family_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden/uninstall")
@@ -385,18 +383,14 @@ fn replay(name: &str, golden: &Value, effects: &Value) {
 }
 
 #[test]
-fn every_ported_uninstall_case_replays() {
+fn every_uninstall_case_replays() {
     let cases = goldens();
     let mut deltas = deltas();
-    let (mut replayed, mut skipped, mut departed) = (0, 0, 0);
+    let (mut replayed, mut departed) = (0, 0);
     let mut by_runner: BTreeMap<&str, usize> = BTreeMap::new();
     for (name, golden) in &cases {
         let runner = golden["input"]["runner"].as_str().unwrap();
         assert!(name.starts_with(&format!("{runner}--")), "{name}");
-        if name.starts_with(PENDING_PREFIX) {
-            skipped += 1;
-            continue;
-        }
         let effects = match deltas.remove(name) {
             Some((delta, effects)) => {
                 assert_ne!(
@@ -424,10 +418,10 @@ fn every_ported_uninstall_case_replays() {
         "deltas naming no replayed case: {:?}",
         deltas.keys()
     );
-    // Written past the harness's capture, so a skipped runner shows on a passing run too.
+    // Written past the harness's capture, so the counts show on a passing run too.
     writeln!(
         std::io::stderr(),
-        "uninstall goldens: {replayed} replayed ({departed} by a named delta), {skipped} skipped (pending {PENDING_PREFIX}*)"
+        "uninstall goldens: {replayed} replayed ({departed} by a named delta)"
     )
     .unwrap();
     assert!(
