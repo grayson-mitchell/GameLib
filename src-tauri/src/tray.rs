@@ -792,6 +792,22 @@ mod tests {
         assert_eq!(tray_recent_games_from_value(&payload, 0).len(), 0);
     }
 
+    // ---- 98.2-07 (D-982-02): only an entry with a known runner is read ----
+
+    #[test]
+    fn recent_games_parse_keeps_only_entries_with_a_known_runner() {
+        let payload = json!([
+            { "appName": "a", "title": "A", "runner": "gog" },
+            { "appName": "b", "title": "B" },
+            { "appName": "c", "title": "C", "runner": "zoom" }
+        ]);
+        let names: Vec<String> = tray_recent_games_from_value(&payload, 5)
+            .into_iter()
+            .map(|game| game.app_name)
+            .collect();
+        assert_eq!(names, ["a"]);
+    }
+
     // ---- Persisted runner vs the legacy probe fallback (Phase 35 plan 06, operator-initiated) ----
     //
     // `RecentGame` used to be `{ appName, title }`, so the tray had to reconstruct the runner by
