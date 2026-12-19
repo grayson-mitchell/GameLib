@@ -11,7 +11,7 @@
  *
  * NAMING CONTRACT (every conversion plan follows it): the const is `<domain><Kind>Args`, and the
  * derived part name is the const name minus `Args` with its first letter upper-cased
- * (`shellFilesSyncArgs` -> `ShellFilesSync`), so it matches the type name `ipc/index.ts`
+ * (`gameDetailsSyncArgs` -> `GameDetailsSync`), so it matches the type name `ipc/index.ts`
  * intersects. Keys are 2-space-indented `key:` or `'quoted-key':` lines.
  */
 import { readdirSync, readFileSync } from 'fs'

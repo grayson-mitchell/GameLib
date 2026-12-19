@@ -71,11 +71,8 @@ const ENTRY_POINTS = [
   // `app-shell` send of the Rust router.
   join(REPO_ROOT, 'src/backend/sidecar/gameDetailsFlowRegistration.ts'),
   // 98.1-10 (2026-12-19): enrichmentFlowRegistration.ts is deleted (the compatibility-mark channels are native); its entry line is gone.
-  // Phase 34.3 Plan 07 (REQ-34.3-10, D-10): this slice's three entry points.
-  // logger/uploader.ts (reached via loggerFlowRegistration.ts) imports `app`
-  // from 'electron' at its own line 1 -- the new edge this extension exists
-  // to capture.
-  join(REPO_ROOT, 'src/backend/sidecar/shellFilesFlowRegistration.ts'),
+  // Phase 98.2 Plan 24 / 98.2-24 (2026-12-20): shellFilesFlowRegistration.ts was an entry point here; it is deleted -- its
+  // last channel, `resetHeroic`, is a native `app-shell` send of the Rust router.
   // Phase 98 Plan 01 (2026-12-18): clipboardFlowRegistration.ts was an entry point here; it is deleted -- the clipboard channels
   // are native `app-shell` channels of the Rust router.
   // Phase 84 Plan 06 (2026-11-21): loggerFlowRegistration.ts was an entry point here; it and
@@ -546,7 +543,8 @@ function computeElectronReach(
 /** Floor on files the reach walk visits (D-05), originally `> 224`. Lowered only when files are really deleted, with a dated line. */
 // 225 -> 224 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
 // tests are deleted. Measured 224.
-const VISITED_FILES_FLOOR = 224
+// 224 -> 221 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted, with what only it reached; measured 221.
+const VISITED_FILES_FLOOR = 221
 
 describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-02)', () => {
   let reachResult: ElectronReachResult
@@ -710,7 +708,8 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
       VISITED_FILES_FLOOR
     )
     // 224 -> 223 with the floor above (98.2-23).
-    expect(reachResult.visitedFiles.size).toBeGreaterThan(223)
+    // 223 -> 220 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted, with what only it reached; measured 220.
+    expect(reachResult.visitedFiles.size).toBeGreaterThan(220)
   }, 30000)
 
   it('the gap-#3 edge is pinned as a known, documented fact: dispatch.ts reaches dialog.ts, which imports electron directly', () => {

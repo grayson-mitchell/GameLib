@@ -13,7 +13,6 @@ import type { LoggerFrontendMessages } from './logger'
 import type { NativeAsync, NativeSync } from './native'
 import type { OauthLoginAsync } from './oauthLogin'
 import type { RunnerMiscAsync } from './runnerMisc'
-import type { ShellFilesSync } from './shellFiles'
 import type { SteamFrontendMessages } from './steam'
 import type { SteamAuthAsync } from './steamAuth'
 import type { TestStubsSync, TestStubsAsync } from './testStubs'
@@ -25,7 +24,6 @@ export type { SteamSyncStatus } from './steam'
 export type SyncIPCFunctions = AppShellSync &
   GameDetailsSync &
   NativeSync &
-  ShellFilesSync &
   TestStubsSync &
   WindowSync
 

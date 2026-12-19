@@ -121,7 +121,8 @@ function violations(
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 236 -> 233, measured 233.
 // 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 233 -> 228, measured 228.
 // 228 -> 224 at 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their tests are deleted; measured 224.
-const BACKEND_FILES_FLOOR = 224
+// 224 -> 223 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 223.
+const BACKEND_FILES_FLOOR = 223
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

@@ -925,6 +925,9 @@ export interface NativeSync {
   abort: (id: string) => void
   // Phase 98 (98-05): restarts the app (the Rust `rpc_app_relaunch`); an exit requested while the relaunch is in flight is dropped.
   relaunchApp: () => void
+  // Phase 98.2 (98.2-24): Reset GameLib, a send of the Rust `app-shell` slice. It removes the per-game settings folder and
+  // config.json through the guard, then restarts the app; a refused removal sends `removalRefusedNotice` instead.
+  resetHeroic: () => void
   // Phase 98 (98-09): the renderer's two connectivity sends, handed to the Rust connectivity owner. `connectivity-changed` reports one of the
   // three status words (anything else is refused by the manifest) and `set-connectivity-online` says a request just worked. A claim is a
   // hint the owner's next probe or offline watch corrects.

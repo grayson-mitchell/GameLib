@@ -158,7 +158,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // `steam/mirror/updateShims.ts` deleted with their suites (one jestMock baseline dropped); measured 228.
 // 228 -> 224 at 98.2-23 (2026-12-20): `info/wiki.ts`, the two cache shim modules and `nile/stores.ts` are deleted with their
 // suites; measured 224.
-const DEFAULT_MIN_BACKEND_FILES = 224
+// 224 -> 223 at 98.2-24 (2026-12-20): `sidecar/shellFilesFlowRegistration.ts` is deleted; measured 223. The same commit
+// drops the deleted `shellFilesFlows.test.ts`'s jestMock baseline.
+const DEFAULT_MIN_BACKEND_FILES = 223
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

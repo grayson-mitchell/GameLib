@@ -35,12 +35,10 @@
  * inside. `resolveContainedPath` took that rule in quick 261204-7jd, with its
  * Rust owner gamelib-depot `is_contained`; this module followed in quick
  * 261204-9n7. Between the two it refused more than this claim said.
- * Its production call sites are `protocol.ts`'s deep-link launch, which
- * contains a link-supplied `altExe` to the game's own install path, and
- * `shellFilesFlowRegistration.ts`'s
- * `showConfigFileInFolder`, which contains `<appName>.json` to
- * `gamesConfigPath` (`runWineCommandForGame` uses `assertCommandParts`, not
- * this primitive).
+ * Its production call site is `protocol.ts`'s deep-link launch, which
+ * contains a link-supplied `altExe` to the game's own install path
+ * (`showConfigFileInFolder`, once the other, is Rust's; `runWineCommandForGame`
+ * uses `assertCommandParts`, not this primitive).
  * The design question that once named it as a
  * future consumer ("what containment root is correct for a Wine prefix")
  * has been closed and answered NO-GATE-HERE — the identical setting is

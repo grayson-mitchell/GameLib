@@ -40,6 +40,7 @@ use crate::native_handlers;
 use crate::nile_native;
 use crate::refresh_native;
 use crate::relay_commands::echo_channel;
+use crate::reset_native;
 use crate::runner_misc_native;
 use crate::settings_native;
 use crate::shortcuts_native;
@@ -280,6 +281,8 @@ pub(crate) enum SendPayload {
     Unlock,
     /// `relaunchApp` (98-05): no argument; the `app-shell` slice worker restarts the app through the host's `AppOp::Relaunch`.
     Relaunch,
+    /// `resetHeroic` (98.2-24): no argument; the `app-shell` slice worker starts `reset_native`, which returns at once.
+    Reset,
     /// `dialogDisplayed` (98-06): the ack id the renderer echoes once an in-app dialog is on screen, already length-checked; the
     /// `app-shell` slice worker routes it by prefix to the engine's or the Steam bridge's handler in process.
     DialogDisplayed(String),
@@ -797,6 +800,7 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("relaunchApp", SendPayload::Relaunch) => {
             app_shell_native::run_relaunch_app(&ctx.host, crate::app_lifecycle::relaunch_latch())
         }
+        ("resetHeroic", SendPayload::Reset) => reset_native::reset_in_process(Arc::clone(ctx)),
         ("setSetting", SendPayload::SetSetting(request)) => {
             settings_native::run_set_setting(ctx, request)
         }
@@ -1016,6 +1020,15 @@ impl NativeRouter {
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: app_shell_native::parse_relaunch_app,
+            },
+        );
+        // Phase 98.2 (98.2-24): Reset GameLib, `reset_native` over temp-dir-tested `reset_with`. It deletes app data and
+        // restarts; the sidecar no longer registers it (one owner).
+        send.insert(
+            "resetHeroic",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: reset_native::parse_reset,
             },
         );
         // Phase 98 (98-06): the renderer's "this dialog is on screen" echo, routed in process by ack-id prefix. The sidecar no longer
@@ -1994,11 +2007,12 @@ mod tests {
     #[test]
     fn the_router_does_not_claim_sidecar_channels() {
         let router = router();
-        // Phase 98 (98-08): `pathExists` moved to the native router, so the sidecar-owned examples are `kill` (an invoke) and `resetHeroic`
-        // (a send). (98-11: `getInstallInfo` was the invoke example until it went native too; 98.2-23: `clearCache` was the send one.)
+        // Phase 98 (98-08): `pathExists` moved to the native router, so the sidecar-owned examples are `kill` (an invoke) and `quit`
+        // (a send). (98-11: `getInstallInfo` was the invoke example until it went native too; 98.2-23: `clearCache` and, at
+        // 98.2-24, `resetHeroic` were the send one.)
         assert!(router.invoke_handler("kill").is_none());
-        assert!(router.send_validator("resetHeroic").is_none());
-        assert!(router.route_send("resetHeroic", &[]).is_none());
+        assert!(router.send_validator("quit").is_none());
+        assert!(router.route_send("quit", &[]).is_none());
         assert!(router.invoke_handler("").is_none());
         assert!(router.invoke_handler("getHeroicVersion").is_some());
     }

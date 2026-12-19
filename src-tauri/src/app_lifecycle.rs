@@ -97,9 +97,9 @@ where
 }
 
 // Exit the real Tauri process (Phase 33 Plan 04, D-05 app lifecycle essentials) via
-// `AppHandle::exit()`. Backs `platform/index.ts`'s `app.exit()`/`app.quit()`. Only two
-// sidecar-reachable call sites invoke this (`resetHeroic()`, the uninstall/quit exit
-// path) -- both deliberate user/exit actions (T-33-12, accepted DoS disposition).
+// `AppHandle::exit()`. Backs `platform/index.ts`'s `app.exit()`/`app.quit()`. The
+// sidecar-reachable call site (the uninstall/quit exit path) is a deliberate user/exit
+// action (T-33-12, accepted DoS disposition).
 pub(crate) fn rpc_app_exit(app: &AppHandle) -> Result<Value, String> {
     // D-06 (98-05): a relaunch in flight owns this process's teardown; an exit now would turn the restart into a quit.
     if exit_suppressed(relaunch_latch()) {

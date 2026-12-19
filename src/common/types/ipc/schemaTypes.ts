@@ -3,7 +3,7 @@
  *
  * Each domain declares `export const <domain><Kind>Args = { channel: z.tuple([...]) }` (the
  * part name the census derives is the const name minus `Args`, first letter upper-cased:
- * `shellFilesSyncArgs` -> `ShellFilesSync`) and derives its function types with `SendFns` /
+ * `gameDetailsSyncArgs` -> `GameDetailsSync`) and derives its function types with `SendFns` /
  * `InvokeFns` / `PushFns` so the schema is the single source of truth for argument types.
  *
  * Every object schema a conversion writes is `z.strictObject` (D-06). The named loose

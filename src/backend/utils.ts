@@ -27,10 +27,9 @@ import { showDialogBoxModalAuto, type DialogBoxDeps } from './dialog/dialog'
 import type { SendFrontendMessage } from './host/frontendMessage'
 import type { GlobalConfigSlice } from './config'
 import type { Dialogs } from './host/dialogs'
-import type { AppState } from './host/appState'
 import type { AppPaths } from './process/context'
 import { killBottleWineServerWith } from './enginewine/bottles'
-import type { CommandRunner, ManagerDeps, Stores } from './services/types'
+import type { CommandRunner, Stores } from './services/types'
 import { readdir, lstat } from 'fs/promises'
 import type { StatusUpdateDeps } from './appRuntime'
 
@@ -42,17 +41,6 @@ import type { ProcessRunner } from 'backend/process/types'
 import type { SpawnAsync } from './spawnAsync'
 import type { RustInvokeDeps } from './host/rustInvokeDeps'
 import { RUST_STEAMFILES_READ_LIBRARY_FOLDERS } from 'common/types/sidecarTransport'
-import { guardedRemoveTree } from './safety/rustSafety'
-import { collectKnownInstalls, titleForKnownKey } from './safety/knownInstalls'
-import {
-  protectedRootsFor,
-  type ProtectedRootsDeps
-} from './safety/protectedRoots'
-import { pushRemovalRefusal } from './safety/refusal'
-import {
-  dropAllSettingsDocs,
-  type SettingsDocRoot
-} from './stores/settingsDocs'
 import { invokeSteamFiles } from './storeManagers/steam/localFiles/rustSteamFiles'
 
 /**
@@ -159,64 +147,6 @@ async function getWineFromProton(
 function removeSpecialcharacters(text: string): string {
   const regexp = new RegExp(/[:|/|*|?|<|>|\\|&|{|}|%|$|@|`|!|™|+|'|"|®]/, 'gi')
   return text.replaceAll(regexp, '')
-}
-
-/**
- * Phase 82 (D-11, D-14): resetting deletes GameLib's own data (the per-game config folder and
- * config.json) through the Rust guard. Both targets must sit strictly inside the app folder and
- * clear the protected roots and known installs BEFORE either is deleted. A refusal tells the user
- * and returns without starting the relaunch, so a refused reset leaves the app running as it was.
- * Once the removal reports `removed`, the settings documents' mirror cells are dropped too, so no
- * read serves the deleted settings and the next write's rev-1 ack is not swallowed (C-WR-01).
- */
-async function resetHeroic(
-  deps: {
-    appState: Pick<AppState, 'relaunch' | 'quit'>
-    paths: Pick<AppPaths, 'gamesConfigPath' | 'configPath'> &
-      ProtectedRootsDeps['paths']
-    config: ProtectedRootsDeps['config']
-    libraryManagers: ManagerDeps['libraryManagers']
-    /** The boot's store root; absent in a bare test, where there are no cells to drop. */
-    storeRoot?: SettingsDocRoot
-  } & RustInvokeDeps &
-    Pick<ManagerDeps, 'sendFrontendMessage'>
-): Promise<void> {
-  const trustRoot = deps.paths.appFolder
-  const removed = await guardedRemoveTree(deps, {
-    targets: [
-      {
-        id: 'games-config',
-        path: deps.paths.gamesConfigPath,
-        kind: 'app-data',
-        trustRoot
-      },
-      { id: 'config', path: deps.paths.configPath, kind: 'app-data', trustRoot }
-    ],
-    knownInstalls: collectKnownInstalls(deps),
-    protectedRoots: protectedRootsFor(deps)
-  })
-  if (removed.outcome !== 'removed') {
-    const otherTitle = removed.otherKey
-      ? titleForKnownKey(deps, removed.otherKey)
-      : undefined
-    pushRemovalRefusal(deps, {
-      kind: 'reset',
-      outcome: removed.outcome,
-      reason: removed.reason ?? 'bad-reply',
-      ...(otherTitle ? { otherTitle } : {})
-    })
-    return
-  }
-  // the shell evicted the stores; drop the cells so reads miss and the next write's rev-1 ack is
-  // not swallowed (C-WR-01)
-  if (deps.storeRoot) dropAllSettingsDocs(deps.storeRoot)
-  // wait a sec to avoid racing conditions; unref'd so a pending relaunch never holds the
-  // sidecar's event loop open past stdin EOF (exit contract)
-  const timer = setTimeout(() => {
-    deps.appState.relaunch()
-    deps.appState.quit()
-  }, 1000)
-  timer.unref?.()
 }
 
 function splitPathAndName(fullPath: string): { dir: string; bin: string } {
@@ -1109,7 +1039,6 @@ const axiosClient = axios.create({
 export {
   getCurrentChangelog,
   removeSpecialcharacters,
-  resetHeroic,
   getLegendaryBin,
   getGOGdlBin,
   getCometBin,

@@ -168,7 +168,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.2-20 (2026-12-20): 235 -> 232, moveNative.ts, bridgeScan.ts and installReconcile.ts are deleted (measured 232).
     // 98.2-22 (2026-12-20): 232 -> 227, the TS update check, its registration module, `downloads/updateElement.ts`, the auto-update marker and the update-state mirror read are deleted (measured 227).
     // 227 -> 223 at 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their tests are deleted (measured 223).
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 223)
+    // 223 -> 222 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 222.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 222)
   })
 
   const FORBIDDEN = [
@@ -348,7 +349,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 9 -> 8 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts` is deleted; measured 8.
     // 8 -> 7 at 98.2-17 (2026-12-20): `sidecar/steamFlowRegistration.ts` is deleted; measured 7.
     // 7 -> 6 at 98.2-22 (2026-12-20): `sidecar/installFlowRegistration.ts` is deleted; measured 6.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 6)
+    // 6 -> 5 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 5.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 5)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -486,7 +488,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.2-20 (2026-12-20): 235 -> 232, moveNative.ts, bridgeScan.ts and installReconcile.ts are deleted (measured 232).
     // 98.2-22 (2026-12-20): 232 -> 227, the TS update check, its registration module, `downloads/updateElement.ts`, the auto-update marker and the update-state mirror read are deleted (measured 227).
     // 227 -> 223 at 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their tests are deleted (measured 223).
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 223)
+    // 223 -> 222 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 222.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 222)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

@@ -192,7 +192,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98 Plan 08 (2026-12-18): invoke 1 -> 0 -- `checkDiskSpace` is a native `app-shell` invoke of the Rust router.
   // Phase 98.2 Plan 04 (2026-12-19): send 3 -> 2 -- `clearAchievementCache` is a native `gog` send of the Rust router.
   // Phase 98.2 Plan 23 (2026-12-20): send 2 -> 1 -- `clearCache` is a native `app-shell` send of the Rust router.
-  'shellFilesFlowRegistration.ts': { invoke: 0, send: 1 },
+  // `shellFilesFlowRegistration.ts` is deleted (Phase 98.2 Plan 24 / 98.2-24, 2026-12-20): its last channel, `resetHeroic`, is a
+  // native `app-shell` send of the Rust router.
   // Quick 261012-ca6 (2026-10-12): invoke 4 -> 6, send 3 -> 1 -- `addShortcut` and
   // `removeShortcut` moved from send to invoke so the renderer can learn the write's outcome.
   // Phase 94 Plan 11: invoke 6 -> 5 -- `shortcutsExists` is the scheduled resolver `resolveShortcutsExists`
@@ -489,8 +490,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 14 -> 13 by Phase 98.2 Plan 23 / 98.2-23 (2026-12-20): `clearCache` went native. The floor is the measured
  * count.
+ *
+ * Lowered 13 -> 12 by Phase 98.2 Plan 24 / 98.2-24 (2026-12-20): `resetHeroic` went native and
+ * `shellFilesFlowRegistration.ts` is deleted. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 13
+const REGISTRATIONS_FLOOR = 12
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -585,7 +589,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 8 -> 7 at Phase 98.1 Plan 11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted.
       // 7 -> 6 (2026-12-20, Phase 98.2 Plan 17): `steamFlowRegistration.ts` is deleted.
       // 6 -> 5 (2026-12-20, Phase 98.2 Plan 22): `installFlowRegistration.ts` is deleted.
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(5)
+      // 5 -> 4 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 4.
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(4)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {

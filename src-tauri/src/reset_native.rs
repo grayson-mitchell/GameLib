@@ -25,7 +25,7 @@ use gamelib_safety::wire::{Item, Known, Outcome, RemoveReply, Reply};
 use serde_json::{json, Value};
 
 use crate::app_lifecycle::relaunch_latch;
-use crate::native_router::NativeCtx;
+use crate::native_router::{NativeCtx, SendPayload};
 use crate::safety_dispatch::{census_all, titles_over};
 use crate::safety_native::protected_roots_from;
 use crate::settings_native::settings_barrier;
@@ -303,6 +303,19 @@ pub(crate) fn reset_with(env: ResetEnv) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The renderer channel
+// ---------------------------------------------------------------------------------------------
+
+/// Validate the args of a `resetHeroic` send: none.
+pub(crate) fn parse_reset(args: &[Value]) -> Result<SendPayload, &'static str> {
+    if args.is_empty() {
+        Ok(SendPayload::Reset)
+    } else {
+        Err("too_big")
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // The running app
 // ---------------------------------------------------------------------------------------------
 
@@ -355,7 +368,6 @@ fn production_env(engine: Arc<EngineCtx>, native: &NativeCtx) -> ResetEnv {
 
 /// [`reset_with`] over the running app. Returns at once; the work runs on one plain thread, which first waits for the
 /// settings writes sent before it.
-#[allow(dead_code)] // Task 2 of 98.2-24 routes the `resetHeroic` send here and removes this.
 pub(crate) fn reset_in_process(native: Arc<NativeCtx>) -> Result<(), String> {
     let engine = engine_dispatch::engine_ctx()
         .cloned()

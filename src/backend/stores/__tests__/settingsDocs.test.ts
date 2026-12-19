@@ -1,6 +1,6 @@
 /**
  * The settings-document seam (Phase 85 plan 15, D-01, research Pattern 3): `readSettingsDoc`,
- * `writeSettingsDoc` and the reset's `dropAllSettingsDocs` (C-WR-01), and
+ * `writeSettingsDoc`, what the shell's `dropped` events do to the cells (an uninstall, or Reset GameLib), and
  * GameConfig reading on top of them (it has no write method since 98.1-06).
  *
  * Over the boot's root a per-game document is a mirror cell keyed `GamesConfig/<app>`: a write
@@ -22,21 +22,12 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import type { AppSettings } from 'common/types'
 import { createGameConfigs } from '../../game_config'
-import {
-  dropAllSettingsDocs,
-  readSettingsDoc,
-  writeSettingsDoc
-} from '../settingsDocs'
+import { readSettingsDoc, writeSettingsDoc } from '../settingsDocs'
 import type { StoreFrame, StoreFrameSink } from '../storeFrames'
 import type { StoreBootEnv } from '../storeRoot'
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
-import { createTestAppPaths } from '../../testUtils/testAppPaths'
-import { fakeSafetyRustInvoke } from '../../testUtils/fakeSafetyRust'
-import { resetHeroic } from '../../utils'
 import { isStoreMirrorEvent, type StoreMirrorEvent } from '../mirrorCell'
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
-import type { RequestRustInvoke } from '../../host'
-import { RUST_SAFETY_REMOVE_TREE } from 'common/types/sidecarTransport'
 
 const APP = '1245620'
 
@@ -282,41 +273,18 @@ describe('the shell drops a document it deleted itself (98.2-10)', () => {
   })
 })
 
-describe('reset drops every settings cell when the removal reports removed (C-WR-01)', () => {
+/**
+ * Reset GameLib (98.2-24, research A3): the shell removes `config.json` and `GamesConfig/`, then sends one `dropped` event
+ * per removed document (`reset_native`, whose test holds the payloads).
+ */
+describe('after a reset no settings cell serves a removed document (C-WR-01)', () => {
   const OTHER = '2050650'
-  const WIKI = 'store_cache/wikigameinfo'
-
-  beforeEach(() => {
-    jest.useFakeTimers({
-      doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask']
-    })
-  })
-  afterEach(() => {
-    jest.useRealTimers()
-  })
-
-  function resetDeps(
-    root: ReturnType<typeof build>['root'],
-    requestRustInvoke: RequestRustInvoke
-  ) {
-    const appState = { relaunch: jest.fn(), quit: jest.fn() }
-    const deps = {
-      appState,
-      paths: createTestAppPaths(userData, {
-        appFolder: userData,
-        configPath: configPath(),
-        gamesConfigPath: gamesConfig()
-      }),
-      config: {
-        getSettings: () => ({ defaultInstallPath: '', sharedWinePrefix: '' })
-      },
-      libraryManagers: {},
-      requestRustInvoke,
-      sendFrontendMessage: jest.fn(),
-      storeRoot: root
-    } as unknown as Parameters<typeof resetHeroic>[0]
-    return { deps, appState }
-  }
+  const dropped = (store: string) => ({ store, rev: 0, op: 'dropped' }) as const
+  const DROPPED = [
+    dropped('settings/global'),
+    dropped(`GamesConfig/${APP}`),
+    dropped(`GamesConfig/${OTHER}`)
+  ]
 
   const ack = (
     root: ReturnType<typeof build>['root'],
@@ -330,46 +298,33 @@ describe('reset drops every settings cell when the removal reports removed (C-WR
       originSeq: frame.seq
     } as StoreMirrorEvent)
 
-  /** The global document and two game documents, written through the cells and acked at rev 3. */
-  function populate() {
+  it('drops the global and every per-game cell; a write acked at rev 1 afterwards stays visible', () => {
     mkdirSync(gamesConfig())
     writeFileSync(configPath(), '{"version":"v2"}')
     writeFileSync(gamePath(), '{}')
     writeFileSync(gamePath(OTHER), '{}')
-    const built = build({ silent: true })
-    const { root, frames } = built
+    const { root, frames } = build({ silent: true })
     const docs = [configPath(), gamePath(), gamePath(OTHER)]
     for (const path of docs) {
       const before = frames.length
       writeSettingsDoc(root, path, { marker: path })
       ack(root, frames[before] as StoreFrame, 3)
-    }
-    for (const path of docs) {
       expect(root.mirrors.peek(path)?.baseRev).toBe(3)
-      expect(readSettingsDoc(root, path)).toEqual({ marker: path })
     }
-    return { ...built, docs }
-  }
+    rmSync(configPath())
+    rmSync(gamesConfig(), { recursive: true })
 
-  it('drops the global and every per-game cell; a write acked at rev 1 afterwards stays visible', async () => {
-    const { root, frames, docs } = populate()
-    const { requestRustInvoke, calls } = fakeSafetyRustInvoke()
-    const { deps, appState } = resetDeps(root, requestRustInvoke)
+    for (const event of DROPPED) {
+      expect(
+        sidecarInternalSendArgs.storeMirrorEvent.safeParse([event]).success
+      ).toBe(true)
+      expect(root.mirrors.applyEvent(event)).toBe(true)
+    }
 
-    await resetHeroic(deps)
-
-    expect(calls.some((c) => c.channel === RUST_SAFETY_REMOVE_TREE)).toBe(true)
-    expect(existsSync(configPath())).toBe(false)
-    expect(existsSync(gamesConfig())).toBe(false)
     for (const path of docs) {
       expect(root.mirrors.peek(path)).toBeUndefined()
       expect(readSettingsDoc(root, path)).toBeUndefined()
     }
-    expect(appState.relaunch).not.toHaveBeenCalled()
-
-    jest.advanceTimersByTime(1000)
-    expect(appState.relaunch).toHaveBeenCalledTimes(1)
-    expect(appState.quit).toHaveBeenCalledTimes(1)
 
     // The shell restarted the evicted store's revs, so the next write is acked at rev 1.
     mkdirSync(gamesConfig())
@@ -385,70 +340,25 @@ describe('reset drops every settings cell when the removal reports removed (C-WR
     expect(cell?.pendingCount).toBe(0)
   })
 
-  it('a refused reset keeps every cell, its data and the files, and schedules no relaunch', async () => {
-    const { root, docs } = populate()
-    const cells = docs.map((path) => root.mirrors.peek(path))
-    const { requestRustInvoke } = fakeSafetyRustInvoke({
-      checkVerdict: 'no',
-      reason: 'nested-known-install'
-    })
-    const { deps, appState } = resetDeps(root, requestRustInvoke)
+  it('a write still unanswered at the drop is not replayed: the eviction answer routes nowhere', () => {
+    seedGlobal()
+    const { root, frames } = build({ silent: true })
+    writeSettingsDoc(root, configPath(), { marker: 'old' })
+    rmSync(configPath())
 
-    await resetHeroic(deps)
+    expect(root.mirrors.applyEvent(dropped('settings/global'))).toBe(true)
+    const sent = frames.length
 
-    expect(existsSync(configPath())).toBe(true)
-    expect(existsSync(gamePath())).toBe(true)
-    docs.forEach((path, i) => {
-      expect(root.mirrors.peek(path)).toBe(cells[i])
-      expect(readSettingsDoc(root, path)).toEqual({ marker: path })
-    })
-    jest.advanceTimersByTime(1000)
-    expect(appState.relaunch).not.toHaveBeenCalled()
-    expect(appState.quit).not.toHaveBeenCalled()
-  })
-
-  it('leaves a cell docKeyOf does not recognise alone', async () => {
-    const { root } = populate()
-    const wikiPath = join(userData, 'store_cache', 'wikigameinfo.json')
-    const wiki = root.mirrors.cellFor({
-      path: wikiPath,
-      storeKey: WIKI,
-      dotPaths: true
-    })
-    const { requestRustInvoke } = fakeSafetyRustInvoke()
-    const { deps } = resetDeps(root, requestRustInvoke)
-
-    await resetHeroic(deps)
-
-    expect(root.mirrors.peek(configPath())).toBeUndefined()
-    expect(root.mirrors.peek(wikiPath)).toBe(wiki)
-  })
-
-  it('dropAllSettingsDocs: 0 for a root without userData or mirrors; counts only the settings cells', () => {
-    expect(dropAllSettingsDocs({})).toBe(0)
-    const { root } = build({ silent: true })
-    expect(dropAllSettingsDocs({ userData })).toBe(0)
-    expect(dropAllSettingsDocs({ mirrors: root.mirrors })).toBe(0)
-
-    const wikiPath = join(userData, 'store_cache', 'wikigameinfo.json')
-    root.mirrors.cellFor({
-      path: configPath(),
-      storeKey: 'settings/global',
-      dotPaths: true
-    })
-    root.mirrors.cellFor({
-      path: gamePath(),
-      storeKey: `GamesConfig/${APP}`,
-      dotPaths: true
-    })
-    const wiki = root.mirrors.cellFor({
-      path: wikiPath,
-      storeKey: WIKI,
-      dotPaths: true
-    })
-
-    expect(dropAllSettingsDocs(root)).toBe(2)
-    expect(root.mirrors.peek(wikiPath)).toBe(wiki)
-    expect(dropAllSettingsDocs(root)).toBe(0)
+    expect(
+      root.mirrors.applyEvent({
+        store: 'settings/global',
+        rev: 0,
+        op: 'refused',
+        originSeq: (frames[sent - 1] as StoreFrame).seq,
+        reason: 'evicted'
+      })
+    ).toBe(false)
+    expect(readSettingsDoc(root, configPath())).toBeUndefined()
+    expect(frames).toHaveLength(sent)
   })
 })

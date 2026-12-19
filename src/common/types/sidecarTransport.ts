@@ -295,9 +295,9 @@ export const RUST_SHELL_OPEN_PATH = 'shell_open_path' as const
 
 /**
  * Rust-side channel name: exit the real Tauri process via `AppHandle::exit()` (Phase 33 Plan 04,
- * D-05 app lifecycle essentials). Backs `platform/index.ts`'s `app.exit()`/`app.quit()`. The two
- * sidecar-reachable call sites (`resetHeroic()`, the `handleExit`-shaped uninstall/quit path) are
- * both deliberate user/exit actions (T-33-12, accepted DoS disposition).
+ * D-05 app lifecycle essentials). Backs `platform/index.ts`'s `app.exit()`/`app.quit()`. The
+ * sidecar-reachable call site (the `handleExit`-shaped uninstall/quit path) is a deliberate
+ * user/exit action (T-33-12, accepted DoS disposition); Reset GameLib is Rust's since 98.2-24.
  */
 export const RUST_APP_EXIT = 'app_exit' as const
 

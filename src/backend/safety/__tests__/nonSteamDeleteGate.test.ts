@@ -1,6 +1,6 @@
 /**
- * Phase 82 plan 07 (FND-02, D-05): the non-Steam reset file must hold no raw
- * recursive delete. Every GameLib-side recursive delete there (resetHeroic) goes through `guardedRemoveTree`; the
+ * Phase 82 plan 07 (FND-02, D-05): the non-Steam backend file must hold no raw
+ * recursive delete. It deletes no tree at all now: the reset's removal is Rust's since 98.2-24 (`reset_native`), and the
  * uninstall's (the prefix, a sideload's delete-files folder) are Rust's `gamelib-safety` since 92.3-16 and 98.2-11. A source
  * scan, so a new `rmSync(x, { recursive })` in the file fails here instead of shipping an unguarded delete.
  */
@@ -38,7 +38,7 @@ function scan(): RawRecursiveDelete[] {
   }))
 }
 
-describe('non-Steam reset files hold no raw recursive delete (82-07)', () => {
+describe('the non-Steam backend file holds no raw recursive delete (82-07)', () => {
   it('finds none', () => {
     expect(scan()).toEqual([])
   })

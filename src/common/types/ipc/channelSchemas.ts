@@ -22,7 +22,6 @@ import { gogFrontendMessagesArgs } from './gog'
 import { legendaryFrontendMessagesArgs } from './legendary'
 import { windowAsyncArgs, windowSyncArgs } from './window'
 import { testStubsAsyncArgs, testStubsSyncArgs } from './testStubs'
-import { shellFilesSyncArgs } from './shellFiles'
 import {
   sidecarInternalCallers,
   sidecarInternalInvokeArgs,
@@ -45,7 +44,6 @@ function mergeChannelEntries(
 }
 
 const inboundEntries = mergeChannelEntries(
-  defineChannelEntries('send', shellFilesSyncArgs),
   defineChannelEntries('invoke', wineToolsAsyncArgs),
   defineChannelEntries('invoke', oauthLoginAsyncArgs),
   defineChannelEntries('invoke', steamAuthAsyncArgs),

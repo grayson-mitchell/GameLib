@@ -1225,6 +1225,7 @@ pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "pauseCurrentDownload",
     "relaunchApp",
     "removeFromDMQueue",
+    "resetHeroic",
     "resumeCurrentDownload",
     "set-connectivity-online",
     "setGameMetadataOverride",

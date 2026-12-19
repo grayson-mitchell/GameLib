@@ -450,6 +450,9 @@ const IN_SCOPE_SUITES = [
  * registration they tested (the ten channels are answered by Rust; the goldens in `src-tauri/crates/gamelib-app/tests/fixtures/golden/store_embed/`
  * and the `store_embed_native.rs` wire-contract tests hold what they held); they are no longer classified below.
  *
+ * `shellFilesFlows.test.ts`, named above, was deleted by 98.2-24 with the registration it tested (`resetHeroic` is
+ * Rust's; `reset_native`'s tests hold what it held); it is no longer classified below.
+ *
  * `engineStateWiring.test.ts` (Phase 66.3 Plan 12) was deleted by 87-56c with the 'engine-state' boot step
  * it tested (the engine state is Rust's); it is no longer classified below.
  *
@@ -528,7 +531,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'rustInvokeSchemas.test.ts',
   'seamBranchParity.test.ts',
   'sendChannelObservable.test.ts',
-  'shellFilesFlows.test.ts',
   'sidecarRpcFraming.test.ts',
   'sidecarStdoutFramesOnly.test.ts',
   'signInProbeBootWire.test.ts',

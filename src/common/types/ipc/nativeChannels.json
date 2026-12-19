@@ -1557,6 +1557,14 @@
       "valid": [[]],
       "invalid": [["x"], [null], ["x", "y"]]
     },
+    "resetHeroic": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], [{}]]
+    },
     "connectivity-changed": {
       "kind": "send",
       "slice": "app-shell",

@@ -13,7 +13,6 @@
 
 /// `(channel, owning sub-phase)`, grouped by owner then sorted by channel.
 pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
-    ("resetHeroic", "98.2"),
     ("getSteamInstallSize", "98.3"),
     ("kill", "98.3"),
     ("repair", "98.3"),
@@ -96,8 +95,8 @@ mod tests {
                 .find(|(c, _)| *c == name)
                 .map(|(_, o)| *o)
         };
-        // D-08: release check, changelog, login background and the frontend-ready handshake are 98.4,
-        // Reset GameLib is 98.2. D-982-01: Steam Move is 98.2's and left the ledger at 98.2-20; Verify and Stop (`repair`,
+        // D-08: release check, changelog, login background and the frontend-ready handshake are 98.4;
+        // Reset GameLib was 98.2's and left the ledger at 98.2-24. D-982-01: Steam Move is 98.2's and left the ledger at 98.2-20; Verify and Stop (`repair`,
         // `kill`) are ported by 98.3.
         for name in [
             "getLatestReleases",
@@ -107,7 +106,6 @@ mod tests {
         ] {
             assert_eq!(owner(name), Some("98.4"), "{name}");
         }
-        assert_eq!(owner("resetHeroic"), Some("98.2"));
         for name in ["kill", "repair"] {
             assert_eq!(owner(name), Some("98.3"), "{name}");
         }
