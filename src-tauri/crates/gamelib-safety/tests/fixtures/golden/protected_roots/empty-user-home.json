@@ -1,0 +1,17 @@
+{
+  "description": "without a home folder there are no home or user-folder entries, and the derived game folders stay relative",
+  "inputs": {
+    "userHome": "",
+    "appFolder": "/home/me/.config/GameLib",
+    "defaultInstallPath": "/mnt/games/install",
+    "sharedWinePrefix": ""
+  },
+  "roots": [
+    "/home/me/.config/GameLib",
+    "Games/GameLib",
+    "Games/GameLib/Prefixes",
+    "Games/GameLib/Prefixes/default",
+    "Games/GameLib/Prefixes/shared",
+    "/mnt/games/install"
+  ]
+}

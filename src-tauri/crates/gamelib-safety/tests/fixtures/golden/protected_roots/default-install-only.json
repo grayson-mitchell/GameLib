@@ -1,0 +1,21 @@
+{
+  "description": "only the default install path is set",
+  "inputs": {
+    "userHome": "/home/me",
+    "appFolder": "/home/me/.config/GameLib",
+    "defaultInstallPath": "/mnt/games/install"
+  },
+  "roots": [
+    "/home/me",
+    "/home/me/.config/GameLib",
+    "/home/me/Games/GameLib",
+    "/home/me/Games/GameLib/Prefixes",
+    "/home/me/Games/GameLib/Prefixes/default",
+    "/home/me/Games/GameLib/Prefixes/shared",
+    "/mnt/games/install",
+    "/home/me/Desktop",
+    "/home/me/Documents",
+    "/home/me/Downloads",
+    "/home/me/Applications"
+  ]
+}

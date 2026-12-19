@@ -1,0 +1,19 @@
+{
+  "description": "neither setting is there",
+  "inputs": {
+    "userHome": "/home/me",
+    "appFolder": "/home/me/.config/GameLib"
+  },
+  "roots": [
+    "/home/me",
+    "/home/me/.config/GameLib",
+    "/home/me/Games/GameLib",
+    "/home/me/Games/GameLib/Prefixes",
+    "/home/me/Games/GameLib/Prefixes/default",
+    "/home/me/Games/GameLib/Prefixes/shared",
+    "/home/me/Desktop",
+    "/home/me/Documents",
+    "/home/me/Downloads",
+    "/home/me/Applications"
+  ]
+}
