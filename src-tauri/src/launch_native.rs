@@ -3,8 +3,8 @@
 //! [`run_launch`] waits on [`settings_barrier`] before anything reads a setting, so a launch sent just after a
 //! settings change uses it, whoever asked for it. The launch then runs on a plain thread: a funnel runner through
 //! [`launch_run_over`], a Steam game through the `steamlaunch_play` arm's own body, in process, behind the hide of the
-//! main window when the settings ask for it. [`launch_in_process`] is the entry point for a caller inside the shell
-//! (the tray).
+//! main window when the settings ask for it. [`launch`] is the renderer's native invoke, which bounds its input first
+//! (98.2-06), and [`launch_in_process`] is the entry point for a caller inside the shell (the tray).
 //!
 //! **Rust shutdown contract.** The thread is named `launch` and holds a `Registrant` of the same name for as long as
 //! the launch lasts, which for the funnel is the whole game session; the funnel and the Steam op watch the token and
@@ -12,7 +12,9 @@
 //! their own through `gamelib-proc`.
 
 use crate::launch_dispatch::{funnel_host, launch_ctx, launch_run_over};
-use crate::native_router::{on_plain_thread, AppOp, NativeCtx, NativeHost};
+use crate::native_router::{
+    invalid_args, on_plain_thread, AppOp, NativeCtx, NativeFuture, NativeHost,
+};
 use crate::settings_native::{boot_facts, settings_barrier};
 use crate::steamlaunch_dispatch::rpc_steamlaunch_play;
 use crate::{engine_dispatch, shell_log};
@@ -103,12 +105,134 @@ fn failure_line(failure: &Failure) -> String {
     }
 }
 
+/// The longest `appName`, the game's or a DLC's, in UTF-16 units (a JavaScript string's length).
+const APP_NAME_MAX: usize = 256;
+/// The most `args` a launch may carry, and the longest of them in UTF-16 units.
+const ARGS_MAX: usize = 1024;
+const ARG_MAX: usize = 8192;
+/// The longest text of a launch option, in UTF-16 units.
+const OPTION_TEXT_MAX: usize = 4096;
+/// The members a launch request may have.
+const MEMBERS: [&str; 5] = [
+    "appName",
+    "runner",
+    "launchArguments",
+    "skipVersionCheck",
+    "args",
+];
+
 /// A refused renderer argument: the zod path and code the sidecar's schema answered, never the value.
 type Rejection = (String, &'static str);
 
-/// Decodes the invoke's arguments as the sidecar's schema did.
-fn parse_launch(_args: &[Value]) -> Result<(), Rejection> {
+fn refused(path: impl Into<String>, code: &'static str) -> Rejection {
+    (path.into(), code)
+}
+
+/// A string of at most `max` UTF-16 units.
+fn text<'a>(value: Option<&'a Value>, path: &str, max: usize) -> Result<&'a str, Rejection> {
+    let Some(Value::String(text)) = value else {
+        return Err(refused(path, "invalid_type"));
+    };
+    if text.encode_utf16().count() > max {
+        return Err(refused(path, "too_big"));
+    }
+    Ok(text)
+}
+
+/// Whether `option` is one of the three strict objects a launch option may be.
+fn is_launch_option(option: &Value) -> bool {
+    let Some(map) = option.as_object() else {
+        return false;
+    };
+    let only = |keys: &[&str]| map.keys().all(|key| keys.contains(&key.as_str()));
+    let holds = |key: &str, max: usize| text(map.get(key), key, max).is_ok();
+    match map.get("type").map(Value::as_str) {
+        None | Some(Some("basic")) => {
+            only(&["type", "name", "parameters"])
+                && holds("name", OPTION_TEXT_MAX)
+                && holds("parameters", OPTION_TEXT_MAX)
+        }
+        Some(Some("altExe")) => {
+            only(&["type", "executable"]) && holds("executable", OPTION_TEXT_MAX)
+        }
+        Some(Some("dlc")) => {
+            only(&["type", "dlcAppName", "dlcTitle"])
+                && text(map.get("dlcAppName"), "dlcAppName", APP_NAME_MAX)
+                    .is_ok_and(|name| !name.is_empty())
+                && holds("dlcTitle", OPTION_TEXT_MAX)
+        }
+        _ => false,
+    }
+}
+
+/// Decodes the invoke's arguments as the sidecar's schema did: exactly one object, with no member but [`MEMBERS`] and
+/// each within its bound. `runner` is any string here; the body's guard decides which of them launch (T-98.2-13,
+/// T-98.2-53).
+fn parse_launch(args: &[Value]) -> Result<(), Rejection> {
+    let request = match args {
+        [] => return Err(refused("(args)", "too_small")),
+        [Value::Object(request)] => request,
+        [_] => return Err(refused("0", "invalid_type")),
+        _ => return Err(refused("(args)", "too_big")),
+    };
+    if request.keys().any(|key| !MEMBERS.contains(&key.as_str())) {
+        return Err(refused("0", "unrecognized_keys"));
+    }
+    if text(request.get("appName"), "0.appName", APP_NAME_MAX)?.is_empty() {
+        return Err(refused("0.appName", "too_small"));
+    }
+    if !request.get("runner").is_some_and(Value::is_string) {
+        return Err(refused("0.runner", "invalid_type"));
+    }
+    if let Some(option) = request.get("launchArguments") {
+        if !is_launch_option(option) {
+            return Err(refused("0.launchArguments", "invalid_union"));
+        }
+    }
+    if let Some(skip) = request.get("skipVersionCheck") {
+        if !skip.is_boolean() {
+            return Err(refused("0.skipVersionCheck", "invalid_type"));
+        }
+    }
+    let Some(launch_args) = request.get("args") else {
+        return Ok(());
+    };
+    let Some(launch_args) = launch_args.as_array() else {
+        return Err(refused("0.args", "invalid_type"));
+    };
+    if launch_args.len() > ARGS_MAX {
+        return Err(refused("0.args", "too_big"));
+    }
+    for (index, arg) in launch_args.iter().enumerate() {
+        text(Some(arg), &format!("0.args.{index}"), ARG_MAX)?;
+    }
     Ok(())
+}
+
+/// The native `launch` invoke (98.2-06), the renderer's Play: the bounds, then [`run_launch`]. It resolves when the
+/// launch is over. The launch is on its own thread, so no other invoke of the slice waits for it (T-98.2-14).
+pub(crate) fn launch(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    launch_over(ctx, args, LaunchDeps::shell)
+}
+
+/// [`launch`] over given deps, taken only once the request is admitted. A valid request is always answered a status:
+/// a body that did not run (a panic, or exit taking the settings worker) is `error`, never a rejected invoke.
+fn launch_over(
+    ctx: Arc<NativeCtx>,
+    mut args: Vec<Value>,
+    deps: impl FnOnce() -> LaunchDeps + Send + 'static,
+) -> NativeFuture {
+    Box::pin(async move {
+        parse_launch(&args)
+            .map_err(|(path, code)| invalid_args("launch", &[path.as_str()], &[code]))?;
+        match run_launch(ctx, args.swap_remove(0), deps()).await {
+            Ok(answer) => Ok(answer),
+            Err(_) => {
+                shell_log("launch: the launch body did not run to an answer");
+                Ok(json!({ "status": "error" }))
+            }
+        }
+    })
 }
 
 /// The shared body of a Play: `request` is the invoke's one argument, the answer its `{ status }`. It resolves when the
@@ -165,8 +289,8 @@ mod tests {
     use gamelib_testutil::FakeHome;
     use serde_json::{json, Value};
 
-    use super::{launch_in_process_over, parse_launch, run_launch, LaunchDeps};
-    use crate::native_router::{AppOp, NativeCtx, NativeHost, NativeSendJob};
+    use super::{launch_in_process_over, launch_over, parse_launch, run_launch, LaunchDeps};
+    use crate::native_router::{AppOp, NativeCtx, NativeHost, NativeRouter, NativeSendJob};
     use crate::settings_native::{barrier_probe_ctx, parse_set_setting, slow_set_setting_ctx};
 
     /// How late the slow slice stores a setting: long against the microseconds a launch takes to reach its read.
@@ -442,7 +566,11 @@ mod tests {
             (vec![with("appName", json!(7))], "0.appName", "invalid_type"),
             (vec![with("appName", json!(""))], "0.appName", "too_small"),
             (vec![with("appName", text(257))], "0.appName", "too_big"),
-            (vec![json!({ "appName": "abc" })], "0.runner", "invalid_type"),
+            (
+                vec![json!({ "appName": "abc" })],
+                "0.runner",
+                "invalid_type",
+            ),
             (vec![with("runner", json!(7))], "0.runner", "invalid_type"),
             (
                 vec![with("skipVersionCheck", json!("yes"))],
@@ -456,9 +584,21 @@ mod tests {
             ),
             (vec![with("args", json!("-x"))], "0.args", "invalid_type"),
             (vec![with("args", Value::Null)], "0.args", "invalid_type"),
-            (vec![with("args", json!(vec!["a"; 1025]))], "0.args", "too_big"),
-            (vec![with("args", json!(["a", 1]))], "0.args.1", "invalid_type"),
-            (vec![with("args", json!([text(8193)]))], "0.args.0", "too_big"),
+            (
+                vec![with("args", json!(vec!["a"; 1025]))],
+                "0.args",
+                "too_big",
+            ),
+            (
+                vec![with("args", json!(["a", 1]))],
+                "0.args.1",
+                "invalid_type",
+            ),
+            (
+                vec![with("args", json!([text(8193)]))],
+                "0.args.0",
+                "too_big",
+            ),
         ];
         for (args, path, code) in cases {
             assert_eq!(
@@ -520,5 +660,56 @@ mod tests {
             "args": vec![text(8192); 1024],
         });
         assert_eq!(refusal(&[request]), None);
+    }
+
+    /// The renderer's invoke answers the funnel's status, and a body that did not run answers `error`.
+    #[test]
+    fn the_native_invoke_answers_a_status_and_never_rejects_a_launch_that_failed() {
+        let log = Seen::default();
+        let ctx = ctx_over(&log);
+        let request = || vec![json!({ "appName": "Alpha", "runner": "gog" })];
+        let done = deps(&log, None, json!({ "status": "abort" }));
+        let answer =
+            tauri::async_runtime::block_on(launch_over(Arc::clone(&ctx), request(), move || done));
+        assert_eq!(answer, Ok(json!({ "status": "abort" })));
+
+        let mut broken = deps(&log, None, Value::Null);
+        broken.funnel = Box::new(|_| panic!("the funnel broke"));
+        let answer = tauri::async_runtime::block_on(launch_over(ctx, request(), move || broken));
+        assert_eq!(answer, Ok(json!({ "status": "error" })));
+    }
+
+    /// T-98.2-14: a launch lasts as long as the game, on a thread of its own, so another invoke of its slice answers
+    /// while it is held.
+    #[test]
+    fn another_invoke_on_the_slice_answers_while_a_launch_is_held() {
+        const WAIT: Duration = Duration::from_secs(10);
+        let log = Seen::default();
+        let router = NativeRouter::with_shutdown(ctx_over(&log), Shutdown::new());
+        let (reached, at_funnel) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let mut deps = deps(&log, None, Value::Null);
+        deps.funnel = Box::new(move |_| {
+            let thread = std::thread::current().name().map(str::to_string);
+            reached.send(thread).map_err(|e| e.to_string())?;
+            held.recv_timeout(WAIT).map_err(|e| e.to_string())?;
+            Ok(json!({ "status": "done" }))
+        });
+        let request = vec![json!({ "appName": "Alpha", "runner": "gog" })];
+        let launch = tauri::async_runtime::spawn(launch_over(router.ctx(), request, move || deps));
+        let thread = at_funnel
+            .recv_timeout(WAIT)
+            .expect("the launch reaches the funnel");
+        assert_eq!(thread.as_deref(), Some("launch"));
+
+        let other = router
+            .invoke_handler("steamAdoptionStatus")
+            .expect("a channel of the slice");
+        let answer = tauri::async_runtime::block_on(other(router.ctx(), vec![json!("570")]));
+        assert!(answer.is_ok(), "{answer:?}");
+
+        release.send(()).expect("the launch is still held");
+        let answer = tauri::async_runtime::block_on(launch).expect("the task joins");
+        assert_eq!(answer, Ok(json!({ "status": "done" })));
     }
 }

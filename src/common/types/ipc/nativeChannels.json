@@ -4348,6 +4348,53 @@
         ["570", null, null]
       ]
     },
+    "launch": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ appName: string (1..256 UTF-16 units), runner: string, launchArguments?: LaunchOption, skipVersionCheck?: boolean, args?: string[] (at most 1024 of at most 8192) }",
+          "strict": true
+        }
+      ],
+      "returns": "{ status: 'done' | 'error' | 'abort' }",
+      "valid": [
+        [{ "appName": "abc", "runner": "gog" }],
+        [
+          {
+            "appName": "abc",
+            "runner": "legendary",
+            "launchArguments": {
+              "type": "dlc",
+              "dlcAppName": "d",
+              "dlcTitle": "D"
+            },
+            "skipVersionCheck": true,
+            "args": ["-x"]
+          }
+        ],
+        [{ "appName": "abc", "runner": "steam", "args": [] }],
+        [{ "appName": "abc", "runner": "epic" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [{ "runner": "gog" }],
+        [{ "appName": "abc" }],
+        [{ "appName": "", "runner": "gog" }],
+        [{ "appName": 7, "runner": "gog" }],
+        [{ "appName": "abc", "runner": 7 }],
+        [{ "appName": "abc", "runner": "gog", "extra": 1 }],
+        [{ "appName": "abc", "runner": "gog", "launchArguments": "-x" }],
+        [{ "appName": "abc", "runner": "gog", "launchArguments": {} }],
+        [{ "appName": "abc", "runner": "gog", "skipVersionCheck": "yes" }],
+        [{ "appName": "abc", "runner": "gog", "args": "-x" }],
+        [{ "appName": "abc", "runner": "gog", "args": [1] }],
+        [{ "appName": "abc", "runner": "gog" }, "extra"]
+      ]
+    },
     "steamAdoptionStatus": {
       "kind": "invoke",
       "slice": "steamlaunch",

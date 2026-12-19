@@ -29,10 +29,9 @@
  * `import ... from 'electron'`. Left unmocked, every real flow handler
  * would run against those generic fixtures instead of THIS plan's actual
  * sidecar transport (no `shell` export at all in the adjacent manual mock,
- * and a differently-rooted `app.getPath`), so neither the
- * `shell.openExternal` -> `openExternal` RPC frame bridge nor the
+ * and a differently-rooted `app.getPath`), so the
  * `BrowserWindow.webContents.send` -> `pushGameToLibrary` notification
- * bridge — the exact seams this test exists to prove — would ever be
+ * bridge — a seam this test exists to prove — would never be
  * exercised. `jest.requireActual` resolves the SAME singleton module
  * instance `bootstrap.ts`/`sidecarRpc.ts` bind their transport onto, so this
  * is the real platformApi (over the production store), wired through Jest's mock system
@@ -43,17 +42,15 @@
  * `getClient`, mirroring library.test.ts's own LIB-01 convention) and
  * `backend/utils`'s `getSteamLibraries` (no real on-disk Steam install in
  * CI) are stubbed; `backend/constants/environment` is pinned to
- * `isMac:false` so `SteamGame.launch()`'s bottle-eligibility/metadata-fetch
- * branches (mac-only) never fire, keeping this test on the native
- * steam:// action-flow branch without a real network call to the Steam
- * store API. Every other module in the read/action flow paths (library.ts,
+ * `isMac:false` so no mac-only metadata fetch reaches the Steam store API.
+ * Every other module in the read/action flow paths (library.ts,
  * games.ts, stores.ts, backend/ipc.ts, main_window.ts,
  * platform/index.ts, sidecarRpc.ts, bootstrap.ts, steamFlowRegistration.ts,
  * handlers.ts) runs for real, unmodified.
  *
  * Assertions are made only on the observable RPC frames (SidecarRpcResponse
- * / SidecarNotification / the openExternal SidecarRpcRequest) — never on
- * internals — per the plan's own acceptance criteria.
+ * / SidecarNotification) — never on internals — per the plan's own
+ * acceptance criteria.
  */
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 
@@ -115,13 +112,8 @@ jest.mock('backend/utils', () => ({
   getFileSize: jest.fn()
 }))
 
-// ── backend/constants/environment mock — pins the native (non-bottle,
-// non-mac-metadata-fetch) branch deterministically regardless of the host
-// OS running this test ───────────────────────────────────────────────────────
-// The runtime `process.platform` pin below is also needed: since 721c2fa01 `shell.openExternal`
-// calls `shouldOpenInBackground(process.platform, ...)` at call time, so on a Mac the
-// `isMac:false` mock alone still spawns a real detached `/usr/bin/open -g steam://...`
-// and never writes the `openExternal` frame.
+// ── backend/constants/environment mock — pins the non-mac host facts regardless of the
+// OS running this test ────────────────────────────────────────────────────────
 jest.mock('backend/constants/environment', () => ({
   isWindows: false,
   isMac: false,
@@ -189,16 +181,6 @@ async function flush(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
   await new Promise((resolve) => setImmediate(resolve))
 }
-
-// Pin the native Linux branch of shell.openExternal regardless of host OS (see the
-// environment mock above): restored afterAll, same idiom as openExternalBackground.test.ts.
-const realPlatform = process.platform
-beforeAll(() => {
-  Object.defineProperty(process, 'platform', { value: 'linux' })
-})
-afterAll(() => {
-  Object.defineProperty(process, 'platform', { value: realPlatform })
-})
 
 describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
   beforeEach(() => {
@@ -292,67 +274,8 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
     })
   })
 
-  /** Answers each `steamlaunch_play` rustInvoke frame with `reply` (the Rust Play, 90.2-24); returns those frames. */
-  function answerSteamPlay(
-    input: import('stream').PassThrough,
-    frames: Array<Record<string, unknown>>,
-    reply: { ok: true; result: unknown } | { ok: false; error: string }
-  ): Array<Record<string, unknown>> {
-    const calls = frames.filter(
-      (frame) =>
-        frame.kind === 'rustInvoke' && frame.channel === 'steamlaunch_play'
-    )
-    for (const call of calls)
-      input.write(`${JSON.stringify({ id: call.id, ...reply })}\n`)
-    return calls
-  }
-
-  // Test 2 (action flow): dispatching a `launch` invoke frame for a numeric-appId steam game is one Rust Play with
-  // that appId (90.2-24). Rust builds and opens the steam://rungameid/<id> URL itself (the Rust launch golden set holds
-  // it), so the sidecar emits no openExternal frame of its own, and a launched Play answers done.
-  it('Test 2 (action flow): launch invoke for a numeric appId is one Rust Play with that appId, answering done', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'launch-1', 'launch', [
-      { appName: '999002', runner: 'steam' }
-    ])
-    await flush()
-    const calls = answerSteamPlay(input, frames, { ok: true, result: true })
-    await flush()
-
-    expect(calls.map((frame) => frame.args)).toEqual([[{ appId: '999002' }]])
-    expect(
-      frames.find((frame) => frame.kind === 'openExternal')
-    ).toBeUndefined()
-    expect(frames.find((frame) => frame.id === 'launch-1')).toMatchObject({
-      id: 'launch-1',
-      ok: true,
-      result: { status: 'done' }
-    })
-  })
-
-  // Test 3 (guard): a non-numeric appId opens nothing (T-03-01, T-90.2-55): Rust's Play refuses it at its u32 parse,
-  // and the refusal reaches the renderer as the error status, not a rejected invoke.
-  it('Test 3 (guard): launch invoke for a non-numeric appId opens nothing and answers the error status', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'launch-2', 'launch', [
-      { appName: '../../etc/passwd', runner: 'steam' }
-    ])
-    await flush()
-    answerSteamPlay(input, frames, {
-      ok: false,
-      error: 'steamlaunch_play: appId is not a u32'
-    })
-    await flush()
-
-    expect(
-      frames.find((frame) => frame.kind === 'openExternal')
-    ).toBeUndefined()
-    expect(frames.find((frame) => frame.id === 'launch-2')).toMatchObject({
-      id: 'launch-2',
-      ok: true,
-      result: { status: 'error' }
-    })
-  })
+  // Test 2 and Test 3 (the `launch` invoke) went with the channel in 98.2-06: Play is a native invoke of the Rust
+  // shell, held by `gamelib-app`'s `golden/launch` and `launch_native`'s tests.
 
   // Test 4 (snapshot) and the Phase 29 Plan 06 storeSet/storeDelete/storeNew cases drove the
   // sidecar's store read and write handlers. Since 85-16/85-17 the renderer's store channels are

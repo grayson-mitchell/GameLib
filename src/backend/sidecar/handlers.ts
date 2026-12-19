@@ -115,12 +115,9 @@ export function registerHandlers(deps: {
   registerSteamFlows({
     ipc,
     appRuntime: deps.services.appRuntime,
-    config: deps.services.config,
-    appState: deps.services.host.appState,
     managers: deps.services.managers,
     stores: deps.services.stores,
     steamInstallRuntime: deps.services.steamInstallRuntime,
-    launcher: deps.services.launcher,
     notifications: deps.services.host.notifications,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     steamSession: deps.services.steamSession,

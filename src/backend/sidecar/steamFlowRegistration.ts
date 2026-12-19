@@ -1,10 +1,10 @@
 /**
  * Curated Steam E2E flow channel registration (Phase 27 Plan 04).
  *
- * Registers exactly the two invoke handlers the skeleton's real Steam flows
- * need onto platformApi's `ipcMain` recorder, importing the REAL backend
- * code paths unchanged (per the plan's own objective — prove the real logic
- * runs behind the new transport, not a reimplementation):
+ * Registers the invoke handler of the skeleton's real Steam read flow onto
+ * platformApi's `ipcMain` recorder, importing the REAL backend code path
+ * unchanged (per the plan's own objective — prove the real logic runs behind
+ * the new transport, not a reimplementation):
  *
  *   - `refreshLibrary` -> the real `managers.library[runner].refresh()`
  *     (Gap cycle 4, plan 34.5-33 — see below), which for `steam` ALREADY
@@ -14,26 +14,12 @@
  *     once `backend/ipc.ts`'s `sendFrontendMessage` -> the (removed) main-window accessor ->
  *     platformApi's fake `BrowserWindow.webContents.send` is wired to the
  *     RPC transport (27-02). Nothing here re-implements that push.
- *   - `launch` -> runner-aware dispatch through the managers library (GAP
- *     CYCLE 6, plan 34.5-46 — see below). `runner === 'steam'` keeps the
- *     curated native path — `managers.library.steam.getGame(appName)` +
- *     `SteamGame.launch()`'s native branch, which already funnels through
- *     `buildSteamProtocolUrl` (T-27-08's numeric-appId guard) +
- *     `shell.openExternal` (bridged to the Rust opener by platformApi's
- *     `shell.openExternal` forwarder, 27-02). Every other runner delegates
- *     to `launcher.ts`'s `launchEventCallback`, the same dispatch this
- *     module already reproduces for `refreshLibrary` below.
  *
- * Curated-import rule (unchanged in spirit, narrowed in scope by GAP CYCLE
- * 6): this module's import graph is held to exactly what its two flows
- * touch, and nothing is added without a stated reason. `launcher.ts` is
- * ALREADY in this bundle's graph — `wineToolsFlowRegistration.ts:39` imports
- * `runWineCommand`/`validWine` from it, and `handlers.ts` registers that
- * module's flows — so importing `launchEventCallback` from the same module
- * here adds zero new files to the bundle. The `SteamGame` DIRECT import this
- * paragraph used to defend is gone (see GAP CYCLE 6 below); the managers library
- * (already this file's load-bearing first import) is the single source of
- * dispatch truth for every runner, Steam included.
+ * `launch`, the action flow this module also registered, is a native invoke
+ * of the Rust shell since 98.2-06 (`src-tauri/src/launch_native.rs`).
+ *
+ * Curated-import rule: this module's import graph is held to exactly what its
+ * flows touch, and nothing is added without a stated reason.
  *
  * GAP CYCLE 4 (34.5-33, Routing item 1): `refreshLibrary` used to be an
  * argument-less Phase 27 walking-skeleton stub that unconditionally called
@@ -55,20 +41,6 @@
  * branch and threw `unknown runner 'null'`, failing the refresh outright.
  * `handleRefreshLibrary`'s gate now excludes `null` alongside `undefined`;
  * see the comment directly above that gate for the full mechanism.
- *
- * GAP CYCLE 6 (34.5-46): `handleLaunch` was runner-BLIND — it unconditionally
- * did `const game = new SteamGame(appName)`, ignoring the `runner` field
- * already present on `LaunchParams`, so ANY runner's launch reached the Steam
- * native path and tried to build a `steam://rungameid/<appName>` URL for it.
- * Live-observed twice in `gamelib.log`: `[Steam]: SteamGame: launching appId
- * 1207659037 via steam://rungameid/1207659037` for a title whose `runner` is
- * `gog`. Structurally the same shape 34.5-33 fixed for `refreshLibrary` above,
- * left behind because that plan's routing item named only the read flow.
- * `handleLaunch` below now dispatches on `runner` through the managers library
- * with the same own-property fail-closed guard as `handleRefreshLibrary`
- * (T-34.5-C4-10 mitigation, restated as T-34.5-46-01) — an unrecognised
- * runner returns `{ status: 'error' }` and is structurally incapable of
- * falling through to the Steam branch.
  */
 
 // 66.1-22: the former load-bearing `import { managers.library } from '../storeManagers'`
@@ -76,41 +48,15 @@
 // module cannot re-enter storeManagers/index.ts mid-evaluation.
 import type { AppRuntimeSlice } from 'backend/appRuntime'
 import type { SendFrontendMessage } from '../host/frontendMessage'
-import { isStore, storeCapabilities } from 'common/storeCapabilities'
+import { isStore } from 'common/storeCapabilities'
 
 import type { IpcRegistry } from './ipcRegistry'
-import type { GlobalConfigSlice } from '../config'
-import type { AppState } from '../host/appState'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import { recomputeHumbleOwnership } from '../humbleshortcuts/humbleOwnership'
-import { isMac } from '../constants/environment'
-// launchEventCallback: the real Wine/GameConfig/DownloadManager pipeline
-// every non-Steam runner's launch must go through (GAP CYCLE 6, 34.5-46).
-// Reasons this is safe to import here: (a) `launcher.ts` is ALREADY in this
-// bundle's graph via `wineToolsFlowRegistration.ts:39`'s `runWineCommand`/
-// `validWine` import, so this adds no new module; (b) the non-Steam managers
-// dereference their `logWriter` argument unconditionally (e.g.
-// `gog/games.ts:542,545` — `prepareLaunch`/`logWriter.logError`), and
-// `launchEventCallback`'s own `createGameLogWriter(appName, runner)` call is
-// the only thing in the tree that produces a real one; (c) it also supplies
-// `sendGameStatusUpdate`, the install-path existence precheck, save sync and
-// the before/after-launch scripts, all of which the renderer's tile state
-// depends on. Steam does NOT go through this path — see the `runner ===
-// 'steam'` branch in `handleLaunch` below for why.
-// The Steam launch (GAP CYCLE 35-20, D-35-19-06; 90.2-24): the Steam router's Play,
-// `getGame(appId).launch(...)`, shared with `protocol.ts`'s `gamelib://` deep-link branch. Rust's
-// Play owns the launch, the single flight and the recent-games side effect — see the
-// `runner === 'steam'` branch's own comment below.
 import type { BootServices } from '../services/types'
-import type LogWriter from '../logger/targetWriter'
 import { logInfo, logWarning, LogPrefix, RunnerToLogPrefixMap } from '../logger'
-import type {
-  AppSettings,
-  LaunchParams,
-  Runner,
-  StatusPromise
-} from 'common/types'
-// SHELL_WINDOW_FOCUSED: the third channel registerSteamFlows() below owns (quick-260908-ci2).
+import type { Runner } from 'common/types'
+// SHELL_WINDOW_FOCUSED: the second channel registerSteamFlows() below owns (quick-260908-ci2).
 // Adds zero new files to this module's curated import graph -- the managers library (the
 // consumer below dispatches through it) is already this file's load-bearing FIRST import.
 import { SHELL_WINDOW_FOCUSED } from 'common/types/sidecarTransport'
@@ -282,147 +228,10 @@ async function handleRefreshLibrary(
 }
 
 /**
- * Whether a Steam Play hides GameLib first (quick 261108-kpc). macOS restores a
- * hidden app from the Dock, so it needs no tray icon; elsewhere the tray is the
- * way back. Its matrix is recorded for `gamelib_app::launch` (98.2-05).
- */
-export function hidesOnLaunch(
-  {
-    minimizeOnLaunch,
-    noTrayIcon
-  }: Pick<AppSettings, 'minimizeOnLaunch' | 'noTrayIcon'>,
-  isMacHost: boolean
-): boolean {
-  return Boolean(minimizeOnLaunch && (isMacHost || !noTrayIcon))
-}
-
-/**
- * The `launch` handler body, extracted for the same one-line-registration
- * reason as `handleRefreshLibrary` above.
- *
- * GAP CYCLE 6 (34.5-46): dispatches on `runner` through the managers library
- * — the map, not `new SteamGame(...)`, so the map is the single source of
- * dispatch truth for every runner, matching `handleRefreshLibrary`'s own
- * pattern. Guards `runner` FIRST, before touching the map at all: an
- * unrecognised, absent, or prototype-chain runner returns `{ status: 'error'
- * }` and is structurally incapable of reaching the Steam branch — silently
- * launching Steam for an unrecognised runner is the exact confused-deputy
- * shape (T-34.5-46-03) this fix exists to close.
- */
-async function handleLaunch(
-  deps: SteamFlowDeps,
-  _event: unknown,
-  ...args: unknown[]
-): Promise<Awaited<StatusPromise>> {
-  const params = (args[0] ?? {}) as Partial<LaunchParams>
-  const {
-    appName,
-    runner: rawRunner,
-    launchArguments,
-    args: launchArgs,
-    skipVersionCheck
-  } = params
-
-  // Guard first, dispatch second (T-34.5-46-01 mitigation — own-property
-  // form only, never `in` and never a bare index truth test; see the
-  // identical reasoning at `handleRefreshLibrary`'s T-34.5-C4-10 guard
-  // above). A bare `managers.library[rawRunner]` index resolves through
-  // `Object.prototype`, so `constructor`/`toString`/`valueOf`/
-  // `hasOwnProperty` come back as FUNCTIONS rather than `undefined` and
-  // would slip past a truthiness check.
-  if (
-    typeof appName !== 'string' ||
-    appName.length === 0 ||
-    typeof rawRunner !== 'string' ||
-    !Object.prototype.hasOwnProperty.call(deps.managers.library, rawRunner)
-  ) {
-    logWarning(
-      `launch failed runner=${rawRunner} appName=${appName}: unknown runner`,
-      LogPrefix.Backend
-    )
-    return { status: 'error' }
-  }
-
-  const runner = rawRunner
-
-  // Steam keeps TODAY'S curated behaviour byte-for-byte: SteamGame.launch()'s
-  // native branch already funnels through buildSteamProtocolUrl (T-27-08's
-  // numeric-appId guard) + shell.openExternal. The LogWriter parameter is
-  // unused by that branch (retained only for the shared Game interface
-  // signature) — a headless sidecar has no per-game log-file lifecycle,
-  // which belongs to launcher.ts's full pipeline. This is now load-bearing
-  // in a SECOND way: it documents exactly why the OTHER branch (below)
-  // cannot reuse this `undefined` LogWriter — the non-Steam managers
-  // dereference it unconditionally and would throw.
-  //
-  // Steam deliberately does NOT go through `launchEventCallback`: the Steam
-  // native path hands off to the Steam client via `steam://rungameid`
-  // instead of running a local binary, so `launchEventCallback`'s
-  // `existsSync(gameInfo.install.install_path)` precheck and its
-  // `askForceUninstall` branch would abort a perfectly valid Steam launch.
-  // That branch is live-proven working and is preserved on purpose, not by
-  // omission.
-  //
-  // GAP CYCLE 35-20 (D-35-19-06, live-gate criteria 6/10): this branch used
-  // to call `game.launch()` directly and return, which meant a Steam launch
-  // through this handler wrote NO `games.recent` entry — the recent-games
-  // side effect every other runner gets from `launchEventCallback`.
-  // The Steam router's Play (90.2-24: Rust's `steamlaunch_play`, and the TS
-  // bridge branch inside the flight Rust adopted) now owns both the launch
-  // and that side effect, shared with `protocol.ts`'s deep-link branch so the
-  // two paths cannot drift again.
-  if (storeCapabilities[runner].launchHandedToClient) {
-    // "Hide GameLib for every launch" (quick 261108-kpc). Done here, not inside
-    // the Play: protocol.ts also calls that and owns its own (shortcut) decision.
-    if (hidesOnLaunch(deps.config.getSettings(), isMac)) {
-      deps.appState.hideMainWindow()
-    }
-    // 90.2-24 (SC3): the Steam router's Play is one Rust call (the single flight, the route, the recent game) and,
-    // for a bridge or bottle route, the TS bridge branch inside the flight Rust adopted.
-    // 90.2-24: a Play Rust refuses (a non-numeric appId fails its u32 parse, T-90.2-55) or a lost rustInvoke rejects;
-    // the renderer still gets the error status every other runner's failed launch answers, never a rejected invoke.
-    try {
-      const launched = await deps.managers.library.steam
-        .getGame(appName)
-        .launch(undefined as unknown as LogWriter)
-      return { status: launched ? 'done' : 'error' }
-    } catch (err) {
-      logWarning(
-        [`launch failed runner=${runner} appName=${appName}:`, err],
-        RunnerToLogPrefixMap[runner]
-      )
-      return { status: 'error' }
-    }
-  }
-
-  // Every other runner delegates to launchEventCallback — see the import
-  // comment above for why this is safe and what it supplies beyond a bare
-  // Game.launch() call. Caught here (T-34.5-46-04 mitigation) so an
-  // unhandled rejection inside a sidecar invoke handler — the exact shape
-  // `sidecarRejectionGuard.test.ts` exists to catch — cannot escape this
-  // handler.
-  try {
-    return await deps.launcher.launchEventCallback({
-      appName,
-      runner,
-      launchArguments,
-      args: launchArgs,
-      skipVersionCheck
-    })
-  } catch (err) {
-    logWarning(
-      [`launch failed runner=${runner} appName=${appName}:`, err],
-      RunnerToLogPrefixMap[runner]
-    )
-    return { status: 'error' }
-  }
-}
-
-/**
- * Registers `refreshLibrary` (read-flow), `launch` (action-flow), and
- * `shellWindowFocused` (install-state refresh trigger) — the first two as
- * `ipcMain.handle` invoke handlers, the last as an `ipcMain.on` send
- * listener. Called once from `handlers.ts` — this module owns no side
+ * Registers `refreshLibrary` (read-flow) and `shellWindowFocused`
+ * (install-state refresh trigger), the first as an `ipcMain.handle` invoke
+ * handler and the second as an `ipcMain.on` send listener. `launch` is a
+ * native invoke of the Rust shell since 98.2-06. Called once from `handlers.ts` — this module owns no side
  * effects at import time beyond registration; the caller decides when
  * registration onto the handler registry happens.
  */
@@ -432,11 +241,8 @@ export type SteamFlowDeps = Pick<
 > &
   AppRuntimeSlice<'events'> & {
     ipc: Pick<IpcRegistry, 'handle' | 'on'>
-    config: Pick<GlobalConfigSlice, 'getSettings'>
-    appState: Pick<AppState, 'hideMainWindow'>
     notifications: Pick<BootServices['host']['notifications'], 'show'>
     sendFrontendMessage: SendFrontendMessage
-    launcher: Pick<BootServices['launcher'], 'launchEventCallback'>
     /** The boot-owned auth trigger the refresh dispatch notes into: its label and its one-shot logon grant (D-66.3-13). */
     steamSession: Pick<BootServices['steamSession'], 'authTrigger'>
     /** The Rust transport the Humble ownership recompute after a Steam-inclusive refresh is made over (94-29, D-24). */
@@ -446,9 +252,6 @@ export type SteamFlowDeps = Pick<
 export function registerSteamFlows(deps: SteamFlowDeps): void {
   deps.ipc.handle('refreshLibrary', (event: unknown, ...args: unknown[]) =>
     handleRefreshLibrary(deps, event, ...args)
-  )
-  deps.ipc.handle('launch', (event: unknown, ...args: unknown[]) =>
-    handleLaunch(deps, event, ...args)
   )
 
   // Restores the install-badge reconciliation trigger dropped in the

@@ -29,6 +29,7 @@ use crate::humble_dispatch;
 use crate::info_dispatch;
 use crate::ipc_contract::{IPC_INVALID_ARGS, IPC_INVALID_ARGS_MARKER};
 use crate::knownfix_dispatch;
+use crate::launch_native;
 use crate::legendary_native;
 use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
@@ -1406,6 +1407,9 @@ impl NativeRouter {
             steamlaunch_dispatch::steam_launch_without_steam_once,
         );
         invoke.insert("steamPlayHere", steamlaunch_dispatch::steam_play_here);
+        // Phase 98.2 (98.2-06): the renderer's Play, answered when the launch is over. It runs on its own `launch` thread,
+        // behind the settings barrier and the input bounds; the sidecar no longer registers it.
+        invoke.insert("launch", launch_native::launch);
         // Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup's three renderer channels, run over the bottled context. The
         // setup runs as a task of the session runtime; the sidecar no longer registers any of them (one owner, no
         // fallback), and `isSteamBottleProvisioned` has no renderer caller and no channel.
@@ -2516,6 +2520,8 @@ mod tests {
         "steamDirectLaunchVerdict",
         "steamLaunchWithoutSteamOnce",
         "steamPlayHere",
+        // 98.2-06: the renderer's Play, the launch body's native invoke.
+        "launch",
         "steamAdoptionStatus",
         "steamAdoptionRestartNow",
         "steamAdoptionOpenSteam",

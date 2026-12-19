@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import type { GameStatus, StatusPromise } from '../../types'
+import type { GameStatus } from '../../types'
 import type {
   SteamAdoptionStatusPayload,
   SteamBottleLaunchWaitingCause,
@@ -10,33 +10,22 @@ import type {
   SteamSetupDownloadProgress
 } from '../steam'
 import {
-  nonEmptyString,
   optionalArg,
   runnerArg,
   type InvokeFns,
   type PushFns
 } from './schemaTypes'
-import { launchOptionSchema } from './settingsSchema'
 
 // `origin` (quick-260817-d61) is observability + the Steam keyring deferral trigger ONLY: it
 // must never carry user data, hence the tight bound.
 const refreshOrigin = z.string().max(256)
 
-// D-11: strict LaunchParams, including the LaunchOption union.
-const launchParamsArg = z.strictObject({
-  appName: nonEmptyString(256),
-  runner: runnerArg(),
-  launchArguments: launchOptionSchema.optional(),
-  skipVersionCheck: z.boolean().optional(),
-  args: z.array(z.string().max(8192)).max(1024).optional()
-})
-
 export const steamAsyncArgs = {
   refreshLibrary: z.tuple([
     optionalArg(z.union([runnerArg(), z.literal('all')])),
     optionalArg(refreshOrigin)
-  ]),
-  launch: z.tuple([launchParamsArg])
+  ])
+  // The renderer's Play is a native invoke since 98.2-06 (`nativeChannels.json`); it is declared in native.ts.
   // The three game-page actions (the "Launch without Steam" verdict, its one-shot launch and "Play here") are native
   // invokes since 98.2-04; they are declared in native.ts.
   // Phase 81 D-01..D-03: the game page's pending-adoption read is a native invoke since 90.2-22 (the Rust
@@ -46,7 +35,6 @@ export const steamAsyncArgs = {
 
 interface SteamAsyncReturns {
   refreshLibrary: Promise<void>
-  launch: StatusPromise
 }
 
 // D-12: typing only, never parsed at runtime. Every payload originates in the backend, so the

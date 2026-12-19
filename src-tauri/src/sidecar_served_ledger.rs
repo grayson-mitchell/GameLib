@@ -16,7 +16,6 @@ pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("checkGameUpdates", "98.2"),
     ("clearCache", "98.2"),
     ("importGame", "98.2"),
-    ("launch", "98.2"),
     ("moveInstall", "98.2"),
     ("refreshLibrary", "98.2"),
     ("resetHeroic", "98.2"),
@@ -136,10 +135,10 @@ mod tests {
         let dropped: Vec<(&'static str, &'static str)> = SIDECAR_SERVED
             .iter()
             .copied()
-            .filter(|(c, _)| *c != "launch")
+            .filter(|(c, _)| *c != "kill")
             .collect();
         let why = equality(&dropped, &served_by_contract())
             .expect_err("a served channel missing from the ledger must fail the equality");
-        assert!(why.contains("launch"), "{why}");
+        assert!(why.contains("kill"), "{why}");
     }
 }

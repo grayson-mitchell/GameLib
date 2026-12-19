@@ -21,67 +21,10 @@ const queuePush: FixtureTable<typeof downloadQueueFrontendMessagesArgs> = {
 
 const steamAsync: FixtureTable<typeof steamAsyncArgs> = {
   // 98.2-04: the three game-page Steam actions went native (the `steamlaunch` slice), and 90.2-22 the adoption channels;
-  // their vectors live in nativeChannels.json.
+  // their vectors live in nativeChannels.json, and since 98.2-06 so do `launch`'s.
   refreshLibrary: {
     valid: [[], ['steam'], ['all', 'startup'], [null, null]],
     invalid: [['bogus'], ['all', 1], ['all', 'o'.repeat(300)]]
-  },
-  launch: {
-    valid: [
-      [{ appName: '440', runner: 'steam' }],
-      [
-        {
-          appName: '440',
-          runner: 'steam',
-          skipVersionCheck: true,
-          args: ['-windowed'],
-          launchArguments: { type: 'basic', name: 'n', parameters: 'p' }
-        }
-      ],
-      [
-        {
-          appName: '440',
-          runner: 'steam',
-          launchArguments: { name: 'n', parameters: 'p' }
-        }
-      ],
-      [
-        {
-          appName: '440',
-          runner: 'gog',
-          launchArguments: { type: 'altExe', executable: '/g/alt.exe' }
-        }
-      ],
-      [
-        {
-          appName: '440',
-          runner: 'legendary',
-          launchArguments: { type: 'dlc', dlcAppName: 'D', dlcTitle: 'DLC' }
-        }
-      ]
-    ],
-    invalid: [
-      [{ appName: '440', runner: 'steam', undeclared: 1 }],
-      [
-        {
-          appName: '440',
-          runner: 'steam',
-          launchArguments: { type: 'bogus', name: 'n', parameters: 'p' }
-        }
-      ],
-      [
-        {
-          appName: '440',
-          runner: 'steam',
-          launchArguments: { type: 'altExe', executable: '/g', extra: 1 }
-        }
-      ],
-      [],
-      [{ appName: '', runner: 'steam' }],
-      [{ appName: '440', runner: 'epic' }],
-      [{ appName: '440' }],
-      [{ appName: '440', runner: 'steam', args: [1] }]
-    ]
   }
 }
 

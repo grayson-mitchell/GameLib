@@ -1,12 +1,12 @@
 /**
- * Phase 70 (D-10, D-11): schema output and the hand-written AppSettings / GameSettings /
- * LaunchParams interfaces must be identical, both ways. The type-level checks fail `tsc`; the
+ * Phase 70 (D-10, D-11): schema output and the hand-written AppSettings / GameSettings
+ * interfaces must be identical, both ways. The type-level checks fail `tsc`; the
  * runtime checks stop a key vanishing from both sides at once, prove every setting key has a
  * valid value, and prove the values the backend itself produces pass writeConfig.
  */
 import type { z } from 'zod'
 
-import type { AppSettings, GameSettings, LaunchParams } from 'common/types'
+import type { AppSettings, GameSettings } from 'common/types'
 import {
   appSettingsSchema,
   appSettingsShape,
@@ -14,7 +14,6 @@ import {
   gameSettingsShape,
   settingKey
 } from 'common/types/ipc/settingsSchema'
-import { steamAsyncArgs } from 'common/types/ipc/steam'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
@@ -35,10 +34,6 @@ type AppParity = Expect<
 >
 type GameParity = Expect<
   Equal<Simplify<z.output<typeof gameSettingsSchema>>, Simplify<GameSettings>>
->
-type LaunchArg = (typeof steamAsyncArgs)['launch']
-type LaunchParity = Expect<
-  Equal<Simplify<z.output<LaunchArg>[0]>, Simplify<LaunchParams>>
 >
 type KeyParity = Expect<Equal<z.output<typeof settingKey>, keyof AppSettings>>
 
@@ -187,12 +182,7 @@ const configShape = appSettingsSchema.partial()
 
 describe('settings schema parity (D-10)', () => {
   it('compiles the type-level parity checks', () => {
-    const checks: [AppParity, GameParity, LaunchParity, KeyParity] = [
-      true,
-      true,
-      true,
-      true
-    ]
+    const checks: [AppParity, GameParity, KeyParity] = [true, true, true]
     expect(checks.every(Boolean)).toBe(true)
     expect(controlMustBeFalse).toBe(true)
   })

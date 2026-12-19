@@ -25,9 +25,11 @@ import type {
   InstallPlatform,
   KnowFixesInfo,
   LaunchOption,
+  LaunchParams,
   MoveGameArgs,
   Runner,
   ExecResult,
+  StatusPromise,
   WineCommandArgs,
   RuntimeName,
   SyncDirection,
@@ -758,6 +760,10 @@ export interface NativeAsync {
     appId: string,
     opts?: { windowsBuild?: boolean } | null
   ) => Promise<SteamOptInDlcInfo | null>
+  // Phase 98.2 (98.2-06): the renderer's Play, answered when the launch is over by the Rust launch body (the settings
+  // barrier, then the funnel or the Steam client's Play). The params are one strict object: `appName` 1 to 256 UTF-16
+  // units, `args` at most 1024 strings of at most 8192, `launchArguments` one of the three launch options.
+  launch: (params: LaunchParams) => StatusPromise
   // Phase 90.2 (90.2-22, D-06): the game page's pending-adoption read, answered by the Rust `steamlaunch` slice over
   // `gamelib-steamlaunch`; the reply is byte-equal to the TypeScript's, so the renderer is unchanged. `appId` is 1 to 10
   // digits (anything else is refused as invalid args, as the zod tuple did); any failure answers "not pending".

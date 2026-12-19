@@ -1,6 +1,7 @@
 //! Replays every `golden/launch` case against `gamelib_app::launch` (98.2-05).
 //!
-//! The goldens are recorded from the real TypeScript `launch` handler by `src/backend/testUtils/launchOracle`. A launch
+//! The goldens were recorded from the real TypeScript `launch` handler, which went with its recorder in 98.2-06 (the
+//! channel is native). A launch
 //! case holds the renderer's args, the hide settings, the raw reply (or rejection) the recorder fed in, every Rust
 //! request and window hide in order, and the answer the renderer got. A `hides-*` case is one row of the hide
 //! decision's matrix.
