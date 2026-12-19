@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
 status: executing
-stopped_at: Completed 98.1-16-PLAN.md
-last_updated: "2026-12-19T00:35:33.906Z"
+stopped_at: Completed 98.2-01-PLAN.md
+last_updated: "2026-12-19T01:17:05.479Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: 93c590032e439f2ac95378d02bca959423da4f3c
+state_head: 319415f9959c7e4f61a19905d4c623ebea9cee31
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 941
+  completed_plans: 942
   percent: 66
 ---
 
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
-Plan: 1 of 25
-Status: Executing Phase 98.2
+Plan: 2 of 25
+Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
@@ -1049,6 +1049,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.1 P14 | 50min | 2 tasks | 70 files |
 | Phase 98.1 P15 | 32min | 2 tasks | 57 files |
 | Phase 98.1 P16 | 56 min | 2 tasks | 15 files |
+| Phase 98.2 P01 | 37min | 2 tasks | 51 files |
 
 ## Accumulated Context
 
@@ -2541,6 +2542,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.1]: getDefaultWineBinary is dated 98.4: its one caller is config.ts getFactoryDefaults, and GlobalConfig keeps readers until 98.4
 - [Phase 98.1]: 98.1 SC2 has one named exclusion, the Steam bridge install driver's steamEngineFacts and steamPrepareFacts, owned by 98.3 SC1
 - [Phase 98.1]: settings_write_config and apply_write_config retire in 98.2 with importGame, the one TS caller left; the native launch awaits settings_barrier
+- [Phase 98.2]: 98.2-01: the launch_run arm answers launch_run:steam-not-in-funnel for a Steam game before any hook; Steam Play is steamlaunch_play only
+- [Phase 98.2]: 98.2-01: RoutedHooks has no sidecar side; presence outside GOG and persist_bottle_wine_version answer unavailable in the router, and launchManagerCall is deleted on both sides
 
 ### Pending Todos
 
@@ -3006,8 +3009,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T22:01:18.376Z
-Stopped at: Completed 98.1-16-PLAN.md
+Last session: 2026-12-19T01:16:36.208Z
+Stopped at: Completed 98.2-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
