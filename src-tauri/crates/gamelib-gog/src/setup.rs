@@ -55,7 +55,7 @@ use gamelib_launch::runner::call_runner::{join_path, RunnerHost};
 use gamelib_launch::runner::wine_path::{wine_path, VariantArg, WinePathArgs};
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
-use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
+use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs, WineCommandResult};
 use gamelib_wine::wine_cmd::env::{EnvSnapshot, GameSettingsView};
 use gamelib_wine::wine_cmd::WineHost;
 use serde::Deserialize;
@@ -276,6 +276,36 @@ fn darwin_release() -> Option<String> {
     None
 }
 
+/// What one setup Wine command came to, as a setup step (IN-03 of 92-REVIEW, delta
+/// `gog-setup-wine-step-not-run-is-a-failed-step`). A command that did not run, or that has no exit code (it could not
+/// be spawned, it was timed out or cancelled, or a signal ended it), is a failed step.
+///
+/// A non-zero exit is one warning and the setup goes on, because redistributable installers exit non-zero on success
+/// (3010 reboot required, 1641, 1638 a newer version present) and failing them would fail the first Play under the
+/// launch hook's retry policy. No line holds the command's output, its parts or a path.
+pub fn wine_step_answer(ctx: &GogCtx, result: &WineCommandResult) -> Result<(), StepFailed> {
+    if !result.ran {
+        log(ctx, Level::Warning, "Setup: a Wine step did not run");
+        return Err(StepFailed);
+    }
+    match result.code {
+        Some(code) if !result.cancelled && !result.timed_out => {
+            if code != 0 {
+                log(
+                    ctx,
+                    Level::Warning,
+                    &format!("Setup: a Wine step exited with code {code}"),
+                );
+            }
+            Ok(())
+        }
+        _ => {
+            log(ctx, Level::Warning, "Setup: a Wine step did not finish");
+            Err(StepFailed)
+        }
+    }
+}
+
 /// The production steps: the real engine, Wine and launch functions over the context.
 pub struct GamelibSetupSteps {
     ctx: GogCtx,
@@ -393,9 +423,9 @@ impl SetupSteps for GamelibSetupSteps {
                 skip_prefix_check: command.skip_prefix_check,
                 ..WineCommandArgs::default()
             };
-            // The TS dropped the result: a refusal is an empty answer, never a throw.
-            run_wine_command(&self.ctx.launch.wine, args, &self.wine_host).await;
-            Ok(())
+            // A refusal is a result, never a throw: `wine_step_answer` decides what counts as a failed step.
+            let result = run_wine_command(&self.ctx.launch.wine, args, &self.wine_host).await;
+            wine_step_answer(&self.ctx, &result)
         })
     }
 }

@@ -53,8 +53,8 @@ use gamelib_gog::redist::{
 };
 use gamelib_gog::runner::{GogRunner, SeamFuture};
 use gamelib_gog::setup::{
-    setup, setup_in_launch, withdraw_install_after_setup_failure, SetupError, SetupGameInfo,
-    SetupInstall, SetupRequest, SetupSteps, StepFailed, WineCommand, TEXT_KEYS,
+    setup, setup_in_launch, wine_step_answer, withdraw_install_after_setup_failure, SetupError,
+    SetupGameInfo, SetupInstall, SetupRequest, SetupSteps, StepFailed, WineCommand, TEXT_KEYS,
 };
 use gamelib_gog::testing::{
     assert_floor, elevated_line_without_path, golden_cases_in, golden_dir, host_form,
@@ -71,6 +71,7 @@ use gamelib_launch::runner::stream::{LaunchLogSink, NullSink, OutputSink};
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
 use gamelib_wine::ctx::WineCtx;
+use gamelib_wine::wine_cmd::command::WineCommandResult;
 use serde_json::{json, Map, Value};
 
 /// What this file compares, measured: the nine `setup--win32--` cases, the two `setup--darwin--engine-` cases, the three
@@ -495,6 +496,9 @@ struct ScriptedSteps {
     wine_ok: bool,
     /// `getWinePath` answers `""`, as `wine_path` does when winepath fails, for a path holding this text.
     empty_wine_path: Option<&'static str>,
+    ctx: GogCtx,
+    /// What the next `runWineCommand` calls came to, read by production's `wine_step_answer`. Empty: every call ran.
+    wine_results: Mutex<VecDeque<WineCommandResult>>,
 }
 
 impl SetupSteps for ScriptedSteps {
@@ -632,7 +636,11 @@ impl SetupSteps for ScriptedSteps {
                     "skipPrefixCheckIKnowWhatImDoing": command.skip_prefix_check,
                     "startFolder": command.start_folder,
                 })));
-            Ok(())
+            let scripted = self.wine_results.lock().unwrap().pop_front();
+            match scripted {
+                Some(result) => wine_step_answer(&self.ctx, &result),
+                None => Ok(()),
+            }
         })
     }
 }
@@ -784,6 +792,8 @@ async fn replay_setup(name: &str, case: &Value) -> Result<(), String> {
         wine: Mutex::new(Vec::new()),
         wine_ok: true,
         empty_wine_path: None,
+        ctx: fx.ctx.clone(),
+        wine_results: Mutex::new(VecDeque::new()),
     };
     let request = SetupRequest {
         app_name: APP.to_string(),
@@ -1520,6 +1530,8 @@ fn linux_steps(fx: &Fixture, wine_ok: bool) -> ScriptedSteps {
         wine: Mutex::new(Vec::new()),
         wine_ok,
         empty_wine_path: None,
+        ctx: fx.ctx.clone(),
+        wine_results: Mutex::new(VecDeque::new()),
     }
 }
 
@@ -1907,6 +1919,141 @@ async fn setup_on_linux_checks_wine_first_and_runs_through_wine() {
         spawn.calls.lock().unwrap().is_empty(),
         "no elevated launch off Windows"
     );
+}
+
+/// A command that ran to its exit with `code`.
+fn exited(code: i32) -> WineCommandResult {
+    WineCommandResult {
+        code: Some(code),
+        ran: true,
+        ..WineCommandResult::default()
+    }
+}
+
+/// Runs the Linux setup of [`setup_on_linux_checks_wine_first_and_runs_through_wine`] with the Wine commands answering
+/// `results`. Returns the fixture, the answer and how many `runWineCommand` calls were made.
+async fn linux_setup_with_wine_results(
+    results: Vec<WineCommandResult>,
+) -> (Fixture, Result<usize, SetupError>, usize) {
+    let fx = fixture(
+        Platform::Linux,
+        true,
+        Vec::new(),
+        Arc::new(FixedClock::new(1_796_990_400_000)),
+    );
+    seed_setup(&fx);
+    let install = windows_install(&fx.roots);
+    let spawn = spawn_with(&fx, Vec::new());
+    let steps = linux_steps(&fx, true);
+    *steps.wine_results.lock().unwrap() = results.into();
+    let answer = setup(&fx.ctx, &steps, &spawn, request(install))
+        .await
+        .map(|outcome| outcome.failed_elevated_steps);
+    let runs = steps
+        .wine
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c["call"] == "runWineCommand")
+        .count();
+    (fx, answer, runs)
+}
+
+/// The log lines the Wine step answers and the end of the walk wrote.
+fn step_lines(fx: &Fixture) -> Vec<String> {
+    log_lines(fx)
+        .into_iter()
+        .filter(|line| line.contains("] Setup: "))
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn setup_fails_when_a_wine_step_did_not_run() {
+    let refused = WineCommandResult {
+        stderr: "refused".to_string(),
+        ..WineCommandResult::default()
+    };
+    let (fx, answer, runs) = linux_setup_with_wine_results(vec![refused]).await;
+    assert_eq!(answer, Err(SetupError::Step));
+    assert_eq!(runs, 1, "the walk stops at the refused step");
+    assert_eq!(
+        step_lines(&fx),
+        ["warning [Gog] Setup: a Wine step did not run"]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn setup_fails_when_a_wine_step_did_not_finish() {
+    let cut_short = WineCommandResult {
+        ran: true,
+        cancelled: true,
+        ..WineCommandResult::default()
+    };
+    let (fx, answer, runs) = linux_setup_with_wine_results(vec![cut_short]).await;
+    assert_eq!(answer, Err(SetupError::Step));
+    assert_eq!(runs, 1, "the walk stops at the unfinished step");
+    assert_eq!(
+        step_lines(&fx),
+        ["warning [Gog] Setup: a Wine step did not finish"]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn setup_goes_on_after_a_wine_step_exits_with_a_non_zero_code() {
+    let (fx, answer, runs) =
+        linux_setup_with_wine_results(vec![exited(0), exited(3010), exited(0)]).await;
+    assert_eq!(answer, Ok(0));
+    assert_eq!(runs, 3);
+    assert_eq!(
+        step_lines(&fx),
+        [
+            "warning [Gog] Setup: a Wine step exited with code 3010",
+            "info [Gog] Setup: Finished"
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn wine_step_answer_reads_the_result_and_logs_no_output_or_path() {
+    let fx = fixture(
+        Platform::Linux,
+        true,
+        Vec::new(),
+        Arc::new(FixedClock::new(1_796_990_400_000)),
+    );
+    let with_output = |result: WineCommandResult| WineCommandResult {
+        stdout: "SENTINEL-OUT /tmp/x".to_string(),
+        stderr: "SENTINEL-ERR /tmp/x".to_string(),
+        ..result
+    };
+    let before = log_lines(&fx).len();
+    assert_eq!(wine_step_answer(&fx.ctx, &with_output(exited(0))), Ok(()));
+    assert_eq!(log_lines(&fx).len(), before, "a clean exit writes no line");
+    let not_run = WineCommandResult::default();
+    let timed_out = WineCommandResult {
+        ran: true,
+        timed_out: true,
+        ..WineCommandResult::default()
+    };
+    // No exit code and neither flag: it could not be spawned, or a signal ended it.
+    let no_code = WineCommandResult {
+        ran: true,
+        ..WineCommandResult::default()
+    };
+    for failed in [not_run, timed_out, no_code] {
+        assert_eq!(
+            wine_step_answer(&fx.ctx, &with_output(failed)),
+            Err(StepFailed)
+        );
+    }
+    assert_eq!(wine_step_answer(&fx.ctx, &with_output(exited(1))), Ok(()));
+    let lines = log_lines(&fx);
+    assert_eq!(lines.len(), before + 4);
+    for line in lines {
+        for text in ["SENTINEL-OUT", "SENTINEL-ERR", "/tmp/x"] {
+            assert!(!line.contains(text), "{line}");
+        }
+    }
 }
 
 #[tokio::test(start_paused = true)]
