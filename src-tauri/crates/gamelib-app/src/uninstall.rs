@@ -207,11 +207,14 @@ pub struct Refusal {
     pub kind: &'static str,
     pub outcome: &'static str,
     pub reason: String,
-    /// Absent only for a bridge refusal of a game the library holds no title for.
+    /// Absent for a reset (it names no single game) and for a bridge refusal of a game the library holds no title for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    pub app_name: String,
-    pub runner: &'static str,
+    /// Absent, with `runner`, for a reset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runner: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other_title: Option<String>,
 }
@@ -462,8 +465,8 @@ fn push_refusal<P: UninstallPorts>(
         outcome,
         reason: blocked.reason.unwrap_or_else(|| BAD_REPLY.to_string()),
         title: title.map(str::to_string),
-        app_name: request.app_name.clone(),
-        runner: request.runner.as_str(),
+        app_name: Some(request.app_name.clone()),
+        runner: Some(request.runner.as_str()),
         other_title,
     });
 }

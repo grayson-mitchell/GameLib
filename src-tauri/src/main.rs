@@ -167,6 +167,7 @@ mod nile_native;
 mod notification_show;
 mod refresh_native;
 mod relay_commands;
+mod reset_native;
 mod runner_misc_native;
 mod rust_dispatch;
 mod safety_dispatch;
@@ -2605,6 +2606,7 @@ mod tests {
         "nile_native.rs",
         "notification_show.rs",
         "refresh_native.rs",
+        "reset_native.rs",
         "relay_commands.rs",
         "runner_misc_native.rs",
         "rust_dispatch.rs",
@@ -2724,6 +2726,7 @@ mod tests {
         include_str!("nile_native.rs"),
         include_str!("notification_show.rs"),
         include_str!("refresh_native.rs"),
+        include_str!("reset_native.rs"),
         include_str!("relay_commands.rs"),
         include_str!("runner_misc_native.rs"),
         include_str!("rust_dispatch.rs"),
