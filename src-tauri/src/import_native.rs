@@ -1,0 +1,612 @@
+//! The production Rust import (98.2-12, ROADMAP 98.2 SC2): `gamelib_app::import` over the shell's ports.
+//!
+//! One body, [`import_with`], runs the whole import for every runner: the settings barrier, then one plain thread holding
+//! a `Shutdown` registrant, which asks Epic's status, runs the store's import, writes the engine or Wine choice and pushes
+//! the dialogs, the notification and the statuses itself. The settings context and the frontend sink come in through
+//! [`ImportEnv`], and every call into the rest of the shell goes through [`ImportShell`], so a test runs the whole thing
+//! over a temporary directory. [`import_in_process`] builds the env from the running app.
+//!
+//! The runner ops, the queue and the Epic check are the shell's own `rustInvoke` bodies, called in process. The shortcuts
+//! add is the download manager's post-run adder, which runs on its own under its own registrant.
+//!
+//! No log line names a path or a title.
+
+use super::*;
+
+use gamelib_app::files::Flavour;
+use gamelib_app::import::{DialogText, ImportPorts, ImportRequest, Imported, RunnerImport, Text};
+use gamelib_app::uninstall::StatusUpdate;
+use gamelib_core::emitter::FrontendEmitter;
+use gamelib_core::shutdown::Shutdown;
+use gamelib_engine::config::import_engine_settings;
+use gamelib_engine::ctx::EngineCtx;
+use serde_json::{json, Map, Value};
+
+use crate::game_native::{ProdReads, RunnerReads};
+use crate::in_app_dialog::{DialogFrame, RaisePolicy};
+use crate::native_router::{on_plain_thread, NativeCtx};
+use crate::settings_native::settings_barrier;
+
+/// The registrant one import holds from before its thread starts until the body returns.
+const REGISTRANT: &str = "app-import";
+
+/// What an import answers when the engine context is not installed yet.
+const NOT_READY: &str = "import:not-ready";
+
+/// What an import answers once exit has begun: no store run starts then.
+const SHUTTING_DOWN: &str = "import:shutting-down";
+
+/// What an import calls in the rest of the shell. Production is [`ProdShell`]; a test records the calls and reaches
+/// nothing outside its temporary directory.
+pub(crate) trait ImportShell: Send + Sync {
+    /// The runner's library entry for the game, `None` for one it lacks.
+    fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value>;
+    /// `launch_epic_service_offline` for the Epic Games Store.
+    fn epic_offline(&self) -> Result<Value, String>;
+    /// The store's `<runner>_import` op.
+    fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String>;
+    /// `downloads_info`.
+    fn queue_info(&self) -> Result<Value, String>;
+    /// `downloads_enqueue`.
+    fn enqueue(&self, element: &Value) -> Result<(), String>;
+    /// Starts the store's shortcuts add.
+    fn add_shortcuts(&self, runner: &'static str, app_name: &str);
+    /// Shows an OS notification.
+    fn notify(&self, title: &str, body: &str);
+    /// Brings the main window forward.
+    fn raise_window(&self);
+}
+
+/// What an import reads and writes, and the sinks it answers through.
+pub(crate) struct ImportEnv {
+    /// The settings context: the game's settings and the dialog catalogue.
+    pub(crate) engine: Arc<EngineCtx>,
+    /// The renderer push.
+    pub(crate) emitter: Arc<dyn FrontendEmitter>,
+    /// Every other call into the shell.
+    pub(crate) shell: Arc<dyn ImportShell>,
+    /// The native context the settings barrier waits on; without one there is nothing to wait for.
+    pub(crate) native: Option<Arc<NativeCtx>>,
+    /// Where the registrant is held: `global()` in the app.
+    pub(crate) shutdown: Shutdown,
+}
+
+impl ImportEnv {
+    /// The env over the running app.
+    fn production(engine: Arc<EngineCtx>, native: Option<Arc<NativeCtx>>) -> ImportEnv {
+        ImportEnv {
+            emitter: Arc::clone(&engine.emitter),
+            shell: Arc::new(ProdShell {
+                engine: Arc::clone(&engine),
+                host: native.as_ref().map(|native| Arc::clone(&native.host)),
+            }),
+            engine,
+            native,
+            shutdown: gamelib_core::shutdown::global().clone(),
+        }
+    }
+}
+
+/// `ImportPorts` for one game over one env.
+struct ProdPorts<'a> {
+    env: &'a ImportEnv,
+    request: &'a ImportRequest,
+}
+
+impl ImportPorts for ProdPorts<'_> {
+    fn flavour(&self) -> Flavour {
+        if cfg!(windows) {
+            Flavour::Win32
+        } else {
+            Flavour::Posix
+        }
+    }
+
+    fn title(&self) -> String {
+        self.env
+            .shell
+            .library_entry(self.request.runner.as_str(), &self.request.app_name)
+            .as_ref()
+            .and_then(|entry| entry.get("title"))
+            .and_then(Value::as_str)
+            .filter(|title| !title.is_empty())
+            .unwrap_or(&self.request.app_name)
+            .to_string()
+    }
+
+    fn epic_offline(&self) -> Result<bool, String> {
+        Ok(self.env.shell.epic_offline()?.as_bool() == Some(true))
+    }
+
+    fn run_import(&self, call: &RunnerImport<'_>) -> Result<Value, String> {
+        let (op, args) = match call {
+            RunnerImport::Legendary {
+                app_name,
+                folder_path,
+                platform,
+            } => (
+                "legendary_import",
+                vec![json!({
+                    "appName": app_name,
+                    "folderPath": folder_path,
+                    "platform": platform,
+                })],
+            ),
+            RunnerImport::Gog {
+                app_name,
+                folder_path,
+            } => ("gog_import", vec![json!(app_name), json!(folder_path)]),
+            RunnerImport::Nile {
+                app_name,
+                folder_path,
+            } => ("nile_import", vec![json!(app_name), json!(folder_path)]),
+        };
+        self.env.shell.run_store_op(op, &args)
+    }
+
+    fn queue_info(&self) -> Result<Value, String> {
+        self.env.shell.queue_info()
+    }
+
+    fn enqueue(&self, element: &Value) -> Result<(), String> {
+        self.env.shell.enqueue(element)
+    }
+
+    fn add_shortcuts(&self) {
+        self.env
+            .shell
+            .add_shortcuts(self.request.runner.as_str(), &self.request.app_name);
+    }
+
+    fn engine_settings(&self, request: &ImportRequest) -> Option<Map<String, Value>> {
+        let engine_override = request
+            .engine_override
+            .as_deref()
+            .map_or(Value::Null, |id| json!(id));
+        match import_engine_settings(
+            &json!(request.runner.as_str()),
+            &json!(request.app_name),
+            &engine_override,
+        ) {
+            Some(Value::Object(settings)) => Some(settings),
+            _ => None,
+        }
+    }
+
+    fn write_settings(&self, config: &Map<String, Value>) -> Result<(), String> {
+        crate::settings_native::apply_write_config_over(
+            Some(&self.env.engine),
+            &[json!({ "appName": self.request.app_name, "config": config })],
+        )
+        .map(|_| ())
+    }
+
+    fn send_status(&self, update: &StatusUpdate) {
+        self.env
+            .emitter
+            .emit("gameStatusUpdate", vec![json!(update)]);
+    }
+
+    fn show_dialog(&self, dialog: &DialogText, title_param: Option<&str>) {
+        let mut params = Map::new();
+        if let Some(title) = title_param {
+            params.insert("title".to_string(), json!(title));
+        }
+        // `t`, not `t_unescaped`: an ERROR frame is HTML-decoded by the renderer.
+        let text = |text: Text| self.env.engine.i18n.t(text.key, text.default, &params);
+        let frame = DialogFrame::new(&text(dialog.title), &text(dialog.message), "ERROR");
+        // The shared rule: the window is raised only when GameLib hid it (the TS `raiseMainWindowForInAppDialog`).
+        in_app_dialog::show(
+            self.env.emitter.as_ref(),
+            &frame,
+            RaisePolicy::IfHiddenByGameLib,
+            &|| self.env.shell.raise_window(),
+        );
+    }
+
+    fn notify(&self, title: &str, body: &Text) {
+        let body = self
+            .env
+            .engine
+            .i18n
+            .t_unescaped(body.key, body.default, &Map::new());
+        self.env.shell.notify(title, &body);
+    }
+
+    fn warn(&self, line: &str) {
+        shell_log(line);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The body
+// ---------------------------------------------------------------------------------------------
+
+/// One import over `env`: the settings barrier, then the whole orchestration on a plain thread (the store ops drive the
+/// runtime themselves) holding a registrant until it returns.
+pub(crate) async fn import_with(
+    env: ImportEnv,
+    request: ImportRequest,
+) -> Result<Imported, String> {
+    if let Some(native) = &env.native {
+        settings_barrier(native).await?;
+    }
+    let registrant = env.shutdown.register(REGISTRANT);
+    if env.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    on_plain_thread("import", move || {
+        let _held = registrant;
+        gamelib_app::import::import(
+            &request,
+            &ProdPorts {
+                env: &env,
+                request: &request,
+            },
+        )
+    })
+    .await?
+}
+
+/// The native context the boot built.
+static NATIVE: OnceLock<Arc<NativeCtx>> = OnceLock::new();
+
+/// Keeps the native context for [`import_in_process`]. Called once from `run_setup`; a second call is ignored.
+pub(crate) fn install(native: Arc<NativeCtx>) {
+    let _ = NATIVE.set(native);
+}
+
+/// [`import_with`] over the running app.
+// 98.2-13 Task 1 routes the `importGame` channel here and removes this attribute.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) async fn import_in_process(request: ImportRequest) -> Result<Imported, String> {
+    let engine = engine_dispatch::engine_ctx()
+        .cloned()
+        .ok_or_else(|| NOT_READY.to_string())?;
+    import_with(
+        ImportEnv::production(engine, NATIVE.get().cloned()),
+        request,
+    )
+    .await
+}
+
+// ---------------------------------------------------------------------------------------------
+// The production shell
+// ---------------------------------------------------------------------------------------------
+
+/// The shell's own bodies, called in process. Every method here runs on the import's plain thread.
+struct ProdShell {
+    engine: Arc<EngineCtx>,
+    host: Option<Arc<dyn NativeHost>>,
+}
+
+impl ImportShell for ProdShell {
+    fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value> {
+        tauri::async_runtime::block_on(ProdReads.library_entry(runner, app_name))
+            .ok()
+            .flatten()
+    }
+
+    fn epic_offline(&self) -> Result<Value, String> {
+        launch_dispatch::rpc_launch_epic_service_offline(&[])
+    }
+
+    fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String> {
+        match op {
+            "legendary_import" => legendary_dispatch::rpc_legendary_op(op, args),
+            "gog_import" => gog_dispatch::rpc_gog_op(op, args),
+            "nile_import" => nile_dispatch::rpc_nile_op(op, args),
+            _ => Err(NOT_READY.to_string()),
+        }
+    }
+
+    fn queue_info(&self) -> Result<Value, String> {
+        downloads_dispatch::rpc_downloads_info(&[])
+    }
+
+    fn enqueue(&self, element: &Value) -> Result<(), String> {
+        downloads_dispatch::rpc_downloads_enqueue(std::slice::from_ref(element)).map(|_| ())
+    }
+
+    fn add_shortcuts(&self, runner: &'static str, app_name: &str) {
+        downloads_runners::add_import_shortcuts(runner, app_name);
+    }
+
+    fn notify(&self, title: &str, body: &str) {
+        match (&self.host, &self.engine.ui) {
+            // The `notify` send's own body: skipped in Steam Deck game mode, delivered off this thread.
+            (Some(host), _) => {
+                if app_shell_native::run_notify(host, title.to_string(), body.to_string()).is_err()
+                {
+                    shell_log("import: the notification could not be shown");
+                }
+            }
+            (None, Some(ui)) => ui.notify(title, body),
+            (None, None) => {}
+        }
+    }
+
+    fn raise_window(&self) {
+        if let Some(ui) = &self.engine.ui {
+            ui.raise_main_window();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::legendary_dispatch::tests::launch_over;
+    use gamelib_app::uninstall::Runner;
+    use gamelib_testutil::FakeHome;
+    use std::fs;
+    use std::sync::Mutex;
+
+    /// Keeps every renderer push.
+    #[derive(Default)]
+    struct Frames(Mutex<Vec<(String, Vec<Value>)>>);
+
+    impl FrontendEmitter for Frames {
+        fn emit(&self, channel: &str, args: Vec<Value>) {
+            self.0.lock().unwrap().push((channel.to_string(), args));
+        }
+    }
+
+    impl Frames {
+        fn on(&self, channel: &str) -> Vec<Vec<Value>> {
+            self.0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(name, _)| name == channel)
+                .map(|(_, args)| args.clone())
+                .collect()
+        }
+
+        fn statuses(&self) -> Vec<String> {
+            self.on("gameStatusUpdate")
+                .iter()
+                .map(|args| args[0]["status"].as_str().unwrap().to_string())
+                .collect()
+        }
+    }
+
+    /// Records every call and answers a scripted reply; it runs no runner and writes nothing.
+    struct TestShell {
+        calls: Mutex<Vec<(String, Value)>>,
+        epic: Mutex<Value>,
+        store_reply: Mutex<Result<Value, String>>,
+        shutdown: Shutdown,
+        held_during_store_op: Mutex<Vec<&'static str>>,
+    }
+
+    impl TestShell {
+        fn record(&self, name: &str, value: Value) {
+            self.calls.lock().unwrap().push((name.to_string(), value));
+        }
+
+        fn names(&self) -> Vec<String> {
+            self.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|(name, _)| name.clone())
+                .collect()
+        }
+
+        fn called(&self, name: &str) -> Vec<Value> {
+            self.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(call, _)| call == name)
+                .map(|(_, value)| value.clone())
+                .collect()
+        }
+    }
+
+    impl ImportShell for TestShell {
+        fn library_entry(&self, _runner: &'static str, app_name: &str) -> Option<Value> {
+            (app_name != "untitled").then(|| json!({ "title": "Test Game" }))
+        }
+
+        fn epic_offline(&self) -> Result<Value, String> {
+            self.record("epic", Value::Null);
+            Ok(self.epic.lock().unwrap().clone())
+        }
+
+        fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String> {
+            self.record(op, Value::Array(args.to_vec()));
+            *self.held_during_store_op.lock().unwrap() = self.shutdown.drain(Duration::ZERO);
+            self.store_reply.lock().unwrap().clone()
+        }
+
+        fn queue_info(&self) -> Result<Value, String> {
+            self.record("queue_info", Value::Null);
+            Ok(json!({ "elements": [] }))
+        }
+
+        fn enqueue(&self, element: &Value) -> Result<(), String> {
+            self.record("enqueue", element.clone());
+            Ok(())
+        }
+
+        fn add_shortcuts(&self, runner: &'static str, app_name: &str) {
+            self.record("shortcuts", json!([runner, app_name]));
+        }
+
+        fn notify(&self, title: &str, body: &str) {
+            self.record("notify", json!([title, body]));
+        }
+
+        fn raise_window(&self) {
+            self.record("raise", Value::Null);
+        }
+    }
+
+    /// One temporary profile: the settings root, a recording shell and the renderer pushes.
+    struct Rig {
+        home: FakeHome,
+        engine: Arc<EngineCtx>,
+        shell: Arc<TestShell>,
+        frames: Arc<Frames>,
+    }
+
+    impl Rig {
+        fn new() -> Rig {
+            let home = FakeHome::new("gamelib-import-");
+            let root = home.root().to_path_buf();
+            fs::write(
+                root.join("config.json"),
+                json!({ "defaultSettings": {}, "version": "v0" }).to_string(),
+            )
+            .unwrap();
+            let engine = Arc::clone(&launch_over(&root).engine);
+            Rig {
+                home,
+                engine,
+                shell: Arc::new(TestShell {
+                    calls: Mutex::new(Vec::new()),
+                    epic: Mutex::new(json!(false)),
+                    store_reply: Mutex::new(Ok(json!({ "stdout": "", "stderr": "" }))),
+                    shutdown: Shutdown::new(),
+                    held_during_store_op: Mutex::new(Vec::new()),
+                }),
+                frames: Arc::default(),
+            }
+        }
+
+        fn env(&self) -> ImportEnv {
+            ImportEnv {
+                engine: Arc::clone(&self.engine),
+                emitter: Arc::clone(&self.frames) as Arc<dyn FrontendEmitter>,
+                shell: Arc::clone(&self.shell) as Arc<dyn ImportShell>,
+                native: None,
+                shutdown: self.shell.shutdown.clone(),
+            }
+        }
+
+        /// A request for a folder under the temporary root.
+        fn request(&self, runner: Runner, app_name: &str) -> ImportRequest {
+            ImportRequest {
+                app_name: app_name.to_string(),
+                runner,
+                path: self
+                    .home
+                    .root()
+                    .join("Games")
+                    .join("Own")
+                    .to_string_lossy()
+                    .into_owned(),
+                platform: "Windows".to_string(),
+                wine_prefix: None,
+                wine_version: None,
+                wine_crossover_bottle: None,
+                engine_override: None,
+            }
+        }
+
+        fn run(&self, request: ImportRequest) -> Result<Imported, String> {
+            tauri::async_runtime::block_on(import_with(self.env(), request))
+        }
+    }
+
+    #[test]
+    fn a_rejected_path_shows_the_error_dialog_pushes_done_and_calls_no_runner() {
+        for path in ["", "games/own", "/tmp/games/../own"] {
+            let rig = Rig::new();
+            let mut request = rig.request(Runner::Gog, "g1");
+            request.path = path.to_string();
+            assert_eq!(
+                rig.run(request),
+                Err(gamelib_app::import::REJECTED_PATH.to_string()),
+                "{path}"
+            );
+            let dialogs = rig.frames.on("showDialog");
+            assert_eq!(dialogs.len(), 1, "{path}");
+            assert_eq!(dialogs[0][0], "Can't use that location");
+            assert_eq!(dialogs[0][2], "ERROR");
+            assert_eq!(rig.frames.statuses(), ["done"], "{path}");
+            assert_eq!(rig.shell.names(), Vec::<String>::new(), "{path}");
+        }
+    }
+
+    #[test]
+    fn import_in_process_refuses_before_the_engine_is_installed() {
+        // `engine_dispatch::install` needs an `AppHandle`, so no test installs the context.
+        let rig = Rig::new();
+        let request = rig.request(Runner::Gog, "g1");
+        assert_eq!(
+            tauri::async_runtime::block_on(import_in_process(request)),
+            Err(NOT_READY.to_string())
+        );
+    }
+
+    #[test]
+    fn a_gog_import_runs_the_op_queues_the_redist_and_adds_the_shortcuts() {
+        let rig = Rig::new();
+        let element = json!({ "params": { "appName": "gog-redist" } });
+        *rig.shell.store_reply.lock().unwrap() =
+            Ok(json!({ "stdout": "", "stderr": "", "redistQueue": element }));
+        let request = rig.request(Runner::Gog, "g1");
+        let path = request.path.clone();
+
+        assert_eq!(rig.run(request), Ok(Imported::Done));
+
+        assert_eq!(rig.shell.called("gog_import"), [json!(["g1", path])]);
+        assert_eq!(rig.shell.called("enqueue"), [element]);
+        assert_eq!(rig.shell.called("shortcuts"), [json!(["gog", "g1"])]);
+        assert_eq!(
+            rig.shell.called("notify"),
+            [json!(["Test Game", "Game Imported"])]
+        );
+        assert_eq!(rig.frames.statuses(), ["importing", "done"]);
+        assert_eq!(rig.frames.on("showDialog"), Vec::<Vec<Value>>::new());
+        assert_eq!(
+            *rig.shell.held_during_store_op.lock().unwrap(),
+            [REGISTRANT]
+        );
+        assert!(rig.shell.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[test]
+    fn a_store_run_that_never_answers_notifies_the_failure() {
+        let rig = Rig::new();
+        *rig.shell.store_reply.lock().unwrap() = Err("nile_import:failed".to_string());
+        assert_eq!(
+            rig.run(rig.request(Runner::Nile, "untitled")),
+            Ok(Imported::Error)
+        );
+        assert_eq!(
+            rig.shell.called("notify"),
+            [json!(["untitled", "Importing Failed"])]
+        );
+        assert_eq!(rig.shell.called("shortcuts"), Vec::<Value>::new());
+        assert_eq!(rig.frames.statuses(), ["importing", "done"]);
+    }
+
+    #[test]
+    fn a_legendary_import_stops_when_epic_is_down() {
+        let rig = Rig::new();
+        *rig.shell.epic.lock().unwrap() = json!(true);
+        assert_eq!(
+            rig.run(rig.request(Runner::Legendary, "l1")),
+            Ok(Imported::Error)
+        );
+        assert_eq!(rig.shell.names(), ["epic"]);
+        assert_eq!(rig.frames.on("showDialog")[0][0], "Warning");
+        assert_eq!(rig.frames.statuses(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn no_import_starts_once_exit_has_begun() {
+        let rig = Rig::new();
+        rig.shell.shutdown.token().cancel();
+        assert_eq!(
+            rig.run(rig.request(Runner::Gog, "g1")),
+            Err(SHUTTING_DOWN.to_string())
+        );
+        assert_eq!(rig.shell.names(), Vec::<String>::new());
+        assert_eq!(rig.frames.statuses(), Vec::<String>::new());
+    }
+}

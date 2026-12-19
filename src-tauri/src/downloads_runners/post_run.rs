@@ -127,16 +127,35 @@ pub(super) fn after_done(ports: &Arc<dyn PostRunPorts>, shutdown: &Shutdown, don
     if !done.has_steps() {
         return;
     }
+    start(shutdown, steps(Arc::clone(ports), shutdown.clone(), done));
+}
+
+/// The shortcuts add of a finished import (98.2-12): the store router's `addShortcuts`, started and returned at once, under
+/// the same registrant and with the same end at exit. An import has no third-party launcher skip: the router had none.
+pub(super) fn after_import(
+    ports: &Arc<dyn PostRunPorts>,
+    shutdown: &Shutdown,
+    store: Store,
+    app: String,
+) {
+    let ports = Arc::clone(ports);
+    let held = shutdown.clone();
+    start(shutdown, async move {
+        let entry = ports.entry(store, &app);
+        add_entry_shortcuts(&*ports, &held, store, &app, &entry).await;
+    });
+}
+
+/// Runs `work` on the shell runtime under the registrant, ending it when the exit begins.
+fn start(shutdown: &Shutdown, work: impl std::future::Future<Output = ()> + Send + 'static) {
     let registrant = shutdown.register(POST_RUN_REGISTRANT);
     let exit = shutdown.token();
-    let ports = Arc::clone(ports);
-    let shutdown = shutdown.clone();
     drop(tauri::async_runtime::spawn(async move {
         let _held = registrant;
         tokio::select! {
             biased;
             _ = exit.cancelled() => {}
-            _ = steps(ports, shutdown, done) => {}
+            _ = work => {}
         }
     }));
 }
@@ -177,8 +196,19 @@ async fn add_shortcuts(ports: &dyn PostRunPorts, shutdown: &Shutdown, done: &Fin
     if done.store == Store::Legendary && entry.get("thirdPartyManagedApp").is_some_and(js_truthy) {
         return;
     }
+    add_entry_shortcuts(ports, shutdown, done.store, &done.app, &entry).await;
+}
+
+/// The add itself, for the game `entry` of `store`.
+async fn add_entry_shortcuts(
+    ports: &dyn PostRunPorts,
+    shutdown: &Shutdown,
+    store: Store,
+    app: &str,
+    entry: &Value,
+) {
     let settings = ports.settings();
-    let game = game_input(ports, done.store, &done.app, &entry, &settings).await;
+    let game = game_input(ports, store, app, entry, &settings).await;
     // `notify: false`: a store's own add shows nothing, and a partial failure is an error.
     let arg = json!({ "game": game, "settings": settings, "notify": false });
     let answer =
@@ -186,8 +216,8 @@ async fn add_shortcuts(ports: &dyn PostRunPorts, shutdown: &Shutdown, done: &Fin
     if !matches!(answer, Ok(Ok(_))) {
         // The router's words. The dispatcher's own text is left out: it can name a file.
         ports.warn(
-            prefix_of(done.store),
-            &format!("Could not add shortcuts for {}", done.app),
+            prefix_of(store),
+            &format!("Could not add shortcuts for {app}"),
         );
     }
 }

@@ -280,9 +280,9 @@ fn is_absolute_normalised(normalised: &str, flavour: Flavour) -> bool {
         && bytes[2] == b'/'
 }
 
-/// `assertPlausibleAbsolutePath` plus the URL and UNC checks of `classifyFolderTarget`: no NUL, not blank, absolute once backslashes
-/// are slashes, no `..` segment, and no `://` anywhere or `\\` or `//` prefix.
-fn plausible_folder_shape(path: &str, flavour: Flavour) -> bool {
+/// `assertPlausibleAbsolutePath`, the shape guard of a path the renderer chose with the OS picker (98.2-12, the import): no NUL,
+/// not blank, absolute once backslashes are slashes and no `..` segment. A network path passes: an import may come from one.
+pub fn is_plausible_absolute_path(path: &str, flavour: Flavour) -> bool {
     if path.contains('\0') || path.trim().is_empty() {
         return false;
     }
@@ -290,10 +290,14 @@ fn plausible_folder_shape(path: &str, flavour: Flavour) -> bool {
     if !is_absolute_normalised(&normalised, flavour) {
         return false;
     }
-    if normalised.split('/').any(|segment| segment == "..") {
-        return false;
-    }
-    !(path.contains("://") || path.starts_with("\\\\") || path.starts_with("//"))
+    !normalised.split('/').any(|segment| segment == "..")
+}
+
+/// [`is_plausible_absolute_path`] plus the URL and UNC checks of `classifyFolderTarget`: no `://` anywhere and no `\\` or `//`
+/// prefix.
+fn plausible_folder_shape(path: &str, flavour: Flavour) -> bool {
+    is_plausible_absolute_path(path, flavour)
+        && !(path.contains("://") || path.starts_with("\\\\") || path.starts_with("//"))
 }
 
 /// `classifyFolderTarget`: a malformed shape is [`Refusal::Shape`], a path the probe cannot resolve is [`Refusal::Missing`], an existing

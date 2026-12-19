@@ -11,6 +11,7 @@
 //! - [`launch`]: Play's guard, arm choice, hide decision and reply settling (98.2-05), called by the shell's shared launch body.
 //! - [`files`]: path containment, the folder-open classification and the disk-space reply (98-08), called by the shell's native handlers.
 //! - [`game`]: the game page's `getGameInfo` reply shaping (98-10), called by the shell's native handlers; 98-11 and 98-12 add the other game channels.
+//! - [`import`]: the import orchestration over ports (98.2-12); the shell adapts it in `import_native.rs`.
 //! - [`steam_actions`]: the appId guard and reply shaping of the game page's three Steam actions (98.2-04), called by the shell's native handlers.
 //! - [`uninstall`]: the uninstall orchestration over ports and its guard order (98.2-08); the shell adapts it in 98.2-10.
 
@@ -18,6 +19,7 @@ pub mod connectivity;
 pub mod exe_path;
 pub mod files;
 pub mod game;
+pub mod import;
 pub mod launch;
 pub mod steam_actions;
 pub mod store_embed;

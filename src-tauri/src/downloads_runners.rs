@@ -135,6 +135,20 @@ impl Drop for AppRun {
     }
 }
 
+/// The shortcuts an import adds (98.2-12): the post-run adder, started and returned at once. A runner that is not one of the
+/// three stores adds none.
+pub(crate) fn add_import_shortcuts(runner: &str, app_name: &str) {
+    if let Some(store) = Store::of(runner) {
+        let ports: Arc<dyn PostRunPorts> = Arc::new(post_run::ShellPostRunPorts);
+        post_run::after_import(
+            &ports,
+            gamelib_core::shutdown::global(),
+            store,
+            app_name.to_owned(),
+        );
+    }
+}
+
 /// A store whose installs and updates this adapter runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Store {

@@ -127,7 +127,10 @@ pub(crate) fn apply_write_config(args: &[Value]) -> Result<Value, String> {
 }
 
 /// [`apply_write_config`] over a given context.
-fn apply_write_config_over(ctx: Option<&EngineCtx>, args: &[Value]) -> Result<Value, String> {
+pub(crate) fn apply_write_config_over(
+    ctx: Option<&EngineCtx>,
+    args: &[Value],
+) -> Result<Value, String> {
     const BAD_ARGS: &str = "settings_write_config:bad-args";
     SettingsWriteConfigArgs::from_args(args)?;
     let [request] = args else {

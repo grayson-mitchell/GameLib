@@ -140,6 +140,8 @@ mod humble_action_transport;
 mod humble_dispatch;
 mod humble_login;
 mod humble_secrets;
+// 98.2-12: the Rust import body over `gamelib_app::import`.
+mod import_native;
 mod in_app_dialog;
 mod info_dispatch;
 mod info_secrets;
@@ -2114,6 +2116,8 @@ fn run_setup(
     });
     // 98.2-10: an uninstall asked from inside this process waits on the same settings queue as the renderer's channels.
     uninstall_native::install(Arc::clone(&native_ctx));
+    // 98.2-12: the import waits on the same settings queue.
+    import_native::install(Arc::clone(&native_ctx));
     app.manage(NativeRouter::new(native_ctx));
     let state = spawn_sidecar_state(app, store_boot_env.as_deref())?;
     start_single_instance_accept_loop(app, &state, primary_listener);
@@ -2593,6 +2597,7 @@ mod tests {
         "humble_dispatch.rs",
         "humble_login.rs",
         "humble_secrets.rs",
+        "import_native.rs",
         "in_app_dialog.rs",
         "info_dispatch.rs",
         "info_secrets.rs",
@@ -2705,6 +2710,7 @@ mod tests {
         include_str!("humble_dispatch.rs"),
         include_str!("humble_login.rs"),
         include_str!("humble_secrets.rs"),
+        include_str!("import_native.rs"),
         include_str!("in_app_dialog.rs"),
         include_str!("info_dispatch.rs"),
         include_str!("info_secrets.rs"),
