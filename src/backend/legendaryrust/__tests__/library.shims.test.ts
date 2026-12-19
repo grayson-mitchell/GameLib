@@ -7,7 +7,6 @@
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_REFRESH,
@@ -19,7 +18,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
   legendaryGetInstallInfo,
-  legendaryImport,
   legendaryListUpdateable,
   legendaryMoveInstall,
   legendaryRefresh,
@@ -57,17 +55,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_LEGENDARY_REPAIR,
     call: (d) => legendaryRepair(d, app),
     args: [app]
-  },
-  {
-    name: 'legendaryImport',
-    channel: RUST_LEGENDARY_IMPORT,
-    call: (d) =>
-      legendaryImport(d, {
-        ...app,
-        folderPath: '/games/f',
-        platform: 'Windows'
-      }),
-    args: [{ ...app, folderPath: '/games/f', platform: 'Windows' }]
   },
   {
     name: 'legendaryMoveInstall',
@@ -148,14 +135,9 @@ describe('libraryShims', () => {
     expect(RUST_LEGENDARY_REFRESH_INSTALLED).toBe('legendary_refresh_installed')
   })
 
-  it('the schemas refuse a stray key and a platform the crate would refuse', () => {
+  it('the schemas refuse a stray key and an option the crate would refuse', () => {
     expect(() =>
       rustInvokeArgs[RUST_LEGENDARY_REPAIR].parse([{ ...app, extra: 1 }])
-    ).toThrow()
-    expect(() =>
-      rustInvokeArgs[RUST_LEGENDARY_IMPORT].parse([
-        { ...app, folderPath: '/g', platform: 'linux' }
-      ])
     ).toThrow()
     expect(() =>
       rustInvokeArgs[RUST_LEGENDARY_SYNC_SAVES].parse([

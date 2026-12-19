@@ -26,6 +26,7 @@ use crate::files_native;
 use crate::game_native;
 use crate::gog_native;
 use crate::humble_dispatch;
+use crate::import_native;
 use crate::info_dispatch;
 use crate::ipc_contract::{IPC_INVALID_ARGS, IPC_INVALID_ARGS_MARKER};
 use crate::knownfix_dispatch;
@@ -876,6 +877,9 @@ impl NativeRouter {
         // Phase 98.2 (98.2-11): the renderer's uninstall, `uninstall_native` over `gamelib_app::uninstall`. It deletes files; the
         // sidecar no longer registers it (one owner).
         invoke.insert("uninstall", uninstall_native::uninstall);
+        // Phase 98.2 (98.2-13): the renderer's import of a game already on disk, `import_native` over `gamelib_app::import`.
+        // The sidecar no longer registers it (one owner).
+        invoke.insert("importGame", import_native::import_game);
         invoke.insert("storeEmbedShow", store_embed_native::store_embed_show);
         invoke.insert("storeEmbedClose", store_embed_native::store_embed_close);
         invoke.insert("storeEmbedBack", store_embed_native::store_embed_back);

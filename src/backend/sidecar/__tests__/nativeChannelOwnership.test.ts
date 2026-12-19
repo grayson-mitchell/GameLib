@@ -107,7 +107,8 @@ const RENDERER_CHANNELS_FLOOR = 231
 // deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
-const BACKEND_FILES_FLOOR = 318
+// 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
+const BACKEND_FILES_FLOOR = 316
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

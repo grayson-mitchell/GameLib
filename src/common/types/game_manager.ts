@@ -47,18 +47,17 @@ export interface InstallResult {
  * A game of any store as TypeScript still reaches it. There is no `install` or `update` here (93-21, D-12): the Rust download
  * queue runs both, and only the Steam router keeps the two members, for the queue's bridge hand-off (D-17, until 98). There is
  * no `uninstall` either (98.2-11): Rust runs it, and only the Steam router keeps `forceUninstall`, for the 32-bit reinstall.
+ * Nor `importGame` or `addShortcuts` (98.2-13): Rust imports, and adds the shortcuts an import or an install asks for.
  */
 export interface Game {
   getSettings: () => Promise<GameSettings>
   getGameInfo: () => GameInfo
-  importGame: (path: string, platform: InstallPlatform) => Promise<ExecResult>
   onInstallOrUpdateOutput: (
     action: 'installing' | 'updating',
     data: string,
     totalDownloadSize: number
   ) => void
   isNative: () => boolean
-  addShortcuts: (fromMenu?: boolean) => Promise<void>
   launch: (
     logWriter: LogWriter,
     launchArguments?: LaunchOption,

@@ -342,7 +342,8 @@ describe('SideloadRouterGame: the fixed members', () => {
     expect(await g.moveInstall()).toEqual({ status: 'error' })
     expect(await g.repair()).toEqual(run())
     expect(await g.syncSaves()).toBe('')
-    expect(await g.importGame()).toEqual(run())
+    expect('importGame' in g).toBe(false)
+    expect('addShortcuts' in g).toBe(false)
     g.onInstallOrUpdateOutput()
     expect(logWarning).toHaveBeenCalledTimes(4)
     expect(r.calls).toEqual([])
@@ -464,7 +465,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
-const FILES_FLOOR = 318
+// 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
+const FILES_FLOOR = 316
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

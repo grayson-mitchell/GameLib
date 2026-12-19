@@ -198,7 +198,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // recorder's harness deleted (the six shortcut channels are native); measured 1069.
 // 98.2-01 (2026-12-19): 1069 -> 1068, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 1068.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
-const SCANNED_FILES_FLOOR = 1065
+// 98.2-13 (2026-12-19): 1065 -> 1063 with the TS import deletions (measured 1063).
+const SCANNED_FILES_FLOOR = 1063
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

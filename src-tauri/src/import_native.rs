@@ -4,7 +4,8 @@
 //! a `Shutdown` registrant, which asks Epic's status, runs the store's import, writes the engine or Wine choice and pushes
 //! the dialogs, the notification and the statuses itself. The settings context and the frontend sink come in through
 //! [`ImportEnv`], and every call into the rest of the shell goes through [`ImportShell`], so a test runs the whole thing
-//! over a temporary directory. [`import_in_process`] builds the env from the running app.
+//! over a temporary directory. [`import_in_process`] builds the env from the running app. [`import_game`] is the
+//! renderer's `importGame` channel over it (98.2-13): a strict decode of its one object, then the body.
 //!
 //! The runner ops, the queue and the Epic check are the shell's own `rustInvoke` bodies, called in process. The shortcuts
 //! add is the download manager's post-run adder, which runs on its own under its own registrant.
@@ -15,7 +16,7 @@ use super::*;
 
 use gamelib_app::files::Flavour;
 use gamelib_app::import::{DialogText, ImportPorts, ImportRequest, Imported, RunnerImport, Text};
-use gamelib_app::uninstall::StatusUpdate;
+use gamelib_app::uninstall::{Runner, StatusUpdate};
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::import_engine_settings;
@@ -25,8 +26,10 @@ use serde_json::{json, Map, Value};
 
 use crate::game_native::{ProdReads, RunnerReads};
 use crate::in_app_dialog::{DialogFrame, RaisePolicy};
-use crate::native_router::{on_plain_thread, NativeCtx};
+use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::settings_native::settings_barrier;
+use crate::sideload_dispatch::{install_platform, non_empty_text, text_within};
+use crate::steamlaunch_dispatch::decode_provision_wine;
 
 /// The registrant one import holds from before its thread starts until the body returns.
 const REGISTRANT: &str = "app-import";
@@ -256,8 +259,6 @@ pub(crate) fn install(native: Arc<NativeCtx>) {
 }
 
 /// [`import_with`] over the running app.
-// 98.2-13 Task 1 routes the `importGame` channel here and removes this attribute.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn import_in_process(request: ImportRequest) -> Result<Imported, String> {
     let engine = engine_dispatch::engine_ctx()
         .cloned()
@@ -267,6 +268,115 @@ pub(crate) async fn import_in_process(request: ImportRequest) -> Result<Imported
         request,
     )
     .await
+}
+
+// ---------------------------------------------------------------------------------------------
+// The renderer channel
+// ---------------------------------------------------------------------------------------------
+
+/// The path and code of an argument the `importGame` channel refuses.
+type Rejection = (&'static str, &'static str);
+
+/// The members of the renderer's `importGame` object; any other is refused.
+const MEMBERS: [&str; 8] = [
+    "appName",
+    "path",
+    "runner",
+    "platform",
+    "winePrefix",
+    "wineVersion",
+    "wineCrossoverBottle",
+    "engineOverride",
+];
+
+/// An optional string member of at most `max` characters (code points, as the retired zod schema counted them).
+fn optional_text(
+    object: &Map<String, Value>,
+    key: &str,
+    path: &'static str,
+    max: usize,
+) -> Result<Option<String>, Rejection> {
+    match object.get(key) {
+        None => Ok(None),
+        Some(value @ Value::String(text)) if text_within(value, max) => Ok(Some(text.clone())),
+        Some(Value::String(_)) => Err((path, "too_big")),
+        Some(_) => Err((path, "invalid_type")),
+    }
+}
+
+/// Decodes the one object of `importGame`, strictly: a non-empty `appName` and a `path` of at most 4096 characters, one
+/// of the five runners, a platform word, and the optional Wine and engine choices. `path` is deliberately not checked
+/// for shape here: the body refuses it with a dialog and the `done` status (T-34.6-31). `wineVersion` passes through as
+/// sent once it has the engine's shape.
+fn import_channel_request(args: &[Value]) -> Result<ImportRequest, Rejection> {
+    let object = match args {
+        [Value::Object(object)] => object,
+        [] | [_] => return Err(("0", "invalid_type")),
+        _ => return Err(("(args)", "too_big")),
+    };
+    if object.keys().any(|key| !MEMBERS.contains(&key.as_str())) {
+        return Err(("0", "unrecognized_keys"));
+    }
+    let app_name = match object.get("appName") {
+        Some(value @ Value::String(name)) if non_empty_text(value) => name.clone(),
+        Some(Value::String(name)) if name.is_empty() => return Err(("0.appName", "too_small")),
+        Some(Value::String(_)) => return Err(("0.appName", "too_big")),
+        _ => return Err(("0.appName", "invalid_type")),
+    };
+    let path = optional_text(object, "path", "0.path", 4096)?.ok_or(("0.path", "invalid_type"))?;
+    let runner = match object.get("runner").and_then(Value::as_str) {
+        Some("gog") => Runner::Gog,
+        Some("legendary") => Runner::Legendary,
+        Some("nile") => Runner::Nile,
+        Some("sideload") => Runner::Sideload,
+        Some("steam") => Runner::Steam,
+        _ => return Err(("0.runner", "invalid_value")),
+    };
+    let platform = match object.get("platform") {
+        Some(value @ Value::String(word)) if install_platform(value) => word.clone(),
+        _ => return Err(("0.platform", "invalid_value")),
+    };
+    let wine_version = match object.get("wineVersion") {
+        None => None,
+        Some(wine) => {
+            decode_provision_wine(wine)?;
+            Some(wine.clone())
+        }
+    };
+    Ok(ImportRequest {
+        app_name,
+        runner,
+        path,
+        platform,
+        wine_prefix: optional_text(object, "winePrefix", "0.winePrefix", 4096)?,
+        wine_version,
+        wine_crossover_bottle: optional_text(
+            object,
+            "wineCrossoverBottle",
+            "0.wineCrossoverBottle",
+            1024,
+        )?,
+        engine_override: optional_text(object, "engineOverride", "0.engineOverride", 256)?,
+    })
+}
+
+/// `importGame` over the body `run`: decode, run, answer `{ status }`.
+async fn import_channel<F>(
+    args: &[Value],
+    run: impl FnOnce(ImportRequest) -> F,
+) -> Result<Value, String>
+where
+    F: std::future::Future<Output = Result<Imported, String>>,
+{
+    let request = import_channel_request(args)
+        .map_err(|(path, code)| invalid_args("importGame", &[path], &[code]))?;
+    Ok(run(request).await?.reply())
+}
+
+/// `importGame`: the renderer's Import (98.2-13). It resolves once the whole body has run; a rejected path or a failed
+/// Epic status check rejects.
+pub(crate) fn import_game(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { import_channel(&args, import_in_process).await })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -508,6 +618,153 @@ mod tests {
 
         fn run(&self, request: ImportRequest) -> Result<Imported, String> {
             tauri::async_runtime::block_on(import_with(self.env(), request))
+        }
+    }
+
+    /// The `importGame` object the renderer's dialog sends, over `path`.
+    fn channel_args(path: &str) -> Value {
+        json!({
+            "appName": "g1",
+            "path": path,
+            "runner": "gog",
+            "platform": "windows",
+            "winePrefix": "/prefixes/own",
+            "wineVersion": wine(),
+            "wineCrossoverBottle": "own",
+        })
+    }
+
+    fn channel(rig: &Rig, args: &[Value]) -> Result<Value, String> {
+        tauri::async_runtime::block_on(import_channel(args, |request| {
+            import_with(rig.env(), request)
+        }))
+    }
+
+    #[test]
+    fn the_channel_decodes_every_member_and_answers_through_the_body() {
+        let rig = Rig::new();
+        let path = rig.request(Runner::Gog, "g1").path;
+
+        let request = import_channel_request(&[channel_args(&path)]).unwrap();
+        assert_eq!(request.app_name, "g1");
+        assert_eq!(request.runner, Runner::Gog);
+        assert_eq!(request.path, path);
+        assert_eq!(request.platform, "windows");
+        assert_eq!(request.wine_prefix.as_deref(), Some("/prefixes/own"));
+        assert_eq!(request.wine_version, Some(wine()));
+        assert_eq!(request.wine_crossover_bottle.as_deref(), Some("own"));
+        assert_eq!(request.engine_override, None);
+
+        assert_eq!(
+            channel(&rig, &[channel_args(&path)]),
+            Ok(json!({ "status": "done" }))
+        );
+        assert_eq!(rig.shell.called("gog_import"), [json!(["g1", path])]);
+        assert_eq!(rig.stored("g1")["winePrefix"], json!("/prefixes/own"));
+        assert_eq!(rig.frames.statuses(), ["importing", "done"]);
+    }
+
+    #[test]
+    fn the_channel_rejects_a_bad_path_with_the_dialog_and_done() {
+        let rig = Rig::new();
+        assert_eq!(
+            channel(&rig, &[channel_args("games/own")]),
+            Err(gamelib_app::import::REJECTED_PATH.to_string())
+        );
+        assert_eq!(rig.frames.on("showDialog").len(), 1);
+        assert_eq!(rig.frames.statuses(), ["done"]);
+        assert_eq!(rig.shell.names(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_channel_keeps_the_boundary_checks_of_the_retired_schema() {
+        let base = |edit: &dyn Fn(&mut Map<String, Value>)| {
+            let mut object = channel_args("/games/own").as_object().unwrap().clone();
+            edit(&mut object);
+            import_channel_request(&[Value::Object(object)]).map(|_| ())
+        };
+        let set = |key: &'static str, value: Value| {
+            base(&move |object| {
+                object.insert(key.to_string(), value.clone());
+            })
+        };
+        assert_eq!(base(&|_| {}), Ok(()));
+        // Lengths are counted in characters: 4096 two-unit characters pass.
+        assert_eq!(set("appName", json!("\u{1F600}".repeat(4096))), Ok(()));
+        assert_eq!(set("path", json!("")), Ok(()));
+        let long = |len: usize| json!("a".repeat(len));
+        for (key, value, path, code) in [
+            ("appName", json!(""), "0.appName", "too_small"),
+            ("appName", long(4097), "0.appName", "too_big"),
+            ("appName", json!(7), "0.appName", "invalid_type"),
+            ("path", long(4097), "0.path", "too_big"),
+            ("path", json!(null), "0.path", "invalid_type"),
+            ("runner", json!("epic"), "0.runner", "invalid_value"),
+            ("platform", json!("Amiga"), "0.platform", "invalid_value"),
+            ("winePrefix", long(4097), "0.winePrefix", "too_big"),
+            ("winePrefix", json!(null), "0.winePrefix", "invalid_type"),
+            ("wineVersion", json!(null), "0.wineVersion", "invalid_type"),
+            (
+                "wineVersion",
+                json!({ "name": "x", "type": "wine" }),
+                "0.wineVersion.bin",
+                "invalid_type",
+            ),
+            (
+                "wineCrossoverBottle",
+                long(1025),
+                "0.wineCrossoverBottle",
+                "too_big",
+            ),
+            ("engineOverride", long(257), "0.engineOverride", "too_big"),
+            ("extra", json!(1), "0", "unrecognized_keys"),
+        ] {
+            assert_eq!(set(key, value), Err((path, code)), "{key}");
+        }
+        for key in ["appName", "path", "runner", "platform"] {
+            assert!(
+                base(&|object| {
+                    object.remove(key);
+                })
+                .is_err(),
+                "{key} is required"
+            );
+        }
+        for args in [vec![], vec![json!(null)], vec![json!("a")]] {
+            assert!(import_channel_request(&args).is_err(), "{args:?}");
+        }
+        let two = [channel_args("/games/own"), json!(1)];
+        assert_eq!(
+            import_channel_request(&two).map(|_| ()),
+            Err(("(args)", "too_big"))
+        );
+    }
+
+    /// The catalogue's English value and the default beside each key must say the same (T-34.6-52).
+    #[test]
+    fn the_dialog_defaults_agree_with_the_gamelib_catalogue() {
+        use gamelib_app::import::{PATH_REJECTED, SETTINGS_SAVE_FAILED};
+        let catalogue: Value =
+            serde_json::from_str(include_str!("../../public/locales/en/gamelib.json")).unwrap();
+        for text in [
+            PATH_REJECTED.title,
+            PATH_REJECTED.message,
+            SETTINGS_SAVE_FAILED.title,
+            SETTINGS_SAVE_FAILED.message,
+        ] {
+            let pointer = format!(
+                "/{}",
+                text.key
+                    .strip_prefix("gamelib:")
+                    .expect("a gamelib key")
+                    .replace('.', "/")
+            );
+            assert_eq!(
+                catalogue.pointer(&pointer).and_then(Value::as_str),
+                Some(text.default),
+                "{}",
+                text.key
+            );
         }
     }
 

@@ -19,10 +19,10 @@
  *
  * The engine twin's vector test (Phase 87, 87-28, D-24 extended).
  *
- * `engineKeyFor`, `isWritableEngineOverride`, `importEngineSettings` and `getPerGameBottleNameFor`
- * (`enginewine/twin.ts`) are called synchronously by the launch paths and the settings and install flows,
- * so they stay as scheduled TS twins of the Rust `gamelib-engine` functions
- * (`engineWineShimSchedule.test.ts`). This test is what pins them to Rust: it replays the same
+ * `engineKeyFor` (`enginewine/twin.ts`) is called synchronously by the launch paths, so it stays as a scheduled TS twin
+ * of the Rust `gamelib-engine` function (`engineWineShimSchedule.test.ts`); `isWritableEngineOverride`,
+ * `importEngineSettings` and `getPerGameBottleNameFor` left with the TS import (98.2-13). This test is what pins the twin
+ * to Rust: it replays the same
  * `engine_twin.json` vectors that `gamelib-engine`'s `tests/twin_vectors.rs` replays against
  * `key::engine_key_for_json`, `config::is_writable_engine_override`, `config::import_engine_settings` and
  * `game_engine::per_game_bottle_name_for`. The vectors were recorded from the TS by the 87-12 oracle
@@ -54,12 +54,9 @@ import {
   crossoverBinDirSync,
   engineKeyFor,
   getBottleDir,
-  getPerGameBottleNameFor,
-  importEngineSettings,
   isBottleProvisioned,
   isNonCrossover,
   isPinnedEngineInstalled,
-  isWritableEngineOverride,
   parseEngineOverride,
   readBottleEngineMarkerKind,
   readBottleEngineMarkerSummary,
@@ -114,16 +111,24 @@ type Item = Record<string, unknown>
 /** What each twin answers for one vector's (expanded) input. */
 const REPLAY: Record<string, (input: unknown) => unknown> = {
   engineKeyFor: (input) =>
-    engineKeyFor((input as Item).runner as string, (input as Item).appName),
-  isWritableEngineOverride: (input) =>
-    isWritableEngineOverride((input as Item).value),
-  importEngineSettings: (input) => importEngineSettings(input as never),
-  getPerGameBottleNameFor: (input) => getPerGameBottleNameFor(input)
+    engineKeyFor((input as Item).runner as string, (input as Item).appName)
 }
+
+/**
+ * The groups only `twin_vectors.rs` replays since 98.2-13 deleted their TS twins with the TS import: the Rust functions are
+ * the only owners, and the vectors stay as their pin.
+ */
+const RUST_ONLY_GROUPS = [
+  'isWritableEngineOverride',
+  'importEngineSettings',
+  'getPerGameBottleNameFor'
+]
 
 describe('twin vectors (engine_twin.json)', () => {
   it('anti-vacuity: the file holds the four groups, each over its floor, and answers both ways', () => {
-    expect(Object.keys(vectors).sort()).toEqual(Object.keys(REPLAY).sort())
+    expect(Object.keys(vectors).sort()).toEqual(
+      [...Object.keys(REPLAY), ...RUST_ONLY_GROUPS].sort()
+    )
     assertAtOrAboveFloor(
       'engine twin vectors',
       Object.values(vectors).flat().length,
@@ -162,18 +167,18 @@ describe('twin vectors (engine_twin.json)', () => {
   }
 
   it('a vector whose expected answer is wrong is caught (the replay is not vacuous)', () => {
-    const tampered = (vectors['getPerGameBottleNameFor'] ?? []).map((v) =>
-      v.expected === 'GameLib-gog-620'
-        ? { ...v, expected: 'GameLib-gog-621' }
-        : v
+    const list = vectors['engineKeyFor'] ?? []
+    const first = list.find((v) => v.expected !== null)
+    const tampered = list.map((v) =>
+      v === first ? { ...v, expected: `${String(v.expected)}x` } : v
     )
     const wrong = tampered.filter(
       (v) =>
         JSON.stringify(
-          REPLAY['getPerGameBottleNameFor']?.(materialise(v.input)) ?? null
+          REPLAY['engineKeyFor']?.(materialise(v.input)) ?? null
         ) !== JSON.stringify(v.expected)
     )
-    expect(wrong.map((v) => v.id)).toEqual(['bottle-gog-steam-id'])
+    expect(wrong.map((v) => v.id)).toEqual([first?.id])
   })
 })
 

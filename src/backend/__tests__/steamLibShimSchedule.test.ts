@@ -112,7 +112,8 @@ import * as ts from 'typescript'
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
-const BACKEND_FILES_FLOOR = 318
+// 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
+const BACKEND_FILES_FLOOR = 316
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const

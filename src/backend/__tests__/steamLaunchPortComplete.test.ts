@@ -1097,9 +1097,7 @@ function phase97Rows(text: string): number {
 /** Each census file's planted `deletedBy: 97` literals; a file not named here allows none. */
 const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
   // the router-branch detector's planted schedule row, dated off its branch on purpose.
-  'src/backend/__tests__/steamLaunchShimSchedule.test.ts': 1,
-  // the planted row the `rowsDueIn(due, 88.1)` self-test must not report.
-  'src/backend/__tests__/launchPortComplete.test.ts': 1
+  'src/backend/__tests__/steamLaunchShimSchedule.test.ts': 1
 }
 
 /**
@@ -1169,8 +1167,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 208 -> 199 at Phase 98.2 plan 98.2-11 (2026-12-19): the uninstall rows left the shim schedules with the TS uninstaller;
  * measured 199.
+ *
+ * 199 -> 194 at Phase 98.2 plan 98.2-13 (2026-12-19): the import's engine-settings, Epic status and shortcuts add rows
+ * left the engine and humble shortcuts schedules with the TS import; measured 194.
  */
-const PHASE_97_ROWS_FLOOR = 199
+const PHASE_97_ROWS_FLOOR = 194
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

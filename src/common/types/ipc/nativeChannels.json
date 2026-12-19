@@ -605,6 +605,223 @@
       "valid": [["/"], ["/home/user/Games"]],
       "invalid": [[], [null], [123], ["/a", "/b"]]
     },
+    "importGame": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ appName: string (1..4096 characters), path: string (<= 4096), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam', platform: InstallPlatform, winePrefix?: string (<= 4096), wineVersion?: WineInstallation, wineCrossoverBottle?: string (<= 1024), engineOverride?: string (<= 256) }",
+          "strict": true,
+          "note": "`path` is bounded but not shape-checked here: the handler refuses it with a dialog and the `done` status"
+        }
+      ],
+      "returns": "{ status: 'done' | 'error' | 'abort' }",
+      "valid": [
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "legendary",
+            "platform": "Windows",
+            "winePrefix": "/prefixes/abc",
+            "wineVersion": {
+              "bin": "/engines/wine",
+              "name": "Wine",
+              "type": "wine",
+              "lib": null,
+              "extra": 1
+            },
+            "wineCrossoverBottle": "abc"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "nile",
+            "platform": "windows",
+            "engineOverride": "automatic"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "games/relative",
+            "runner": "sideload",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "220",
+            "path": "/games/abc",
+            "runner": "steam",
+            "platform": "Mac"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [
+          {
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": 7,
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": null,
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "epic",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "Amiga"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "winePrefix": null
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "wineVersion": null
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "wineVersion": {
+              "name": "Wine",
+              "type": "wine"
+            }
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "wineVersion": {
+              "bin": "/engines/wine",
+              "name": "Wine",
+              "type": "gptk"
+            }
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "wineCrossoverBottle": 1
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "engineOverride": 1
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows"
+          },
+          "extra"
+        ]
+      ]
+    },
     "uninstall": {
       "kind": "invoke",
       "slice": "app-shell",

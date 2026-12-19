@@ -2,9 +2,9 @@
  * The Amazon `Game` (Phase 92.3, 92.3-09, D-21, D-12): what `libraryManagers.nile.getGame` answers once 92.3-12 constructs it. A thin
  * router with no state and no orchestration, copying `gogRouterGame.ts`. Every member is one Rust shim call (`nilerust/libraryShims.ts`),
  * one read of the Rust-fed library mirror (`deps.nileRuntime.mirror`), one cross-store util or a fixed no-op; what stays here after a
- * Rust call is what acts on TS-owned state (the desktop shortcuts, the Steam non-Steam entry) and the abort registry entry of a
- * repair. It has no `install` or `update`: the Rust download queue runs both, with their post-install steps (93-15, 93-21),
- * and no `uninstall`: Rust runs it (98.2-11).
+ * Rust call is what acts on TS-owned state: the abort registry entry of a repair. It has no `install` or `update`: the Rust
+ * download queue runs both, with their post-install steps (93-15, 93-21), no `uninstall` (98.2-11) and no import or shortcut
+ * add (98.2-13): Rust runs them.
  *
  * The move census is the shell's since 92.3-13: it builds `knownInstalls` from all five stores and puts it into the
  * `nile_move_install` arguments, so this router sends only `protectedRootsFor`. A census the shell could not read is `null`, which
@@ -22,11 +22,9 @@ import type { NileGameInfo } from 'common/types/nile'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
-import { addShortcuts as addShortcutsUtil } from 'backend/humbleshortcuts/shortcuts'
 import { isWindows } from 'backend/constants/environment'
 import { protectedRootsFor } from 'backend/safety/protectedRoots'
 import {
-  nileImport,
   nileMoveInstall,
   nileRepair,
   nileStop,
@@ -39,7 +37,7 @@ const statusAnswer = z.object({
   error: z.string().optional()
 })
 
-/** What a Rust run answers (`ExecResult`): the import and the repair. */
+/** What a Rust run answers (`ExecResult`): the repair. */
 const execAnswer = z.looseObject({
   stdout: z.string(),
   stderr: z.string(),
@@ -95,25 +93,6 @@ export class NileRouterGame implements Game {
     }
   }
 
-  /**
-   * `nile import` in Rust. After an answer with no error (and no abort): the desktop shortcuts are added, started and not awaited (the
-   * TS order, 92.2-20), and a shortcut failure is logged and never fails an import that worked. Rust writes the install state and
-   * logs a failed import itself.
-   */
-  async importGame(folderPath: string): Promise<ExecResult> {
-    const answer = execAnswer.parse(
-      await nileImport(this.deps, [this.appName, folderPath])
-    )
-    if (answer.abort || answer.error) return answer
-    void this.addShortcuts().catch((error: unknown) =>
-      logWarning(
-        ['Could not add shortcuts for', this.appName, error],
-        LogPrefix.Nile
-      )
-    )
-    return answer
-  }
-
   onInstallOrUpdateOutput(
     _action: 'installing' | 'updating',
     _data: string,
@@ -140,10 +119,6 @@ export class NileRouterGame implements Game {
   /** The TS answered `isWindows` whatever the title (nile runs Windows games; elsewhere they run under wine). */
   isNative(): boolean {
     return isWindows
-  }
-
-  async addShortcuts(fromMenu?: boolean): Promise<void> {
-    await addShortcutsUtil(this.deps, this, fromMenu)
   }
 
   /** Amazon's launch is Rust's Play funnel (`NileHooks`, 92.3-10); nothing in TS asks an Amazon game to launch. */

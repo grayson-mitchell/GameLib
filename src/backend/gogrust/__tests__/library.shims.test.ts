@@ -6,13 +6,10 @@
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_GOG_APPLY_MAC_ARCH,
-  RUST_GOG_EXECUTABLE,
-  RUST_GOG_IMPORT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_MOVE_INSTALL,
-  RUST_GOG_PRODUCT_API,
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR
@@ -20,13 +17,10 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  gogExecutable,
-  gogImport,
   gogInstallInfo,
   gogLibrarySnapshot,
   gogListUpdateable,
   gogMoveInstall,
-  gogProductApi,
   gogRefresh,
   gogRefreshInstalled,
   gogRepair
@@ -85,18 +79,6 @@ const REQUEST_CASES: Array<{
     args: []
   },
   {
-    name: 'gogExecutable',
-    channel: RUST_GOG_EXECUTABLE,
-    call: (d) => gogExecutable(d, ['123']),
-    args: ['123']
-  },
-  {
-    name: 'gogProductApi',
-    channel: RUST_GOG_PRODUCT_API,
-    call: (d) => gogProductApi(d, ['123', ['downloads']]),
-    args: ['123', ['downloads']]
-  },
-  {
     name: 'gogMoveInstall',
     channel: RUST_GOG_MOVE_INSTALL,
     call: (d) => gogMoveInstall(d, ['123', '/new', { protectedRoots: ['/r'] }]),
@@ -107,12 +89,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_GOG_REPAIR,
     call: (d) => gogRepair(d, ['123']),
     args: ['123']
-  },
-  {
-    name: 'gogImport',
-    channel: RUST_GOG_IMPORT,
-    call: (d) => gogImport(d, ['123', '/g/x']),
-    args: ['123', '/g/x']
   }
 ]
 

@@ -20,7 +20,6 @@ import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { walkStripped, type StrippedFile } from 'backend/testUtils/infoPortGate'
 import * as environment from 'backend/constants/environment'
 import * as logger from 'backend/logger'
-import * as shortcuts from 'backend/humbleshortcuts/shortcuts'
 import { createNileRuntime } from '../../nileRuntime'
 import type { NileMirrorGame } from '../../mirror/NileLibraryMirror'
 import { NileRouterGame } from '../nileRouterGame'
@@ -126,7 +125,6 @@ const run = (over: Record<string, unknown> = {}) => ({
 let logError: jest.SpyInstance
 let logWarning: jest.SpyInstance
 let logInfo: jest.SpyInstance
-let addShortcuts: jest.SpyInstance
 
 beforeEach(() => {
   logInfo = jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
@@ -134,9 +132,6 @@ beforeEach(() => {
     .spyOn(logger, 'logWarning')
     .mockImplementation(() => undefined)
   logError = jest.spyOn(logger, 'logError').mockImplementation(() => undefined)
-  addShortcuts = jest
-    .spyOn(shortcuts, 'addShortcuts')
-    .mockResolvedValue(undefined)
   jest.replaceProperty(environment, 'isMac', false)
   jest.replaceProperty(environment, 'isWindows', false)
   jest.replaceProperty(environment, 'isLinux', false)
@@ -292,41 +287,9 @@ describe('the tracer: the router answers what the TS manager recorded (golden/fa
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 describe('NileRouterGame members', () => {
-  describe('importGame', () => {
-    test('a done import sends nile_import and starts addShortcuts without awaiting it', async () => {
-      const r = rig({ nile_import: run({ stdout: 'ok' }) })
-      // An add that never settles: an awaited one would hang the import.
-      addShortcuts.mockReturnValue(new Promise(() => undefined))
-      expect(await r.game().importGame('/games/A')).toEqual(
-        run({ stdout: 'ok' })
-      )
-      expect(r.calls).toEqual([
-        { channel: 'nile_import', args: [APP, '/games/A'] }
-      ])
-      expect(addShortcuts).toHaveBeenCalledTimes(1)
-    })
-
-    test.each([
-      ['failed', { error: 'ERROR [IMPORT]' }],
-      ['aborted', { abort: true }]
-    ])('a %s import adds no shortcuts', async (_name, over) => {
-      const r = rig({ nile_import: run(over) })
-      expect(await r.game().importGame('/games/A')).toEqual(run(over))
-      expect(addShortcuts).not.toHaveBeenCalled()
-    })
-
-    test('a shortcut failure after a done import is logged and never fails it', async () => {
-      const r = rig({ nile_import: run() })
-      addShortcuts.mockRejectedValue(new Error('no desktop'))
-      expect(await r.game().importGame('/games/A')).toEqual(run())
-      await flush()
-      expect(logWarning).toHaveBeenCalledTimes(1)
-    })
-  })
-
-  test('has no install or update member: the Rust download queue runs both (93-21)', () => {
+  test('has no install, update, import or shortcut-add member: Rust runs them (93-21, 98.2-13)', () => {
     const g = rig().game()
-    for (const member of ['install', 'update']) {
+    for (const member of ['install', 'update', 'importGame', 'addShortcuts']) {
       expect({ member, present: member in g }).toEqual({
         member,
         present: false
@@ -541,7 +504,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
-const FILES_FLOOR = 318
+// 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
+const FILES_FLOOR = 316
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

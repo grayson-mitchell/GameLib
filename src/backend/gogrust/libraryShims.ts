@@ -1,11 +1,8 @@
 import {
-  RUST_GOG_EXECUTABLE,
-  RUST_GOG_IMPORT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_MOVE_INSTALL,
-  RUST_GOG_PRODUCT_API,
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR,
@@ -76,22 +73,6 @@ export async function gogRefreshInstalled(
   return deps.requestRustInvoke(RUST_GOG_REFRESH_INSTALLED, [])
 }
 
-/** The thin router's `getExecutable`: `[appName]`, answering the primary play task's path; a game with none rejects. */
-export async function gogExecutable(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_EXECUTABLE>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_EXECUTABLE, args)
-}
-
-/** The thin router's GOG product API read: `[appName, expand]`, answering `{ status, data }`, or `null` for any failure. */
-export async function gogProductApi(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_PRODUCT_API>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_PRODUCT_API, args)
-}
-
 /**
  * The thin router's `moveInstall`: `[appName, newInstallPath, removal]` under the removal census (a census that could not be read
  * refuses and moves nothing). Unbounded.
@@ -109,12 +90,4 @@ export async function gogRepair(
   args: Args<typeof RUST_GOG_REPAIR>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_GOG_REPAIR, args)
-}
-
-/** The thin router's `importGame`: `[appName, folderPath]`, answering the run's result. Unbounded. */
-export async function gogImport(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_IMPORT>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_IMPORT, args)
 }

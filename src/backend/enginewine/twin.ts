@@ -1,19 +1,15 @@
 /**
  * The TS twins of the engine configuration's non-bridge pure helpers (Phase 87, D-24 extended, 87-28).
  *
- * `gamelib-engine` owns these in Rust (`key::engine_key_for`, `config::is_writable_engine_override`,
- * `config::import_engine_settings`, `game_engine::per_game_bottle_name_for` and
- * `game_engine::per_game_bottle_name`). They stay here because TS callers still run them synchronously:
- * the launch paths (`launcher.ts` and the five `games.ts`, until Phase 92.2 moves them to Rust; the GOG ones leave in 92.1) and the
- * settings and install flows' engine-override validation (until Phase 98 moves the config). A synchronous
- * call cannot become an async `requestRustInvoke` shim without rewriting those callers, so the helpers
- * live in this one file, once (never a second TS copy), and `twinVectors.test.ts` replays the shared
- * `engine_twin.json` vectors against it while `twin_vectors.rs` replays the same file against Rust.
+ * `gamelib-engine` owns these in Rust (`key::engine_key_for` and the rest below). They stay here because TS callers still
+ * run them synchronously: the launch paths. A synchronous call cannot become an async `requestRustInvoke` shim without
+ * rewriting those callers, so the helpers live in this one file, once (never a second TS copy), and `twinVectors.test.ts`
+ * replays the shared `engine_twin.json` vectors against it while `twin_vectors.rs` replays the same file against Rust.
  *
  * Deleting phases (the schedule in `engineWineShimSchedule.test.ts`): `engineKeyFor` goes with its launch
- * callers in Phase 92.2 (gog's in 92.1); `isWritableEngineOverride`, `importEngineSettings` and `getPerGameBottleNameFor` go
- * with the settings and install flows in Phase 98. `perGameBottleName` is the naming rule the two bottle
- * functions share; it is private as of 87-56c, when the engine TS that called it was deleted.
+ * callers in Phase 92.2 (gog's in 92.1). `isWritableEngineOverride`, `importEngineSettings`, `getPerGameBottleNameFor` and
+ * the per-game bottle naming rule left with the TS import (98.2-13): Rust's are `config::is_writable_engine_override`,
+ * `config::import_engine_settings` and `game_engine::per_game_bottle_name_for`.
  *
  * The Steam / clean-name rules (`STEAM_APP_ID_RE`, `isCleanAppName`, `isKnownRunner`) are private here as of 87-56c: this
  * file was their one outside user, so inlining them when `engine/gameKey.ts` went with the directory left the logic
@@ -29,7 +25,7 @@
  * stay synchronous because the launch path and the bridge still call them inline. 87-43 repointed every caller
  * here and deleted `bottlePrimitives.ts` and `engineSwitch.ts`. The helpers the marker writers and the
  * pinned-engine installer shared with the readers (`pinMarkerMatches`, `pinnedEnginePaths`) are private as of 87-56c,
- * when their callers (the engine TS) were deleted, as with `perGameBottleName`.
+ * when their callers (the engine TS) were deleted.
  * `readEngineMarker`, `hasStagingDxvk`, `isContradictedCrossover` and `isInside` are private as of 87-56b (nothing
  * outside this file imports them). Quick 261204-7jd made `isInside` compare path segments together with
  * `bottles::paths::is_inside`; no `bottle_twin.json` vector holds a two-dot segment, so the shared vectors replay
@@ -44,7 +40,6 @@
  * `CrossoverLocator::resolve_bin_dir_sync`, pinned by `bottle_twin.json`), and `parseEngineOverride` (Rust:
  * `ids::parse_engine_override`, pinned by `override_twin.json`).
  */
-import { createHash } from 'crypto'
 import { existsSync, readFileSync } from 'fs'
 import { existsSync as gracefulExistsSync } from 'graceful-fs'
 import {
@@ -90,10 +85,6 @@ function isKnownRunner(runner: unknown): runner is string {
   )
 }
 
-const PER_GAME_BOTTLE_NAME_MAX = 64
-const BOTTLE_PREFIX = 'GameLib'
-const HASH_HEX = 10
-
 /** `${runner}:${appName}`, or the bare app id for a store whose app name is a Steam app id. */
 export function engineKeyFor(
   runner: string,
@@ -136,84 +127,6 @@ export function parseEngineOverride(raw: unknown): EngineOverrideId {
     return raw as EngineOverrideId
   }
   return 'automatic'
-}
-
-/** True only for a value that survives the closed grammar unchanged. */
-export function isWritableEngineOverride(v: unknown): v is EngineOverrideId {
-  return typeof v === 'string' && parseEngineOverride(v) === v
-}
-
-/**
- * Keeps `[A-Za-z0-9-]` and writes every other byte of the UTF-8 appName as `_xx` (lower-case hex), which
- * is injective. A lone `.` is kept (Amazon ids carry them); a dot inside a run of dots is escaped so `..`
- * can never appear.
- */
-function encodeAppName(appName: string): string {
-  const bytes = Buffer.from(appName, 'utf8')
-  let out = ''
-  for (const [i, b] of bytes.entries()) {
-    const ch = String.fromCharCode(b)
-    const dotInRun =
-      b === 0x2e && (bytes[i - 1] === 0x2e || bytes[i + 1] === 0x2e)
-    if (/[A-Za-z0-9-]/.test(ch) || (b === 0x2e && !dotInRun)) {
-      out += ch
-    } else {
-      out += `_${b.toString(16).padStart(2, '0')}`
-    }
-  }
-  return out
-}
-
-/**
- * The deterministic per-game bottle name `GameLib-<runner>-<encoded appName>`, cut at 64 characters and
- * suffixed `-<first 10 hex of sha256(runner:appName)>`; null for an unknown runner, an unclean appName or
- * a name that does not survive `sanitizeBottleName`. Spike 068 accepted names up to 120 characters; the
- * cap is held at 64 so every id real stores produce stays whole.
- */
-function perGameBottleName(runner: string, appName: string): string | null {
-  if (engineKeyFor(runner, appName) === null) return null
-  let name = `${BOTTLE_PREFIX}-${runner}-${encodeAppName(appName)}`
-  if (name.length > PER_GAME_BOTTLE_NAME_MAX) {
-    const digest = createHash('sha256')
-      .update(`${runner}:${appName}`)
-      .digest('hex')
-      .slice(0, HASH_HEX)
-    const keep = PER_GAME_BOTTLE_NAME_MAX - HASH_HEX - 1
-    name = `${name.slice(0, keep)}-${digest}`
-  }
-  return sanitizeBottleName(name) === name ? name : null
-}
-
-/**
- * The per-game bottle name for the install dialogs (D-17), or null for an invalid or bottle-runtime (Steam)
- * game. Anything that is no `{ runner, appName }` of two strings is null, never an error.
- */
-export function getPerGameBottleNameFor(args: unknown): string | null {
-  if (typeof args !== 'object' || args === null) return null
-  const { runner, appName } = args as Record<string, unknown>
-  if (typeof runner !== 'string' || typeof appName !== 'string') return null
-  if (engineKeyFor(runner, appName) === null) return null
-  if (hasCapability(runner, 'usesBottleRuntime')) return null
-  return perGameBottleName(runner, appName)
-}
-
-/**
- * Phase 61 D-17, T-61-58, T-61-59: the settings an engine-choice import adds to a game's config. Returns
- * null when the renderer sent no writable engine id (the caller then keeps the Wine prefix/version path).
- * The bottle name is computed here; a renderer-sent name is never trusted.
- */
-export function importEngineSettings(args: {
-  runner: string
-  appName: string
-  engineOverride?: unknown
-}): { engineOverride: string; wineCrossoverBottle?: string } | null {
-  const { runner, appName, engineOverride } = args
-  if (!isWritableEngineOverride(engineOverride)) return null
-  const bottle = getPerGameBottleNameFor({ runner, appName })
-  return {
-    engineOverride,
-    ...(bottle ? { wineCrossoverBottle: bottle } : {})
-  }
 }
 
 /**

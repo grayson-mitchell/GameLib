@@ -16,7 +16,7 @@ import { nonEmptyString } from './schemaTypes'
 
 // Every InstallPlatform member (LegendaryInstallPlatform | GogInstallPlatform |
 // NileInstallPlatform | 'Browser'); the call-site type check against InstallPlatform catches drift.
-export const installPlatform = z.enum([
+const installPlatform = z.enum([
   'Windows',
   'Win32',
   'Mac',

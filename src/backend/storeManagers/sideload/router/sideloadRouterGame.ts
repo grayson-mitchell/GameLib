@@ -2,7 +2,7 @@
  * The sideload `Game` (Phase 92.3, 92.3-09, D-21, D-12): what `libraryManagers.sideload.getGame` answers once 92.3-12 constructs it. A
  * thin router with no state and no orchestration, in the GOG router's shape. The library entry is read through the read-only
  * `sideloadedStore` view (Decision F); `stop` is one Rust shim call (`sideloadrust/libraryShims.ts`) and uninstall is Rust's
- * (98.2-11); the members a sideloaded game never had (repair, move, import, saves) keep the fixed answer and the warning the
+ * (98.2-11), as is import (98.2-13); the members a sideloaded game never had (repair, move, saves) keep the fixed answer and the warning the
  * TypeScript manager gave; launch is Rust's Play funnel (`SideloadHooks`, 92.3-10).
  *
  * `sideloadShimSchedule.test.ts` schedules it `deletedBy: 98` with `SideloadRouterLibrary` and the view; `sideloadRouter.test.ts`
@@ -20,7 +20,6 @@ import type { Game, InstallResult } from 'common/types/game_manager'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logWarning, LogPrefix } from 'backend/logger'
-import { addShortcuts as addShortcutsUtil } from 'backend/humbleshortcuts/shortcuts'
 import { isLinux, isMac, isWindows } from 'backend/constants/environment'
 import { sideloadStop } from 'backend/sideloadrust/libraryShims'
 import { sideloadedStoreView } from './sideloadedStoreView'
@@ -42,10 +41,6 @@ export class SideloadRouterGame implements Game {
   async getSettings(): Promise<GameSettings> {
     const gameConfig = this.deps.gameConfigs.get(this.appName)
     return await gameConfig.getSettings()
-  }
-
-  async addShortcuts(fromMenu?: boolean): Promise<void> {
-    await addShortcutsUtil(this.deps, this, fromMenu)
   }
 
   /** A browser game is available, one with an executable is when the file is there, and one with neither is not (the TS never answered). */
@@ -121,9 +116,5 @@ export class SideloadRouterGame implements Game {
       `syncSaves not implemented on Sideload Game Manager. called for ID = ${this.appName}`
     )
     return Promise.resolve('')
-  }
-
-  importGame(): Promise<ExecResult> {
-    return Promise.resolve({ stderr: '', stdout: '' })
   }
 }

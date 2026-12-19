@@ -1213,6 +1213,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "humbleStartLogin",
     "humbleSync",
     "humbleUndoRedeemed",
+    "importGame",
     "install",
     "installEosOverlay",
     "installWineVersion",

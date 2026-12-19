@@ -11,7 +11,6 @@ import type { ManagerDeps } from 'backend/services/types'
 import type { GameSettings } from 'common/types'
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_REFRESH,
@@ -24,7 +23,6 @@ import { walkStripped, type StrippedFile } from 'backend/testUtils/infoPortGate'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import * as environment from 'backend/constants/environment'
 import * as logger from 'backend/logger'
-import * as shortcuts from 'backend/humbleshortcuts/shortcuts'
 import * as launchRunner from 'backend/launchrust/runner'
 import * as launchEngineStep from 'backend/launchEngineStep'
 import * as backendUtils from 'backend/utils'
@@ -95,7 +93,6 @@ const run = (over: Record<string, unknown> = {}) => ({
   ...over
 })
 
-let addShortcuts: jest.SpyInstance
 let logError: jest.SpyInstance
 let logWarning: jest.SpyInstance
 
@@ -105,9 +102,6 @@ beforeEach(() => {
     .spyOn(logger, 'logWarning')
     .mockImplementation(() => undefined)
   logError = jest.spyOn(logger, 'logError').mockImplementation(() => undefined)
-  addShortcuts = jest
-    .spyOn(shortcuts, 'addShortcuts')
-    .mockResolvedValue(undefined)
   jest.replaceProperty(environment, 'isMac', false)
   jest.replaceProperty(environment, 'isWindows', false)
 })
@@ -149,24 +143,14 @@ describe('LegendaryRouterGame members', () => {
     expect(logError).toHaveBeenCalledTimes(1)
   })
 
-  test('importGame sends legendary_import and adds shortcuts only when the import answered no error', async () => {
-    const ok = rig({ [RUST_LEGENDARY_IMPORT]: run() })
-    await ok.game().importGame('/games/f', 'Windows')
-    expect(ok.calls).toEqual([
-      {
-        channel: RUST_LEGENDARY_IMPORT,
-        args: [{ appName: APP, folderPath: '/games/f', platform: 'Windows' }]
-      }
-    ])
-    expect(addShortcuts).toHaveBeenCalledTimes(1)
-
-    addShortcuts.mockClear()
-    const failed = rig({
-      [RUST_LEGENDARY_IMPORT]: run({ error: 'ERROR: bad' })
-    })
-    const res = await failed.game().importGame('/games/f', 'Windows')
-    expect(res.error).toBe('ERROR: bad')
-    expect(addShortcuts).not.toHaveBeenCalled()
+  test('has no import or shortcut-add member: Rust runs both (98.2-13)', () => {
+    const g = rig().game()
+    for (const member of ['importGame', 'addShortcuts']) {
+      expect({ member, present: member in g }).toEqual({
+        member,
+        present: false
+      })
+    }
   })
 
   test('moveInstall sends legendary_move_install and maps the status', async () => {
@@ -427,7 +411,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
-const FILES_FLOOR = 318
+// 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
+const FILES_FLOOR = 316
 
 describe('member-surface guard (T-91.2-24)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

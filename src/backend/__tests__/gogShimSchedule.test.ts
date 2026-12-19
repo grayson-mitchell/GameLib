@@ -84,7 +84,8 @@ import { dirname, join } from 'path'
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
-const BACKEND_FILES_FLOOR = 318
+// 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
+const BACKEND_FILES_FLOOR = 316
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 // 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
@@ -95,7 +96,8 @@ const GOGRUST_FILES_FLOOR = 3
 // 23 -> 22 at 98.1-14 (2026-12-19): the `gogCheckOfflineInstaller` row is deleted with its shim; measured 22.
 // 22 -> 21 at 98.2-04 (2026-12-19): the `gogAchievementsClear` row is deleted with its shim; measured 21.
 // 21 -> 19 at 98.2-11 (2026-12-19): the two uninstall shim rows are deleted; measured 19.
-const SCHEDULE_ROWS_FLOOR = 19
+// 98.2-13 (2026-12-19): 19 -> 16, the `gogImport`, `gogExecutable` and `gogProductApi` rows are deleted with their shims.
+const SCHEDULE_ROWS_FLOOR = 16
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
@@ -224,23 +226,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     LIBRARY_CALLERS,
     98.4
   ),
-  // 98.1-15: 98.1 -> 98.2. Still reached through `shortcutInputs` by `addShortcuts` / `removeShortcuts` /
-  // `removeNonSteamGame`, whose callers are 98.2's install, uninstall and import. The native shortcut channels
-  // call the two ops in process.
-  routerShim(
-    'gogExecutable',
-    LIBRARY_SHIM_FILE,
-    'RUST_GOG_EXECUTABLE',
-    LIBRARY_CALLERS,
-    98.2
-  ),
-  routerShim(
-    'gogProductApi',
-    LIBRARY_SHIM_FILE,
-    'RUST_GOG_PRODUCT_API',
-    LIBRARY_CALLERS,
-    98.2
-  ),
+  // 98.2-13 (2026-12-19): the `gogExecutable` and `gogProductApi` rows are deleted with their shims: their last caller was
+  // the TS shortcuts add the import used (`humbleshortcuts/shortcuts.ts`, deleted); the native import and the native
+  // shortcut channels run the two ops in process.
   routerShim(
     'gogMoveInstall',
     LIBRARY_SHIM_FILE,
@@ -254,13 +242,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     'RUST_GOG_REPAIR',
     GAME_CALLERS,
     98.3
-  ),
-  routerShim(
-    'gogImport',
-    LIBRARY_SHIM_FILE,
-    'RUST_GOG_IMPORT',
-    GAME_CALLERS,
-    98.2
   ),
   // 92.1-06: the mirror's boot pull, deleted with the mirror (98.5, 98-03: boot wiring that feeds a mirror).
   {
@@ -564,6 +545,10 @@ describe('gogShimSchedule', () => {
   // retired (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_GOG_APPLY_MAC_ARCH',
+    // 98.2-13 Task 1: the three the TS import left without a shim; Task 2 retires them.
+    'RUST_GOG_EXECUTABLE',
+    'RUST_GOG_IMPORT',
+    'RUST_GOG_PRODUCT_API',
     'RUST_GOG_INSTALL',
     'RUST_GOG_REDIST_QUEUE_ELEMENT',
     'RUST_GOG_UPDATE'
@@ -602,15 +587,12 @@ describe('gogShimSchedule', () => {
     // Phase 98 plan 98-12 (2026-12-18): `gogExtraInfo`, `gogLaunchOptions` and `gogChangePinnedStatus` are deleted with the router members that
     // called them (their channels are native), so no row is dated 98 now.
     expect(byPhase(98)).toEqual([])
-    // 98.1-15 (2026-12-19): the last two 98.1 rows, `gogExecutable` and `gogProductApi`, are re-dated to 98.2.
     expect(byPhase(98.1)).toEqual([])
     expect(byPhase(98.2)).toEqual([
+      // 98.2-13: `gogImport`, `gogExecutable` and `gogProductApi` left with the TS import and its shortcuts add.
       'gogClearCache',
-      'gogExecutable',
-      'gogImport',
       'gogListUpdateable',
       'gogMoveInstall',
-      'gogProductApi',
       'gogRefresh',
       'gogSyncSaves'
     ])
@@ -636,7 +618,8 @@ describe('gogShimSchedule', () => {
     // 98.1-14 (2026-12-19): 16 -> 15, the offline-installer check shim is deleted.
     // 98.2-04: 15 -> 14, the achievement cache clear shim is deleted.
     // 98.2-11: 14 -> 12, the uninstall and force-uninstall shims are deleted.
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(12)
+    // 98.2-13: 12 -> 9, the import, executable and product API shims are deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(9)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

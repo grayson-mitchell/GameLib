@@ -958,7 +958,7 @@ fn rebuilt_wine(map: &Map<String, Value>) -> Value {
 /// `wineInstallationArg()` (the zod the sidecar ran on the provision's `wineVersion`): `bin` 1 to 4096 units, `name` up
 /// to 1024, `type` one of the four, and `lib`, `lib32` and `wineserver` text of up to 4096 units, `null` or absent. The
 /// zod was a loose object, so an unknown member passes the check; the rebuilt value drops it.
-fn decode_provision_wine(value: &Value) -> Result<Value, ArgRejection> {
+pub(crate) fn decode_provision_wine(value: &Value) -> Result<Value, ArgRejection> {
     let at = WineAt::ProvisionMember;
     let Value::Object(map) = value else {
         return Err((at.path(""), "invalid_type"));

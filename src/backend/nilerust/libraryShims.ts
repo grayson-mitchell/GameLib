@@ -1,5 +1,4 @@
 import {
-  RUST_NILE_IMPORT,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIBRARY_SNAPSHOT,
@@ -39,14 +38,6 @@ export async function nileLibrarySnapshot(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_NILE_LIBRARY_SNAPSHOT, [])
-}
-
-/** The thin router's `importGame`: `[appName, folderPath]`, answering the run's `ExecResult` (its `error` set from nile's `ERROR [IMPORT]` line). Unbounded. */
-export async function nileImport(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_NILE_IMPORT>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_IMPORT, args)
 }
 
 /** The thin router's `getInstallInfo`: `[appName]`, answering nile's install info for the game (cached); a failure rejects. Unbounded. */

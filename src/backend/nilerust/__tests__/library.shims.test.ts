@@ -5,7 +5,6 @@
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_NILE_IMPORT,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIBRARY_SNAPSHOT,
@@ -20,7 +19,6 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  nileImport,
   nileInstallInfo,
   nileInstallState,
   nileLibrarySnapshot,
@@ -62,12 +60,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_NILE_LIBRARY_SNAPSHOT,
     call: (d) => nileLibrarySnapshot(d),
     args: []
-  },
-  {
-    name: 'nileImport',
-    channel: RUST_NILE_IMPORT,
-    call: (d) => nileImport(d, ['A', '/g/x']),
-    args: ['A', '/g/x']
   },
   {
     name: 'nileInstallInfo',
@@ -189,8 +181,8 @@ describe('nile libraryShims', () => {
     ).toThrow()
   })
 
-  it('every shim has its own channel: eleven distinct wire names', () => {
-    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(11)
+  it('every shim has its own channel: ten distinct wire names', () => {
+    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(10)
   })
 
   it('the channel names are the wire names the crate answers', () => {

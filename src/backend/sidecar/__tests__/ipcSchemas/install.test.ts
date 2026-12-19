@@ -21,46 +21,6 @@ const table: FixtureTable<typeof installAsyncArgs> = {
       [{ appName: '220', path: 42, runner: 'steam' }],
       [{ appName: '220', path: '/x', runner: 'steam', extra: 1 }]
     ]
-  },
-  importGame: {
-    valid: [
-      [
-        {
-          appName: 'abc',
-          path: '/home/user/Games/abc',
-          runner: 'legendary',
-          platform: 'Windows',
-          winePrefix: '/home/user/prefix',
-          wineVersion: {
-            bin: '/usr/bin/wine',
-            name: 'Wine - System',
-            type: 'wine'
-          },
-          wineCrossoverBottle: 'Default'
-        }
-      ],
-      [
-        {
-          appName: 'abc',
-          path: '/g',
-          runner: 'sideload',
-          platform: 'Windows',
-          engineOverride: 'crossover'
-        }
-      ]
-    ],
-    invalid: [
-      [
-        {
-          appName: 'abc',
-          path: '/g',
-          runner: 'sideload',
-          platform: 'Windows',
-          extra: 1
-        }
-      ],
-      [{ appName: 'abc', path: '/g', runner: 'sideload', platform: 'Dos' }]
-    ]
   }
 }
 

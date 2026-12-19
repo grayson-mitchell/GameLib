@@ -717,9 +717,7 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
   ]),
   ...rowsOf(`${ENGINEWINE}/twin.ts`, 'twin', [
     'engineKeyFor',
-    'isWritableEngineOverride',
-    'importEngineSettings',
-    'getPerGameBottleNameFor',
+    // 98.2-13: `isWritableEngineOverride`, `importEngineSettings` and `getPerGameBottleNameFor` left with the TS import.
     'getBottleDir',
     'sanitizeBottleName',
     'isBottleProvisioned',
@@ -775,9 +773,6 @@ const D24_VIEWS: readonly string[] = []
 /** D-24 extensions, each flagged by the plan that added it (87-28, 87-55, 87-56a, 87-56b). */
 const D24_EXTENSIONS: readonly string[] = [
   'engineKeyFor',
-  'isWritableEngineOverride',
-  'importEngineSettings',
-  'getPerGameBottleNameFor',
   'isNonCrossover',
   'crossoverBinDirSync',
   'parseEngineOverride'
@@ -871,13 +866,14 @@ describe('engineWineSurvivors', () => {
   // 98.1-14: 31 -> 30 rows (`callTool` is native), then 30 -> 28 (the two `toolSettings.ts` shims); no row names a
   // wiring helper any more.
   // 98.2-11 (2026-12-19): 28 -> 27 rows (`removeGameBottle` is deleted with the TS uninstaller).
-  it('the table holds 27 rows, none of them naming a wiring helper (anti-vacuity)', () => {
+  // 98.2-13 (2026-12-19): 27 -> 24 rows (the import's three twins are deleted with the TS import).
+  it('the table holds 24 rows, none of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      27
+      24
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(27)
+    expect(EXPECTED_SURVIVORS).toHaveLength(24)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual([])

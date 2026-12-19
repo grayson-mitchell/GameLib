@@ -1,10 +1,10 @@
 /**
- * Curated install/uninstall/update-check/move/import channel registration
+ * Curated install/uninstall/update-check/move channel registration
  * (originally Phase 30 Plan 02, D-05a/D-05b/D-07/D-08/D-12; `install`/`updateGame`
  * re-routed onto the real download queue in Phase 32 Plan 02, D-01; `moveInstall`/
  * `importGame` added Phase 34.6 Plan 06, REQ-34.6-04/REQ-34.6-13, D-02).
  *
- * Registers exactly three invoke handlers the Tauri build's install-slice
+ * Registers the invoke handlers the Tauri build's install-slice
  * needs onto platformApi's `ipcMain` recorder, importing the REAL backend
  * code paths unchanged (mirrors `steamFlowRegistration.ts`'s own objective —
  * prove the real logic runs behind the new transport, not a
@@ -52,15 +52,8 @@
  *     plus a shape check, not discharged — and the live control is
  *     `rendererPathGuard.assertPlausibleAbsolutePath`. See the inline
  *     comment at its registration below.
- *   - `importGame` -> ported byte-equivalently from `main.ts:1160-1245`
- *     (Phase 34.6 Plan 06, D-02), same re-dispositioning as `moveInstall`
- *     above for its renderer-supplied `path`: `defaultInstallPath`
- *     containment REMOVED by gap plan 34.6-18, replaced by
- *     `rendererPathGuard.assertPlausibleAbsolutePath`.
- *     `winePrefix`/`wineVersion` are NOT contained by this plan — see
- *     34.6-11-SUMMARY.md's residuals. That open question is now
- *     re-dispositioned as a deliberate, accepted residual — see
- *     `.planning/todos/completed/2026-08-24-importgame-wineprefix-wineversion-not-contained-by-34-6-11.md`.
+ *   - `importGame`: native Rust since Phase 98.2 (98.2-13), the `app-shell` slice
+ *     (`import_native.rs`); not registered here.
  *
  * `checkGameUpdates`/`addToQueue` both "genuinely span
  * multiple store managers" (checklist step 2's own curated-import carve-out)
@@ -90,14 +83,7 @@
  * `electron` module.
  */
 
-import { isStore } from 'common/storeCapabilities'
 import type { IpcRegistry } from './ipcRegistry'
-// Ahead of the long comment below: the schedule's importer scan strips that comment wrongly and loses what follows it.
-import { isEpicServiceOffline } from '../launchrust/launchUtils'
-import {
-  importEngineSettings,
-  isWritableEngineOverride
-} from 'backend/enginewine/twin'
 // Load-bearing FIRST import (mirrors steamFlowRegistration.ts's / plan
 // 30-01's steamAuthFlowRegistration.ts's Phase 27 Plan 05 circular-dep fix):
 // force `storeManagers/index.ts` to be the INITIALIZATION ENTRY before the
@@ -116,18 +102,18 @@ import {
 import { checkGameUpdates } from '../utils/checkGameUpdates'
 import type { ManagerDepsSource } from '../services/managerDeps'
 import { resolveGameTitle } from '../utils/gameTitle'
-// Plan 34.6-06 (REQ-34.6-04): byte-equivalent port of moveInstall/importGame
-// (main.ts:1112-1245, D-02). sendGameStatusUpdate is the same `backend/utils.ts` export main.ts itself imports for these two
-// handlers; the Epic status check is Rust's (88.1-16), and importGame's settings write is the Rust writer's (98.1-05).
+// Plan 34.6-06 (REQ-34.6-04): byte-equivalent port of moveInstall
+// (main.ts:1112-1158, D-02). sendGameStatusUpdate is the same `backend/utils.ts` export main.ts itself imports for this
+// handler.
 import { sendGameStatusUpdate } from '../utils'
 import { notify, showDialogBoxModalAuto } from '../dialog/dialog'
 // Gap plan 34.6-18 (REQ-34.6-05, T-34.5-C6-49-03, 34.6-VERIFICATION.md
-// CR-01): `moveInstall`/`importGame` validate their renderer-supplied `path`
+// CR-01): `moveInstall` validates its renderer-supplied `path`
 // with `assertPlausibleAbsolutePath` -- shape/plausibility only, no
 // containment root. Plan 34.6-11's `defaultInstallPath` containment is
 // REMOVED: it was circular against the T-34.5-C6-49-03 adversary (the root
 // is renderer-writable via `setSetting`) and it rejected the cross-drive
-// move / out-of-tree import each feature exists to perform.
+// move the feature exists to perform.
 import {
   assertPlausibleAbsolutePath,
   PathShapeError
@@ -135,14 +121,11 @@ import {
 import type { StatusUpdateDeps } from '../appRuntime'
 import { logError, logInfo, LogPrefix } from '../logger'
 import i18next from 'i18next'
-import { RUST_SETTINGS_WRITE_CONFIG } from 'common/types/sidecarTransport'
-import type { ImportGameArgs, MoveGameArgs, StatusPromise } from 'common/types'
+import type { MoveGameArgs } from 'common/types'
 
-// Plan 34.6-19 (REQ-34.6-05): moveInstall's and importGame's rejection
-// dialogs share the same title. Resolving it through one call site keeps
-// `gamelib:installFlows.pathRejectedTitle` (and its inline default)
-// declared exactly once in source, rather than duplicated verbatim across
-// both handlers below.
+// Plan 34.6-19 (REQ-34.6-05): the title of moveInstall's rejection dialog.
+// `gamelib:installFlows.pathRejectedTitle` (and its inline default) is
+// declared here for the catalogue extraction.
 function rejectedPathDialogTitle(): string {
   return i18next.t(
     'gamelib:installFlows.pathRejectedTitle',
@@ -165,7 +148,7 @@ function statusDeps(
 }
 
 /**
- * Registers the three install-slice invoke handlers (`install` and `updateGame` are not among
+ * Registers the two install-slice invoke handlers, `checkGameUpdates` and `moveInstall` (`install` and `updateGame` are not among
  * them: they are native invokes of the Rust `downloads` slice). Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the
  * imports above; the caller decides when registration onto the handler
@@ -313,193 +296,6 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
     }
   )
 
-  // T-34.5-C6-49-03 (Tampering, mitigate — RE-DISPOSITIONED, gap plan 34.6-18,
-  // REQ-34.6-05, 34.6-VERIFICATION.md CR-01): `path` is renderer-supplied and
-  // reaches a real filesystem import. Mitigation is now picker-bounded +
-  // shape-validated: in normal operation `path` originates from
-  // `PathSelectionBox` in `InstallModal/ImportDialog/index.tsx` -- the
-  // user's own selection is the grant -- and at this boundary
-  // `rendererPathGuard.assertPlausibleAbsolutePath` rejects a non-string,
-  // empty/whitespace, NUL-bearing, relative, or `..`-segment-bearing value
-  // as the FIRST statement of this handler. Plan 34.6-11's PRIOR mitigation
-  // -- containment against `GlobalConfig`'s `defaultInstallPath` -- was
-  // REMOVED because it was circular against the adversary this threat names
-  // (`defaultInstallPath` is renderer-writable via `setSetting`,
-  // `settingsFlowRegistration.ts:160`) AND because it rejected the
-  // out-of-tree import this feature exists to perform (`34.6-VERIFICATION.md`
-  // CR-01). Surviving sub-contracts, UNCHANGED: the validator is a GATE -- a
-  // legitimate `path` is passed downstream UNCHANGED; on rejection the
-  // terminal `done` status is still emitted (T-34.6-31) and the named
-  // `PathShapeError` is then rethrown (REQ-37-06's split); the logged
-  // message deliberately never includes the rejected path itself
-  // (T-34.6-32). ACCEPTED RESIDUAL (T-34.5-C6-49-03-R, declared): a
-  // compromised renderer can still call this channel directly with any
-  // absolute, non-traversing path, bypassing the picker entirely -- the same
-  // exposure every other filesystem-touching sidecar channel carries.
-  // Accepted at ASVS L1 for a local desktop launcher. Note:
-  // `winePrefix` and `wineVersion.bin`/`.wineserver` (below) ARE
-  // renderer-supplied filesystem paths, consumed at launch:
-  // `launcher.ts:1115`/`:1134`/`:1142` (`WINEPREFIX`), `launcher.ts:1136`
-  // (`PROTONPATH` via `dirname(wineVersion.bin)`), `launcher.ts:1510`
-  // (`wineBin`, spawned), `launcher.ts:1576`
-  // (`spawn(wineVersion.wineserver!)`), and `utils.ts:919` (`WINEPREFIX`
-  // env). `wineCrossoverBottle` is different -- it is a CrossOver bottle
-  // NAME, not a path (`launcher.ts:820`, `{ bottle_name: ... }`); an
-  // absolute-path shape check would have broken it. All three are STILL NOT
-  // validated by this handler, and that is now a DELIBERATE,
-  // re-dispositioned ACCEPTED RESIDUAL, not an open question:
-  // the `setSetting` and `writeConfig` channels (the Rust writer, 98.1-05)
-  // check the app name, the key and the value's type, never where a path
-  // points, so the identical persisted setting is
-  // reachable unchecked by a wider route that is open by design. A gate
-  // here would close nothing while risking rejection of legitimate
-  // configurations (a shared system Wine, a prefix under `~/.wine`). See
-  // `.planning/todos/completed/2026-08-24-importgame-wineprefix-wineversion-not-contained-by-34-6-11.md`.
-  deps.ipc.handle(
-    'importGame',
-    async (_event: unknown, ...args: unknown[]): StatusPromise => {
-      const {
-        appName,
-        path,
-        runner,
-        platform,
-        winePrefix,
-        wineVersion,
-        wineCrossoverBottle,
-        engineOverride
-      } = (args[0] ?? {}) as ImportGameArgs
-
-      try {
-        assertPlausibleAbsolutePath(path, 'importGame')
-      } catch (error) {
-        if (error instanceof PathShapeError) {
-          logError(
-            'importGame: rejected a renderer-supplied path that is not a plausible absolute filesystem path',
-            LogPrefix.Backend
-          )
-          // Plan 34.6-19 (REQ-34.6-05, 34.6-VERIFICATION.md gap): same
-          // rationale as the identical block in moveInstall above -- the
-          // rejection was previously silent to the user. Neither string
-          // interpolates `path` (T-34.6-32).
-          showDialogBoxModalAuto(deps.host, {
-            title: rejectedPathDialogTitle(),
-            message: i18next.t(
-              'gamelib:installFlows.pathRejectedBodyImport',
-              `GameLib couldn't import from that location. The source has to be a full folder path with no ".." steps in it. Pick the game's folder again.`
-            ),
-            type: 'ERROR'
-          })
-          sendGameStatusUpdate(statusDeps(deps), {
-            appName,
-            runner,
-            status: 'done'
-          })
-        }
-        throw error
-      }
-
-      if (isStore(runner, 'legendary')) {
-        const epicOffline = await isEpicServiceOffline(deps.host)
-        if (epicOffline) {
-          // No `event` property — see the identical rationale on `moveInstall` above.
-          showDialogBoxModalAuto(deps.host, {
-            title: i18next.t('box.warning.title', 'Warning'),
-            message: i18next.t(
-              'box.warning.epic.import',
-              'Epic Servers are having major outage right now, the game cannot be imported!'
-            ),
-            type: 'ERROR'
-          })
-          return { status: 'error' }
-        }
-      }
-
-      // Quick task 260905-luf: same unguarded-destructure fix as moveInstall
-      // above -- see that call site's comment.
-      const title = resolveGameTitle(deps.managers.library, runner, appName)
-      sendGameStatusUpdate(statusDeps(deps), {
-        appName,
-        runner,
-        status: 'importing'
-      })
-
-      const abortMessage = () => {
-        notify(deps.host, {
-          title,
-          body: i18next.t('notify.import.failed', 'Importing Failed')
-        })
-        sendGameStatusUpdate(statusDeps(deps), {
-          appName,
-          runner,
-          status: 'done'
-        })
-      }
-
-      try {
-        const { abort, error } = await deps.managers.library[runner]
-          .getGame(appName)
-          .importGame(path, platform)
-        if (abort || error) {
-          abortMessage()
-          return { status: 'done' }
-        }
-      } catch (error) {
-        abortMessage()
-        logError(error, LogPrefix.Backend)
-        return { status: 'error' }
-      }
-
-      // Phase 61 D-17: an engine choice replaces the Wine picker; the bottle name
-      // is computed here (T-61-58, T-61-59), never taken from the renderer.
-      const engineSettings = isWritableEngineOverride(engineOverride)
-        ? importEngineSettings({ runner, appName, engineOverride })
-        : null
-      // D-981-01: only the keys the import sets are sent; the writer merges them into what the game has stored.
-      const chosen =
-        engineSettings ??
-        (winePrefix && wineVersion
-          ? { winePrefix, wineVersion, wineCrossoverBottle }
-          : null)
-      let settingsStored = true
-      if (chosen) {
-        try {
-          await deps.host.requestRustInvoke(RUST_SETTINGS_WRITE_CONFIG, [
-            { appName, config: chosen }
-          ])
-        } catch (error) {
-          // The game is imported either way; the lost engine or Wine choice is logged, shown and answered as an error.
-          logError(
-            `[installFlowRegistration] importGame settings write failed: ${String(error)}`,
-            LogPrefix.Backend
-          )
-          settingsStored = false
-          // The renderer discards this channel's answer, so the sidecar is what tells the user.
-          showDialogBoxModalAuto(deps.host, {
-            title: i18next.t(
-              'gamelib:installFlows.settingsSaveFailedTitle',
-              'Settings not saved'
-            ),
-            message: i18next.t(
-              'gamelib:installFlows.importSettingsSaveFailedMessage',
-              "GameLib imported {{title}}, but couldn't save the engine or Wine choice you made for it. Check the game's settings before you play. The log has the details.",
-              { title }
-            ),
-            type: 'ERROR'
-          })
-        }
-      }
-
-      notify(deps.host, {
-        title,
-        body: i18next.t('notify.install.imported', 'Game Imported')
-      })
-      sendGameStatusUpdate(statusDeps(deps), {
-        appName,
-        runner,
-        status: 'done'
-      })
-      logInfo(`imported ${title}`, LogPrefix.Backend)
-      return { status: settingsStored ? 'done' : 'error' }
-    }
-  )
+  // 98.2-13: `importGame` is a native invoke of the Rust `app-shell` slice (`nativeChannels.json`,
+  // `import_native.rs`), with the same reply, dialogs and statuses. The sidecar no longer registers it.
 }

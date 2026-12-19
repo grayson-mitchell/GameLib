@@ -26,7 +26,7 @@ const DECLARING_FILES = new Set([
   'backend/sidecar/sidecarRpc.ts'
 ])
 
-type Owner = '98.3' | '98.4' | '98.5'
+type Owner = '98.2' | '98.3' | '98.4' | '98.5'
 
 const owned = (
   owner: Owner,
@@ -43,6 +43,17 @@ const owned = (
  * `rustInvoke` channel.
  */
 const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
+  // 98.2-13 Task 1: the TS import left, so these have no caller until Task 2 retires them on both sides.
+  ...owned('98.2', 'retired by 98.2-13 Task 2', [
+    'RUST_LEGENDARY_IMPORT',
+    'RUST_GOG_IMPORT',
+    'RUST_NILE_IMPORT',
+    'RUST_GOG_EXECUTABLE',
+    'RUST_GOG_PRODUCT_API',
+    'RUST_LAUNCH_EPIC_SERVICE_OFFLINE',
+    'RUST_SHORTCUTS_ADD',
+    'RUST_SETTINGS_WRITE_CONFIG'
+  ]),
   // The hand-off deletion and its 14 channels of the folded todo `2026-12-17-phase-93-download-queue-live-checks` (no TS
   // sender after 93-22), plus the steaminstall ops the native install path replaced.
   ...owned(

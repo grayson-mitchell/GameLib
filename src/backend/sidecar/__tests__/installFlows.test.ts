@@ -96,12 +96,9 @@ jest.mock('axios', () => {
 
 // ── backend/utils — preserve every real export (notably sendGameStatusUpdate,
 // the D-06 push this suite asserts on) except getSteamLibraries, which would
-// otherwise scan a real on-disk Steam install in CI. importGame's settings
-// write is the Rust writer's (98.1-05), so it is read off the rustInvoke frames —
-// isEpicServiceOffline/getGame stay real: getGame(id, runner) just delegates
-// to the already-mocked SteamGame instance below (libraryManagerMap[runner]
-// .getGame(id)), and isEpicServiceOffline is never reached by these tests
-// (gated on runner === 'legendary', which none of the new tests use) ────────
+// otherwise scan a real on-disk Steam install in CI. getGame stays real:
+// getGame(id, runner) just delegates to the already-mocked SteamGame instance
+// below (libraryManagerMap[runner].getGame(id)) ─────────────────────────────
 //
 // Phase 56 plan 30: `jest.requireActual('backend/utils')` loads the real utils
 // module, which transitively requires `backend/utils` AGAIN (via
@@ -156,32 +153,26 @@ jest.mock('backend/config', () => {
 // depot-download orchestrator, PICS, or the filesystem. Mock fns are exposed
 // on the mocked constructor's own `__mocks` property rather than referenced
 // via outer `const`s, to avoid the babel-jest-hoist "mock"-prefix TDZ hazard. ─
-// Plan 34.6-06 (REQ-34.6-04): moveInstall/importGame/getSettings added to the
-// same __mocks factory shape — the deepest boundary these two new channels
-// touch, mirroring install/update/getGameInfo exactly.
+// Plan 34.6-06 (REQ-34.6-04): moveInstall added to the same __mocks factory
+// shape — the deepest boundary that channel touches, mirroring
+// install/update/getGameInfo exactly.
 // 90.2-24: `LibraryManager.getGame` answers the Steam router (`SteamRouterGame`), so the router is the boundary mocked.
 jest.mock('../../storeManagers/steam/router/steamRouter', () => {
   const install = jest.fn()
   const update = jest.fn()
   const getGameInfo = jest.fn()
   const moveInstall = jest.fn()
-  const importGame = jest.fn()
-  const getSettings = jest.fn()
   const ctor = jest.fn().mockImplementation(() => ({
     install,
     update,
     getGameInfo,
-    moveInstall,
-    importGame,
-    getSettings
+    moveInstall
   }))
   ;(ctor as unknown as { __mocks: Record<string, jest.Mock> }).__mocks = {
     install,
     update,
     getGameInfo,
-    moveInstall,
-    importGame,
-    getSettings
+    moveInstall
   }
   return { __esModule: true, SteamRouterGame: ctor }
 })
@@ -211,7 +202,6 @@ import { join } from 'node:path'
 import {
   bootFresh,
   writeInvoke,
-  findResponse,
   handlerRegistry,
   listenerRegistry
 } from './helpers/sidecarHarness'
@@ -262,18 +252,11 @@ function freshRegistry(): void {
  * states. 90.2-22: the library-targets channels went native, so no case here asks `steaminstall_library_targets`;
  * it is still answered (with none) so a stray ask resolves rather than hangs.
  */
-/** The args of every `settings_write_config` call the boot sent. */
-const settingsWrites = (frames: Array<Record<string, unknown>>) =>
-  frames
-    .filter((frame) => frame.channel === 'settings_write_config')
-    .map((frame) => frame.args)
-
-const boot = (settingsWrite: () => unknown = () => true) =>
+const boot = () =>
   bootFresh({
     reuseRegistry: true,
     services: { steamSession },
     rustAnswers: {
-      settings_write_config: settingsWrite,
       steaminstall_library_targets: () => [],
       steaminstall_detect_updates: () => [],
       // 91.2-11: the Epic manager is the Rust router, so its update listing is one Rust call, answered with none.
@@ -312,8 +295,6 @@ type MockedSteamGame = {
     update: jest.Mock
     getGameInfo: jest.Mock
     moveInstall: jest.Mock
-    importGame: jest.Mock
-    getSettings: jest.Mock
   }
 }
 
@@ -337,14 +318,8 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     steamGameMocks.getGameInfo
       .mockReset()
       .mockReturnValue({ title: 'Install Flows Test Game' })
-    // Plan 34.6-06 defaults: moveInstall succeeds, importGame succeeds (no
-    // abort/error). `getSettings` is stubbed so a test can prove importGame
-    // never reads it (D-981-01).
+    // Plan 34.6-06 default: moveInstall succeeds.
     steamGameMocks.moveInstall.mockReset().mockResolvedValue({ status: 'done' })
-    steamGameMocks.importGame
-      .mockReset()
-      .mockResolvedValue({ abort: false, error: undefined })
-    steamGameMocks.getSettings.mockReset().mockResolvedValue({})
     mockedShowDialogBoxModalAuto.mockReset()
     mockedNotify.mockReset()
     // resetMocks:true wipes the mocked constructor's own mockImplementation
@@ -355,16 +330,14 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
       install: steamGameMocks.install,
       update: steamGameMocks.update,
       getGameInfo: steamGameMocks.getGameInfo,
-      moveInstall: steamGameMocks.moveInstall,
-      importGame: steamGameMocks.importGame,
-      getSettings: steamGameMocks.getSettings
+      moveInstall: steamGameMocks.moveInstall
     }))
     // Opt-in setting defaults to false (D-13 safety valve). autoUpdateGames is
     // pinned false here (its factory default is true) so D-12's checkGameUpdates,
     // which only calls autoUpdate() when this is truthy, never queues downloads. defaultInstallPath is set here purely as a realistic
     // suite-wide settings default -- gap plan 34.6-18 (34.6-VERIFICATION.md
-    // CR-01) removed it as a containment root for moveInstall/importGame;
-    // these two handlers no longer validate any path against it.
+    // CR-01) removed it as a containment root for moveInstall; the handler
+    // no longer validates any path against it.
     mockSettings({
       enableSteamNativeInstall: false,
       autoUpdateGames: false,
@@ -396,10 +369,16 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
 
   // `install` and `updateGame` are native invokes of the Rust `downloads` slice (93-17): their
   // validation and enqueue are tested in `downloads_dispatch.rs`. `uninstall` is native since 98.2-11
-  // (`uninstall_native.rs` and the `golden_uninstall` cases of `gamelib-app`).
-  it('93-17, 98.2-11: install, updateGame and uninstall are not registered on the sidecar', () => {
+  // (`uninstall_native.rs` and the `golden_uninstall` cases of `gamelib-app`), and `importGame` since 98.2-13
+  // (`import_native.rs` and the `golden_import` cases).
+  it('93-17, 98.2-11, 98.2-13: install, updateGame, uninstall and importGame are not registered on the sidecar', () => {
     boot()
-    for (const channel of ['install', 'updateGame', 'uninstall']) {
+    for (const channel of [
+      'install',
+      'updateGame',
+      'uninstall',
+      'importGame'
+    ]) {
       expect(handlerRegistry.has(channel)).toBe(false)
       expect(listenerRegistry.has(channel)).toBe(false)
     }
@@ -514,13 +493,13 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
   })
 
   // ── Plan 34.6-06 (REQ-34.6-04/REQ-34.6-13, D-02) ──────────────────────────
-  // moveInstall/importGame ported byte-equivalently from main.ts:1112-1245.
-  // HARDENED by plan 34.6-11 (REQ-34.6-05, T-34.5-C6-49-03): both validated
-  // their renderer-supplied `path` via `rendererPathGuard.assertContainedPath`
+  // moveInstall ported byte-equivalently from main.ts:1112-1158.
+  // HARDENED by plan 34.6-11 (REQ-34.6-05, T-34.5-C6-49-03): it validated
+  // its renderer-supplied `path` via `rendererPathGuard.assertContainedPath`
   // against GlobalConfig's own `defaultInstallPath`. Gap plan 34.6-18
   // (`34.6-VERIFICATION.md` CR-01) REMOVED that containment root -- it was
   // circular (renderer-writable via `setSetting`) and rejected the
-  // cross-drive move / out-of-tree import each feature exists to perform --
+  // cross-drive move the feature exists to perform --
   // and replaced it with `rendererPathGuard.assertPlausibleAbsolutePath`, a
   // shape/plausibility-only check with no root. The two pass-through tests
   // below were RETARGETED (plan 34.6-11) from a `..`-bearing tricky path to a
@@ -529,12 +508,10 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
   // fixture path) -- retargeting (not deleting) them is the visible record
   // of that.
 
-  it('T-34.6 registration-kind: moveInstall and importGame are invoke-kind (handlerRegistry), never listener-kind (listenerRegistry)', () => {
+  it('T-34.6 registration-kind: moveInstall is invoke-kind (handlerRegistry), never listener-kind (listenerRegistry)', () => {
     boot()
     expect(handlerRegistry.has('moveInstall')).toBe(true)
-    expect(handlerRegistry.has('importGame')).toBe(true)
     expect(listenerRegistry.has('moveInstall')).toBe(false)
-    expect(listenerRegistry.has('importGame')).toBe(false)
   })
 
   // RETARGETED (plan 34.6-11, REQ-34.6-05): was "D-02: moveInstall forwards a
@@ -710,159 +687,6 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     expect(statuses).toEqual(['moving', 'done'])
   })
 
-  // RETARGETED (plan 34.6-11, REQ-34.6-05): tricky path was `..`-bearing;
-  // now a legitimate, plausible absolute apostrophe-and-space path (see the
-  // moveInstall retargeting comment above for the full rationale).
-  it('importGame forwards every field of its argument object through unchanged (path/platform to SteamGame.importGame(), only winePrefix/wineVersion/wineCrossoverBottle to the settings write, D-981-01)', async () => {
-    const legitimatePath =
-      "/home/deck/Games/Sid Meier's Civilization V/save source"
-    const wineVersionRef = { bin: '/wine', name: 'wine-ge', type: 'wine' }
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'import-passthrough-1', 'importGame', [
-      {
-        appName: '999001',
-        path: legitimatePath,
-        runner: 'steam',
-        platform: 'Windows',
-        winePrefix: '/prefix',
-        wineVersion: wineVersionRef,
-        wineCrossoverBottle: 'MyBottle'
-      }
-    ])
-    await flush()
-
-    expect(steamGameMocks.importGame).toHaveBeenCalledTimes(1)
-    expect(steamGameMocks.importGame.mock.calls[0][0]).toBe(legitimatePath)
-    expect(steamGameMocks.importGame.mock.calls[0][1]).toBe('Windows')
-
-    // The harness round-trips args through the real JSON-lines RPC transport, so
-    // deep equality is the "unchanged" proof for the object. Exactly the three
-    // keys the import sets: no merged game settings (D-981-01).
-    expect(settingsWrites(frames)).toStrictEqual([
-      [
-        {
-          appName: '999001',
-          config: {
-            winePrefix: '/prefix',
-            wineVersion: wineVersionRef,
-            wineCrossoverBottle: 'MyBottle'
-          }
-        }
-      ]
-    ])
-    expect(steamGameMocks.getSettings).not.toHaveBeenCalled()
-    expect(findResponse(frames, 'import-passthrough-1')).toMatchObject({
-      ok: true,
-      result: { status: 'done' }
-    })
-  })
-
-  it('98.1-05 importGame answers an error when the settings write is refused, after the game is imported', async () => {
-    const tSpy = jest.spyOn(i18next, 't')
-    const { input, frames } = boot(() => {
-      throw new Error('settings_write_config: BadValue')
-    })
-    writeInvoke(input, 'import-refused-write-1', 'importGame', [
-      {
-        appName: '999001',
-        path: '/games/source',
-        runner: 'steam',
-        platform: 'Windows',
-        winePrefix: '/prefix',
-        wineVersion: { bin: '/wine', name: 'wine-ge', type: 'wine' }
-      }
-    ])
-    await flush()
-
-    expect(steamGameMocks.importGame).toHaveBeenCalledTimes(1)
-    expect(settingsWrites(frames)).toHaveLength(1)
-    expect(findResponse(frames, 'import-refused-write-1')).toMatchObject({
-      ok: true,
-      result: { status: 'error' }
-    })
-    // The import itself succeeded: the user is still told it was imported.
-    expect(mockedNotify).toHaveBeenCalledTimes(1)
-    // WR-01: the renderer discards the answer, so the sidecar shows the failure.
-    expect(mockedShowDialogBoxModalAuto).toHaveBeenCalledTimes(1)
-    expect(mockedShowDialogBoxModalAuto.mock.calls[0][0]).toMatchObject({
-      type: 'ERROR',
-      title: 'gamelib:installFlows.settingsSaveFailedTitle',
-      message: 'gamelib:installFlows.importSettingsSaveFailedMessage'
-    })
-    const messageCall = tSpy.mock.calls.find(
-      (c) => c[0] === 'gamelib:installFlows.importSettingsSaveFailedMessage'
-    )
-    expect(messageCall?.[1]).toBe(
-      GAMELIB_CATALOG.installFlows.importSettingsSaveFailedMessage
-    )
-  })
-
-  // NEW (gap plan 34.6-18, REQ-34.6-05, 34.6-VERIFICATION.md CR-01): the
-  // PRIMARY real-world use case -- an already-installed game located
-  // OUTSIDE the mocked defaultInstallPath. Before this plan's source
-  // change, this specimen was rejected by assertContainedPath's containment
-  // against defaultInstallPath -- RED-proven in
-  // evidence/34.6-18-RED-crossroot.txt.
-  it('importGame forwards an absolute source OUTSIDE the configured defaultInstallPath to SteamGame.importGame() unchanged (out-of-tree import, CR-01)', async () => {
-    const crossRootPath = '/Volumes/External SSD/Existing Installs/Civ V'
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'import-crossroot-1', 'importGame', [
-      {
-        appName: '999001',
-        path: crossRootPath,
-        runner: 'steam',
-        platform: 'Windows'
-      }
-    ])
-    await flush()
-
-    expect(steamGameMocks.importGame).toHaveBeenCalledTimes(1)
-    expect(steamGameMocks.importGame.mock.calls[0][0]).toBe(crossRootPath)
-    expect(steamGameMocks.importGame.mock.calls[0][1]).toBe('Windows')
-
-    const response = frames.find((f) => f.id === 'import-crossroot-1')
-    expect(response).toMatchObject({ id: 'import-crossroot-1', ok: true })
-  })
-
-  // NEW (plan 34.6-11, REQ-34.6-05, T-34.5-C6-49-03; retained by gap plan
-  // 34.6-18): the REJECT direction for importGame -- mirrors the moveInstall
-  // REJECT test above. This RELATIVE path is now rejected by
-  // `assertPlausibleAbsolutePath`'s "not absolute" check rather than by
-  // `assertContainedPath`'s containment check (which it originally
-  // RED-proved by temporarily commenting out the containment call in
-  // importGame's handler body).
-  it('importGame rejects a relative (non-absolute) path, and SteamGame.importGame is never reached (T-34.5-C6-49-03)', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'import-reject-1', 'importGame', [
-      {
-        appName: '999001',
-        path: '../../etc/passwd',
-        runner: 'steam',
-        platform: 'Windows'
-      }
-    ])
-    await flush()
-
-    expect(steamGameMocks.importGame).not.toHaveBeenCalled()
-
-    const response = frames.find((f) => f.id === 'import-reject-1') as
-      | { ok: boolean; error?: string }
-      | undefined
-    expect(response?.ok).toBe(false)
-
-    // No-wedge (T-34.6-31): importGame's own "importing" status is never
-    // emitted for a rejected request -- `assertPlausibleAbsolutePath` runs
-    // before it.
-    const statuses = frames
-      .filter(
-        (f) => f.kind === 'frontendMessage' && f.channel === 'gameStatusUpdate'
-      )
-      .map((f) => ((f.args as unknown[])?.[0] as { status?: string })?.status)
-    expect(statuses).toEqual(['done'])
-  })
-
   // NEW (Plan 34.6-19, REQ-34.6-05, gap on 34.6-VERIFICATION.md): the
   // rejection was previously silent to the user -- a terminal "done" status
   // with no path-specific message, so the UI just does nothing. This test
@@ -927,53 +751,6 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     tSpy.mockRestore()
   })
 
-  it('a rejected importGame shows a localisable dialog naming the rejection, without leaking the rejected path (Plan 34.6-19 DIALOG-IMPORT-01)', async () => {
-    const escapingPath = '../../etc/shadow'
-    const tSpy = jest.spyOn(i18next, 't')
-    const { input, frames } = boot()
-    writeInvoke(input, 'import-reject-dialog-1', 'importGame', [
-      {
-        appName: '999001',
-        path: escapingPath,
-        runner: 'steam',
-        platform: 'Windows'
-      }
-    ])
-    await flush()
-
-    expect(mockedShowDialogBoxModalAuto).toHaveBeenCalledTimes(1)
-    const call = mockedShowDialogBoxModalAuto.mock.calls[0][0] as {
-      type: string
-      title: string
-      message: string
-    }
-    expect(call.type).toBe('ERROR')
-    expect(call.title).toBe('gamelib:installFlows.pathRejectedTitle')
-    expect(call.message).toBe('gamelib:installFlows.pathRejectedBodyImport')
-    expect(call.title).not.toContain(escapingPath)
-    expect(call.message).not.toContain(escapingPath)
-
-    const titleCall = tSpy.mock.calls.find(
-      (c) => c[0] === 'gamelib:installFlows.pathRejectedTitle'
-    )
-    const messageCall = tSpy.mock.calls.find(
-      (c) => c[0] === 'gamelib:installFlows.pathRejectedBodyImport'
-    )
-    expect(titleCall?.[1]).toBe(GAMELIB_CATALOG.installFlows.pathRejectedTitle)
-    expect(messageCall?.[1]).toBe(
-      GAMELIB_CATALOG.installFlows.pathRejectedBodyImport
-    )
-
-    const statuses = frames
-      .filter(
-        (f) => f.kind === 'frontendMessage' && f.channel === 'gameStatusUpdate'
-      )
-      .map((f) => ((f.args as unknown[])?.[0] as { status?: string })?.status)
-    expect(statuses).toEqual(['done'])
-
-    tSpy.mockRestore()
-  })
-
   // T-34.6-52: catalog value and t() inline default must agree, in both
   // directions -- a matching default is exactly what makes a future rename
   // a silent no-op when the key already exists, so this check must run
@@ -985,11 +762,5 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     )
     expect(source).toContain(GAMELIB_CATALOG.installFlows.pathRejectedTitle)
     expect(source).toContain(GAMELIB_CATALOG.installFlows.pathRejectedBodyMove)
-    expect(source).toContain(
-      GAMELIB_CATALOG.installFlows.pathRejectedBodyImport
-    )
-    expect(source).toContain(
-      GAMELIB_CATALOG.installFlows.importSettingsSaveFailedMessage
-    )
   })
 })

@@ -105,7 +105,8 @@ import * as ts from 'typescript'
 // 323 -> 322 at the same plan: `sidecar/shortcutsResolvers.ts` is deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
-const BACKEND_FILES_FLOOR = 318
+// 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
+const BACKEND_FILES_FLOOR = 316
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const
@@ -170,25 +171,6 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/testUtils/testServices.ts'
 ]
 
-/**
- * The non-test importers of `src/backend/humbleshortcuts/shortcuts.ts` (94-22): the five store managers (D-04; the
- * renderer handles' module went at 98.1-15). The schedule checks a file's callers as a set, so every row of the file lists all
- * of them; the phase that deletes a row is the last caller's owner (steam 90.2, gog 92.1, nile and sideload 92.3; the Epic router, the Steam router and the GOG router go in 98, so the rows go in 98; the Epic router, whose `games.ts`
- * predecessor left in 91.2, calls them cross-store like the Steam router).
- */
-const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
-  // 92.1-10: the GOG router (constructed from here on) adds and removes shortcuts on install and uninstall (deleted in 98 with the router pair, H2).
-  'src/backend/storeManagers/gog/router/gogRouterGame.ts',
-  // 91.2-11: the Epic router's addShortcuts/removeShortcuts and uninstall post-steps (91.2-14 deleted legendary/games.ts).
-  'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
-  // 92.3-09: the nile and sideload router games add and remove shortcuts and run the uninstall post-steps (deleted in 98 with the router pair, H2).
-  'src/backend/storeManagers/nile/router/nileRouterGame.ts',
-  'src/backend/storeManagers/sideload/router/sideloadRouterGame.ts',
-  // 90.2-25: steam/games.ts is deleted; the router is the Steam caller.
-  // 90.2-24: the Steam router's addShortcuts/removeShortcuts (the cross-store util, D-04).
-  'src/backend/storeManagers/steam/router/steamRouter.ts'
-]
-
 export const SCHEDULE: readonly ScheduleRow[] = [
   // The Phase 91 login-window seam implementation (D-03). 94-04 moved the factory verbatim to
   // `src/backend/sidecar/loginSeamRegistration.ts` and repointed this row at the new file, deletedBy 98 (92-02 flag F-D, resolved at 92.2-01).
@@ -248,24 +230,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.4. Only caller `loginSeamRegistration.ts` (98.4).
     deletedBy: 98.4
   },
-  // 94-22, the store managers' same-signature resolvers (D-04): they take the `Game` itself (`addShortcuts(deps, game,
-  // fromMenu?)`, `removeShortcuts(deps, game)`, `removeNonSteamGame(deps, game)`), pass `notify: false` and keep their
-  // method signatures at the callers: steam/games.ts, gog/games.ts, nile/games.ts,
-  // sideload/games.ts and sideload/library.ts. `addShortcuts` rejects on a partial failure as the TS did, because Rust
-  // answers an add that wrote less than was asked with the TS's own message. The last caller's owner deletes them: steam
-  // 90.2, gog 92.1, nile and sideload 92.3, the routers 98 (legendary/games.ts went in 91.2-14; the Epic router calls them like the Steam router).
-  {
-    name: 'addShortcuts',
-    file: 'src/backend/humbleshortcuts/shortcuts.ts',
-    shape: 'resolver',
-    inputs: ['inputs'],
-    channel: 'RUST_SHORTCUTS_ADD',
-    callers: SHORTCUT_RESOLVER_CALLERS,
-    // 92-02 flags F-L and F-S, resolved at 92.2-01 by a move to 98: gog (92.1), nile and sideload leave by 92.3, but
-    // `legendaryRouterGame.ts` and `steam/router/steamRouter.ts` (98) still call it.
-    // 98-02 (2026-12-17): 98 -> 98.2. Callers are the router games' `addShortcuts` members, run by the install flows (98.2).
-    deletedBy: 98.2
-  },
+  // 94-22, the store managers' same-signature resolvers (D-04). 98.2-13 (2026-12-19): the last one, `addShortcuts`, is
+  // deleted with `humbleshortcuts/shortcuts.ts`: its callers were the router games' `addShortcuts` members, run by the TS
+  // import alone by then, and the native import adds the shortcuts itself.
   // 94-22, D-27: the ctrl+q/k/j/l hotkey channel `processShortcut` is not a game-shortcut channel and is not ported: it
   // quits through the quit path or asks the renderer to open a screen. It moved UNCHANGED from the deleted
   // `shortcutsFlowRegistration.ts` to the app shell, where the quit path lives, and goes with it in Phase 98.

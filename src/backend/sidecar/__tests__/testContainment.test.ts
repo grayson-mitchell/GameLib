@@ -464,12 +464,6 @@ const IN_SCOPE_SUITES = [
  * drives the listener over a fake `requestRustInvoke` and an in-memory event emitter, and reaches no path module,
  * `homedir()`, filesystem or child process.
  *
- * `shortcutsResolvers.test.ts` (Phase 94 Plans 11 and 22; narrowed by 98.1-15) is structurally contained: it drives
- * the store managers' three shortcut resolvers over fake library managers and a fake `requestRustInvoke`, and reaches
- * no `homedir()` or child process. Its filesystem use is the GOG lazy-icon check (`existsSync` of `goggame-<id>.ico`
- * and `support/icon.png` under an install path), over a temp directory it creates and removes under `os.tmpdir()`;
- * it writes nothing outside that directory.
- *
  * `ipcRegistry.test.ts` (Phase 66.3 Plan 03) is structurally contained: it exercises
  * `createIpcRegistry()` instances with in-memory handlers, and reaches no path module, `homedir()`,
  * filesystem or child process.
@@ -502,7 +496,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   // 94-29: humbleFlows.test.ts and humbleLoginFlows.test.ts are deleted with the two Humble registrations (every Humble
   // renderer channel is native).
   // 94-30: humbleSecretStore.test.ts is deleted with the sidecar's Humble secret store (the secret is Rust's, D-18).
-  'importGameEngine.test.ts',
   'installFlows.test.ts',
   // 91.2-14: installedJsonWatcher.test.ts is deleted with installedJsonWatcher.ts (Rust's legendary_watch is the only
   // installed.json watcher); the paragraph on it above is the history of its classification.
@@ -536,7 +529,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'seamBranchParity.test.ts',
   'sendChannelObservable.test.ts',
   'shellFilesFlows.test.ts',
-  'shortcutsResolvers.test.ts',
   'sidecarRpcFraming.test.ts',
   'sidecarStdoutFramesOnly.test.ts',
   'signInProbeBootWire.test.ts',

@@ -15,7 +15,6 @@
 pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("checkGameUpdates", "98.2"),
     ("clearCache", "98.2"),
-    ("importGame", "98.2"),
     ("moveInstall", "98.2"),
     ("refreshLibrary", "98.2"),
     ("resetHeroic", "98.2"),

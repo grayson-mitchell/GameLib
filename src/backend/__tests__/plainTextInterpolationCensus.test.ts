@@ -57,10 +57,8 @@ const CENSUS: CensusFile[] = [
   {
     file: 'src/backend/sidecar/installFlowRegistration.ts',
     plain: [],
-    escaped: [
-      'box.error.moving',
-      'gamelib:installFlows.importSettingsSaveFailedMessage'
-    ],
+    // 98.2-13: the import's settings-save dialog left with the TS import (Rust shows it).
+    escaped: ['box.error.moving'],
     inert: []
   },
   // 91.2-14: the `legendary/launchFailure.ts` entry (3 escaped calls) is deleted with the file (Epic's launch is Rust's).
@@ -194,7 +192,8 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 1 plain, 2 escaped and 2 inert calls', () => {
+  // 98.2-13 (2026-12-19): 2 -> 1 escaped, the import's settings-save dialog left with the TS import.
+  it('the table holds 1 plain, 1 escaped and 2 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -214,7 +213,7 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       // 93-21: 4 files, 1 escaped, 3 inert; downloadmanager/utils.ts (install.failed and install.stalled) is deleted with the TS queue.
       // 98-11 (2026-12-18): 3 files, 2 inert; gamedetails/dispatch.ts (launch.default, 1 inert) is deleted with getLaunchOptions.
       // 98.1 review WR-01 (2026-12-19): 2 escaped; importGame's settings-not-saved ERROR frame is added.
-    }).toEqual({ files: 3, plain: 1, escaped: 2, inert: 2 })
+    }).toEqual({ files: 3, plain: 1, escaped: 1, inert: 2 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

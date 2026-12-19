@@ -80,7 +80,8 @@ import { dirname, join } from 'path'
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
-const BACKEND_FILES_FLOOR = 318
+// 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
+const BACKEND_FILES_FLOOR = 316
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
@@ -209,7 +210,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 99
   },
   libraryShim('legendaryRepair', 'RUST_LEGENDARY_REPAIR', 98.3),
-  libraryShim('legendaryImport', 'RUST_LEGENDARY_IMPORT', 98.2),
+  // 98.2-13 (2026-12-19): the `legendaryImport` row is deleted with its shim (the import is Rust).
   libraryShim('legendaryMoveInstall', 'RUST_LEGENDARY_MOVE_INSTALL', 98.2),
   libraryShim('legendarySyncSaves', 'RUST_LEGENDARY_SYNC_SAVES', 98.2),
   libraryShim(
@@ -427,7 +428,6 @@ describe('legendaryShimSchedule', () => {
       ['legendaryClearCache', 98.2],
       ['legendaryCleanup', 98.2],
       ['legendaryRepair', 98.3],
-      ['legendaryImport', 98.2],
       ['legendaryMoveInstall', 98.2],
       ['legendarySyncSaves', 98.2],
       ['legendaryGetInstallInfo', 98.3],

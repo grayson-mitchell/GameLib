@@ -96,7 +96,8 @@ import { dirname, join } from 'path'
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
-const BACKEND_FILES_FLOOR = 318
+// 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
+const BACKEND_FILES_FLOOR = 316
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -153,7 +154,7 @@ const COMPATIBILITY_LAYERS_IMPORTERS: readonly string[] = [
 const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/bootstrap.ts',
   // 98.1-13 (2026-12-19): `engineWineResolvers.ts` left (its `engineKeyFor` user was `getEngineState`).
-  'src/backend/sidecar/installFlowRegistration.ts',
+  // 98.2-13 (2026-12-19): `installFlowRegistration.ts` left (its engine-settings helpers were the TS import's, which is Rust).
   // 98.1-05 (2026-12-19): `settingsFlowRegistration.ts` left (its two engine id guards are the Rust writer's).
   // 92.1-10: the GOG router's stop() (constructed from here on; deleted in 98 with the router pair).
   'src/backend/storeManagers/gog/router/gogRouterGame.ts',
@@ -165,17 +166,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/engine/prepareBottle.ts',
   'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
   'src/backend/testUtils/testEngineTransport.ts'
-]
-/**
- * Every non-test importer of `launchrust/launchUtils.ts` (the check is per file, so every row of that file lists them all):
- * the two sidecar flow registrations that gate on the Epic status (`getEpicGamesStatus` is a native `legendary` channel since
- * 91.1-20, so `runnerAuthFlowRegistration.ts` no longer imports it; the legendary library left with the Epic TypeScript,
- * 91.2-14, and the download manager's gates with the TS queue, 93-21). The `checkWineBeforeLaunch` adapter
- * (88.1-16) went with `launchAdapters.ts` in 92.3-20.
- */
-const LAUNCH_UTILS_SHIM_IMPORTERS: readonly string[] = [
-  // 98.1-11: `runnerMiscFlowRegistration.ts` is deleted (`syncSaves` is native; Rust asks the Epic status itself).
-  'src/backend/sidecar/installFlowRegistration.ts'
 ]
 /**
  * Every non-test importer of `launchrust/knownFixTwins.ts` (the check is per file, so every row of that file lists them
@@ -452,8 +442,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // goldens stay and `gamelib-wine`'s `golden_wine_core` replays them.
   // 87-28 (D-24 extended, for the checker and the operator): the non-bridge sync pure helpers of the engine
   // configuration. They are called synchronously from the launch paths (`engineKeyFor`: launcher.ts and the five
-  // games.ts, Phase 92.1 for gog's and 92.3 for the rest) and from the settings and install flows' engine-override validation (Phase 98), so they
-  // cannot become async shims; each lives once in `enginewine/twin.ts`, pinned to Rust by the shared
+  // games.ts, Phase 92.1 for gog's and 92.3 for the rest), so they cannot become async shims (the install flows'
+  // engine-override helpers left with the TS import, 98.2-13, and are Rust only); each lives once in `enginewine/twin.ts`, pinned to Rust by the shared
   // `engine_twin.json` vectors that `twinVectors.test.ts` and `gamelib-engine`'s `twin_vectors.rs` both replay.
   // `callers` is every importer of the file (the check is per file). `perGameBottleName` is the naming rule the
   // bottle functions share; it was an intra-phase row until 87-56c deleted the engine TS that called it and made it private.
@@ -481,33 +471,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: ENGINE_TWIN_IMPORTERS,
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeBottleLifecycle.ts and bridgeInstallDriver.ts (98), beside the launch head's bridgeLaunchNotices.ts, launchOverlay.ts, bridgeBottle.ts and engine/engineSync.ts (97); the install driver decides.
     // 98-02 (2026-12-17): 98 -> 98.3. Only caller `bridgeInstallDriver.ts` (98.3).
-    deletedBy: 98.3
-  },
-  {
-    name: 'isWritableEngineOverride',
-    file: 'src/backend/enginewine/twin.ts',
-    shape: 'twin',
-    vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
-    callers: ENGINE_TWIN_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.2. Callers `installFlowRegistration.ts` (98.2); `settingsFlowRegistration.ts` left in 98.1-05.
-    deletedBy: 98.2
-  },
-  {
-    name: 'importEngineSettings',
-    file: 'src/backend/enginewine/twin.ts',
-    shape: 'twin',
-    vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
-    callers: ENGINE_TWIN_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.2. Only caller `installFlowRegistration.ts` (install flows, 98.2).
-    deletedBy: 98.2
-  },
-  {
-    name: 'getPerGameBottleNameFor',
-    file: 'src/backend/enginewine/twin.ts',
-    shape: 'twin',
-    vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
-    callers: ENGINE_TWIN_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.3. Used only inside `twin.ts`, by the bottle path helpers (`getBottleDir` and the rest, 98.3).
     deletedBy: 98.3
   },
   // 87-39 (D-24): the bridge's sync pure bottle helpers, moved out of `bottlePrimitives`, `engineSwitch` and
@@ -633,18 +596,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.3. Callers `steam/bridgeWineTools.ts` and `steam/engine/steamEngineDeps.ts` (98.3).
     deletedBy: 98.3
   },
-  // 88.1-16 (D-01, D-19): whether Epic is down. Every caller asks Rust; the online answer is the engine's own flag, which the Rust
-  // connectivity owner sets (98-09). The sidecar flow registrations calling it leave at the shell cutover (98).
-  {
-    name: 'isEpicServiceOffline',
-    file: 'src/backend/launchrust/launchUtils.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_EPIC_SERVICE_OFFLINE',
-    callers: LAUNCH_UTILS_SHIM_IMPORTERS,
-    // the three sidecar flow registrations (install, runnerAuth, runnerMisc) are the last callers
-    // 98-02 (2026-12-17): 98 -> 98.2. Callers `installFlowRegistration.ts` (98.2) and `runnerMiscFlowRegistration.ts` (98.1).
-    deletedBy: 98.2
-  },
+  // 88.1-16 (D-01, D-19): whether Epic is down. The `isEpicServiceOffline` row (launchrust/launchUtils.ts) is deleted with
+  // the file at 98.2-13: its last caller was the TS import, and the native import asks the launch crate itself.
   // 88.2-15: ending a runner run. `runnerKill` is the spawned handle's `kill()` and spawnAsync's abort (both go with the shell
   // cutover in 98); `runnerAbort` is `abortController.abort()`. One file, so the same `callers`. (The `runnerCall` row that
   // stood above, the runner command itself, went with the `launch_runner_call` channel, 98.2-02: its one caller, the

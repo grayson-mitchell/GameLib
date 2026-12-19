@@ -3,8 +3,8 @@
  * router with no state and no orchestration, copying `legendaryRouterGame.ts`. Every member is one Rust shim call
  * (`gogrust/libraryShims.ts`, `gogrust/saveShims.ts`), one read of the Rust-fed
  * library mirror (`deps.gogRuntime.mirror`), one cross-store util or a fixed no-op; what stays here after a Rust call is what acts
- * on TS-owned state (the desktop shortcuts, the download queue). It has no `install` or `update`: the Rust download queue runs
- * both, with their post-install steps (93-15, 93-21). It has no `uninstall` either: Rust runs it (98.2-11).
+ * on TS-owned state. It has no `install` or `update`: the Rust download queue runs both, with their post-install steps (93-15,
+ * 93-21). It has no `uninstall` (98.2-11) and no import or shortcut add (98.2-13): Rust runs them.
  *
  * The removal census is the shell's since 92.3-13: it builds `knownInstalls` and `knownTitles` from all five stores and puts them
  * into the `gog_move_install` arguments, so this router sends only `protectedRootsFor` (built from settings and
@@ -16,13 +16,7 @@
  */
 import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
-import type {
-  DMQueueElement,
-  ExecResult,
-  GameSettings,
-  InstallPlatform,
-  LaunchOption
-} from 'common/types'
+import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
 import type { GOGCloudSavesLocation, GogGameInfo } from 'common/types/gog'
 import type { Game, InstallResult } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -33,7 +27,6 @@ import type {
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logError, logWarning, LogPrefix } from 'backend/logger'
-import { addShortcuts as addShortcutsUtil } from 'backend/humbleshortcuts/shortcuts'
 import { isLinux, isMac, isWindows } from 'backend/constants/environment'
 import { shutdownWine } from 'backend/utils'
 import { protectedRootsFor } from 'backend/safety/protectedRoots'
@@ -41,11 +34,7 @@ import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
-import {
-  gogImport,
-  gogMoveInstall,
-  gogRepair
-} from 'backend/gogrust/libraryShims'
+import { gogMoveInstall, gogRepair } from 'backend/gogrust/libraryShims'
 import { gogSyncSaves } from 'backend/gogrust/saveShims'
 
 /** What the Rust move answers (`{ status, error? }`). */
@@ -54,27 +43,12 @@ const statusAnswer = z.object({
   error: z.string().optional()
 })
 
-/** A download-queue element as Rust builds it: only the app name every reader of the queue keys on is checked here. */
-function isQueueElement(value: unknown): value is DMQueueElement {
-  if (typeof value !== 'object' || value === null || !('params' in value)) {
-    return false
-  }
-  const { params } = value
-  return (
-    typeof params === 'object' &&
-    params !== null &&
-    'appName' in params &&
-    typeof params.appName === 'string'
-  )
-}
-
-/** What a Rust run answers (`ExecResult`): the repair and the import (which may carry the redistributables queue element). */
+/** What a Rust run answers (`ExecResult`): the repair. */
 const execAnswer = z.looseObject({
   stdout: z.string(),
   stderr: z.string(),
   error: z.string().optional(),
-  abort: z.boolean().optional(),
-  redistQueue: z.custom<DMQueueElement>(isQueueElement).nullish()
+  abort: z.boolean().optional()
 })
 
 type MoveRemoval = RustInvokeArgsOf<typeof RUST_GOG_MOVE_INSTALL>[2]
@@ -118,54 +92,6 @@ export class GogRouterGame implements Game {
     }
   }
 
-  /**
-   * `gogdl import` in Rust. After an answer with no error (and no abort): the redistributables update Rust found is handed to the
-   * download queue once, and the desktop shortcuts are added; a shortcut failure is logged and never fails an import that worked.
-   */
-  async importGame(
-    folderPath: string,
-    _platform: InstallPlatform
-  ): Promise<ExecResult> {
-    const { redistQueue, ...answer } = execAnswer.parse(
-      await gogImport(this.deps, [this.appName, folderPath])
-    )
-    if (answer.abort) return answer
-    if (answer.error) {
-      logError(
-        ['Failed to import', `${this.appName}:`, answer.error],
-        LogPrefix.Gog
-      )
-      return answer
-    }
-    if (redistQueue) await this.queueRedist(redistQueue)
-    try {
-      await this.addShortcuts()
-    } catch (error) {
-      // The game imported correctly: a shortcut failure after that must not be reported as a failed import.
-      logError(
-        [`Imported ${this.appName} but failed to add shortcuts:`, error],
-        LogPrefix.Gog
-      )
-    }
-    return answer
-  }
-
-  /** Hands the redistributables update to the download queue, unless one is already queued (the TS `pushRedistUpdateToQueue`). */
-  private async queueRedist(element: DMQueueElement): Promise<void> {
-    try {
-      const queue = this.deps.getQueueClient()
-      const { elements } = await queue.info()
-      if (elements.some((e) => e.params.appName === element.params.appName))
-        return
-      await queue.enqueue(element)
-    } catch (error) {
-      logWarning(
-        ['Could not queue the redistributables update:', error],
-        LogPrefix.Gog
-      )
-    }
-  }
-
   onInstallOrUpdateOutput(
     _action: 'installing' | 'updating',
     _data: string,
@@ -183,10 +109,6 @@ export class GogRouterGame implements Game {
     if (isWindows) return true
     if (isMac && platform === 'osx') return true
     return isLinux && platform === 'linux'
-  }
-
-  async addShortcuts(fromMenu?: boolean): Promise<void> {
-    await addShortcutsUtil(this.deps, this, fromMenu)
   }
 
   /** GOG's launch is Rust's Play funnel (the `GogHooks` arm of `RoutedHooks`, 92.1-08); nothing in TS asks a GOG game to launch. */

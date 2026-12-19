@@ -427,7 +427,7 @@ describe('buildersPortComplete', () => {
     ).toEqual([])
   })
 
-  it('utils.ts defines neither isEpicServiceOffline nor checkWineBeforeLaunch (the names live on as a shim and an adapter)', () => {
+  it('utils.ts defines neither isEpicServiceOffline nor checkWineBeforeLaunch', () => {
     const code = codeOf('src/backend/utils.ts')
     expect(
       ['isEpicServiceOffline', 'checkWineBeforeLaunch'].filter((name) =>
@@ -457,15 +457,6 @@ describe('buildersPortComplete', () => {
 })
 
 /**
- * The launch TS files 88.1 left as scheduled shims: the builders, the prepare steps and the launch utilities. 92.3-20 deleted
- * `builders.ts` and `prepare.ts` (their only importer was the Launcher's prepare and builder members and `launchAdapters.ts`, whose last
- * callers, the TS Amazon, sideload and common store managers, went in 92.3-16 and 92.3-18); `launchUtils.ts` stays for `isEpicServiceOffline`.
- */
-const BUILDERS_SURVIVOR_FILES = [
-  'src/backend/launchrust/launchUtils.ts'
-] as const
-
-/**
  * 92.3 WR-11 and WR-12: the tombstone of the launch and store TS 92.3-20 deleted. The interim glue 88.1 left (`launchAdapters.ts`,
  * `knownFixLaunchReply.ts`) and the last builder and prepare shims (`launchrust/builders.ts`, `launchrust/prepare.ts`) went with their last
  * callers (the TS Amazon, sideload and common store managers, 92.3-16 and 92.3-18); the GOG, Humble and Epic account config stores
@@ -487,7 +478,9 @@ const LAUNCH_CLEANUP: SliceSpec = {
     'src/backend/launchrust/prepare.ts',
     'src/backend/stores/gogConfigStore.ts',
     'src/backend/stores/humbleConfigStore.ts',
-    'src/backend/storeManagers/legendary/stores.ts'
+    'src/backend/storeManagers/legendary/stores.ts',
+    // 98.2-13: the last shim file 88.1 left, `isEpicServiceOffline`'s, went with its last caller, the TS import.
+    'src/backend/launchrust/launchUtils.ts'
   ],
   forbiddenIdentifiers: [
     'writeLaunchLog',
@@ -510,46 +503,6 @@ const LAUNCH_CLEANUP: SliceSpec = {
 
 describe('launchCleanupPortComplete', () => {
   runSlice(LAUNCH_CLEANUP)
-})
-
-/**
- * 88.1-19, D-25 and ROADMAP 88.1 SC3: with 88.1-17 and 88.1-18 the slice's TS is gone, so what is left is a named
- * survivor. Every export of `launchrust/launchUtils.ts` (the one survivor file since 92.3-20) is a schedule row and every such
- * row's export exists (both ways); nothing is due in 88.1. The files 92.3-20 deleted are held by `launchCleanupPortComplete`.
- */
-describe('buildersSurvivors', () => {
-  const shimRows = SCHEDULE.filter((r) =>
-    (BUILDERS_SURVIVOR_FILES as readonly string[]).includes(r.file)
-  )
-
-  it('anti-vacuity: the launch-utility shim file is read and its row is scheduled', () => {
-    // 6 builder shims, 3 prepare shims and 2 launch-utility shims, measured on 2026-11-26. 92.1-17: 10, `setupWineEnvVars` was deleted
-    // with its last caller (the GOG save sync), as an earlier row left with its shim. 92.3-20: 10 -> 1 (`builders.ts` and `prepare.ts` are
-    // deleted, and `checkWineBeforeLaunchRust` with its adapter); `isEpicServiceOffline` is the one row left.
-    assertAtOrAboveFloor('builders shim rows', shimRows.length, 1)
-    for (const file of BUILDERS_SURVIVOR_FILES) {
-      expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
-      expect(shimRows.some((r) => r.file === file)).toBe(true)
-    }
-  })
-
-  it('every export of launchrust/launchUtils.ts is a schedule row, and every row is exported', () => {
-    expect(
-      survivorDiff(tsWalk.files, SCHEDULE, BUILDERS_SURVIVOR_FILES)
-    ).toEqual({ unscheduled: [], orphaned: [] })
-  })
-
-  it('no row is due in 88.1 (nothing the sub-phase ports leaves a survivor due inside it)', () => {
-    expect(rowsDueIn(SCHEDULE, 88.1)).toEqual([])
-  })
-
-  it('self-test: a planted row due in 88.1 is found', () => {
-    const due: SurvivorRow[] = [
-      { file: BUILDERS_SURVIVOR_FILES[0], name: 'a', deletedBy: 88.1 },
-      { file: BUILDERS_SURVIVOR_FILES[0], name: 'b', deletedBy: 97 }
-    ]
-    expect(rowsDueIn(due, 88.1).map((r) => r.name)).toEqual(['a'])
-  })
 })
 
 /**
@@ -1266,14 +1219,15 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 7 shim files are read, 15 rows are scheduled in them, and the glue table names the exports in its files', () => {
+  it('anti-vacuity: 6 shim files are read, 14 rows are scheduled in them, and the glue table names the exports in its files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     // 97.3-09: 12 -> 11 files and 44 -> 43 rows (`launchrust/flights.ts` and its one row, `launchFlightEnd`, are deleted).
     // 92.3-20 (2026-12-17): 11 -> 9 (`launchrust/builders.ts` and `launchrust/prepare.ts` are deleted; measured 9).
     // 93-21 (2026-12-17): 9 -> 8 files and 20 -> 19 rows (`launchrust/knownFixes.ts` and its last row, `fetchRemoteKnownFixes`, are deleted with the TS download queue).
     // 98.2-01 (2026-12-19): 8 -> 7 files (`launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 7).
-    assertAtOrAboveFloor('launch shim files', shimFiles.length, 7)
+    // 98.2-13 (2026-12-19): 7 -> 6 files (`launchrust/launchUtils.ts` is deleted with the TS import; measured 6).
+    assertAtOrAboveFloor('launch shim files', shimFiles.length, 6)
     // 92.1-17 (merge of main, 2026-12-15): 44 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (47 - 3; verify by measuring).
     // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
     // 97.3-15: 43 -> 41 (the two overlay-archive twin rows move to meta/steamBridgeArchives.ts), then 41 -> 34 (the seven known-fix shim and
@@ -1282,7 +1236,8 @@ describe('launchSurvivors', () => {
     // 98-06: 19 -> 18 (`engineDialogDisplayed` is deleted with the sidecar's `dialogDisplayed` handler; measured 18).
     // 98.2-01 (2026-12-19): 18 -> 16 (the `answerFunnelHook` and `hookRefusal` rows are deleted with that file; measured 16).
     // 98.2-02 (2026-12-19): 16 -> 15 (the `runnerCall` row; measured 15).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 15)
+    // 98.2-13 (2026-12-19): 15 -> 14 (the `isEpicServiceOffline` row; measured 14).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 14)
     // 97.3-15: 17 -> 15 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted).
     // 92.3-20: 15 -> 5 (`launchAdapters.ts`, `knownFixLaunchReply.ts` and the `launchBuilderReply.ts` settlers are deleted; measured 5).
     // 98.2-01 (2026-12-19): 5 -> 4 (the `answerFunnelHook` glue row is deleted with its file; measured 4).

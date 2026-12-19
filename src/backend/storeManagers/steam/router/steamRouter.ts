@@ -21,7 +21,6 @@ import type { EnginePin, NonCrossoverEngine } from 'common/types/engine'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import { addShortcuts as addShortcutsUtil } from 'backend/humbleshortcuts/shortcuts'
 import type { SteamGameHandle } from './steamGameHandle'
 import {
   findSteamGameInfo,
@@ -89,17 +88,6 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     return findSteamGameInfo(this.deps, this.appId)
   }
 
-  importGame(): Promise<ExecResult> {
-    logWarning(
-      `SteamGame.importGame not implemented until Phase 2 (appId: ${this.appId})`,
-      LogPrefix.Steam
-    )
-    return Promise.resolve({
-      stdout: '',
-      stderr: 'Steam library not implemented until Phase 2'
-    })
-  }
-
   onInstallOrUpdateOutput(
     _action: 'installing' | 'updating',
     _data: string,
@@ -137,10 +125,6 @@ export class SteamRouterGame implements Game, SteamGameHandle {
   /** Sync, so it reads the metadata mirror (the TS copy of Rust's `route::is_native`). */
   isNative(): boolean {
     return isNativeFromMirror(this.deps, this.appId)
-  }
-
-  async addShortcuts(fromMenu?: boolean): Promise<void> {
-    await addShortcutsUtil(this.deps, this, fromMenu)
   }
 
   /** One press of Play, in Rust (`steamlaunch_play`, D-04): the launch's own boolean (the bridge head is Rust's too). */

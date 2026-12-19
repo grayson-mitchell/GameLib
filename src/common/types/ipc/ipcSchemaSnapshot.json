@@ -1527,134 +1527,16 @@
     {
       "channel": "importGame",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "path": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              },
-              "platform": {
-                "type": "string",
-                "enum": [
-                  "Windows",
-                  "Win32",
-                  "Mac",
-                  "Android",
-                  "iOS",
-                  "windows",
-                  "osx",
-                  "linux",
-                  "Browser"
-                ]
-              },
-              "winePrefix": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "wineVersion": {
-                "type": "object",
-                "properties": {
-                  "bin": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 4096
-                  },
-                  "name": {
-                    "type": "string",
-                    "maxLength": 1024
-                  },
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "wine",
-                      "proton",
-                      "crossover",
-                      "toolkit"
-                    ]
-                  },
-                  "lib": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "lib32": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "wineserver": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "bin",
-                  "name",
-                  "type"
-                ],
-                "additionalProperties": {}
-              },
-              "wineCrossoverBottle": {
-                "type": "string",
-                "maxLength": 1024
-              },
-              "engineOverride": {
-                "type": "string",
-                "maxLength": 256
-              }
-            },
-            "required": [
-              "appName",
-              "path",
-              "runner",
-              "platform"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ appName: string (1..4096 characters), path: string (<= 4096), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam', platform: InstallPlatform, winePrefix?: string (<= 4096), wineVersion?: WineInstallation, wineCrossoverBottle?: string (<= 1024), engineOverride?: string (<= 256) }",
+          "strict": true,
+          "note": "`path` is bounded but not shape-checked here: the handler refuses it with a dialog and the `done` status"
+        }
+      ],
+      "returns": "{ status: 'done' | 'error' | 'abort' }"
     },
     {
       "channel": "install",

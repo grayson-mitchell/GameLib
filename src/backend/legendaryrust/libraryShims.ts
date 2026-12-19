@@ -1,6 +1,5 @@
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_REFRESH,
@@ -33,14 +32,6 @@ export async function legendaryRepair(
   request: Req<typeof RUST_LEGENDARY_REPAIR>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_LEGENDARY_REPAIR, [request])
-}
-
-/** `LegendaryRouterGame.importGame`: `legendary import`. Answers the run's `{ stdout, stderr, error, abort? }`, `ERROR:` lines in `error`. */
-export async function legendaryImport(
-  deps: RustInvokeDeps,
-  request: Req<typeof RUST_LEGENDARY_IMPORT>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_IMPORT, [request])
 }
 
 /** `LegendaryRouterGame.moveInstall`: moves the install under a new parent folder. Answers `{ status: 'done' | 'error', error? }`. Unbounded. */

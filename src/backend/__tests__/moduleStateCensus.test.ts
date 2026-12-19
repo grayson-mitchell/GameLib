@@ -115,7 +115,8 @@ function violations(
 // 98.2-01 (2026-12-19): 246 -> 245, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 245.
 // 98.2-04 (2026-12-19): 245 -> 244, `steam/bridge/directLaunchVerdictCore.ts` is deleted; measured 244.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
-const BACKEND_FILES_FLOOR = 241
+// 98.2-13 (2026-12-19): 241 -> 239, two TS modules deleted with the TS import (measured 239).
+const BACKEND_FILES_FLOOR = 239
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

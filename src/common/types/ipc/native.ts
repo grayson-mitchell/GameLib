@@ -12,6 +12,7 @@ import type {
   AppManagementStatus,
   AppSettings,
   GameSettings,
+  ImportGameArgs,
   ConnectivitySnapshot,
   ConnectivityStatus,
   DMQueueElement,
@@ -282,6 +283,9 @@ export interface NativeAsync {
     shouldRemovePrefix: boolean,
     shouldRemoveSetting: boolean
   ) => Promise<void>
+  // Phase 98.2 (98.2-13): imports a game that is already on disk, answered by the Rust `app-shell` slice. A path that is
+  // not a full folder path, or an Epic status check that could not be made, rejects.
+  importGame: (args: ImportGameArgs) => StatusPromise
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,

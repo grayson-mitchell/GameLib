@@ -2,32 +2,22 @@
  * The Epic `Game` (Phase 91.2, 91.2-11, D-42 wave G): what `libraryManagers.legendary.getGame` answers. A thin router with no
  * state and no orchestration, copying `steamRouter.ts`. Every member is one Rust shim call (`legendaryrust/libraryShims.ts`),
  * one read of the Rust-fed library mirror (`deps.legendaryRuntime.mirror`), one cross-store util or a fixed no-op; what stays
- * here after a Rust call is what acts on TS-owned state (the desktop shortcuts, the Steam non-Steam entry). It has no `install`
- * or `update`: the Rust download queue runs both, with their post-install steps (93-15, 93-21), and no `uninstall`: Rust runs
- * it (98.2-11).
+ * here after a Rust call is what acts on TS-owned state. It has no `install` or `update`: the Rust download queue runs both, with
+ * their post-install steps (93-15, 93-21), no `uninstall` (98.2-11) and no import or shortcut add (98.2-13): Rust runs them.
  *
  * `legendaryShimSchedule.test.ts` schedules it `deletedBy: 98`, with `LegendaryRouterLibrary`; `legendaryRouter.test.ts` holds it
  * to the thin shape. Exit contract: no timers, no handles, no work at import, no module-level state.
  */
 import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
-import type {
-  ExecResult,
-  GameSettings,
-  InstallPlatform,
-  LaunchOption
-} from 'common/types'
+import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
 import type { LegendaryGameInfo } from 'common/types/legendary'
 import type { Game, InstallResult } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
-import type {
-  RUST_LEGENDARY_IMPORT,
-  RUST_LEGENDARY_SYNC_SAVES
-} from 'common/types/sidecarTransport'
+import type { RUST_LEGENDARY_SYNC_SAVES } from 'common/types/sidecarTransport'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
-import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
-import { addShortcuts as addShortcutsUtil } from 'backend/humbleshortcuts/shortcuts'
+import { logError, logWarning, LogPrefix } from 'backend/logger'
 import { isMac, isWindows } from 'backend/constants/environment'
 import { shutdownWine } from 'backend/utils'
 import { engineKeyFor } from 'backend/enginewine/twin'
@@ -35,7 +25,6 @@ import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 import {
-  legendaryImport,
   legendaryMoveInstall,
   legendaryRepair,
   legendarySyncSaves
@@ -47,7 +36,7 @@ const statusAnswer = z.object({
   error: z.string().optional()
 })
 
-/** What a Rust run answers (`gamelib-legendary`'s `ExecResult`): the repair and import. */
+/** What a Rust run answers (`gamelib-legendary`'s `ExecResult`): the repair. */
 const execAnswer = z.looseObject({
   stdout: z.string(),
   stderr: z.string(),
@@ -55,7 +44,6 @@ const execAnswer = z.looseObject({
   abort: z.boolean().optional()
 })
 
-type ImportRequest = RustInvokeArgsOf<typeof RUST_LEGENDARY_IMPORT>[0]
 type SyncSavesRequest = RustInvokeArgsOf<typeof RUST_LEGENDARY_SYNC_SAVES>[0]
 
 export class LegendaryRouterGame implements Game {
@@ -96,39 +84,6 @@ export class LegendaryRouterGame implements Game {
     }
   }
 
-  /**
-   * `legendary import` in Rust; the desktop shortcuts are added only when the import answered no error (the TS added them for a
-   * failed import too).
-   */
-  async importGame(
-    folderPath: string,
-    platform: InstallPlatform
-  ): Promise<ExecResult> {
-    logInfo(`Importing ${this.appName}.`, LogPrefix.Legendary)
-    const answer = execAnswer.parse(
-      await legendaryImport(this.deps, {
-        appName: this.appName,
-        folderPath,
-        // The transport's zod tuple refuses any platform but these three before a frame is written.
-        platform: platform as ImportRequest['platform']
-      })
-    )
-    if (answer.error) {
-      logError(
-        ['Failed to import', `${this.appName}:`, answer.error],
-        LogPrefix.Legendary
-      )
-    } else {
-      void this.addShortcuts().catch((error: unknown) =>
-        logWarning(
-          ['Could not add shortcuts for', this.appName, error],
-          LogPrefix.Legendary
-        )
-      )
-    }
-    return answer
-  }
-
   onInstallOrUpdateOutput(
     _action: 'installing' | 'updating',
     _data: string,
@@ -143,10 +98,6 @@ export class LegendaryRouterGame implements Game {
   isNative(): boolean {
     if (isWindows) return true
     return isMac && this.getGameInfo().install?.platform === 'Mac'
-  }
-
-  async addShortcuts(fromMenu?: boolean): Promise<void> {
-    await addShortcutsUtil(this.deps, this, fromMenu)
   }
 
   /**

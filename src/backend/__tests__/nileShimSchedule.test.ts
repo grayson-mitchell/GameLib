@@ -79,7 +79,8 @@ import { dirname, join } from 'path'
 // 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
-const BACKEND_FILES_FLOOR = 318
+// 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
+const BACKEND_FILES_FLOOR = 316
 // 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
 // 2 -> 1 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` is deleted; measured 1.
 const NILERUST_FILES_FLOOR = 1
@@ -87,7 +88,8 @@ const NILERUST_FILES_FLOOR = 1
 // 22 -> 20 at Phase 93 plan 93-22 (2026-12-17): the two bus listener rows are deleted with their frames.
 // 20 -> 18 at Phase 98 plan 98-12 (2026-12-18): `nileChangeInstallPath` and `nileChangeVersionPinnedStatus` are deleted with their router members; measured 18.
 // 18 -> 16 at 98.2-11 (2026-12-19): the two uninstall shim rows are deleted; measured 16.
-const SCHEDULE_ROWS_FLOOR = 16
+// 98.2-13 (2026-12-19): 16 -> 15, the `nileImport` row is deleted with its shim.
+const SCHEDULE_ROWS_FLOOR = 15
 const NILERUST_DIR = 'src/backend/nilerust'
 const CHANNEL_PREFIXES = ['RUST_NILE_'] as const
 const LIBRARY_SHIM_FILE = `${NILERUST_DIR}/libraryShims.ts`
@@ -172,7 +174,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     [BOOTSTRAP_FILE],
     98.5
   ),
-  routerShim('nileImport', 'RUST_NILE_IMPORT', [ROUTER_GAME_FILE], 98.2),
+  // 98.2-13 (2026-12-19): the `nileImport` row is deleted with its shim (the import is Rust).
   routerShim(
     'nileInstallInfo',
     'RUST_NILE_INSTALL_INFO',
@@ -460,6 +462,8 @@ describe('nileShimSchedule', () => {
   // Phase 98 plan 98-13 (2026-12-18): `RUST_NILE_CHANGE_INSTALL_PATH` and `RUST_NILE_CHANGE_VERSION_PINNED_STATUS`, listed here by 98-12, are retired
   // (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
+    // 98.2-13 Task 1: the TS import left without a shim; Task 2 retires it.
+    'RUST_NILE_IMPORT',
     'RUST_NILE_INSTALL',
     'RUST_NILE_UPDATE'
   ]
@@ -492,7 +496,6 @@ describe('nileShimSchedule', () => {
     // them (their channels are native), so no row is dated 98 now.
     expect(byPhase(98)).toEqual([])
     expect(byPhase(98.2)).toEqual([
-      'nileImport',
       'nileListUpdates',
       'nileMoveInstall',
       'nileRefresh'
@@ -519,7 +522,8 @@ describe('nileShimSchedule', () => {
       SCHEDULE.length
     )
     // 98.2-11: 13 -> 11, the uninstall and force-uninstall shims are deleted.
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(11)
+    // 98.2-13: 11 -> 10, the import shim is deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(10)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

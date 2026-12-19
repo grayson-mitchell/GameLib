@@ -10,20 +10,14 @@
  */
 import { z } from 'zod'
 import type { ExecResult, InstallPlatform } from 'common/types'
-import type {
-  GogGameInfo,
-  GogInstallInfo,
-  ProductsEndpointData
-} from 'common/types/gog'
+import type { GogGameInfo, GogInstallInfo } from 'common/types/gog'
 import type { LibraryManager } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type { RUST_GOG_INSTALL_INFO } from 'common/types/sidecarTransport'
 import type { ManagerDeps } from 'backend/services/types'
 import {
-  gogExecutable,
   gogInstallInfo,
   gogListUpdateable,
-  gogProductApi,
   gogRefresh,
   gogRefreshInstalled
 } from 'backend/gogrust/libraryShims'
@@ -35,20 +29,9 @@ const refreshAnswer = z.looseObject({
   stderr: z.string()
 })
 
-/** What `gog_product_api` answers: GOG's `{ status, data }`, or `null` for any failure. */
-const productApiAnswer = z
-  .looseObject({ status: z.number(), data: z.looseObject({}) })
-  .nullable()
-
 type InstallInfoOptions = NonNullable<
   RustInvokeArgsOf<typeof RUST_GOG_INSTALL_INFO>[2]
 >
-
-/** GOG's products endpoint as the callers read it (`response?.data.images?.icon`, `productInfo?.data.changelog`). */
-export interface GogProductApiResponse {
-  status: number
-  data: ProductsEndpointData
-}
 
 export class GogRouterLibrary implements LibraryManager {
   constructor(private readonly deps: ManagerDeps) {}
@@ -123,27 +106,5 @@ export class GogRouterLibrary implements LibraryManager {
   /** A no-op: the mirror takes the install state from Rust's frame. */
   installState(_appName: string, _state: boolean): void {
     // Nothing to do here.
-  }
-
-  /**
-   * GOG's products endpoint through Rust, `null` for any failure. `accessToken` is not an argument: Rust holds the credentials.
-   */
-  async getProductApi(
-    appName: string,
-    expand?: string[],
-    _accessToken?: string
-  ): Promise<GogProductApiResponse | null> {
-    const answer = productApiAnswer.parse(
-      await gogProductApi(this.deps, [appName, expand ?? []])
-    )
-    return answer as GogProductApiResponse | null
-  }
-
-  /**
-   * The primary play task's path. A game with none (or with an URL task) rejects with Rust's own text, which is what the TS threw;
-   * the shortcut inputs catch it and go on without an executable.
-   */
-  async getExecutable(appName: string): Promise<string> {
-    return z.string().parse(await gogExecutable(this.deps, [appName]))
   }
 }
