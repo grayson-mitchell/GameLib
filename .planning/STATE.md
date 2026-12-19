@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
 status: executing
-stopped_at: Completed 98.2-07-PLAN.md
-last_updated: "2026-12-19T05:33:25.342Z"
+stopped_at: Completed 98.2-08-PLAN.md
+last_updated: "2026-12-19T06:05:06.016Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: 955216041ee4048f61524c23e57b320a2e73bd9f
+state_head: df47de4bf56d187203fe668cb0e432d9fa6949f9
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 948
+  completed_plans: 949
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
-Plan: 8 of 25
+Plan: 9 of 25
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
@@ -1056,6 +1056,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.2 P05 | 50min | 2 tasks | 14 files |
 | Phase 98.2 P06 | 30min | 2 tasks | 23 files |
 | Phase 98.2 P07 | 10min | 2 tasks | 13 files |
+| Phase 98.2 P08 | 25min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -2561,6 +2562,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.2]: The native launch refuses every shape the sidecar schema refused except the runner; the body's guard answers error for one outside the five (98.2-06)
 - [Phase 98.2]: A valid native launch request is always answered a status, never a rejected invoke (98.2-06)
 - [Phase 98.2]: 98.2-07: the tray reads only recent entries with a known runner (D-982-02); trayResolveRunner is deleted on both sides
+- [Phase 98.2]: 98.2-08: only a clean store answer goes on to any removal in the Rust uninstall (the TS deleted prefix and settings after a legendary or nile error or abort; that stays live until 98.2-10 moves the channel)
 
 ### Pending Todos
 
@@ -3026,8 +3028,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T05:32:56.383Z
-Stopped at: Completed 98.2-07-PLAN.md
+Last session: 2026-12-19T06:04:24.171Z
+Stopped at: Completed 98.2-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
