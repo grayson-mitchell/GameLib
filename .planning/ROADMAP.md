@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 18/25 plans executed
+**Plans:** 19/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3049,7 +3049,7 @@ Plans:
 **Wave 18**
 - [x] 98.2-18-PLAN.md — Move goldens for every runner (Steam included); non-Steam move orchestration in gamelib-app
 **Wave 19**
-- [ ] 98.2-19-PLAN.md — Steam Move as the MoveApp flow (D-982-01); the move body on production ports over temp dirs
+- [x] 98.2-19-PLAN.md — Steam Move as the MoveApp flow (D-982-01); the move body on production ports over temp dirs
 **Wave 20**
 - [ ] 98.2-20-PLAN.md — Native `moveInstall`; the TS move and installReconcile.ts deleted in the same commit; move wires retired
 **Wave 21**

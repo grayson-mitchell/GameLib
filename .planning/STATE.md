@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
 status: executing
-stopped_at: Completed 98.2-18-PLAN.md
-last_updated: "2026-12-19T15:39:14.061Z"
+stopped_at: Completed 98.2-19-PLAN.md
+last_updated: "2026-12-19T16:10:11.288Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: 4164da18202667eec13aa011e2874d806f86bbba
+state_head: 75173b15fa95cbad9c5e8bca45846c3973f7b085
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 959
+  completed_plans: 960
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
-Plan: 19 of 25
+Plan: 20 of 25
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
@@ -1067,6 +1067,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.2 P16 | 60min | 2 tasks | 86 files |
 | Phase 98.2 P17 | 50min | 2 tasks | 49 files |
 | Phase 98.2 P18 | 20min | 2 tasks | 95 files |
+| Phase 98.2 P19 | 25min | 2 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -2592,6 +2593,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.2]: steamFlowRegistration.ts is deleted with the focus frame; installReconcile.ts's non-move users are SteamLibraryManager methods production does not call (98.2-20 decides)
 - [Phase 98.2]: 98.2-18: a move op that never answers or answers unreadably is a failed move with a terminal done (named delta); the TS rejected and left the game on Moving
 - [Phase 98.2]: 98.2-18: the move recorder drives the real router games, so goldens hold each store op's real arguments
+- [Phase 98.2]: The shell, not gamelib-app, puts Epic protected roots into the move op beside the census, so no legendary golden changes (98.2-19)
 
 ### Pending Todos
 
@@ -3057,8 +3059,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T15:38:44.623Z
-Stopped at: Completed 98.2-18-PLAN.md
+Last session: 2026-12-19T16:09:42.905Z
+Stopped at: Completed 98.2-19-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
