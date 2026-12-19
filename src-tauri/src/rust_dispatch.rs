@@ -234,9 +234,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::KnownfixFetchRemote => {
             knownfix_dispatch::rpc_knownfix_fetch_remote(args)
         }
-        RustInvokeChannel::LaunchEpicServiceOffline => {
-            launch_dispatch::rpc_launch_epic_service_offline(args)
-        }
         RustInvokeChannel::LaunchRun => launch_dispatch::rpc_launch_run(args),
         RustInvokeChannel::LaunchReadoptedAnnounce => {
             launch_dispatch::rpc_launch_readopted_announce(args)
@@ -255,9 +252,6 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::LegendaryMoveInstall => {
             legendary_dispatch::rpc_legendary_op("legendary_move_install", args)
-        }
-        RustInvokeChannel::LegendaryImport => {
-            legendary_dispatch::rpc_legendary_op("legendary_import", args)
         }
         RustInvokeChannel::LegendarySyncSaves => {
             legendary_dispatch::rpc_legendary_op("legendary_sync_saves", args)
@@ -284,12 +278,10 @@ pub(crate) fn dispatch_rust_channel(
             gog_dispatch::rpc_gog_op("gog_library_snapshot", args)
         }
         RustInvokeChannel::GogApplyMacArch => gog_dispatch::rpc_gog_op("gog_apply_mac_arch", args),
-        RustInvokeChannel::GogExecutable => gog_dispatch::rpc_gog_op("gog_executable", args),
         RustInvokeChannel::GogInstallInfo => gog_dispatch::rpc_gog_op("gog_install_info", args),
         RustInvokeChannel::GogListUpdateable => {
             gog_dispatch::rpc_gog_op("gog_list_updateable", args)
         }
-        RustInvokeChannel::GogProductApi => gog_dispatch::rpc_gog_op("gog_product_api", args),
         RustInvokeChannel::GogRefresh => gog_dispatch::rpc_gog_op("gog_refresh", args),
         RustInvokeChannel::GogRefreshInstalled => {
             gog_dispatch::rpc_gog_op("gog_refresh_installed", args)
@@ -298,7 +290,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::GogUpdate => gog_dispatch::rpc_gog_op("gog_update", args),
         RustInvokeChannel::GogMoveInstall => gog_dispatch::rpc_gog_op("gog_move_install", args),
         RustInvokeChannel::GogRepair => gog_dispatch::rpc_gog_op("gog_repair", args),
-        RustInvokeChannel::GogImport => gog_dispatch::rpc_gog_op("gog_import", args),
         RustInvokeChannel::GogSyncSaves => gog_dispatch::rpc_gog_op("gog_sync_saves", args),
         RustInvokeChannel::GogRedistQueueElement => {
             gog_dispatch::rpc_gog_op("gog_redist_queue_element", args)
@@ -307,7 +298,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::NileLibrarySnapshot => {
             nile_dispatch::rpc_nile_op("nile_library_snapshot", args)
         }
-        RustInvokeChannel::NileImport => nile_dispatch::rpc_nile_op("nile_import", args),
         RustInvokeChannel::NileInstall => nile_dispatch::rpc_nile_op("nile_install", args),
         RustInvokeChannel::NileInstallInfo => nile_dispatch::rpc_nile_op("nile_install_info", args),
         RustInvokeChannel::NileInstallState => {
@@ -345,11 +335,9 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::LaunchGamesRunning => launch_dispatch::rpc_launch_games_running(args),
         RustInvokeChannel::LaunchGamesList => launch_dispatch::rpc_launch_games_list(args),
-        RustInvokeChannel::ShortcutsAdd => shortcuts_dispatch::rpc_shortcuts_add(args),
         RustInvokeChannel::WindowsShellFolderRead => {
             shortcuts_dispatch::rpc_windows_shell_folder_read(args)
         }
-        RustInvokeChannel::SettingsWriteConfig => settings_native::apply_write_config(args),
         // 98.2-10: the macOS 32-bit recovery flow's uninstall. Temporary, retired in 98.3.
         RustInvokeChannel::AppUninstall => uninstall_native::rpc_app_uninstall(args),
     }

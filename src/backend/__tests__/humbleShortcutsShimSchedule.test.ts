@@ -9,7 +9,7 @@
  * - shim: one returned typed `requestRustInvoke` call whose arguments are built from the shim's
  *   parameters (the 86 shape rule, `checkShimShape`).
  * - resolver (86 D-24): `const` declarations that gather TS-only inputs, then exactly one returned typed
- *   call. The shortcuts resolvers live in `src/backend/humbleshortcuts/shortcuts.ts`.
+ *   call. No resolver row is left: the shortcuts resolvers were deleted with the TS import (98.2-13).
  * - view (D-24 of this phase): a write-through mirror of Rust state, pinned to Rust by a `vectors` test.
  * - twin: a synchronous TS copy of a Rust-owned pure function, pinned to Rust by shared vectors. A twin
  *   (and a view) row names the `vectors` test file that exercises it, and that test must import the

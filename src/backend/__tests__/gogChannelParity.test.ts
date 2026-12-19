@@ -136,6 +136,12 @@ function extractUnbounded(source: string): string[] {
  * gog op), and 92.1-09 and 92.1-13 add theirs, when they move them from `cli_only_ops` to `ops`.
  */
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
+  gog_executable:
+    '98.2-13: import is native; `shortcuts_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  gog_product_api:
+    '98.2-13: import is native; `shortcuts_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  gog_import:
+    '98.2-13: import is native; `import_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   gog_uninstall:
     '98.2-11: uninstall is native; `uninstall_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   gog_force_uninstall:
@@ -217,13 +223,10 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_REFRESH: 'unbounded',
   RUST_GOG_REFRESH_INSTALLED: 'bounded',
   RUST_GOG_APPLY_MAC_ARCH: 'bounded',
-  RUST_GOG_EXECUTABLE: 'bounded',
-  RUST_GOG_PRODUCT_API: 'bounded',
   RUST_GOG_INSTALL: 'unbounded',
   RUST_GOG_UPDATE: 'unbounded',
   RUST_GOG_MOVE_INSTALL: 'unbounded',
   RUST_GOG_REPAIR: 'unbounded',
-  RUST_GOG_IMPORT: 'unbounded',
   RUST_GOG_SYNC_SAVES: 'unbounded',
   RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded',
   RUST_GOG_CLEAR_CACHE: 'bounded'
@@ -343,9 +346,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     // 98.1-14 (2026-12-19): 20 -> 19, `gog_check_offline_installer` left the wire (the native `callTool` calls it in process).
     // 98.2-04: 19 -> 18, `gog_achievements_clear` left the wire (the native send calls it in process).
     // 98.2-11: 18 -> 16, the two uninstall channels are retired.
-    expect(WIRE.size).toBeGreaterThanOrEqual(16)
+    // 98.2-13: 16 -> 13, the executable, product API and import channels are retired.
+    expect(WIRE.size).toBeGreaterThanOrEqual(13)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(16)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(13)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

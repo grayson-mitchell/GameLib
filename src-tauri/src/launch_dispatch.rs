@@ -317,10 +317,10 @@ fn epic_service_offline_over(
     rpc_launch_op(ctx, "launch_epic_service_offline", &[service])
 }
 
-/// The `launch_epic_service_offline` `rustInvoke` arm (88.1-11, D-19): whether the Epic status page says a service
-/// is down (`isEpicServiceOffline`). One JSON GET through the engine fetch seam, nothing when the app is not online
-/// (which answers `true`); the offline notification and the log lines are Rust's. A single bounded request, so the
-/// sidecar keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
+/// `launch_epic_service_offline` (88.1-11, D-19): whether the Epic status page says a service is down
+/// (`isEpicServiceOffline`). One JSON GET through the engine fetch seam, nothing when the app is not online
+/// (which answers `true`); the offline notification and the log lines are Rust's. Called in process by the native
+/// import and runner channels; its `rustInvoke` channel is retired (98.2-13).
 pub(crate) fn rpc_launch_epic_service_offline(args: &[Value]) -> Result<Value, String> {
     epic_service_offline_over(launch_ctx(), args)
 }

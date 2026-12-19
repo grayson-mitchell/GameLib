@@ -257,11 +257,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_LEGENDARY_UPDATE',
     // Phase 91.1 plan 12: `legendary_logout` and `legendary_login` (unbounded) went native in 92.3-15 (`logoutLegendary` and `login`). `legendary_probe` and
     // `legendary_is_logged_in` stay bounded.
-    // Phase 91.1 plan 23: the long generic legendary ops (repair, move_install, import, sync_saves, change_install_path) each
+    // Phase 91.1 plan 23: the long generic legendary ops (repair, move_install, sync_saves, change_install_path) each
     // run a legendary command or a file copy to its end (the TS they replace had no timeout); ended by the app shutdown. Not dialog channels.
     'RUST_LEGENDARY_REPAIR',
     'RUST_LEGENDARY_MOVE_INSTALL',
-    'RUST_LEGENDARY_IMPORT',
     'RUST_LEGENDARY_SYNC_SAVES',
     // 98-13: `RUST_LEGENDARY_CHANGE_INSTALL_PATH`, `RUST_LEGENDARY_LAUNCH_OPTIONS` and `RUST_LEGENDARY_EXTRA_INFO` left the wire (98-11, 98-12 made them native).
     // Phase 91.1 plan 26 (G-91.1-4, WR-04 of the 91.1 review): the five long read-style legendary ops run `legendary info` up to
@@ -288,7 +287,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_GOG_UPDATE',
     'RUST_GOG_MOVE_INSTALL',
     'RUST_GOG_REPAIR',
-    'RUST_GOG_IMPORT',
     'RUST_GOG_SYNC_SAVES',
     // Phase 92.3 plan 01: ten long Amazon (nile) library ops. refresh syncs the library and reloads it, install_info and list_updates
     // run nile and the Amazon network, install and update are downloads as long as the game is big, repair re-verifies and
@@ -301,10 +299,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_NILE_INSTALL',
     'RUST_NILE_UPDATE',
     'RUST_NILE_REPAIR',
-    'RUST_NILE_IMPORT',
     'RUST_NILE_MOVE_INSTALL',
     // Phase 92.3 plan 06: sideload_stop stays on the generic bound (the tracked kill and the wineserver stop each carry their own).
     // 98.2-11 (2026-12-19): the store, sideload and Steam uninstall channels left both lists with the TS uninstall.
+    // 98.2-13 (2026-12-19): the three runner import channels left both lists (the import is native).
     // 98.2-10 (2026-12-19): app_uninstall runs one whole uninstall in the shell (a store run, then the guarded removals), with no
     // time bound of its own. Temporary: 98.3 retires it with the recovery flow. Not a dialog channel.
     'RUST_APP_UNINSTALL'

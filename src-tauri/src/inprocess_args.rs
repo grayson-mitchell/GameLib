@@ -6,7 +6,7 @@
 //! `native_router`, the runner dispatchers' decode tables, the sideload recents seam and, since 98.1-09, `tray` for
 //! `tray_set_icon`, `settings_native` for `settings_set` and, since 98.1-10, `info_dispatch` for `info_crossover_rating_map`,
 //! which `compat_native` calls, and since 98.1-13 `wine_dispatch` for the two run-command ops and, since 98.1-14, its tool call and the GOG offline-installer check that follows it, and, since 98.1-15, `shortcuts_dispatch` for the
-//! exist, Add to Steam and is-added ops, which `shortcuts_native` calls, since 98.2-11 the uninstall ops `uninstall_native` calls, and, since 98.2-02, `launch_dispatch` for the Wine check
+//! exist, Add to Steam and is-added ops, which `shortcuts_native` calls, since 98.2-11 the uninstall ops `uninstall_native` calls, since 98.2-13 the three runner imports, the GOG executable and product API, the Epic status check and the shortcuts add that `import_native`, `shortcuts_native` and `runner_misc_native` call, and, since 98.2-02, `launch_dispatch` for the Wine check
 //! before launch, which `steambridge_dispatch` calls) still call the same ops in process
 //! and keep their decode. The bodies are the generated ones, unchanged, so the refusals and their fixed texts are exactly
 //! what they were. Nothing here is generated: a change is a hand edit, and a struct goes when its last in-process caller does.
@@ -1500,4 +1500,232 @@ pub(crate) struct ShortcutsSteamRemoveArgsSettings {
     #[serde(rename = "defaultSteamPath")]
     #[serde(default)]
     pub(crate) default_steam_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryImportArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    #[serde(rename = "folderPath")]
+    pub(crate) folder_path: String,
+    pub(crate) platform: LegendaryImportArgsPlatform,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum LegendaryImportArgsPlatform {
+    #[serde(rename = "Win32")]
+    Win32,
+    #[serde(rename = "Windows")]
+    Windows,
+    #[serde(rename = "Mac")]
+    Mac,
+}
+
+impl LegendaryImportArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "legendary_import:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "legendary_import:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogImportArgs {
+    pub(crate) app_name: String,
+    pub(crate) folder_path: String,
+}
+
+impl GogImportArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_import:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_import:bad-args".to_string())?;
+        let folder_path = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "gog_import:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_import:bad-args".to_string())?;
+        Ok(Self {
+            app_name,
+            folder_path,
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileImportArgs {
+    pub(crate) app_name: String,
+    pub(crate) folder_path: String,
+}
+
+impl NileImportArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "nile_import:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_import:bad-args".to_string())?;
+        let folder_path = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "nile_import:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_import:bad-args".to_string())?;
+        Ok(Self {
+            app_name,
+            folder_path,
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogExecutableArgs {
+    pub(crate) app_name: String,
+}
+
+impl GogExecutableArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_executable:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_executable:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogProductApiArgs {
+    pub(crate) app_name: String,
+    pub(crate) expand: Vec<String>,
+}
+
+impl GogProductApiArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_product_api:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_product_api:bad-args".to_string())?;
+        let expand = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "gog_product_api:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_product_api:bad-args".to_string())?;
+        Ok(Self { app_name, expand })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct LaunchEpicServiceOfflineArgs {
+    pub(crate) service: Option<LaunchEpicServiceOfflineArgsService>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum LaunchEpicServiceOfflineArgsService {
+    #[serde(rename = "Epic Games Store")]
+    EpicGamesStore,
+    #[serde(rename = "Fortnite")]
+    Fortnite,
+    #[serde(rename = "Rocket League")]
+    RocketLeague,
+}
+
+impl LaunchEpicServiceOfflineArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let service = args
+            .first()
+            .filter(|v| !v.is_null())
+            .map(|v| serde_json::from_value(v.clone()))
+            .transpose()
+            .map_err(|_| "launch_epic_service_offline:bad-args".to_string())?;
+        Ok(Self { service })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ShortcutsAddArgs {
+    pub(crate) game: ShortcutsAddArgsGame,
+    pub(crate) settings: ShortcutsAddArgsSettings,
+    #[serde(rename = "fromMenu")]
+    #[serde(default)]
+    pub(crate) from_menu: Option<bool>,
+    pub(crate) notify: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ShortcutsAddArgsGame {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) runner: ShortcutsAddArgsGameRunner,
+    pub(crate) title: String,
+    #[serde(rename = "isDlc")]
+    pub(crate) is_dlc: bool,
+    #[serde(rename = "artSquare")]
+    #[serde(default)]
+    pub(crate) art_square: Option<String>,
+    #[serde(rename = "artCover")]
+    #[serde(default)]
+    pub(crate) art_cover: Option<String>,
+    #[serde(rename = "artLogo")]
+    #[serde(default)]
+    pub(crate) art_logo: Option<String>,
+    #[serde(rename = "installPath")]
+    #[serde(default)]
+    pub(crate) install_path: Option<String>,
+    #[serde(default)]
+    pub(crate) executable: Option<String>,
+    #[serde(rename = "canAddSteamShortcut")]
+    pub(crate) can_add_steam_shortcut: bool,
+    #[serde(rename = "gogExecutable")]
+    #[serde(default)]
+    pub(crate) gog_executable: Option<String>,
+    #[serde(rename = "gogProductIcon")]
+    #[serde(default)]
+    pub(crate) gog_product_icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum ShortcutsAddArgsGameRunner {
+    #[serde(rename = "gog")]
+    Gog,
+    #[serde(rename = "legendary")]
+    Legendary,
+    #[serde(rename = "nile")]
+    Nile,
+    #[serde(rename = "sideload")]
+    Sideload,
+    #[serde(rename = "steam")]
+    Steam,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ShortcutsAddArgsSettings {
+    #[serde(rename = "addDesktopShortcuts")]
+    pub(crate) add_desktop_shortcuts: bool,
+    #[serde(rename = "addStartMenuShortcuts")]
+    pub(crate) add_start_menu_shortcuts: bool,
+    #[serde(rename = "addSteamShortcuts")]
+    pub(crate) add_steam_shortcuts: bool,
+    #[serde(rename = "defaultSteamPath")]
+    #[serde(default)]
+    pub(crate) default_steam_path: Option<String>,
+}
+
+impl ShortcutsAddArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "shortcuts_add:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "shortcuts_add:bad-args".to_string())
+    }
 }

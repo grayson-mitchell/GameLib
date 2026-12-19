@@ -1091,17 +1091,6 @@ export const RUST_ENGINE_CX_RESOLVE_BIN_DIR =
   'engine_cx_resolve_bin_dir' as const
 
 /**
- * Phase 94 (SVC-05, 94-22): add the game's desktop shortcut files, served by `gamelib-shortcuts` `add`. One object
- * arg `{ game, settings, fromMenu?, notify }`: `game` and `settings` are the TS-only inputs a resolver gathers
- * (`humbleshortcuts/shortcuts.ts`, 86 D-24) and the crate re-validates them with deny_unknown_fields. `notify: true`
- * (the renderer's `addShortcut`) makes Rust raise the result notification; `notify: false` (a store manager's
- * `addShortcuts`) shows nothing and rejects with the TS's `Could not write shortcuts: ...` message when a requested
- * file could not be written. Resolves `{ written, failed, refused, existsAfter }`; `existsAfter` is the disk re-check
- * the renderer sets its state from. The Add-to-Steam step is started, not awaited, when the settings ask for it.
- */
-export const RUST_SHORTCUTS_ADD = 'shortcuts_add' as const
-
-/**
  * Quick 261128-7wv: the raw, unexpanded `User Shell Folders` value, read by the shell through RegGetValueW (UTF-16).
  * One object arg `{ name: 'Desktop' | 'Personal' }`. Resolves `{ type: 'REG_SZ' | 'REG_EXPAND_SZ', data }`, the raw
  * unexpanded value with its registry type (quick 261128-810), or `null` off Windows or when the value cannot be read.
@@ -1136,15 +1125,6 @@ export const RUST_ENGINE_FALLBACK_ENSURE = 'engine_fallback_ensure' as const
  * `RUST_INVOKE_TIMEOUT_MS`.
  */
 export const RUST_KNOWNFIX_FETCH_REMOTE = 'knownfix_fetch_remote' as const
-/**
- * Phase 88.1 (SVC-03, 88.1-11, D-01, D-19): whether the Epic status page says a service is down, `isEpicServiceOffline`.
- * `launch_epic_service_offline` takes `[service?]` (`'Epic Games Store'`, `'Fortnite'` or `'Rocket League'`, the first
- * when absent) and answers a boolean. It makes one JSON GET of the status page through the engine fetch seam (nothing
- * when the app is not online, which answers `true`), shows the offline notification itself and logs fixed text, so it
- * stays inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
- */
-export const RUST_LAUNCH_EPIC_SERVICE_OFFLINE =
-  'launch_epic_service_offline' as const
 /**
  * Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): ends the run of the call that watches a stream. `launch_runner_kill` takes
  * `[streamId]` (the id the caller opened and sent as the call's `streamId`; the spawned handle's `kill()` sends it) and
@@ -1260,10 +1240,6 @@ export const RUST_LEGENDARY_REPAIR = 'legendary_repair' as const
  */
 export const RUST_LEGENDARY_MOVE_INSTALL = 'legendary_move_install' as const
 /**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_import` op. It takes `[{ appName, folderPath, platform }]` (`platform` one of `Win32`, `Windows` or `Mac`) and answers the run's `{ stdout, stderr, error, abort? }` with the `ERROR:` lines of stderr appended to `error`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): `legendary import` verifies the files of the folder it is given. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_IMPORT = 'legendary_import' as const
-/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_sync_saves` op. It takes `[{ appName, arg, path }]` (`arg` one of legendary's five sync options, `path` empty or absolute) and answers everything legendary printed, or `No path provided.` for an empty path. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a cloud-save sync uploads or downloads the save files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
 export const RUST_LEGENDARY_SYNC_SAVES = 'legendary_sync_saves' as const
@@ -1330,14 +1306,6 @@ export const RUST_GOG_REFRESH_INSTALLED = 'gog_refresh_installed' as const
  */
 export const RUST_GOG_APPLY_MAC_ARCH = 'gog_apply_mac_arch' as const
 /**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_executable` op. It takes `[appName]` and answers the primary play task's path; a game with none rejects with the text the TS threw. No runner and no host. Its caller is the 92.1 router.
- */
-export const RUST_GOG_EXECUTABLE = 'gog_executable' as const
-/**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_product_api` op. It takes `[appName, expand]` (`expand` an array of strings) and answers `{ status, data }`, or `null` for any failure. The token is the crate's own, never an argument. No runner and no host. Its caller is the 92.1 router.
- */
-export const RUST_GOG_PRODUCT_API = 'gog_product_api' as const
-/**
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_install` op, the typed download-manager shim's channel (D-12, deleted by 93). It takes `[{ appName, path, platformToInstall, installDlcs?, installLanguage?, build?, branch? }]`, one strict object (a caller that passed `sdlList`, `dependencies` or `unattended` must leave them out), and answers `{ status: 'done' | 'error' | 'abort', error? }`. The shell appends the runner host. The branch password is never an argument: it is the stored one. Rejections: `gog_install:failed | :already-running | :bad-args | :shutdown`. The op sends no `gameStatusUpdate done` for an install. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 download-manager shim.
  */
 export const RUST_GOG_INSTALL = 'gog_install' as const
@@ -1354,10 +1322,6 @@ export const RUST_GOG_MOVE_INSTALL = 'gog_move_install' as const
  */
 export const RUST_GOG_REPAIR = 'gog_repair' as const
 /**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_import` op. It takes `[appName, folderPath]` (an absolute path with no dot segment) and answers the run's `ExecResult` plus `redistQueue?` (the element the caller hands to the download queue); `error` is set for a refused or failed import. The shell appends the runner host. Rejections: `gog_import:bad-args | :failed` (a `null` answer from gogdl) `| :already-running | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it reads the folder and runs gogdl. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
- */
-export const RUST_GOG_IMPORT = 'gog_import' as const
-/**
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_sync_saves` op. It takes `[{ appName, arg, locations? }]` (`arg` is one of the four direction words `--skip-upload`, `--skip-download`, `--force-download`, `--force-upload`; `locations: null` or left out is the TS `undefined`) and answers the text gogdl printed. The shell appends the runner host. Rejections: `gog_sync_saves:bad-args | :failed | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs gogdl against GOG's cloud. Its caller is the 92.1 router.
  */
 export const RUST_GOG_SYNC_SAVES = 'gog_sync_saves' as const
@@ -1373,10 +1337,6 @@ export const RUST_GOG_CLEAR_CACHE = 'gog_clear_cache' as const
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the boot pull of the Amazon library mirror. `nile_library_snapshot` takes `[]` and answers `{ rev, entries, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as `{ appName, info }` pairs (the same picture a `full` `nileLibraryChanged` frame carries). A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.3 router's mirror pull (92.3-07); until then nothing calls it.
  */
 export const RUST_NILE_LIBRARY_SNAPSHOT = 'nile_library_snapshot' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_import` op. It takes `[appName, folderPath]` and answers the run's `ExecResult`, its `error` set from the `ERROR [IMPORT]` line when nile printed one. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs nile over the folder. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_IMPORT = 'nile_import' as const
 /**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_install` op. It takes `[{ appName, path, platformToInstall?, maxWorkers? }]` and answers `{ status: 'done' | 'error' | 'abort', error? }`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
@@ -1591,14 +1551,6 @@ export const RUST_HUMBLE_RECOMPUTE_OWNERSHIP =
   'humble_recompute_ownership' as const
 
 /**
- * Phase 98.1 (98.1-05): the one settings writer's (`gamelib_engine::settings_write`) write of several of one game's settings, for the install dialogs, the
- * import and the launch hook. One object `{ appName, config }`; there is no global form. The keys are merged into
- * what the game has stored; answers `true`. One refused key refuses the whole `config`, and the error names the
- * refusal and never a value.
- */
-export const RUST_SETTINGS_WRITE_CONFIG = 'settings_write_config' as const
-
-/**
  * 98.2-10: the macOS 32-bit recovery flow's uninstall, run by the shell's own body. It takes
  * `[{ appName, runner, shouldRemovePrefix, shouldRemoveSetting }]` and answers `null` once the body has finished; the
  * shell pushes the statuses, the notices and the notification itself. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a store
@@ -1758,7 +1710,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_ENGINE_CANCEL,
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_FETCH_REMOTE,
-  RUST_LAUNCH_EPIC_SERVICE_OFFLINE,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_WINE_COMMAND,
@@ -1776,7 +1727,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_MOVE_INSTALL,
-  RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_LEGENDARY_CLEANUP,
@@ -1790,18 +1740,14 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_APPLY_MAC_ARCH,
-  RUST_GOG_EXECUTABLE,
-  RUST_GOG_PRODUCT_API,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,
   RUST_GOG_MOVE_INSTALL,
   RUST_GOG_REPAIR,
-  RUST_GOG_IMPORT,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_CLEAR_CACHE,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_IMPORT,
   RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
@@ -1819,9 +1765,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_DOWNLOADS_IS_RUNNING,
   RUST_DOWNLOADS_MARK_QUITTING,
   RUST_DOWNLOADS_RUN_SETTLED,
-  RUST_SHORTCUTS_ADD,
   RUST_WINDOWS_SHELL_FOLDER_READ,
-  RUST_SETTINGS_WRITE_CONFIG,
   RUST_APP_UNINSTALL
 ] as const
 
@@ -1990,9 +1934,6 @@ export const RUST_INFO_CHANNELS = [
   RUST_INFO_WIKI_GET,
   RUST_INFO_WIKI_CACHE_CLEAR
 ] as const
-
-/** Phase 94: the Rust desktop and Steam shortcut channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_SHORTCUTS_CHANNELS = [RUST_SHORTCUTS_ADD] as const
 
 /** The set of channel names `requestRustInvoke()` is allowed to target. */
 export type RustInvokeChannel = (typeof RUST_INVOKE_CHANNELS)[number]

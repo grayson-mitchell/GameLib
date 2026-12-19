@@ -363,16 +363,16 @@ describe('createScriptedSpawnAsync and createScriptedRustInvoke', () => {
 
   it('rustInvoke answers named channels and rejects any other by name', async () => {
     const rust = createScriptedRustInvoke({
-      launch_epic_service_offline: () => true
+      legendary_list_updateable: () => true
     })
     await expect(
-      rust.requestRustInvoke('launch_epic_service_offline', [])
+      rust.requestRustInvoke('legendary_list_updateable', [])
     ).resolves.toBe(true)
     await expect(
       rust.requestRustInvoke('other_channel' as never, [1] as never)
     ).rejects.toThrow('unscripted rustInvoke channel: other_channel')
     expect(rust.invocations.map(([channel]) => channel)).toEqual([
-      'launch_epic_service_offline',
+      'legendary_list_updateable',
       'other_channel'
     ])
   })

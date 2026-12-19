@@ -462,8 +462,6 @@ describe('nileShimSchedule', () => {
   // Phase 98 plan 98-13 (2026-12-18): `RUST_NILE_CHANGE_INSTALL_PATH` and `RUST_NILE_CHANGE_VERSION_PINNED_STATUS`, listed here by 98-12, are retired
   // (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
-    // 98.2-13 Task 1: the TS import left without a shim; Task 2 retires it.
-    'RUST_NILE_IMPORT',
     'RUST_NILE_INSTALL',
     'RUST_NILE_UPDATE'
   ]
@@ -475,7 +473,8 @@ describe('nileShimSchedule', () => {
     // 20 less the three sign-in reads (92.3-19: no TypeScript caller, the sign-in owner calls the ops in process) and the two native
     // game channels (98-13).
     // 98.2-11: 15 -> 13, `nile_uninstall` and `nile_force_uninstall` are retired.
-    expect(channels).toHaveLength(13)
+    // 98.2-13: 13 -> 12, `nile_import` is retired (the import is native).
+    expect(channels).toHaveLength(12)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )

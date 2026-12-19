@@ -24,7 +24,6 @@ import {
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_WINDOW_RAISE,
-  RUST_SHORTCUTS_ADD,
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
@@ -249,7 +248,9 @@ describe('rustInvokeArgs', () => {
     // 98.2-10 (2026-12-19): 222 -> 223, app_uninstall added (the recovery flow's uninstall; temporary, 98.3). Measured 223.
     // 98.2-11 (2026-12-19): 223 -> 210, the twelve uninstall channels and the
     // notice-sequence channel retired. Measured 210.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(210)
+    // 98.2-13 (2026-12-19): 210 -> 202, the three runner imports, the GOG executable and product API, the Epic status
+    // check, the shortcuts add and the settings config write retired (the import is native). Measured 202.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(202)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -457,55 +458,6 @@ describe('rustInvokeArgs', () => {
       []
     ]) {
       expect(read.safeParse(bad).success).toBe(false)
-    }
-  })
-
-  it('accepts the shortcut write args and rejects drift (Phase 94 plan 22)', () => {
-    const game = {
-      appName: 'g1',
-      runner: 'gog',
-      title: 'Game One',
-      isDlc: false,
-      canAddSteamShortcut: true
-    }
-    const settings = {
-      addDesktopShortcuts: true,
-      addStartMenuShortcuts: false,
-      addSteamShortcuts: false
-    }
-    const full = {
-      ...game,
-      artSquare: 'a',
-      artCover: 'c',
-      artLogo: 'l',
-      installPath: '/i',
-      executable: 'e',
-      gogExecutable: 'g',
-      gogProductIcon: '//x'
-    }
-    const add = rustInvokeArgs[RUST_SHORTCUTS_ADD]
-    expect(add.safeParse([{ game, settings, notify: true }]).success).toBe(true)
-    expect(
-      add.safeParse([
-        {
-          game: full,
-          settings: { ...settings, defaultSteamPath: '/s' },
-          fromMenu: false,
-          notify: false
-        }
-      ]).success
-    ).toBe(true)
-    for (const bad of [
-      [],
-      [{ game, settings }],
-      [{ game, notify: true }],
-      [{ game: { ...game, extra: 1 }, settings, notify: true }],
-      [{ game: { ...game, runner: 'epic' }, settings, notify: true }],
-      [{ game: { ...game, isDlc: undefined }, settings, notify: true }],
-      [{ game, settings: { ...settings, extra: 1 }, notify: true }],
-      [{ game, settings, notify: true, fromMenu: null }]
-    ]) {
-      expect(add.safeParse(bad).success).toBe(false)
     }
   })
 

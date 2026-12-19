@@ -154,7 +154,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_SYNC_SAVES: 'unbounded',
   RUST_LEGENDARY_CLEAR_CACHE: 'bounded',
   RUST_LEGENDARY_CLEANUP: 'unbounded',
-  RUST_LEGENDARY_IMPORT: 'unbounded',
   RUST_LEGENDARY_MOVE_INSTALL: 'unbounded',
   RUST_LEGENDARY_REPAIR: 'unbounded',
   RUST_LEGENDARY_LIST_UPDATEABLE: 'unbounded',
@@ -175,6 +174,8 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
  */
 const IN_PROCESS_ONLY_OPS: readonly string[] = [
   'legendary_probe',
+  // 98.2-13: the import is native; `import_native.rs` calls the op in process.
+  'legendary_import',
   // 98-13: native since 98-11 and 98-12 (the game page's extra info, launch options and info reads, and change-install-path); the shell
   // calls each in process (`game_native.rs`), and no TypeScript sends them, so their `rustInvoke` channels are retired.
   'legendary_change_install_path',

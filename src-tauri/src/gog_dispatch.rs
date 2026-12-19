@@ -64,14 +64,14 @@ use gamelib_store::json::Json as StoreJson;
 use serde_json::json;
 
 use crate::inprocess_args::{
-    GogAchievementsArgs, GogChangePinnedStatusArgs, GogCheckOfflineInstallerArgs, GogExtraInfoArgs,
-    GogLaunchOptionsArgs, GogPlaytimeGetArgs, GogPresenceSettingChangedArgs, GogUninstallArgs,
+    GogAchievementsArgs, GogChangePinnedStatusArgs, GogCheckOfflineInstallerArgs,
+    GogExecutableArgs, GogExtraInfoArgs, GogImportArgs, GogLaunchOptionsArgs, GogPlaytimeGetArgs,
+    GogPresenceSettingChangedArgs, GogProductApiArgs, GogUninstallArgs,
 };
 use crate::ipc_contract::{
-    GogApplyMacArchArgs, GogClearCacheArgs, GogExecutableArgs, GogImportArgs, GogInstallArgs,
-    GogInstallInfoArgs, GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs,
-    GogProductApiArgs, GogRedistQueueElementArgs, GogRefreshArgs, GogRefreshInstalledArgs,
-    GogRepairArgs, GogSyncSavesArgs, GogUpdateArgs,
+    GogApplyMacArchArgs, GogClearCacheArgs, GogInstallArgs, GogInstallInfoArgs,
+    GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs, GogRedistQueueElementArgs,
+    GogRefreshArgs, GogRefreshInstalledArgs, GogRepairArgs, GogSyncSavesArgs, GogUpdateArgs,
 };
 
 /// The one context, set once by [`install`].

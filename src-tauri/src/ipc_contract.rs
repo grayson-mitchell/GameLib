@@ -168,7 +168,6 @@ pub(crate) enum RustInvokeChannel {
     EngineCancel,
     EngineFallbackEnsure,
     KnownfixFetchRemote,
-    LaunchEpicServiceOffline,
     LaunchRunnerKill,
     LaunchRunnerAbort,
     LaunchWineCommand,
@@ -186,7 +185,6 @@ pub(crate) enum RustInvokeChannel {
     LegendaryListUpdateable,
     LegendaryRepair,
     LegendaryMoveInstall,
-    LegendaryImport,
     LegendarySyncSaves,
     LegendaryClearCache,
     LegendaryCleanup,
@@ -200,18 +198,14 @@ pub(crate) enum RustInvokeChannel {
     GogRefresh,
     GogRefreshInstalled,
     GogApplyMacArch,
-    GogExecutable,
-    GogProductApi,
     GogInstall,
     GogUpdate,
     GogMoveInstall,
     GogRepair,
-    GogImport,
     GogSyncSaves,
     GogRedistQueueElement,
     GogClearCache,
     NileLibrarySnapshot,
-    NileImport,
     NileInstall,
     NileInstallInfo,
     NileInstallState,
@@ -229,9 +223,7 @@ pub(crate) enum RustInvokeChannel {
     DownloadsIsRunning,
     DownloadsMarkQuitting,
     DownloadsRunSettled,
-    ShortcutsAdd,
     WindowsShellFolderRead,
-    SettingsWriteConfig,
     AppUninstall,
 }
 
@@ -382,7 +374,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::EngineCancel,
         RustInvokeChannel::EngineFallbackEnsure,
         RustInvokeChannel::KnownfixFetchRemote,
-        RustInvokeChannel::LaunchEpicServiceOffline,
         RustInvokeChannel::LaunchRunnerKill,
         RustInvokeChannel::LaunchRunnerAbort,
         RustInvokeChannel::LaunchWineCommand,
@@ -400,7 +391,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryListUpdateable,
         RustInvokeChannel::LegendaryRepair,
         RustInvokeChannel::LegendaryMoveInstall,
-        RustInvokeChannel::LegendaryImport,
         RustInvokeChannel::LegendarySyncSaves,
         RustInvokeChannel::LegendaryClearCache,
         RustInvokeChannel::LegendaryCleanup,
@@ -414,18 +404,14 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogRefresh,
         RustInvokeChannel::GogRefreshInstalled,
         RustInvokeChannel::GogApplyMacArch,
-        RustInvokeChannel::GogExecutable,
-        RustInvokeChannel::GogProductApi,
         RustInvokeChannel::GogInstall,
         RustInvokeChannel::GogUpdate,
         RustInvokeChannel::GogMoveInstall,
         RustInvokeChannel::GogRepair,
-        RustInvokeChannel::GogImport,
         RustInvokeChannel::GogSyncSaves,
         RustInvokeChannel::GogRedistQueueElement,
         RustInvokeChannel::GogClearCache,
         RustInvokeChannel::NileLibrarySnapshot,
-        RustInvokeChannel::NileImport,
         RustInvokeChannel::NileInstall,
         RustInvokeChannel::NileInstallInfo,
         RustInvokeChannel::NileInstallState,
@@ -443,9 +429,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::DownloadsIsRunning,
         RustInvokeChannel::DownloadsMarkQuitting,
         RustInvokeChannel::DownloadsRunSettled,
-        RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::WindowsShellFolderRead,
-        RustInvokeChannel::SettingsWriteConfig,
         RustInvokeChannel::AppUninstall,
     ];
 
@@ -596,7 +580,6 @@ impl RustInvokeChannel {
             "engine_cancel" => Some(RustInvokeChannel::EngineCancel),
             "engine_fallback_ensure" => Some(RustInvokeChannel::EngineFallbackEnsure),
             "knownfix_fetch_remote" => Some(RustInvokeChannel::KnownfixFetchRemote),
-            "launch_epic_service_offline" => Some(RustInvokeChannel::LaunchEpicServiceOffline),
             "launch_runner_kill" => Some(RustInvokeChannel::LaunchRunnerKill),
             "launch_runner_abort" => Some(RustInvokeChannel::LaunchRunnerAbort),
             "launch_wine_command" => Some(RustInvokeChannel::LaunchWineCommand),
@@ -614,7 +597,6 @@ impl RustInvokeChannel {
             "legendary_list_updateable" => Some(RustInvokeChannel::LegendaryListUpdateable),
             "legendary_repair" => Some(RustInvokeChannel::LegendaryRepair),
             "legendary_move_install" => Some(RustInvokeChannel::LegendaryMoveInstall),
-            "legendary_import" => Some(RustInvokeChannel::LegendaryImport),
             "legendary_sync_saves" => Some(RustInvokeChannel::LegendarySyncSaves),
             "legendary_clear_cache" => Some(RustInvokeChannel::LegendaryClearCache),
             "legendary_cleanup" => Some(RustInvokeChannel::LegendaryCleanup),
@@ -628,18 +610,14 @@ impl RustInvokeChannel {
             "gog_refresh" => Some(RustInvokeChannel::GogRefresh),
             "gog_refresh_installed" => Some(RustInvokeChannel::GogRefreshInstalled),
             "gog_apply_mac_arch" => Some(RustInvokeChannel::GogApplyMacArch),
-            "gog_executable" => Some(RustInvokeChannel::GogExecutable),
-            "gog_product_api" => Some(RustInvokeChannel::GogProductApi),
             "gog_install" => Some(RustInvokeChannel::GogInstall),
             "gog_update" => Some(RustInvokeChannel::GogUpdate),
             "gog_move_install" => Some(RustInvokeChannel::GogMoveInstall),
             "gog_repair" => Some(RustInvokeChannel::GogRepair),
-            "gog_import" => Some(RustInvokeChannel::GogImport),
             "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
             "gog_redist_queue_element" => Some(RustInvokeChannel::GogRedistQueueElement),
             "gog_clear_cache" => Some(RustInvokeChannel::GogClearCache),
             "nile_library_snapshot" => Some(RustInvokeChannel::NileLibrarySnapshot),
-            "nile_import" => Some(RustInvokeChannel::NileImport),
             "nile_install" => Some(RustInvokeChannel::NileInstall),
             "nile_install_info" => Some(RustInvokeChannel::NileInstallInfo),
             "nile_install_state" => Some(RustInvokeChannel::NileInstallState),
@@ -657,9 +635,7 @@ impl RustInvokeChannel {
             "downloads_is_running" => Some(RustInvokeChannel::DownloadsIsRunning),
             "downloads_mark_quitting" => Some(RustInvokeChannel::DownloadsMarkQuitting),
             "downloads_run_settled" => Some(RustInvokeChannel::DownloadsRunSettled),
-            "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "windows_shell_folder_read" => Some(RustInvokeChannel::WindowsShellFolderRead),
-            "settings_write_config" => Some(RustInvokeChannel::SettingsWriteConfig),
             "app_uninstall" => Some(RustInvokeChannel::AppUninstall),
             _ => None,
         }
@@ -812,7 +788,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::EngineCancel => "engine_cancel",
             RustInvokeChannel::EngineFallbackEnsure => "engine_fallback_ensure",
             RustInvokeChannel::KnownfixFetchRemote => "knownfix_fetch_remote",
-            RustInvokeChannel::LaunchEpicServiceOffline => "launch_epic_service_offline",
             RustInvokeChannel::LaunchRunnerKill => "launch_runner_kill",
             RustInvokeChannel::LaunchRunnerAbort => "launch_runner_abort",
             RustInvokeChannel::LaunchWineCommand => "launch_wine_command",
@@ -830,7 +805,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryListUpdateable => "legendary_list_updateable",
             RustInvokeChannel::LegendaryRepair => "legendary_repair",
             RustInvokeChannel::LegendaryMoveInstall => "legendary_move_install",
-            RustInvokeChannel::LegendaryImport => "legendary_import",
             RustInvokeChannel::LegendarySyncSaves => "legendary_sync_saves",
             RustInvokeChannel::LegendaryClearCache => "legendary_clear_cache",
             RustInvokeChannel::LegendaryCleanup => "legendary_cleanup",
@@ -844,18 +818,14 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogRefresh => "gog_refresh",
             RustInvokeChannel::GogRefreshInstalled => "gog_refresh_installed",
             RustInvokeChannel::GogApplyMacArch => "gog_apply_mac_arch",
-            RustInvokeChannel::GogExecutable => "gog_executable",
-            RustInvokeChannel::GogProductApi => "gog_product_api",
             RustInvokeChannel::GogInstall => "gog_install",
             RustInvokeChannel::GogUpdate => "gog_update",
             RustInvokeChannel::GogMoveInstall => "gog_move_install",
             RustInvokeChannel::GogRepair => "gog_repair",
-            RustInvokeChannel::GogImport => "gog_import",
             RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
             RustInvokeChannel::GogRedistQueueElement => "gog_redist_queue_element",
             RustInvokeChannel::GogClearCache => "gog_clear_cache",
             RustInvokeChannel::NileLibrarySnapshot => "nile_library_snapshot",
-            RustInvokeChannel::NileImport => "nile_import",
             RustInvokeChannel::NileInstall => "nile_install",
             RustInvokeChannel::NileInstallInfo => "nile_install_info",
             RustInvokeChannel::NileInstallState => "nile_install_state",
@@ -873,9 +843,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::DownloadsIsRunning => "downloads_is_running",
             RustInvokeChannel::DownloadsMarkQuitting => "downloads_mark_quitting",
             RustInvokeChannel::DownloadsRunSettled => "downloads_run_settled",
-            RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::WindowsShellFolderRead => "windows_shell_folder_read",
-            RustInvokeChannel::SettingsWriteConfig => "settings_write_config",
             RustInvokeChannel::AppUninstall => "app_uninstall",
         }
     }
@@ -4218,28 +4186,6 @@ impl KnownfixFetchRemoteArgs {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchEpicServiceOfflineArgsService {
-    #[serde(rename = "Epic Games Store")]
-    EpicGamesStore,
-    #[serde(rename = "Fortnite")]
-    Fortnite,
-    #[serde(rename = "Rocket League")]
-    RocketLeague,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct LaunchEpicServiceOfflineArgs {
-    pub(crate) service: Option<LaunchEpicServiceOfflineArgsService>,
-}
-
-impl LaunchEpicServiceOfflineArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let service = args.first().filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "launch_epic_service_offline:bad-args".to_string())?;
-        Ok(Self { service })
-    }
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct LaunchRunnerKillArgs {
     pub(crate) stream_id: String,
@@ -4602,32 +4548,6 @@ impl LegendaryMoveInstallArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LegendaryImportArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    #[serde(rename = "folderPath")]
-    pub(crate) folder_path: String,
-    pub(crate) platform: LegendaryImportArgsPlatform,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LegendaryImportArgsPlatform {
-    #[serde(rename = "Win32")]
-    Win32,
-    #[serde(rename = "Windows")]
-    Windows,
-    #[serde(rename = "Mac")]
-    Mac,
-}
-
-impl LegendaryImportArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "legendary_import:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "legendary_import:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct LegendarySyncSavesArgs {
     #[serde(rename = "appName")]
     pub(crate) app_name: String,
@@ -4822,32 +4742,6 @@ impl GogApplyMacArchArgs {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct GogExecutableArgs {
-    pub(crate) app_name: String,
-}
-
-impl GogExecutableArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_executable:bad-args".to_string())?.clone()).map_err(|_| "gog_executable:bad-args".to_string())?;
-        Ok(Self { app_name })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct GogProductApiArgs {
-    pub(crate) app_name: String,
-    pub(crate) expand: Vec<String>,
-}
-
-impl GogProductApiArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_product_api:bad-args".to_string())?.clone()).map_err(|_| "gog_product_api:bad-args".to_string())?;
-        let expand = serde_json::from_value(args.get(1).ok_or_else(|| "gog_product_api:bad-args".to_string())?.clone()).map_err(|_| "gog_product_api:bad-args".to_string())?;
-        Ok(Self { app_name, expand })
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GogInstallArgs {
     #[serde(rename = "appName")]
@@ -4937,20 +4831,6 @@ impl GogRepairArgs {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct GogImportArgs {
-    pub(crate) app_name: String,
-    pub(crate) folder_path: String,
-}
-
-impl GogImportArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_import:bad-args".to_string())?.clone()).map_err(|_| "gog_import:bad-args".to_string())?;
-        let folder_path = serde_json::from_value(args.get(1).ok_or_else(|| "gog_import:bad-args".to_string())?.clone()).map_err(|_| "gog_import:bad-args".to_string())?;
-        Ok(Self { app_name, folder_path })
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GogSyncSavesArgs {
     #[serde(rename = "appName")]
@@ -5021,20 +4901,6 @@ pub(crate) struct NileLibrarySnapshotArgs;
 impl NileLibrarySnapshotArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct NileImportArgs {
-    pub(crate) app_name: String,
-    pub(crate) folder_path: String,
-}
-
-impl NileImportArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_import:bad-args".to_string())?.clone()).map_err(|_| "nile_import:bad-args".to_string())?;
-        let folder_path = serde_json::from_value(args.get(1).ok_or_else(|| "nile_import:bad-args".to_string())?.clone()).map_err(|_| "nile_import:bad-args".to_string())?;
-        Ok(Self { app_name, folder_path })
     }
 }
 
@@ -5250,82 +5116,6 @@ impl DownloadsRunSettledArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsAddArgs {
-    pub(crate) game: ShortcutsAddArgsGame,
-    pub(crate) settings: ShortcutsAddArgsSettings,
-    #[serde(rename = "fromMenu")]
-    #[serde(default)]
-    pub(crate) from_menu: Option<bool>,
-    pub(crate) notify: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum ShortcutsAddArgsGameRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsAddArgsGame {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) runner: ShortcutsAddArgsGameRunner,
-    pub(crate) title: String,
-    #[serde(rename = "isDlc")]
-    pub(crate) is_dlc: bool,
-    #[serde(rename = "artSquare")]
-    #[serde(default)]
-    pub(crate) art_square: Option<String>,
-    #[serde(rename = "artCover")]
-    #[serde(default)]
-    pub(crate) art_cover: Option<String>,
-    #[serde(rename = "artLogo")]
-    #[serde(default)]
-    pub(crate) art_logo: Option<String>,
-    #[serde(rename = "installPath")]
-    #[serde(default)]
-    pub(crate) install_path: Option<String>,
-    #[serde(default)]
-    pub(crate) executable: Option<String>,
-    #[serde(rename = "canAddSteamShortcut")]
-    pub(crate) can_add_steam_shortcut: bool,
-    #[serde(rename = "gogExecutable")]
-    #[serde(default)]
-    pub(crate) gog_executable: Option<String>,
-    #[serde(rename = "gogProductIcon")]
-    #[serde(default)]
-    pub(crate) gog_product_icon: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsAddArgsSettings {
-    #[serde(rename = "addDesktopShortcuts")]
-    pub(crate) add_desktop_shortcuts: bool,
-    #[serde(rename = "addStartMenuShortcuts")]
-    pub(crate) add_start_menu_shortcuts: bool,
-    #[serde(rename = "addSteamShortcuts")]
-    pub(crate) add_steam_shortcuts: bool,
-    #[serde(rename = "defaultSteamPath")]
-    #[serde(default)]
-    pub(crate) default_steam_path: Option<String>,
-}
-
-impl ShortcutsAddArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "shortcuts_add:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "shortcuts_add:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct WindowsShellFolderReadArgs {
     pub(crate) name: WindowsShellFolderReadArgsName,
 }
@@ -5342,20 +5132,6 @@ impl WindowsShellFolderReadArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "windows_shell_folder_read:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "windows_shell_folder_read:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SettingsWriteConfigArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) config: Value,
-}
-
-impl SettingsWriteConfigArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "settings_write_config:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "settings_write_config:bad-args".to_string())
     }
 }
 

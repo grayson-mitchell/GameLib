@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { SAFETY_TARGET_KINDS } from '../safety'
 import { steamGameInfoSchema } from './gameInfoSchema'
-import { appSettingsSchema } from './settingsSchema'
 import {
   RUST_APP_EXIT,
   RUST_APP_HIDE,
@@ -105,7 +104,6 @@ import {
   RUST_INFO_ANTICHEAT_STATUS,
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_INFO_WIKI_GET,
-  RUST_SHORTCUTS_ADD,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
@@ -125,7 +123,6 @@ import {
   RUST_ENGINE_CANCEL,
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_FETCH_REMOTE,
-  RUST_LAUNCH_EPIC_SERVICE_OFFLINE,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_WINE_COMMAND,
@@ -143,7 +140,6 @@ import {
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_MOVE_INSTALL,
-  RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_LEGENDARY_CLEANUP,
@@ -157,18 +153,14 @@ import {
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_APPLY_MAC_ARCH,
-  RUST_GOG_EXECUTABLE,
-  RUST_GOG_PRODUCT_API,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,
   RUST_GOG_MOVE_INSTALL,
   RUST_GOG_REPAIR,
-  RUST_GOG_IMPORT,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_CLEAR_CACHE,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_IMPORT,
   RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
@@ -211,7 +203,6 @@ import {
   RUST_WAKE_LOCK_START,
   RUST_WAKE_LOCK_STOP,
   RUST_WINDOWS_SHELL_FOLDER_READ,
-  RUST_SETTINGS_WRITE_CONFIG,
   RUST_APP_UNINSTALL,
   type RustInvokeChannel
 } from '../sidecarTransport'
@@ -553,38 +544,6 @@ const downloadsQueueElement = z
 /** A string-to-string env map as the known-fix overlay op takes it, opaque to the generated decode. */
 const knownFixEnvMap = (title: string) =>
   z.record(z.string(), z.string()).meta({ title, 'x-rust-value': true })
-
-/**
- * Phase 94 (94-22): the game a shortcut op is told about, as `gamelib-shortcuts` `ShortcutGame` reads it. The title
- * names the files; the app name and runner are what a shortcut launches. Optional fields are absent when the
- * library holds no value.
- */
-const shortcutGame = z
-  .object({
-    appName: z.string(),
-    runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam']),
-    title: z.string(),
-    isDlc: z.boolean(),
-    artSquare: z.string().optional(),
-    artCover: z.string().optional(),
-    artLogo: z.string().optional(),
-    installPath: z.string().optional(),
-    executable: z.string().optional(),
-    canAddSteamShortcut: z.boolean(),
-    gogExecutable: z.string().optional(),
-    gogProductIcon: z.string().optional()
-  })
-  .strict()
-
-/** Phase 94 (94-22): the slice of the global settings a shortcut op reads (`ShortcutSettings`). */
-const shortcutSettings = z
-  .object({
-    addDesktopShortcuts: z.boolean(),
-    addStartMenuShortcuts: z.boolean(),
-    addSteamShortcuts: z.boolean(),
-    defaultSteamPath: z.string().optional()
-  })
-  .strict()
 
 /** One save location of the GOG save ops (the crate's `SaveLocation`): its name and the folder. */
 const gogSaveLocation = z
@@ -1398,20 +1357,6 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   [RUST_INFO_WIKI_CACHE_CLEAR]: z.tuple([z.object({}).strict()]),
-  // Phase 94 (SVC-05, 94-22): the shortcut write ops. `game` and `settings` are the inputs a TS resolver gathers
-  // (`humbleshortcuts/shortcuts.ts`); the crate re-validates them (deny_unknown_fields, the runner table, a
-  // non-empty app name and, but for the is-added check, a non-empty title). Optional strings are absent when the
-  // library has no value. `notify` is required: it says who shows the result, never a default.
-  [RUST_SHORTCUTS_ADD]: z.tuple([
-    z
-      .object({
-        game: shortcutGame,
-        settings: shortcutSettings,
-        fromMenu: z.boolean().optional(),
-        notify: z.boolean()
-      })
-      .strict()
-  ]),
   // Quick 261128-7wv: the raw Windows shell-folder read. The enum is the whole readable set, so the sidecar
   // cannot ask for any other registry value.
   [RUST_WINDOWS_SHELL_FOLDER_READ]: z.tuple([
@@ -1454,14 +1399,6 @@ export const rustInvokeArgs = {
         runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam'])
       })
       .strict()
-  ]),
-  // Phase 88.1 (SVC-03, 88.1-11, D-19): the Epic status check. `[service?]`; absent is the Epic Games Store. The crate
-  // answers a boolean.
-  [RUST_LAUNCH_EPIC_SERVICE_OFFLINE]: z.tuple([
-    z
-      .enum(['Epic Games Store', 'Fortnite', 'Rocket League'])
-      .optional()
-      .meta({ title: 'service' })
   ]),
   // Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): ends the run that answers to a stream id. `[streamId]`; the crate bounds the id (a
   // name with no separator or control character) and the shell answers whether a run answered to it.
@@ -1619,15 +1556,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_LEGENDARY_IMPORT]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        folderPath: z.string(),
-        platform: z.enum(['Win32', 'Windows', 'Mac'])
-      })
-      .strict()
-  ]),
   [RUST_LEGENDARY_SYNC_SAVES]: z.tuple([
     z
       .object({
@@ -1675,11 +1603,6 @@ export const rustInvokeArgs = {
     z.string().meta({ title: 'appName' }),
     z.enum(['32', '64']).meta({ title: 'verdict' })
   ]),
-  [RUST_GOG_EXECUTABLE]: z.tuple([z.string().meta({ title: 'appName' })]),
-  [RUST_GOG_PRODUCT_API]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.array(z.string()).meta({ title: 'expand' })
-  ]),
   // Phase 92.1 (STO-02, 92.1-02, D-12, D-20): the Rust GOG write ops. The crate decodes every value strictly again (deny_unknown_fields, the
   // plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host. `removal` is the extra protected roots
   // only: since 92.3-13 the shell builds the census (install list and titles) from all five stores. A `null` list is a
@@ -1724,10 +1647,6 @@ export const rustInvokeArgs = {
     gogRemoval
   ]),
   [RUST_GOG_REPAIR]: z.tuple([z.string().meta({ title: 'appName' })]),
-  [RUST_GOG_IMPORT]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.string().meta({ title: 'folderPath' })
-  ]),
   // The save op (92-22): `locations: null` is the TS `undefined`. The crate bounds every text (4096 UTF-16 units, no NUL) and the lists
   // (1024), and checks the direction word again. (`gog_default_save_paths`, the other save op, is reached natively since 92.3-11.)
   [RUST_GOG_SYNC_SAVES]: z.tuple([
@@ -1764,10 +1683,6 @@ export const rustInvokeArgs = {
   // (deny_unknown_fields, the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to
   // the ops that take one.
   [RUST_NILE_LIBRARY_SNAPSHOT]: empty,
-  [RUST_NILE_IMPORT]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.string().meta({ title: 'folderPath' })
-  ]),
   [RUST_NILE_INSTALL]: z.tuple([
     z
       .object({
@@ -1807,20 +1722,6 @@ export const rustInvokeArgs = {
   [RUST_DOWNLOADS_IS_RUNNING]: empty,
   [RUST_DOWNLOADS_MARK_QUITTING]: empty,
   [RUST_DOWNLOADS_RUN_SETTLED]: z.tuple([downloadsRunSettledRequest]),
-  // Phase 98.1 (98.1-05): the settings write. The writer re-checks the app name, the key and the value (T-98.1-10); `value`
-  // is opaque here because each key has its own type.
-  // `config` is opaque to the shell's decode: the writer checks each key against its own type and refuses the whole
-  // object on one bad member.
-  [RUST_SETTINGS_WRITE_CONFIG]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        config: appSettingsSchema
-          .partial()
-          .meta({ title: 'config', 'x-rust-value': true })
-      })
-      .strict()
-  ]),
   [RUST_APP_UNINSTALL]: z.tuple([appUninstallRequest])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 

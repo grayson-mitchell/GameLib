@@ -545,10 +545,6 @@ describe('gogShimSchedule', () => {
   // retired (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_GOG_APPLY_MAC_ARCH',
-    // 98.2-13 Task 1: the three the TS import left without a shim; Task 2 retires them.
-    'RUST_GOG_EXECUTABLE',
-    'RUST_GOG_IMPORT',
-    'RUST_GOG_PRODUCT_API',
     'RUST_GOG_INSTALL',
     'RUST_GOG_REDIST_QUEUE_ELEMENT',
     'RUST_GOG_UPDATE'
@@ -565,7 +561,8 @@ describe('gogShimSchedule', () => {
     // 98.2-04: 19 -> 18, `RUST_GOG_ACHIEVEMENTS_CLEAR` is retired (the native send calls the op in process).
     // 98.2-11: 18 -> 16, `gog_uninstall` and `gog_force_uninstall` are retired (`uninstall_native` and the launch hook call
     // them in process).
-    expect(channels).toHaveLength(16)
+    // 98.2-13: 16 -> 13, `gog_executable`, `gog_product_api` and `gog_import` are retired (the import is native).
+    expect(channels).toHaveLength(13)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )

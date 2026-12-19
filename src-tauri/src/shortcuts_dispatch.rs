@@ -406,8 +406,8 @@ pub(crate) fn rpc_shortcuts_exist(args: &[Value]) -> Result<Value, String> {
 
 /// `shortcuts_add`: validated by the generated args struct, then the crate (which validates again with its own
 /// `deny_unknown_fields` structs and the runner and name checks). `notify: true` is the renderer's `addShortcut`
-/// (Rust raises the result notice); `notify: false` is a store manager's `addShortcuts` (nothing is shown and a
-/// partial failure rejects).
+/// (Rust raises the result notice); `notify: false` is the add after an install or an import (nothing is shown and a
+/// partial failure rejects). Called in process only: its `rustInvoke` channel is retired (98.2-13).
 pub(crate) fn rpc_shortcuts_add(args: &[Value]) -> Result<Value, String> {
     let ctx = installed("shortcuts_add")?;
     ShortcutsAddArgs::from_args(args)?;

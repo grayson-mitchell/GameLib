@@ -136,6 +136,8 @@ function extractUnbounded(source: string): string[] {
  * `cli_only_ops` to `ops`. `nile_user_data` joined it in 92.3-19, with the two other sign-in reads whose `rustInvoke` channels were deleted.
  */
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
+  nile_import:
+    '98.2-13: import is native; `import_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   nile_uninstall:
     '98.2-11: uninstall is native; `uninstall_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   nile_force_uninstall:
@@ -203,7 +205,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_NILE_UPDATE: 'unbounded',
   RUST_NILE_REPAIR: 'unbounded',
   RUST_NILE_STOP: 'bounded',
-  RUST_NILE_IMPORT: 'unbounded',
   RUST_NILE_MOVE_INSTALL: 'unbounded',
   RUST_NILE_STOP_GAME: 'bounded'
 }
@@ -323,9 +324,10 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     )
     // 98-13: 17 -> 15, `nile_change_install_path` and `nile_change_version_pinned_status` left the wire (native since 98-12).
     // 98.2-11: 15 -> 13, the two uninstall channels are retired.
-    expect(WIRE.size).toBeGreaterThanOrEqual(13)
+    // 98.2-13: 13 -> 12, the import channel is retired.
+    expect(WIRE.size).toBeGreaterThanOrEqual(12)
     expect(OPS.length).toBeGreaterThanOrEqual(17)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(13)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(12)
     expect(ARMS).toEqual(expect.arrayContaining(['nile_library_snapshot']))
     expect(sliceSources).toHaveLength(6)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(
