@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
 status: executing
-stopped_at: Completed 98.2-23-PLAN.md
-last_updated: "2026-12-19T22:18:05.674Z"
+stopped_at: Completed 98.2-24-PLAN.md
+last_updated: "2026-12-19T23:04:04.269Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: 2f8eaf2f9d3810be90ea4c8b959a7877deedea45
+state_head: 5bcf193bd78de42ea990ae102b2d0fac0d76b16b
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 964
+  completed_plans: 965
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
-Plan: 24 of 25
+Plan: 25 of 25
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
@@ -1072,6 +1072,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.2 P21 | 53min | 2 tasks | 40 files |
 | Phase 98.2 P22 | 81min | 2 tasks | 114 files |
 | Phase 98.2 P23 | 100min | 3 tasks | 104 files |
+| Phase 98.2 P24 | 45min | 2 tasks | 75 files |
 
 ## Accumulated Context
 
@@ -2606,6 +2607,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.2]: 98.2-22: the four update-list crate ops stay, listed as in-process-only in the channel parity tests; updates_native is their one caller
 - [Phase 98.2]: 98.2-23: the version-change cache clear waits at most 24 h for a connection (run_once_when_online), holding a shutdown registrant
 - [Phase 98.2]: 98.2-23: a failed Amazon clear is logged and Clear Cache continues; nile_library and nile_install_info are Rust-only stores
+- [Phase 98.2]: 98.2-24: resetHeroic is the Rust router's send; it removes config.json and GamesConfig/ behind the safety guard, sends the sidecar a dropped event per document and restarts. dropAllSettingsDocs did not survive.
 
 ### Pending Todos
 
@@ -3071,8 +3073,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T22:17:34.906Z
-Stopped at: Completed 98.2-23-PLAN.md
+Last session: 2026-12-19T23:03:35.048Z
+Stopped at: Completed 98.2-24-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

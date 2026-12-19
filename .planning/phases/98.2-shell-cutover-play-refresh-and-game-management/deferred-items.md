@@ -54,3 +54,13 @@ are left for 98.3, which the schedule already names for the Mac arch shim.
 
 `init()` of the Steam library manager is kept (the `LibraryManager` interface requires it) with only the startup
 auth-trigger note; nothing in production calls it.
+
+## From 98.2-24 (2026-12-20)
+
+`appState.relaunch()` (`src/backend/host/appState.ts`), its relaunch latch and the `app_relaunch` `rustInvoke` wire have
+had no production caller since 98.2-24: the TS `resetHeroic` was the last one. The native reset restarts through the
+router's `AppOp::Relaunch`. They and their `lifecycleStub` cases are left for the app-shell cutover (98.4).
+
+`guardedRemoveTree` and `removeTree` (`safety/rustSafety.ts`), `pushRemovalRefusal` (`safety/refusal.ts`) and
+`titleForKnownKey` (`safety/knownInstalls.ts`) have had no production caller since the same plan; only their tests, the
+fake safety Rust and the known-installs oracle use them. `pnpm find-deadcode` passes. They go with the TS safety layer.

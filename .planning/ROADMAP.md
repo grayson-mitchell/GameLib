@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 23/25 plans executed
+**Plans:** 24/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3059,7 +3059,7 @@ Plans:
 **Wave 23**
 - [x] 98.2-23-PLAN.md — Native Clear Cache with a bounded wait for connectivity; the Amazon stores' TS mirror deleted
 **Wave 24**
-- [ ] 98.2-24-PLAN.md — Native Reset GameLib (D-08) over temp-dir-tested paths; the TS reset and the shell-files module deleted
+- [x] 98.2-24-PLAN.md — Native Reset GameLib (D-08) over temp-dir-tested paths; the TS reset and the shell-files module deleted
 **Wave 25**
 - [ ] 98.2-25-PLAN.md — Close-out census (recorders included), resolved todos closed, whole suite once
 
