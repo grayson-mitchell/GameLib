@@ -1772,7 +1772,8 @@ fn a_program_that_cannot_be_started_is_a_fixed_error_and_changes_nothing() {
 
 /// 98.2-19: the caller's protected roots reach the old folder's delete. The real mover and the real safety guard run
 /// over a temporary directory: an old folder that is one of those roots (a default install path, say) is left in place,
-/// and the same move without the list removes it.
+/// and the same move without the list removes it. The mover takes the files themselves either way (`rsync
+/// --remove-source-files`, or `mv`): what the guard keeps is the folder.
 #[cfg(unix)]
 #[test]
 fn an_old_folder_that_is_a_callers_protected_root_is_not_deleted() {
@@ -1809,11 +1810,7 @@ fn an_old_folder_that_is_a_callers_protected_root_is_not_deleted() {
 
         assert_eq!(got, json!({ "status": "done" }));
         assert!(new_base.join(APP).join("Game.exe").is_file(), "not copied");
-        assert_eq!(
-            old.join("Game.exe").is_file(),
-            protected,
-            "protected: {protected}"
-        );
+        assert_eq!(old.is_dir(), protected, "protected: {protected}");
     }
 }
 

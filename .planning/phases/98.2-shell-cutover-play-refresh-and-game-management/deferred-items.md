@@ -36,10 +36,10 @@ own protected roots uses that one function" is therefore met for the shell's dow
 - Not audited for this: the trust-rooted deletes in `gamelib-shortcuts` (`remove.rs`, `steam/art.rs`) and
   `gamelib-steambridge` `clone/fs.rs`.
 
-## From 98.2-18 (2026-12-20)
+## From 98.2-19 (2026-12-20)
 
-Epic's move guard does not use the 98.2-03 protected roots. `gamelib-legendary` `game/move_install.rs` builds its
-`RemovalGuard` from the home folder and the app folder only (not `defaultInstallPath` or `sharedWinePrefix`), and
-`legendary_move_install` takes no `protectedRoots` argument (`MoveInstallWire` denies unknown fields), so neither the
-TypeScript router nor `gamelib_app::move_game` can hand it the longer list. GOG's and Amazon's ops do take it. The
-census of the other installs still guards Epic's old-folder delete. The crate was not in this plan's files.
+A runner move's protected roots guard only the old folder, not its files. `gamelib-launch` `move_on_unix` moves with
+`rsync --remove-source-files` (or `mv -f`), so the source's files leave before `remove_old_install` asks the safety
+guard about the folder. A move takes the files to the destination rather than deleting them, and the TypeScript did the
+same, but a recorded install path that names a protected folder would still have its contents moved. Checking the source
+with `check_removal` before the mover runs would refuse that move. It is every runner's mover and none of this plan's files.

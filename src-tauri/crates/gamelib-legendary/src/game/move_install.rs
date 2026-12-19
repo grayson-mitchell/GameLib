@@ -104,28 +104,36 @@ async fn run_mover(
 }
 
 /// `LegendaryGame.moveInstall(newInstallPath)`: `new_install_path` is the parent folder the files move into.
-/// `known_installs` is every store's installs but this title's own (`None`: the caller could not list them). `Err` is
-/// where the TS rejected (a fixed text); the files may then have moved.
+/// `known_installs` is every store's installs but this title's own (`None`: the caller could not list them), and
+/// `protected_roots` the folders the caller protects beyond the home and app folders. `Err` is where the TS rejected (a
+/// fixed text); the files may then have moved.
 pub async fn move_install(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
     app_name: &str,
     new_install_path: &str,
     known_installs: Option<Vec<Known>>,
+    protected_roots: Vec<String>,
 ) -> Result<Status, String> {
     let game = game_view(ctx, app_name).map_err(|_| FAILED.to_string())?;
     ctx.log(Level::Info, &format!("Moving {} to <path>", game.title));
 
-    // What the delete may not take: the user's home, the app's own folder, the other legendary installs. The mover
-    // adds the destination and the folder the user chose.
+    // What the delete may not take: the user's home, the app's own folder, the caller's protected roots, the other
+    // legendary installs. The mover adds the destination and the folder the user chose.
     let engine_paths = &ctx.launch.engine.paths;
+    let mut roots = vec![
+        engine_paths.user_home.to_string_lossy().into_owned(),
+        engine_paths.app_folder.to_string_lossy().into_owned(),
+    ];
+    for root in protected_roots {
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
     let guard = RemovalGuard {
         self_key: format!("legendary:{app_name}"),
         known_installs: joined_known(ctx, known_installs),
-        protected_roots: vec![
-            engine_paths.user_home.to_string_lossy().into_owned(),
-            engine_paths.app_folder.to_string_lossy().into_owned(),
-        ],
+        protected_roots: roots,
         trust_root: None,
     };
     let input = MoveInput {
