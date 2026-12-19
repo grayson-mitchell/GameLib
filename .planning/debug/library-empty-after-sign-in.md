@@ -133,3 +133,10 @@ How to read a failing run, in this order:
 6. `signedIn=true` and `cached` or `count` above 0 while the screen shows none: the Library screen or its filters.
 7. On the "Refresh did not bring them back" run, compare the Refresh's `[refreshLibrary:read]` line against the
    above.
+
+## Reproduction attempt (92.2-35)
+
+- Commit under test: 19248192b9
+- Build: dev, `pnpm tauri:dev`
+- Log: `~/Library/Logs/GameLib/gamelib.log`, read from byte offset 0 (the file was started by this run)
+- Instrument proof (boot, line 124): `[refreshLibrary:read] runner=gog origin=mount signedIn=true cached=10`
