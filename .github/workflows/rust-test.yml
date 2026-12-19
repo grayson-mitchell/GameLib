@@ -99,6 +99,16 @@ jobs:
         shell: bash
         run: git config --system core.longpaths true
       - uses: actions/checkout@v6
+      # The test builds of all the crates overflow the Linux runner's free disk ("No space left on device", which
+      # kills the runner before any step reports). Remove preinstalled toolchains this job never uses.
+      - name: Free disk space (Linux leg only)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          df -h /
       # Phase 72 D-14: webkit/appindicator/rsvg dev packages so src-tauri compiles on the Linux leg (same list as release-tauri.yml).
       - name: Install Linux system dependencies (Linux leg only, Phase 72 D-14)
         if: runner.os == 'Linux'
