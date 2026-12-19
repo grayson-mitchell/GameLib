@@ -162,6 +162,7 @@ mod native_router;
 mod nile_dispatch;
 mod nile_native;
 mod notification_show;
+mod refresh_native;
 mod relay_commands;
 mod runner_misc_native;
 mod rust_dispatch;
@@ -2119,6 +2120,8 @@ fn run_setup(
     uninstall_native::install(Arc::clone(&native_ctx));
     // 98.2-12: the import waits on the same settings queue.
     import_native::install(Arc::clone(&native_ctx));
+    // 98.2-15: and the library refresh.
+    refresh_native::install(Arc::clone(&native_ctx));
     app.manage(NativeRouter::new(native_ctx));
     let state = spawn_sidecar_state(app, store_boot_env.as_deref())?;
     start_single_instance_accept_loop(app, &state, primary_listener);
@@ -2630,6 +2633,7 @@ mod tests {
         "nile_dispatch.rs",
         "nile_native.rs",
         "notification_show.rs",
+        "refresh_native.rs",
         "relay_commands.rs",
         "runner_misc_native.rs",
         "rust_dispatch.rs",
@@ -2744,6 +2748,7 @@ mod tests {
         include_str!("nile_dispatch.rs"),
         include_str!("nile_native.rs"),
         include_str!("notification_show.rs"),
+        include_str!("refresh_native.rs"),
         include_str!("relay_commands.rs"),
         include_str!("runner_misc_native.rs"),
         include_str!("rust_dispatch.rs"),

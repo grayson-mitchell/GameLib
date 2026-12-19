@@ -141,11 +141,7 @@ fn refresh_goldens_replay() {
             input,
             effects: RefCell::default(),
         };
-        let answer = match refresh(
-            input["args"][0].as_str(),
-            input["args"][1].as_str(),
-            &ports,
-        ) {
+        let answer = match refresh(input["args"][0].as_str(), input["args"][1].as_str(), &ports) {
             Ok(()) => json!({ "resolved": true }),
             Err(error) => json!({ "rejected": error }),
         };
