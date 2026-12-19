@@ -152,7 +152,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteaminstallQueueHeadInstalled => {
             rpc_steaminstall_queue_head_installed(args)
         }
-        RustInvokeChannel::SteaminstallDetectUpdates => rpc_steaminstall_detect_updates(args),
         RustInvokeChannel::SteaminstallUpdateNative => rpc_steaminstall_update_native(args),
         RustInvokeChannel::SteaminstallUpdatePromptPlan => {
             rpc_steaminstall_update_prompt_plan(args)
@@ -257,17 +256,11 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryGetInstallInfo => {
             legendary_dispatch::rpc_legendary_op("legendary_get_install_info", args)
         }
-        RustInvokeChannel::LegendaryListUpdateable => {
-            legendary_dispatch::rpc_legendary_op("legendary_list_updateable", args)
-        }
         RustInvokeChannel::GogLibrarySnapshot => {
             gog_dispatch::rpc_gog_op("gog_library_snapshot", args)
         }
         RustInvokeChannel::GogApplyMacArch => gog_dispatch::rpc_gog_op("gog_apply_mac_arch", args),
         RustInvokeChannel::GogInstallInfo => gog_dispatch::rpc_gog_op("gog_install_info", args),
-        RustInvokeChannel::GogListUpdateable => {
-            gog_dispatch::rpc_gog_op("gog_list_updateable", args)
-        }
         RustInvokeChannel::GogRefreshInstalled => {
             gog_dispatch::rpc_gog_op("gog_refresh_installed", args)
         }
@@ -287,7 +280,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::NileInstallState => {
             nile_dispatch::rpc_nile_op("nile_install_state", args)
         }
-        RustInvokeChannel::NileListUpdates => nile_dispatch::rpc_nile_op("nile_list_updates", args),
         RustInvokeChannel::NileRefreshInstalled => {
             nile_dispatch::rpc_nile_op("nile_refresh_installed", args)
         }

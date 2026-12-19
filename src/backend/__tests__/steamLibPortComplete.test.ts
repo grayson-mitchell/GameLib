@@ -43,7 +43,10 @@ const DELETED = [
   // replays.
   'src/backend/__tests__/oracle/steamLibUpdates.oracle.test.ts',
   'src/backend/__tests__/oracle/steamLibMacArch.oracle.test.ts',
-  'src/backend/__tests__/oracle/steamLibWriteSites.oracle.test.ts'
+  'src/backend/__tests__/oracle/steamLibWriteSites.oracle.test.ts',
+  // 98.2-22: the update-state mirror read and its suite, unused once the TS auto-update marker was deleted.
+  'src/backend/storeManagers/steam/mirror/updateShims.ts',
+  'src/backend/storeManagers/steam/mirror/__tests__/updateShims.test.ts'
 ]
 
 /** The event path's names, matched as whole words: `DIALOG_ACK_TIMEOUT_MS` and `DisplayAckReply` are not these. */
@@ -134,11 +137,11 @@ const CONVERTED_FILES = [
   // 98.2-17 (2026-12-20): sidecar/steamFlowRegistration.ts is deleted (the window-focus reconcile is the shell's).
   // 89-19: the Mac arch writers and the update-state cache's readers and writers are shims over the owner.
   'src/backend/storeManagers/steam/library/macArch.ts',
-  'src/backend/storeManagers/steam/macArchKnownFix.ts',
+  'src/backend/storeManagers/steam/macArchKnownFix.ts'
   // 95.3-17 (2026-12-10): updateBridge.ts is deleted; the bridge update is bridgeMaintenanceDriver.ts (above) over Rust's op.
   // 90.1-22 (2026-12-03): updateNative.ts is deleted (the native update hand-off is steaminstall_update_native).
   // 90.1-26 (2026-12-04): depotRust/updateEstimate.ts is deleted with depotRust/ (the estimate is Rust's).
-  'src/backend/storeManagers/steam/mirror/updateShims.ts'
+  // 98.2-22 (2026-12-20): mirror/updateShims.ts is deleted; its one mirror read served the TS auto-update marker.
 ]
 
 /** A write to the persisted library store, or to the library mirror through its transitional `set`, `delete`, `clear`. */
@@ -920,7 +923,8 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     // 16 -> 14 at 97.3-17 (2026-12-15): steamlibBridgeRunningSet and steamlibBridgeRunningClear left with their channel.
     // 14 -> 13 at the 97.3 review (CR-61): the `bridgeLaunchesInFlight` member left with its last reader.
     // 13 -> 11 at 98.2-20 (2026-12-20): the `steamlibReconcile` and `readRunningAppId` rows left with the TS move.
-    expect(facts.length).toBeGreaterThanOrEqual(11)
+    // 11 -> 10 at 98.2-22 (2026-12-20): the `getLastKnownSteamUpdateState` row left with the TS auto-update marker.
+    expect(facts.length).toBeGreaterThanOrEqual(10)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

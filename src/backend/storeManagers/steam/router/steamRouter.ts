@@ -35,7 +35,6 @@ import {
   steamlaunchUpdate
 } from '../session/launchShims'
 import { steamlibInstallClear } from '../mirror/libraryShims'
-import { clearAutoUpdateAttempt } from '../autoUpdateAttempts'
 import { getBottleGameSettings } from '../bridge/bottleGameSettings'
 import { stopBridgeSession } from '../bridge/bridgeStopProbe'
 import {
@@ -151,12 +150,11 @@ export class SteamRouterGame implements Game, SteamGameHandle {
   }
 
   /**
-   * The update route in Rust (`steamlaunch_update`): the update Rust ran or refused, or the bridge update. The per-boot
-   * auto-update marker stays TS: a user update re-arms auto-update for this game (CR-02).
+   * The update route in Rust (`steamlaunch_update`): the update Rust ran or refused, or the bridge update. The
+   * auto-update attempt record is the shell's (`updates_native.rs`), which drops it when an attended update is queued.
    */
   async update(overwrites?: SteamUpdateOverwrites): Promise<InstallResult> {
     const unattended = overwrites?.unattended === true
-    if (!unattended) clearAutoUpdateAttempt(this.deps, this.appId)
     const answer = await steamlaunchUpdate(
       this.deps,
       this.appId,

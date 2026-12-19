@@ -68,9 +68,6 @@ function rig() {
     driveBridgeUpdate: jest.fn((): Promise<InstallResult> => {
       calls.push('driveBridgeUpdate')
       return Promise.resolve({ status: 'done' })
-    }),
-    clearAutoUpdateAttempt: jest.fn(() => {
-      calls.push('clearAutoUpdateAttempt')
     })
   }
   const requestRustInvoke = jest.fn((channel: string, args: unknown[]) => {
@@ -235,32 +232,18 @@ describe('downloadsBridgeRun, router mode', () => {
 })
 
 describe('downloadsBridgeRun, update mode', () => {
-  it('clears the auto-update marker before an attended update', async () => {
+  it('hands the driver an attended update as the frame carries it', async () => {
     const r = rig()
     r.send(
       'downloadsBridgeRun',
       runFrame('update', { unattended: false, optInDlc: ['730'] })
     )
     await flush()
-    expect(r.calls).toEqual([
-      'clearAutoUpdateAttempt',
-      'driveBridgeUpdate',
-      'downloads_run_settled'
-    ])
+    expect(r.calls).toEqual(['driveBridgeUpdate', 'downloads_run_settled'])
     expect(r.collab.driveBridgeUpdate).toHaveBeenCalledWith(r.game, {
       unattended: false,
       optInDlc: ['730']
     })
-  })
-
-  it('leaves the marker alone for an unattended update', async () => {
-    const r = rig()
-    r.send(
-      'downloadsBridgeRun',
-      runFrame('update', { unattended: true, optInDlc: null })
-    )
-    await flush()
-    expect(r.collab.clearAutoUpdateAttempt).not.toHaveBeenCalled()
   })
 
   it('does not stop a game after an update that failed uncancelled', async () => {

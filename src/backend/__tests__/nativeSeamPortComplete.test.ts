@@ -109,8 +109,8 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
 // 98.2-01 (2026-12-19): 1184 -> 1183, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 1183.
 // 98.2-13 (2026-12-19): 1183 -> 1182 with the TS import deletions (measured 1182).
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 1182 -> 1180, measured 1180.
-// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 1180 -> 1177, measured 1177.
-const SCANNED_FILES_FLOOR = 1177
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 1180 -> 1175, measured 1175.
+const SCANNED_FILES_FLOOR = 1175
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

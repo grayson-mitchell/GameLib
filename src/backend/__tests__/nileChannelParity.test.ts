@@ -159,7 +159,9 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   nile_change_install_path:
     '98-13: changeInstallPath is native (98-12); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   nile_change_version_pinned_status:
-    '98-13: changeGameVersionPinnedStatus is native (98-12); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired'
+    '98-13: changeGameVersionPinnedStatus is native (98-12); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  nile_list_updates:
+    '98.2-22: the update check is native; `updates_native.rs` calls the op in process and its `rustInvoke` channel is retired'
 }
 
 /**
@@ -201,7 +203,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_NILE_LIBRARY_SNAPSHOT: 'bounded',
   RUST_NILE_REFRESH_INSTALLED: 'bounded',
   RUST_NILE_INSTALL_INFO: 'unbounded',
-  RUST_NILE_LIST_UPDATES: 'unbounded',
   RUST_NILE_INSTALL_STATE: 'bounded',
   RUST_NILE_INSTALL: 'unbounded',
   RUST_NILE_UPDATE: 'unbounded',
@@ -328,9 +329,10 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     // 98.2-13: 13 -> 12, the import channel is retired.
     // 98.2-16: 12 -> 11, the refresh channel is retired (the refresh is native).
     // 98.2-20: 11 -> 10, the move channel is retired (the move is native).
-    expect(WIRE.size).toBeGreaterThanOrEqual(10)
+    // 98.2-22: 10 -> 9, the update-list channel is retired (the update check is native).
+    expect(WIRE.size).toBeGreaterThanOrEqual(9)
     expect(OPS.length).toBeGreaterThanOrEqual(17)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(10)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(9)
     expect(ARMS).toEqual(expect.arrayContaining(['nile_library_snapshot']))
     expect(sliceSources).toHaveLength(6)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

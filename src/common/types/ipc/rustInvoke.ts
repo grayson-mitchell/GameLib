@@ -82,7 +82,6 @@ import {
   RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
-  RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
@@ -130,7 +129,6 @@ import {
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CLEAR_CACHE,
@@ -141,7 +139,6 @@ import {
   RUST_LEGENDARY_UPDATE,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_INSTALL_INFO,
-  RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_INSTALL,
@@ -154,7 +151,6 @@ import {
   RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
-  RUST_NILE_LIST_UPDATES,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
@@ -866,15 +862,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_STEAMINSTALL_DETECT_UPDATES]: z.tuple([
-    z
-      .object({
-        appIds: steaminstallIds.optional(),
-        force: z.boolean().optional(),
-        timeoutMs: z.number().int().min(0).optional()
-      })
-      .strict()
-  ]),
   [RUST_STEAMINSTALL_UPDATE_NATIVE]: z.tuple([
     z
       .object({
@@ -1438,7 +1425,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_LEGENDARY_LIST_UPDATEABLE]: empty,
   // Phase 91.1 (STO-01, 91.1-23, write ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
   // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
   // Phase 91.1 (STO-01, 91.1-23, long ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
@@ -1483,7 +1469,6 @@ export const rustInvokeArgs = {
       .nullish()
       .meta({ title: 'options' })
   ]),
-  [RUST_GOG_LIST_UPDATEABLE]: empty,
   [RUST_GOG_REFRESH_INSTALLED]: empty,
   [RUST_GOG_APPLY_MAC_ARCH]: z.tuple([
     z.string().meta({ title: 'appName' }),
@@ -1579,7 +1564,6 @@ export const rustInvokeArgs = {
     z.string().meta({ title: 'appName' }),
     z.boolean().meta({ title: 'state' })
   ]),
-  [RUST_NILE_LIST_UPDATES]: empty,
   [RUST_NILE_REFRESH_INSTALLED]: empty,
   [RUST_NILE_REPAIR]: z.tuple([z.string().meta({ title: 'appName' })]),
   [RUST_NILE_STOP]: z.tuple([z.string().meta({ title: 'appName' })]),

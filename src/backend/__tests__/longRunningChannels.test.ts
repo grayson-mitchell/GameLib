@@ -45,7 +45,7 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   'install',
   'updateGame',
   // 98.2-11 (2026-12-19): `uninstall` left this list; it is a native invoke, with no sidecar bound.
-  'checkGameUpdates',
+  // 98.2-22 (2026-12-20): `checkGameUpdates` left this list; it is a native invoke, with no sidecar bound.
   // 98.2-16 (2026-12-20): `refreshLibrary` left this list; it is a native invoke, with no sidecar bound.
   // 98.1 (98.1-10): `getCrossoverIndex` left this list; the Rust native router answers it.
   'repair',
@@ -461,11 +461,12 @@ describe('REQ-34.2-12 main.rs LONG_RUNNING_CHANNELS exemption list (D-10)', () =
     expect(extractLongRunningChannels()).not.toContain('getCrossoverIndex')
   })
 
-  // 98.2-11: five until `uninstall` went native. 98.2-16: four until `refreshLibrary` did.
+  // 98.2-11: five until `uninstall` went native. 98.2-16: four until `refreshLibrary` did. 98.2-22: three until
+  // `checkGameUpdates` did.
   // The five that were present before gap cycle 1 added `repair` and `readConfig`.
-  test('REQ-34.2-12 the three remaining members that predate the gap-cycle-1 additions survive', () => {
+  test('REQ-34.2-12 the two remaining members that predate the gap-cycle-1 additions survive', () => {
     const channels = extractLongRunningChannels()
-    for (const member of ['install', 'updateGame', 'checkGameUpdates']) {
+    for (const member of ['install', 'updateGame']) {
       expect(channels).toContain(member)
     }
   })

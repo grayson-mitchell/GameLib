@@ -252,8 +252,8 @@ function ownerlessChannels(
 // 9 -> 8 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 8.
 // 8 -> 7 at 98.1-11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted; measured 7.
 // 7 -> 6 at 98.2-17 (2026-12-20): `steamFlowRegistration.ts` is deleted; measured 6.
-// 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted; 6 -> 5, measured 5.
-const FILES_FLOOR = 5
+// 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted, and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 6 -> 3, measured 3.
+const FILES_FLOOR = 3
 
 const DECLARATIONS_FLOOR = 284
 

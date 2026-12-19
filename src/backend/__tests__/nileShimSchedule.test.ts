@@ -82,8 +82,8 @@ import { dirname, join } from 'path'
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
-// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 310 -> 307, measured 307.
-const BACKEND_FILES_FLOOR = 307
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 310 -> 305, measured 305.
+const BACKEND_FILES_FLOOR = 305
 // 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
 // 2 -> 1 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` is deleted; measured 1.
 const NILERUST_FILES_FLOOR = 1
@@ -458,7 +458,6 @@ describe('nileShimSchedule', () => {
   // (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_NILE_INSTALL',
-    'RUST_NILE_LIST_UPDATES',
     'RUST_NILE_UPDATE'
   ]
 
@@ -472,7 +471,8 @@ describe('nileShimSchedule', () => {
     // 98.2-13: 13 -> 12, `nile_import` is retired (the import is native).
     // 98.2-16: 12 -> 11, `nile_refresh` is retired (the refresh is native).
     // 98.2-20: 11 -> 10, `nile_move_install` is retired (the move is native).
-    expect(channels).toHaveLength(10)
+    // 98.2-22 (2026-12-20): 10 -> 9, `nile_list_updates` is retired (the update check is native).
+    expect(channels).toHaveLength(9)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )

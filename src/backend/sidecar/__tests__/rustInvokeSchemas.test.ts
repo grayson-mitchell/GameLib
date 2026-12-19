@@ -50,7 +50,6 @@ import {
   RUST_STEAMINSTALL_CHANNELS,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
-  RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
@@ -248,7 +247,8 @@ describe('rustInvokeArgs', () => {
     // 98.2-16 (2026-12-20): 202 -> 196, the six refresh channels retired (the refresh is native). Measured 196.
     // 98.2-20 (2026-12-20): 196 -> 190, the three runner moves, the two Steam helper ops and the Steam reconcile
     // retired (the move is native). Measured 190.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(190)
+    // 98.2-22 (2026-12-20): 190 -> 186, the four update-list channels retired (the update check is native). Measured 186.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(186)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -679,10 +679,11 @@ describe('rustInvokeArgs', () => {
     })
 
     // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify channels retired. 96.4-06: 17 -> 16, steaminstall_install retired.
-    it('has thirteen channels', () => {
+    it('has twelve channels', () => {
       // 97.3-17: 16 -> 15, steaminstall_select_files retired (its one caller was deleted in 97.3-14).
       // 98.2-20 (2026-12-20): 15 -> 13, steaminstall_helper_request and steaminstall_library_targets retired.
-      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(13)
+      // 98.2-22 (2026-12-20): 13 -> 12, steaminstall_detect_updates retired.
+      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(12)
     })
 
     const opts = {
@@ -712,11 +713,6 @@ describe('rustInvokeArgs', () => {
           [{ ...app, knownInstalls: [{ key: 'k', path: '/g', x: 1 }] }],
           [{ ...app, protectedRoots: ['x'.repeat(65537)] }]
         ]
-      ],
-      [
-        RUST_STEAMINSTALL_DETECT_UPDATES,
-        [{ appIds: ['70'], force: true, timeoutMs: 3000 }],
-        [[{ timeoutMs: -1 }], [{ force: 'yes' }], [{ x: 1 }]]
       ],
       [
         RUST_STEAMINSTALL_HANDOFF,

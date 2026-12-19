@@ -24,7 +24,6 @@ import * as bottleInstallRoute from '../../bottleInstallRoute'
 import * as acfState from '../../library/acfState'
 import * as uninstallPolling from '../../library/uninstallPolling'
 import * as bridgeMaintenanceDriver from '../../bridgeMaintenanceDriver'
-import * as autoUpdateAttempts from '../../autoUpdateAttempts'
 import * as bridgeStopProbe from '../../bridge/bridgeStopProbe'
 
 const APP = '70'
@@ -112,8 +111,6 @@ let removeDemotedNativeOrphan: jest.SpyInstance
 let removeSteamInstallCopy: jest.SpyInstance
 let pollUninstallOnce: jest.SpyInstance
 let driveBridgeUpdate: jest.SpyInstance
-let clearAutoUpdateAttempt: jest.SpyInstance
-let noteAutoUpdateAttempt: jest.SpyInstance
 let stopBridgeSession: jest.SpyInstance
 
 beforeEach(() => {
@@ -139,12 +136,6 @@ beforeEach(() => {
   driveBridgeUpdate = jest
     .spyOn(bridgeMaintenanceDriver, 'driveBridgeUpdate')
     .mockResolvedValue(undefined as never)
-  clearAutoUpdateAttempt = jest
-    .spyOn(autoUpdateAttempts, 'clearAutoUpdateAttempt')
-    .mockImplementation(() => undefined)
-  noteAutoUpdateAttempt = jest
-    .spyOn(autoUpdateAttempts, 'noteAutoUpdateAttempt')
-    .mockImplementation(() => undefined)
   stopBridgeSession = jest
     .spyOn(bridgeStopProbe, 'stopBridgeSession')
     .mockResolvedValue(undefined as never)
@@ -294,12 +285,11 @@ describe('SteamRouterGame.install', () => {
 })
 
 describe('SteamRouterGame.update', () => {
-  it('a user update clears the auto-update marker and answers the result Rust ran', async () => {
+  it('a user update answers the result Rust ran', async () => {
     const r = scripted({ [RUST_STEAMLAUNCH_UPDATE]: { result: DONE } })
     await expect(new SteamRouterGame(APP, r.deps).update()).resolves.toEqual(
       DONE
     )
-    expect(clearAutoUpdateAttempt).toHaveBeenCalledWith(r.deps, APP)
     expect(r.rust()).toEqual([
       {
         channel: RUST_STEAMLAUNCH_UPDATE,
@@ -309,7 +299,7 @@ describe('SteamRouterGame.update', () => {
     expect(driveBridgeUpdate).not.toHaveBeenCalled()
   })
 
-  it('an unattended bridge update keeps the marker and hands the driver the answer (the driver notes the attempt)', async () => {
+  it('an unattended bridge update hands the driver the answer', async () => {
     driveBridgeUpdate.mockResolvedValue(DONE)
     const r = scripted({
       [RUST_STEAMLAUNCH_UPDATE]: {
@@ -320,8 +310,6 @@ describe('SteamRouterGame.update', () => {
     })
     const game = new SteamRouterGame(APP, r.deps)
     await expect(game.update({ unattended: true })).resolves.toEqual(DONE)
-    expect(clearAutoUpdateAttempt).not.toHaveBeenCalled()
-    expect(noteAutoUpdateAttempt).not.toHaveBeenCalled()
     expect(driveBridgeUpdate).toHaveBeenCalledWith(
       game,
       expect.objectContaining({ unattended: true, optInDlc: null })
@@ -364,7 +352,6 @@ describe('SteamRouterGame.update', () => {
       game,
       expect.objectContaining({ unattended: false, optInDlc: null })
     )
-    expect(clearAutoUpdateAttempt).toHaveBeenCalledWith(r.deps, APP)
   })
 })
 

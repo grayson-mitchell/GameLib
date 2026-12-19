@@ -27,7 +27,6 @@ import type { InstallResult } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { sendGameStatusUpdate } from 'backend/utils'
 import type { SteamGameHandle } from './router/steamGameHandle'
-import { noteAutoUpdateAttempt } from './autoUpdateAttempts'
 import { bridgeBottleNameFor } from './bridgeBottle'
 import { resolveInstallEngineSettings } from './bridgeInstallDriver'
 import { runJoinedInstallFlight } from './installFlight'
@@ -331,10 +330,6 @@ export async function driveBridgeUpdate(
   const { deps, appId } = steamGame
   const optInDlc = opts.optInDlc
   const unattended = optInDlc === null && opts.unattended
-  if (unattended) {
-    // CR-02: recorded before the run so every early return or throw is covered.
-    noteAutoUpdateAttempt(deps, appId)
-  }
   const running = await bridgeGameRunning(steamGame)
 
   return runJoinedInstallFlight(

@@ -58,8 +58,8 @@ function listTsFiles(dir: string): string[] {
 // 32 -> 31 at 98.1-11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted; measured 31.
 // 31 -> 30 at 98.1-15 (2026-12-19): `shortcutsResolvers.ts` is deleted; measured 30.
 // 30 -> 29 at 98.2-17 (2026-12-20): `steamFlowRegistration.ts` is deleted; measured 29.
-// 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted; 29 -> 28, measured 28.
-const SIDECAR_FILES_FLOOR = 28
+// 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted, and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 29 -> 26, measured 26.
+const SIDECAR_FILES_FLOOR = 26
 // 3 -> 2 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); the scan reads 2.
 const APPSHELL_FILES_FLOOR = 2
 

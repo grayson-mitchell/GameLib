@@ -229,21 +229,10 @@ describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
     ])
     // Rust sends the one `done` and the one toast through the finish: the driver sends nothing.
     expect(statuses(h)).toEqual([])
-    expect(h.deps.steamInstallRuntime.autoUpdateAttempts.has(APP_ID)).toBe(
-      false
-    )
   })
 
-  it('an unattended update records the attempt before the op runs and sends unattended', async () => {
-    let recordedAtCall: boolean | undefined
-    h = makeHarness({
-      ...updateOk(),
-      steambridge_update: () => {
-        recordedAtCall =
-          h.deps.steamInstallRuntime.autoUpdateAttempts.has(APP_ID)
-        return { result: DONE, drmPrefetch: null }
-      }
-    })
+  it('an unattended update sends unattended', async () => {
+    h = makeHarness(updateOk())
 
     await driveBridgeUpdate(
       h.game,
@@ -251,14 +240,13 @@ describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
       engineOf().collab
     )
 
-    expect(recordedAtCall).toBe(true)
     expect(
       (of(h, 'steambridge_update')[0]?.args[0] as { unattended: boolean })
         .unattended
     ).toBe(true)
   })
 
-  it('an opt-in DLC change sends its ids, is never unattended and records no attempt', async () => {
+  it('an opt-in DLC change sends its ids and is never unattended', async () => {
     h = makeHarness(updateOk())
 
     await driveBridgeUpdate(
@@ -271,9 +259,6 @@ describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
       unattended: false,
       optInDlc: ['1001', '1002']
     })
-    expect(h.deps.steamInstallRuntime.autoUpdateAttempts.has(APP_ID)).toBe(
-      false
-    )
   })
 
   it('an empty opt-in set is still an opt-in change (the user switched every DLC off)', async () => {

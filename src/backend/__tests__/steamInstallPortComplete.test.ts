@@ -81,7 +81,9 @@ const DELETED_MODULES = [
   // `gamelib-steaminstall::redist_locks` now.
   `${STEAM}/bridge/sharedRedistLocks.ts`,
   // 96.3-15: the bottled setup's installer download, kept as a scheduled straggler by 90.1-26; Rust's setup downloads it.
-  `${STEAM}/setupDownloads.ts`
+  `${STEAM}/setupDownloads.ts`,
+  // 98.2-22: the per-boot auto-update attempt record is the shell's.
+  `${STEAM}/autoUpdateAttempts.ts`
 ]
 
 /** The oracle world files that drove the deleted TS (90.1-26); the runners are retired, the goldens kept. */
@@ -184,8 +186,8 @@ const KEPT = [
   // The scheduled stragglers 90.1-26 kept for later phases.
   `${STEAM}/safeSteamRemove.ts`,
   // 90.2-25: installFormIpc.ts is deleted; its two bridge writes moved to bridge/bridgeInstallForm.ts.
-  `${STEAM}/bridge/bridgeInstallForm.ts`,
-  `${STEAM}/autoUpdateAttempts.ts`
+  `${STEAM}/bridge/bridgeInstallForm.ts`
+  // 98.2-22: autoUpdateAttempts.ts is deleted (the attempt record is the shell's, `updates_native.rs`).
   // 95.3-17: updateBridge.ts is deleted (steamBridgeInstallPortComplete.test.ts owns that gate).
 ]
 
@@ -210,8 +212,8 @@ const SELF = join(__dirname, 'steamInstallPortComplete.test.ts')
 // 98.2-01 (2026-12-19): 1185 -> 1184, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 1184.
 // 98.2-13 (2026-12-19): 1184 -> 1183 with the TS import deletions (measured 1183).
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 1183 -> 1181, measured 1181.
-// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 1181 -> 1178, measured 1178.
-const SCANNED_FILES_FLOOR = 1178
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 1181 -> 1176, measured 1176.
+const SCANNED_FILES_FLOOR = 1176
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

@@ -27,7 +27,6 @@ import {
   settleInstallAnswer
 } from './bottleInstallRoute'
 import { driveBridgeUpdate } from './bridgeMaintenanceDriver'
-import { clearAutoUpdateAttempt } from './autoUpdateAttempts'
 import { SteamRouterGame } from './router/steamRouter'
 
 /**
@@ -43,7 +42,6 @@ export interface HandOffCollaborators {
   installBottleOrBridge: typeof installBottleOrBridge
   settleInstallAnswer: typeof settleInstallAnswer
   driveBridgeUpdate: typeof driveBridgeUpdate
-  clearAutoUpdateAttempt: typeof clearAutoUpdateAttempt
 }
 
 const defaultCollaborators: HandOffCollaborators = {
@@ -51,8 +49,7 @@ const defaultCollaborators: HandOffCollaborators = {
   removeDemotedNativeOrphan,
   installBottleOrBridge,
   settleInstallAnswer,
-  driveBridgeUpdate,
-  clearAutoUpdateAttempt
+  driveBridgeUpdate
 }
 
 export interface SteamDownloadHandOffDeps {
@@ -119,9 +116,6 @@ async function drive(
     }
     case 'update': {
       const { answer } = frame
-      // CR-02, as `SteamRouterGame.update` did: a user update re-arms auto-update for this game.
-      if (!answer.unattended)
-        collab.clearAutoUpdateAttempt(game.deps, game.appId)
       return collab.driveBridgeUpdate(game, answer)
     }
     case 'settle':

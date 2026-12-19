@@ -116,7 +116,6 @@ pub(crate) enum RustInvokeChannel {
     SteaminstallResume,
     SteaminstallDeleteCancelled,
     SteaminstallQueueHeadInstalled,
-    SteaminstallDetectUpdates,
     SteaminstallUpdateNative,
     SteaminstallUpdatePromptPlan,
     SteaminstallUpdatePromptAnswer,
@@ -174,7 +173,6 @@ pub(crate) enum RustInvokeChannel {
     LaunchWindowRaise,
     LegendaryRefreshInstalled,
     LegendaryGetInstallInfo,
-    LegendaryListUpdateable,
     LegendaryRepair,
     LegendarySyncSaves,
     LegendaryClearCache,
@@ -185,7 +183,6 @@ pub(crate) enum RustInvokeChannel {
     LegendaryUpdate,
     GogLibrarySnapshot,
     GogInstallInfo,
-    GogListUpdateable,
     GogRefreshInstalled,
     GogApplyMacArch,
     GogInstall,
@@ -198,7 +195,6 @@ pub(crate) enum RustInvokeChannel {
     NileInstall,
     NileInstallInfo,
     NileInstallState,
-    NileListUpdates,
     NileRefreshInstalled,
     NileRepair,
     NileStop,
@@ -310,7 +306,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteaminstallResume,
         RustInvokeChannel::SteaminstallDeleteCancelled,
         RustInvokeChannel::SteaminstallQueueHeadInstalled,
-        RustInvokeChannel::SteaminstallDetectUpdates,
         RustInvokeChannel::SteaminstallUpdateNative,
         RustInvokeChannel::SteaminstallUpdatePromptPlan,
         RustInvokeChannel::SteaminstallUpdatePromptAnswer,
@@ -368,7 +363,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchWindowRaise,
         RustInvokeChannel::LegendaryRefreshInstalled,
         RustInvokeChannel::LegendaryGetInstallInfo,
-        RustInvokeChannel::LegendaryListUpdateable,
         RustInvokeChannel::LegendaryRepair,
         RustInvokeChannel::LegendarySyncSaves,
         RustInvokeChannel::LegendaryClearCache,
@@ -379,7 +373,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryUpdate,
         RustInvokeChannel::GogLibrarySnapshot,
         RustInvokeChannel::GogInstallInfo,
-        RustInvokeChannel::GogListUpdateable,
         RustInvokeChannel::GogRefreshInstalled,
         RustInvokeChannel::GogApplyMacArch,
         RustInvokeChannel::GogInstall,
@@ -392,7 +385,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::NileInstall,
         RustInvokeChannel::NileInstallInfo,
         RustInvokeChannel::NileInstallState,
-        RustInvokeChannel::NileListUpdates,
         RustInvokeChannel::NileRefreshInstalled,
         RustInvokeChannel::NileRepair,
         RustInvokeChannel::NileStop,
@@ -504,7 +496,6 @@ impl RustInvokeChannel {
             "steaminstall_resume" => Some(RustInvokeChannel::SteaminstallResume),
             "steaminstall_delete_cancelled" => Some(RustInvokeChannel::SteaminstallDeleteCancelled),
             "steaminstall_queue_head_installed" => Some(RustInvokeChannel::SteaminstallQueueHeadInstalled),
-            "steaminstall_detect_updates" => Some(RustInvokeChannel::SteaminstallDetectUpdates),
             "steaminstall_update_native" => Some(RustInvokeChannel::SteaminstallUpdateNative),
             "steaminstall_update_prompt_plan" => Some(RustInvokeChannel::SteaminstallUpdatePromptPlan),
             "steaminstall_update_prompt_answer" => Some(RustInvokeChannel::SteaminstallUpdatePromptAnswer),
@@ -562,7 +553,6 @@ impl RustInvokeChannel {
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
             "legendary_refresh_installed" => Some(RustInvokeChannel::LegendaryRefreshInstalled),
             "legendary_get_install_info" => Some(RustInvokeChannel::LegendaryGetInstallInfo),
-            "legendary_list_updateable" => Some(RustInvokeChannel::LegendaryListUpdateable),
             "legendary_repair" => Some(RustInvokeChannel::LegendaryRepair),
             "legendary_sync_saves" => Some(RustInvokeChannel::LegendarySyncSaves),
             "legendary_clear_cache" => Some(RustInvokeChannel::LegendaryClearCache),
@@ -573,7 +563,6 @@ impl RustInvokeChannel {
             "legendary_update" => Some(RustInvokeChannel::LegendaryUpdate),
             "gog_library_snapshot" => Some(RustInvokeChannel::GogLibrarySnapshot),
             "gog_install_info" => Some(RustInvokeChannel::GogInstallInfo),
-            "gog_list_updateable" => Some(RustInvokeChannel::GogListUpdateable),
             "gog_refresh_installed" => Some(RustInvokeChannel::GogRefreshInstalled),
             "gog_apply_mac_arch" => Some(RustInvokeChannel::GogApplyMacArch),
             "gog_install" => Some(RustInvokeChannel::GogInstall),
@@ -586,7 +575,6 @@ impl RustInvokeChannel {
             "nile_install" => Some(RustInvokeChannel::NileInstall),
             "nile_install_info" => Some(RustInvokeChannel::NileInstallInfo),
             "nile_install_state" => Some(RustInvokeChannel::NileInstallState),
-            "nile_list_updates" => Some(RustInvokeChannel::NileListUpdates),
             "nile_refresh_installed" => Some(RustInvokeChannel::NileRefreshInstalled),
             "nile_repair" => Some(RustInvokeChannel::NileRepair),
             "nile_stop" => Some(RustInvokeChannel::NileStop),
@@ -700,7 +688,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteaminstallResume => "steaminstall_resume",
             RustInvokeChannel::SteaminstallDeleteCancelled => "steaminstall_delete_cancelled",
             RustInvokeChannel::SteaminstallQueueHeadInstalled => "steaminstall_queue_head_installed",
-            RustInvokeChannel::SteaminstallDetectUpdates => "steaminstall_detect_updates",
             RustInvokeChannel::SteaminstallUpdateNative => "steaminstall_update_native",
             RustInvokeChannel::SteaminstallUpdatePromptPlan => "steaminstall_update_prompt_plan",
             RustInvokeChannel::SteaminstallUpdatePromptAnswer => "steaminstall_update_prompt_answer",
@@ -758,7 +745,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
             RustInvokeChannel::LegendaryRefreshInstalled => "legendary_refresh_installed",
             RustInvokeChannel::LegendaryGetInstallInfo => "legendary_get_install_info",
-            RustInvokeChannel::LegendaryListUpdateable => "legendary_list_updateable",
             RustInvokeChannel::LegendaryRepair => "legendary_repair",
             RustInvokeChannel::LegendarySyncSaves => "legendary_sync_saves",
             RustInvokeChannel::LegendaryClearCache => "legendary_clear_cache",
@@ -769,7 +755,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryUpdate => "legendary_update",
             RustInvokeChannel::GogLibrarySnapshot => "gog_library_snapshot",
             RustInvokeChannel::GogInstallInfo => "gog_install_info",
-            RustInvokeChannel::GogListUpdateable => "gog_list_updateable",
             RustInvokeChannel::GogRefreshInstalled => "gog_refresh_installed",
             RustInvokeChannel::GogApplyMacArch => "gog_apply_mac_arch",
             RustInvokeChannel::GogInstall => "gog_install",
@@ -782,7 +767,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::NileInstall => "nile_install",
             RustInvokeChannel::NileInstallInfo => "nile_install_info",
             RustInvokeChannel::NileInstallState => "nile_install_state",
-            RustInvokeChannel::NileListUpdates => "nile_list_updates",
             RustInvokeChannel::NileRefreshInstalled => "nile_refresh_installed",
             RustInvokeChannel::NileRepair => "nile_repair",
             RustInvokeChannel::NileStop => "nile_stop",
@@ -3007,25 +2991,6 @@ impl SteaminstallQueueHeadInstalledArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteaminstallDetectUpdatesArgs {
-    #[serde(rename = "appIds")]
-    #[serde(default)]
-    pub(crate) app_ids: Option<Vec<String>>,
-    #[serde(default)]
-    pub(crate) force: Option<bool>,
-    #[serde(rename = "timeoutMs")]
-    #[serde(default)]
-    pub(crate) timeout_ms: Option<i64>,
-}
-
-impl SteaminstallDetectUpdatesArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_detect_updates:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_detect_updates:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteaminstallUpdateNativeArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
@@ -4300,15 +4265,6 @@ impl LegendaryGetInstallInfoArgs {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LegendaryListUpdateableArgs;
-
-impl LegendaryListUpdateableArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct LegendaryRepairArgs {
     #[serde(rename = "appName")]
@@ -4460,15 +4416,6 @@ impl GogInstallInfoArgs {
         let platform = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_install_info:bad-args".to_string())?;
         let options = args.get(2).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_install_info:bad-args".to_string())?;
         Ok(Self { app_name, platform, options })
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct GogListUpdateableArgs;
-
-impl GogListUpdateableArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 
@@ -4685,15 +4632,6 @@ impl NileInstallStateArgs {
         let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_install_state:bad-args".to_string())?.clone()).map_err(|_| "nile_install_state:bad-args".to_string())?;
         let state = serde_json::from_value(args.get(1).ok_or_else(|| "nile_install_state:bad-args".to_string())?.clone()).map_err(|_| "nile_install_state:bad-args".to_string())?;
         Ok(Self { app_name, state })
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct NileListUpdatesArgs;
-
-impl NileListUpdatesArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 

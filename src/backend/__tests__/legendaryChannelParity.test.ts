@@ -154,7 +154,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_CLEAR_CACHE: 'bounded',
   RUST_LEGENDARY_CLEANUP: 'unbounded',
   RUST_LEGENDARY_REPAIR: 'unbounded',
-  RUST_LEGENDARY_LIST_UPDATEABLE: 'unbounded',
   RUST_LEGENDARY_GET_INSTALL_INFO: 'unbounded',
   RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
   RUST_LEGENDARY_INSTALL: 'unbounded',
@@ -192,6 +191,8 @@ const IN_PROCESS_ONLY_OPS: readonly string[] = [
   'legendary_refresh',
   // 98.2-20: moveInstall is native; `move_native.rs` calls the op in process.
   'legendary_move_install',
+  // 98.2-22: the update check is native; `updates_native.rs` calls the op in process.
+  'legendary_list_updateable',
   'legendary_library_init'
 ]
 

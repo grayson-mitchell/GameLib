@@ -154,8 +154,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // `installFlows.test.ts`'s jestMock baseline by one (its dialog mock).
 // 233 -> 230 at Phase 98.2 plan 98.2-22 (2026-12-20): `utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts` and
 // `downloads/updateElement.ts` deleted (`checkGameUpdates` is native); measured 230. The same commit drops the two deleted
-// suites' jestMock baselines.
-const DEFAULT_MIN_BACKEND_FILES = 230
+// suites' jestMock baselines. 230 -> 228 in the plan's second commit: `steam/autoUpdateAttempts.ts` and
+// `steam/mirror/updateShims.ts` deleted with their suites (one jestMock baseline dropped); measured 228.
+const DEFAULT_MIN_BACKEND_FILES = 228
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

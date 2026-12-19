@@ -835,10 +835,6 @@ export const RUST_STEAMINSTALL_DELETE_CANCELLED =
 export const RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED =
   'steaminstall_queue_head_installed' as const
 
-/** Rust-side channel name: `steaminstall_detect_updates`. One update-detection pass over the installed Steam apps. Args `{ appIds?, force?, timeoutMs? }`. Long ceiling. */
-export const RUST_STEAMINSTALL_DETECT_UPDATES =
-  'steaminstall_detect_updates' as const
-
 /** Rust-side channel name: `steaminstall_update_native`. Updates a Steam-registered game through the native client. Args `{ appId, experimentalInstallApp? }`; answers the `InstallResult`. Unbounded. */
 export const RUST_STEAMINSTALL_UPDATE_NATIVE =
   'steaminstall_update_native' as const
@@ -1204,11 +1200,6 @@ export const RUST_LEGENDARY_REFRESH_INSTALLED =
 export const RUST_LEGENDARY_GET_INSTALL_INFO =
   'legendary_get_install_info' as const
 /**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_list_updateable` op. It takes `[]` and answers an array of app names with a newer build than the installed one (empty when signed out, offline, aborted or failed). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it runs a network update check. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_LIST_UPDATEABLE =
-  'legendary_list_updateable' as const
-/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_repair` op. It takes `[{ appName }]` and answers the run's `{ stdout, stderr, error?, abort? }`: `legendary repair <app> -y --skip-sdl` under the app name's abort id. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it verifies and re-downloads files for as long as the install is large. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
 export const RUST_LEGENDARY_REPAIR = 'legendary_repair' as const
@@ -1263,10 +1254,6 @@ export const RUST_GOG_LIBRARY_SNAPSHOT = 'gog_library_snapshot' as const
  */
 export const RUST_GOG_INSTALL_INFO = 'gog_install_info' as const
 /**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_list_updateable` op. It takes `[]` and answers an array of app names with an update. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it asks GOG for the builds of every installed game. A game whose builds cannot be had answers `gog_list_updateable:builds-unavailable`. Its caller is the 92.1 router.
- */
-export const RUST_GOG_LIST_UPDATEABLE = 'gog_list_updateable' as const
-/**
  * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` into the installed map. A read of one file. Replies only after the mirror writer has handed its frame to the sidecar. Its caller is the 92.1 router.
  */
 export const RUST_GOG_REFRESH_INSTALLED = 'gog_refresh_installed' as const
@@ -1314,10 +1301,6 @@ export const RUST_NILE_INSTALL_INFO = 'nile_install_info' as const
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_install_state` op. It takes `[appName, state]` and answers `null`: the game became installed (`true`) or is gone (`false`) in the in-memory library. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
 export const RUST_NILE_INSTALL_STATE = 'nile_install_state' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_list_updates` op. It takes `[]` and answers an array of the app names nile reports updateable. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it asks Amazon about every installed game. Its caller is the 92.3 router.
- */
-export const RUST_NILE_LIST_UPDATES = 'nile_list_updates' as const
 /**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` is read into the installed map again. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
@@ -1603,7 +1586,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMINSTALL_RESUME,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
-  RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
@@ -1661,7 +1643,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CLEAR_CACHE,
@@ -1672,7 +1653,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_UPDATE,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_INSTALL_INFO,
-  RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_INSTALL,
@@ -1685,7 +1665,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
-  RUST_NILE_LIST_UPDATES,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
@@ -1797,7 +1776,6 @@ export const RUST_STEAMSVC_CHANNELS = [
 export const RUST_STEAMINSTALL_CHANNELS = [
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
-  RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,

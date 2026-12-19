@@ -809,13 +809,12 @@ function gamesImportProblems(files: readonly StrippedFile[]): string[] {
 
 /**
  * D-04 (90.2-24): the modules the router may take a value from. The Rust shims and the member reads, the removal facts,
- * the TS auto-update marker, the maintenance calls and the logger; plus any bridge or
+ * the maintenance calls and the logger; plus any bridge or
  * bottle module (every file under `bridge/` and `BRIDGE_AND_BOTTLE_MODULES`), each of whose values is a branch row in
  * `ROUTER_BRANCHES`. A type-only import may come from anywhere.
  */
 const ROUTER_VALUE_MODULES: readonly string[] = [
   'backend/logger',
-  `${STEAM_DIR}/autoUpdateAttempts`,
   // 95.2-12: the built-in engine helper restorePinEngine calls. It is a pinned-engine util, not a bridge or bottle branch;
   // its schedule row (deletedBy 98, the router's) is in steamServicesShimSchedule.test.ts.
   `${STEAM_DIR}/engine/pinnedEngine`,

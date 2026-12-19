@@ -52,19 +52,16 @@ import {
   RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_INSTALL,
-  RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_UPDATE,
   RUST_GOG_INSTALL_INFO,
-  RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES,
   RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
-  RUST_NILE_LIST_UPDATES,
   RUST_NILE_REPAIR,
   RUST_NILE_UPDATE,
   RUST_APP_UNINSTALL,
@@ -72,7 +69,6 @@ import {
   RUST_DIALOG_MESSAGE,
   RUST_INVOKE_CHANNELS,
   RUST_STEAMSVC_SESSION_ACQUIRE,
-  RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
@@ -285,7 +281,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar (a legendary run is also observed
  * under the app name's abort id, which the TS abort registry forwards to `launch_runner_abort`). The long reads (`get_install_info`, `launch_options`, `refresh`, `list_updateable`, `extra_info`) are in the thirty-sixth note; the single-file reads and `force_uninstall` stay bounded.
  *
- * Thirty-sixth (Phase 91.1, 91.1-26, WR-04 of the 91.1 review, UAT gap G-91.1-4): five long read-style legendary ops. `legendary_get_install_info` and `legendary_launch_options` run `legendary info` up to four times (a manifest-less answer is asked for again three times), each a network call. `legendary_refresh` runs legendary's account list and then loads every title's metadata for the whole account; a fresh sign-in is the slow case. `legendary_list_updateable` runs a network update check. `legendary_extra_info` makes up to three sequential HTTP fetches: the product slug, the store-content API and the GraphQL sandbox. The TS they replace had no timeout, and a 60 s cut-off would reject the caller while Rust carried on, the failure-that-then-completes the thirty-fourth note describes. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected.
+ * Thirty-sixth (Phase 91.1, 91.1-26, WR-04 of the 91.1 review, UAT gap G-91.1-4): five long read-style legendary ops. `legendary_get_install_info` and `legendary_launch_options` run `legendary info` up to four times (a manifest-less answer is asked for again three times), each a network call. `legendary_refresh` runs legendary's account list and then loads every title's metadata for the whole account; a fresh sign-in is the slow case. `legendary_list_updateable` runs a network update check. `legendary_extra_info` makes up to three sequential HTTP fetches: the product slug, the store-content API and the GraphQL sandbox. The TS they replace had no timeout, and a 60 s cut-off would reject the caller while Rust carried on, the failure-that-then-completes the thirty-fourth note describes. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected. 98.2-22: `legendary_list_updateable` lost its channel with the TS update check (`updates_native` calls the op in process).
  *
  * Thirty-seventh (Phase 91.2, 91.2-09): `legendary_default_save_path` is the save-sync dialog's default path for an Epic title. It runs `legendary sync-saves <app> --skip-upload --skip-download --accept-path`, a network call the TS `getDefaultLegendarySavePath` ran without a timeout, and a 60 s cut-off would answer the dialog an error while Rust carried on and wrote the path. Rust bounds the run's silence (the D-51 idle bound, `ReadBounds::DEFAULT.idle`), the run is observed under the abort id `<app>-savePath`, and the crate's `guarded` registrant and the shutdown token end it at exit, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected.
  *
@@ -328,7 +324,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * run and a quit ends it with no half-built runner, component or Valve client. It never rejects on work failure (a failed step is
  * an `error` reply and Play retries). Not a dialog channel.
  *
- * Forty-fifth (Phase 92.1, 92.1-01): four long GOG library ops. `gog_refresh` lists the whole account and loads every game's metadata (a fresh sign-in is the slow case); `gog_install_info` runs `gogdl info` and the GOG network; `gog_list_updateable` asks GOG for the builds of every installed game. The fourth, the offline-installer check, left with its TS caller (98.1-14). The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other eight GOG library channels read memory, a file or one short call and stay on the generic bound.
+ * Forty-fifth (Phase 92.1, 92.1-01): four long GOG library ops. `gog_refresh` lists the whole account and loads every game's metadata (a fresh sign-in is the slow case); `gog_install_info` runs `gogdl info` and the GOG network; `gog_list_updateable` asks GOG for the builds of every installed game. The fourth, the offline-installer check, left with its TS caller (98.1-14). The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other eight GOG library channels read memory, a file or one short call and stay on the generic bound. 98.2-22: `gog_list_updateable` lost its channel the same way.
  *
  * Forty-sixth (Phase 92.1, 92.1-02): the long GOG write channels. `gog_uninstall` runs the game's uninstaller (a Windows run waits behind a permission prompt) and then deletes the install folder, `gog_install` and `gog_update` run gogdl downloads that last as long as the game is big, `gog_move_install` copies the install, `gog_repair` verifies and re-downloads it, `gog_import` reads the game folder and runs gogdl, `gog_sync_saves` runs gogdl against GOG's cloud. The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other GOG write and probe channels read a store or one short call and stay on the generic bound.
  *
@@ -371,17 +367,14 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_CLEANUP,
   RUST_GOG_INSTALL_INFO,
-  RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES,
   RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
-  RUST_NILE_LIST_UPDATES,
   RUST_NILE_REPAIR,
   RUST_NILE_UPDATE,
   RUST_APP_UNINSTALL
@@ -439,7 +432,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMINSTALL_HANDOFF,
-  RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_ENRICH,

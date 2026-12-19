@@ -115,8 +115,8 @@ import * as ts from 'typescript'
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
-// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 310 -> 307, measured 307.
-const BACKEND_FILES_FLOOR = 307
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 310 -> 305, measured 305.
+const BACKEND_FILES_FLOOR = 305
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const
@@ -162,7 +162,6 @@ interface ScheduleRow extends Omit<ShimRow, 'shape'> {
 const SESSION_FILE = 'src/backend/storeManagers/steam/gameSessionState.ts'
 const LIBRARY_SHIMS = `${MIRROR_DIR}/libraryShims.ts`
 const SESSION_SHIMS = `${MIRROR_DIR}/sessionShims.ts`
-const UPDATE_SHIMS = `${MIRROR_DIR}/updateShims.ts`
 const D30 =
   'D-30/D-07: survives because its callers are later-phase TS, which ports them and then deletes it'
 
@@ -291,7 +290,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // one batched PICS call and the Steam-process probe, asks the owner which apps the call must name
   // (`steamlibUpdateNeedsPics`, a read: nothing to apply) and sends one observation per app per pass
   // (`steamlibUpdateObserve`); invalidation and the size estimate are shims too. Each answers `{ rev, appId, state }`, applied
-  // to the mirror (by an update-state apply helper, deleted in 95.3-18), which `getLastKnownSteamUpdateState` and the badge's unchanged pull read. 90-03
+  // to the mirror (by an update-state apply helper, deleted in 95.3-18), which the badge's unchanged pull reads. 90-03
   // (D-07): their one caller `updateDetection.ts` ports in 90.1 (`update*.ts`). 90.1-03 (D-07): needs-PICS, observe and
   // set-estimate keep 90.1 (detection and the estimate move into Rust, which calls the owner in-process); invalidate is 95.
   // 90.1-26 (2026-12-04): needs-PICS, observe and set-estimate are deleted with `updateDetection.ts`, their one caller,
@@ -299,17 +298,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 2026-12-10 (95.3-18): the `steamlibUpdateInvalidate` row is deleted with its shim and the reply-applying helper it
   // alone used. `updateBridge.ts`, its last caller, went in 95.3-17 (Rust invalidates the update state itself); the channel
   // retired in 95.3-20.
-  // 90.1-23 (S6): the mirror read relocated verbatim from `updateDetection.ts` (deleted in 90.1-26).
-  // Its callers were `updateBridge.ts` (bridge update; deleted in 95.3-17) and `autoUpdateAttempts.ts` (S4, read by
-  // `library/index.ts`, 98), so it is deleted with the last one (D-07): 98, not the 95 the plan named for the bridge caller.
-  {
-    name: 'getLastKnownSteamUpdateState',
-    file: UPDATE_SHIMS,
-    shape: 'survivor',
-    why: 'a mirror read of the update state Rust holds; the auto-update marker (98) reads it',
-    // 98-03 (2026-12-18): 98 -> 98.3: read by `autoUpdateAttempts.ts`, whose callers are `bridgeMaintenanceDriver.ts` and `downloadHandOff.ts` (98.3) and the library's auto-update check (98.2)
-    deletedBy: 98.3
-  },
+  // 98.2-22 (2026-12-20): the `getLastKnownSteamUpdateState` row is deleted with `mirror/updateShims.ts`. Its last
+  // production reader, `autoUpdateAttempts.ts`, went with the TS auto-update (the attempt record is the shell's).
   // 89-19 (D-04, D-28): the Mac arch group. `check` answers whether the Mach-O probe is needed, `verdict` and `seedKnownFix`
   // answer the entry they left (`callAndApplyMacArch`, an `applyReply`). Rust sends the `steamMacArchVerdict` frame the i386
   // prompt starts from (the listener, 89-15), so `verifyMacArchGroundTruth` never prompts. 90-03 (D-07): its callers

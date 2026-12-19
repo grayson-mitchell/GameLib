@@ -6,7 +6,7 @@
 //! `native_router`, the runner dispatchers' decode tables, the sideload recents seam and, since 98.1-09, `tray` for
 //! `tray_set_icon`, `settings_native` for `settings_set` and, since 98.1-10, `info_dispatch` for `info_crossover_rating_map`,
 //! which `compat_native` calls, and since 98.1-13 `wine_dispatch` for the two run-command ops and, since 98.1-14, its tool call and the GOG offline-installer check that follows it, and, since 98.1-15, `shortcuts_dispatch` for the
-//! exist, Add to Steam and is-added ops, which `shortcuts_native` calls, since 98.2-11 the uninstall ops `uninstall_native` calls, since 98.2-13 the three runner imports, the GOG executable and product API, the Epic status check and the shortcuts add that `import_native`, `shortcuts_native` and `runner_misc_native` call, and, since 98.2-16, the refresh ops' bodies `refresh_native` calls (two Steam, one each for Epic, GOG and Amazon), since 98.2-20 the three runner moves and the two Steam helper ops `move_native` calls, and, since 98.2-02, `launch_dispatch` for the Wine check
+//! exist, Add to Steam and is-added ops, which `shortcuts_native` calls, since 98.2-11 the uninstall ops `uninstall_native` calls, since 98.2-13 the three runner imports, the GOG executable and product API, the Epic status check and the shortcuts add that `import_native`, `shortcuts_native` and `runner_misc_native` call, and, since 98.2-16, the refresh ops' bodies `refresh_native` calls (two Steam, one each for Epic, GOG and Amazon), since 98.2-20 the three runner moves and the two Steam helper ops `move_native` calls, since 98.2-22 the four update-list ops `updates_native` calls, and, since 98.2-02, `launch_dispatch` for the Wine check
 //! before launch, which `steambridge_dispatch` calls) still call the same ops in process
 //! and keep their decode. The bodies are the generated ones, unchanged, so the refusals and their fixed texts are exactly
 //! what they were. Nothing here is generated: a change is a hand edit, and a struct goes when its last in-process caller does.
@@ -1944,5 +1944,54 @@ impl NileMoveInstallArgs {
             new_install_path,
             inputs,
         })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallDetectUpdatesArgs {
+    #[serde(rename = "appIds")]
+    #[serde(default)]
+    pub(crate) app_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub(crate) force: Option<bool>,
+    #[serde(rename = "timeoutMs")]
+    #[serde(default)]
+    pub(crate) timeout_ms: Option<i64>,
+}
+
+impl SteaminstallDetectUpdatesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steaminstall_detect_updates:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "steaminstall_detect_updates:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LegendaryListUpdateableArgs;
+
+impl LegendaryListUpdateableArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GogListUpdateableArgs;
+
+impl GogListUpdateableArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NileListUpdatesArgs;
+
+impl NileListUpdatesArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }

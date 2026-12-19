@@ -1520,11 +1520,6 @@ pub(crate) mod tests {
                 rpc_steaminstall_delete_cancelled,
                 vec![json!({ "appId": "70", "knownInstalls": null, "protectedRoots": [] })],
             ),
-            (
-                "steaminstall_detect_updates",
-                rpc_steaminstall_detect_updates,
-                vec![json!({})],
-            ),
             ("steaminstall_handoff", rpc_steaminstall_handoff, app()),
             (
                 "steaminstall_prescreen",

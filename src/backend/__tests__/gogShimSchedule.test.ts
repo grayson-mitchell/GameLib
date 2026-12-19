@@ -87,8 +87,8 @@ import { dirname, join } from 'path'
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
-// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`); 310 -> 307, measured 307.
-const BACKEND_FILES_FLOOR = 307
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 310 -> 305, measured 305.
+const BACKEND_FILES_FLOOR = 305
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 // 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
@@ -532,7 +532,6 @@ describe('gogShimSchedule', () => {
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_GOG_APPLY_MAC_ARCH',
     'RUST_GOG_INSTALL',
-    'RUST_GOG_LIST_UPDATEABLE',
     'RUST_GOG_REDIST_QUEUE_ELEMENT',
     'RUST_GOG_UPDATE'
   ]
@@ -551,7 +550,8 @@ describe('gogShimSchedule', () => {
     // 98.2-13: 16 -> 13, `gog_executable`, `gog_product_api` and `gog_import` are retired (the import is native).
     // 98.2-16: 13 -> 12, `gog_refresh` is retired (the refresh is native).
     // 98.2-20: 12 -> 11, `gog_move_install` is retired (the move is native).
-    expect(channels).toHaveLength(11)
+    // 98.2-22: 11 -> 10, `gog_list_updateable` is retired (the update check is native).
+    expect(channels).toHaveLength(10)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )

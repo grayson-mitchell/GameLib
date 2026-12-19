@@ -261,35 +261,31 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_LEGENDARY_REPAIR',
     'RUST_LEGENDARY_SYNC_SAVES',
     // 98-13: `RUST_LEGENDARY_CHANGE_INSTALL_PATH`, `RUST_LEGENDARY_LAUNCH_OPTIONS` and `RUST_LEGENDARY_EXTRA_INFO` left the wire (98-11, 98-12 made them native).
-    // Phase 91.1 plan 26 (G-91.1-4, WR-04 of the 91.1 review): the five long read-style legendary ops run `legendary info` up to
-    // four times, the whole account's metadata load, a network update check or up to three sequential fetches, with no timeout in
+    // Phase 91.1 plan 26 (G-91.1-4, WR-04 of the 91.1 review): the long read-style legendary ops run `legendary info` up to
+    // four times, the whole account's metadata load or up to three sequential fetches, with no timeout in
     // the TS they replace; the app shutdown ends them. Not dialog channels.
     'RUST_LEGENDARY_GET_INSTALL_INFO',
-    'RUST_LEGENDARY_LIST_UPDATEABLE',
     // Phase 91.2 plan 09 (research gap 1): legendary_default_save_path ran `legendary sync-saves --accept-path`, a network call; it left this
     // list in 92.3-11, when `getDefaultSavePath` went native and the op lost its `rustInvoke` channel.
     // Phase 91.2 plan 10 (research gap 2): legendary_cleanup runs `legendary cleanup`, a runner call the TS ran fire-and-forget with no
     // timeout; Rust bounds its silence (D-51's idle bound) and the app shutdown ends it. Not a dialog channel. legendary_clear_cache
     // stays on the generic bound (three store clears).
     'RUST_LEGENDARY_CLEANUP',
-    // Phase 92.1 plan 01: three long GOG library ops (the offline-installer check left with its TS caller, 98.1-14). gog_install_info
-    // runs `gogdl info` and the GOG network, gog_list_updateable asks GOG for the builds of every installed game, and
-    // gog_check_offline_installer runs gogdl and the network, with no timeout in the TS they replace; the app shutdown ends them. Not
-    // dialog channels. The other eight GOG library channels stay on the generic bound.
+    // Phase 92.1 plan 01: the long GOG library ops (the offline-installer check left with its TS caller, 98.1-14; the update
+    // list with the TS update check, 98.2-22). gog_install_info runs `gogdl info` and the GOG network with no timeout in the TS
+    // it replaces; the app shutdown ends it. Not a dialog channel. The other GOG library channels stay on the generic bound.
     'RUST_GOG_INSTALL_INFO',
-    'RUST_GOG_LIST_UPDATEABLE',
     // Phase 92.1 plan 02 (2026-12-13): ten more GOG channels (install, update, move_install, repair, import, force_uninstall, default_save_paths, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
     'RUST_GOG_INSTALL',
     'RUST_GOG_UPDATE',
     'RUST_GOG_REPAIR',
     'RUST_GOG_SYNC_SAVES',
-    // Phase 92.3 plan 01: long Amazon (nile) library ops. install_info and list_updates
-    // run nile and the Amazon network, install and update are downloads as long as the game is big, repair re-verifies and
+    // Phase 92.3 plan 01: long Amazon (nile) library ops. install_info runs nile and the Amazon network (the update
+    // list left in 98.2-22), install and update are downloads as long as the game is big, repair re-verifies and
     // re-downloads, import reads the game folder and runs nile, move_install copies the
     // install folder; none had a timeout in the TS they replace. The other seven Amazon
     // channels stay on the generic bound. Not dialog channels.
     'RUST_NILE_INSTALL_INFO',
-    'RUST_NILE_LIST_UPDATES',
     'RUST_NILE_INSTALL',
     'RUST_NILE_UPDATE',
     'RUST_NILE_REPAIR',
@@ -328,7 +324,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // 95.3-20: the update estimate and the bridge update context are retired; the bridge update asks for them in process.
     const STEAMINSTALL = [
       'RUST_STEAMINSTALL_HANDOFF',
-      'RUST_STEAMINSTALL_DETECT_UPDATES',
       'RUST_STEAMINSTALL_PRESCREEN'
     ]
     // Phase 90.2 plan 20 (2026-12-05): the route reads and the direct-launch verdict, each bounded in Rust and outlasting the
