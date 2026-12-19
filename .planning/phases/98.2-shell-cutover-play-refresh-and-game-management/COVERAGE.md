@@ -1,0 +1,1 @@
+No external API integration: moves existing Play, refresh and game-management channels (launch, uninstall, import, move, refresh, update check, Clear Cache, Reset) from the sidecar to the Rust shell; no new network calls (the existing Rust store, Steam CM, steaminstall and Humble code is reused, and the update check calls the same store list ops it called through the sidecar).

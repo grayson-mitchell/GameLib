@@ -223,7 +223,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 97.3: Steam bridge cutover, TS deletion and live gate** (completed 2026-12-18)
 - [ ] **Phase 98: Shell cutover** — split 2026-12-17 into 98 / 98.1 / 98.2 / 98.3 / 98.4 / 98.5 (operator-approved; the sub-phases share `98-CONTEXT.md`, the sidecar keeps running until 98.5, and 98.5 runs the live gate)
 - [ ] **Phase 98.1: Shell cutover — settings, engine facts and shortcuts** — planned (17 plans)
-- [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — not planned
+- [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — planned (19 plans)
 - [ ] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — not planned
 - [ ] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — not planned
 - [ ] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — not planned
@@ -3009,10 +3009,47 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 0 plans
+**Plans:** 19 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98.2 to break down)
+**Wave 1**
+- [ ] 98.2-01-PLAN.md — The funnel asks no sidecar hook; launchManagerCall, SidecarManagerHooks and the presence hooks retired
+**Wave 2**
+- [ ] 98.2-02-PLAN.md — Eighteen orphaned sidecar-to-Rust wires and the runner-call transport retired
+**Wave 3**
+- [ ] 98.2-03-PLAN.md — Protected roots goldened from the TS and built once by the shell for every Rust removal
+**Wave 4**
+- [ ] 98.2-04-PLAN.md — steamDirectLaunchVerdict, steamLaunchWithoutSteamOnce, steamPlayHere, abort and clearAchievementCache native
+**Wave 5**
+- [ ] 98.2-05-PLAN.md — Native `launch` (both arms) behind the settings barrier; the tray calls it; TS launch handler deleted
+**Wave 6**
+- [ ] 98.2-06-PLAN.md — Tray launches without the sidecar; runner-less recents dropped (D-982-02); trayResolveRunner deleted
+**Wave 7**
+- [ ] 98.2-07-PLAN.md — Uninstall goldens for every runner; non-Steam uninstall orchestration in gamelib-app
+**Wave 8**
+- [ ] 98.2-08-PLAN.md — Steam and bridge uninstall arms with their notices
+**Wave 9**
+- [ ] 98.2-09-PLAN.md — Native `uninstall` on production ports; recovery wire; TS uninstall deleted
+**Wave 10**
+- [ ] 98.2-10-PLAN.md — Native `importGame`, settings through write_game_config; TS import and the generic write wire deleted
+**Wave 11**
+- [ ] 98.2-11-PLAN.md — Steam refresh roots and in-flight ids built in Rust
+**Wave 12**
+- [ ] 98.2-12-PLAN.md — Native `refreshLibrary` for every runner; boot refresh settled; TS refresh deleted
+**Wave 13**
+- [ ] 98.2-13-PLAN.md — Focus reconcile run by Rust; the focus frame deleted
+**Wave 14**
+- [ ] 98.2-14-PLAN.md — Move goldens for every runner (Steam included); non-Steam move orchestration in gamelib-app
+**Wave 15**
+- [ ] 98.2-15-PLAN.md — Steam Move as the MoveApp flow (D-982-01); native `moveInstall`; TS move deleted
+**Wave 16**
+- [ ] 98.2-16-PLAN.md — Native `checkGameUpdates` with auto-update and a Rust attempt map; TS update check deleted
+**Wave 17**
+- [ ] 98.2-17-PLAN.md — Native Clear Cache with a bounded wait for connectivity; the Amazon stores' TS mirror deleted
+**Wave 18**
+- [ ] 98.2-18-PLAN.md — Native Reset GameLib (D-08); the TS reset and the shell-files module deleted
+**Wave 19**
+- [ ] 98.2-19-PLAN.md — Close-out census, resolved todos closed, whole suite once
 
 ### Phase 98.3: Shell cutover — bridge install and maintenance orchestrator (INSERTED)
 
@@ -3139,8 +3176,9 @@ Plans:
 `StartValidatingApp` and Move calls `CanMoveApp` then `MoveApp` through the bridge helper (spikes 090
 and 091), with completion tracked by install state and the cached install path refreshed after a
 move. For bridge (CrossOver-bottled) games, the meaning of Verify and Move is settled in discussion
-(GameLib's own Rust depot verifier is the likely Verify). This replaces the `moveInstall` stub and
-the bridge-DLL-only `repair` in `steam/gameMaintenance.ts`.
+(GameLib's own Rust depot verifier is the likely Verify). Move for native Mac Steam games is not a
+stub: it is a working `MoveApp` flow that Phase 98.2 ports to Rust as it is (D-982-01), so what is
+left here is Verify, the bridge-DLL-only `repair`, and Move for bridge games (refused today).
 **Source todo:** `.planning/todos/pending/2026-11-07-implement-steam-verify-and-move-install.md`
 **Requirements**: TBD
 **Depends on:** Nothing (spikes 090, 091 validated the Steam-registered half)
