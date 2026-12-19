@@ -521,7 +521,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'refreshThroughRust',
     file: `${SESSION_DIR}/refreshShim.ts`,
-    why: 'the cross-store refreshLibrary fan-out is TS until the shell cutover (98); P-02. SteamLibraryManager.refresh() is the one caller: the roots and in-flight set only TS can compute, one steamsvc_refresh call (the Rust Refresh runs the bridge launch-target backfill itself, 95-11)',
+    // 98.2-14 (2026-12-20): the shim sends no facts; Rust reads the folders and the apps in flight.
+    why: 'the cross-store refreshLibrary fan-out is TS until the shell cutover (98); P-02. SteamLibraryManager.refresh() is the one caller: one steamsvc_refresh call with no argument (the folders scanned and the apps in flight are Rust-derived, 98.2-14, and the Rust Refresh runs the bridge launch-target backfill itself, 95-11)',
     usedBy: [`${STEAM_DIR}/library/index.ts`],
     // 98-03 (2026-12-18): 98 -> 98.2: reached only by the refreshLibrary path (`steamFlowRegistration.ts` refresh handler, `library/index.ts` refresh), 98.2
     deletedBy: 98.2

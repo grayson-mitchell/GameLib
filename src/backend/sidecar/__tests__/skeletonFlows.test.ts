@@ -228,12 +228,7 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
 
     const refreshCall = rustFrame('steamsvc_refresh')
     expect(refreshCall).toBeDefined()
-    expect(refreshCall?.args).toEqual([
-      {
-        roots: { steamRoot: expect.any(String), bottleSteamappsRoot: null },
-        inFlight: []
-      }
-    ])
+    expect(refreshCall?.args).toEqual([])
     answer(refreshCall?.id, {
       exec: { stdout: '1 games synced', stderr: '' }
     })

@@ -1,9 +1,12 @@
-//! The facts one Steam Refresh needs, derived in Rust (98.2-14, SC2): the folders it scans.
+//! The facts one Steam Refresh needs, derived in Rust (98.2-14, SC2): the folders it scans and the apps it must not flip.
 //!
 //! The roots were the TypeScript shim's `buildRefreshRoots` (`session/refreshShim.ts`), and the goldens recorded from it
 //! hold this port: the native Steam root; on macOS the Steam bottle's `steamapps` when that bottle is provisioned, every
 //! ready per-game bridge bottle with its `steamapps`, and for each app a bridge bottle can hold the `steamapps` of the
 //! bottle it is attributed to. The path rules are `gamelib_steaminstall::bridge_facts`'s; nothing here writes or spawns.
+//!
+//! The apps in flight were the keys of the TypeScript `nativeInstallsInFlight`. They are now the union of the three Rust
+//! tables that see that work: the download queue, the native install table and the bridge ops' per-app flight table.
 //!
 //! Exit contract: no timer, no task, nothing at boot beyond storing the profile paths. Logging: nothing.
 
@@ -11,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use gamelib_downloads::element;
 use gamelib_steambridge::bottled::facts::is_provisioned;
 use gamelib_steaminstall::bridge_facts::{
     bottle_dir, bottle_steamapps_dir, bridge_bottle_name_for, is_bridge_bottle_ready,
@@ -29,6 +33,12 @@ const NOT_READY: &str = "steamsvc:not-ready";
 
 /// The longest appId the Refresh takes: ten digits (a u32).
 const APP_ID_MAX_DIGITS: usize = 10;
+
+/// The most apps one Refresh takes as in flight.
+const IN_FLIGHT_MAX: usize = 20_000;
+
+/// The queue's runner word for a Steam element.
+const STEAM_RUNNER: &str = "steam";
 
 /// What the roots are built from.
 pub(crate) trait RefreshFacts {
@@ -61,8 +71,7 @@ fn manifest_app_id(name: &str) -> Option<&str> {
 
 /// `^GameLibSteamBridge-(\d+)$`.
 fn per_game_suffix(name: &str) -> Option<&str> {
-    name.strip_prefix(DEFAULT_BRIDGE_BOTTLE_NAME)?
-        .strip_prefix('-')
+    name.strip_prefix(&format!("{DEFAULT_BRIDGE_BOTTLE_NAME}-"))
         .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
 }
 
@@ -172,11 +181,8 @@ impl RefreshFacts for ProfileFacts {
     }
 
     fn ready_bridge_bottles(&self) -> Vec<BridgeBottle> {
-        let shared = bottle_dir(&self.home, DEFAULT_BRIDGE_BOTTLE_NAME);
-        let Some(entries) = shared
-            .parent()
-            .and_then(|bottles| std::fs::read_dir(bottles).ok())
-        else {
+        // The Bottles directory itself: an empty name names no bottle.
+        let Ok(entries) = std::fs::read_dir(bottle_dir(&self.home, "")) else {
             return Vec::new();
         };
         let mut names: Vec<String> = entries
@@ -242,6 +248,38 @@ fn profile() -> Result<Arc<ProfileFacts>, String> {
 /// The roots one Refresh scans, read now. Reads the disk: call it off the async workers.
 pub(crate) fn refresh_roots_now() -> Result<RefreshRoots, String> {
     Ok(refresh_roots(&*profile()?))
+}
+
+/// The apps of the Steam downloads in the queue, the running one and every waiting or paused one.
+fn queued_steam_apps(elements: &[Json]) -> Vec<String> {
+    elements
+        .iter()
+        .filter(|element| element::runner(element) == Some(STEAM_RUNNER))
+        .filter_map(|element| element::app_name(element).map(str::to_string))
+        .collect()
+}
+
+/// The union of the three sources, each app once: app ids only, at most [`IN_FLIGHT_MAX`].
+fn in_flight(queue: &[Json], installs: Vec<String>, bridge_ops: Vec<String>) -> Vec<String> {
+    queued_steam_apps(queue)
+        .into_iter()
+        .chain(installs)
+        .chain(bridge_ops)
+        .filter(|id| is_app_id(id))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(IN_FLIGHT_MAX)
+        .collect()
+}
+
+/// The apps a Refresh must not flip, read now. Before the download manager is booted its queue holds nothing.
+pub(crate) fn in_flight_now() -> Vec<String> {
+    let queue = crate::downloads_dispatch::handle().map(|handle| handle.snapshot().elements);
+    in_flight(
+        &queue.unwrap_or_default(),
+        gamelib_steaminstall::install::apps_in_flight(),
+        gamelib_steambridge::flight::apps_in_flight(),
+    )
 }
 
 #[cfg(test)]
@@ -365,6 +403,51 @@ mod tests {
                     .expect("golden roots");
             assert_eq!(refresh_roots(&facts), expected, "{id}");
         }
+    }
+
+    fn element(runner: &str, app_id: &str) -> Json {
+        let text = json!({ "type": "update", "params": { "runner": runner, "appName": app_id } });
+        gamelib_store::json::parse(text.to_string().as_bytes()).expect("an element")
+    }
+
+    fn ids(list: &[&str]) -> Vec<String> {
+        list.iter().map(|id| id.to_string()).collect()
+    }
+
+    #[test]
+    fn steam_refresh_facts_a_queued_steam_download_is_in_flight() {
+        let queue = [
+            element("steam", "570"),
+            element("gog", "1"),
+            element("steam", "620"),
+        ];
+        assert_eq!(in_flight(&queue, vec![], vec![]), ids(&["570", "620"]));
+    }
+
+    #[test]
+    fn steam_refresh_facts_a_native_install_is_in_flight() {
+        assert_eq!(in_flight(&[], ids(&["440"]), vec![]), ids(&["440"]));
+    }
+
+    #[test]
+    fn steam_refresh_facts_a_bridge_op_is_in_flight() {
+        assert_eq!(in_flight(&[], vec![], ids(&["730"])), ids(&["730"]));
+    }
+
+    #[test]
+    fn steam_refresh_facts_an_app_no_source_holds_is_not_in_flight() {
+        assert!(in_flight(&[element("gog", "570")], vec![], vec![]).is_empty());
+    }
+
+    #[test]
+    fn steam_refresh_facts_in_flight_is_each_app_id_once_and_bounded() {
+        let queue = [element("steam", "10"), element("steam", "../x")];
+        assert_eq!(
+            in_flight(&queue, ids(&["10", "12345678901"]), ids(&["10", "", "20"])),
+            ids(&["10", "20"])
+        );
+        let many = (0..IN_FLIGHT_MAX + 5).map(|i| i.to_string()).collect();
+        assert_eq!(in_flight(&[], many, vec![]).len(), IN_FLIGHT_MAX);
     }
 
     #[test]

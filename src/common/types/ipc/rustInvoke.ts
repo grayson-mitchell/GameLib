@@ -898,32 +898,8 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  // The roots are the shim's (P-04); the crate's `RefreshCall` (deny_unknown_fields) re-validates the shape.
-  [RUST_STEAMSVC_REFRESH]: z.tuple([
-    z
-      .object({
-        roots: z
-          .object({
-            steamRoot: steamlibText(65536),
-            bottleSteamappsRoot: steamlibText(65536).nullish(),
-            bridgeBottles: z
-              .array(
-                z
-                  .object({
-                    name: steamsvcText(256),
-                    steamappsDir: steamlibText(65536)
-                  })
-                  .strict()
-              )
-              .refine((v) => v.length <= 256, 'at most 256 bridge bottles')
-              .optional(),
-            bridgeRootByApp: opaque('bridgeRootByApp').optional()
-          })
-          .strict(),
-        inFlight: steamlibAppIds.optional()
-      })
-      .strict()
-  ]),
+  // No argument: the folders a Refresh scans and the apps in flight are Rust's own (98.2-14).
+  [RUST_STEAMSVC_REFRESH]: z.tuple([]),
   // ---- Steam install ops (Phase 90.1, 90.1-19). One strict object each; the crate re-decodes strictly.
   [RUST_STEAMINSTALL_HANDOFF]: z.tuple([
     z

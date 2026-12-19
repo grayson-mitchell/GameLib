@@ -72,20 +72,17 @@ describe('steamsvc shims', () => {
     ])
   })
 
-  it('steamsvcRefresh sends the roots and the in-flight set on steamsvc_refresh and returns the reply', async () => {
+  it('steamsvcRefresh sends no argument on steamsvc_refresh and returns the reply', async () => {
     const reply = { exec: { stdout: '', stderr: 'deferred' } }
     const { rust, calls } = rustReturning(reply)
-    const call = { roots: { steamRoot: '/steam' }, inFlight: ['480'] }
-    await expect(steamsvcRefresh(rust, call)).resolves.toBe(reply)
-    expect(calls).toEqual([{ channel: 'steamsvc_refresh', args: [call] }])
+    await expect(steamsvcRefresh(rust)).resolves.toBe(reply)
+    expect(calls).toEqual([{ channel: 'steamsvc_refresh', args: [] }])
   })
 
   it('a rejection from Rust propagates: a shim never falls back', async () => {
     const rust = {
       requestRustInvoke: () => Promise.reject(new Error('steamsvc:bad-args'))
     } as unknown as RustInvokeDeps
-    await expect(steamsvcRefresh(rust, {} as never)).rejects.toThrow(
-      'steamsvc:bad-args'
-    )
+    await expect(steamsvcRefresh(rust)).rejects.toThrow('steamsvc:bad-args')
   })
 })

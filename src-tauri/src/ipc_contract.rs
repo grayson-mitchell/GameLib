@@ -2994,40 +2994,12 @@ impl SteamsvcNoteRefreshTriggerArgs {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamsvcRefreshArgs {
-    pub(crate) roots: SteamsvcRefreshArgsRoots,
-    #[serde(rename = "inFlight")]
-    #[serde(default)]
-    pub(crate) in_flight: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamsvcRefreshArgsRootsBridgeBottlesItem {
-    pub(crate) name: String,
-    #[serde(rename = "steamappsDir")]
-    pub(crate) steamapps_dir: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamsvcRefreshArgsRoots {
-    #[serde(rename = "steamRoot")]
-    pub(crate) steam_root: String,
-    #[serde(rename = "bottleSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bottle_steamapps_root: Option<String>,
-    #[serde(rename = "bridgeBottles")]
-    #[serde(default)]
-    pub(crate) bridge_bottles: Option<Vec<SteamsvcRefreshArgsRootsBridgeBottlesItem>>,
-    #[serde(rename = "bridgeRootByApp")]
-    #[serde(default)]
-    pub(crate) bridge_root_by_app: Option<Value>,
-}
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SteamsvcRefreshArgs;
 
 impl SteamsvcRefreshArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamsvc_refresh:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamsvc_refresh:bad-args".to_string())
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

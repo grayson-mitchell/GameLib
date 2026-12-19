@@ -442,6 +442,14 @@ pub fn run_info(app_id: &str) -> Option<RunInfo> {
     })
 }
 
+/// Every app the registry holds, sorted: the runs in flight, live or tearing down (the keys the TS
+/// `nativeInstallsInFlight` had), and a cancel-delete's reservation, whose tree is being removed (98.2-14).
+pub fn apps_in_flight() -> Vec<String> {
+    let mut apps: Vec<String> = locked(registry()).keys().cloned().collect();
+    apps.sort();
+    apps
+}
+
 /// `SteamGame.stop()` for a native install: aborts the app's run between plan steps and cancels its
 /// depot job. True when a run was in flight.
 pub fn cancel(app_id: &str) -> bool {

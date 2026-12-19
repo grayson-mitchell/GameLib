@@ -685,39 +685,13 @@ describe('rustInvokeArgs', () => {
       }
     })
 
-    it('steamsvc_refresh takes the roots and the in-flight installs, bounded', () => {
+    it('steamsvc_refresh takes no argument: the folders and the apps in flight are Rust-derived', () => {
       const schema = rustInvokeArgs[RUST_STEAMSVC_REFRESH]
-      const roots = { steamRoot: '/steam' }
-      expect(schema.safeParse([{ roots }]).success).toBe(true)
-      expect(
-        schema.safeParse([
-          {
-            roots: {
-              ...roots,
-              bottleSteamappsRoot: null,
-              bridgeBottles: [{ name: 'b', steamappsDir: '/b/steamapps' }],
-              bridgeRootByApp: { '10': '/b/steamapps', '20': null }
-            },
-            inFlight: ['10', '20']
-          }
-        ]).success
-      ).toBe(true)
+      expect(schema.safeParse([]).success).toBe(true)
       for (const bad of [
-        [],
         [{}],
-        [{ roots: {} }],
-        [{ roots: { ...roots, extra: 1 } }],
-        [{ roots, inFlight: ['1a'] }],
-        [{ roots, extra: 1 }],
-        [{ roots: { steamRoot: 'x'.repeat(65537) } }],
-        [
-          {
-            roots: {
-              ...roots,
-              bridgeBottles: Array(257).fill({ name: 'b', steamappsDir: '/b' })
-            }
-          }
-        ]
+        [{ roots: { steamRoot: '/steam' } }],
+        [{ inFlight: ['10'] }]
       ]) {
         expect(schema.safeParse(bad).success).toBe(false)
       }

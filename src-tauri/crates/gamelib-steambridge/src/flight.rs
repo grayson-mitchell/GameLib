@@ -146,6 +146,17 @@ pub(crate) fn single_flight(
     flight.wait()
 }
 
+/// Every app with a bridge op in flight (install, update, verify or uninstall), sorted (98.2-14: a Refresh
+/// must not flip one).
+pub fn apps_in_flight() -> Vec<String> {
+    FLIGHTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .keys()
+        .cloned()
+        .collect()
+}
+
 /// How many callers joined the op in flight for `app_id`, `None` when nothing is in flight. A test that replays
 /// a join waits on it; it carries no wire meaning.
 #[doc(hidden)]
@@ -197,6 +208,24 @@ mod tests {
 
     fn must_not_run() -> Answer {
         panic!("a refused or joined call ran its work");
+    }
+
+    #[test]
+    fn an_app_is_listed_in_flight_exactly_while_its_op_runs() {
+        for (kind, app) in [
+            (FlightKind::Install, "810021"),
+            (FlightKind::Update, "810022"),
+            (FlightKind::Verify, "810023"),
+            (FlightKind::Uninstall, "810024"),
+        ] {
+            let listed = |app: &str| apps_in_flight().iter().any(|a| a == app);
+            assert!(!listed(app));
+            let (handle, release) = leader(kind, app);
+            assert!(listed(app), "{}", kind.op());
+            release.send(()).unwrap();
+            handle.join().unwrap().unwrap();
+            assert!(!listed(app), "{}", kind.op());
+        }
     }
 
     #[test]

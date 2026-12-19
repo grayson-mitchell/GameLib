@@ -918,10 +918,6 @@ const REASONS: [&str; 8] = [
 /// The longest app name, runner, origin or appId text the wire accepts.
 const APP_NAME_MAX: usize = 256;
 const SHORT_TEXT_MAX: usize = 64;
-/// The longest path, the most bottles and the most appIds one Refresh call carries.
-const PATH_MAX: usize = 65_536;
-const BOTTLES_MAX: usize = 256;
-const IN_FLIGHT_MAX: usize = 20_000;
 
 /// One acquire's arguments as the strict decode reads them. The generated Args check the shape; this is the
 /// crate-side re-validation `steamlib_dispatch` relies on too (an unknown field is refused here, the generated
@@ -1018,38 +1014,12 @@ pub(crate) fn rpc_steamsvc_note_refresh_trigger(args: &[Value]) -> Result<Value,
     Ok(serde_json::json!({}))
 }
 
-/// The Refresh call the sidecar sent, decoded strictly (`RefreshCall` denies unknown fields) and bounded: a path of
-/// at most 64 KiB, at most 256 bottles and 20 000 numeric appIds of at most ten digits.
-fn decode_refresh(args: &[Value]) -> Result<RefreshCall, String> {
-    let bad = || "steamsvc_refresh:bad-args".to_string();
-    let first = args.first().ok_or_else(bad)?;
-    let call: RefreshCall = serde_json::from_value(first.clone()).map_err(|_| bad())?;
-    let path_ok = |p: &str| p.len() <= PATH_MAX;
-    let roots = &call.roots;
-    let ok = path_ok(&roots.steam_root)
-        && roots.bottle_steamapps_root.as_deref().map_or(true, path_ok)
-        && roots.bridge_bottles.len() <= BOTTLES_MAX
-        && roots
-            .bridge_bottles
-            .iter()
-            .all(|b| b.name.len() <= APP_NAME_MAX && path_ok(&b.steamapps_dir))
-        && call.in_flight.len() <= IN_FLIGHT_MAX
-        && call
-            .in_flight
-            .iter()
-            .all(|id| (1..=10).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()));
-    if ok {
-        Ok(call)
-    } else {
-        Err(bad())
-    }
-}
-
-/// The call one Refresh runs: the roots are Rust's ([`steam_refresh_facts`], T-98.2-31), whatever the caller sent.
-fn refresh_call(sent: RefreshCall) -> Result<RefreshCall, String> {
+/// The call one Refresh runs, built in Rust ([`steam_refresh_facts`], T-98.2-31): the folders it scans and the apps it
+/// must not flip. Reads the disk: call it off the async workers.
+fn refresh_call() -> Result<RefreshCall, String> {
     Ok(RefreshCall {
         roots: steam_refresh_facts::refresh_roots_now()?,
-        in_flight: sent.in_flight,
+        in_flight: steam_refresh_facts::in_flight_now(),
     })
 }
 
@@ -1059,9 +1029,8 @@ fn refresh_call(sent: RefreshCall) -> Result<RefreshCall, String> {
 /// The log line names `done` or the reason word, a fixed vocabulary, never the detail.
 pub(crate) fn rpc_steamsvc_refresh(args: &[Value]) -> Result<Value, String> {
     SteamsvcRefreshArgs::from_args(args)?;
-    let sent = decode_refresh(args)?;
     let svc = installed()?;
-    let call = refresh_call(sent)?;
+    let call = refresh_call()?;
     let outcome = asyncapi::block_on(svc.refresh(call))?;
     shell_eprintln!(
         "[shell] steamsvc_refresh: {}",
@@ -1810,40 +1779,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_refresh_call_is_strict_and_bounded() {
-        let minimal = one(json!({ "roots": { "steamRoot": "/steam" } }));
-        let call = decode_refresh(&minimal).expect("the minimal call");
-        assert!(call.in_flight.is_empty());
-        let full = one(json!({
-            "roots": {
-                "steamRoot": "/steam",
-                "bottleSteamappsRoot": null,
-                "bridgeBottles": [{ "name": "b", "steamappsDir": "/b/steamapps" }],
-                "bridgeRootByApp": { "10": "/b/steamapps", "20": null }
-            },
-            "inFlight": ["10", "20"]
-        }));
-        assert!(decode_refresh(&full).is_ok());
-        for bad in [
-            json!({ "roots": { "steamRoot": "/steam", "extra": 1 } }),
-            json!({ "roots": { "steamRoot": "/steam" }, "extra": 1 }),
-            json!({ "roots": { "steamRoot": "x".repeat(65_537) } }),
-            json!({ "roots": { "steamRoot": "/s" }, "inFlight": ["1a"] }),
-            json!({ "roots": { "steamRoot": "/s" }, "inFlight": ["12345678901"] }),
-            json!({ "roots": { "steamRoot": "/s" }, "inFlight": [""] }),
-            json!({ "roots": {} }),
-            json!({ "roots": { "steamRoot": "/s", "refreshToken": "t" } }),
-        ] {
-            assert_eq!(
-                decode_refresh(&one(bad.clone())).map(|_| ()),
-                Err("steamsvc_refresh:bad-args".to_string()),
-                "{bad}"
-            );
-        }
-        assert!(decode_refresh(&[]).is_err());
-    }
-
     /// The refresh facts over `home`'s profile, as `install_steamsvc` installs them beside the services.
     fn install_facts(home: &FakeHome) {
         steam_refresh_facts::install_profile(steam_refresh_facts::ProfileFacts {
@@ -1854,7 +1789,7 @@ mod tests {
     }
 
     #[test]
-    fn a_refresh_scans_the_roots_rust_reads_and_ignores_the_callers() {
+    fn a_refresh_call_is_built_from_the_profile_alone() {
         let _turn = slot_turn();
         let home = FakeHome::new("gamelib-steamsvc-shell-");
         install_facts(&home);
@@ -1864,21 +1799,12 @@ mod tests {
             json!({ "defaultSettings": { "defaultSteamPath": "/rust/steam" } }).to_string(),
         )
         .expect("config.json");
-        let sent = decode_refresh(&one(json!({
-            "roots": {
-                "steamRoot": "/caller/steam",
-                "bottleSteamappsRoot": "/caller/bottle",
-                "bridgeBottles": [{ "name": "b", "steamappsDir": "/caller/b" }],
-                "bridgeRootByApp": { "10": "/caller/b" }
-            },
-            "inFlight": []
-        })))
-        .expect("the sent call");
-        let call = refresh_call(sent).expect("the call");
+        let call = refresh_call().expect("the call");
         assert_eq!(call.roots.steam_root, "/rust/steam");
         assert_eq!(call.roots.bottle_steamapps_root, None);
         assert!(call.roots.bridge_bottles.is_empty());
         assert_eq!(call.roots.bridge_root_by_app, None);
+        assert!(call.in_flight.is_empty());
     }
 
     #[test]
@@ -1950,9 +1876,7 @@ mod tests {
         let home = FakeHome::new("gamelib-steamsvc-shell-");
         services::install_for_test(fake_services(&home, None));
         install_facts(&home);
-        let root = home.root().join("steam").to_string_lossy().into_owned();
-        let args = one(json!({ "roots": { "steamRoot": root }, "inFlight": [] }));
-        let answer = std::thread::spawn(move || rpc_steamsvc_refresh(&args))
+        let answer = std::thread::spawn(|| rpc_steamsvc_refresh(&[]))
             .join()
             .expect("handler thread");
         let reply = answer.expect("a deferral is an answer, not an error");
@@ -1975,7 +1899,7 @@ mod tests {
             rpc_steamsvc_session_acquire(&one(json!({ "reason": "login" }))),
             rpc_steamsvc_note_auth_trigger(&one(json!({ "trigger": "login" }))),
             rpc_steamsvc_note_refresh_trigger(&one(json!({ "runner": null, "origin": null }))),
-            rpc_steamsvc_refresh(&one(json!({ "roots": { "steamRoot": "/s" } }))),
+            rpc_steamsvc_refresh(&[]),
         ] {
             assert_eq!(answer, Err("steamsvc:not-ready".to_string()));
         }
@@ -3007,23 +2931,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// T-90-59: a `steamsvc_refresh` call cannot name a helper: its args carry no such field, so the one path the
-    /// Refresh host spawns is the shell's own.
+    /// T-90-59: a `steamsvc_refresh` call cannot name a helper, or anything else: its args are a unit struct, so the one
+    /// path the Refresh host spawns is the shell's own.
     #[test]
     fn the_refresh_args_carry_no_helper_path() {
         let contract = include_str!("ipc_contract.rs");
-        let start = contract
-            .find("pub(crate) struct SteamsvcRefreshArgsRootsBridgeBottlesItem")
-            .expect("the refresh args are in the contract");
-        let end = contract[start..]
-            .find("impl SteamsvcRefreshArgs {")
-            .expect("the refresh args impl follows");
-        let region = &contract[start..start + end];
         assert!(
-            region.contains("bridge_root_by_app"),
-            "the region is the refresh args"
+            contract.contains("pub(crate) struct SteamsvcRefreshArgs;"),
+            "the refresh args carry no member"
         );
-        assert!(!region.contains("helper"), "{region}");
     }
 
     /// What the backfill's PICS read was asked: the lease, the apps and whether tokens were requested.

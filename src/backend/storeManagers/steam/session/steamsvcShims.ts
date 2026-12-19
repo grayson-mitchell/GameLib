@@ -54,11 +54,6 @@ export type SteamsvcAuthTrigger = RustInvokeArgsOf<
   typeof RUST_STEAMSVC_NOTE_AUTH_TRIGGER
 >[0]['trigger']
 
-/** The roots and in-flight set only TS can compute, which one Refresh needs (P-04). */
-export type SteamsvcRefreshCall = RustInvokeArgsOf<
-  typeof RUST_STEAMSVC_REFRESH
->[0]
-
 /**
  * Leases an authenticated CM session, opening it when it is not already open. Answers a
  * {@link SteamsvcAcquireReply}: `{ ok: true, leaseId, steamId, licenses }` or `{ ok: false, refusal }`.
@@ -97,9 +92,6 @@ export async function steamsvcNoteRefreshTrigger(
  * One whole Steam Refresh in Rust. Answers `{ exec }`, and `exec` is always an object, with the reason
  * word in `stderr` when the Refresh did not sync (quick 261205-402).
  */
-export async function steamsvcRefresh(
-  rust: RustInvokeDeps,
-  call: SteamsvcRefreshCall
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMSVC_REFRESH, [call])
+export async function steamsvcRefresh(rust: RustInvokeDeps): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMSVC_REFRESH, [])
 }
