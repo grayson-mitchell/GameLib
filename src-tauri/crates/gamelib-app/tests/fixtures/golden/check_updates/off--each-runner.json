@@ -1,0 +1,119 @@
+{
+  "input": {
+    "autoUpdateGames": false,
+    "lists": {
+      "gog": [
+        "g1"
+      ],
+      "legendary": [
+        "e1"
+      ],
+      "nile": [
+        "n1"
+      ]
+    },
+    "steam": [
+      {
+        "appId": "10",
+        "kind": "bridge",
+        "state": "stale",
+        "installedBuild": "100",
+        "branch": "public",
+        "checkedAt": 1700000000000
+      }
+    ],
+    "attempted": {},
+    "games": {
+      "gog/g1": {
+        "info": {
+          "runner": "gog",
+          "app_name": "g1",
+          "title": "Title g1",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/gog/g1",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "legendary/e1": {
+        "info": {
+          "runner": "legendary",
+          "app_name": "e1",
+          "title": "Title e1",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/legendary/e1",
+            "platform": "Windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "nile/n1": {
+        "info": {
+          "runner": "nile",
+          "app_name": "n1",
+          "title": "Title n1",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/nile/n1",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "steam/10": {
+        "info": {
+          "runner": "steam",
+          "app_name": "10",
+          "title": "Title 10",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/steam/10",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      }
+    },
+    "queued": [],
+    "queueError": null,
+    "enqueueErrors": {},
+    "nowMs": 1700000000000
+  },
+  "effects": [
+    {
+      "log": "info",
+      "prefix": "Backend",
+      "message": "checkGameUpdates: auto-update skipped: autoUpdateGames off"
+    },
+    {
+      "log": "warning",
+      "prefix": "General",
+      "message": "listUpdateableGames not implemented on Sideload Library Manager"
+    }
+  ],
+  "answer": [
+    "g1",
+    "e1",
+    "n1",
+    "10"
+  ]
+}

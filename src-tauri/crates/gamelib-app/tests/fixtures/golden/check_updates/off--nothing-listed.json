@@ -1,0 +1,30 @@
+{
+  "input": {
+    "autoUpdateGames": false,
+    "lists": {
+      "gog": [],
+      "legendary": [],
+      "nile": []
+    },
+    "steam": [],
+    "attempted": {},
+    "games": {},
+    "queued": [],
+    "queueError": null,
+    "enqueueErrors": {},
+    "nowMs": 1700000000000
+  },
+  "effects": [
+    {
+      "log": "info",
+      "prefix": "Backend",
+      "message": "checkGameUpdates: auto-update skipped: autoUpdateGames off"
+    },
+    {
+      "log": "warning",
+      "prefix": "General",
+      "message": "listUpdateableGames not implemented on Sideload Library Manager"
+    }
+  ],
+  "answer": []
+}

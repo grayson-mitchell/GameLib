@@ -1,0 +1,301 @@
+//! Replays the `golden/check_updates` cases against `gamelib_app::updates` (98.2-21).
+//!
+//! The goldens were recorded from the real TypeScript `checkGameUpdates` handler, Steam list methods and `autoUpdate`
+//! (`src/backend/testUtils/updatesOracle/`). A case holds what every read answers (`input`), every log line and every
+//! enqueued element in order (`effects`) and the handler's answer (`answer`). The port here answers the same reads, so
+//! the lines and the games queued must be equal. The port is handed a game, not a queue element, so an enqueue is
+//! compared by the game it names and that game's entry; the shell's replay (`updates_native.rs`) compares the whole
+//! element.
+
+use std::cell::RefCell;
+use std::fs;
+use std::path::PathBuf;
+
+use gamelib_app::uninstall::Runner;
+use gamelib_app::updates::{check_updates, Level, Line, Scope, UpdatePorts};
+use serde_json::{json, Value};
+
+/// The fewest cases the family may hold. The replay fails below it, and so does the manifest's floor, so deleting goldens
+/// (or lowering the JSON alone) cannot turn the replay vacuous.
+const CASE_FLOOR: usize = 23;
+
+fn family_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden/check_updates")
+}
+
+fn read_json(path: &PathBuf) -> Value {
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// Every case of the family: its name and its golden, sorted by name.
+fn goldens() -> Vec<(String, Value)> {
+    let mut names: Vec<String> = fs::read_dir(family_dir())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name != "MANIFEST.json" && name != "deltas.json")
+        .map(|name| name.strip_suffix(".json").unwrap().to_string())
+        .collect();
+    names.sort();
+    names
+        .into_iter()
+        .map(|name| {
+            let golden = read_json(&family_dir().join(format!("{name}.json")));
+            (name, golden)
+        })
+        .collect()
+}
+
+fn answered(recorded: &Value) -> Result<Value, String> {
+    match recorded.get("error").and_then(Value::as_str) {
+        Some(error) => Err(error.to_string()),
+        None => Ok(recorded.clone()),
+    }
+}
+
+/// Answers each read from the golden's input and records the effects in the golden's own shape.
+struct Replay<'a> {
+    input: &'a Value,
+    effects: RefCell<Vec<Value>>,
+}
+
+impl Replay<'_> {
+    fn game(&self, runner: Runner, app_id: &str) -> &Value {
+        &self.input["games"][format!("{}/{app_id}", runner.as_str())]
+    }
+}
+
+/// The TypeScript `LogPrefix` words the goldens hold.
+fn prefix(scope: Scope) -> &'static str {
+    match scope {
+        Scope::General => "General",
+        Scope::Backend => "Backend",
+        Scope::Store(Runner::Legendary) => "Legendary",
+        Scope::Store(Runner::Gog) => "Gog",
+        Scope::Store(Runner::Nile) => "Nile",
+        Scope::Store(Runner::Sideload) => "Sideload",
+        Scope::Store(Runner::Steam) => "Steam",
+    }
+}
+
+impl UpdatePorts for Replay<'_> {
+    fn auto_update_games(&self) -> bool {
+        self.input["autoUpdateGames"] == true
+    }
+
+    fn list_updateable(&self, runner: Runner) -> Result<Value, String> {
+        answered(&self.input["lists"][runner.as_str()])
+    }
+
+    fn detect_steam_updates(&self) -> Result<Value, String> {
+        answered(&self.input["steam"])
+    }
+
+    fn auto_update_attempted(&self, app_id: &str, target_build: Option<&str>) -> bool {
+        match self.input["attempted"][app_id].as_str() {
+            Some("*") => true,
+            Some(build) => Some(build) == target_build,
+            None => false,
+        }
+    }
+
+    fn ignores_updates(&self, runner: Runner, app_id: &str) -> Result<bool, String> {
+        Ok(self.game(runner, app_id)["ignoreGameUpdates"] == true)
+    }
+
+    fn game_info(&self, runner: Runner, app_id: &str) -> Result<Value, String> {
+        Ok(self.game(runner, app_id)["info"].clone())
+    }
+
+    fn is_available(&self, runner: Runner, app_id: &str) -> Result<bool, String> {
+        Ok(self.game(runner, app_id)["available"] == true)
+    }
+
+    fn is_queued(&self, runner: Runner, app_id: &str) -> Result<bool, String> {
+        if let Some(error) = self.input["queueError"].as_str() {
+            return Err(format!("Error: {error}"));
+        }
+        Ok(self.input["queued"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|held| held["appName"] == app_id && held["runner"] == runner.as_str()))
+    }
+
+    fn enqueue(&self, app_id: &str, game_info: &Value) -> Result<(), String> {
+        self.effects
+            .borrow_mut()
+            .push(json!({ "enqueue": { "appName": app_id, "gameInfo": game_info } }));
+        match self.input["enqueueErrors"][app_id].as_str() {
+            Some(error) => Err(format!("Error: {error}")),
+            None => Ok(()),
+        }
+    }
+
+    fn stopped(&self) -> bool {
+        false
+    }
+
+    fn log(&self, line: &Line) {
+        let level = match line.level {
+            Level::Info => "info",
+            Level::Warning => "warning",
+        };
+        let mut effect = json!({
+            "log": level,
+            "prefix": prefix(line.scope),
+            "message": line.message,
+        });
+        if let Some(error) = &line.error {
+            effect["error"] = json!(error);
+        }
+        self.effects.borrow_mut().push(effect);
+    }
+}
+
+/// The recorded effects as the port sees them: an element becomes the game it queues and that game's entry.
+fn expected(effects: &Value) -> Vec<Value> {
+    effects
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|effect| match effect.get("enqueue") {
+            Some(element) => json!({ "enqueue": {
+                "appName": element["params"]["appName"],
+                "gameInfo": element["params"]["gameInfo"],
+            } }),
+            None => effect.clone(),
+        })
+        .collect()
+}
+
+#[test]
+fn check_updates_goldens_replay() {
+    let goldens = goldens();
+    assert!(
+        goldens.len() >= CASE_FLOOR,
+        "{} update goldens, below the floor of {CASE_FLOOR}",
+        goldens.len()
+    );
+    let manifest = read_json(&family_dir().join("MANIFEST.json"));
+    assert_eq!(manifest["count"], json!(goldens.len()));
+    assert!(manifest["floor"].as_u64().unwrap() >= CASE_FLOOR as u64);
+
+    let mut failures = Vec::new();
+    for (name, golden) in &goldens {
+        let ports = Replay {
+            input: &golden["input"],
+            effects: RefCell::default(),
+        };
+        let answer = json!(check_updates(&ports));
+        let effects = ports.effects.into_inner();
+        let wanted = expected(&golden["effects"]);
+        if effects != wanted {
+            failures.push(format!(
+                "{name}: effects {} != {}",
+                json!(effects),
+                json!(wanted)
+            ));
+        }
+        if answer != golden["answer"] {
+            failures.push(format!("{name}: answer {answer} != {}", golden["answer"]));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A store whose list is not a list of app names is that store's failure, and a game whose reads fail is that game's: the
+/// others are still checked and queued. Neither has a TypeScript golden (the TypeScript left a game's failure unhandled).
+struct Broken {
+    effects: RefCell<Vec<String>>,
+    stopped: bool,
+}
+
+impl UpdatePorts for Broken {
+    fn auto_update_games(&self) -> bool {
+        true
+    }
+
+    fn list_updateable(&self, runner: Runner) -> Result<Value, String> {
+        Ok(match runner {
+            Runner::Gog => json!(["bad", "good"]),
+            Runner::Legendary => json!(["ok", 7]),
+            _ => json!([]),
+        })
+    }
+
+    fn detect_steam_updates(&self) -> Result<Value, String> {
+        // One malformed state is no states at all, as the TypeScript's narrowing did.
+        Ok(json!([
+            { "appId": "10", "kind": "bridge", "state": "stale", "installedBuild": "1", "branch": "public", "checkedAt": 1 },
+            { "appId": "11" },
+        ]))
+    }
+
+    fn auto_update_attempted(&self, _app_id: &str, _target_build: Option<&str>) -> bool {
+        false
+    }
+
+    fn ignores_updates(&self, _runner: Runner, app_id: &str) -> Result<bool, String> {
+        match app_id {
+            "bad" => Err("settings unreadable".to_string()),
+            _ => Ok(false),
+        }
+    }
+
+    fn game_info(&self, _runner: Runner, app_id: &str) -> Result<Value, String> {
+        Ok(json!({ "title": app_id }))
+    }
+
+    fn is_available(&self, _runner: Runner, _app_id: &str) -> Result<bool, String> {
+        Ok(true)
+    }
+
+    fn is_queued(&self, _runner: Runner, _app_id: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    fn enqueue(&self, app_id: &str, _game_info: &Value) -> Result<(), String> {
+        self.effects.borrow_mut().push(format!("enqueue {app_id}"));
+        Ok(())
+    }
+
+    fn stopped(&self) -> bool {
+        self.stopped
+    }
+
+    fn log(&self, line: &Line) {
+        if line.level == Level::Warning {
+            self.effects
+                .borrow_mut()
+                .push(format!("warn {}", line.message));
+        }
+    }
+}
+
+#[test]
+fn a_malformed_list_or_an_unreadable_game_leaves_the_rest_checked() {
+    let ports = Broken {
+        effects: RefCell::default(),
+        stopped: false,
+    };
+    assert_eq!(check_updates(&ports), vec!["bad", "good"]);
+    assert_eq!(
+        ports.effects.into_inner(),
+        vec![
+            "warn listUpdateableGames not implemented on Sideload Library Manager",
+            "warn Auto-update could not queue bad: settings unreadable",
+            "enqueue good",
+            "warn checkGameUpdates: legendary failed to list updateable games:",
+        ]
+    );
+}
+
+#[test]
+fn a_check_that_must_stop_starts_nothing() {
+    let ports = Broken {
+        effects: RefCell::default(),
+        stopped: true,
+    };
+    assert_eq!(check_updates(&ports), Vec::<String>::new());
+    assert_eq!(ports.effects.into_inner(), Vec::<String>::new());
+}

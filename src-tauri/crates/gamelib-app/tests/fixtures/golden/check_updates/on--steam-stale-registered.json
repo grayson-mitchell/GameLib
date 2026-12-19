@@ -1,0 +1,60 @@
+{
+  "input": {
+    "autoUpdateGames": true,
+    "lists": {
+      "gog": [],
+      "legendary": [],
+      "nile": []
+    },
+    "steam": [
+      {
+        "appId": "10",
+        "kind": "registered",
+        "state": "stale",
+        "installedBuild": "100",
+        "targetBuild": "123",
+        "branch": "public",
+        "checkedAt": 1700000000000
+      }
+    ],
+    "attempted": {},
+    "games": {
+      "steam/10": {
+        "info": {
+          "runner": "steam",
+          "app_name": "10",
+          "title": "Title 10",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/steam/10",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      }
+    },
+    "queued": [],
+    "queueError": null,
+    "enqueueErrors": {},
+    "nowMs": 1700000000000
+  },
+  "effects": [
+    {
+      "log": "warning",
+      "prefix": "General",
+      "message": "listUpdateableGames not implemented on Sideload Library Manager"
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "Steam: auto-update candidates=0"
+    }
+  ],
+  "answer": [
+    "10"
+  ]
+}

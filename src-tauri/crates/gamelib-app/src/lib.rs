@@ -19,6 +19,8 @@
 //! - [`refresh`]: the library refresh orchestration over a per-runner port (98.2-15); the shell adapts it in `refresh_native.rs`.
 //! - [`steam_actions`]: the appId guard and reply shaping of the game page's three Steam actions (98.2-04), called by the shell's native handlers.
 //! - [`uninstall`]: the uninstall orchestration over ports and its guard order (98.2-08); the shell adapts it in 98.2-10.
+//! - [`updates`]: the update check and auto-update orchestration over ports (98.2-21); the shell adapts it in
+//!   `updates_native.rs`.
 
 pub mod connectivity;
 pub mod exe_path;
@@ -32,3 +34,4 @@ pub mod refresh;
 pub mod steam_actions;
 pub mod store_embed;
 pub mod uninstall;
+pub mod updates;

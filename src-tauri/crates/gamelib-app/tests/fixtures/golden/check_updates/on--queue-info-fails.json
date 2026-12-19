@@ -1,0 +1,81 @@
+{
+  "input": {
+    "autoUpdateGames": true,
+    "lists": {
+      "gog": [
+        "g1",
+        "g2"
+      ],
+      "legendary": [],
+      "nile": []
+    },
+    "steam": [],
+    "attempted": {},
+    "games": {
+      "gog/g1": {
+        "info": {
+          "runner": "gog",
+          "app_name": "g1",
+          "title": "Title g1",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/gog/g1",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "gog/g2": {
+        "info": {
+          "runner": "gog",
+          "app_name": "g2",
+          "title": "Title g2",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/gog/g2",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": true,
+        "available": true
+      }
+    },
+    "queued": [],
+    "queueError": "info down",
+    "enqueueErrors": {},
+    "nowMs": 1700000000000
+  },
+  "effects": [
+    {
+      "log": "warning",
+      "prefix": "General",
+      "message": "listUpdateableGames not implemented on Sideload Library Manager"
+    },
+    {
+      "log": "warning",
+      "prefix": "Gog",
+      "message": "Auto-update could not queue Title g1: Error: info down"
+    },
+    {
+      "log": "info",
+      "prefix": "Gog",
+      "message": "Skipping auto-update for Title g2"
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "Steam: auto-update candidates=0"
+    }
+  ],
+  "answer": [
+    "g1",
+    "g2"
+  ]
+}

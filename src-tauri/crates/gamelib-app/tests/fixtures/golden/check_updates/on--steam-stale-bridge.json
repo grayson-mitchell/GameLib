@@ -1,0 +1,202 @@
+{
+  "input": {
+    "autoUpdateGames": true,
+    "lists": {
+      "gog": [],
+      "legendary": [],
+      "nile": []
+    },
+    "steam": [
+      {
+        "appId": "10",
+        "kind": "bridge",
+        "state": "stale",
+        "installedBuild": "100",
+        "targetBuild": "123",
+        "branch": "public",
+        "checkedAt": 1700000000000
+      },
+      {
+        "appId": "11",
+        "kind": "bridge",
+        "state": "stale",
+        "installedBuild": "100",
+        "branch": "public",
+        "checkedAt": 1700000000000
+      },
+      {
+        "appId": "12",
+        "kind": "bridge",
+        "state": "current",
+        "installedBuild": "100",
+        "branch": "public",
+        "checkedAt": 1700000000000
+      },
+      {
+        "appId": "13",
+        "kind": "bridge",
+        "state": "unknown",
+        "installedBuild": "100",
+        "branch": "public",
+        "checkedAt": 1700000000000
+      }
+    ],
+    "attempted": {},
+    "games": {
+      "steam/10": {
+        "info": {
+          "runner": "steam",
+          "app_name": "10",
+          "title": "Title 10",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/steam/10",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "steam/11": {
+        "info": {
+          "runner": "steam",
+          "app_name": "11",
+          "title": "Title 11",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/steam/11",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "steam/12": {
+        "info": {
+          "runner": "steam",
+          "app_name": "12",
+          "title": "Title 12",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/steam/12",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "steam/13": {
+        "info": {
+          "runner": "steam",
+          "app_name": "13",
+          "title": "Title 13",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/steam/13",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      }
+    },
+    "queued": [],
+    "queueError": null,
+    "enqueueErrors": {},
+    "nowMs": 1700000000000
+  },
+  "effects": [
+    {
+      "log": "warning",
+      "prefix": "General",
+      "message": "listUpdateableGames not implemented on Sideload Library Manager"
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "Steam: auto-update candidates=2"
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "Auto-Updating Title 10"
+    },
+    {
+      "enqueue": {
+        "params": {
+          "appName": "10",
+          "gameInfo": {
+            "runner": "steam",
+            "app_name": "10",
+            "title": "Title 10",
+            "art_cover": "",
+            "art_square": "",
+            "canRunOffline": true,
+            "is_installed": true,
+            "install": {
+              "install_path": "/gamelib-golden/steam/10",
+              "platform": "windows"
+            }
+          },
+          "runner": "steam",
+          "path": "/gamelib-golden/steam/10",
+          "platformToInstall": "windows",
+          "unattended": true
+        },
+        "type": "update",
+        "addToQueueTime": 1700000000000,
+        "endTime": 0,
+        "startTime": 0
+      }
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "Auto-Updating Title 11"
+    },
+    {
+      "enqueue": {
+        "params": {
+          "appName": "11",
+          "gameInfo": {
+            "runner": "steam",
+            "app_name": "11",
+            "title": "Title 11",
+            "art_cover": "",
+            "art_square": "",
+            "canRunOffline": true,
+            "is_installed": true,
+            "install": {
+              "install_path": "/gamelib-golden/steam/11",
+              "platform": "windows"
+            }
+          },
+          "runner": "steam",
+          "path": "/gamelib-golden/steam/11",
+          "platformToInstall": "windows",
+          "unattended": true
+        },
+        "type": "update",
+        "addToQueueTime": 1700000000000,
+        "endTime": 0,
+        "startTime": 0
+      }
+    }
+  ],
+  "answer": [
+    "10",
+    "11"
+  ]
+}

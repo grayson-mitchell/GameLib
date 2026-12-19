@@ -1,0 +1,344 @@
+{
+  "input": {
+    "autoUpdateGames": true,
+    "lists": {
+      "gog": [
+        "g1",
+        "g2",
+        "g3"
+      ],
+      "legendary": {
+        "error": "legendary list failed"
+      },
+      "nile": [
+        "n1",
+        "n2"
+      ]
+    },
+    "steam": [
+      {
+        "appId": "10",
+        "kind": "bridge",
+        "state": "stale",
+        "installedBuild": "100",
+        "targetBuild": "123",
+        "branch": "public",
+        "checkedAt": 1700000000000
+      },
+      {
+        "appId": "11",
+        "kind": "registered",
+        "state": "stale",
+        "installedBuild": "100",
+        "branch": "public",
+        "checkedAt": 1700000000000
+      },
+      {
+        "appId": "12",
+        "kind": "bridge",
+        "state": "stale",
+        "installedBuild": "100",
+        "targetBuild": "9",
+        "branch": "public",
+        "checkedAt": 1700000000000
+      }
+    ],
+    "attempted": {
+      "12": "9"
+    },
+    "games": {
+      "gog/g1": {
+        "info": {
+          "runner": "gog",
+          "app_name": "g1",
+          "title": "Title g1",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/gog/g1",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "gog/g2": {
+        "info": {
+          "runner": "gog",
+          "app_name": "g2",
+          "title": "Title g2",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/gog/g2",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": true,
+        "available": true
+      },
+      "gog/g3": {
+        "info": {
+          "runner": "gog",
+          "app_name": "g3",
+          "title": "Title g3",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/gog/g3",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "nile/n1": {
+        "info": {
+          "runner": "nile",
+          "app_name": "n1",
+          "title": "Title n1",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/nile/n1",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "nile/n2": {
+        "info": {
+          "runner": "nile",
+          "app_name": "n2",
+          "title": "Title n2",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/nile/n2",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": false
+      },
+      "steam/10": {
+        "info": {
+          "runner": "steam",
+          "app_name": "10",
+          "title": "Title 10",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/steam/10",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "steam/11": {
+        "info": {
+          "runner": "steam",
+          "app_name": "11",
+          "title": "Title 11",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/steam/11",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      },
+      "steam/12": {
+        "info": {
+          "runner": "steam",
+          "app_name": "12",
+          "title": "Title 12",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/steam/12",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      }
+    },
+    "queued": [
+      {
+        "runner": "gog",
+        "appName": "g3"
+      }
+    ],
+    "queueError": null,
+    "enqueueErrors": {},
+    "nowMs": 1700000000000
+  },
+  "effects": [
+    {
+      "log": "warning",
+      "prefix": "General",
+      "message": "listUpdateableGames not implemented on Sideload Library Manager"
+    },
+    {
+      "log": "info",
+      "prefix": "Gog",
+      "message": "Auto-Updating Title g1"
+    },
+    {
+      "enqueue": {
+        "params": {
+          "appName": "g1",
+          "gameInfo": {
+            "runner": "gog",
+            "app_name": "g1",
+            "title": "Title g1",
+            "art_cover": "",
+            "art_square": "",
+            "canRunOffline": true,
+            "is_installed": true,
+            "install": {
+              "install_path": "/gamelib-golden/gog/g1",
+              "platform": "windows"
+            }
+          },
+          "runner": "gog",
+          "path": "/gamelib-golden/gog/g1",
+          "platformToInstall": "windows",
+          "unattended": true
+        },
+        "type": "update",
+        "addToQueueTime": 1700000000000,
+        "endTime": 0,
+        "startTime": 0
+      }
+    },
+    {
+      "log": "info",
+      "prefix": "Gog",
+      "message": "Skipping auto-update for Title g2"
+    },
+    {
+      "log": "info",
+      "prefix": "Gog",
+      "message": "Skipping auto-update for Title g3: already in the download queue"
+    },
+    {
+      "log": "warning",
+      "prefix": "Backend",
+      "message": "checkGameUpdates: legendary failed to list updateable games:",
+      "error": "legendary list failed"
+    },
+    {
+      "log": "info",
+      "prefix": "Nile",
+      "message": "Auto-Updating Title n1"
+    },
+    {
+      "enqueue": {
+        "params": {
+          "appName": "n1",
+          "gameInfo": {
+            "runner": "nile",
+            "app_name": "n1",
+            "title": "Title n1",
+            "art_cover": "",
+            "art_square": "",
+            "canRunOffline": true,
+            "is_installed": true,
+            "install": {
+              "install_path": "/gamelib-golden/nile/n1",
+              "platform": "windows"
+            }
+          },
+          "runner": "nile",
+          "path": "/gamelib-golden/nile/n1",
+          "platformToInstall": "windows",
+          "unattended": true
+        },
+        "type": "update",
+        "addToQueueTime": 1700000000000,
+        "endTime": 0,
+        "startTime": 0
+      }
+    },
+    {
+      "log": "info",
+      "prefix": "Nile",
+      "message": "Skipping auto-update for Title n2"
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "Steam: skipping auto-update for appId 12: build 9 already attempted this session"
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "Steam: auto-update candidates=1"
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "Auto-Updating Title 10"
+    },
+    {
+      "enqueue": {
+        "params": {
+          "appName": "10",
+          "gameInfo": {
+            "runner": "steam",
+            "app_name": "10",
+            "title": "Title 10",
+            "art_cover": "",
+            "art_square": "",
+            "canRunOffline": true,
+            "is_installed": true,
+            "install": {
+              "install_path": "/gamelib-golden/steam/10",
+              "platform": "windows"
+            }
+          },
+          "runner": "steam",
+          "path": "/gamelib-golden/steam/10",
+          "platformToInstall": "windows",
+          "unattended": true
+        },
+        "type": "update",
+        "addToQueueTime": 1700000000000,
+        "endTime": 0,
+        "startTime": 0
+      }
+    }
+  ],
+  "answer": [
+    "g1",
+    "g2",
+    "g3",
+    "n1",
+    "n2",
+    "10",
+    "11",
+    "12"
+  ]
+}

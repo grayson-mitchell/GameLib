@@ -1,0 +1,30 @@
+{
+  "input": {
+    "autoUpdateGames": true,
+    "lists": {
+      "gog": [],
+      "legendary": [],
+      "nile": []
+    },
+    "steam": [],
+    "attempted": {},
+    "games": {},
+    "queued": [],
+    "queueError": null,
+    "enqueueErrors": {},
+    "nowMs": 1700000000000
+  },
+  "effects": [
+    {
+      "log": "warning",
+      "prefix": "General",
+      "message": "listUpdateableGames not implemented on Sideload Library Manager"
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "Steam: auto-update candidates=0"
+    }
+  ],
+  "answer": []
+}

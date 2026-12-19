@@ -1,0 +1,90 @@
+{
+  "input": {
+    "autoUpdateGames": true,
+    "lists": {
+      "gog": [
+        "g1"
+      ],
+      "legendary": [],
+      "nile": []
+    },
+    "steam": [],
+    "attempted": {},
+    "games": {
+      "gog/g1": {
+        "info": {
+          "runner": "gog",
+          "app_name": "g1",
+          "title": "Title g1",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/gog/g1",
+            "platform": "windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      }
+    },
+    "queued": [
+      {
+        "runner": "legendary",
+        "appName": "g1"
+      }
+    ],
+    "queueError": null,
+    "enqueueErrors": {},
+    "nowMs": 1700000000000
+  },
+  "effects": [
+    {
+      "log": "warning",
+      "prefix": "General",
+      "message": "listUpdateableGames not implemented on Sideload Library Manager"
+    },
+    {
+      "log": "info",
+      "prefix": "Gog",
+      "message": "Auto-Updating Title g1"
+    },
+    {
+      "enqueue": {
+        "params": {
+          "appName": "g1",
+          "gameInfo": {
+            "runner": "gog",
+            "app_name": "g1",
+            "title": "Title g1",
+            "art_cover": "",
+            "art_square": "",
+            "canRunOffline": true,
+            "is_installed": true,
+            "install": {
+              "install_path": "/gamelib-golden/gog/g1",
+              "platform": "windows"
+            }
+          },
+          "runner": "gog",
+          "path": "/gamelib-golden/gog/g1",
+          "platformToInstall": "windows",
+          "unattended": true
+        },
+        "type": "update",
+        "addToQueueTime": 1700000000000,
+        "endTime": 0,
+        "startTime": 0
+      }
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "Steam: auto-update candidates=0"
+    }
+  ],
+  "answer": [
+    "g1"
+  ]
+}
