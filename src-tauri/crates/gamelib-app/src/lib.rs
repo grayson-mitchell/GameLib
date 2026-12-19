@@ -12,6 +12,7 @@
 //! - [`files`]: path containment, the folder-open classification and the disk-space reply (98-08), called by the shell's native handlers.
 //! - [`game`]: the game page's `getGameInfo` reply shaping (98-10), called by the shell's native handlers; 98-11 and 98-12 add the other game channels.
 //! - [`steam_actions`]: the appId guard and reply shaping of the game page's three Steam actions (98.2-04), called by the shell's native handlers.
+//! - [`uninstall`]: the uninstall orchestration over ports and its guard order (98.2-08); the shell adapts it in 98.2-10.
 
 pub mod connectivity;
 pub mod exe_path;
@@ -20,3 +21,4 @@ pub mod game;
 pub mod launch;
 pub mod steam_actions;
 pub mod store_embed;
+pub mod uninstall;

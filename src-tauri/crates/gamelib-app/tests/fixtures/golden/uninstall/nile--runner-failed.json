@@ -1,0 +1,152 @@
+{
+  "input": {
+    "runner": "nile",
+    "appName": "own-app",
+    "shouldRemovePrefix": true,
+    "shouldRemoveSetting": true,
+    "title": "Test Game",
+    "storedSettings": {
+      "winePrefix": "/gamelib-golden/prefixes/own",
+      "wineCrossoverBottle": "Shared"
+    },
+    "defaultWinePrefix": "/gamelib-golden/prefixes/default",
+    "census": [
+      {
+        "key": "legendary:other-app",
+        "path": "/gamelib-golden/games/other"
+      },
+      {
+        "key": "nile:own-app",
+        "path": "/gamelib-golden/games/own"
+      }
+    ],
+    "titles": {
+      "legendary:other-app": "Other Game"
+    },
+    "gamesConfigDir": "<root>/appData/GameLib/GamesConfig",
+    "fixesDir": "<root>/appData/GameLib/fixes",
+    "appDataFiles": [
+      "<root>/appData/GameLib/GamesConfig/own-app.json",
+      "<root>/appData/GameLib/GamesConfig/own-app.log",
+      "<root>/appData/GameLib/GamesConfig/own-app-lastPlay.log",
+      "<root>/appData/GameLib/fixes/own-app-amazon.json"
+    ],
+    "game": {
+      "before": {
+        "installPath": "/gamelib-golden/games/own"
+      },
+      "after": {
+        "installPath": "/gamelib-golden/games/own"
+      }
+    }
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "nile",
+        "status": "uninstalling"
+      }
+    },
+    {
+      "rust": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "prefix",
+              "path": "/gamelib-golden/prefixes/own",
+              "kind": "prefix"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            }
+          ],
+          "selfKey": "nile:own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "overall": "yes",
+        "items": [
+          {
+            "id": "prefix",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "nile_uninstall",
+      "args": [
+        "own-app"
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": "Failed: nope",
+        "failed": true
+      }
+    },
+    {
+      "rust": "shortcuts_remove",
+      "args": [
+        {
+          "game": {
+            "appName": "own-app",
+            "runner": "nile",
+            "title": "Test Game",
+            "isDlc": false,
+            "artSquare": "square",
+            "artCover": "cover",
+            "installPath": "/gamelib-golden/games/own",
+            "canAddSteamShortcut": true
+          },
+          "notify": false
+        }
+      ],
+      "reply": null
+    },
+    {
+      "rust": "shortcuts_steam_remove",
+      "args": [
+        {
+          "game": {
+            "appName": "own-app",
+            "runner": "nile",
+            "title": "Test Game",
+            "isDlc": false,
+            "artSquare": "square",
+            "artCover": "cover",
+            "installPath": "/gamelib-golden/games/own",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false,
+            "defaultSteamPath": "'/gamelib-golden/steam'"
+          }
+        }
+      ],
+      "reply": null
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "nile",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null
+}

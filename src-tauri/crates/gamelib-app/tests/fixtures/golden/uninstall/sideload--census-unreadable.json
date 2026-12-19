@@ -1,0 +1,310 @@
+{
+  "input": {
+    "runner": "sideload",
+    "appName": "own-app",
+    "shouldRemovePrefix": true,
+    "shouldRemoveSetting": true,
+    "title": "Test Game",
+    "storedSettings": {
+      "winePrefix": "/gamelib-golden/prefixes/own",
+      "wineCrossoverBottle": "Shared"
+    },
+    "defaultWinePrefix": "/gamelib-golden/prefixes/default",
+    "census": null,
+    "titles": {
+      "legendary:other-app": "Other Game"
+    },
+    "gamesConfigDir": "<root>/appData/GameLib/GamesConfig",
+    "fixesDir": "<root>/appData/GameLib/fixes",
+    "appDataFiles": [
+      "<root>/appData/GameLib/GamesConfig/own-app.json",
+      "<root>/appData/GameLib/GamesConfig/own-app.log",
+      "<root>/appData/GameLib/GamesConfig/own-app-lastPlay.log",
+      "<root>/appData/GameLib/fixes/own-app-none.json"
+    ],
+    "game": {
+      "before": {
+        "installPath": "/gamelib-golden/games/own"
+      },
+      "after": {
+        "installPath": null
+      }
+    }
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "sideload",
+        "status": "uninstalling"
+      }
+    },
+    {
+      "rust": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "prefix",
+              "path": "/gamelib-golden/prefixes/own",
+              "kind": "prefix"
+            }
+          ],
+          "knownInstalls": null,
+          "selfKey": "sideload:own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "overall": "yes",
+        "items": [
+          {
+            "id": "prefix",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "sideload_uninstall",
+      "args": [
+        {
+          "appName": "own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "rust": "engine_bottle_remove_per_game",
+      "args": [
+        {
+          "runner": "sideload",
+          "appName": "own-app",
+          "stored": {
+            "winePrefix": "/gamelib-golden/prefixes/own",
+            "wineCrossoverBottle": "Shared"
+          },
+          "knownInstalls": null,
+          "selfKey": "sideload:own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "outcome": "not-bottle-backed"
+      }
+    },
+    {
+      "rust": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "prefix",
+              "path": "/gamelib-golden/prefixes/own",
+              "kind": "prefix"
+            }
+          ],
+          "knownInstalls": null,
+          "selfKey": "sideload:own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "overall": "yes",
+        "items": [
+          {
+            "id": "prefix",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "safety_remove_tree",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "prefix",
+              "path": "/gamelib-golden/prefixes/own",
+              "kind": "prefix"
+            }
+          ],
+          "knownInstalls": null,
+          "selfKey": "sideload:own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "outcome": "removed",
+        "overall": "yes",
+        "items": [
+          {
+            "id": "prefix",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "settings",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app.json",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "log",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "last-play-log",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app-lastPlay.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            }
+          ],
+          "knownInstalls": null,
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "overall": "yes",
+        "items": [
+          {
+            "id": "settings",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "last-play-log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "safety_remove_tree",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "settings",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app.json",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "log",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "last-play-log",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app-lastPlay.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            }
+          ],
+          "knownInstalls": null,
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "outcome": "removed",
+        "overall": "yes",
+        "items": [
+          {
+            "id": "settings",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "last-play-log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "dropSettingsDoc": "<root>/appData/GameLib/GamesConfig/own-app.json"
+    },
+    {
+      "forgetConfig": "own-app"
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.uninstalled"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "sideload",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null
+}

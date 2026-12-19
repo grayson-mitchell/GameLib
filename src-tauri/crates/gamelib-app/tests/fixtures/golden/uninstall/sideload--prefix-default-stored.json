@@ -1,0 +1,102 @@
+{
+  "input": {
+    "runner": "sideload",
+    "appName": "own-app",
+    "shouldRemovePrefix": true,
+    "shouldRemoveSetting": false,
+    "title": "Test Game",
+    "storedSettings": {
+      "winePrefix": "/gamelib-golden/prefixes/default"
+    },
+    "defaultWinePrefix": "/gamelib-golden/prefixes/default",
+    "census": [
+      {
+        "key": "sideload:own-app",
+        "path": "/gamelib-golden/games/own"
+      },
+      {
+        "key": "legendary:other-app",
+        "path": "/gamelib-golden/games/other"
+      }
+    ],
+    "titles": {
+      "legendary:other-app": "Other Game"
+    },
+    "gamesConfigDir": "<root>/appData/GameLib/GamesConfig",
+    "fixesDir": "<root>/appData/GameLib/fixes",
+    "appDataFiles": [],
+    "game": {
+      "before": {
+        "installPath": "/gamelib-golden/games/own"
+      },
+      "after": {
+        "installPath": null
+      }
+    }
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "sideload",
+        "status": "uninstalling"
+      }
+    },
+    {
+      "rust": "sideload_uninstall",
+      "args": [
+        {
+          "appName": "own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "rust": "engine_bottle_remove_per_game",
+      "args": [
+        {
+          "runner": "sideload",
+          "appName": "own-app",
+          "stored": {
+            "winePrefix": "/gamelib-golden/prefixes/default"
+          },
+          "knownInstalls": [
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            }
+          ],
+          "selfKey": "sideload:own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "outcome": "not-bottle-backed"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.uninstalled"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "sideload",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null
+}
