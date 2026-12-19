@@ -19,7 +19,7 @@ use serde_json::Value;
 
 pub mod steam;
 
-use steam::{PollSource, SteamRouteRequest};
+use steam::{BridgeRequest, PollSource, SteamRouteRequest, UninstallFailedNotice};
 
 /// The reason words a removal notice may carry (`REMOVAL_REASONS`, `common/types/safety.ts`).
 const REMOVAL_REASONS: [&str; 21] = [
@@ -207,7 +207,9 @@ pub struct Refusal {
     pub kind: &'static str,
     pub outcome: &'static str,
     pub reason: String,
-    pub title: String,
+    /// Absent only for a bridge refusal of a game the library holds no title for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub app_name: String,
     pub runner: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -258,6 +260,15 @@ pub trait UninstallPorts {
     fn bridge_authoritative(&self) -> bool;
     /// `steamlaunch_uninstall`, the Steam uninstall route: its raw reply, or the rejection word.
     fn route_steam(&self, request: &SteamRouteRequest) -> Result<Value, String>;
+    /// `steambridge_uninstall`: its raw reply, or the rejection word.
+    fn remove_bridge_bottle(&self, request: &BridgeRequest) -> Result<Value, String>;
+    /// The bottle names no removal may touch: the stored Steam bottle name and the shared GOG/Epic bottle.
+    fn protected_bottle_names(&self) -> Vec<String>;
+    /// The library's own title for the game, `None` when it holds none; never a metadata fetch.
+    fn library_title(&self) -> Option<String>;
+    /// The next notice sequence number.
+    fn next_notice_seq(&self) -> u64;
+    fn push_uninstall_failed(&self, notice: &UninstallFailedNotice);
     /// The store's uninstall: its raw reply, or that the call failed.
     fn run_uninstall(&self, call: &RunnerCall) -> Result<Value, String>;
     fn remove_shortcuts(&self, game: &Self::Game) -> Result<(), String>;
@@ -278,7 +289,14 @@ pub fn uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
     // prefix as they were, and pressing Uninstall again runs the same checks.
     if removes_prefix {
         if let Err(blocked) = check_stored_prefix(request, ports) {
-            push_refusal(ports, request, "uninstall", "refused", &title, blocked);
+            push_refusal(
+                ports,
+                request,
+                "uninstall",
+                "refused",
+                Some(&title),
+                blocked,
+            );
             send_status(ports, request, DONE);
             return;
         }
@@ -431,7 +449,7 @@ fn push_refusal<P: UninstallPorts>(
     request: &UninstallRequest,
     kind: &'static str,
     outcome: &'static str,
-    title: &str,
+    title: Option<&str>,
     blocked: Blocked,
 ) {
     let other_title = blocked
@@ -443,7 +461,7 @@ fn push_refusal<P: UninstallPorts>(
         kind,
         outcome,
         reason: blocked.reason.unwrap_or_else(|| BAD_REPLY.to_string()),
-        title: title.to_string(),
+        title: title.map(str::to_string),
         app_name: request.app_name.clone(),
         runner: request.runner.as_str(),
         other_title,
@@ -523,8 +541,12 @@ fn remove_prefix<P: UninstallPorts>(request: &UninstallRequest, ports: &P, title
     };
     match removal {
         Removal::Removed => {}
-        Removal::Refused(blocked) => push_refusal(ports, request, kind, "refused", title, blocked),
-        Removal::Failed(blocked) => push_refusal(ports, request, kind, "failed", title, blocked),
+        Removal::Refused(blocked) => {
+            push_refusal(ports, request, kind, "refused", Some(title), blocked)
+        }
+        Removal::Failed(blocked) => {
+            push_refusal(ports, request, kind, "failed", Some(title), blocked)
+        }
     }
 }
 

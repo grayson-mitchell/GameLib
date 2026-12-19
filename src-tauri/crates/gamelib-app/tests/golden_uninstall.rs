@@ -14,7 +14,9 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 
-use gamelib_app::uninstall::steam::{PollSource, SteamRouteRequest};
+use gamelib_app::uninstall::steam::{
+    BridgeRequest, PollSource, SteamRouteRequest, UninstallFailedNotice,
+};
 use gamelib_app::uninstall::{
     uninstall, Blocked, BottleRequest, KnownInstall, Refusal, Removal, Runner, RunnerCall,
     SafetyRequest, StatusUpdate, UninstallPorts, UninstallRequest,
@@ -119,6 +121,16 @@ struct Scripted<'a> {
     input: &'a Value,
     remaining: RefCell<VecDeque<Value>>,
     ran: Cell<bool>,
+    host: Host,
+}
+
+/// What the port answers that no golden records; [`Host::default`] is the recorder's host.
+#[derive(Clone, Copy, Default)]
+struct Host {
+    no_native_roots: bool,
+    no_bridge_root: bool,
+    bridge_authoritative: bool,
+    no_library_title: bool,
 }
 
 impl<'a> Scripted<'a> {
@@ -128,6 +140,7 @@ impl<'a> Scripted<'a> {
             input,
             remaining: RefCell::new(effects.as_array().unwrap().iter().cloned().collect()),
             ran: Cell::new(false),
+            host: Host::default(),
         }
     }
 
@@ -295,18 +308,39 @@ impl UninstallPorts for Scripted<'_> {
     }
 
     fn poll_roots(&self, source: PollSource) -> Option<Value> {
-        Some(json!(match source {
-            PollSource::Native => "<pollRoots:native>",
-            PollSource::Bridge => "<pollRoots:bridge>",
-        }))
+        match source {
+            PollSource::Native => (!self.host.no_native_roots).then(|| json!("<pollRoots:native>")),
+            PollSource::Bridge => (!self.host.no_bridge_root).then(|| json!("<pollRoots:bridge>")),
+        }
     }
 
     fn bridge_authoritative(&self) -> bool {
-        false
+        self.host.bridge_authoritative
     }
 
     fn route_steam(&self, request: &SteamRouteRequest) -> Result<Value, String> {
         self.request("steamlaunch_uninstall", json!([request]))
+    }
+
+    fn remove_bridge_bottle(&self, request: &BridgeRequest) -> Result<Value, String> {
+        self.request("steambridge_uninstall", json!([request]))
+    }
+
+    fn protected_bottle_names(&self) -> Vec<String> {
+        vec!["Shared".to_string()]
+    }
+
+    fn library_title(&self) -> Option<String> {
+        (!self.host.no_library_title).then(|| text(&self.input["title"]))
+    }
+
+    fn next_notice_seq(&self) -> u64 {
+        let effect = self.next(json!({ "rust": "steampoll_next_notice_seq", "args": [] }));
+        effect["reply"].as_u64().unwrap()
+    }
+
+    fn push_uninstall_failed(&self, notice: &UninstallFailedNotice) {
+        self.next(json!({ "frontend": "steamRequestNotice", "payload": notice }));
     }
 
     fn run_uninstall(&self, call: &RunnerCall) -> Result<Value, String> {
@@ -439,4 +473,130 @@ fn the_manifest_agrees_with_the_cases_and_the_floor() {
         goldens().len()
     );
     assert!(manifest["floor"].as_u64().unwrap() as usize >= CASE_FLOOR);
+}
+
+// The guards no recorded case reaches: each runs one case's input with a changed host or reply.
+
+/// Runs `golden`'s input over `effects` on `host`: every effect, in order, and nothing more.
+fn run_on(golden: &Value, effects: &[Value], host: Host, remove_prefix: bool) {
+    let mut input = golden["input"].clone();
+    if remove_prefix {
+        input["shouldRemovePrefix"] = json!(true);
+        input["storedSettings"] = json!({ "winePrefix": "/gamelib-golden/prefixes/own", "wineCrossoverBottle": "Shared" });
+    }
+    let effects = Value::Array(effects.to_vec());
+    let mut port = Scripted::new("a guard case", &input, &effects);
+    port.host = host;
+    uninstall(&request_of(&input, Runner::Steam), &port);
+    assert_eq!(*port.remaining.borrow(), VecDeque::<Value>::new());
+}
+
+/// A golden and its recorded effects.
+fn case(name: &str) -> (Value, Vec<Value>) {
+    let golden = read_json(&family_dir().join(format!("{name}.json")));
+    let effects = golden["effects"].as_array().unwrap().clone();
+    (golden, effects)
+}
+
+fn done() -> Value {
+    json!({ "frontend": "gameStatusUpdate",
+            "payload": { "appName": "999000111", "runner": "steam", "status": "done" } })
+}
+
+fn error_notification() -> Value {
+    json!({ "notify": { "title": "Test Game", "body": "notify.uninstallError" } })
+}
+
+#[test]
+fn without_native_roots_the_route_is_never_asked() {
+    let (golden, effects) = case("steam--success");
+    let host = Host {
+        no_native_roots: true,
+        ..Host::default()
+    };
+    let expected = [effects[0].clone(), error_notification(), done()];
+    run_on(&golden, &expected, host, false);
+}
+
+#[test]
+fn an_unreadable_route_answer_never_reaches_a_removal() {
+    let (golden, effects) = case("steam--bridge-removed");
+    for reply in [
+        json!(null),
+        json!({}),
+        json!({ "route": "bridge" }),
+        json!({ "route": "bridge", "bottle": 7 }),
+        json!({ "route": "native", "bottle": "b" }),
+        json!({ "result": { "stdout": "" } }),
+        json!({ "result": { "stdout": "", "stderr": "" }, "route": "bridge" }),
+    ] {
+        let mut route = effects[1].clone();
+        route["reply"] = reply;
+        let expected = [effects[0].clone(), route, error_notification(), done()];
+        run_on(&golden, &expected, Host::default(), false);
+    }
+}
+
+#[test]
+fn a_bridge_uninstall_never_touches_the_stored_prefix() {
+    // A bottled game's stored prefix is the shared Steam bottle: asked to remove it, the uninstall does nothing more.
+    let (golden, effects) = case("steam--bridge-removed");
+    run_on(&golden, &effects, Host::default(), true);
+}
+
+#[test]
+fn the_observation_falls_back_to_the_native_roots() {
+    let (golden, mut effects) = case("steam--bridge-removed");
+    effects[2]["args"][0]["observe"]["roots"] = json!("<pollRoots:native>");
+    let host = Host {
+        no_bridge_root: true,
+        ..Host::default()
+    };
+    run_on(&golden, &effects, host, false);
+}
+
+#[test]
+fn bridge_authority_reaches_the_route_and_the_observation() {
+    let (golden, mut effects) = case("steam--bridge-removed");
+    effects[1]["args"][0]["facts"]["bridgeAuthoritative"] = json!(true);
+    effects[2]["args"][0]["observe"]["bridgeAuthoritative"] = json!(true);
+    let host = Host {
+        bridge_authoritative: true,
+        ..Host::default()
+    };
+    run_on(&golden, &effects, host, false);
+}
+
+#[test]
+fn a_game_with_no_library_title_is_named_by_nothing() {
+    let host = Host {
+        no_library_title: true,
+        ..Host::default()
+    };
+    let (golden, mut effects) = case("steam--bridge-error");
+    effects[4]["payload"]["title"] = json!("");
+    run_on(&golden, &effects, host, false);
+
+    let (golden, mut effects) = case("steam--bridge-refused");
+    effects[3]["payload"]
+        .as_object_mut()
+        .unwrap()
+        .remove("title");
+    // The TS sent done twice here (the named delta).
+    effects.pop();
+    run_on(&golden, &effects, host, false);
+}
+
+#[test]
+fn a_bridge_refusal_outside_the_known_words_is_a_failure() {
+    let (golden, effects) = case("steam--bridge-error");
+    for reply in [
+        json!({ "outcome": "refused", "reason": "made-up" }),
+        json!({ "outcome": "refused" }),
+        json!({ "outcome": "refused", "reason": "in-use", "otherKey": 7 }),
+    ] {
+        let mut effects = effects.clone();
+        effects[2]["reply"] = reply;
+        run_on(&golden, &effects, Host::default(), false);
+    }
 }

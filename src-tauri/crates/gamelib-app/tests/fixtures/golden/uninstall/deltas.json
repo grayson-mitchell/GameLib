@@ -1112,7 +1112,7 @@
     }
   },
   "a-refused-bridge-removal-sends-one-done": {
-    "reason": "The TS refusal notice settled the tile with a done, then the callback's refused branch sent the same done again. No consumer needs both: the status is idempotent.",
+    "reason": "The TS refusal notice settled the tile with a done, then the callback's refused branch sent the same done again. No consumer needs both: the frontend drops the tile's status entry on the first, and the second adds a stale done entry back.",
     "cases": {
       "steam--bridge-refused": [
         {
