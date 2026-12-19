@@ -44,13 +44,13 @@ use gamelib_legendary::watch as legendary_watch;
 
 use crate::inprocess_args::{
     LegendaryChangeInstallPathArgs, LegendaryExtraInfoArgs, LegendaryGameInfoArgs,
-    LegendaryImportArgs, LegendaryLaunchOptionsArgs, LegendaryUninstallArgs,
+    LegendaryImportArgs, LegendaryLaunchOptionsArgs, LegendaryRefreshArgs, LegendaryUninstallArgs,
 };
 use crate::ipc_contract::{
     LegendaryClearCacheArgs, LegendaryGetInstallInfoArgs, LegendaryInstallArgs,
     LegendaryIsLoggedInArgs, LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs,
-    LegendaryMoveInstallArgs, LegendaryRefreshArgs, LegendaryRefreshInstalledArgs,
-    LegendaryRepairArgs, LegendarySyncSavesArgs, LegendaryUpdateArgs,
+    LegendaryMoveInstallArgs, LegendaryRefreshInstalledArgs, LegendaryRepairArgs,
+    LegendarySyncSavesArgs, LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].

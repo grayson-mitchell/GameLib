@@ -136,6 +136,8 @@ function extractUnbounded(source: string): string[] {
  * `cli_only_ops` to `ops`. `nile_user_data` joined it in 92.3-19, with the two other sign-in reads whose `rustInvoke` channels were deleted.
  */
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
+  nile_refresh:
+    '98.2-16: the library refresh is native; `refresh_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   nile_import:
     '98.2-13: import is native; `import_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   nile_uninstall:
@@ -178,7 +180,6 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  * The recorded timeout decision of every Amazon channel (92.3-01): `unbounded` is on the sidecar's `UNBOUNDED_RUST_CHANNELS`,
  * `bounded` is under the generic 60 s cap. A new `RUST_NILE_*` constant must be added here with the reason.
  *   - library_snapshot reads the Rust library state in memory.
- *   - refresh: runs the nile library sync and reloads, which the TS it replaces did not bound.
  *   - refresh_installed: reads `installed.json`.
  *   - install_info: runs nile and the Amazon network.
  *   - list_updates: asks Amazon about every installed game.
@@ -196,7 +197,6 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_NILE_LIBRARY_SNAPSHOT: 'bounded',
-  RUST_NILE_REFRESH: 'unbounded',
   RUST_NILE_REFRESH_INSTALLED: 'bounded',
   RUST_NILE_INSTALL_INFO: 'unbounded',
   RUST_NILE_LIST_UPDATES: 'unbounded',
@@ -325,9 +325,10 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     // 98-13: 17 -> 15, `nile_change_install_path` and `nile_change_version_pinned_status` left the wire (native since 98-12).
     // 98.2-11: 15 -> 13, the two uninstall channels are retired.
     // 98.2-13: 13 -> 12, the import channel is retired.
-    expect(WIRE.size).toBeGreaterThanOrEqual(12)
+    // 98.2-16: 12 -> 11, the refresh channel is retired (the refresh is native).
+    expect(WIRE.size).toBeGreaterThanOrEqual(11)
     expect(OPS.length).toBeGreaterThanOrEqual(17)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(12)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(11)
     expect(ARMS).toEqual(expect.arrayContaining(['nile_library_snapshot']))
     expect(sliceSources).toHaveLength(6)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

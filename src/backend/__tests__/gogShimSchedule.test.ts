@@ -542,8 +542,6 @@ describe('gogShimSchedule', () => {
     'RUST_GOG_APPLY_MAC_ARCH',
     'RUST_GOG_INSTALL',
     'RUST_GOG_REDIST_QUEUE_ELEMENT',
-    // 98.2-16 Task 1: the refresh shim is deleted; Task 2 retires the channel.
-    'RUST_GOG_REFRESH',
     'RUST_GOG_UPDATE'
   ]
 
@@ -559,7 +557,8 @@ describe('gogShimSchedule', () => {
     // 98.2-11: 18 -> 16, `gog_uninstall` and `gog_force_uninstall` are retired (`uninstall_native` and the launch hook call
     // them in process).
     // 98.2-13: 16 -> 13, `gog_executable`, `gog_product_api` and `gog_import` are retired (the import is native).
-    expect(channels).toHaveLength(13)
+    // 98.2-16: 13 -> 12, `gog_refresh` is retired (the refresh is native).
+    expect(channels).toHaveLength(12)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )

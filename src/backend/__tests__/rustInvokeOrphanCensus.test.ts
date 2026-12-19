@@ -26,7 +26,7 @@ const DECLARING_FILES = new Set([
   'backend/sidecar/sidecarRpc.ts'
 ])
 
-type Owner = '98.2' | '98.3' | '98.4' | '98.5'
+type Owner = '98.3' | '98.4' | '98.5'
 
 const owned = (
   owner: Owner,
@@ -43,15 +43,6 @@ const owned = (
  * `rustInvoke` channel.
  */
 const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
-  // 98.2-16 Task 1: the TypeScript refresh is deleted; Task 2 retires its wires.
-  ...owned('98.2', 'retired by 98.2-16 Task 2', [
-    'RUST_STEAMSVC_REFRESH',
-    'RUST_STEAMSVC_NOTE_REFRESH_TRIGGER',
-    'RUST_GOG_REFRESH',
-    'RUST_LEGENDARY_REFRESH',
-    'RUST_NILE_REFRESH',
-    'RUST_HUMBLE_RECOMPUTE_OWNERSHIP'
-  ]),
   // The hand-off deletion and its 14 channels of the folded todo `2026-12-17-phase-93-download-queue-live-checks` (no TS
   // sender after 93-22), plus the steaminstall ops the native install path replaced.
   ...owned(
@@ -202,7 +193,8 @@ describe('rustInvoke orphan census (98-13)', () => {
     // 98.2-11 (2026-12-19): 223 -> 210, the twelve uninstall channels and the notice-sequence
     // channel retired; the census reads 211.
     // 98.2-13 (2026-12-19): 210 -> 202, the eight channels the TS import left unsent retired; the census reads 203.
-    expect(channels.length).toBeGreaterThan(202)
+    // 98.2-16 (2026-12-20): 202 -> 196, the six refresh channels retired; the census reads 197.
+    expect(channels.length).toBeGreaterThan(196)
     expect(sources.length).toBeGreaterThan(500)
   })
 

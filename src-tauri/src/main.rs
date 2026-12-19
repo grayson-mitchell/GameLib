@@ -252,8 +252,8 @@ const INVOKE_TIMEOUT: Duration = Duration::from_secs(60);
 /// `frontend/state/InstallGameModal.ts`'s `void window.api.install(...)`.
 ///
 /// `checkGameUpdates` fans out across six library managers, each shelling out to
-/// legendary/gogdl/nile, and can plausibly exceed 60s on a cold cache; `refreshLibrary` has the
-/// same shape. `uninstall` left the list at 98.2-11: it is a native invoke, with no sidecar transport bound.
+/// legendary/gogdl/nile, and can plausibly exceed 60s on a cold cache. `uninstall` left the list at 98.2-11 and
+/// `refreshLibrary` at 98.2-16: each is a native invoke, with no sidecar transport bound.
 ///
 /// The guardrail is not lost for the rest of the surface: every OTHER channel keeps the 60s
 /// bound, and a genuinely wedged long-running invoke now surfaces as a never-settling promise
@@ -271,7 +271,6 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     "install",
     "updateGame",
     "checkGameUpdates",
-    "refreshLibrary",
     // A full re-verify/re-download of an installed game (legendary/gogdl repair) routinely exceeds 60s (CR-01).
     "repair",
     // Phase 34.5 gap cycle 3, F-34.5-G6-02: oauthCaptureLogin drives a HUMAN interaction (typing

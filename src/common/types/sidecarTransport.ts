@@ -822,13 +822,6 @@ export const RUST_STEAMSVC_SESSION_ACQUIRE = 'steamsvc_session_acquire' as const
 export const RUST_STEAMSVC_NOTE_AUTH_TRIGGER =
   'steamsvc_note_auth_trigger' as const
 
-/** Rust-side channel name: `steamsvc_note_refresh_trigger`. Notes the trigger a `refreshLibrary` dispatch implies and arms its one-shot logon grant. Args `{ runner, origin }`; answers `{}`. */
-export const RUST_STEAMSVC_NOTE_REFRESH_TRIGGER =
-  'steamsvc_note_refresh_trigger' as const
-
-/** Rust-side channel name: `steamsvc_refresh`. One whole Steam Refresh in Rust. Args `{ roots, inFlight }`; answers `{ exec }`. */
-export const RUST_STEAMSVC_REFRESH = 'steamsvc_refresh' as const
-
 /** Phase 90.1 (90.1-19): the Steam install, update, uninstall, verify and depot ops, answered in-process by the shell over `gamelib-steaminstall` (no Node round trip for any job). Each takes one strict object; none takes or returns a token, a depot key, a manifest request code or a CDN URL. (`steaminstall_install` retired as a channel in 96.4-06: the native install route and the bridge install run its op in process.) Rust-side channel name: `steaminstall_handoff`. The setting-OFF hand-off to Steam (client-ready gate, InstallApp or `steam://install`, then the delegated poll). Args `{ appId, experimentalInstallApp?, path? }`; answers `{ result }`. Long ceiling. */
 export const RUST_STEAMINSTALL_HANDOFF = 'steaminstall_handoff' as const
 
@@ -1213,10 +1206,6 @@ export const RUST_LAUNCH_READOPTED_ANNOUNCE =
  */
 export const RUST_LAUNCH_WINDOW_RAISE = 'launch_window_raise' as const
 /**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_refresh` op. It takes `[]` and answers `{ stderr: "", stdout: "" }`: `refresh()`, legendary's account list and every title's metadata into the library, persisted to the `legendary_library` store. The shell appends the runner host. A signed-out account answers without running anything. Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it runs legendary's account list and then loads every title's metadata for the whole account, and a fresh sign-in is the slow case. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_REFRESH = 'legendary_refresh' as const
-/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` then the third-party list into the installed map. A read of two files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
 export const RUST_LEGENDARY_REFRESH_INSTALLED =
@@ -1294,10 +1283,6 @@ export const RUST_GOG_INSTALL_INFO = 'gog_install_info' as const
  */
 export const RUST_GOG_LIST_UPDATEABLE = 'gog_list_updateable' as const
 /**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_refresh` op. It takes `[{ disableLogs? }?]` and answers `{ stderr: "", stdout: "" }` once the single-flight library refresh ends. The shell replaces `disableLogs` with the stored global setting (the sidecar's value is ignored) and appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it lists the whole account and loads every game's metadata. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
- */
-export const RUST_GOG_REFRESH = 'gog_refresh' as const
-/**
  * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` into the installed map. A read of one file. Replies only after the mirror writer has handed its frame to the sidecar. Its caller is the 92.1 router.
  */
 export const RUST_GOG_REFRESH_INSTALLED = 'gog_refresh_installed' as const
@@ -1357,10 +1342,6 @@ export const RUST_NILE_LIST_UPDATES = 'nile_list_updates' as const
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_move_install` op. It takes `[appName, newInstallPath, { knownInstalls, protectedRoots? }]` and answers `{ status: 'done' | 'error', error? }`. The census is the caller's and the shell sends NO runner host: `knownInstalls` is `[{ key, path }]` read from every other store, or `null` when a store could not be listed, which refuses the move (92.3-13 moves the census to the shell). Unbounded (`UNBOUNDED_RUST_CHANNELS`): it copies the install folder. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
 export const RUST_NILE_MOVE_INSTALL = 'nile_move_install' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_refresh` op. It takes `[]` and answers the empty run result `{ stderr: "", stdout: "" }` once the single-flight library sync and reload end (immediately when signed out). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs the nile library sync. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_REFRESH = 'nile_refresh' as const
 /**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` is read into the installed map again. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
@@ -1538,19 +1519,6 @@ export const RUST_HUMBLE_ACTION_POST = 'humble_action_post' as const
 export const RUST_HUMBLE_ACTION_CLOSE = 'humble_action_close' as const
 
 /**
- * Phase 94 (94-29, D-24): the sidecar's Humble call into Rust, served by `gamelib-humble` (the renderer's Humble channels are
- * native and never reach the sidecar).
- *
- * - `humble_recompute_ownership`: no args. Resolves `null`: re-derives which Humble keys the user already owns on
- *   Steam. The one caller is `recomputeHumbleOwnership` (`humbleshortcuts/humbleOwnership.ts`), after a Steam refresh.
- *
- * Phase 92.3 (92.3-19): `humble_sign_in_probe` and `humble_is_logged_in` left the sidecar's channels with the TypeScript sign-in
- * probe pass that called them. The shell's sign-in owner (`signin_dispatch.rs`) calls the two Rust ops itself.
- */
-export const RUST_HUMBLE_RECOMPUTE_OWNERSHIP =
-  'humble_recompute_ownership' as const
-
-/**
  * 98.2-10: the macOS 32-bit recovery flow's uninstall, run by the shell's own body. It takes
  * `[{ appName, runner, shouldRemovePrefix, shouldRemoveSetting }]` and answers `null` once the body has finished; the
  * shell pushes the statuses, the notices and the notification itself. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a store
@@ -1589,7 +1557,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
   RUST_HUMBLE_ACTION_CLOSE,
-  RUST_HUMBLE_RECOMPUTE_OWNERSHIP,
   RUST_WAKE_LOCK_START,
   RUST_WAKE_LOCK_STOP,
   RUST_SCAN_STEAM_API_IMPORTS,
@@ -1656,8 +1623,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
-  RUST_STEAMSVC_REFRESH,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_RESUME,
@@ -1721,7 +1686,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
-  RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
@@ -1737,7 +1701,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIST_UPDATEABLE,
-  RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_INSTALL,
@@ -1753,7 +1716,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIST_UPDATES,
   RUST_NILE_MOVE_INSTALL,
-  RUST_NILE_REFRESH,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
@@ -1856,8 +1818,6 @@ export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]
 /** Phase 90: the Steam services channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMSVC_CHANNELS = [
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
-  RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE
 ] as const
 

@@ -47,7 +47,6 @@ pub(crate) enum RustInvokeChannel {
     HumbleActionOpen,
     HumbleActionPost,
     HumbleActionClose,
-    HumbleRecomputeOwnership,
     WakeLockStart,
     WakeLockStop,
     ScanSteamApiImports,
@@ -114,8 +113,6 @@ pub(crate) enum RustInvokeChannel {
     SteamlibUninstallObserve,
     SteamsvcSessionAcquire,
     SteamsvcNoteAuthTrigger,
-    SteamsvcNoteRefreshTrigger,
-    SteamsvcRefresh,
     SteaminstallHandoff,
     SteaminstallCancel,
     SteaminstallResume,
@@ -179,7 +176,6 @@ pub(crate) enum RustInvokeChannel {
     LaunchRun,
     LaunchReadoptedAnnounce,
     LaunchWindowRaise,
-    LegendaryRefresh,
     LegendaryRefreshInstalled,
     LegendaryGetInstallInfo,
     LegendaryListUpdateable,
@@ -195,7 +191,6 @@ pub(crate) enum RustInvokeChannel {
     GogLibrarySnapshot,
     GogInstallInfo,
     GogListUpdateable,
-    GogRefresh,
     GogRefreshInstalled,
     GogApplyMacArch,
     GogInstall,
@@ -211,7 +206,6 @@ pub(crate) enum RustInvokeChannel {
     NileInstallState,
     NileListUpdates,
     NileMoveInstall,
-    NileRefresh,
     NileRefreshInstalled,
     NileRepair,
     NileStop,
@@ -253,7 +247,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::HumbleActionOpen,
         RustInvokeChannel::HumbleActionPost,
         RustInvokeChannel::HumbleActionClose,
-        RustInvokeChannel::HumbleRecomputeOwnership,
         RustInvokeChannel::WakeLockStart,
         RustInvokeChannel::WakeLockStop,
         RustInvokeChannel::ScanSteamApiImports,
@@ -320,8 +313,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibUninstallObserve,
         RustInvokeChannel::SteamsvcSessionAcquire,
         RustInvokeChannel::SteamsvcNoteAuthTrigger,
-        RustInvokeChannel::SteamsvcNoteRefreshTrigger,
-        RustInvokeChannel::SteamsvcRefresh,
         RustInvokeChannel::SteaminstallHandoff,
         RustInvokeChannel::SteaminstallCancel,
         RustInvokeChannel::SteaminstallResume,
@@ -385,7 +376,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchRun,
         RustInvokeChannel::LaunchReadoptedAnnounce,
         RustInvokeChannel::LaunchWindowRaise,
-        RustInvokeChannel::LegendaryRefresh,
         RustInvokeChannel::LegendaryRefreshInstalled,
         RustInvokeChannel::LegendaryGetInstallInfo,
         RustInvokeChannel::LegendaryListUpdateable,
@@ -401,7 +391,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogLibrarySnapshot,
         RustInvokeChannel::GogInstallInfo,
         RustInvokeChannel::GogListUpdateable,
-        RustInvokeChannel::GogRefresh,
         RustInvokeChannel::GogRefreshInstalled,
         RustInvokeChannel::GogApplyMacArch,
         RustInvokeChannel::GogInstall,
@@ -417,7 +406,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::NileInstallState,
         RustInvokeChannel::NileListUpdates,
         RustInvokeChannel::NileMoveInstall,
-        RustInvokeChannel::NileRefresh,
         RustInvokeChannel::NileRefreshInstalled,
         RustInvokeChannel::NileRepair,
         RustInvokeChannel::NileStop,
@@ -459,7 +447,6 @@ impl RustInvokeChannel {
             "humble_action_open" => Some(RustInvokeChannel::HumbleActionOpen),
             "humble_action_post" => Some(RustInvokeChannel::HumbleActionPost),
             "humble_action_close" => Some(RustInvokeChannel::HumbleActionClose),
-            "humble_recompute_ownership" => Some(RustInvokeChannel::HumbleRecomputeOwnership),
             "wake_lock_start" => Some(RustInvokeChannel::WakeLockStart),
             "wake_lock_stop" => Some(RustInvokeChannel::WakeLockStop),
             "scan_steam_api_imports" => Some(RustInvokeChannel::ScanSteamApiImports),
@@ -526,8 +513,6 @@ impl RustInvokeChannel {
             "steamlib_uninstall_observe" => Some(RustInvokeChannel::SteamlibUninstallObserve),
             "steamsvc_session_acquire" => Some(RustInvokeChannel::SteamsvcSessionAcquire),
             "steamsvc_note_auth_trigger" => Some(RustInvokeChannel::SteamsvcNoteAuthTrigger),
-            "steamsvc_note_refresh_trigger" => Some(RustInvokeChannel::SteamsvcNoteRefreshTrigger),
-            "steamsvc_refresh" => Some(RustInvokeChannel::SteamsvcRefresh),
             "steaminstall_handoff" => Some(RustInvokeChannel::SteaminstallHandoff),
             "steaminstall_cancel" => Some(RustInvokeChannel::SteaminstallCancel),
             "steaminstall_resume" => Some(RustInvokeChannel::SteaminstallResume),
@@ -591,7 +576,6 @@ impl RustInvokeChannel {
             "launch_run" => Some(RustInvokeChannel::LaunchRun),
             "launch_readopted_announce" => Some(RustInvokeChannel::LaunchReadoptedAnnounce),
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
-            "legendary_refresh" => Some(RustInvokeChannel::LegendaryRefresh),
             "legendary_refresh_installed" => Some(RustInvokeChannel::LegendaryRefreshInstalled),
             "legendary_get_install_info" => Some(RustInvokeChannel::LegendaryGetInstallInfo),
             "legendary_list_updateable" => Some(RustInvokeChannel::LegendaryListUpdateable),
@@ -607,7 +591,6 @@ impl RustInvokeChannel {
             "gog_library_snapshot" => Some(RustInvokeChannel::GogLibrarySnapshot),
             "gog_install_info" => Some(RustInvokeChannel::GogInstallInfo),
             "gog_list_updateable" => Some(RustInvokeChannel::GogListUpdateable),
-            "gog_refresh" => Some(RustInvokeChannel::GogRefresh),
             "gog_refresh_installed" => Some(RustInvokeChannel::GogRefreshInstalled),
             "gog_apply_mac_arch" => Some(RustInvokeChannel::GogApplyMacArch),
             "gog_install" => Some(RustInvokeChannel::GogInstall),
@@ -623,7 +606,6 @@ impl RustInvokeChannel {
             "nile_install_state" => Some(RustInvokeChannel::NileInstallState),
             "nile_list_updates" => Some(RustInvokeChannel::NileListUpdates),
             "nile_move_install" => Some(RustInvokeChannel::NileMoveInstall),
-            "nile_refresh" => Some(RustInvokeChannel::NileRefresh),
             "nile_refresh_installed" => Some(RustInvokeChannel::NileRefreshInstalled),
             "nile_repair" => Some(RustInvokeChannel::NileRepair),
             "nile_stop" => Some(RustInvokeChannel::NileStop),
@@ -667,7 +649,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::HumbleActionOpen => "humble_action_open",
             RustInvokeChannel::HumbleActionPost => "humble_action_post",
             RustInvokeChannel::HumbleActionClose => "humble_action_close",
-            RustInvokeChannel::HumbleRecomputeOwnership => "humble_recompute_ownership",
             RustInvokeChannel::WakeLockStart => "wake_lock_start",
             RustInvokeChannel::WakeLockStop => "wake_lock_stop",
             RustInvokeChannel::ScanSteamApiImports => "scan_steam_api_imports",
@@ -734,8 +715,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibUninstallObserve => "steamlib_uninstall_observe",
             RustInvokeChannel::SteamsvcSessionAcquire => "steamsvc_session_acquire",
             RustInvokeChannel::SteamsvcNoteAuthTrigger => "steamsvc_note_auth_trigger",
-            RustInvokeChannel::SteamsvcNoteRefreshTrigger => "steamsvc_note_refresh_trigger",
-            RustInvokeChannel::SteamsvcRefresh => "steamsvc_refresh",
             RustInvokeChannel::SteaminstallHandoff => "steaminstall_handoff",
             RustInvokeChannel::SteaminstallCancel => "steaminstall_cancel",
             RustInvokeChannel::SteaminstallResume => "steaminstall_resume",
@@ -799,7 +778,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchRun => "launch_run",
             RustInvokeChannel::LaunchReadoptedAnnounce => "launch_readopted_announce",
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
-            RustInvokeChannel::LegendaryRefresh => "legendary_refresh",
             RustInvokeChannel::LegendaryRefreshInstalled => "legendary_refresh_installed",
             RustInvokeChannel::LegendaryGetInstallInfo => "legendary_get_install_info",
             RustInvokeChannel::LegendaryListUpdateable => "legendary_list_updateable",
@@ -815,7 +793,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogLibrarySnapshot => "gog_library_snapshot",
             RustInvokeChannel::GogInstallInfo => "gog_install_info",
             RustInvokeChannel::GogListUpdateable => "gog_list_updateable",
-            RustInvokeChannel::GogRefresh => "gog_refresh",
             RustInvokeChannel::GogRefreshInstalled => "gog_refresh_installed",
             RustInvokeChannel::GogApplyMacArch => "gog_apply_mac_arch",
             RustInvokeChannel::GogInstall => "gog_install",
@@ -831,7 +808,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::NileInstallState => "nile_install_state",
             RustInvokeChannel::NileListUpdates => "nile_list_updates",
             RustInvokeChannel::NileMoveInstall => "nile_move_install",
-            RustInvokeChannel::NileRefresh => "nile_refresh",
             RustInvokeChannel::NileRefreshInstalled => "nile_refresh_installed",
             RustInvokeChannel::NileRepair => "nile_repair",
             RustInvokeChannel::NileStop => "nile_stop",
@@ -1678,15 +1654,6 @@ impl HumbleActionCloseArgs {
         let obj = args.first().and_then(Value::as_object).ok_or_else(|| "humble_action_close:bad-args".to_string())?;
         let session_id: String = serde_json::from_value(obj.get("sessionId").cloned().unwrap_or(Value::Null)).map_err(|_| "humble_action_close:bad-args:sessionId".to_string())?;
         Ok(Self { session_id })
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct HumbleRecomputeOwnershipArgs;
-
-impl HumbleRecomputeOwnershipArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 
@@ -2979,28 +2946,6 @@ impl SteamsvcNoteAuthTriggerArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamsvc_note_auth_trigger:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamsvc_note_auth_trigger:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamsvcNoteRefreshTriggerArgs {
-    pub(crate) runner: Option<String>,
-    pub(crate) origin: Option<String>,
-}
-
-impl SteamsvcNoteRefreshTriggerArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamsvc_note_refresh_trigger:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamsvc_note_refresh_trigger:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SteamsvcRefreshArgs;
-
-impl SteamsvcRefreshArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 
@@ -4441,15 +4386,6 @@ impl LaunchWindowRaiseArgs {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct LegendaryRefreshArgs;
-
-impl LegendaryRefreshArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
 pub(crate) struct LegendaryRefreshInstalledArgs;
 
 impl LegendaryRefreshInstalledArgs {
@@ -4667,20 +4603,6 @@ pub(crate) struct GogListUpdateableArgs;
 impl GogListUpdateableArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogRefreshArgs {
-    #[serde(rename = "disableLogs")]
-    #[serde(default)]
-    pub(crate) disable_logs: Option<bool>,
-}
-
-impl GogRefreshArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().filter(|v| !v.is_null()).cloned().unwrap_or_else(|| Value::Object(serde_json::Map::new()));
-        serde_json::from_value(first).map_err(|_| "gog_refresh:bad-args".to_string())
     }
 }
 
@@ -4952,15 +4874,6 @@ impl NileMoveInstallArgs {
         let new_install_path = serde_json::from_value(args.get(1).ok_or_else(|| "nile_move_install:bad-args".to_string())?.clone()).map_err(|_| "nile_move_install:bad-args".to_string())?;
         let inputs = serde_json::from_value(args.get(2).ok_or_else(|| "nile_move_install:bad-args".to_string())?.clone()).map_err(|_| "nile_move_install:bad-args".to_string())?;
         Ok(Self { app_name, new_install_path, inputs })
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct NileRefreshArgs;
-
-impl NileRefreshArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 

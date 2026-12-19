@@ -290,7 +290,14 @@ describe('steam services port complete (Phase 90 SC3)', () => {
     )
     expect(contract).not.toMatch(/refresh_token|refreshToken/)
     // Anti-vacuity: the file is the contract, not an empty read.
-    expect(contract).toMatch(/pub\(crate\) struct SteamsvcRefreshArgs\b/)
+    expect(contract).toMatch(/pub\(crate\) struct SteamsvcSessionAcquireArgs\b/)
+    // 98.2-16: the refresh args left the wire for the hand-kept decoders, which the same rule covers.
+    const decoders = readFileSync(
+      join(ROOT, 'src-tauri/src/inprocess_args.rs'),
+      'utf8'
+    )
+    expect(decoders).not.toMatch(/refresh_token|refreshToken/)
+    expect(decoders).toMatch(/pub\(crate\) struct SteamsvcRefreshArgs\b/)
   })
 
   it('anti-vacuity: the walk scanned a real tree', () => {

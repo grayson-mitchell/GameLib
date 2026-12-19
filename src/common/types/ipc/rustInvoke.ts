@@ -9,7 +9,6 @@ import {
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
-  RUST_HUMBLE_RECOMPUTE_OWNERSHIP,
   RUST_HUMBLE_LOGIN_CLEAR_COOKIES,
   RUST_HUMBLE_LOGIN_CLEAR_STORAGE,
   RUST_HUMBLE_LOGIN_CLOSE,
@@ -62,8 +61,6 @@ import {
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
-  RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
@@ -134,7 +131,6 @@ import {
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
-  RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
@@ -150,7 +146,6 @@ import {
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIST_UPDATEABLE,
-  RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_INSTALL,
@@ -166,7 +161,6 @@ import {
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIST_UPDATES,
   RUST_NILE_MOVE_INSTALL,
-  RUST_NILE_REFRESH,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
@@ -680,7 +674,6 @@ export const rustInvokeArgs = {
     .tuple([z.object({ sessionId: z.string() }).strict()])
     .meta({ 'x-field-errors': true }),
   // Phase 94 (94-29, D-24): the sidecar's remaining Humble call (the probe and the signed-in read left in 92.3-19).
-  [RUST_HUMBLE_RECOMPUTE_OWNERSHIP]: z.tuple([]),
   // ---- Wake lock
   [RUST_WAKE_LOCK_START]: z.tuple([z.string().meta({ title: 'kind' })]),
   [RUST_WAKE_LOCK_STOP]: z.tuple([
@@ -890,16 +883,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_STEAMSVC_NOTE_REFRESH_TRIGGER]: z.tuple([
-    z
-      .object({
-        runner: steamsvcText(64).nullable(),
-        origin: steamsvcText(64).nullable()
-      })
-      .strict()
-  ]),
-  // No argument: the folders a Refresh scans and the apps in flight are Rust's own (98.2-14).
-  [RUST_STEAMSVC_REFRESH]: z.tuple([]),
   // ---- Steam install ops (Phase 90.1, 90.1-19). One strict object each; the crate re-decodes strictly.
   [RUST_STEAMINSTALL_HANDOFF]: z.tuple([
     z
@@ -1504,7 +1487,6 @@ export const rustInvokeArgs = {
   [RUST_LEGENDARY_LIBRARY_SNAPSHOT]: empty,
   // Phase 91.1 (STO-01, 91.1-23, read ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
   // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
-  [RUST_LEGENDARY_REFRESH]: empty,
   [RUST_LEGENDARY_REFRESH_INSTALLED]: empty,
   [RUST_LEGENDARY_GET_INSTALL_INFO]: z.tuple([
     z
@@ -1570,10 +1552,6 @@ export const rustInvokeArgs = {
       .meta({ title: 'options' })
   ]),
   [RUST_GOG_LIST_UPDATEABLE]: empty,
-  // `disableLogs` is the global setting: the shell replaces whatever the sidecar sends with the stored value.
-  [RUST_GOG_REFRESH]: z.tuple([
-    z.object({ disableLogs: z.boolean().optional() }).strict().optional()
-  ]),
   [RUST_GOG_REFRESH_INSTALLED]: empty,
   [RUST_GOG_APPLY_MAC_ARCH]: z.tuple([
     z.string().meta({ title: 'appName' }),
@@ -1680,7 +1658,6 @@ export const rustInvokeArgs = {
     z.string().meta({ title: 'newInstallPath' }),
     nileMoveInputs
   ]),
-  [RUST_NILE_REFRESH]: empty,
   [RUST_NILE_REFRESH_INSTALLED]: empty,
   [RUST_NILE_REPAIR]: z.tuple([z.string().meta({ title: 'appName' })]),
   [RUST_NILE_STOP]: z.tuple([z.string().meta({ title: 'appName' })]),

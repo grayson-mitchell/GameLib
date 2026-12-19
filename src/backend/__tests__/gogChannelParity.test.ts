@@ -140,6 +140,8 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
     '98.2-13: import is native; `shortcuts_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   gog_product_api:
     '98.2-13: import is native; `shortcuts_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  gog_refresh:
+    '98.2-16: the library refresh is native; `refresh_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   gog_import:
     '98.2-13: import is native; `import_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   gog_uninstall:
@@ -198,7 +200,6 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  *   - list_updateable: asks GOG for the builds of every installed game.
  *   - extra_info: the game page's details from a short, bounded HTTP read (the crate bounds each request).
  *   - launch_options: reads the game's info file.
- *   - refresh: the whole account's library and every game's metadata; a fresh sign-in is the slow case.
  *   - refresh_installed: reads `installed.json`.
  *   - apply_mac_arch: an in-memory write and a store write.
  *   - change_pinned_status: a store write.
@@ -220,7 +221,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_LIBRARY_SNAPSHOT: 'bounded',
   RUST_GOG_INSTALL_INFO: 'unbounded',
   RUST_GOG_LIST_UPDATEABLE: 'unbounded',
-  RUST_GOG_REFRESH: 'unbounded',
   RUST_GOG_REFRESH_INSTALLED: 'bounded',
   RUST_GOG_APPLY_MAC_ARCH: 'bounded',
   RUST_GOG_INSTALL: 'unbounded',
@@ -347,9 +347,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     // 98.2-04: 19 -> 18, `gog_achievements_clear` left the wire (the native send calls it in process).
     // 98.2-11: 18 -> 16, the two uninstall channels are retired.
     // 98.2-13: 16 -> 13, the executable, product API and import channels are retired.
-    expect(WIRE.size).toBeGreaterThanOrEqual(13)
+    // 98.2-16: 13 -> 12, the refresh channel is retired (the refresh is native).
+    expect(WIRE.size).toBeGreaterThanOrEqual(12)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(13)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(12)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

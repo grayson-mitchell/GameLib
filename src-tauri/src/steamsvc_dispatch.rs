@@ -2935,9 +2935,9 @@ mod tests {
     /// path the Refresh host spawns is the shell's own.
     #[test]
     fn the_refresh_args_carry_no_helper_path() {
-        let contract = include_str!("ipc_contract.rs");
+        let decoders = include_str!("inprocess_args.rs");
         assert!(
-            contract.contains("pub(crate) struct SteamsvcRefreshArgs;"),
+            decoders.contains("pub(crate) struct SteamsvcRefreshArgs;"),
             "the refresh args carry no member"
         );
     }

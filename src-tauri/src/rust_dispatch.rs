@@ -70,9 +70,6 @@ pub(crate) fn dispatch_rust_channel(
         // The sidecar's remaining Humble need (94-29, D-24): the recompute after a Steam refresh. The renderer's
         // Humble channels are native (the `humble` slice), and the sign-in probe and the signed-in read left the
         // sidecar in 92.3-19 (`signin_dispatch` calls them in process).
-        RustInvokeChannel::HumbleRecomputeOwnership => {
-            humble_dispatch::rpc_humble_recompute_ownership(args)
-        }
         RustInvokeChannel::HumbleLoginCookiesForDomain => {
             rpc_humble_login_cookies_for_domain(args, app)
         }
@@ -149,8 +146,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamlibUninstallObserve => rpc_steamlib_uninstall_observe(args),
         RustInvokeChannel::SteamsvcSessionAcquire => rpc_steamsvc_session_acquire(args),
         RustInvokeChannel::SteamsvcNoteAuthTrigger => rpc_steamsvc_note_auth_trigger(args),
-        RustInvokeChannel::SteamsvcNoteRefreshTrigger => rpc_steamsvc_note_refresh_trigger(args),
-        RustInvokeChannel::SteamsvcRefresh => rpc_steamsvc_refresh(args),
         RustInvokeChannel::SteaminstallHandoff => rpc_steaminstall_handoff(args),
         RustInvokeChannel::SteaminstallCancel => rpc_steaminstall_cancel(args),
         RustInvokeChannel::SteaminstallResume => rpc_steaminstall_resume(args),
@@ -262,9 +257,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryCleanup => {
             legendary_dispatch::rpc_legendary_op("legendary_cleanup", args)
         }
-        RustInvokeChannel::LegendaryRefresh => {
-            legendary_dispatch::rpc_legendary_op("legendary_refresh", args)
-        }
         RustInvokeChannel::LegendaryRefreshInstalled => {
             legendary_dispatch::rpc_legendary_op("legendary_refresh_installed", args)
         }
@@ -282,7 +274,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::GogListUpdateable => {
             gog_dispatch::rpc_gog_op("gog_list_updateable", args)
         }
-        RustInvokeChannel::GogRefresh => gog_dispatch::rpc_gog_op("gog_refresh", args),
         RustInvokeChannel::GogRefreshInstalled => {
             gog_dispatch::rpc_gog_op("gog_refresh_installed", args)
         }
@@ -305,7 +296,6 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::NileListUpdates => nile_dispatch::rpc_nile_op("nile_list_updates", args),
         RustInvokeChannel::NileMoveInstall => nile_dispatch::rpc_nile_op("nile_move_install", args),
-        RustInvokeChannel::NileRefresh => nile_dispatch::rpc_nile_op("nile_refresh", args),
         RustInvokeChannel::NileRefreshInstalled => {
             nile_dispatch::rpc_nile_op("nile_refresh_installed", args)
         }

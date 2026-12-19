@@ -267,7 +267,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // four times, the whole account's metadata load, a network update check or up to three sequential fetches, with no timeout in
     // the TS they replace; the app shutdown ends them. Not dialog channels.
     'RUST_LEGENDARY_GET_INSTALL_INFO',
-    'RUST_LEGENDARY_REFRESH',
     'RUST_LEGENDARY_LIST_UPDATEABLE',
     // Phase 91.2 plan 09 (research gap 1): legendary_default_save_path ran `legendary sync-saves --accept-path`, a network call; it left this
     // list in 92.3-11, when `getDefaultSavePath` went native and the op lost its `rustInvoke` channel.
@@ -275,11 +274,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // timeout; Rust bounds its silence (D-51's idle bound) and the app shutdown ends it. Not a dialog channel. legendary_clear_cache
     // stays on the generic bound (three store clears).
     'RUST_LEGENDARY_CLEANUP',
-    // Phase 92.1 plan 01: four long GOG library ops (the offline-installer check left with its TS caller, 98.1-14). gog_refresh lists the whole account and loads every game's metadata, gog_install_info
+    // Phase 92.1 plan 01: three long GOG library ops (the offline-installer check left with its TS caller, 98.1-14). gog_install_info
     // runs `gogdl info` and the GOG network, gog_list_updateable asks GOG for the builds of every installed game, and
     // gog_check_offline_installer runs gogdl and the network, with no timeout in the TS they replace; the app shutdown ends them. Not
     // dialog channels. The other eight GOG library channels stay on the generic bound.
-    'RUST_GOG_REFRESH',
     'RUST_GOG_INSTALL_INFO',
     'RUST_GOG_LIST_UPDATEABLE',
     // Phase 92.1 plan 02 (2026-12-13): ten more GOG channels (install, update, move_install, repair, import, force_uninstall, default_save_paths, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
@@ -288,12 +286,11 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_GOG_MOVE_INSTALL',
     'RUST_GOG_REPAIR',
     'RUST_GOG_SYNC_SAVES',
-    // Phase 92.3 plan 01: ten long Amazon (nile) library ops. refresh syncs the library and reloads it, install_info and list_updates
+    // Phase 92.3 plan 01: long Amazon (nile) library ops. install_info and list_updates
     // run nile and the Amazon network, install and update are downloads as long as the game is big, repair re-verifies and
     // re-downloads, import reads the game folder and runs nile, move_install copies the
     // install folder; none had a timeout in the TS they replace. The other seven Amazon
     // channels stay on the generic bound. Not dialog channels.
-    'RUST_NILE_REFRESH',
     'RUST_NILE_INSTALL_INFO',
     'RUST_NILE_LIST_UPDATES',
     'RUST_NILE_INSTALL',
@@ -329,8 +326,8 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
   // WR-07: a channel that outlasts the generic 60 s cap but is not unbounded carries a finite ceiling, so a lost reply
   // cannot hang its caller. (The two known-fix channels that opened this list were retired in 98.2-02.)
   test('the long channels are out of the unbounded list and carry a finite long ceiling', () => {
-    // Phase 90 (P-08): the Steam services' acquire and Refresh share the same finite ceiling.
-    const STEAMSVC = ['RUST_STEAMSVC_SESSION_ACQUIRE', 'RUST_STEAMSVC_REFRESH']
+    // Phase 90 (P-08): the Steam services' acquire has a finite ceiling (its Refresh channel retired in 98.2-16).
+    const STEAMSVC = ['RUST_STEAMSVC_SESSION_ACQUIRE']
     // Phase 90.1 plan 19 (2026-12-04, Headline 11): the bounded Steam install ops that still outlast the generic 60 s cap.
     // 95.3-20: the update estimate and the bridge update context are retired; the bridge update asks for them in process.
     const STEAMINSTALL = [

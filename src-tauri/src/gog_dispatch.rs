@@ -66,12 +66,12 @@ use serde_json::json;
 use crate::inprocess_args::{
     GogAchievementsArgs, GogChangePinnedStatusArgs, GogCheckOfflineInstallerArgs,
     GogExecutableArgs, GogExtraInfoArgs, GogImportArgs, GogLaunchOptionsArgs, GogPlaytimeGetArgs,
-    GogPresenceSettingChangedArgs, GogProductApiArgs, GogUninstallArgs,
+    GogPresenceSettingChangedArgs, GogProductApiArgs, GogRefreshArgs, GogUninstallArgs,
 };
 use crate::ipc_contract::{
     GogApplyMacArchArgs, GogClearCacheArgs, GogInstallArgs, GogInstallInfoArgs,
     GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs, GogRedistQueueElementArgs,
-    GogRefreshArgs, GogRefreshInstalledArgs, GogRepairArgs, GogSyncSavesArgs, GogUpdateArgs,
+    GogRefreshInstalledArgs, GogRepairArgs, GogSyncSavesArgs, GogUpdateArgs,
 };
 
 /// The one context, set once by [`install`].

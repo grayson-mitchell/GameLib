@@ -632,7 +632,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // notice-sequence arm (its one sender was the bridge uninstall) retired. Measured 210.
     // 98.2-13 (2026-12-19): 210 -> 202, the three runner imports, the GOG executable and product API, the Epic status,
     // shortcuts add and settings config write arms retired (the import is native). Measured 202.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(202)
+    // 98.2-16 (2026-12-20): 202 -> 196, the six refresh arms retired (the refresh is native). Measured 196.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(196)
     expect(router).not.toContain('_ =>')
   })
 
@@ -853,8 +854,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 90.2 plan 26 (2026-12-05): steamsvc_ensure_client_ready is retired with its uncalled shim; the gate runs in
       // process inside steaminstall_handoff (and the install op the steamlaunch and steambridge routes run).
       'steamsvc_note_auth_trigger',
-      'steamsvc_note_refresh_trigger',
-      'steamsvc_refresh',
       // Phase 90.1 plan 19: the Steam install ops. PROVEN: `steaminstall_dispatch::tests` drives each arm's two decodes, the
       // not-ready answer and a scripted crate answer over fake ports; `gamelib-steaminstall`'s goldens replay the crate.
       'steaminstall_cancel',
@@ -1090,7 +1089,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'legendary_move_install',
       'legendary_import',
       'legendary_sync_saves',
-      'legendary_refresh',
       'legendary_refresh_installed',
       'legendary_get_install_info',
       'legendary_list_updateable',
@@ -1101,7 +1099,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'gog_library_snapshot',
       'gog_install_info',
       'gog_list_updateable',
-      'gog_refresh',
       'gog_refresh_installed',
       'gog_apply_mac_arch',
       'gog_executable',
@@ -1122,7 +1119,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'gog_redist_queue_element',
       // Phase 92.3 plan 01: the seventeen Amazon channels the 92.3 router reaches over `rustInvoke` (`nile_dispatch::rpc_nile_op`). PROVEN: `nile_dispatch::tests` drives the not-ready and fixed bad-args answers; `nileChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
       'nile_library_snapshot',
-      'nile_refresh',
       'nile_refresh_installed',
       'nile_install_info',
       'nile_list_updates',
@@ -1161,9 +1157,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 98.1 plan 05: the writer's several-key write for one game. PROVEN: `settings_native::tests` drives the arm's merge,
       // its refusals and its bad-args; `rust_dispatch`'s routing is its exhaustive match.
       'settings_write_config',
-      // Phase 94 plan 29 (D-24): the sidecar's remaining Humble call (`humbleOwnership.ts`; the probe and the signed-in read left in 92.3-19). PROVEN: `humble_dispatch::tests`
-      // drives the op through `gamelib_humble::dispatch_sync` (not-ready before the context installs, the fixed bad-args, and the recorded answers).
-      'humble_recompute_ownership',
       // 97.3-12: the composed bridge bottle settings of one app. PROVEN: `steambridge_dispatch::session_tests` drives the strict decode and the
       // not-ready word; `gamelib-steambridge`'s `head::settings` tests drive the runner, engine and stock arms and the live flag.
       'steambridge_bridge_bottle_settings',

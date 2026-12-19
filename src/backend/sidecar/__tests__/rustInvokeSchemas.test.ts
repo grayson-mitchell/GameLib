@@ -73,8 +73,6 @@ import {
   RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMSVC_CHANNELS,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
-  RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_WINDOWS_SHELL_FOLDER_READ
 } from 'common/types/sidecarTransport'
@@ -250,7 +248,8 @@ describe('rustInvokeArgs', () => {
     // notice-sequence channel retired. Measured 210.
     // 98.2-13 (2026-12-19): 210 -> 202, the three runner imports, the GOG executable and product API, the Epic status
     // check, the shortcuts add and the settings config write retired (the import is native). Measured 202.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(202)
+    // 98.2-16 (2026-12-20): 202 -> 196, the six refresh channels retired (the refresh is native). Measured 196.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(196)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -615,11 +614,12 @@ describe('rustInvokeArgs', () => {
       }
     })
 
-    it('has exactly four channels, none of which takes a token', () => {
+    it('has exactly two channels, none of which takes a token', () => {
       // 90.2-26 (2026-12-05): 7 -> 6, steamsvc_ensure_client_ready retired with its uncalled shim.
       // 97.3-17: 6 -> 5, steamsvc_session_acquire_open retired with its shim.
       // 92.3-20: 5 -> 4, steamsvc_probe_credential retired with its shim.
-      expect(RUST_STEAMSVC_CHANNELS).toHaveLength(4)
+      // 98.2-16: 4 -> 2, steamsvc_note_refresh_trigger and steamsvc_refresh retired (the refresh is native).
+      expect(RUST_STEAMSVC_CHANNELS).toHaveLength(2)
       for (const channel of RUST_STEAMSVC_CHANNELS) {
         const schema = JSON.stringify(
           z.toJSONSchema(rustInvokeArgs[channel], { io: 'input' })
@@ -663,35 +663,6 @@ describe('rustInvokeArgs', () => {
         [{ trigger: 'login', extra: 1 }],
         [{}],
         []
-      ]) {
-        expect(schema.safeParse(bad).success).toBe(false)
-      }
-    })
-
-    it('steamsvc_note_refresh_trigger takes two bounded nullable strings', () => {
-      const schema = rustInvokeArgs[RUST_STEAMSVC_NOTE_REFRESH_TRIGGER]
-      expect(
-        schema.safeParse([{ runner: null, origin: 'steam-login' }]).success
-      ).toBe(true)
-      expect(
-        schema.safeParse([{ runner: 'steam', origin: null }]).success
-      ).toBe(true)
-      for (const bad of [
-        [{ runner: 'steam' }],
-        [{ runner: 'steam', origin: 'x'.repeat(65) }],
-        [{ runner: 'steam', origin: null, extra: 1 }]
-      ]) {
-        expect(schema.safeParse(bad).success).toBe(false)
-      }
-    })
-
-    it('steamsvc_refresh takes no argument: the folders and the apps in flight are Rust-derived', () => {
-      const schema = rustInvokeArgs[RUST_STEAMSVC_REFRESH]
-      expect(schema.safeParse([]).success).toBe(true)
-      for (const bad of [
-        [{}],
-        [{ roots: { steamRoot: '/steam' } }],
-        [{ inFlight: ['10'] }]
       ]) {
         expect(schema.safeParse(bad).success).toBe(false)
       }

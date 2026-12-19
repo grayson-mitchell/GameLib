@@ -146,7 +146,6 @@ function libraryInitBoundedCalls(source: string): number {
  *   - get_install_info (91.1-26, G-91.1-4): `legendary info` up to four times (a manifest-less answer is asked for again three times).
  *   - game_info (91.1-23): reads one metadata file.
  *   - refresh_installed (91.1-23): reads two files.
- *   - refresh (91.1-26, G-91.1-4): legendary's account list, then every title's metadata for the whole account; a fresh sign-in is the slow case.
  *   - clear_cache (91.2-10, research gap 2): three store clears, no child.
  *   - cleanup (91.2-10, research gap 2): runs `legendary cleanup`, which the TS ran fire-and-forget with no timeout; Rust bounds its silence (D-51's idle bound).
  */
@@ -159,7 +158,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_LIST_UPDATEABLE: 'unbounded',
   RUST_LEGENDARY_GET_INSTALL_INFO: 'unbounded',
   RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
-  RUST_LEGENDARY_REFRESH: 'unbounded',
   RUST_LEGENDARY_INSTALL: 'unbounded',
   RUST_LEGENDARY_IS_LOGGED_IN: 'bounded',
   RUST_LEGENDARY_LIBRARY_SNAPSHOT: 'bounded',
@@ -191,6 +189,8 @@ const IN_PROCESS_ONLY_OPS: readonly string[] = [
   // force-uninstall in process; neither has a TypeScript sender.
   'legendary_uninstall',
   'legendary_force_uninstall',
+  // 98.2-16: the library refresh is native; `refresh_native.rs` calls the op in process.
+  'legendary_refresh',
   'legendary_library_init'
 ]
 
