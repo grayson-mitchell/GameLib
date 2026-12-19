@@ -1770,13 +1770,13 @@ fn a_program_that_cannot_be_started_is_a_fixed_error_and_changes_nothing() {
     );
 }
 
-/// 98.2-19: the caller's protected roots reach the old folder's delete. The real mover and the real safety guard run
-/// over a temporary directory: an old folder that is one of those roots (a default install path, say) is left in place,
-/// and the same move without the list removes it. The mover takes the files themselves either way (`rsync
-/// --remove-source-files`, or `mv`): what the guard keeps is the folder.
+/// 98.2-19, 98.2-20: the caller's protected roots reach the move. The real mover and the real safety guard run over a
+/// temporary directory: an old folder that is one of those roots (a default install path, say) is refused before any
+/// file is taken, and the same move without the list moves it and removes the old folder. Before 98.2-20 the mover had
+/// already taken the files (`rsync --remove-source-files`, or `mv`) when the guard was asked about the folder.
 #[cfg(unix)]
 #[test]
-fn an_old_folder_that_is_a_callers_protected_root_is_not_deleted() {
+fn an_old_folder_that_is_a_callers_protected_root_is_never_moved() {
     let top = golden_of(TRACER).to_value();
     for protected in [true, false] {
         let mut rig = rig(&top);
@@ -1808,9 +1808,18 @@ fn an_old_folder_that_is_a_callers_protected_root_is_not_deleted() {
         }
         let got = dispatch_sync(OP, &[args, host()], &rig.ctx).unwrap();
 
-        assert_eq!(got, json!({ "status": "done" }));
-        assert!(new_base.join(APP).join("Game.exe").is_file(), "not copied");
-        assert_eq!(old.is_dir(), protected, "protected: {protected}");
+        if protected {
+            assert_eq!(
+                got,
+                json!({ "status": "error", "error": gamelib_launch::move_install::SOURCE_PROTECTED })
+            );
+            assert!(old.join("Game.exe").is_file(), "the files were taken");
+            assert!(!new_base.join(APP).exists(), "something was moved");
+        } else {
+            assert_eq!(got, json!({ "status": "done" }));
+            assert!(new_base.join(APP).join("Game.exe").is_file(), "not copied");
+            assert!(!old.is_dir(), "the old folder was kept");
+        }
     }
 }
 
@@ -1890,6 +1899,8 @@ fn deltas_names_the_replay_differences() {
             "move-folder-without-a-name-is-no-install-path",
             "move-logs-name-no-path",
             "move-old-folder-delete-through-safety",
+            // 98.2-20 (2026-12-20): the source check before any file moves.
+            "move-refuses-a-protected-or-overlapping-source",
             "move-start-failure-text",
             "move-windows-destination-is-win32",
             "move-windows-robocopy-copies-then-deletes-through-safety",

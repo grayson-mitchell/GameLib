@@ -36,10 +36,13 @@ own protected roots uses that one function" is therefore met for the shell's dow
 - Not audited for this: the trust-rooted deletes in `gamelib-shortcuts` (`remove.rs`, `steam/art.rs`) and
   `gamelib-steambridge` `clone/fs.rs`.
 
-## From 98.2-19 (2026-12-20)
+## From 98.2-20 (2026-12-20)
 
-A runner move's protected roots guard only the old folder, not its files. `gamelib-launch` `move_on_unix` moves with
-`rsync --remove-source-files` (or `mv -f`), so the source's files leave before `remove_old_install` asks the safety
-guard about the folder. A move takes the files to the destination rather than deleting them, and the TypeScript did the
-same, but a recorded install path that names a protected folder would still have its contents moved. Checking the source
-with `check_removal` before the mover runs would refuse that move. It is every runner's mover and none of this plan's files.
+The source check a runner move makes before any file is moved (`gamelib-launch` `move_install.rs`, `source_refusal`)
+asks about protected folders and about the destination. It does not ask about the other installs: a recorded install
+path that holds another game's folder is still moved whole, that game's files included, and only the delete afterwards
+refuses. Nothing is deleted, but the other game's record then points at a folder that moved. Refusing such a source needs
+a decision on an unreadable census, which today refuses the delete only.
+
+`steamsvc_dispatch.rs` still has its own Rust copy of the macOS arch check for the Refresh path, beside
+`gamelib_app::install_reconcile` (noted by 98.2-17). 98.2-20 did not touch that file.

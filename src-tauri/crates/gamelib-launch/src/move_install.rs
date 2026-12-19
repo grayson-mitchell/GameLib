@@ -31,6 +31,10 @@
 //! whatever robocopy did. The TS also passed `/MIR`, which purges the destination's files the install does not have;
 //! `/E` copies the subfolders and purges nothing (`move-windows-robocopy-copies-without-purging`).
 //!
+//! Before any file is moved, both movers ask `gamelib-safety` about the source (98.2-20,
+//! `move-refuses-a-protected-or-overlapping-source`): an install folder that is or holds a protected folder, or that the
+//! destination is or lies inside, is refused and nothing is probed, run or deleted. The TS asked nothing.
+//!
 //! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
 
 use std::future::Future;
@@ -60,6 +64,14 @@ use crate::runner::stream::OutputSink;
 
 /// The TS answer when the title has no recorded install path.
 pub const NO_INSTALL_PATH: &str = "No install path found";
+
+/// The answer to a move of an install folder that is a protected folder, or holds one.
+pub const SOURCE_PROTECTED: &str =
+    "GameLib won't move this game: its install folder is a protected folder, or holds one.";
+
+/// The answer to a move into the folder the game is already in, or into the game's own folder.
+pub const DESTINATION_OVERLAPS: &str =
+    "GameLib won't move this game: the destination is the folder it is already in, or is inside it.";
 
 /// `RSYNC_PROBE_TIMEOUT_MS`.
 pub const RSYNC_PROBE_TIMEOUT: Duration = Duration::from_millis(5_000);
@@ -436,6 +448,96 @@ fn reason_category(items: &[gamelib_safety::wire::Item]) -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
+/// The check before any file is moved (98.2-20): why this install folder must not be moved, `None` when it may be.
+///
+/// The movers take the source's files (`rsync --remove-source-files`, `mv -f`, a robocopy followed by the delete), so
+/// the delete guard's answer afterwards comes too late for them. Two questions go to `gamelib-safety` here, read-only and
+/// over the recorded path and, when it is a link, the folder it names: is it a protected folder or does it hold one, and
+/// does it hold the destination or the folder the user chose. The second is data loss on its own: a destination that is
+/// the source holds every file already, and rsync then removes each one. A path the guard cannot read is refused too.
+/// The other installs are not asked about: the delete asks, and a list that could not be read refuses the delete only.
+fn source_refusal(
+    windows: bool,
+    guard: &RemovalGuard,
+    app_name: &str,
+    old_install_path: &str,
+    new_install_path: &str,
+) -> Option<(&'static str, String)> {
+    // The destination as this host's filesystem reads it: the movers' own on every real run.
+    let destination = destination_of(cfg!(windows), new_install_path, old_install_path);
+    let mut sources = vec![old_install_path.to_string()];
+    if let Ok(named) = std::fs::canonicalize(old_install_path) {
+        sources.push(named.to_string_lossy().into_owned());
+    }
+    let asked = [
+        (SOURCE_PROTECTED, guard.protected_roots.clone()),
+        (
+            DESTINATION_OVERLAPS,
+            destination
+                .into_iter()
+                .chain([new_install_path.to_string()])
+                .collect(),
+        ),
+    ];
+    for (answer, protected_roots) in asked {
+        // A caller that protects nothing asks nothing: the guard reads an empty list as no anchor at all.
+        if protected_roots.is_empty() {
+            continue;
+        }
+        let request = Request {
+            targets: sources
+                .iter()
+                .map(|path| Target {
+                    id: app_name.to_string(),
+                    path: path.clone(),
+                    kind: TargetKind::GameInstall,
+                    trust_root: None,
+                    executable: None,
+                })
+                .collect(),
+            known_installs: Some(Vec::new()),
+            self_key: Some(guard.self_key.clone()),
+            protected_roots,
+        };
+        let reply = check_removal(&request, CaseMode::Auto);
+        // A host cannot read another platform's paths: only a replay on a POSIX host asks about a win32 one.
+        let unreadable_here = windows
+            && !cfg!(windows)
+            && reply
+                .items
+                .iter()
+                .all(|item| matches!(item.reason, Reason::NotAbsolute | Reason::NoTrustRoot));
+        if !reply.overall.allows() && !unreadable_here {
+            return Some((answer, reason_category(&reply.items)));
+        }
+    }
+    None
+}
+
+/// [`source_refusal`] as the movers answer it: one warning with the reason category, and the fixed error.
+fn refuse_source(
+    sink: &dyn MoveSink,
+    windows: bool,
+    input: &MoveInput<'_>,
+    old_install_path: &str,
+) -> Option<MoveOutcome> {
+    let (answer, category) = source_refusal(
+        windows,
+        input.guard,
+        input.app_name,
+        old_install_path,
+        input.new_install_path,
+    )?;
+    sink.log(
+        Level::Warning,
+        Prefix::Backend,
+        &format!("Refused to move the install folder: {category}"),
+    );
+    Some(MoveOutcome::Error {
+        error: answer.to_string(),
+    })
+}
+
 /// Removes the old install after a move that exited 0: `check_removal`, then `remove_tree`. Anything but a removal is
 /// one warning with the reason category, and nothing else (the move is still done).
 async fn remove_old_install(spawner: &dyn MoveSpawner, sink: &dyn MoveSink, request: &Request) {
@@ -473,6 +575,9 @@ pub async fn move_on_unix(
     let Some(destination) = destination_of(false, input.new_install_path, install_path) else {
         return Ok(no_install_path());
     };
+    if let Some(refused) = refuse_source(sink.as_ref(), false, input, install_path) {
+        return Ok(refused);
+    }
 
     // D-35-19-07: probe the implementation, not the existence (macOS 15 ships openrsync as rsync).
     let probe_args = vec!["--version".to_string()];
@@ -647,6 +752,9 @@ pub async fn move_on_windows(
     let Some(destination) = destination_of(true, input.new_install_path, install_path) else {
         return Ok(no_install_path());
     };
+    if let Some(refused) = refuse_source(sink.as_ref(), true, input, install_path) {
+        return Ok(refused);
+    }
 
     let args: Vec<String> = [
         install_path,
