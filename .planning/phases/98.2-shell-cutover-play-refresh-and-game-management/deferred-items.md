@@ -35,3 +35,11 @@ own protected roots uses that one function" is therefore met for the shell's dow
 - `gamelib-knownfix`: `overlay/install.rs` passes its own `protected` list.
 - Not audited for this: the trust-rooted deletes in `gamelib-shortcuts` (`remove.rs`, `steam/art.rs`) and
   `gamelib-steambridge` `clone/fs.rs`.
+
+## From 98.2-18 (2026-12-20)
+
+Epic's move guard does not use the 98.2-03 protected roots. `gamelib-legendary` `game/move_install.rs` builds its
+`RemovalGuard` from the home folder and the app folder only (not `defaultInstallPath` or `sharedWinePrefix`), and
+`legendary_move_install` takes no `protectedRoots` argument (`MoveInstallWire` denies unknown fields), so neither the
+TypeScript router nor `gamelib_app::move_game` can hand it the longer list. GOG's and Amazon's ops do take it. The
+census of the other installs still guards Epic's old-folder delete. The crate was not in this plan's files.
