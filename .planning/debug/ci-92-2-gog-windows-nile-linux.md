@@ -1,5 +1,5 @@
 ---
-status: diagnosed
+status: awaiting_human_verify
 trigger: "G-92.2-CI-2: run 50469773343 (17ae78efd9), gamelib-gog golden_launch fails 8/27 on windows-latest; gamelib-nile install_stub fails on ubuntu-latest"
 created: 2026-12-20
 updated: 2026-12-20
@@ -10,7 +10,7 @@ updated: 2026-12-20
 hypothesis: both confirmed; both are test defects
 test: done (code, CI log, Python replica of the nile parser)
 expecting: n/a
-next_action: none here (goal: find_root_cause_only); apply the fix directions below and verify on three-OS CI
+next_action: the operator pushes main; read the Rust test run on all three legs
 bug_class: gog = Bohrbug (every Windows run); nile = timing-dependent (pipe coalescing)
 
 ## Symptoms
@@ -57,9 +57,16 @@ root_cause: |
   nile (test only): install_stub requires a real child's frames to be an ordered subset of one recorded pipe cut; a merged read
   legitimately yields frames outside it (parity with the TypeScript parser).
 fix: |
-  not applied (diagnose only).
-  gog: drop the verbatim prefix from the rig root at tests/launch_golden/mod.rs:1303 (as gamelib-nile testing::plain_root does).
-  nile: in install_stub.rs assert only cut-independent properties (well-formed, both sinks equal, percent non-decreasing, record
-  and log); golden_install.rs keeps the exact frames. Then the cfg(unix) gate can go (check on Windows), and fix the module doc.
-verification: none; needs a three-OS CI run
-files_changed: []
+  applied by plan 92.2-37, test-only.
+  2c48fa0387 (gog): the launch golden rig root goes through plain_root (tests/launch_golden/mod.rs).
+  b94db740bb (nile): install_stub checks only what pipe merges keep, with the merge test and the drain probe; its unix
+  gate is gone (tests/install_stub.rs).
+verification: |
+  macOS (2026-12-20, CARGO_TARGET_DIR=../GameLib-gate-target-922):
+  cargo test -p gamelib-gog --test golden_launch: 27 passed; --test golden_hooks: 8 passed.
+  cargo test -p gamelib-nile --test install_stub: 5 passed; --test golden_install: 4 passed.
+  Linux and Windows: owed. The human-gated three-OS CI run named in the 92.2-37 SUMMARY proves them, with the four things
+  to read there.
+files_changed:
+  - src-tauri/crates/gamelib-gog/tests/launch_golden/mod.rs
+  - src-tauri/crates/gamelib-nile/tests/install_stub.rs
