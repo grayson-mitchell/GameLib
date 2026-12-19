@@ -4,9 +4,12 @@
 //! (`src/backend/testUtils/uninstallOracle/`). A case holds the facts the callback read (`input`) and every call it made
 //! in order (`effects`), each Rust request with the reply it was given. The port here answers each call with the recorded
 //! reply and fails on the first call that is not the next recorded one.
+//!
+//! Where the port deliberately departs from the TypeScript, `deltas.json` names the departure, its reason and the effects
+//! each affected case has instead.
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -19,10 +22,10 @@ use serde_json::{json, Value};
 
 /// The fewest cases the family may hold. The replay fails below it, and so does the manifest's floor, so deleting goldens (or
 /// lowering the JSON alone) cannot turn the replay vacuous.
-const CASE_FLOOR: usize = 93;
+const CASE_FLOOR: usize = 94;
 
 /// The runners whose arm is not ported yet: their cases are counted and skipped.
-const PENDING_RUNNERS: [&str; 4] = ["legendary", "gog", "nile", "steam"];
+const PENDING_RUNNERS: [&str; 1] = ["steam"];
 
 fn family_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden/uninstall")
@@ -30,6 +33,25 @@ fn family_dir() -> PathBuf {
 
 fn read_json(path: &PathBuf) -> Value {
     serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// The named departures from the TypeScript: for each case they name, its name and the effects expected instead.
+fn deltas() -> BTreeMap<String, (String, Value)> {
+    let mut cases = BTreeMap::new();
+    for (delta, body) in read_json(&family_dir().join("deltas.json"))
+        .as_object()
+        .unwrap()
+    {
+        assert!(
+            !body["reason"].as_str().unwrap().is_empty(),
+            "{delta}: a delta needs a reason"
+        );
+        for (case, effects) in body["cases"].as_object().unwrap() {
+            let previous = cases.insert(case.clone(), (delta.clone(), effects.clone()));
+            assert!(previous.is_none(), "{case}: two deltas");
+        }
+    }
+    cases
 }
 
 /// Every case of the family: its name and its golden, sorted by name.
@@ -307,11 +329,11 @@ fn request_of(input: &Value, runner: Runner) -> UninstallRequest {
 }
 
 /// One case: every recorded effect, in order, and nothing more.
-fn replay(name: &str, golden: &Value) {
+fn replay(name: &str, golden: &Value, effects: &Value) {
     let input = &golden["input"];
     let runner = Runner::parse(&text(&input["runner"]))
         .unwrap_or_else(|| panic!("{name}: a runner with no arm"));
-    let port = Scripted::new(name, input, &golden["effects"]);
+    let port = Scripted::new(name, input, effects);
     uninstall(&request_of(input, runner), &port);
     assert_eq!(
         *port.remaining.borrow(),
@@ -325,7 +347,8 @@ fn replay(name: &str, golden: &Value) {
 #[test]
 fn every_ported_uninstall_case_replays() {
     let cases = goldens();
-    let (mut replayed, mut skipped) = (0, 0);
+    let mut deltas = deltas();
+    let (mut replayed, mut skipped, mut departed) = (0, 0, 0);
     for (name, golden) in &cases {
         let runner = golden["input"]["runner"].as_str().unwrap();
         assert!(name.starts_with(&format!("{runner}--")), "{name}");
@@ -333,13 +356,29 @@ fn every_ported_uninstall_case_replays() {
             skipped += 1;
             continue;
         }
-        replay(name, golden);
+        let effects = match deltas.remove(name) {
+            Some((delta, effects)) => {
+                assert_ne!(
+                    effects, golden["effects"],
+                    "{name}: {delta} changes nothing"
+                );
+                departed += 1;
+                effects
+            }
+            None => golden["effects"].clone(),
+        };
+        replay(name, golden, &effects);
         replayed += 1;
     }
+    assert!(
+        deltas.is_empty(),
+        "deltas naming no replayed case: {:?}",
+        deltas.keys()
+    );
     // Written past the harness's capture, so a skipped runner shows on a passing run too.
     writeln!(
         std::io::stderr(),
-        "uninstall goldens: {replayed} replayed, {skipped} skipped (pending {PENDING_RUNNERS:?})"
+        "uninstall goldens: {replayed} replayed ({departed} by a named delta), {skipped} skipped (pending {PENDING_RUNNERS:?})"
     )
     .unwrap();
     assert!(replayed > 0);

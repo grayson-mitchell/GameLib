@@ -23,7 +23,7 @@ import {
 } from '../harness'
 
 /** The fewest cases the family may hold; the Rust replay carries the same number. */
-const CASE_FLOOR = 93
+const CASE_FLOOR = 94
 
 const ALL_FILES: AppDataFile[] = ['settings', 'log', 'lastPlayLog', 'fix']
 const stored = { winePrefix: OWN_PREFIX, wineCrossoverBottle: 'Shared' }
@@ -114,6 +114,7 @@ const bottle = (reply: unknown) => ({
 })
 
 const NON_STEAM_EXTRAS: UninstallCase[] = [
+  extra('legendary', 'everything', everything),
   extra('legendary', 'settings-unreadable', {
     ...everything,
     stored: 'unreadable'
