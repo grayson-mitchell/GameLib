@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.2"
 current_phase_name: Amazon, sideload and sign-in probe, Rust side
 status: executing
-stopped_at: Phase 98 context gathered
-last_updated: "2026-12-19T00:42:03.592Z"
-last_activity: 2026-12-19
+stopped_at: Completed 92.2-37-PLAN.md
+last_updated: "2026-12-19T18:18:33.624Z"
+last_activity: 2026-12-20
 last_activity_desc: Phase 92.2 execution resumed (wave continue)
-state_head: 19248192b9dc15d94b053e090034e4d9f31dffab
+state_head: c72be27fa2d31f749ab59893b97a2fdf8ed5043f
 progress:
   total_phases: 47
   completed_phases: 31
-  total_plans: 945
-  completed_plans: 923
+  total_plans: 946
+  completed_plans: 926
   percent: 66
 ---
 
@@ -77,9 +77,9 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 92.2 (Amazon, sideload and sign-in probe, Rust side) — EXECUTING
-Plan: 30 of 36
+Plan: 37 of 37
 Status: Executing Phase 92.2
-Last activity: 2026-12-19 — Phase 92.2 execution resumed (wave continue)
+Last activity: 2026-12-20 — Phase 92.2 execution resumed (wave continue)
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 66%)
@@ -1025,6 +1025,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.2 P20 | one session | 3 tasks | 13 files |
 | Phase 97.3 P18 | 38 min | 3 tasks | 26 files |
 | Phase 97.3 P19 | 61min | 2 tasks | 22 files |
+| Phase 92.2 P37 | 6min | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -2468,6 +2469,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.3]: 97.3-18: lint errors and 11 darwin clippy warnings inherited from main (92.3) left unfixed and no ceiling raised; logged in the phase deferred-items.md
 - [Phase 97.3]: battery_head for the live gate is 6fa711666e; only the named known-noise tests failed on it
 - [Phase 97.3]: 97.3-19 ran pnpm test with a scratch lsof wrapper: an unscoped lsof never returns on this machine while processes are wedged (deferred-items.md)
+- [Phase 92.2]: Plan 37: G-92.2-CI-2 fixed in the tests only (gog rig plain root, nile install_stub cut-independent); three-OS CI proof is owed to a human-gated push of main
 
 ### Pending Todos
 
@@ -2933,9 +2935,9 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-17T10:13:36.724Z
-Stopped at: Phase 98 context gathered
-Resume file: .planning/phases/98-shell-cutover/98-CONTEXT.md
+Last session: 2026-12-19T18:17:59.133Z
+Stopped at: Completed 92.2-37-PLAN.md
+Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 
