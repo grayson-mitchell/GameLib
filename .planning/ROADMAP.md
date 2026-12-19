@@ -1982,7 +1982,7 @@ Gap closure (92.2-VERIFICATION, 2026-12-19):
 
 Gap closure (92.2-UAT, 2026-12-20):
 **Wave 1**
-- [ ] 92.2-37-PLAN.md — Test-only: gog launch rig roots at the plain path (Windows); nile install_stub checks only what any pipe cut keeps, on every OS (Linux); three-OS CI proof is a human-gated push (G-92.2-CI-2)
+- [ ] 92.2-37-PLAN.md — Test-only: gog launch rig roots at the plain path (Windows); nile install_stub checks only what pipe merges keep, plus a drain check, on every OS (Linux); three-OS CI proof is a human-gated push (G-92.2-CI-2)
 
 ### Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate (INSERTED)
 
