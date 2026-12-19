@@ -1913,6 +1913,32 @@ mod tests {
         serde_json::from_str(rest.trim()).expect("tail is JSON")
     }
 
+    /// 98.2-22 (SC2, T-98.2-61): the update check is a native invoke of the `app-shell` slice that takes no argument. In a
+    /// test process nothing installed the check's context, so a well-formed call answers its fixed not-ready word.
+    #[test]
+    fn native_manifest_check_game_updates_takes_no_argument_and_reaches_the_rust_check() {
+        let m = manifest();
+        let spec = &m["channels"]["checkGameUpdates"];
+        assert_eq!(spec["slice"], APP_SHELL_SLICE);
+        assert_eq!(spec["kind"], "invoke");
+        let router = router();
+        let ctx = router.ctx();
+        let handler = router
+            .invoke_handler("checkGameUpdates")
+            .expect("a native handler");
+        let invalid = vectors(spec, "invalid");
+        assert!(!invalid.is_empty());
+        for args in invalid {
+            let err = run(handler, &ctx, &args).expect_err("an argument is refused");
+            assert_eq!(tail(&err)["channel"], "checkGameUpdates", "{err}");
+        }
+        assert_eq!(vectors(spec, "valid"), vec![Vec::<Value>::new()]);
+        assert_eq!(
+            run(handler, &ctx, &[]),
+            Err("checkGameUpdates:not-ready".to_string())
+        );
+    }
+
     #[test]
     fn native_router_invoke_keys_equal_generated_native_invoke_set() {
         let router = router();
