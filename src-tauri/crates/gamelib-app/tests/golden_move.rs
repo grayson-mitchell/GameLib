@@ -7,12 +7,15 @@
 //!
 //! Where the port deliberately departs from the TypeScript, `deltas.json` names the departure, its reason and the effects
 //! and answer each affected case has instead.
+//!
+//! A case's `tree` is built under its own temporary directory, which `<HOME>` in the golden stands for: the Steam arm's
+//! folder checks read it. Nothing is moved or deleted by anything replayed here.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gamelib_app::files::Flavour;
 use gamelib_app::import::{DialogText, Text};
@@ -33,8 +36,8 @@ const RUNNER_FLOORS: [(&str, usize); 5] = [
     ("steam", 57),
 ];
 
-/// The runners whose arms are not ported yet (98.2-19 empties the list). Their cases are counted and skipped.
-const PENDING_RUNNERS: &[&str] = &["steam"];
+/// The runners whose arms are not ported yet. Their cases are counted and skipped. Empty since 98.2-19, and held empty.
+const PENDING_RUNNERS: &[&str] = &[];
 
 /// The argument of each move op the shell puts the census into (`CENSUS_OPS`, `safety_dispatch.rs`).
 const CENSUS_SLOTS: [(&str, usize); 3] = [
@@ -91,6 +94,93 @@ fn goldens() -> Vec<(String, Value)> {
 fn text(value: &Value) -> String {
     value.as_str().unwrap().to_string()
 }
+
+/// `value` with every `<HOME>` in every string replaced by `root`.
+fn homed(value: &Value, root: &str) -> Value {
+    match value {
+        Value::String(text) => Value::String(text.replace("<HOME>", root)),
+        Value::Array(items) => Value::Array(items.iter().map(|item| homed(item, root)).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(key, item)| (key.clone(), homed(item, root)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// The temporary directory of one case, holding its tree. Its read-only folders are made writable again and the whole
+/// directory removed on drop.
+struct Tree {
+    root: PathBuf,
+    read_only: Vec<PathBuf>,
+}
+
+impl Tree {
+    /// Builds `tree` under a fresh directory. Every entry must be under `<HOME>`.
+    fn build(name: &str, tree: &Value) -> Tree {
+        let made = std::env::temp_dir().join(format!(
+            "gamelib-app-golden-move-{}-{name}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&made);
+        fs::create_dir_all(&made).unwrap();
+        let mut built = Tree {
+            root: fs::canonicalize(&made).unwrap(),
+            read_only: Vec::new(),
+        };
+        let at = |root: &Path, entry: &Value| {
+            let path = text(entry);
+            let rest = path
+                .strip_prefix("<HOME>")
+                .unwrap_or_else(|| panic!("{name}: {path} is outside the case's directory"));
+            root.join(rest.trim_start_matches('/'))
+        };
+        for entry in tree.as_array().unwrap() {
+            if let Some(dir) = entry.get("dir") {
+                fs::create_dir_all(at(&built.root, dir)).unwrap();
+            } else if let Some(file) = entry.get("file") {
+                let file = at(&built.root, file);
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(file, "").unwrap();
+            } else if let Some(link) = entry.get("link") {
+                let link = at(&built.root, link);
+                fs::create_dir_all(link.parent().unwrap()).unwrap();
+                #[cfg(unix)]
+                std::os::unix::fs::symlink(at(&built.root, &entry["to"]), link).unwrap();
+            } else {
+                let folder = at(&built.root, &entry["readOnly"]);
+                built.read_only.push(folder);
+            }
+        }
+        for folder in &built.read_only {
+            set_mode(folder, 0o500);
+        }
+        built
+    }
+
+    fn root(&self) -> &str {
+        self.root.to_str().unwrap()
+    }
+}
+
+impl Drop for Tree {
+    fn drop(&mut self) {
+        for folder in &self.read_only {
+            set_mode(folder, 0o700);
+        }
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+#[cfg(unix)]
+fn set_mode(folder: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[cfg(not(unix))]
+fn set_mode(_folder: &Path, _mode: u32) {}
 
 /// Answers each call with what is recorded for it.
 struct Scripted<'a> {
@@ -211,17 +301,26 @@ fn every_golden_move_is_reproduced() {
         assert!(held >= floor, "{runner}: {held} cases, floor {floor}");
     }
 
+    assert_eq!(PENDING_RUNNERS, [] as [&str; 0], "every arm is ported");
     let mut deltas = deltas();
     let mut replayed = 0usize;
     let mut pending = 0usize;
     for (name, golden) in &cases {
-        let input = &golden["input"];
-        let runner = text(&input["runner"]);
+        let runner = text(&golden["input"]["runner"]);
         if PENDING_RUNNERS.contains(&runner.as_str()) {
             pending += 1;
             continue;
         }
-        let delta = deltas.remove(name);
+        // The Steam move is macOS only; its trees need symlinks and read-only modes a Windows runner cannot build.
+        if cfg!(windows) && runner == "steam" {
+            deltas.remove(name);
+            pending += 1;
+            continue;
+        }
+        let tree = Tree::build(name, &golden["tree"]);
+        let golden = &homed(golden, tree.root());
+        let input = &golden["input"];
+        let delta = deltas.remove(name).map(|delta| homed(&delta, tree.root()));
         let expected = match &delta {
             Some(delta) => {
                 assert_ne!(
