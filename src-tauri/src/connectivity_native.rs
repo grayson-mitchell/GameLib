@@ -7,7 +7,8 @@
 //!
 //! **Rust shutdown contract.** Each probe round is one task holding a `gamelib_core::shutdown::global()` `Registrant` for exactly as long
 //! as it is in flight; every task (round, countdown tick) watches `global().token()`, so exit never waits on a probe. Each request is
-//! bounded by the 10 s probe timeout. Nothing here spawns a child process.
+//! bounded by the 10 s probe timeout. A wait for the connection ([`ConnectivityOwner::run_once_when_online`]) holds one registrant,
+//! takes its bound from the caller and ends on the token. Nothing here spawns a child process.
 //!
 //! T-98-24: the renderer's status is a hint, and only the three status words pass the manifest. A renderer claim is corrected by the next
 //! probe or watch. T-98-26: the probes send nothing about the user; a probe error is logged as a fixed word, never with its URL.
@@ -29,6 +30,7 @@ use std::pin::Pin;
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::Duration;
+use tokio::sync::watch;
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::Instant;
 
@@ -97,6 +99,8 @@ pub(crate) struct ConnectivityOwner {
     sinks: Arc<dyn Sinks>,
     shutdown: Shutdown,
     runtime: tokio::runtime::Handle,
+    /// Whether the last status was `online`, for the waits.
+    online: watch::Sender<bool>,
 }
 
 /// The answer of one probe round before it becomes an event.
@@ -176,6 +180,7 @@ impl ConnectivityOwner {
             sinks,
             shutdown,
             runtime,
+            online: watch::Sender::new(false),
         })
     }
 
@@ -222,6 +227,59 @@ impl ConnectivityOwner {
         self.handle(Event::SetStatus {
             status,
             source: Some(SOURCE_RENDERER.to_string()),
+        });
+    }
+
+    /// Runs `work` once the status is `online`: at once when it already is, otherwise at the next change to it (the TypeScript's
+    /// `runOnceWhenOnline`). Returns at once.
+    ///
+    /// The wait is bounded: after `bound` one line is logged and `work` is dropped, and the shutdown token drops it too. A registrant
+    /// named `name` is held from this call until the wait ends or `work` returns. `work` runs on a plain thread of its own, so it may
+    /// call a crate port (`dispatch_sync` refuses under a runtime context).
+    pub(crate) fn run_once_when_online(
+        self: &Arc<Self>,
+        name: &'static str,
+        bound: Duration,
+        work: impl FnOnce() + Send + 'static,
+    ) {
+        let registrant = self.shutdown.register(name);
+        let token = self.shutdown.token();
+        let mut online = self.online.subscribe();
+        let sinks = Arc::clone(&self.sinks);
+        self.runtime.spawn(async move {
+            let seen = tokio::select! {
+                biased;
+                _ = token.cancelled() => return,
+                seen = tokio::time::timeout(bound, online.wait_for(|online| *online)) => {
+                    // `Ok(false)` is an owner that is gone: no status can change any more.
+                    seen.map(|changed| changed.is_ok())
+                }
+            };
+            match seen {
+                Ok(true) => {
+                    let spawned = thread::Builder::new()
+                        .name(name.to_string())
+                        .spawn(move || {
+                            let _held = registrant;
+                            // A panic in the work ends this thread only.
+                            let _ = catch_unwind(AssertUnwindSafe(work));
+                        });
+                    if spawned.is_err() {
+                        sinks.log(
+                            LogLevel::Error,
+                            &format!("Connectivity: no thread for {name}, it was not run"),
+                        );
+                    }
+                }
+                Ok(false) => {}
+                Err(_) => sinks.log(
+                    LogLevel::Info,
+                    &format!(
+                        "Connectivity: still not online after {} s, {name} was not run",
+                        bound.as_secs()
+                    ),
+                ),
+            }
         });
     }
 
@@ -302,7 +360,11 @@ impl ConnectivityOwner {
                     this.handle(event);
                 });
             }
-            Effect::StatusChanged(status) => self.sinks.status_changed(status),
+            Effect::StatusChanged(status) => {
+                self.online
+                    .send_replace(status == ConnectivityStatus::Online);
+                self.sinks.status_changed(status);
+            }
             Effect::Log { level, line } => self.sinks.log(level, &line),
         }
     }

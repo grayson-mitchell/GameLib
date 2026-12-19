@@ -21,6 +21,7 @@ use gamelib_legendary::ctx::LegendaryCtx;
 use gamelib_log::{Level, Prefix};
 use gamelib_nile::ctx::NileCtx;
 use serde_json::{json, Map};
+use std::time::Duration;
 
 use crate::in_app_dialog::{self, DialogButton, DialogFrame, RaisePolicy};
 
@@ -29,6 +30,15 @@ const REGISTRANT: &str = "app-clear-cache";
 
 /// The registrant held while `legendary cleanup` runs.
 const CLEANUP_REGISTRANT: &str = "app-clear-cache-cleanup";
+
+/// The registrant held while the version-change clear waits for a connection and runs.
+const WAIT_REGISTRANT: &str = "app-clear-cache-wait";
+
+/// How long the version-change clear waits for a connection. The TypeScript waited for the rest of the session, and the
+/// renderer sends that clear only once, at the first launch of a new version, so the bound is one day: longer than an
+/// offline stretch of a running launcher, and no wait is left without a limit. A clear that is dropped leaves the caches
+/// as they were, and the next online refresh rewrites them. Exit never waits for it (the shutdown token ends the wait).
+const ONLINE_WAIT_BOUND: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// What a thread that could not start is reported as.
 const NO_THREAD: &str = "could not start a thread";
@@ -88,7 +98,6 @@ fn amazon_over(ctx: Option<&Arc<NileCtx>>, keep_installed: bool) -> Result<(), S
 /// The shell's own contexts and bodies.
 struct ProdShell {
     engine: Arc<EngineCtx>,
-    wait: fn(Deferred),
 }
 
 impl ClearCacheShell for ProdShell {
@@ -113,7 +122,16 @@ impl ClearCacheShell for ProdShell {
     }
 
     fn wait_online(&self, work: Deferred) {
-        (self.wait)(work);
+        match connectivity_native::owner() {
+            Some(owner) => {
+                owner.run_once_when_online(WAIT_REGISTRANT, ONLINE_WAIT_BOUND, work);
+            }
+            None => gamelib_log::log(
+                Prefix::Backend,
+                Level::Warning,
+                "Clear Cache: no connectivity monitor, the caches were not cleared",
+            ),
+        }
     }
 
     fn raise_window(&self) {
@@ -121,11 +139,6 @@ impl ClearCacheShell for ProdShell {
             ui.raise_main_window();
         }
     }
-}
-
-/// The connectivity wait. 98.2-23 Task 2 supplies it; until then the deferred work is dropped, and no channel reaches it.
-fn wait_online(work: Deferred) {
-    drop(work);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -271,7 +284,6 @@ pub(crate) fn clear_cache_in_process(show_dialog: bool, from_version_change: boo
     let env = ClearCacheEnv {
         shell: Arc::new(ProdShell {
             engine: Arc::clone(&engine),
-            wait: wait_online,
         }),
         emitter: Arc::clone(&engine.emitter),
         engine,
@@ -285,7 +297,6 @@ mod tests {
     use super::*;
 
     use std::sync::Mutex;
-    use std::time::Duration;
 
     use gamelib_nile::library::stores::{self, NileCache, LIBRARY_KEY};
     use gamelib_store::json::Json;
