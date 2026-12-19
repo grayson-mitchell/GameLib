@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 8/25 plans executed
+**Plans:** 9/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3029,7 +3029,7 @@ Plans:
 **Wave 8**
 - [x] 98.2-08-PLAN.md — Uninstall goldens for every runner (census and self key pinned); non-Steam uninstall orchestration in gamelib-app
 **Wave 9**
-- [ ] 98.2-09-PLAN.md — Steam and bridge uninstall arms with their notices
+- [x] 98.2-09-PLAN.md — Steam and bridge uninstall arms with their notices
 **Wave 10**
 - [ ] 98.2-10-PLAN.md — Uninstall body on production ports over temp dirs; census on every guard request; recovery wire
 **Wave 11**
