@@ -1,0 +1,15 @@
+{
+  "channel": "steamPlayHere",
+  "args": [
+    "206060"
+  ],
+  "crate": {
+    "reply": {
+      "nope": 1
+    }
+  },
+  "calls": [
+    "206060"
+  ],
+  "answer": false
+}

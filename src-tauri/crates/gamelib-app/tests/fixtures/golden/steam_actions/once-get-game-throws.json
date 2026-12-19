@@ -1,0 +1,12 @@
+{
+  "channel": "steamLaunchWithoutSteamOnce",
+  "args": [
+    "206060"
+  ],
+  "crate": {
+    "error": "getGame failed"
+  },
+  "getGameThrows": true,
+  "calls": [],
+  "answer": false
+}

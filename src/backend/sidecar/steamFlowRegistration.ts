@@ -103,11 +103,9 @@ import { isMac } from '../constants/environment'
 // `runner === 'steam'` branch's own comment below.
 import type { BootServices } from '../services/types'
 import type LogWriter from '../logger/targetWriter'
-import { toView } from '../storeManagers/steam/bridge/directLaunchVerdictCore'
 // 96-17: the "Play here" kick is Rust's (`steambridge_play_here`), reached through its one shim and narrower.
 import { steambridgePlayHere } from '../storeManagers/steam/session/bridgeShims'
 import { parsePlayHereReply } from '../storeManagers/steam/session/bridgeReplies'
-import type { SteamDirectLaunchView } from 'common/types/steam'
 import { logInfo, logWarning, LogPrefix, RunnerToLogPrefixMap } from '../logger'
 import type { LaunchParams, Runner, StatusPromise } from 'common/types'
 // SHELL_WINDOW_FOCUSED: the third channel registerSteamFlows() below owns (quick-260908-ci2).
@@ -408,30 +406,6 @@ async function handleLaunch(
 const DIRECT_LAUNCH_APP_ID = /^\d{1,10}$/
 
 /**
- * quick 261117-p38 / q1t: the "Launch without Steam" verdict for a game's settings toggle. The
- * appId is renderer input, so it is validated first; any failure is 'error' (toggle hidden).
- */
-async function handleDirectLaunchVerdict(
-  deps: SteamFlowDeps,
-  appId: unknown
-): Promise<SteamDirectLaunchView> {
-  if (typeof appId !== 'string' || !DIRECT_LAUNCH_APP_ID.test(appId)) {
-    return { applies: false, reason: 'error' }
-  }
-  try {
-    return toView(
-      await deps.managers.library.steam.getGame(appId).getDirectLaunchVerdict()
-    )
-  } catch (err) {
-    logWarning(
-      [`steamDirectLaunchVerdict failed appId=${appId}:`, err],
-      LogPrefix.Steam
-    )
-    return { applies: false, reason: 'error' }
-  }
-}
-
-/**
  * Phase 81 D-05: the one-shot "Launch without Steam" from the refused-restart notice. The appId is
  * renderer input, so it is re-validated here (T-81-23); the backend re-derives the verdict inside
  * the dispatch (T-81-24). Any failure answers false.
@@ -512,11 +486,6 @@ export function registerSteamFlows(deps: SteamFlowDeps): void {
   )
   deps.ipc.handle('launch', (event: unknown, ...args: unknown[]) =>
     handleLaunch(deps, event, ...args)
-  )
-  deps.ipc.handle(
-    'steamDirectLaunchVerdict',
-    (_event: unknown, ...args: unknown[]) =>
-      handleDirectLaunchVerdict(deps, args[0])
   )
   deps.ipc.handle(
     'steamLaunchWithoutSteamOnce',

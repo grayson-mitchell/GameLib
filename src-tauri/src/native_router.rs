@@ -1384,6 +1384,12 @@ impl NativeRouter {
             "getSteamBridgeRoute",
             steamlaunch_dispatch::get_steam_bridge_route,
         );
+        // Phase 98.2 (98.2-04): the game page's Steam actions, the same slice over `gamelib_app::steam_actions`. The
+        // appId guard runs before any crate call and every failure answers closed; the sidecar registers none of them.
+        invoke.insert(
+            "steamDirectLaunchVerdict",
+            steamlaunch_dispatch::steam_direct_launch_verdict,
+        );
         // Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup's three renderer channels, run over the bottled context. The
         // setup runs as a task of the session runtime; the sidecar no longer registers any of them (one owner, no
         // fallback), and `isSteamBottleProvisioned` has no renderer caller and no channel.
@@ -2463,6 +2469,7 @@ mod tests {
     /// 90.2-22 (D-06): the Steam launch path's renderer reads and adoption actions, invoke-only on the
     /// `steamlaunch` slice.
     const STEAMLAUNCH_CHANNELS: &[&str] = &[
+        "steamDirectLaunchVerdict",
         "steamAdoptionStatus",
         "steamAdoptionRestartNow",
         "steamAdoptionOpenSteam",

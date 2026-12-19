@@ -20,10 +20,7 @@ const queuePush: FixtureTable<typeof downloadQueueFrontendMessagesArgs> = {
 }
 
 const steamAsync: FixtureTable<typeof steamAsyncArgs> = {
-  steamDirectLaunchVerdict: {
-    valid: [['570']],
-    invalid: [['abc'], ['12345678901'], [570], []]
-  },
+  // 98.2-04: steamDirectLaunchVerdict went native (the `steamlaunch` slice); its vectors live in nativeChannels.json.
   steamLaunchWithoutSteamOnce: {
     valid: [['570']],
     invalid: [['abc'], ['12345678901'], [570], []]

@@ -10,9 +10,11 @@
 //! - [`exe_path`]: the `PATH` lookup behind `hasExecutable` (98.1-17), called by the shell's native handler.
 //! - [`files`]: path containment, the folder-open classification and the disk-space reply (98-08), called by the shell's native handlers.
 //! - [`game`]: the game page's `getGameInfo` reply shaping (98-10), called by the shell's native handlers; 98-11 and 98-12 add the other game channels.
+//! - [`steam_actions`]: the appId guard and reply shaping of the game page's three Steam actions (98.2-04), called by the shell's native handlers.
 
 pub mod connectivity;
 pub mod exe_path;
 pub mod files;
 pub mod game;
+pub mod steam_actions;
 pub mod store_embed;

@@ -1,0 +1,16 @@
+{
+  "channel": "steamDirectLaunchVerdict",
+  "args": [
+    "206060"
+  ],
+  "crate": {
+    "error": "steamlaunch_direct_launch_verdict:panic"
+  },
+  "calls": [
+    "206060"
+  ],
+  "answer": {
+    "applies": false,
+    "reason": "error"
+  }
+}

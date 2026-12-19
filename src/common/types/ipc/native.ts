@@ -67,6 +67,7 @@ import type {
   SteamAdoptionStatus,
   SteamBottleEligibilityVerdict,
   SteamBridgeRouteVerdict,
+  SteamDirectLaunchView,
   SteamOptInDlcInfo,
   SteamUpdateInfo,
   SteamUserData
@@ -778,6 +779,9 @@ export interface NativeAsync {
     appId: string,
     windowsBuildChosen?: boolean | null
   ) => Promise<SteamBridgeRouteVerdict>
+  // Phase 98.2 (98.2-04): the game page's Steam actions, the same slice over `gamelib_app::steam_actions`. `appId` is
+  // one string; anything but 1 to 10 digits makes no call and answers the closed value, as does any failure.
+  steamDirectLaunchVerdict: (appId: string) => Promise<SteamDirectLaunchView>
   // Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup, answered by the Rust `steamlaunch` slice over the bottled
   // context (the setup runs on the session runtime and can outlast a minute). `options` is absent, `null` or strictly
   // `{ bottleName?, wineVersion? }` (the zod tuple it replaced); a failure is a `status: 'error'` answer, never a

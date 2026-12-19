@@ -24,6 +24,7 @@
 //! Secret hygiene (T-28-04): nothing here logs an argument, a path or a token; errors are fixed codes.
 
 use super::*;
+use gamelib_app::steam_actions::{self, Shaped, SteamActionsPort};
 use gamelib_core::shutdown::global;
 use gamelib_steambridge::bottled::provision::{
     provision, ProvisionAnswer, ProvisionArgs, UNKNOWN_BIN,
@@ -598,6 +599,94 @@ where
 /// The TS handler's fail-closed catch: any failure (not ready, shutting down, a panic) answers `closed`.
 fn or_closed(out: Result<Value, String>, closed: Value) -> Value {
     out.unwrap_or(closed)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The game page's Steam actions (98.2-04): `gamelib_app::steam_actions` over the crate ops
+// ---------------------------------------------------------------------------------------------
+
+/// The three crate calls, made in this process the way their `rustInvoke` arms made them: the launch ops through
+/// [`run_installed`] (tracked by the registry, the appId held to a u32) and the kick through the bridge's dispatch.
+/// Each blocks, so it runs on a plain thread.
+struct CrateSteamActions;
+
+impl SteamActionsPort for CrateSteamActions {
+    fn direct_launch_verdict(&self, app_id: &str) -> Result<Value, String> {
+        run_installed(
+            "steamlaunch_direct_launch_verdict",
+            &[json!({ "appId": app_id })],
+        )
+    }
+
+    fn launch_without_steam_once(&self, app_id: &str) -> Result<Value, String> {
+        run_installed(
+            "steamlaunch_launch_without_steam_once",
+            &[json!({ "appId": app_id })],
+        )
+    }
+
+    fn play_here(&self, app_id: &str) -> Result<Value, String> {
+        crate::steambridge_dispatch::rpc_steambridge_play_here(&[json!({ "appId": app_id })])
+    }
+}
+
+/// The three actions' tuple: exactly one string. A string that is not 1 to 10 digits passes here and is answered closed
+/// by `steam_actions`, with no crate call.
+fn decode_action_app_id(args: &[Value]) -> Result<Value, ArgRejection> {
+    match args {
+        [] => Err(("(args)", "too_small")),
+        [app_id @ Value::String(_)] => Ok(app_id.clone()),
+        [_] => Err(("0", "invalid_type")),
+        _ => Err(("(args)", "too_big")),
+    }
+}
+
+/// Decodes, runs one action on a plain thread and answers its shaped reply; `closed` answers a thread that could not
+/// run. A failed call is logged under the Steam prefix with the appId (digits only by then) and the crate's fixed code.
+async fn steam_action(
+    channel: &'static str,
+    args: Vec<Value>,
+    action: fn(Option<&Value>, &CrateSteamActions) -> Shaped,
+    closed: Value,
+) -> Result<Value, String> {
+    let app_id = decode_action_app_id(&args)
+        .map_err(|(path, code)| invalid_args(channel, &[path], &[code]))?;
+    drop(args);
+    let shaped = crate::native_router::on_plain_thread("steamlaunch-native", move || {
+        action(Some(&app_id), &CrateSteamActions)
+    })
+    .await;
+    Ok(match shaped {
+        Ok(shaped) => {
+            if let Some((app_id, error)) = shaped.failure {
+                warn_steam_action(&format!("{channel} failed appId={app_id}: {error}"));
+            }
+            shaped.answer
+        }
+        Err(error) => {
+            warn_steam_action(&format!("{channel} failed: {error}"));
+            closed
+        }
+    })
+}
+
+fn warn_steam_action(line: &str) {
+    gamelib_log::log(
+        gamelib_log::Prefix::Steam,
+        gamelib_log::Level::Warning,
+        line,
+    );
+}
+
+/// The native `steamDirectLaunchVerdict` handler (the "Launch without Steam" toggle): whether this game may launch
+/// without Steam, without the launch plan. Any failure answers `{ applies: false, reason: 'error' }` (toggle hidden).
+pub(crate) fn steam_direct_launch_verdict(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(steam_action(
+        "steamDirectLaunchVerdict",
+        args,
+        steam_actions::verdict_view,
+        steam_actions::verdict_error_view(),
+    ))
 }
 
 /// The native `steamAdoptionStatus` handler (the game page's pending-adoption note): `adoption_status` over

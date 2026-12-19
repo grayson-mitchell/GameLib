@@ -22,7 +22,6 @@ pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("moveInstall", "98.2"),
     ("refreshLibrary", "98.2"),
     ("resetHeroic", "98.2"),
-    ("steamDirectLaunchVerdict", "98.2"),
     ("steamLaunchWithoutSteamOnce", "98.2"),
     ("steamPlayHere", "98.2"),
     ("uninstall", "98.2"),

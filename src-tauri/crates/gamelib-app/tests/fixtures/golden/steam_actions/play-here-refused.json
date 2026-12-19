@@ -1,0 +1,16 @@
+{
+  "channel": "steamPlayHere",
+  "args": [
+    "206060"
+  ],
+  "crate": {
+    "reply": {
+      "ok": false,
+      "reason": "bad-app-id"
+    }
+  },
+  "calls": [
+    "206060"
+  ],
+  "answer": false
+}

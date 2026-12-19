@@ -2994,19 +2994,15 @@
     {
       "channel": "steamDirectLaunchVerdict",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "pattern": "^\\d{1,10}$"
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; a string that is not 1 to 10 digits answers the error view and makes no call"
+        }
+      ],
+      "returns": "SteamDirectLaunchView"
     },
     {
       "channel": "steamLaunchWithoutSteamOnce",

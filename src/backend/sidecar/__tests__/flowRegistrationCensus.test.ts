@@ -223,7 +223,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Debug play-here-other-device (2026-11-30): invoke 7 -> 8 -- steamPlayHere, "Play here" on the Playing-on-another-device dialog.
   // Phase 90.2 (90.2-22, 2026-12-05): invoke 8 -> 7 -- steamAdoptionStatus went native (the `steamlaunch` slice).
   // Phase 90.2 (90.2-22, 2026-12-05): invoke 7 -> 5 -- steamAdoptionRestartNow and steamAdoptionOpenSteam went native.
-  'steamFlowRegistration.ts': { invoke: 5, send: 1 }
+  // Phase 98.2 Plan 04 / 98.2-04 (2026-12-19): invoke 5 -> 4 -- `steamDirectLaunchVerdict` is a native `steamlaunch` invoke.
+  'steamFlowRegistration.ts': { invoke: 4, send: 1 }
   // Phase 98 Plan 07 (2026-12-18): the `storeEmbedFlowRegistration.ts` row is gone -- its ten channels (nine invokes and the bounds send,
   // Phase 40 Plan 05) are native `app-shell` channels of the Rust router, and the module is deleted.
   // Phase 87 Plan 36 (D-23): the `wineToolsFlowRegistration.ts` row is gone -- its last channel (`runWineCommand`)
@@ -455,8 +456,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 31 -> 27 by Phase 98.1 Plan 11 (2026-12-19): the four runner channels went native and
  * `runnerMiscFlowRegistration.ts` is deleted. The floor is the measured count.
+ *
+ * Lowered 27 -> 26 by Phase 98.2 Plan 04 / 98.2-04 (2026-12-19): `steamDirectLaunchVerdict` went native. The floor is the
+ * measured count.
  */
-const REGISTRATIONS_FLOOR = 27
+const REGISTRATIONS_FLOOR = 26
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {

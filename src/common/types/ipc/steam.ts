@@ -6,7 +6,6 @@ import type {
   SteamBottleLaunchWaitingCause,
   SteamBridgeKnownBadReason,
   SteamBridgeRouteReason,
-  SteamDirectLaunchView,
   SteamRequestNoticePayload,
   SteamSetupDownloadProgress
 } from '../steam'
@@ -38,8 +37,8 @@ export const steamAsyncArgs = {
     optionalArg(refreshOrigin)
   ]),
   launch: z.tuple([launchParamsArg]),
-  // quick 261117-p38 / q1t: the "Launch without Steam" verdict for the per-game setting toggle.
-  steamDirectLaunchVerdict: z.tuple([z.string().regex(/^\d{1,10}$/)]),
+  // quick 261117-p38 / q1t: the "Launch without Steam" verdict for the per-game setting toggle is a native invoke
+  // since 98.2-04; it is declared in native.ts.
   // Phase 81 D-05: the one-shot "Launch without Steam" on a refused Play restart's notice.
   steamLaunchWithoutSteamOnce: z.tuple([z.string().regex(/^\d{1,10}$/)]),
   // Phase 81 D-01..D-03: the game page's pending-adoption read is a native invoke since 90.2-22 (the Rust
@@ -53,7 +52,6 @@ export const steamAsyncArgs = {
 interface SteamAsyncReturns {
   refreshLibrary: Promise<void>
   launch: StatusPromise
-  steamDirectLaunchVerdict: Promise<SteamDirectLaunchView>
   steamLaunchWithoutSteamOnce: Promise<boolean>
   /** True when the other device's play claim is gone and the renderer may press Play again. */
   steamPlayHere: Promise<boolean>

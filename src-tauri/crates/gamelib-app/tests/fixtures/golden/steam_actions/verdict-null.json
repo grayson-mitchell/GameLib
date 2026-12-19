@@ -1,0 +1,28 @@
+{
+  "channel": "steamDirectLaunchVerdict",
+  "args": [
+    null
+  ],
+  "crate": {
+    "reply": {
+      "kind": "answered",
+      "verdict": {
+        "applies": true,
+        "kind": "mac-native",
+        "warning": "none",
+        "launch": {
+          "binaryPath": "/games/x/x.app/Contents/MacOS/x",
+          "args": [
+            "-novid"
+          ],
+          "workingDir": "/games/x"
+        }
+      }
+    }
+  },
+  "calls": [],
+  "answer": {
+    "applies": false,
+    "reason": "error"
+  }
+}

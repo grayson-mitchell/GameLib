@@ -1,0 +1,15 @@
+{
+  "channel": "steamDirectLaunchVerdict",
+  "args": [
+    "206060"
+  ],
+  "crate": {
+    "error": "getGame failed"
+  },
+  "getGameThrows": true,
+  "calls": [],
+  "answer": {
+    "applies": false,
+    "reason": "error"
+  }
+}
