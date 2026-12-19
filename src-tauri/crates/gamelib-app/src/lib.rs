@@ -5,6 +5,7 @@
 //! starts a task, so the shell's shutdown contract (`gamelib_core::shutdown`, `gamelib-proc`) has nothing to hold in this
 //! crate; the shell owns every timer and spawn and feeds the results back in as events.
 //!
+//! - [`clear_cache`]: Clear Cache's order of work over ports (98.2-23); the shell adapts it in `clear_cache_native.rs`.
 //! - [`connectivity`]: the online monitor's state machine (98-04), wired into the shell by 98-09.
 //! - [`store_embed`]: the in-app store embed's arg repacking and reply shaping (98-07), called by the shell's native handlers.
 //! - [`exe_path`]: the `PATH` lookup behind `hasExecutable` (98.1-17), called by the shell's native handler.
@@ -22,6 +23,7 @@
 //! - [`updates`]: the update check and auto-update orchestration over ports (98.2-21); the shell adapts it in
 //!   `updates_native.rs`.
 
+pub mod clear_cache;
 pub mod connectivity;
 pub mod exe_path;
 pub mod files;

@@ -353,7 +353,7 @@ pub(crate) fn rpc_info_wiki_get(args: &[Value]) -> Result<Value, String> {
 }
 
 /// `info_wiki_cache_clear`: the one arg is `{}`. The caller is `clearCache`'s shim (86-23).
-fn wiki_cache_clear_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
+pub(crate) fn wiki_cache_clear_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     InfoWikiCacheClearArgs::from_args(args)?;
     gamelib_info::dispatch_sync("info_wiki_cache_clear", args, ctx)
 }
