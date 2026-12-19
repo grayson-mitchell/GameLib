@@ -480,6 +480,25 @@ mod tests {
     }
 
     #[test]
+    fn a_bottle_a_global_setting_names_is_not_removed() {
+        let home = FakeHome::new("engine-lifecycle-");
+        let (ctx, _log) = ctx_for(&home, idle());
+        seed(&bottles(&home).join("mine/system.reg"), "mine");
+        seed(
+            &ctx.paths.app_folder.join("config.json"),
+            &json!({ "version": "v0", "defaultSettings": {
+                "defaultInstallPath": bottles(&home).join("mine").to_string_lossy(),
+            } })
+            .to_string(),
+        );
+        assert_eq!(
+            remove_created_bottle_dir(&ctx, "mine"),
+            RemoveCreated::Refused
+        );
+        assert!(bottles(&home).join("mine/system.reg").exists());
+    }
+
+    #[test]
     fn a_bottle_is_removed_and_its_sibling_bottle_and_sibling_directories_are_not() {
         let home = FakeHome::new("engine-lifecycle-");
         let (ctx, log) = ctx_for(&home, idle());

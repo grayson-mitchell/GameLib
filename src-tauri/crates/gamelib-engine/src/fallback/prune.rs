@@ -483,6 +483,28 @@ mod tests {
     }
 
     #[test]
+    fn a_directory_a_global_setting_names_is_not_removed() {
+        let home = FakeHome::new("fallback-sweep-");
+        let ctx = ctx(&home);
+        let named = std::path::PathBuf::from(crate::engines::pinned_engine_root(&ctx)).join(".tmp-wine-x");
+        fs::create_dir_all(named.join("x")).unwrap();
+        fs::create_dir_all(&ctx.paths.app_folder).unwrap();
+        fs::write(
+            ctx.paths.app_folder.join("config.json"),
+            serde_json::json!({ "version": "v0", "defaultSettings": {
+                "defaultInstallPath": named.to_string_lossy(),
+            } })
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            remove_guarded(&Env::from_ctx(&ctx), &named),
+            Removal::Refused
+        );
+        assert!(named.join("x").is_dir());
+    }
+
+    #[test]
     fn the_sweep_guard_refuses_a_temp_named_directory_outside_the_engine_root() {
         let home = FakeHome::new("fallback-sweep-");
         let ctx = ctx(&home);
