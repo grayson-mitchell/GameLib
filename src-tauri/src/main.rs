@@ -199,6 +199,8 @@ mod store_native;
 mod store_policy;
 mod terminate_veto;
 mod tray;
+// 98.2-10: the Rust uninstall body over `gamelib_app::uninstall`.
+mod uninstall_native;
 mod wake_lock;
 mod wine_dispatch;
 mod wine_facts;
@@ -2095,7 +2097,7 @@ fn run_setup(
     let log_paths_user_data = log_paths
         .as_ref()
         .map(|paths| std::path::PathBuf::from(&paths.user_data));
-    app.manage(NativeRouter::new(Arc::new(NativeCtx {
+    let native_ctx = Arc::new(NativeCtx {
         host: Arc::new(AppNativeHost(app.handle().clone())),
         log_paths,
         store_host: Arc::clone(store_boot::host()),
@@ -2110,7 +2112,10 @@ fn run_setup(
         },
         store_queue: Default::default(),
         settings_queue: Default::default(),
-    })));
+    });
+    // 98.2-10: an uninstall asked from inside this process waits on the same settings queue as the renderer's channels.
+    uninstall_native::install(Arc::clone(&native_ctx));
+    app.manage(NativeRouter::new(native_ctx));
     let state = spawn_sidecar_state(app, store_boot_env.as_deref())?;
     start_single_instance_accept_loop(app, &state, primary_listener);
     install_os_deep_link_handler(app, &state);
@@ -2665,6 +2670,7 @@ mod tests {
         "tray.rs",
         "tray/icon.rs",
         "tray/recent.rs",
+        "uninstall_native.rs",
         "wake_lock.rs",
         "wake_lock/linux.rs",
         "wake_lock/macos.rs",
@@ -2776,6 +2782,7 @@ mod tests {
         include_str!("tray.rs"),
         include_str!("tray/icon.rs"),
         include_str!("tray/recent.rs"),
+        include_str!("uninstall_native.rs"),
         include_str!("wake_lock.rs"),
         include_str!("wake_lock/linux.rs"),
         include_str!("wake_lock/macos.rs"),

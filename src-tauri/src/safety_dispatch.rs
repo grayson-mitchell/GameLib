@@ -68,6 +68,12 @@ pub(crate) fn census_over(
     .flatten()
 }
 
+/// Every installed game over `stores`, none left out: what a Steam route's removal facts carry (the Steam crate drops the
+/// game's own entry). `None` is "a source could not be read", as [`census_over`].
+pub(crate) fn census_all(stores: &CensusStores<'_>) -> Option<Vec<Known>> {
+    with_sources(stores, |sources| collect_known_installs(sources, None)).flatten()
+}
+
 /// The title of the game each key of `known` names, for the refusal notice (`knownTitles`): the key-to-title object. A key whose
 /// title cannot be placed is left out, as the TypeScript left it.
 pub(crate) fn titles_over(stores: &CensusStores<'_>, known: &[Known]) -> Value {
@@ -93,7 +99,7 @@ pub(crate) fn titles_for(known: &[Known]) -> Value {
 }
 
 /// Runs `f` over the process's installed contexts; a store with no context yet is a `None` field of the set.
-fn with_installed_stores<R>(f: impl FnOnce(&CensusStores<'_>) -> R) -> R {
+pub(crate) fn with_installed_stores<R>(f: impl FnOnce(&CensusStores<'_>) -> R) -> R {
     let owner = gamelib_steamlib::dispatch::facade::current();
     let stores = CensusStores {
         legendary: crate::legendary_dispatch::legendary_ctx().map(|c| &**c),
@@ -258,7 +264,7 @@ fn removed_app_data_targets(args: &[Value], reply: &Value) -> Vec<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::store_dispatch::{Config, Dispatcher, EventSink, LogSink};
     use gamelib_core::shutdown::Shutdown;
@@ -522,17 +528,17 @@ mod tests {
     }
 
     /// The five stores over one fake home, each holding one synthetic install; `sideload_exe` is the sideloaded game's executable.
-    struct Stores {
-        legendary: Arc<LegendaryCtx>,
-        gog: Arc<GogCtx>,
-        nile: Arc<NileCtx>,
-        sideload: Arc<SideloadCtx>,
-        steam: Owner,
+    pub(crate) struct Stores {
+        pub(crate) legendary: Arc<LegendaryCtx>,
+        pub(crate) gog: Arc<GogCtx>,
+        pub(crate) nile: Arc<NileCtx>,
+        pub(crate) sideload: Arc<SideloadCtx>,
+        pub(crate) steam: Owner,
         seen: SeenFrames,
     }
 
     impl Stores {
-        fn borrowed(&self) -> CensusStores<'_> {
+        pub(crate) fn borrowed(&self) -> CensusStores<'_> {
             CensusStores {
                 legendary: Some(&self.legendary),
                 gog: Some(&self.gog),
@@ -545,7 +551,7 @@ mod tests {
 
     /// One install in every store: Epic `legendary:l1`, GOG `gog:g1`, Amazon `nile:n1`, Steam `steam:440` and the sideloaded
     /// `sideload:s1`, whose executable is `sideload_exe`.
-    fn five_stores(home: &FakeHome, gog_folder: &str, sideload_exe: &str) -> Stores {
+    pub(crate) fn five_stores(home: &FakeHome, gog_folder: &str, sideload_exe: &str) -> Stores {
         let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
         let root = home.root();
         let legendary = crate::legendary_dispatch::tests::bare_ctx(home);

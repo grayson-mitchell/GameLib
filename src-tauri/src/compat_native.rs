@@ -9,6 +9,7 @@
 //! thread ([`on_plain_thread`]) holding a `gamelib_core::shutdown::global()` `Registrant` for exactly that long.
 
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
+use crate::safety_dispatch::{with_installed_stores, CensusStores};
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::funnel::playtime::{
     runs_for_me_map, set_runs_for_me_by_user, CtxRunsForMe, RunsForMeIo, RunsForMeState,
@@ -166,25 +167,23 @@ pub(crate) trait LibraryLists {
     fn entries(&self, runner: RunnerName) -> Option<Vec<Value>>;
 }
 
-/// The real libraries, each read off its installed context.
-struct ProdLists;
-
-impl LibraryLists for ProdLists {
+/// The libraries of a set of store contexts, the same ones the removal census reads.
+impl LibraryLists for CensusStores<'_> {
     fn entries(&self, runner: RunnerName) -> Option<Vec<Value>> {
         match runner {
-            RunnerName::Legendary => crate::legendary_dispatch::legendary_ctx().map(|ctx| {
+            RunnerName::Legendary => self.legendary.map(|ctx| {
                 gamelib_legendary::library::games_list(ctx)
                     .iter()
                     .map(|entry| entry.to_value())
                     .collect()
             }),
-            RunnerName::Gog => crate::gog_dispatch::gog_ctx().map(|ctx| {
+            RunnerName::Gog => self.gog.map(|ctx| {
                 gamelib_gog::library::overlay::games_list(ctx)
                     .iter()
                     .map(|entry| entry.to_value())
                     .collect()
             }),
-            RunnerName::Nile => crate::nile_dispatch::nile_ctx().map(|ctx| {
+            RunnerName::Nile => self.nile.map(|ctx| {
                 ctx.library()
                     .lock()
                     .library
@@ -192,9 +191,10 @@ impl LibraryLists for ProdLists {
                     .map(|entry| entry.to_value())
                     .collect()
             }),
-            RunnerName::Sideload => crate::sideload_dispatch::sideload_ctx()
+            RunnerName::Sideload => self
+                .sideload
                 .and_then(|ctx| gamelib_sideload::library::list_of_games(ctx).ok()),
-            RunnerName::Steam => gamelib_steamlib::dispatch::facade::current().map(|owner| {
+            RunnerName::Steam => self.steam.map(|owner| {
                 owner
                     .entries()
                     .iter()
@@ -202,6 +202,15 @@ impl LibraryLists for ProdLists {
                     .collect()
             }),
         }
+    }
+}
+
+/// The real libraries, each read off its installed context.
+struct ProdLists;
+
+impl LibraryLists for ProdLists {
+    fn entries(&self, runner: RunnerName) -> Option<Vec<Value>> {
+        with_installed_stores(|stores| stores.entries(runner))
     }
 }
 
@@ -498,6 +507,36 @@ mod tests {
         assert_eq!(
             crossover_index_reply(&all_five(), |_| Err("info:down".to_string())),
             Err("info:down".to_string())
+        );
+    }
+
+    /// The production lists (98.2-10) over five real store contexts on a temporary profile, the sideload one read from its
+    /// library file.
+    #[test]
+    fn compat_native_all_library_games_reads_the_five_real_libraries() {
+        let home = gamelib_testutil::FakeHome::new("gamelib-compat-");
+        let stores = crate::safety_dispatch::tests::five_stores(
+            &home,
+            "/games/gog/g1",
+            "/games/side/s1/run.sh",
+        );
+        // GOG lists the persisted library, so it is written where the crate reads it.
+        let cache = home.root().join("userData").join("store_cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(
+            cache.join("gog_library.json"),
+            json!({ "games": [entry("g1", "GOG One")] }).to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            all_library_games(&stores.borrowed()),
+            [
+                row("s1", "Sideload One", "sideload"),
+                row("g1", "GOG One", "gog"),
+                row("l1", "Epic One", "legendary"),
+                row("n1", "Amazon One", "nile"),
+                row("440", "Steam One", "steam"),
+            ]
         );
     }
 }

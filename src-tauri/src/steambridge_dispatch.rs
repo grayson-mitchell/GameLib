@@ -1286,7 +1286,7 @@ pub(crate) fn bottle_settings(engine: &Arc<gamelib_engine::ctx::EngineCtx>) -> V
 /// The protected bottle names the head's per-game bottle guard sees, as the TypeScript passed them
 /// (`protectedBottleNames`): the stored Phase 17 `bottleName` (the `steam_store/config` row), then the merged global
 /// `wineCrossoverBottle`. [`install_bridge_head`] hands it to `ProdHeadOps`.
-fn bridge_protected_names(user_data: &Path) -> Vec<String> {
+pub(crate) fn bridge_protected_names(user_data: &Path) -> Vec<String> {
     use gamelib_steambridge::bottled::BottleConfig;
     let config = ShellBottleConfig {
         store: {

@@ -1,0 +1,1305 @@
+//! The production Rust uninstall (98.2-10, ROADMAP 98.2 SC2): `gamelib_app::uninstall` over the shell's ports.
+//!
+//! One body, [`uninstall_with`], runs the whole uninstall for every runner: the settings barrier, then one plain thread
+//! holding a `Shutdown` registrant, which pushes the statuses, the notices and the notification itself. Every input a
+//! destructive step reads comes in through [`UninstallEnv`] (the app folder, the user home, the GamesConfig folder, the
+//! census, the settings context), and every call into the rest of the shell goes through [`UninstallShell`], so a test runs
+//! the whole thing over a temporary directory. [`uninstall_in_process`] builds the env from the running app.
+//!
+//! What the guard is asked is composed here the way the TypeScript composed it:
+//!
+//! - a runner op that deletes an install folder gets the census `safety_dispatch::inject_census` builds, as a `rustInvoke`
+//!   arm does before the crate reads it (an in-process call skips that unless the caller runs it);
+//! - the prefix pre-check, the guarded prefix removal and the per-game bottle removal carry the census of every OTHER game
+//!   (`census_for(runner, appName)`) and the game's own key (`selfKey`); an unreadable census is sent as `null`, which the
+//!   guard refuses;
+//! - every tree removal goes through `safety_dispatch`, which pauses the store workers, runs the `gamelib-safety` guard and
+//!   evicts what it deleted. This file deletes nothing itself.
+//!
+//! No log line names a path or a title.
+
+use super::*;
+
+use std::path::{Path, PathBuf};
+
+use gamelib_app::game::HostOs;
+use gamelib_app::uninstall::steam::{
+    BridgeRequest, PollSource, SteamRouteRequest, UninstallFailedNotice,
+};
+use gamelib_app::uninstall::{
+    Blocked, BottleRequest, KnownInstall, Refusal, Removal, RunnerCall, SafetyRequest,
+    StatusUpdate, UninstallPorts, UninstallRequest,
+};
+use gamelib_core::emitter::FrontendEmitter;
+use gamelib_core::shutdown::Shutdown;
+use gamelib_engine::config::{game_settings, global_settings_merged, SettingsFacts};
+use gamelib_engine::ctx::EngineCtx;
+use gamelib_safety::census::known_install_key;
+use gamelib_safety::tri::Tri;
+use gamelib_safety::wire::{Item, Known, Outcome, RemoveReply, Reply};
+use gamelib_shortcuts::game::{ShortcutGame, ShortcutSettings};
+use serde_json::{json, Map, Value};
+
+use crate::game_native::{ProdReads, RunnerReads};
+use crate::native_router::{on_plain_thread, NativeCtx};
+use crate::safety_dispatch::{
+    census_all, census_over, inject_census_over, titles_over, CensusStores,
+};
+use crate::safety_native::protected_roots_from;
+use crate::settings_native::settings_barrier;
+use crate::shortcuts_native::{shortcut_inputs, CrateOp, ReadFuture, ShortcutOp, ShortcutReads};
+
+/// The registrant one uninstall holds from before its thread starts until the body returns.
+const REGISTRANT: &str = "app-uninstall";
+
+/// What an uninstall answers when the engine context is not installed yet.
+const NOT_READY: &str = "uninstall:not-ready";
+
+/// What an uninstall answers once exit has begun: nothing destructive starts then.
+const SHUTTING_DOWN: &str = "uninstall:shutting-down";
+
+/// How long the presence check of an app-data file waits for the sidecar's queued store writes.
+const STORE_WRITES_WAIT: Duration = Duration::from_secs(2);
+
+// ---------------------------------------------------------------------------------------------
+// The env
+// ---------------------------------------------------------------------------------------------
+
+/// The five stores' contexts the removal census reads.
+pub(crate) trait CensusProvider: Send + Sync {
+    /// Runs `f` once over the stores.
+    fn with_stores(&self, f: &mut dyn FnMut(&CensusStores<'_>));
+}
+
+/// The process's installed store contexts.
+struct InstalledStores;
+
+impl CensusProvider for InstalledStores {
+    fn with_stores(&self, f: &mut dyn FnMut(&CensusStores<'_>)) {
+        crate::safety_dispatch::with_installed_stores(|stores| f(stores));
+    }
+}
+
+/// What an uninstall calls in the rest of the shell. Production is [`ProdShell`]; a test records the calls and reaches
+/// nothing outside its temporary directory.
+pub(crate) trait UninstallShell: Send + Sync {
+    /// The runner's library entry for the game, `None` for one it lacks.
+    fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value>;
+    /// The store's `<runner>_uninstall` op.
+    fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String>;
+    /// `safety_check_removal`.
+    fn check_removal(&self, args: &[Value]) -> Result<Value, String>;
+    /// `safety_remove_tree`, with its pause and eviction.
+    fn remove_tree(&self, args: &[Value]) -> Result<Value, String>;
+    /// `engine_bottle_remove_per_game`.
+    fn remove_game_bottle(&self, args: &[Value]) -> Result<Value, String>;
+    /// The Steam poll roots, `None` when the asked root cannot be resolved.
+    fn poll_roots(&self, app_id: &str, source: PollSource) -> Option<Value>;
+    /// Whether the bridge copy decides this game's installed state.
+    fn bridge_authoritative(&self, app_id: &str) -> bool;
+    /// `steamlaunch_uninstall`.
+    fn route_steam(&self, args: &[Value]) -> Result<Value, String>;
+    /// `steambridge_uninstall`.
+    fn remove_bridge_bottle(&self, args: &[Value]) -> Result<Value, String>;
+    /// The bottle names no removal may touch.
+    fn protected_bottle_names(&self) -> Vec<String>;
+    /// `shortcuts_remove` or `shortcuts_steam_remove`.
+    fn shortcut_op(&self, op: CrateOp, request: Value) -> Result<(), String>;
+    /// The next Steam notice sequence number.
+    fn next_notice_seq(&self) -> u64;
+    /// Shows an OS notification.
+    fn notify(&self, title: &str, body: &str);
+    /// Waits, bounded, for the store writes the sidecar has queued.
+    fn settle_store_writes(&self);
+}
+
+/// Everything an uninstall reads before it deletes anything, and the sinks it answers through.
+pub(crate) struct UninstallEnv {
+    /// The app folder: `config.json`, `GamesConfig/` and `fixes/` live under it, and it is a protected root.
+    pub(crate) app_folder: PathBuf,
+    /// The user's home, a protected root with its Desktop, Documents, Downloads and Applications.
+    pub(crate) user_home: PathBuf,
+    /// The folder of the per-game settings and logs, the trust root of their removal.
+    pub(crate) games_config_dir: PathBuf,
+    /// The removal census.
+    pub(crate) census: Arc<dyn CensusProvider>,
+    /// The settings context: the global and per-game settings, and the notice catalogue.
+    pub(crate) engine: Arc<EngineCtx>,
+    /// The process facts the global settings are merged with.
+    pub(crate) facts: SettingsFacts,
+    /// The renderer push.
+    pub(crate) emitter: Arc<dyn FrontendEmitter>,
+    /// Every other call into the shell.
+    pub(crate) shell: Arc<dyn UninstallShell>,
+    /// The native context the settings barrier waits on; without one there is nothing to wait for.
+    pub(crate) native: Option<Arc<NativeCtx>>,
+    /// Where the registrant is held: `global()` in the app.
+    pub(crate) shutdown: Shutdown,
+}
+
+impl UninstallEnv {
+    /// The env over the running app.
+    fn production(engine: Arc<EngineCtx>, native: Option<Arc<NativeCtx>>) -> UninstallEnv {
+        UninstallEnv {
+            app_folder: engine.paths.app_folder.clone(),
+            user_home: engine.paths.user_home.clone(),
+            games_config_dir: engine.paths.app_folder.join("GamesConfig"),
+            census: Arc::new(InstalledStores),
+            facts: crate::settings_native::boot_facts(),
+            emitter: Arc::clone(&engine.emitter),
+            shell: Arc::new(ProdShell {
+                engine: Arc::clone(&engine),
+                host: native.as_ref().map(|native| Arc::clone(&native.host)),
+            }),
+            engine,
+            native,
+            shutdown: gamelib_core::shutdown::global().clone(),
+        }
+    }
+
+    fn with_stores<R>(&self, f: impl FnOnce(&CensusStores<'_>) -> R) -> Option<R> {
+        let mut f = Some(f);
+        let mut out = None;
+        self.census.with_stores(&mut |stores| {
+            if let Some(f) = f.take() {
+                out = Some(f(stores));
+            }
+        });
+        out
+    }
+
+    /// Every other installed game, `<runner>:<appName>` left out; `None` when a store could not be read.
+    fn census_for(&self, runner: &str, app_name: &str) -> Option<Vec<Known>> {
+        self.with_stores(|stores| census_over(stores, runner, app_name))
+            .flatten()
+    }
+
+    fn global_settings(&self) -> Map<String, Value> {
+        global_settings_merged(&self.engine, &self.facts)
+    }
+
+    fn fixes_dir(&self) -> PathBuf {
+        self.app_folder.join("fixes")
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The notices
+// ---------------------------------------------------------------------------------------------
+
+/// The log line for a refused or failed removal: the op, the outcome and the check, nothing identifying.
+pub(crate) fn removal_refused_line(notice: &Refusal) -> String {
+    format!(
+        "[safety] {} {}: {}",
+        notice.kind, notice.outcome, notice.reason
+    )
+}
+
+/// Writes the refusal's log line and pushes `removalRefusedNotice` (`pushRemovalRefusal`).
+pub(crate) fn push_removal_refused(emitter: &dyn FrontendEmitter, notice: &Refusal) {
+    shell_log(&removal_refused_line(notice));
+    emitter.emit("removalRefusedNotice", vec![json!(notice)]);
+}
+
+/// Pushes `steamRequestNotice`.
+pub(crate) fn push_steam_request_notice(
+    emitter: &dyn FrontendEmitter,
+    notice: &UninstallFailedNotice,
+) {
+    emitter.emit("steamRequestNotice", vec![json!(notice)]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The ports
+// ---------------------------------------------------------------------------------------------
+
+/// The game's library entry and the settings as they stood at one moment, as the shortcut inputs read them.
+struct SnapshotReads {
+    entry: Option<Value>,
+    settings: Map<String, Value>,
+}
+
+impl ShortcutReads for SnapshotReads {
+    fn host_os(&self) -> HostOs {
+        HostOs::current()
+    }
+
+    fn library_entry(
+        &self,
+        _runner: &'static str,
+        _app_name: &str,
+    ) -> ReadFuture<Result<Option<Value>, String>> {
+        let entry = self.entry.clone();
+        Box::pin(async move { Ok(entry) })
+    }
+
+    fn global_settings(&self) -> ReadFuture<Result<Map<String, Value>, String>> {
+        let settings = self.settings.clone();
+        Box::pin(async move { Ok(settings) })
+    }
+
+    fn file_exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+
+    // The three below are lookups and ops of an add; a removal's inputs ask for none of them.
+    fn gog_executable(&self, _app_name: &str) -> ReadFuture<Result<Value, String>> {
+        Box::pin(async { Err(NOT_READY.to_string()) })
+    }
+
+    fn gog_product_api(&self, _app_name: &str) -> ReadFuture<Result<Value, String>> {
+        Box::pin(async { Err(NOT_READY.to_string()) })
+    }
+
+    fn call(&self, _op: CrateOp, _request: Value) -> ReadFuture<Result<Value, String>> {
+        Box::pin(async { Err(NOT_READY.to_string()) })
+    }
+
+    fn log(&self, line: &'static str) {
+        shell_log(line);
+    }
+}
+
+/// `UninstallPorts` for one game over one env.
+struct ProdPorts<'a> {
+    env: &'a UninstallEnv,
+    request: &'a UninstallRequest,
+}
+
+impl ProdPorts<'_> {
+    fn runner(&self) -> &'static str {
+        self.request.runner.as_str()
+    }
+
+    fn app_name(&self) -> &str {
+        &self.request.app_name
+    }
+
+    fn entry_title(&self) -> Option<String> {
+        self.env
+            .shell
+            .library_entry(self.runner(), self.app_name())?
+            .get("title")?
+            .as_str()
+            .filter(|title| !title.is_empty())
+            .map(str::to_string)
+    }
+}
+
+/// What a guard request that never answered, or answered something unreadable, reads as.
+fn unanswered() -> Blocked {
+    Blocked {
+        reason: Some("rust-invoke-failed".to_string()),
+        other_key: None,
+    }
+}
+
+/// The first item of a guard reply that is not `yes`.
+fn blocked(items: &[Item]) -> Blocked {
+    let item = items.iter().find(|item| item.verdict != Tri::Yes);
+    Blocked {
+        reason: item.and_then(|item| {
+            serde_json::to_value(item.reason)
+                .ok()
+                .and_then(|word| word.as_str().map(str::to_string))
+        }),
+        other_key: item.and_then(|item| item.other_key.clone()),
+    }
+}
+
+impl UninstallPorts for ProdPorts<'_> {
+    /// The shortcut inputs of the game as the library held it; `None` when they could not be built.
+    type Game = Option<(ShortcutGame, ShortcutSettings)>;
+
+    fn title(&self) -> String {
+        self.entry_title()
+            .unwrap_or_else(|| self.app_name().to_string())
+    }
+
+    fn game(&self) -> Self::Game {
+        let reads = SnapshotReads {
+            entry: self.env.shell.library_entry(self.runner(), self.app_name()),
+            settings: self.env.global_settings(),
+        };
+        tauri::async_runtime::block_on(shortcut_inputs(
+            &reads,
+            self.runner(),
+            self.app_name(),
+            ShortcutOp::Remove,
+        ))
+        .ok()
+    }
+
+    fn stored_settings(&self) -> Option<Value> {
+        Some(Value::Object(game_settings(
+            &self.env.engine,
+            &self.env.facts,
+            self.app_name(),
+        )))
+    }
+
+    fn default_wine_prefix(&self) -> Option<String> {
+        self.env
+            .global_settings()
+            .get("winePrefix")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    }
+
+    fn known_installs(&self, excluding: Option<&str>) -> Option<Vec<KnownInstall>> {
+        let known = match excluding.and_then(|key| key.split_once(':')) {
+            Some((runner, app_name)) => self.env.census_for(runner, app_name),
+            None => self.env.with_stores(census_all).flatten(),
+        }?;
+        Some(
+            known
+                .into_iter()
+                .map(|install| KnownInstall {
+                    key: install.key,
+                    path: install.path,
+                })
+                .collect(),
+        )
+    }
+
+    fn protected_roots(&self) -> Vec<String> {
+        protected_roots_from(
+            &self.env.user_home,
+            &self.env.app_folder,
+            Some(&Value::Object(self.env.global_settings())),
+        )
+    }
+
+    fn known_title(&self, key: &str) -> Option<String> {
+        let (runner, app_name) = key.split_once(':')?;
+        let known = [Known {
+            key: known_install_key(runner, app_name),
+            path: String::new(),
+        }];
+        self.env
+            .with_stores(|stores| titles_over(stores, &known))?
+            .get(key)?
+            .as_str()
+            .map(str::to_string)
+    }
+
+    fn games_config_dir(&self) -> String {
+        self.env.games_config_dir.to_string_lossy().into_owned()
+    }
+
+    fn fixes_dir(&self) -> String {
+        self.env.fixes_dir().to_string_lossy().into_owned()
+    }
+
+    fn app_data_present(&self, path: &str) -> bool {
+        self.env.shell.settle_store_writes();
+        Path::new(path).exists()
+    }
+
+    fn send_status(&self, update: &StatusUpdate) {
+        self.env
+            .emitter
+            .emit("gameStatusUpdate", vec![json!(update)]);
+    }
+
+    fn push_refusal(&self, refusal: &Refusal) {
+        push_removal_refused(self.env.emitter.as_ref(), refusal);
+    }
+
+    fn notify_uninstalled(&self, title: &str) {
+        let body =
+            self.env
+                .engine
+                .i18n
+                .t_unescaped("notify.uninstalled", "Uninstalled", &Map::new());
+        self.env.shell.notify(title, &body);
+    }
+
+    fn notify_uninstall_error(&self, title: &str) {
+        let body = self.env.engine.i18n.t_unescaped(
+            "notify.uninstallError",
+            "Error uninstalling",
+            &Map::new(),
+        );
+        self.env.shell.notify(title, &body);
+    }
+
+    fn warn(&self, line: &str) {
+        shell_log(line);
+    }
+
+    fn check_removal(&self, request: &SafetyRequest) -> Result<(), Blocked> {
+        let reply = self
+            .env
+            .shell
+            .check_removal(&[json!(request)])
+            .ok()
+            .and_then(|reply| serde_json::from_value::<Reply>(reply).ok())
+            .ok_or_else(unanswered)?;
+        match reply.overall {
+            Tri::Yes => Ok(()),
+            _ => Err(blocked(&reply.items)),
+        }
+    }
+
+    fn remove_tree(&self, request: &SafetyRequest) -> Removal {
+        let Some(reply) = self
+            .env
+            .shell
+            .remove_tree(&[json!(request)])
+            .ok()
+            .and_then(|reply| serde_json::from_value::<RemoveReply>(reply).ok())
+        else {
+            return Removal::Failed(unanswered());
+        };
+        match reply.outcome {
+            Outcome::Removed => Removal::Removed,
+            Outcome::Refused => Removal::Refused(blocked(&reply.items)),
+            Outcome::Failed => Removal::Failed(blocked(&reply.items)),
+        }
+    }
+
+    fn remove_game_bottle(&self, request: &BottleRequest) -> Result<Value, String> {
+        self.env.shell.remove_game_bottle(&[json!(request)])
+    }
+
+    fn poll_roots(&self, source: PollSource) -> Option<Value> {
+        self.env.shell.poll_roots(self.app_name(), source)
+    }
+
+    fn bridge_authoritative(&self) -> bool {
+        self.env.shell.bridge_authoritative(self.app_name())
+    }
+
+    fn route_steam(&self, request: &SteamRouteRequest) -> Result<Value, String> {
+        self.env.shell.route_steam(&[json!(request)])
+    }
+
+    fn remove_bridge_bottle(&self, request: &BridgeRequest) -> Result<Value, String> {
+        self.env.shell.remove_bridge_bottle(&[json!(request)])
+    }
+
+    fn protected_bottle_names(&self) -> Vec<String> {
+        self.env.shell.protected_bottle_names()
+    }
+
+    fn library_title(&self) -> Option<String> {
+        self.entry_title()
+    }
+
+    fn next_notice_seq(&self) -> u64 {
+        self.env.shell.next_notice_seq()
+    }
+
+    fn push_uninstall_failed(&self, notice: &UninstallFailedNotice) {
+        push_steam_request_notice(self.env.emitter.as_ref(), notice);
+    }
+
+    fn run_uninstall(&self, call: &RunnerCall) -> Result<Value, String> {
+        let (op, args) = match call {
+            RunnerCall::Legendary { app_name } => {
+                ("legendary_uninstall", vec![json!({ "appName": app_name })])
+            }
+            RunnerCall::Gog {
+                app_name,
+                should_remove_prefix,
+                protected_roots,
+            } => (
+                "gog_uninstall",
+                vec![
+                    json!(app_name),
+                    json!({ "shouldRemovePrefix": should_remove_prefix }),
+                    json!({ "protectedRoots": protected_roots }),
+                ],
+            ),
+            RunnerCall::Nile { app_name } => ("nile_uninstall", vec![json!(app_name)]),
+            RunnerCall::Sideload {
+                app_name,
+                protected_roots,
+            } => (
+                "sideload_uninstall",
+                vec![json!({ "appName": app_name, "protectedRoots": protected_roots })],
+            ),
+        };
+        // T-98.2-23: an op that deletes under the census guard gets the census here, as its `rustInvoke` arm would.
+        let args = self
+            .env
+            .with_stores(|stores| inject_census_over(stores, op, &args))
+            .flatten()
+            .unwrap_or(args);
+        self.env.shell.run_store_op(op, &args)
+    }
+
+    fn remove_shortcuts(&self, game: &Self::Game) -> Result<(), String> {
+        let (game, _) = game.as_ref().ok_or_else(|| NOT_READY.to_string())?;
+        self.env
+            .shell
+            .shortcut_op(CrateOp::Remove, json!({ "game": game, "notify": false }))
+    }
+
+    fn remove_steam_shortcut(&self, game: &Self::Game) -> Result<(), String> {
+        let (game, settings) = game.as_ref().ok_or_else(|| NOT_READY.to_string())?;
+        self.env.shell.shortcut_op(
+            CrateOp::SteamRemove,
+            json!({ "game": game, "settings": settings }),
+        )
+    }
+
+    // The removal's eviction (`safety_dispatch`) has already dropped the shell's own copy of the document.
+    fn drop_settings_doc(&self, _path: &str) {}
+
+    // The shell holds no per-game settings object: every read goes to the store host, which the eviction cleared.
+    fn forget_game_config(&self, _app_name: &str) {}
+}
+
+// ---------------------------------------------------------------------------------------------
+// The body
+// ---------------------------------------------------------------------------------------------
+
+/// One uninstall over `env`: the settings barrier, then the whole orchestration on a plain thread (the crate ops refuse
+/// a tokio runtime context) holding a registrant until it returns.
+pub(crate) async fn uninstall_with(
+    env: UninstallEnv,
+    request: UninstallRequest,
+) -> Result<(), String> {
+    if let Some(native) = &env.native {
+        settings_barrier(native).await?;
+    }
+    let registrant = env.shutdown.register(REGISTRANT);
+    if env.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    on_plain_thread("uninstall", move || {
+        let _held = registrant;
+        gamelib_app::uninstall::uninstall(
+            &request,
+            &ProdPorts {
+                env: &env,
+                request: &request,
+            },
+        );
+    })
+    .await
+}
+
+/// The native context the boot built, for a caller that has none of its own.
+static NATIVE: OnceLock<Arc<NativeCtx>> = OnceLock::new();
+
+/// Keeps the native context for [`uninstall_in_process`]. Called once from `run_setup`; a second call is ignored.
+pub(crate) fn install(native: Arc<NativeCtx>) {
+    let _ = NATIVE.set(native);
+}
+
+/// [`uninstall_with`] over the running app.
+// Task 2 of 98.2-10 routes the recovery wire here and removes this attribute.
+#[allow(dead_code)]
+pub(crate) async fn uninstall_in_process(request: UninstallRequest) -> Result<(), String> {
+    let engine = engine_dispatch::engine_ctx()
+        .cloned()
+        .ok_or_else(|| NOT_READY.to_string())?;
+    uninstall_with(
+        UninstallEnv::production(engine, NATIVE.get().cloned()),
+        request,
+    )
+    .await
+}
+
+// ---------------------------------------------------------------------------------------------
+// The production shell
+// ---------------------------------------------------------------------------------------------
+
+/// The shell's own bodies, called in process. Every method here runs on the uninstall's plain thread.
+struct ProdShell {
+    engine: Arc<EngineCtx>,
+    host: Option<Arc<dyn NativeHost>>,
+}
+
+impl UninstallShell for ProdShell {
+    fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value> {
+        tauri::async_runtime::block_on(ProdReads.library_entry(runner, app_name))
+            .ok()
+            .flatten()
+    }
+
+    fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String> {
+        match op {
+            "legendary_uninstall" => legendary_dispatch::rpc_legendary_op(op, args),
+            "gog_uninstall" => gog_dispatch::rpc_gog_op(op, args),
+            "nile_uninstall" => nile_dispatch::rpc_nile_op(op, args),
+            "sideload_uninstall" => sideload_dispatch::rpc_sideload_op(op, args),
+            _ => Err(NOT_READY.to_string()),
+        }
+    }
+
+    fn check_removal(&self, args: &[Value]) -> Result<Value, String> {
+        crate::safety_dispatch::rpc_safety_check_removal(args)
+    }
+
+    fn remove_tree(&self, args: &[Value]) -> Result<Value, String> {
+        crate::safety_dispatch::rpc_safety_remove_tree(args)
+    }
+
+    fn remove_game_bottle(&self, args: &[Value]) -> Result<Value, String> {
+        engine_dispatch::rpc_bottle_remove_per_game(args)
+    }
+
+    fn poll_roots(&self, app_id: &str, source: PollSource) -> Option<Value> {
+        let roots = crate::steamlaunch_dispatch::poll_roots_in_process(app_id)?;
+        match source {
+            PollSource::Native => Some(roots),
+            PollSource::Bridge => roots
+                .get("bridgeSteamappsRoot")?
+                .is_string()
+                .then_some(roots),
+        }
+    }
+
+    fn bridge_authoritative(&self, app_id: &str) -> bool {
+        gamelib_steamlib::dispatch::facade::current().is_some_and(|owner| {
+            owner.is_bridge_authoritative(
+                app_id,
+                gamelib_steamlaunch::route::allowlist_is_seed(app_id),
+            )
+        })
+    }
+
+    fn route_steam(&self, args: &[Value]) -> Result<Value, String> {
+        crate::steamlaunch_dispatch::rpc_steamlaunch_uninstall(args)
+    }
+
+    fn remove_bridge_bottle(&self, args: &[Value]) -> Result<Value, String> {
+        crate::steambridge_dispatch::rpc_steambridge_uninstall(args)
+    }
+
+    fn protected_bottle_names(&self) -> Vec<String> {
+        crate::steambridge_dispatch::bridge_protected_names(&self.engine.paths.user_data)
+    }
+
+    fn shortcut_op(&self, op: CrateOp, request: Value) -> Result<(), String> {
+        let args = [request];
+        match op {
+            CrateOp::Remove => shortcuts_dispatch::rpc_shortcuts_remove(&args).map(|_| ()),
+            CrateOp::SteamRemove => {
+                shortcuts_dispatch::rpc_shortcuts_steam_remove(&args).map(|_| ())
+            }
+            _ => Err(NOT_READY.to_string()),
+        }
+    }
+
+    fn next_notice_seq(&self) -> u64 {
+        gamelib_steampoll::dispatch("steampoll_next_notice_seq", &[])
+            .ok()
+            .and_then(|seq| seq.as_u64())
+            .unwrap_or_else(|| {
+                shell_log("uninstall: the notice sequence could not be read");
+                0
+            })
+    }
+
+    fn notify(&self, title: &str, body: &str) {
+        match (&self.host, &self.engine.ui) {
+            // The `notify` send's own body: skipped in Steam Deck game mode, delivered off this thread.
+            (Some(host), _) => {
+                if app_shell_native::run_notify(host, title.to_string(), body.to_string()).is_err()
+                {
+                    shell_log("uninstall: the notification could not be shown");
+                }
+            }
+            (None, Some(ui)) => ui.notify(title, body),
+            (None, None) => {}
+        }
+    }
+
+    fn settle_store_writes(&self) {
+        let _ = crate::store_dispatch::wait_idle(STORE_WRITES_WAIT);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compat_native::LibraryLists;
+    use crate::legendary_dispatch::tests::launch_over;
+    use crate::safety_dispatch::tests::{five_stores, Stores};
+    use gamelib_app::uninstall::Runner;
+    use gamelib_launch::runner::RunnerName;
+    use gamelib_shortcuts::game::ShortcutGame;
+    use gamelib_testutil::FakeHome;
+    use std::fs;
+    use std::sync::Mutex;
+
+    /// Keeps every renderer push.
+    #[derive(Default)]
+    struct Frames(Mutex<Vec<(String, Value)>>);
+
+    impl FrontendEmitter for Frames {
+        fn emit(&self, channel: &str, args: Vec<Value>) {
+            let payload = args.into_iter().next().unwrap_or(Value::Null);
+            self.0.lock().unwrap().push((channel.to_string(), payload));
+        }
+    }
+
+    struct FixtureStores {
+        stores: Arc<Stores>,
+        /// A store that has no context, so the census is unreadable.
+        hole: bool,
+    }
+
+    impl CensusProvider for FixtureStores {
+        fn with_stores(&self, f: &mut dyn FnMut(&CensusStores<'_>)) {
+            let mut stores = self.stores.borrowed();
+            if self.hole {
+                stores.sideload = None;
+            }
+            f(&stores);
+        }
+    }
+
+    /// Sideload ports that answer nothing and touch nothing.
+    fn inert_ports() -> sideload_dispatch::PortCalls {
+        let inert: sideload_dispatch::PortCall = Arc::new(|_| Ok(Value::Null));
+        sideload_dispatch::PortCalls {
+            shortcuts_add: Arc::clone(&inert),
+            shortcuts_remove: Arc::clone(&inert),
+            shortcuts_steam_remove: Arc::clone(&inert),
+            recent_remove: Arc::clone(&inert),
+            check_removal: Arc::clone(&inert),
+            remove_tree: inert,
+            steam_root: Arc::new(|| None),
+        }
+    }
+
+    /// Records every call. The safety ops are the real ones, after every removal target is shown to be under the
+    /// temporary directory; the sideload op is the real crate over the fixture; the rest answers a scripted reply.
+    struct TestShell {
+        root: PathBuf,
+        stores: Arc<Stores>,
+        calls: Mutex<Vec<(String, Value)>>,
+        store_reply: Mutex<Value>,
+        bottle_reply: Mutex<Value>,
+        route_reply: Mutex<Value>,
+        bridge_reply: Mutex<Result<Value, String>>,
+        shutdown: Shutdown,
+        held_during_store_op: Mutex<Vec<&'static str>>,
+    }
+
+    impl TestShell {
+        fn record(&self, name: &str, value: Value) {
+            self.calls.lock().unwrap().push((name.to_string(), value));
+        }
+
+        fn called(&self, name: &str) -> Vec<Value> {
+            self.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(call, _)| call == name)
+                .map(|(_, value)| value.clone())
+                .collect()
+        }
+    }
+
+    impl UninstallShell for TestShell {
+        fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value> {
+            let runner = [
+                RunnerName::Legendary,
+                RunnerName::Gog,
+                RunnerName::Nile,
+                RunnerName::Sideload,
+                RunnerName::Steam,
+            ]
+            .into_iter()
+            .find(|candidate| candidate.as_str() == runner)?;
+            self.stores
+                .borrowed()
+                .entries(runner)?
+                .into_iter()
+                .find(|entry| entry["app_name"] == app_name)
+        }
+
+        fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String> {
+            self.record(op, Value::Array(args.to_vec()));
+            *self.held_during_store_op.lock().unwrap() = self.shutdown.drain(Duration::ZERO);
+            if op == "sideload_uninstall" {
+                // The real crate over the fixture's library, with ports that reach nothing: the fixture's own context holds
+                // the shell's real dispatchers (shortcuts among them).
+                let ctx = Arc::new(sideload_dispatch::build_ctx_with(
+                    launch_over(&self.root),
+                    gamelib_sideload::ctx::Platform::Linux,
+                    inert_ports(),
+                ));
+                return sideload_dispatch::rpc_sideload_op_over(Some(&ctx), op, args, || {
+                    panic!("an uninstall takes no host")
+                });
+            }
+            Ok(self.store_reply.lock().unwrap().clone())
+        }
+
+        fn check_removal(&self, args: &[Value]) -> Result<Value, String> {
+            self.record("check", args[0].clone());
+            crate::safety_dispatch::rpc_safety_check_removal(args)
+        }
+
+        fn remove_tree(&self, args: &[Value]) -> Result<Value, String> {
+            for target in args[0]["targets"].as_array().unwrap() {
+                let path = Path::new(target["path"].as_str().unwrap());
+                assert!(
+                    path.starts_with(&self.root),
+                    "a removal target outside the temporary directory: {}",
+                    path.display()
+                );
+            }
+            self.record("remove", args[0].clone());
+            crate::safety_dispatch::rpc_safety_remove_tree(args)
+        }
+
+        fn remove_game_bottle(&self, args: &[Value]) -> Result<Value, String> {
+            self.record("bottle", args[0].clone());
+            Ok(self.bottle_reply.lock().unwrap().clone())
+        }
+
+        fn poll_roots(&self, _app_id: &str, _source: PollSource) -> Option<Value> {
+            Some(json!({ "steamRoot": self.root.join("steam"), "bridgeSteamappsRoot": null }))
+        }
+
+        fn bridge_authoritative(&self, _app_id: &str) -> bool {
+            false
+        }
+
+        fn route_steam(&self, args: &[Value]) -> Result<Value, String> {
+            self.record("route", args[0].clone());
+            Ok(self.route_reply.lock().unwrap().clone())
+        }
+
+        fn remove_bridge_bottle(&self, args: &[Value]) -> Result<Value, String> {
+            self.record("bridge", args[0].clone());
+            self.bridge_reply.lock().unwrap().clone()
+        }
+
+        fn protected_bottle_names(&self) -> Vec<String> {
+            vec!["Steam".to_string()]
+        }
+
+        fn shortcut_op(&self, op: CrateOp, request: Value) -> Result<(), String> {
+            self.record(op.name(), request);
+            Ok(())
+        }
+
+        fn next_notice_seq(&self) -> u64 {
+            41
+        }
+
+        fn notify(&self, title: &str, body: &str) {
+            self.record("notify", json!([title, body]));
+        }
+
+        fn settle_store_writes(&self) {}
+    }
+
+    /// One temporary profile: the five stores of the safety fixtures, settings files and a recording shell.
+    struct Rig {
+        home: FakeHome,
+        stores: Arc<Stores>,
+        shell: Arc<TestShell>,
+        frames: Arc<Frames>,
+        hole: bool,
+    }
+
+    impl Rig {
+        fn new() -> Rig {
+            Rig::with(|_| "/games/gog/g1".to_string())
+        }
+
+        /// The rig with the GOG install at `gog_folder(root)`. The sideloaded game's folder is `Games/Side` under the root.
+        fn with(gog_folder: impl FnOnce(&Path) -> String) -> Rig {
+            let home = FakeHome::new("gamelib-uninstall-");
+            let root = home.root().to_path_buf();
+            let side = root.join("Games").join("Side");
+            fs::create_dir_all(&side).unwrap();
+            fs::write(side.join("run.sh"), b"#!/bin/sh\n").unwrap();
+            fs::create_dir_all(root.join("home")).unwrap();
+            fs::write(
+                root.join("config.json"),
+                json!({
+                    "defaultSettings": {
+                        "winePrefix": root.join("home/Games/GameLib/Prefixes/default"),
+                        "defaultInstallPath": root.join("home/Games/GameLib"),
+                    },
+                    "version": "v0"
+                })
+                .to_string(),
+            )
+            .unwrap();
+            let stores = Arc::new(five_stores(
+                &home,
+                &gog_folder(&root),
+                &side.join("run.sh").to_string_lossy(),
+            ));
+            let shell = Arc::new(TestShell {
+                root,
+                stores: Arc::clone(&stores),
+                calls: Mutex::new(Vec::new()),
+                store_reply: Mutex::new(json!({ "stdout": "", "stderr": "" })),
+                bottle_reply: Mutex::new(json!({ "outcome": "not-bottle-backed" })),
+                route_reply: Mutex::new(json!({ "result": { "stdout": "", "stderr": "" } })),
+                bridge_reply: Mutex::new(Ok(json!({ "outcome": "removed" }))),
+                shutdown: Shutdown::new(),
+                held_during_store_op: Mutex::new(Vec::new()),
+            });
+            Rig {
+                home,
+                stores,
+                shell,
+                frames: Arc::default(),
+                hole: false,
+            }
+        }
+
+        fn root(&self) -> &Path {
+            self.home.root()
+        }
+
+        fn env(&self) -> UninstallEnv {
+            UninstallEnv {
+                app_folder: self.root().to_path_buf(),
+                user_home: self.root().join("home"),
+                games_config_dir: self.root().join("GamesConfig"),
+                census: Arc::new(FixtureStores {
+                    stores: Arc::clone(&self.stores),
+                    hole: self.hole,
+                }),
+                engine: Arc::clone(&launch_over(self.root()).engine),
+                facts: SettingsFacts::default(),
+                emitter: Arc::clone(&self.frames) as Arc<dyn FrontendEmitter>,
+                shell: Arc::clone(&self.shell) as Arc<dyn UninstallShell>,
+                native: None,
+                shutdown: self.shell.shutdown.clone(),
+            }
+        }
+
+        fn run(&self, runner: Runner, app_name: &str, prefix: bool, settings: bool) {
+            let request = UninstallRequest {
+                app_name: app_name.to_string(),
+                runner,
+                should_remove_prefix: prefix,
+                should_remove_setting: settings,
+            };
+            tauri::async_runtime::block_on(uninstall_with(self.env(), request))
+                .expect("the uninstall ran");
+        }
+
+        /// A stored Wine prefix of the game's own, holding one file.
+        fn prefix(&self, app_name: &str) -> PathBuf {
+            let prefix = self
+                .root()
+                .join("home/Games/GameLib/Prefixes")
+                .join(app_name);
+            fs::create_dir_all(prefix.join("drive_c")).unwrap();
+            fs::write(prefix.join("drive_c/save.dat"), b"x").unwrap();
+            self.settings(app_name, json!({ "winePrefix": prefix }));
+            prefix
+        }
+
+        fn settings(&self, app_name: &str, own: Value) {
+            let dir = self.root().join("GamesConfig");
+            fs::create_dir_all(&dir).unwrap();
+            let mut doc = Map::new();
+            doc.insert(app_name.to_string(), own);
+            doc.insert("version".to_string(), json!("v0"));
+            doc.insert("explicit".to_string(), json!(true));
+            fs::write(
+                dir.join(format!("{app_name}.json")),
+                Value::Object(doc).to_string(),
+            )
+            .unwrap();
+        }
+
+        fn pushed(&self, channel: &str) -> Vec<Value> {
+            self.frames
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(c, _)| c == channel)
+                .map(|(_, payload)| payload.clone())
+                .collect()
+        }
+
+        fn statuses(&self) -> Vec<String> {
+            self.pushed("gameStatusUpdate")
+                .iter()
+                .map(|p| p["status"].as_str().unwrap().to_string())
+                .collect()
+        }
+
+        fn census(&self, runner: &str, app_name: &str) -> Value {
+            serde_json::to_value(census_over(&self.stores.borrowed(), runner, app_name).unwrap())
+                .unwrap()
+        }
+
+        fn roots(&self) -> Value {
+            let config: Value =
+                serde_json::from_str(&fs::read_to_string(self.root().join("config.json")).unwrap())
+                    .unwrap();
+            let merged =
+                global_settings_merged(&launch_over(self.root()).engine, &SettingsFacts::default());
+            assert_eq!(
+                merged["defaultInstallPath"],
+                config["defaultSettings"]["defaultInstallPath"]
+            );
+            json!(protected_roots_from(
+                &self.root().join("home"),
+                self.root(),
+                Some(&Value::Object(merged))
+            ))
+        }
+    }
+
+    #[test]
+    fn uninstall_native_sideload_sends_the_census_and_every_protected_root_and_keeps_the_folder() {
+        let rig = Rig::new();
+        rig.run(Runner::Sideload, "s1", false, false);
+
+        let sent = rig.shell.called("sideload_uninstall");
+        assert_eq!(sent.len(), 1);
+        let args = &sent[0][0];
+        assert_eq!(args["appName"], "s1");
+        assert_eq!(args["knownInstalls"], rig.census("sideload", "s1"));
+        assert_eq!(args["knownTitles"]["gog:g1"], "GOG One");
+        assert_eq!(args["protectedRoots"], rig.roots());
+        // The renderer offers no "delete files" for a sideloaded game, so none is asked for and the folder stays.
+        assert!(args.get("deleteFiles").is_none());
+        assert!(rig.root().join("Games/Side/run.sh").is_file());
+        let library: Value = serde_json::from_str(
+            &fs::read_to_string(rig.root().join("userData/sideload_apps/library.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(library["games"], json!([]), "the library entry is gone");
+        assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+        assert_eq!(rig.pushed("gameStatusUpdate")[0]["appName"], "s1");
+        assert_eq!(rig.shell.called("notify").len(), 1);
+    }
+
+    #[test]
+    fn uninstall_native_gog_census_is_at_slot_two_and_a_refusal_removes_nothing() {
+        let rig = Rig::new();
+        let prefix = rig.prefix("g1");
+        *rig.shell.store_reply.lock().unwrap() =
+            json!({ "stdout": "", "stderr": "", "refused": true });
+        rig.run(Runner::Gog, "g1", true, true);
+
+        let sent = rig.shell.called("gog_uninstall");
+        assert_eq!(sent[0][0], "g1");
+        assert_eq!(sent[0][1], json!({ "shouldRemovePrefix": true }));
+        assert_eq!(sent[0][2]["knownInstalls"], rig.census("gog", "g1"));
+        assert_eq!(sent[0][2]["protectedRoots"], rig.roots());
+        assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+        assert!(rig.shell.called("remove").is_empty());
+        assert!(rig.shell.called("shortcuts_remove").is_empty());
+        assert!(prefix.join("drive_c/save.dat").is_file());
+        assert!(rig.root().join("GamesConfig/g1.json").is_file());
+    }
+
+    #[test]
+    fn uninstall_native_the_prefix_requests_carry_the_census_and_the_self_key() {
+        let rig = Rig::new();
+        let prefix = rig.prefix("l1");
+        rig.run(Runner::Legendary, "l1", true, false);
+
+        let census = rig.census("legendary", "l1");
+        let checks = rig.shell.called("check");
+        let removes = rig.shell.called("remove");
+        // The pre-check, the check before the removal, and the removal.
+        assert_eq!(checks.len(), 2);
+        assert_eq!(removes.len(), 1);
+        for request in checks.iter().chain(&removes) {
+            assert_eq!(request["knownInstalls"], census);
+            assert_eq!(request["selfKey"], "legendary:l1");
+            assert_eq!(request["protectedRoots"], rig.roots());
+        }
+        // The bottle removal is asked first, with the same.
+        let bottle = &rig.shell.called("bottle")[0];
+        assert_eq!(bottle["knownInstalls"], census);
+        assert_eq!(bottle["selfKey"], "legendary:l1");
+        assert!(!prefix.exists(), "the prefix is gone");
+        assert!(rig.shell.called("shortcuts_remove")[0]["game"]["title"] == "Epic One");
+        assert_eq!(rig.shell.called("shortcuts_steam_remove").len(), 1);
+        assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+        assert!(rig.pushed("removalRefusedNotice").is_empty());
+    }
+
+    #[test]
+    fn uninstall_native_an_unreadable_census_is_sent_as_null_and_nothing_is_removed() {
+        let mut rig = Rig::new();
+        rig.hole = true;
+        let prefix = rig.prefix("l1");
+        rig.run(Runner::Legendary, "l1", true, true);
+
+        let checks = rig.shell.called("check");
+        assert_eq!(checks.len(), 1);
+        assert!(checks[0]["knownInstalls"].is_null());
+        assert_eq!(checks[0]["selfKey"], "legendary:l1");
+        let notice = &rig.pushed("removalRefusedNotice")[0];
+        assert_eq!(notice["reason"], "known-installs-unreadable");
+        assert!(rig.shell.called("legendary_uninstall").is_empty());
+        assert!(prefix.join("drive_c/save.dat").is_file());
+        assert!(rig.root().join("GamesConfig/l1.json").is_file());
+    }
+
+    #[test]
+    fn uninstall_native_another_install_inside_the_prefix_refuses_and_removes_nothing() {
+        let rig = Rig::with(|root| {
+            root.join("home/Games/GameLib/Prefixes/l1/drive_c/g1")
+                .to_string_lossy()
+                .into_owned()
+        });
+        let prefix = rig.prefix("l1");
+        fs::create_dir_all(prefix.join("drive_c/g1")).unwrap();
+        fs::write(prefix.join("drive_c/g1/game.bin"), b"x").unwrap();
+        rig.run(Runner::Legendary, "l1", true, true);
+
+        let notice = &rig.pushed("removalRefusedNotice")[0];
+        assert_eq!(notice["kind"], "uninstall");
+        assert_eq!(notice["outcome"], "refused");
+        assert_eq!(notice["title"], "Epic One");
+        assert_eq!(notice["otherTitle"], "GOG One");
+        assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+        assert!(rig.shell.called("legendary_uninstall").is_empty());
+        assert!(rig.shell.called("remove").is_empty());
+        assert!(prefix.join("drive_c/g1/game.bin").is_file());
+        assert!(prefix.join("drive_c/save.dat").is_file());
+        assert!(rig.root().join("GamesConfig/l1.json").is_file());
+    }
+
+    #[test]
+    fn uninstall_native_a_per_game_bottle_removal_replaces_the_prefix_removal() {
+        let rig = Rig::new();
+        let prefix = rig.prefix("n1");
+        *rig.shell.bottle_reply.lock().unwrap() = json!({ "outcome": "removed" });
+        rig.run(Runner::Nile, "n1", true, false);
+
+        let bottle = &rig.shell.called("bottle")[0];
+        assert_eq!(bottle["runner"], "nile");
+        assert_eq!(bottle["knownInstalls"], rig.census("nile", "n1"));
+        assert_eq!(bottle["selfKey"], "nile:n1");
+        assert_eq!(bottle["stored"]["winePrefix"], json!(prefix));
+        assert!(rig.shell.called("remove").is_empty());
+        // Nile's shortcut inputs are those of the game before the run.
+        assert_eq!(
+            rig.shell.called("shortcuts_remove")[0]["game"]["title"],
+            "Amazon One"
+        );
+    }
+
+    #[test]
+    fn uninstall_native_remove_settings_takes_the_three_files_and_the_fix_and_nothing_else() {
+        let rig = Rig::new();
+        rig.settings("l1", json!({}));
+        let games = rig.root().join("GamesConfig");
+        fs::write(games.join("l1.log"), b"x").unwrap();
+        fs::write(games.join("l1-lastPlay.log"), b"x").unwrap();
+        fs::write(games.join("other.json"), b"{}").unwrap();
+        fs::write(games.join("l1.log.bak"), b"x").unwrap();
+        let fixes = rig.root().join("fixes");
+        fs::create_dir_all(&fixes).unwrap();
+        fs::write(fixes.join("l1-epic.json"), b"{}").unwrap();
+        fs::write(fixes.join("l1-gog.json"), b"{}").unwrap();
+        rig.run(Runner::Legendary, "l1", false, true);
+
+        let mut left: Vec<String> = fs::read_dir(&games)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["l1.log.bak", "other.json"]);
+        assert!(!fixes.join("l1-epic.json").exists());
+        assert!(fixes.join("l1-gog.json").is_file());
+        assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+    }
+
+    #[test]
+    fn uninstall_native_a_bridge_error_pushes_a_steam_request_notice_with_a_seq() {
+        let rig = Rig::new();
+        *rig.shell.route_reply.lock().unwrap() =
+            json!({ "route": "bridge", "bottle": "GameLibSteamBridge-440" });
+        *rig.shell.bridge_reply.lock().unwrap() = Err("steambridge_uninstall:busy".to_string());
+        rig.run(Runner::Steam, "440", true, false);
+
+        let facts = &rig.shell.called("route")[0]["facts"];
+        assert_eq!(facts["protectedRoots"], rig.roots());
+        assert_eq!(facts["knownInstalls"].as_array().unwrap().len(), 4);
+        let removal = &rig.shell.called("bridge")[0]["removal"];
+        assert_eq!(removal["selfKey"], "steam:440");
+        assert_eq!(removal["knownInstalls"], rig.census("steam", "440"));
+        assert_eq!(
+            rig.pushed("steamRequestNotice"),
+            [
+                json!({ "appId": "440", "title": "Steam One", "kind": "uninstall-failed", "seq": 41 })
+            ]
+        );
+        assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+        assert!(rig.shell.called("remove").is_empty());
+    }
+
+    #[test]
+    fn uninstall_native_the_body_holds_its_registrant_until_it_answers() {
+        let rig = Rig::new();
+        rig.run(Runner::Legendary, "l1", false, false);
+        assert_eq!(
+            *rig.shell.held_during_store_op.lock().unwrap(),
+            [REGISTRANT]
+        );
+        assert!(rig.shell.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[test]
+    fn uninstall_native_nothing_starts_once_exit_has_begun() {
+        let rig = Rig::new();
+        rig.shell.shutdown.drain(Duration::ZERO);
+        let request = UninstallRequest {
+            app_name: "l1".to_string(),
+            runner: Runner::Legendary,
+            should_remove_prefix: false,
+            should_remove_setting: true,
+        };
+        assert_eq!(
+            tauri::async_runtime::block_on(uninstall_with(rig.env(), request)),
+            Err(SHUTTING_DOWN.to_string())
+        );
+        assert!(rig.shell.called("legendary_uninstall").is_empty());
+        assert!(rig.statuses().is_empty());
+    }
+
+    #[test]
+    fn uninstall_native_shortcut_inputs_read_the_stored_library_and_settings_files() {
+        let rig = Rig::new();
+        let env = rig.env();
+        let request = UninstallRequest {
+            app_name: "s1".to_string(),
+            runner: Runner::Sideload,
+            should_remove_prefix: false,
+            should_remove_setting: false,
+        };
+        let (game, settings): (ShortcutGame, ShortcutSettings) = ProdPorts {
+            env: &env,
+            request: &request,
+        }
+        .game()
+        .expect("the inputs of a stored game");
+        assert_eq!(game.app_name, "s1");
+        assert_eq!(game.runner, "sideload");
+        assert_eq!(game.title, "Sideload One");
+        assert_eq!(
+            game.executable,
+            Some(
+                rig.root()
+                    .join("Games/Side/run.sh")
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        );
+        assert!(game.can_add_steam_shortcut);
+        let settings = serde_json::to_value(settings).unwrap();
+        assert!(settings.is_object());
+    }
+}

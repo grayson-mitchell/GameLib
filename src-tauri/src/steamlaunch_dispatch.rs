@@ -469,6 +469,18 @@ where
     .await?
 }
 
+/// The Steam poll roots of `app_id` for the uninstall body's observe step, whose caller is already on a plain thread.
+/// `None` for an id the ops refuse, before the launch path is installed, once exit has begun, or with no Steam root set.
+pub(crate) fn poll_roots_in_process(app_id: &str) -> Option<Value> {
+    if !gamelib_steamlaunch::ops::valid_app_id(app_id) {
+        return None;
+    }
+    let installed = gamelib_steamlaunch::ctx::current()?;
+    let tracked = registry().begin("uninstall-poll-roots").ok()?;
+    let ctx = installed.bind(tracked.session());
+    gamelib_steamlaunch::route::poll_roots(&ctx, &installed.hosts.route, app_id)
+}
+
 /// `steamlaunch_play`: one Play of a Steam game (the whole `dispatchSteamLaunch`); the flight is Rust's own. A bridged
 /// game's update check runs first ([`downloads_launch_gate`]), and a Play it stops answers not launched.
 pub(crate) fn rpc_steamlaunch_play(args: &[Value]) -> Result<Value, String> {
