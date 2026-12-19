@@ -378,6 +378,49 @@ describe('uninstallGameCallback failure (quick 261108-anw)', () => {
   )
 })
 
+// A legendary or nile store answers a failed or aborted uninstall with `error` or `abort`, not a throw.
+describe('uninstallGameCallback store error or abort', () => {
+  const APP = '264160'
+  const getSettings = jest.fn()
+  const uninstall = jest.fn()
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    libraryManagerMap.legendary = manager(uninstall, getSettings)
+    libraryManagerMap.nile = manager(uninstall, getSettings)
+  })
+
+  it.each([
+    ['legendary', 'epic', { error: 'boom' }, 1],
+    ['legendary', 'epic', { abort: true }, 0],
+    ['nile', 'amazon', { error: 'boom' }, 1],
+    ['nile', 'amazon', { abort: true }, 0]
+  ] as const)(
+    'a %s (%s) uninstall answering %j keeps the prefix, settings and fix file',
+    async (runner, store, answer, notices) => {
+      mkdirSync(gamesConfigPath, { recursive: true })
+      const settings = join(gamesConfigPath, `${APP}.json`)
+      const fix = join(fixesPath, `${APP}-${store}.json`)
+      const prefix = join(gamesConfigPath, 'kept-prefix')
+      writeFileSync(settings, '{}')
+      writeFileSync(fix, '{}')
+      mkdirSync(join(prefix, 'drive_c'), { recursive: true })
+      getSettings.mockResolvedValue({ winePrefix: prefix })
+      uninstall.mockResolvedValue({ stdout: '', stderr: '', ...answer })
+
+      await uninstallGameCallback(deps, {} as any, APP, runner, true, true)
+
+      expect(existsSync(prefix)).toBe(true)
+      expect(existsSync(settings)).toBe(true)
+      expect(existsSync(fix)).toBe(true)
+      expect(notify).toHaveBeenCalledTimes(notices)
+      expect(
+        (sendGameStatusUpdate as jest.Mock).mock.calls.map((c) => c[1].status)
+      ).toEqual(['uninstalling', 'done'])
+    }
+  )
+})
+
 // Phase 82 (FND-02, D-10/D-11/D-12/D-14): the prefix delete goes through the Rust guard, checked
 // BEFORE the install is uninstalled. Real tmp dirs, an injected transport, no module mocked.
 describe('uninstallGameCallback prefix guard (82-07)', () => {

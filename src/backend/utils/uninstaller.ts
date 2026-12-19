@@ -450,6 +450,18 @@ export const uninstallGameCallback = async (
       sendGameStatusUpdate(deps, { appName, runner, status: 'done' })
       return
     }
+    // legendary and nile answer a failed or aborted uninstall with `error` or `abort`, not a
+    // throw: the game may still be installed, so keep its prefix, settings, logs and fix file.
+    if (result?.error || result?.abort) {
+      if (result.error) {
+        notify(deps, {
+          title,
+          body: i18next.t('notify.uninstallError', 'Error uninstalling')
+        })
+      }
+      sendGameStatusUpdate(deps, { appName, runner, status: 'done' })
+      return
+    }
     uninstalled = true
   } catch (error) {
     notify(deps, {
