@@ -1679,11 +1679,16 @@ fn build_tray_icon(app: &tauri::App, no_tray_icon: bool) {
                             // never taken from the id verbatim. A malformed id is
                             // dropped, not launched.
                             _ => match tray_recent_app_name(id) {
-                                Some(app_name) => dispatch_tray_launch(
-                                    app_handle,
-                                    app_name.to_string(),
-                                    tray_recent_runner_for(app_name),
-                                ),
+                                Some(app_name) => match tray_recent_runner_for(app_name) {
+                                    Some(runner) => dispatch_tray_launch(
+                                        app_handle,
+                                        app_name.to_string(),
+                                        runner,
+                                    ),
+                                    None => shell_eprintln!(
+                                        "[shell] WARN: tray recent-game launch: the entry is no longer in the list -- not launching"
+                                    ),
+                                },
                                 None => {
                                     if id.starts_with(TRAY_RECENT_ID_PREFIX) {
                                         shell_eprintln!(

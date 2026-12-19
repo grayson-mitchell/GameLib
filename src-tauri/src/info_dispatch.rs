@@ -1301,7 +1301,7 @@ mod tests {
         let tray = tray.lock().unwrap();
         assert_eq!(tray.len(), 1);
         assert_eq!(tray[0][0].app_name, "app1");
-        assert_eq!(tray[0][0].runner.as_deref(), Some("steam"));
+        assert_eq!(tray[0][0].runner, "steam");
     }
 
     #[test]
@@ -1315,9 +1315,9 @@ mod tests {
             Arc::new(|| 2),
         );
         let list = Json::from(json!([
-            { "appName": "a", "title": "A" },
-            { "appName": "b", "title": "B" },
-            { "appName": "c", "title": "C" }
+            { "appName": "a", "title": "A", "runner": "gog" },
+            { "appName": "b", "title": "B", "runner": "gog" },
+            { "appName": "c", "title": "C", "runner": "gog" }
         ]));
         sink.changed(&list);
         // The renderer still gets the whole list; only the menu is cut.

@@ -21,18 +21,6 @@ const TRAY_ICON_LIGHT: &[u8] = include_bytes!("../../public/icon-tray-light.png"
 #[cfg(target_os = "macos")]
 const TRAY_ICON_TEMPLATE: &[u8] = include_bytes!("../../public/icon-tray-template.png");
 
-/// Sidecar invoke channel that resolves a bare appName to its `Runner`
-/// (`appShellFlowRegistration.ts`). The tray's recent-games entries carry only
-/// `{ appName, title }` (`common/types.ts`'s `RecentGame`), but the `launch` channel requires a
-/// runner and -- correctly -- refuses to guess one (T-34.5-46-03's confused-deputy guard). The
-/// Electron tray sidestepped this by handing a deep-link URL to `handleProtocol`, which
-/// resolved the runner itself; routing an INTERNAL click out through a URL scheme is exactly
-/// what this plan's constraints forbid (T-35-21), so the resolution step is exposed as a plain
-/// sidecar channel instead and the launch itself goes through the shell's own launch body
-/// ([`launch_native::launch_in_process`](crate::launch_native::launch_in_process), 98.2-05), which
-/// keeps the same runner guard. No URL is constructed anywhere on this path.
-const TRAY_RESOLVE_RUNNER_CHANNEL: &str = "trayResolveRunner";
-
 /// Rebuild the tray's context menu from the current recent-games cache.
 ///
 /// Order mirrors `tray_icon.ts`'s own template: recent games first, a separator, then
@@ -253,106 +241,28 @@ pub(crate) fn open_about_window_from_tray(app: &AppHandle) {
     }
 }
 
-/// Launch a recent game from the tray, in the shell (98.2-05).
+/// Launch a recent game from the tray, in the shell, with no sidecar (98.2-05, 98.2-07).
 ///
-/// The work runs on a spawned worker thread, so a menu click never blocks the UI thread:
-///   1. (ONLY when `known_runner` is `None`) the sidecar's `trayResolveRunner` -> the runner for
-///      this appName.
-///   2. [`launch_native::launch_in_process`](crate::launch_native::launch_in_process) -> the shared
-///      launch body, which waits for settings sent before it and applies the runner guard.
-///
-/// **Why the probe still exists.** `RecentGame` now persists `runner` (`common/types.ts`), so a
-/// freshly-written entry needs no lookup at all — the value was always available at the write
-/// site and used to be discarded there. But the field is optional and genuinely absent for every
-/// entry written before that change, which is to say for every existing install's entire history.
-/// `trayResolveRunner` is therefore demoted from "the mechanism" to "the LEGACY FALLBACK", and is
-/// deliberately not deleted: a migration that stranded those entries would trade a slow-but-
-/// correct path for a dead menu item.
+/// [`launch_native::launch_in_process`](crate::launch_native::launch_in_process), the shared
+/// launch body, runs on a spawned worker thread, so a menu click never blocks the UI thread. It
+/// waits for settings sent before it and applies the runner guard. No URL is constructed anywhere
+/// on this path (T-35-21).
 ///
 /// The launch lasts as long as the game session for a funnel runner, and the worker thread waits
-/// for it, which is fine because it is this call's own thread. The outcome is only logged: the
-/// tray has nothing to show the user either way.
-pub(crate) fn dispatch_tray_launch(
-    app: &AppHandle,
-    app_name: String,
-    known_runner: Option<String>,
-) {
+/// for it, which is fine because it is this call's own thread. The outcome is only logged, without
+/// the appName: the tray has nothing to show the user either way.
+pub(crate) fn dispatch_tray_launch(app: &AppHandle, app_name: String, runner: String) {
     let Some(ctx) = app.try_state::<NativeRouter>().map(|router| router.ctx()) else {
         shell_eprintln!("[shell] WARN: tray recent-game launch: no native router -- skipping");
         return;
     };
-    let state = app
-        .try_state::<Arc<SidecarState>>()
-        .map(|state| state.inner().clone());
     thread::spawn(move || {
-        tray_launch_over(
-            app_name,
-            known_runner,
-            |app_name| resolve_tray_runner(state.as_deref(), app_name),
-            |app_name, runner| {
-                let launch = crate::launch_native::launch_in_process(ctx, app_name, runner);
-                match tauri::async_runtime::block_on(launch) {
-                    Ok(_) => shell_eprintln!("[shell] tray recent-game launch: answered"),
-                    Err(e) => {
-                        shell_eprintln!("[shell] WARN: tray recent-game launch: err={e}")
-                    }
-                }
-            },
-        );
+        let launch = crate::launch_native::launch_in_process(ctx, app_name, runner);
+        match tauri::async_runtime::block_on(launch) {
+            Ok(_) => shell_eprintln!("[shell] tray recent-game launch: done"),
+            Err(e) => shell_eprintln!("[shell] WARN: tray recent-game launch: error={e}"),
+        }
     });
-}
-
-/// [`dispatch_tray_launch`]'s own steps over given lookup and launch: the runner persisted on the
-/// entry is used as it stands; only an entry without one is looked up, and an entry whose runner
-/// cannot be found launches nothing.
-fn tray_launch_over(
-    app_name: String,
-    known_runner: Option<String>,
-    resolve: impl FnOnce(&str) -> Option<String>,
-    launch: impl FnOnce(String, String),
-) {
-    let runner = match known_runner {
-        Some(runner) => {
-            shell_eprintln!(
-                "[shell] tray recent-game launch: using the runner persisted on the entry (no lookup needed)"
-            );
-            runner
-        }
-        None => {
-            shell_eprintln!(
-                "[shell] tray recent-game launch: entry carries no runner (pre-Phase-35 entry) -- falling back to the trayResolveRunner probe"
-            );
-            let Some(runner) = resolve(&app_name) else {
-                return;
-            };
-            runner
-        }
-    };
-    launch(app_name, runner);
-}
-
-/// The legacy probe: asks the sidecar which runner `app_name` belongs to. `None` logs why.
-fn resolve_tray_runner(state: Option<&SidecarState>, app_name: &str) -> Option<String> {
-    let Some(state) = state else {
-        shell_eprintln!("[shell] WARN: tray recent-game launch: no sidecar state -- not launching");
-        return None;
-    };
-    match state.invoke(
-        TRAY_RESOLVE_RUNNER_CHANNEL.to_string(),
-        vec![Value::String(app_name.to_string())],
-    ) {
-        Ok(Value::String(runner)) => Some(runner),
-        Ok(_) => {
-            shell_eprintln!(
-                "[shell] tray recent-game launch: sidecar could not resolve a runner for the selected entry -- not launching"
-            );
-            None
-        }
-        Err(e) => {
-            shell_eprintln!("[shell] WARN: tray recent-game launch: runner lookup failed ({e})");
-            None
-        }
-    }
 }
 
 // Swap the real Tauri tray's icon (Phase 34.1 Plan 06, D-11). `settings_native` calls it through `AppOp::TraySetIcon`
@@ -415,44 +325,6 @@ pub(crate) fn rpc_tray_set_icon(args: &[Value], app: &AppHandle) -> Result<Value
 mod tests {
     use super::*;
     use serde_json::json;
-
-    // ---- 98.2-05: a recent game launches through the shell's launch body ----
-
-    /// What [`tray_launch_over`] asked: the names looked up and the launches.
-    fn tray_launch(
-        known_runner: Option<&str>,
-        resolved: Option<&str>,
-    ) -> (Vec<String>, Vec<(String, String)>) {
-        let (mut lookups, mut launches) = (Vec::new(), Vec::new());
-        tray_launch_over(
-            "Alpha".to_string(),
-            known_runner.map(str::to_string),
-            |app_name| {
-                lookups.push(app_name.to_string());
-                resolved.map(str::to_string)
-            },
-            |app_name, runner| launches.push((app_name, runner)),
-        );
-        (lookups, launches)
-    }
-
-    #[test]
-    fn a_tray_entry_with_a_runner_launches_without_asking_the_sidecar() {
-        let (lookups, launches) = tray_launch(Some("gog"), Some("nile"));
-        assert!(lookups.is_empty());
-        assert_eq!(launches, [("Alpha".to_string(), "gog".to_string())]);
-    }
-
-    #[test]
-    fn a_tray_entry_without_a_runner_launches_the_one_looked_up_or_nothing() {
-        let (lookups, launches) = tray_launch(None, Some("nile"));
-        assert_eq!(lookups, ["Alpha"]);
-        assert_eq!(launches, [("Alpha".to_string(), "nile".to_string())]);
-
-        let (lookups, launches) = tray_launch(None, None);
-        assert_eq!(lookups, ["Alpha"]);
-        assert!(launches.is_empty());
-    }
 
     // ---- quick 260930-lyk: tri-state tray glyph (Auto / Light / Dark) ----
 
@@ -699,24 +571,17 @@ mod tests {
     #[test]
     fn recent_seed_reads_games_recent_through_a_populated_store_host() {
         let home = gamelib_testutil::FakeHome::new("tray-seed-");
-        // The legacy entry has no runner, the other carries one: both shapes seed.
+        // The stored list holds an entry with no runner and one with: only the second seeds.
         let ctx =
             crate::info_dispatch::test_ctx(&home, Some("add-keeps-legacy-entry-without-runner"));
         let games = load_recent_games_from(&ctx, 5);
         assert_eq!(
             games,
-            vec![
-                TrayRecentGame {
-                    app_name: "app2".into(),
-                    title: "Game 2".into(),
-                    runner: None
-                },
-                TrayRecentGame {
-                    app_name: "app3".into(),
-                    title: "Game 3".into(),
-                    runner: Some("gog".into())
-                },
-            ]
+            vec![TrayRecentGame {
+                app_name: "app3".into(),
+                title: "Game 3".into(),
+                runner: "gog".into()
+            }]
         );
         // The menu limit applies to the seed as it does to a live update.
         assert_eq!(load_recent_games_from(&ctx, 1).len(), 1);
@@ -738,7 +603,7 @@ mod tests {
         .unwrap();
         let games = load_recent_games_from(&ctx, 5);
         assert_eq!(games[0].app_name, "app1");
-        assert_eq!(games[0].runner.as_deref(), Some("steam"));
+        assert_eq!(games[0].runner, "steam");
         assert_eq!(games.len(), 3);
     }
 
@@ -759,12 +624,12 @@ mod tests {
     #[test]
     fn recent_games_parse_drops_unusable_entries_and_respects_the_limit() {
         let payload = json!([
-            { "appName": "Iris", "title": "Phoenix Point" },
+            { "appName": "Iris", "title": "Phoenix Point", "runner": "legendary" },
             { "appName": "620", "title": "Portal 2", "runner": "steam" },
-            { "appName": "../escape", "title": "rejected" },
-            { "appName": "Iris", "title": "duplicate" },
-            { "title": "no appName at all" },
-            { "appName": "1124300", "title": "HUMANKIND" }
+            { "appName": "../escape", "title": "rejected", "runner": "gog" },
+            { "appName": "Iris", "title": "duplicate", "runner": "gog" },
+            { "title": "no appName at all", "runner": "gog" },
+            { "appName": "1124300", "title": "HUMANKIND", "runner": "gog" }
         ]);
         let games = tray_recent_games_from_value(&payload, 5);
         assert_eq!(
@@ -773,17 +638,17 @@ mod tests {
                 TrayRecentGame {
                     app_name: "Iris".into(),
                     title: "Phoenix Point".into(),
-                    runner: None
+                    runner: "legendary".into()
                 },
                 TrayRecentGame {
                     app_name: "620".into(),
                     title: "Portal 2".into(),
-                    runner: Some("steam".into())
+                    runner: "steam".into()
                 },
                 TrayRecentGame {
                     app_name: "1124300".into(),
                     title: "HUMANKIND".into(),
-                    runner: None
+                    runner: "gog".into()
                 },
             ]
         );
@@ -801,31 +666,15 @@ mod tests {
             { "appName": "b", "title": "B" },
             { "appName": "c", "title": "C", "runner": "zoom" }
         ]);
-        let names: Vec<String> = tray_recent_games_from_value(&payload, 5)
-            .into_iter()
-            .map(|game| game.app_name)
-            .collect();
-        assert_eq!(names, ["a"]);
-    }
-
-    // ---- Persisted runner vs the legacy probe fallback (Phase 35 plan 06, operator-initiated) ----
-    //
-    // `RecentGame` used to be `{ appName, title }`, so the tray had to reconstruct the runner by
-    // probing up to six store managers via `trayResolveRunner` — for a value `addRecentGame`
-    // already held and discarded. The type now persists it. These tests cover BOTH arms of the
-    // resulting branch, because the fallback arm is what every pre-existing install runs on.
-
-    #[test]
-    fn a_persisted_runner_is_parsed_and_validated() {
-        let payload = json!([
-            { "appName": "620", "title": "Portal 2", "runner": "steam" },
-            { "appName": "Iris", "title": "Phoenix Point", "runner": "legendary" },
-            { "appName": "1207658777", "title": "Empire Earth", "runner": "gog" }
-        ]);
         let games = tray_recent_games_from_value(&payload, 5);
-        assert_eq!(games[0].runner.as_deref(), Some("steam"));
-        assert_eq!(games[1].runner.as_deref(), Some("legendary"));
-        assert_eq!(games[2].runner.as_deref(), Some("gog"));
+        assert_eq!(
+            games,
+            vec![TrayRecentGame {
+                app_name: "a".into(),
+                title: "A".into(),
+                runner: "gog".into()
+            }]
+        );
     }
 
     #[test]
@@ -837,7 +686,7 @@ mod tests {
             let payload = json!([{ "appName": "x1", "title": "T", "runner": runner }]);
             let games = tray_recent_games_from_value(&payload, 5);
             assert_eq!(
-                games.first().and_then(|g| g.runner.as_deref()),
+                games.first().map(|g| g.runner.as_str()),
                 Some(*runner),
                 "runner {runner:?} should survive the parse"
             );
@@ -845,71 +694,34 @@ mod tests {
     }
 
     #[test]
-    fn legacy_zoom_runner_falls_back_to_probe() {
-        // A recent-games entry persisted by a build that still shipped the Zoom Platform store
-        // names `"zoom"`, which is no longer a `Runner`. The entry must be KEPT with
-        // `runner: None` so the `trayResolveRunner` probe resolves it, not dropped.
-        let payload = json!([{ "appName": "x1", "title": "T", "runner": "zoom" }]);
-        let games = tray_recent_games_from_value(&payload, 5);
-        assert_eq!(games.len(), 1);
-        assert_eq!(games[0].app_name, "x1");
-        assert_eq!(games[0].runner, None);
-    }
-
-    #[test]
-    fn a_legacy_entry_and_a_bogus_runner_both_degrade_to_none() {
-        // THE ARM EVERY EXISTING INSTALL IS ON. A pre-Phase-35 entry has no `runner` key at all;
-        // it must parse cleanly with `runner: None` so the launch path falls back to the probe.
-        // A recognised-shape-but-unknown runner degrades the SAME way rather than being dropped
-        // or forwarded — falling back is strictly better than rejecting a launchable entry.
+    fn an_entry_without_a_known_runner_is_dropped_and_takes_no_menu_slot() {
         let payload = json!([
-            { "appName": "legacy1", "title": "No runner key at all" },
+            { "appName": "old", "title": "No runner key at all" },
             { "appName": "bogus1", "title": "Unknown runner", "runner": "not-a-runner" },
             { "appName": "bogus2", "title": "Wrong type", "runner": 7 },
-            { "appName": "bogus3", "title": "Null runner", "runner": null }
+            { "appName": "bogus3", "title": "Null runner", "runner": null },
+            { "appName": "old", "title": "The same game, written again", "runner": "nile" }
         ]);
-        let games = tray_recent_games_from_value(&payload, 5);
-        assert_eq!(games.len(), 4, "no entry may be DROPPED for a bad runner");
-        for game in &games {
-            assert_eq!(
-                game.runner, None,
-                "{} should degrade to None",
-                game.app_name
-            );
-        }
+        let games = tray_recent_games_from_value(&payload, 1);
+        assert_eq!(
+            games,
+            vec![TrayRecentGame {
+                app_name: "old".into(),
+                title: "The same game, written again".into(),
+                runner: "nile".into()
+            }]
+        );
     }
 
     #[test]
-    fn the_launch_branch_uses_a_persisted_runner_and_falls_back_without_one() {
-        let games = vec![
-            TrayRecentGame {
-                app_name: "620".into(),
-                title: "Portal 2".into(),
-                runner: Some("steam".into()),
-            },
-            TrayRecentGame {
-                app_name: "legacy1".into(),
-                title: "Written before this change".into(),
-                runner: None,
-            },
-        ];
-
-        // Persisted -> `dispatch_tray_launch` receives Some(..) and SKIPS the resolve invoke.
-        assert_eq!(
-            recent_runner_in(&games, "620"),
-            Some("steam".to_string()),
-            "a persisted runner must reach the launch call without a lookup"
-        );
-
-        // Legacy -> None, so the probe fallback runs. This must not regress.
-        assert_eq!(
-            recent_runner_in(&games, "legacy1"),
-            None,
-            "a legacy entry must fall back to the trayResolveRunner probe"
-        );
-
-        // An appName not in the cache at all also falls back rather than mis-resolving to a
-        // neighbouring entry's runner.
+    fn a_menu_click_finds_a_runner_only_for_a_listed_entry() {
+        let games = vec![TrayRecentGame {
+            app_name: "620".into(),
+            title: "Portal 2".into(),
+            runner: "steam".into(),
+        }];
+        assert_eq!(recent_runner_in(&games, "620"), Some("steam".to_string()));
+        // Not in the list: the click launches nothing, never a neighbouring entry's runner.
         assert_eq!(recent_runner_in(&games, "not-in-cache"), None);
         assert_eq!(recent_runner_in(&[], "620"), None);
     }
@@ -929,14 +741,14 @@ mod tests {
         let untitled = TrayRecentGame {
             app_name: "620".into(),
             title: "   ".into(),
-            runner: None,
+            runner: "steam".into(),
         };
         assert_eq!(tray_recent_title(&untitled), "620");
 
         let controls = TrayRecentGame {
             app_name: "620".into(),
             title: "a\nb\tc".into(),
-            runner: None,
+            runner: "steam".into(),
         };
         assert_eq!(tray_recent_title(&controls), "a b c");
 
@@ -945,7 +757,7 @@ mod tests {
         let long = TrayRecentGame {
             app_name: "620".into(),
             title: "\u{e9}".repeat(200),
-            runner: None,
+            runner: "steam".into(),
         };
         let rendered = tray_recent_title(&long);
         assert_eq!(rendered.chars().count(), TRAY_RECENT_TITLE_MAX_CHARS + 1);
