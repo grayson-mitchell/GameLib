@@ -32,8 +32,8 @@ const RUNNER_FLOORS: [(&str, usize); 4] = [
     ("sideload", 13),
 ];
 
-/// The runners whose arm is not ported yet: their cases are counted and skipped.
-const PENDING_RUNNERS: [&str; 1] = ["steam"];
+/// The cases whose arm is not ported yet: counted and skipped.
+const PENDING_PREFIX: &str = "steam--bridge-";
 
 fn family_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden/uninstall")
@@ -377,7 +377,7 @@ fn every_ported_uninstall_case_replays() {
     for (name, golden) in &cases {
         let runner = golden["input"]["runner"].as_str().unwrap();
         assert!(name.starts_with(&format!("{runner}--")), "{name}");
-        if PENDING_RUNNERS.contains(&runner) {
+        if name.starts_with(PENDING_PREFIX) {
             skipped += 1;
             continue;
         }
@@ -411,7 +411,7 @@ fn every_ported_uninstall_case_replays() {
     // Written past the harness's capture, so a skipped runner shows on a passing run too.
     writeln!(
         std::io::stderr(),
-        "uninstall goldens: {replayed} replayed ({departed} by a named delta), {skipped} skipped (pending {PENDING_RUNNERS:?})"
+        "uninstall goldens: {replayed} replayed ({departed} by a named delta), {skipped} skipped (pending {PENDING_PREFIX}*)"
     )
     .unwrap();
     assert!(

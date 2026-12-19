@@ -980,5 +980,57 @@
         }
       ]
     }
+  },
+  "a-failed-steam-route-or-observation-ends-the-spinner": {
+    "reason": "The TS callback sends no done for Steam, whose ACF poller owns it. When the route or the bridge observation rejected, nothing was watching, so the tile stayed at uninstalling. A failed uninstall now ends with the one done status after its error notification.",
+    "cases": {
+      "steam--route-throws": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "steamlaunch_uninstall",
+          "args": [
+            {
+              "appId": "999000111",
+              "facts": {
+                "roots": "<pollRoots:native>",
+                "bridgeAuthoritative": false,
+                "knownInstalls": [
+                  {
+                    "key": "legendary:other-app",
+                    "path": "/gamelib-golden/games/other",
+                    "title": "Other Game"
+                  }
+                ],
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ]
+              }
+            }
+          ],
+          "reject": "steamlaunch_uninstall:failed"
+        },
+        {
+          "notify": {
+            "title": "Test Game",
+            "body": "notify.uninstallError"
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ]
+    }
   }
 }
