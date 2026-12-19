@@ -42,7 +42,7 @@ use gamelib_gog::runner::{GogRunner, SeamFuture};
 use gamelib_gog::setup::{SetupSteps, StepFailed, WineCommand};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_gog::testing::{
-    golden_dir, host_form_value, OrderedObject, HOST_WINDOWS, PATH_PLACEHOLDERS,
+    golden_dir, host_form_value, plain_root, OrderedObject, HOST_WINDOWS, PATH_PLACEHOLDERS,
 };
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
@@ -1300,7 +1300,11 @@ pub fn build_world_on_clock(
     let input = golden["input"].clone();
     let platform = platform_of(golden).map_err(|e| format!("{name}: {e}"))?;
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let root = tmp.path().canonicalize().map_err(|e| e.to_string())?;
+    // Canonicalisation stays. On Windows `canonicalize` answers a verbatim `\\?\C:\...` path, under which a `/` join, as in
+    // the darwin-platform hook tests' manifest join (windows_paths=false), is not a separator, so the root is its plain form
+    // (the same text on macOS and Linux). G-92.2-CI-2.
+    let canonical = tmp.path().canonicalize().map_err(|e| e.to_string())?;
+    let root = PathBuf::from(plain_root(&canonical.to_string_lossy()));
     let home = root.join("home");
     let app_folder = root.join("app");
     let public = root.join("public");
