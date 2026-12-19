@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 9/25 plans executed
+**Plans:** 10/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3031,7 +3031,7 @@ Plans:
 **Wave 9**
 - [x] 98.2-09-PLAN.md — Steam and bridge uninstall arms with their notices
 **Wave 10**
-- [ ] 98.2-10-PLAN.md — Uninstall body on production ports over temp dirs; census on every guard request; recovery wire
+- [x] 98.2-10-PLAN.md — Uninstall body on production ports over temp dirs; census on every guard request; recovery wire
 **Wave 11**
 - [ ] 98.2-11-PLAN.md — Native `uninstall`; the TS uninstall deleted in the same commit; its wires retired
 **Wave 12**
