@@ -562,13 +562,10 @@ describe('gogShimSchedule', () => {
   // sides. A channel listed here must have no shim row.
   // Phase 98 plan 98-13 (2026-12-18): `RUST_GOG_CHANGE_PINNED_STATUS`, `RUST_GOG_EXTRA_INFO` and `RUST_GOG_LAUNCH_OPTIONS`, listed here by 98-12, are
   // retired (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
-  // 98.2-11 (2026-12-19): the two uninstall shims went with the TS uninstaller; Task 2 retires their constants.
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_GOG_APPLY_MAC_ARCH',
-    'RUST_GOG_FORCE_UNINSTALL',
     'RUST_GOG_INSTALL',
     'RUST_GOG_REDIST_QUEUE_ELEMENT',
-    'RUST_GOG_UNINSTALL',
     'RUST_GOG_UPDATE'
   ]
 
@@ -581,7 +578,9 @@ describe('gogShimSchedule', () => {
     // 98.1-11 (2026-12-19): 22 -> 20, `RUST_GOG_ACHIEVEMENTS` and `RUST_GOG_PLAYTIME_GET` are retired (`runner_misc_native` calls the ops).
     // 98.1-14 (2026-12-19): 20 -> 19, `RUST_GOG_CHECK_OFFLINE_INSTALLER` is retired (`callTool` runs the op in process).
     // 98.2-04: 19 -> 18, `RUST_GOG_ACHIEVEMENTS_CLEAR` is retired (the native send calls the op in process).
-    expect(channels).toHaveLength(18)
+    // 98.2-11: 18 -> 16, `gog_uninstall` and `gog_force_uninstall` are retired (`uninstall_native` and the launch hook call
+    // them in process).
+    expect(channels).toHaveLength(16)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )

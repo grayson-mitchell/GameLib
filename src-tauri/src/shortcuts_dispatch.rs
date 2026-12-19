@@ -23,7 +23,10 @@
 
 use super::*;
 use crate::in_app_dialog::{self, DialogFrame, RaisePolicy};
-use crate::inprocess_args::{ShortcutsExistArgs, ShortcutsSteamAddArgs, ShortcutsSteamIsAddedArgs};
+use crate::inprocess_args::{
+    ShortcutsExistArgs, ShortcutsRemoveArgs, ShortcutsSteamAddArgs, ShortcutsSteamIsAddedArgs,
+    ShortcutsSteamRemoveArgs,
+};
 
 use std::path::{Path, PathBuf};
 

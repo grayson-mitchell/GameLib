@@ -1374,13 +1374,14 @@ mod tests {
         }
     }
 
-    /// 87-70: the channel's frame reaches the crate op over a shell context built on a fake home. The arm is
-    /// `rpc_engine_op`, which hands the one object to `gamelib_engine::dispatch_sync` over the installed context;
+    /// 87-70: the request reaches the crate op over a shell context built on a fake home. The body is
+    /// `rpc_engine_op` (`uninstall_native` calls it in process since 98.2-11; no `rustInvoke` channel is left), which
+    /// hands the one object to `gamelib_engine::dispatch_sync` over the installed context;
     /// the global context cannot be installed in a unit test, so the same call is made over a context of the
     /// test's own. A game whose stored bottle is its per-game name loses that bottle and only that one.
     #[test]
-    fn the_remove_per_game_channel_removes_the_games_own_bottle_and_nothing_else() {
-        assert!(RustInvokeChannel::from_name("engine_bottle_remove_per_game").is_some());
+    fn the_remove_per_game_op_removes_the_games_own_bottle_and_nothing_else() {
+        assert!(RustInvokeChannel::from_name("engine_bottle_remove_per_game").is_none());
         let home = gamelib_testutil::FakeHome::new("engine-remove-per-game-");
         let engine = engine_over_fake_home(&home);
         let bottles = engine

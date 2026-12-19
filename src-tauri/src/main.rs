@@ -249,7 +249,7 @@ const INVOKE_TIMEOUT: Duration = Duration::from_secs(60);
 ///
 /// `checkGameUpdates` fans out across six library managers, each shelling out to
 /// legendary/gogdl/nile, and can plausibly exceed 60s on a cold cache; `refreshLibrary` has the
-/// same shape. `uninstall` can take arbitrarily long on a large install directory.
+/// same shape. `uninstall` left the list at 98.2-11: it is a native invoke, with no sidecar transport bound.
 ///
 /// The guardrail is not lost for the rest of the surface: every OTHER channel keeps the 60s
 /// bound, and a genuinely wedged long-running invoke now surfaces as a never-settling promise
@@ -266,7 +266,6 @@ const INVOKE_TIMEOUT: Duration = Duration::from_secs(60);
 const LONG_RUNNING_CHANNELS: &[&str] = &[
     "install",
     "updateGame",
-    "uninstall",
     "checkGameUpdates",
     "refreshLibrary",
     // A full re-verify/re-download of an installed game (legendary/gogdl repair) routinely exceeds 60s (CR-01).

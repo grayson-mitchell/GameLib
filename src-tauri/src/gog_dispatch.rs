@@ -65,14 +65,13 @@ use serde_json::json;
 
 use crate::inprocess_args::{
     GogAchievementsArgs, GogChangePinnedStatusArgs, GogCheckOfflineInstallerArgs, GogExtraInfoArgs,
-    GogLaunchOptionsArgs, GogPlaytimeGetArgs, GogPresenceSettingChangedArgs,
+    GogLaunchOptionsArgs, GogPlaytimeGetArgs, GogPresenceSettingChangedArgs, GogUninstallArgs,
 };
 use crate::ipc_contract::{
-    GogApplyMacArchArgs, GogClearCacheArgs, GogExecutableArgs, GogForceUninstallArgs,
-    GogImportArgs, GogInstallArgs, GogInstallInfoArgs, GogLibrarySnapshotArgs,
-    GogListUpdateableArgs, GogMoveInstallArgs, GogProductApiArgs, GogRedistQueueElementArgs,
-    GogRefreshArgs, GogRefreshInstalledArgs, GogRepairArgs, GogSyncSavesArgs, GogUninstallArgs,
-    GogUpdateArgs,
+    GogApplyMacArchArgs, GogClearCacheArgs, GogExecutableArgs, GogImportArgs, GogInstallArgs,
+    GogInstallInfoArgs, GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs,
+    GogProductApiArgs, GogRedistQueueElementArgs, GogRefreshArgs, GogRefreshInstalledArgs,
+    GogRepairArgs, GogSyncSavesArgs, GogUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -784,7 +783,6 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "gog_move_install" => GogMoveInstallArgs::from_args(args).map(|_| ()),
         "gog_repair" => GogRepairArgs::from_args(args).map(|_| ()),
         "gog_import" => GogImportArgs::from_args(args).map(|_| ()),
-        "gog_force_uninstall" => GogForceUninstallArgs::from_args(args).map(|_| ()),
         "gog_sync_saves" => GogSyncSavesArgs::from_args(args).map(|_| ()),
         "gog_redist_queue_element" => GogRedistQueueElementArgs::from_args(args).map(|_| ()),
         // 92.3-19: `gog_probe_session` has no `rustInvoke` channel (so no generated decode): the sign-in owner calls it in process
@@ -818,7 +816,6 @@ fn max_args(op: &str) -> usize {
         | "gog_check_offline_installer"
         | "gog_install"
         | "gog_repair"
-        | "gog_force_uninstall"
         | "gog_sync_saves"
         | "gog_redist_queue_element"
         | "gog_clear_cache"
@@ -836,7 +833,6 @@ const LIBRARY_CHANGING_OPS: &[&str] = &[
     "gog_apply_mac_arch",
     "gog_change_pinned_status",
     "gog_clear_cache",
-    "gog_force_uninstall",
     "gog_import",
     "gog_install",
     "gog_move_install",
@@ -1020,11 +1016,13 @@ pub(crate) mod tests {
     /// The ops whose app channel is native (the `gog` slice, `gog_native.rs`): they are in the crate's `ops`, and no `rustInvoke` arm
     /// reaches them. 92.1-04 names the first four; 92.1-09 adds the two Cyberpunk REDmod channels (`gog_native.rs`); 92.1-13 adds the
     /// sign-in pair, `authGOG`'s `gog_login` and `logoutGOG`'s `gog_logout`; 92.3-11 adds `getDefaultSavePath`'s `gog_default_save_paths`.
+    /// 98.2-11 adds `gog_force_uninstall`: its channel is retired, and the launch hook calls the function in process.
     const NATIVE_ONLY_OPS: &[&str] = &[
         "gog_branch_password_get",
         "gog_branch_password_set",
         "gog_cyberpunk_mods",
         "gog_default_save_paths",
+        "gog_force_uninstall",
         "gog_login",
         "gog_logout",
         "gog_set_cyberpunk_mod_config",
@@ -1236,7 +1234,6 @@ pub(crate) mod tests {
             "gog_refresh_installed",
             "gog_apply_mac_arch",
             "gog_change_pinned_status",
-            "gog_force_uninstall",
             "gog_redist_queue_element",
             "gog_clear_cache",
         ] {
@@ -1486,7 +1483,6 @@ pub(crate) mod tests {
             "gog_executable",
             "gog_check_offline_installer",
             "gog_repair",
-            "gog_force_uninstall",
         ];
         let mut all: Vec<(&'static str, Vec<Vec<Value>>)> = cases;
         for op in one_string_ops {
@@ -1751,7 +1747,6 @@ pub(crate) mod tests {
             "gog_move_install",
             "gog_repair",
             "gog_import",
-            "gog_force_uninstall",
             "gog_uninstall",
         ] {
             assert!(LIBRARY_CHANGING_OPS.contains(&op), "{op}");

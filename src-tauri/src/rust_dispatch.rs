@@ -129,7 +129,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteampollInstallStart => rpc_steampoll_install_start(args),
         RustInvokeChannel::SteampollInstallStop => rpc_steampoll_install_stop(args),
         RustInvokeChannel::SteampollMacArchVerdict => rpc_steampoll_mac_arch_verdict(args),
-        RustInvokeChannel::SteampollNextNoticeSeq => rpc_steampoll_next_notice_seq(args),
         RustInvokeChannel::SteampollReadRunningAppId => rpc_steampoll_read_running_app_id(args),
         RustInvokeChannel::SteampollRunningHold => rpc_steampoll_running_hold(args),
         RustInvokeChannel::SteampollRunningLastAppId => rpc_steampoll_running_last_app_id(args),
@@ -178,7 +177,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamlaunchPlay => rpc_steamlaunch_play(args),
         RustInvokeChannel::SteamlaunchStop => rpc_steamlaunch_stop(args),
         RustInvokeChannel::SteamlaunchInstall => rpc_steamlaunch_install(args),
-        RustInvokeChannel::SteamlaunchUninstall => rpc_steamlaunch_uninstall(args),
         RustInvokeChannel::SteamlaunchUpdate => rpc_steamlaunch_update(args),
         RustInvokeChannel::SteamlaunchRoute => rpc_steamlaunch_route(args),
         RustInvokeChannel::SteamlaunchEnrich => rpc_steamlaunch_enrich(args),
@@ -197,7 +195,6 @@ pub(crate) fn dispatch_rust_channel(
             rpc_steambridge_bridge_bottle_settings(args)
         }
         RustInvokeChannel::SteambridgeSessionStop => rpc_steambridge_session_stop(args),
-        RustInvokeChannel::SteambridgeUninstall => rpc_steambridge_uninstall(args),
         RustInvokeChannel::SteambridgeUpdate => rpc_steambridge_update(args),
         RustInvokeChannel::SteambridgeVerify => rpc_steambridge_verify(args),
         RustInvokeChannel::SteamcmContentServers => rpc_steamcm_content_servers(args),
@@ -225,9 +222,6 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::EngineBottleRemoveBridge => {
             engine_dispatch::rpc_bottle_remove_bridge(args)
-        }
-        RustInvokeChannel::EngineBottleRemovePerGame => {
-            engine_dispatch::rpc_bottle_remove_per_game(args)
         }
         RustInvokeChannel::EngineLaunchSettingsGet => {
             engine_dispatch::rpc_launch_settings_get(args)
@@ -259,9 +253,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryRepair => {
             legendary_dispatch::rpc_legendary_op("legendary_repair", args)
         }
-        RustInvokeChannel::LegendaryUninstall => {
-            legendary_dispatch::rpc_legendary_op("legendary_uninstall", args)
-        }
         RustInvokeChannel::LegendaryMoveInstall => {
             legendary_dispatch::rpc_legendary_op("legendary_move_install", args)
         }
@@ -276,9 +267,6 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::LegendaryCleanup => {
             legendary_dispatch::rpc_legendary_op("legendary_cleanup", args)
-        }
-        RustInvokeChannel::LegendaryForceUninstall => {
-            legendary_dispatch::rpc_legendary_op("legendary_force_uninstall", args)
         }
         RustInvokeChannel::LegendaryRefresh => {
             legendary_dispatch::rpc_legendary_op("legendary_refresh", args)
@@ -306,15 +294,11 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::GogRefreshInstalled => {
             gog_dispatch::rpc_gog_op("gog_refresh_installed", args)
         }
-        RustInvokeChannel::GogUninstall => gog_dispatch::rpc_gog_op("gog_uninstall", args),
         RustInvokeChannel::GogInstall => gog_dispatch::rpc_gog_op("gog_install", args),
         RustInvokeChannel::GogUpdate => gog_dispatch::rpc_gog_op("gog_update", args),
         RustInvokeChannel::GogMoveInstall => gog_dispatch::rpc_gog_op("gog_move_install", args),
         RustInvokeChannel::GogRepair => gog_dispatch::rpc_gog_op("gog_repair", args),
         RustInvokeChannel::GogImport => gog_dispatch::rpc_gog_op("gog_import", args),
-        RustInvokeChannel::GogForceUninstall => {
-            gog_dispatch::rpc_gog_op("gog_force_uninstall", args)
-        }
         RustInvokeChannel::GogSyncSaves => gog_dispatch::rpc_gog_op("gog_sync_saves", args),
         RustInvokeChannel::GogRedistQueueElement => {
             gog_dispatch::rpc_gog_op("gog_redist_queue_element", args)
@@ -322,9 +306,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::GogClearCache => gog_dispatch::rpc_gog_op("gog_clear_cache", args),
         RustInvokeChannel::NileLibrarySnapshot => {
             nile_dispatch::rpc_nile_op("nile_library_snapshot", args)
-        }
-        RustInvokeChannel::NileForceUninstall => {
-            nile_dispatch::rpc_nile_op("nile_force_uninstall", args)
         }
         RustInvokeChannel::NileImport => nile_dispatch::rpc_nile_op("nile_import", args),
         RustInvokeChannel::NileInstall => nile_dispatch::rpc_nile_op("nile_install", args),
@@ -341,13 +322,9 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::NileRepair => nile_dispatch::rpc_nile_op("nile_repair", args),
         RustInvokeChannel::NileStop => nile_dispatch::rpc_nile_op("nile_stop", args),
         RustInvokeChannel::NileStopGame => nile_dispatch::rpc_nile_op("nile_stop_game", args),
-        RustInvokeChannel::NileUninstall => nile_dispatch::rpc_nile_op("nile_uninstall", args),
         RustInvokeChannel::NileUpdate => nile_dispatch::rpc_nile_op("nile_update", args),
         RustInvokeChannel::SideloadStop => {
             sideload_dispatch::rpc_sideload_op("sideload_stop", args)
-        }
-        RustInvokeChannel::SideloadUninstall => {
-            sideload_dispatch::rpc_sideload_op("sideload_uninstall", args)
         }
         RustInvokeChannel::DownloadsEnqueue => downloads_dispatch::rpc_downloads_enqueue(args),
         RustInvokeChannel::DownloadsInfo => downloads_dispatch::rpc_downloads_info(args),
@@ -369,10 +346,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LaunchGamesRunning => launch_dispatch::rpc_launch_games_running(args),
         RustInvokeChannel::LaunchGamesList => launch_dispatch::rpc_launch_games_list(args),
         RustInvokeChannel::ShortcutsAdd => shortcuts_dispatch::rpc_shortcuts_add(args),
-        RustInvokeChannel::ShortcutsRemove => shortcuts_dispatch::rpc_shortcuts_remove(args),
-        RustInvokeChannel::ShortcutsSteamRemove => {
-            shortcuts_dispatch::rpc_shortcuts_steam_remove(args)
-        }
         RustInvokeChannel::WindowsShellFolderRead => {
             shortcuts_dispatch::rpc_windows_shell_folder_read(args)
         }

@@ -353,12 +353,10 @@ describe('sideloadShimSchedule', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_SIDELOAD_')
     )
-    expect(channels).toHaveLength(2)
-    // 98.2-11: `RUST_SIDELOAD_UNINSTALL` lost its shim with the TS uninstaller; Task 2 retires the constant.
+    // 98.2-11: 2 -> 1, `sideload_uninstall` is retired (`uninstall_native` calls the op in process).
+    expect(channels).toHaveLength(1)
     const rowChannels = SHIM_ROWS.map((r) => r.channel)
-    expect([...rowChannels, 'RUST_SIDELOAD_UNINSTALL'].sort()).toEqual(
-      [...channels].sort()
-    )
+    expect([...rowChannels].sort()).toEqual([...channels].sort())
   })
 
   it('the shim, the router pair and the view are scheduled by last caller (98.3 stop, 98.4 the router pair and the view)', () => {

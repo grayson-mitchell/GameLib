@@ -697,13 +697,6 @@ export const RUST_STEAMPOLL_MAC_ARCH_VERDICT =
   'steampoll_mac_arch_verdict' as const
 
 /**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_next_notice_seq`. Takes the next notice sequence number. No args.
- * Bad args reject `steampoll_next_notice_seq:bad-args`.
- */
-export const RUST_STEAMPOLL_NEXT_NOTICE_SEQ =
-  'steampoll_next_notice_seq' as const
-
-/**
  * Rust-side channel name: Phase 80 steampoll op `steampoll_read_running_app_id`. Reads the running Steam app id. Args `[{ strict? }]` (the object is optional).
  * Bad args reject `steampoll_read_running_app_id:bad-args`.
  */
@@ -907,9 +900,6 @@ export const RUST_STEAMLAUNCH_STOP = 'steamlaunch_stop' as const
 /** Rust-side channel name: `steamlaunch_install`. The install route of `SteamGame.install()`. Args `{ appId, args }` (the renderer's `InstallArgs`); answers the install answer. Unbounded (it runs the unbounded `steaminstall_*` op in process). */
 export const RUST_STEAMLAUNCH_INSTALL = 'steamlaunch_install' as const
 
-/** Rust-side channel name: `steamlaunch_uninstall`. The uninstall route of `SteamGame.uninstall()`. Args `{ appId, facts }` (the removal facts the router gathered); answers the uninstall answer. Unbounded (it runs the unbounded `steaminstall_*` op in process). */
-export const RUST_STEAMLAUNCH_UNINSTALL = 'steamlaunch_uninstall' as const
-
 /** Rust-side channel name: `steamlaunch_update`. The update route of `SteamGame.update()`. Args `{ appId, unattended, optInDlc? }`; answers the update answer. Unbounded (it runs the unbounded `steaminstall_*` op in process). */
 export const RUST_STEAMLAUNCH_UPDATE = 'steamlaunch_update' as const
 
@@ -959,8 +949,6 @@ export const RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS =
   'steambridge_bridge_bottle_settings' as const
 /** Rust-side channel name: `steambridge_session_stop`. The user's Stop of one app's bridged session (96.2-11): the own-bottle stop, the helper stop, the bridge-running flag and the monitor's end. Args `{ appId }`, one to ten digits; answers `{ stopped }`, `false` when there was nothing of the bridge's to end. Default ceiling: a capped bottle stop and a helper stop. */
 export const RUST_STEAMBRIDGE_SESSION_STOP = 'steambridge_session_stop' as const
-/** Rust-side channel name: `steambridge_uninstall`. Uninstalls a bridge game (95.3-07): removes the app's own per-game bridge bottle through the engine's guarded removal (the guard runs before any spawn), then, for a `removed` or `absent` bottle, makes the owner's one `uninstall_observe` on `bridge` with the TS-gathered roots. Args `{ appId, removal, observe }`: `removal` is the guard facts (`knownInstalls`, `selfKey`, `protectedRoots`, `protectedNames`, as the install sends them), `observe` is `{ roots, bridgeAuthoritative }`; the bottle is never an argument (the engine derives `GameLibSteamBridge-<appId>`, so the shared bottle can never be addressed). Answers `{ outcome: 'removed' | 'absent' }`, `{ outcome: 'refused', reason, otherKey? }` or `{ outcome: 'error', error }`; a refused or failed removal runs no observe. An observe failure answers `steambridge_uninstall:observe-failed`; off macOS it answers `steambridge_uninstall:not-macos` and touches nothing; a second uninstall of the same app answers `steambridge_uninstall:busy`. Long ceiling: the removal can delete gigabytes (Rust bounds each step). */
-export const RUST_STEAMBRIDGE_UNINSTALL = 'steambridge_uninstall' as const
 /** Rust-side channel name: `steambridge_update`. Updates a bridge game (95.3-10): the update op over the resolved context, the estimate, the disk check and the depot job, then the redist pass, in process. Args `{ appId, running, unattended, optInDlc, bottleSettings?, redistSkipped? }`: `running` is whether the game's bottle runs it or a bridge launch is in flight (the TS driver owns the monitors), `optInDlc` is the complete set of opt-in DLC (digit strings, each once) or `null`, and exactly one of `bottleSettings` and `redistSkipped` is sent; the bottle is never an argument (the op derives `GameLibSteamBridge-<appId>` and checks `bottleSettings.wineCrossoverBottle` against it). Answers `{ result, drmPrefetch }`; off macOS it answers `steambridge_update:not-macos`. Unbounded ceiling: the depot job is a download. */
 export const RUST_STEAMBRIDGE_UPDATE = 'steambridge_update' as const
 /** Rust-side channel name: `steambridge_verify`. Verifies a bridge game's files (95.3-10): the verify op over the resolved context and the depot job, then the redist pass, in process. Args `{ appId, running, busy, bottleSettings?, redistSkipped? }`: `running` is whether the game's bottle runs it or a bridge launch is in flight, `busy` whether an install or update of the app is in flight on the TS side, and exactly one of `bottleSettings` and `redistSkipped` is sent; the bottle is never an argument. Answers `{ outcome: 'verified' | 'cancelled' | 'error', repaired?, report?, error?, drmPrefetch }`; off macOS it answers `steambridge_verify:not-macos`. Unbounded ceiling: the depot job re-reads and repairs the install. */
@@ -1073,8 +1061,6 @@ export const RUST_ENGINE_BOTTLE_KILL_WINESERVER =
   'engine_bottle_kill_wineserver' as const
 export const RUST_ENGINE_BOTTLE_REMOVE_BRIDGE =
   'engine_bottle_remove_bridge' as const
-export const RUST_ENGINE_BOTTLE_REMOVE_PER_GAME =
-  'engine_bottle_remove_per_game' as const
 
 /**
  * Phase 87 (87-52): `getLaunchSettings` over `{key, stored}`: the stored settings with the running launch's engine
@@ -1114,20 +1100,6 @@ export const RUST_ENGINE_CX_RESOLVE_BIN_DIR =
  * the renderer sets its state from. The Add-to-Steam step is started, not awaited, when the settings ask for it.
  */
 export const RUST_SHORTCUTS_ADD = 'shortcuts_add' as const
-
-/**
- * Phase 94 (SVC-05, 94-22): remove the game's desktop shortcut files, served by `gamelib-shortcuts` `remove`. One
- * object arg `{ game, notify }`. Only an item GameLib can prove it wrote is deleted (D-22). Resolves
- * `{ removed, refused, existsAfter }`; `notify` is as for {@link RUST_SHORTCUTS_ADD}, and a removal never rejects
- * for a file it could not delete (the TS never did).
- */
-export const RUST_SHORTCUTS_REMOVE = 'shortcuts_remove' as const
-
-/**
- * Phase 94 (SVC-05, 94-22): remove the game's non-Steam shortcut and its five grid files from every Steam user
- * folder. One object arg `{ game, settings }`. Resolves null.
- */
-export const RUST_SHORTCUTS_STEAM_REMOVE = 'shortcuts_steam_remove' as const
 
 /**
  * Quick 261128-7wv: the raw, unexpanded `User Shell Folders` value, read by the shell through RegGetValueW (UTF-16).
@@ -1280,18 +1252,9 @@ export const RUST_LEGENDARY_GET_INSTALL_INFO =
 export const RUST_LEGENDARY_LIST_UPDATEABLE =
   'legendary_list_updateable' as const
 /**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_force_uninstall` op. It takes `[{ appName }]` and answers `null`: `legendary uninstall <app> -y --keep-files`, then the renderer refresh. The shell appends the runner host. Short: it keeps the files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_FORCE_UNINSTALL =
-  'legendary_force_uninstall' as const
-/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_repair` op. It takes `[{ appName }]` and answers the run's `{ stdout, stderr, error?, abort? }`: `legendary repair <app> -y --skip-sdl` under the app name's abort id. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it verifies and re-downloads files for as long as the install is large. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
 export const RUST_LEGENDARY_REPAIR = 'legendary_repair' as const
-/**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_uninstall` op. It takes `[{ appName }]` and answers the run's `{ stdout, stderr, error?, abort? }`: `legendary uninstall <app> -y` under the app name's abort id, the title marked not installed and the renderer told to refresh. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): legendary deletes the install's files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_UNINSTALL = 'legendary_uninstall' as const
 /**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_move_install` op. It takes `[{ appName, newInstallPath }]` (an absolute parent folder) and answers `{ status: "done" | "error", error? }`: the install moves (rsync, `mv -f`, or robocopy on Windows) and the new path is recorded; `progressUpdate` messages report the move. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it copies the whole install. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
@@ -1375,10 +1338,6 @@ export const RUST_GOG_EXECUTABLE = 'gog_executable' as const
  */
 export const RUST_GOG_PRODUCT_API = 'gog_product_api' as const
 /**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_uninstall` op. It takes `[appName, { shouldRemovePrefix? }, removal]` where `removal` is `{ knownInstalls: [{ key, path }] | null, protectedRoots?: string[], knownTitles?: { [key]: title } }` (the census the TS facade passes until 92.2's Rust census; a `null` census refuses and never deletes) and answers `{ stdout, stderr, refused?: true | failed?: true }`; a refusal means `removalRefusedNotice` was already sent, so the caller sends no second notice. The shell appends the runner host. Rejections: `gog_uninstall:failed | :already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it deletes the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
- */
-export const RUST_GOG_UNINSTALL = 'gog_uninstall' as const
-/**
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_install` op, the typed download-manager shim's channel (D-12, deleted by 93). It takes `[{ appName, path, platformToInstall, installDlcs?, installLanguage?, build?, branch? }]`, one strict object (a caller that passed `sdlList`, `dependencies` or `unattended` must leave them out), and answers `{ status: 'done' | 'error' | 'abort', error? }`. The shell appends the runner host. The branch password is never an argument: it is the stored one. Rejections: `gog_install:failed | :already-running | :bad-args | :shutdown`. The op sends no `gameStatusUpdate done` for an install. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 download-manager shim.
  */
 export const RUST_GOG_INSTALL = 'gog_install' as const
@@ -1399,10 +1358,6 @@ export const RUST_GOG_REPAIR = 'gog_repair' as const
  */
 export const RUST_GOG_IMPORT = 'gog_import' as const
 /**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_force_uninstall` op. It takes `[appName]` and answers `null`: the entry leaves `installed.json`, no file is deleted. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
- */
-export const RUST_GOG_FORCE_UNINSTALL = 'gog_force_uninstall' as const
-/**
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_sync_saves` op. It takes `[{ appName, arg, locations? }]` (`arg` is one of the four direction words `--skip-upload`, `--skip-download`, `--force-download`, `--force-upload`; `locations: null` or left out is the TS `undefined`) and answers the text gogdl printed. The shell appends the runner host. Rejections: `gog_sync_saves:bad-args | :failed | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs gogdl against GOG's cloud. Its caller is the 92.1 router.
  */
 export const RUST_GOG_SYNC_SAVES = 'gog_sync_saves' as const
@@ -1418,10 +1373,6 @@ export const RUST_GOG_CLEAR_CACHE = 'gog_clear_cache' as const
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the boot pull of the Amazon library mirror. `nile_library_snapshot` takes `[]` and answers `{ rev, entries, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as `{ appName, info }` pairs (the same picture a `full` `nileLibraryChanged` frame carries). A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.3 router's mirror pull (92.3-07); until then nothing calls it.
  */
 export const RUST_NILE_LIBRARY_SNAPSHOT = 'nile_library_snapshot' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_force_uninstall` op. It takes `[appName]` and answers `null`: the game leaves `installed.json`, no file is deleted. No runner and no host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it writes `installed.json` and waits (bounded) for the mirror writer, with no ceiling the TS gave it. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_FORCE_UNINSTALL = 'nile_force_uninstall' as const
 /**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_import` op. It takes `[appName, folderPath]` and answers the run's `ExecResult`, its `error` set from the `ERROR [IMPORT]` line when nile printed one. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs nile over the folder. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
@@ -1467,10 +1418,6 @@ export const RUST_NILE_STOP = 'nile_stop' as const
  */
 export const RUST_NILE_STOP_GAME = 'nile_stop_game' as const
 /**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_uninstall` op. It takes `[appName]` and answers the run's `ExecResult` (the shortcut steps of the TS stay with the router). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs nile and deletes the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_UNINSTALL = 'nile_uninstall' as const
-/**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_update` op. It takes `[appName, maxWorkers?]` and answers `{ status: 'done' | 'error' | 'abort', error? }`; `maxWorkers` may be `null` or left out. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
 export const RUST_NILE_UPDATE = 'nile_update' as const
@@ -1478,10 +1425,6 @@ export const RUST_NILE_UPDATE = 'nile_update' as const
  * Phase 92.3 (STO-03, 92.3-06, D-20, D-21): the Rust sideload `sideload_stop` op. It takes `[appName]` and answers `null`: `SideloadGame.stop`, the tracked kill of the named game's run and, for a game under wine, its wine run and wineserver. Every step is best effort, and an app the library lacks touches nothing. The shell runs it over the launcher steps it builds from its own process facts (never ones the sidecar sent). Bounded. Its caller is the 92.3 router.
  */
 export const RUST_SIDELOAD_STOP = 'sideload_stop' as const
-/**
- * Phase 92.3 (STO-03, 92.3-06, D-20, D-21): the Rust sideload `sideload_uninstall` op. It takes `[{ appName, deleteFiles?, knownInstalls?, protectedRoots?, knownTitles? }]` and answers `{ stdout, stderr }` with `refused` or `failed` set when the removal did not go through: with `deleteFiles` the game's folder is checked and removed through the `gamelib-safety` guard, the library entry leaves the store, and the recent-games and shortcut steps follow. `knownInstalls` is the caller's cross-store census as `[{ key, path }]`, or `null` (also left out) when a store could not be listed, which refuses the removal (92.3-13 moves the census to the shell); `knownTitles` names the games in it for the refusal notice. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a removal of a big install can take long. Its caller is the 92.3 router.
- */
-export const RUST_SIDELOAD_UNINSTALL = 'sideload_uninstall' as const
 /**
  * Phase 93 (STO-04, 93-08, D-10): the Rust download manager's `downloads_enqueue` op. It takes `[element]`, one queue element, and answers `null` once the actor's command channel has taken it. `downloads_enqueue:not-ready` before the actor is booted, `:busy` when the channel had no room within 2 s, `:closed` when the actor is gone. Bounded.
  */
@@ -1741,7 +1684,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMPOLL_INSTALL_START,
   RUST_STEAMPOLL_INSTALL_STOP,
   RUST_STEAMPOLL_MAC_ARCH_VERDICT,
-  RUST_STEAMPOLL_NEXT_NOTICE_SEQ,
   RUST_STEAMPOLL_READ_RUNNING_APP_ID,
   RUST_STEAMPOLL_RUNNING_HOLD,
   RUST_STEAMPOLL_RUNNING_LAST_APP_ID,
@@ -1782,7 +1724,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_STOP,
   RUST_STEAMLAUNCH_INSTALL,
-  RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_ENRICH,
@@ -1797,7 +1738,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
-  RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
   RUST_INFO_ANTICHEAT_INFO,
@@ -1811,7 +1751,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
-  RUST_ENGINE_BOTTLE_REMOVE_PER_GAME,
   RUST_ENGINE_LAUNCH_SETTINGS_GET,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_DECIDE_CREATION,
@@ -1835,9 +1774,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
-  RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_REPAIR,
-  RUST_LEGENDARY_UNINSTALL,
   RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_SYNC_SAVES,
@@ -1855,18 +1792,15 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_EXECUTABLE,
   RUST_GOG_PRODUCT_API,
-  RUST_GOG_UNINSTALL,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,
   RUST_GOG_MOVE_INSTALL,
   RUST_GOG_REPAIR,
   RUST_GOG_IMPORT,
-  RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_CLEAR_CACHE,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_FORCE_UNINSTALL,
   RUST_NILE_IMPORT,
   RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
@@ -1878,18 +1812,14 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
   RUST_NILE_STOP_GAME,
-  RUST_NILE_UNINSTALL,
   RUST_NILE_UPDATE,
   RUST_SIDELOAD_STOP,
-  RUST_SIDELOAD_UNINSTALL,
   RUST_DOWNLOADS_ENQUEUE,
   RUST_DOWNLOADS_INFO,
   RUST_DOWNLOADS_IS_RUNNING,
   RUST_DOWNLOADS_MARK_QUITTING,
   RUST_DOWNLOADS_RUN_SETTLED,
   RUST_SHORTCUTS_ADD,
-  RUST_SHORTCUTS_REMOVE,
-  RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_WINDOWS_SHELL_FOLDER_READ,
   RUST_SETTINGS_WRITE_CONFIG,
   RUST_APP_UNINSTALL
@@ -1951,7 +1881,6 @@ export const RUST_STEAMPOLL_CHANNELS = [
   RUST_STEAMPOLL_INSTALL_START,
   RUST_STEAMPOLL_INSTALL_STOP,
   RUST_STEAMPOLL_MAC_ARCH_VERDICT,
-  RUST_STEAMPOLL_NEXT_NOTICE_SEQ,
   RUST_STEAMPOLL_READ_RUNNING_APP_ID,
   RUST_STEAMPOLL_RUNNING_HOLD,
   RUST_STEAMPOLL_RUNNING_LAST_APP_ID,
@@ -2020,7 +1949,6 @@ export const RUST_STEAMLAUNCH_CHANNELS = [
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_STOP,
-  RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE
 ] as const
 
@@ -2039,7 +1967,6 @@ export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
-  RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY
 ] as const
@@ -2065,11 +1992,7 @@ export const RUST_INFO_CHANNELS = [
 ] as const
 
 /** Phase 94: the Rust desktop and Steam shortcut channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_SHORTCUTS_CHANNELS = [
-  RUST_SHORTCUTS_ADD,
-  RUST_SHORTCUTS_REMOVE,
-  RUST_SHORTCUTS_STEAM_REMOVE
-] as const
+export const RUST_SHORTCUTS_CHANNELS = [RUST_SHORTCUTS_ADD] as const
 
 /** The set of channel names `requestRustInvoke()` is allowed to target. */
 export type RustInvokeChannel = (typeof RUST_INVOKE_CHANNELS)[number]

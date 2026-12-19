@@ -35,6 +35,13 @@ function snakeToPascal(s: string): string {
 
 const OPS = extractOps(dispatchRs)
 
+/** The crate ops with no `rustInvoke` channel, by design: no constant, no zod tuple, no router arm, no rpc handler. */
+const IN_PROCESS_ONLY_OPS: Readonly<Record<string, string>> = {
+  steampoll_next_notice_seq:
+    '98.2-11: the bridge uninstall was its only TypeScript sender; `steambridge_dispatch.rs` calls the op in process'
+}
+const WIRE_OPS = OPS.filter((op) => !(op in IN_PROCESS_ONLY_OPS))
+
 describe('steampoll channel parity (plan 80-18)', () => {
   it('anti-vacuity: extraction found the ops and the extractor rejects a missing const', () => {
     expect(OPS).toHaveLength(28)
@@ -42,8 +49,16 @@ describe('steampoll channel parity (plan 80-18)', () => {
   })
 
   it('RUST_STEAMPOLL_CHANNELS and STEAMPOLL_OPS equal the crate OPS', () => {
-    expect([...RUST_STEAMPOLL_CHANNELS].sort()).toEqual([...OPS].sort())
+    expect([...RUST_STEAMPOLL_CHANNELS].sort()).toEqual([...WIRE_OPS].sort())
     expect([...STEAMPOLL_OPS].sort()).toEqual([...OPS].sort())
+  })
+
+  it('every in-process-only entry is a crate op with no channel, so the table cannot go stale', () => {
+    for (const op of Object.keys(IN_PROCESS_ONLY_OPS)) {
+      expect(OPS).toContain(op)
+      expect(RUST_INVOKE_CHANNELS as readonly string[]).not.toContain(op)
+      expect(dispatchRs).toContain(`"${op}"`)
+    }
   })
 
   it('every steampoll channel is on the rustInvoke allowlist', () => {
@@ -56,8 +71,8 @@ describe('steampoll channel parity (plan 80-18)', () => {
 describe('steampoll shell arms', () => {
   const shell = readTauriShellProductionSource()
 
-  it('every op has exactly one router arm and one rpc handler', () => {
-    for (const op of OPS) {
+  it('every op with a channel has exactly one router arm and one rpc handler', () => {
+    for (const op of WIRE_OPS) {
       const variant = `RustInvokeChannel::${snakeToPascal(op)}`
       const arm = new RegExp(
         `${variant}\\s*=>\\s*(\\{\\s*)?rpc_${op}\\(args\\)`,

@@ -94,7 +94,6 @@ pub(crate) enum RustInvokeChannel {
     SteampollInstallStart,
     SteampollInstallStop,
     SteampollMacArchVerdict,
-    SteampollNextNoticeSeq,
     SteampollReadRunningAppId,
     SteampollRunningHold,
     SteampollRunningLastAppId,
@@ -135,7 +134,6 @@ pub(crate) enum RustInvokeChannel {
     SteamlaunchPlay,
     SteamlaunchStop,
     SteamlaunchInstall,
-    SteamlaunchUninstall,
     SteamlaunchUpdate,
     SteamlaunchRoute,
     SteamlaunchEnrich,
@@ -150,7 +148,6 @@ pub(crate) enum RustInvokeChannel {
     SteambridgeSessionPhase,
     SteambridgeSessionStop,
     SteambridgeBridgeBottleSettings,
-    SteambridgeUninstall,
     SteambridgeUpdate,
     SteambridgeVerify,
     InfoAnticheatInfo,
@@ -164,7 +161,6 @@ pub(crate) enum RustInvokeChannel {
     EngineBottlePrepare,
     EngineBottleKillWineserver,
     EngineBottleRemoveBridge,
-    EngineBottleRemovePerGame,
     EngineLaunchSettingsGet,
     EngineDecideLaunch,
     EngineDecideCreation,
@@ -188,9 +184,7 @@ pub(crate) enum RustInvokeChannel {
     LegendaryRefreshInstalled,
     LegendaryGetInstallInfo,
     LegendaryListUpdateable,
-    LegendaryForceUninstall,
     LegendaryRepair,
-    LegendaryUninstall,
     LegendaryMoveInstall,
     LegendaryImport,
     LegendarySyncSaves,
@@ -208,18 +202,15 @@ pub(crate) enum RustInvokeChannel {
     GogApplyMacArch,
     GogExecutable,
     GogProductApi,
-    GogUninstall,
     GogInstall,
     GogUpdate,
     GogMoveInstall,
     GogRepair,
     GogImport,
-    GogForceUninstall,
     GogSyncSaves,
     GogRedistQueueElement,
     GogClearCache,
     NileLibrarySnapshot,
-    NileForceUninstall,
     NileImport,
     NileInstall,
     NileInstallInfo,
@@ -231,18 +222,14 @@ pub(crate) enum RustInvokeChannel {
     NileRepair,
     NileStop,
     NileStopGame,
-    NileUninstall,
     NileUpdate,
     SideloadStop,
-    SideloadUninstall,
     DownloadsEnqueue,
     DownloadsInfo,
     DownloadsIsRunning,
     DownloadsMarkQuitting,
     DownloadsRunSettled,
     ShortcutsAdd,
-    ShortcutsRemove,
-    ShortcutsSteamRemove,
     WindowsShellFolderRead,
     SettingsWriteConfig,
     AppUninstall,
@@ -321,7 +308,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteampollInstallStart,
         RustInvokeChannel::SteampollInstallStop,
         RustInvokeChannel::SteampollMacArchVerdict,
-        RustInvokeChannel::SteampollNextNoticeSeq,
         RustInvokeChannel::SteampollReadRunningAppId,
         RustInvokeChannel::SteampollRunningHold,
         RustInvokeChannel::SteampollRunningLastAppId,
@@ -362,7 +348,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlaunchPlay,
         RustInvokeChannel::SteamlaunchStop,
         RustInvokeChannel::SteamlaunchInstall,
-        RustInvokeChannel::SteamlaunchUninstall,
         RustInvokeChannel::SteamlaunchUpdate,
         RustInvokeChannel::SteamlaunchRoute,
         RustInvokeChannel::SteamlaunchEnrich,
@@ -377,7 +362,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgeSessionPhase,
         RustInvokeChannel::SteambridgeSessionStop,
         RustInvokeChannel::SteambridgeBridgeBottleSettings,
-        RustInvokeChannel::SteambridgeUninstall,
         RustInvokeChannel::SteambridgeUpdate,
         RustInvokeChannel::SteambridgeVerify,
         RustInvokeChannel::InfoAnticheatInfo,
@@ -391,7 +375,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::EngineBottlePrepare,
         RustInvokeChannel::EngineBottleKillWineserver,
         RustInvokeChannel::EngineBottleRemoveBridge,
-        RustInvokeChannel::EngineBottleRemovePerGame,
         RustInvokeChannel::EngineLaunchSettingsGet,
         RustInvokeChannel::EngineDecideLaunch,
         RustInvokeChannel::EngineDecideCreation,
@@ -415,9 +398,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryRefreshInstalled,
         RustInvokeChannel::LegendaryGetInstallInfo,
         RustInvokeChannel::LegendaryListUpdateable,
-        RustInvokeChannel::LegendaryForceUninstall,
         RustInvokeChannel::LegendaryRepair,
-        RustInvokeChannel::LegendaryUninstall,
         RustInvokeChannel::LegendaryMoveInstall,
         RustInvokeChannel::LegendaryImport,
         RustInvokeChannel::LegendarySyncSaves,
@@ -435,18 +416,15 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogApplyMacArch,
         RustInvokeChannel::GogExecutable,
         RustInvokeChannel::GogProductApi,
-        RustInvokeChannel::GogUninstall,
         RustInvokeChannel::GogInstall,
         RustInvokeChannel::GogUpdate,
         RustInvokeChannel::GogMoveInstall,
         RustInvokeChannel::GogRepair,
         RustInvokeChannel::GogImport,
-        RustInvokeChannel::GogForceUninstall,
         RustInvokeChannel::GogSyncSaves,
         RustInvokeChannel::GogRedistQueueElement,
         RustInvokeChannel::GogClearCache,
         RustInvokeChannel::NileLibrarySnapshot,
-        RustInvokeChannel::NileForceUninstall,
         RustInvokeChannel::NileImport,
         RustInvokeChannel::NileInstall,
         RustInvokeChannel::NileInstallInfo,
@@ -458,18 +436,14 @@ impl RustInvokeChannel {
         RustInvokeChannel::NileRepair,
         RustInvokeChannel::NileStop,
         RustInvokeChannel::NileStopGame,
-        RustInvokeChannel::NileUninstall,
         RustInvokeChannel::NileUpdate,
         RustInvokeChannel::SideloadStop,
-        RustInvokeChannel::SideloadUninstall,
         RustInvokeChannel::DownloadsEnqueue,
         RustInvokeChannel::DownloadsInfo,
         RustInvokeChannel::DownloadsIsRunning,
         RustInvokeChannel::DownloadsMarkQuitting,
         RustInvokeChannel::DownloadsRunSettled,
         RustInvokeChannel::ShortcutsAdd,
-        RustInvokeChannel::ShortcutsRemove,
-        RustInvokeChannel::ShortcutsSteamRemove,
         RustInvokeChannel::WindowsShellFolderRead,
         RustInvokeChannel::SettingsWriteConfig,
         RustInvokeChannel::AppUninstall,
@@ -548,7 +522,6 @@ impl RustInvokeChannel {
             "steampoll_install_start" => Some(RustInvokeChannel::SteampollInstallStart),
             "steampoll_install_stop" => Some(RustInvokeChannel::SteampollInstallStop),
             "steampoll_mac_arch_verdict" => Some(RustInvokeChannel::SteampollMacArchVerdict),
-            "steampoll_next_notice_seq" => Some(RustInvokeChannel::SteampollNextNoticeSeq),
             "steampoll_read_running_app_id" => Some(RustInvokeChannel::SteampollReadRunningAppId),
             "steampoll_running_hold" => Some(RustInvokeChannel::SteampollRunningHold),
             "steampoll_running_last_app_id" => Some(RustInvokeChannel::SteampollRunningLastAppId),
@@ -589,7 +562,6 @@ impl RustInvokeChannel {
             "steamlaunch_play" => Some(RustInvokeChannel::SteamlaunchPlay),
             "steamlaunch_stop" => Some(RustInvokeChannel::SteamlaunchStop),
             "steamlaunch_install" => Some(RustInvokeChannel::SteamlaunchInstall),
-            "steamlaunch_uninstall" => Some(RustInvokeChannel::SteamlaunchUninstall),
             "steamlaunch_update" => Some(RustInvokeChannel::SteamlaunchUpdate),
             "steamlaunch_route" => Some(RustInvokeChannel::SteamlaunchRoute),
             "steamlaunch_enrich" => Some(RustInvokeChannel::SteamlaunchEnrich),
@@ -604,7 +576,6 @@ impl RustInvokeChannel {
             "steambridge_session_phase" => Some(RustInvokeChannel::SteambridgeSessionPhase),
             "steambridge_session_stop" => Some(RustInvokeChannel::SteambridgeSessionStop),
             "steambridge_bridge_bottle_settings" => Some(RustInvokeChannel::SteambridgeBridgeBottleSettings),
-            "steambridge_uninstall" => Some(RustInvokeChannel::SteambridgeUninstall),
             "steambridge_update" => Some(RustInvokeChannel::SteambridgeUpdate),
             "steambridge_verify" => Some(RustInvokeChannel::SteambridgeVerify),
             "info_anticheat_info" => Some(RustInvokeChannel::InfoAnticheatInfo),
@@ -618,7 +589,6 @@ impl RustInvokeChannel {
             "engine_bottle_prepare" => Some(RustInvokeChannel::EngineBottlePrepare),
             "engine_bottle_kill_wineserver" => Some(RustInvokeChannel::EngineBottleKillWineserver),
             "engine_bottle_remove_bridge" => Some(RustInvokeChannel::EngineBottleRemoveBridge),
-            "engine_bottle_remove_per_game" => Some(RustInvokeChannel::EngineBottleRemovePerGame),
             "engine_launch_settings_get" => Some(RustInvokeChannel::EngineLaunchSettingsGet),
             "engine_decide_launch" => Some(RustInvokeChannel::EngineDecideLaunch),
             "engine_decide_creation" => Some(RustInvokeChannel::EngineDecideCreation),
@@ -642,9 +612,7 @@ impl RustInvokeChannel {
             "legendary_refresh_installed" => Some(RustInvokeChannel::LegendaryRefreshInstalled),
             "legendary_get_install_info" => Some(RustInvokeChannel::LegendaryGetInstallInfo),
             "legendary_list_updateable" => Some(RustInvokeChannel::LegendaryListUpdateable),
-            "legendary_force_uninstall" => Some(RustInvokeChannel::LegendaryForceUninstall),
             "legendary_repair" => Some(RustInvokeChannel::LegendaryRepair),
-            "legendary_uninstall" => Some(RustInvokeChannel::LegendaryUninstall),
             "legendary_move_install" => Some(RustInvokeChannel::LegendaryMoveInstall),
             "legendary_import" => Some(RustInvokeChannel::LegendaryImport),
             "legendary_sync_saves" => Some(RustInvokeChannel::LegendarySyncSaves),
@@ -662,18 +630,15 @@ impl RustInvokeChannel {
             "gog_apply_mac_arch" => Some(RustInvokeChannel::GogApplyMacArch),
             "gog_executable" => Some(RustInvokeChannel::GogExecutable),
             "gog_product_api" => Some(RustInvokeChannel::GogProductApi),
-            "gog_uninstall" => Some(RustInvokeChannel::GogUninstall),
             "gog_install" => Some(RustInvokeChannel::GogInstall),
             "gog_update" => Some(RustInvokeChannel::GogUpdate),
             "gog_move_install" => Some(RustInvokeChannel::GogMoveInstall),
             "gog_repair" => Some(RustInvokeChannel::GogRepair),
             "gog_import" => Some(RustInvokeChannel::GogImport),
-            "gog_force_uninstall" => Some(RustInvokeChannel::GogForceUninstall),
             "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
             "gog_redist_queue_element" => Some(RustInvokeChannel::GogRedistQueueElement),
             "gog_clear_cache" => Some(RustInvokeChannel::GogClearCache),
             "nile_library_snapshot" => Some(RustInvokeChannel::NileLibrarySnapshot),
-            "nile_force_uninstall" => Some(RustInvokeChannel::NileForceUninstall),
             "nile_import" => Some(RustInvokeChannel::NileImport),
             "nile_install" => Some(RustInvokeChannel::NileInstall),
             "nile_install_info" => Some(RustInvokeChannel::NileInstallInfo),
@@ -685,18 +650,14 @@ impl RustInvokeChannel {
             "nile_repair" => Some(RustInvokeChannel::NileRepair),
             "nile_stop" => Some(RustInvokeChannel::NileStop),
             "nile_stop_game" => Some(RustInvokeChannel::NileStopGame),
-            "nile_uninstall" => Some(RustInvokeChannel::NileUninstall),
             "nile_update" => Some(RustInvokeChannel::NileUpdate),
             "sideload_stop" => Some(RustInvokeChannel::SideloadStop),
-            "sideload_uninstall" => Some(RustInvokeChannel::SideloadUninstall),
             "downloads_enqueue" => Some(RustInvokeChannel::DownloadsEnqueue),
             "downloads_info" => Some(RustInvokeChannel::DownloadsInfo),
             "downloads_is_running" => Some(RustInvokeChannel::DownloadsIsRunning),
             "downloads_mark_quitting" => Some(RustInvokeChannel::DownloadsMarkQuitting),
             "downloads_run_settled" => Some(RustInvokeChannel::DownloadsRunSettled),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
-            "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
-            "shortcuts_steam_remove" => Some(RustInvokeChannel::ShortcutsSteamRemove),
             "windows_shell_folder_read" => Some(RustInvokeChannel::WindowsShellFolderRead),
             "settings_write_config" => Some(RustInvokeChannel::SettingsWriteConfig),
             "app_uninstall" => Some(RustInvokeChannel::AppUninstall),
@@ -777,7 +738,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteampollInstallStart => "steampoll_install_start",
             RustInvokeChannel::SteampollInstallStop => "steampoll_install_stop",
             RustInvokeChannel::SteampollMacArchVerdict => "steampoll_mac_arch_verdict",
-            RustInvokeChannel::SteampollNextNoticeSeq => "steampoll_next_notice_seq",
             RustInvokeChannel::SteampollReadRunningAppId => "steampoll_read_running_app_id",
             RustInvokeChannel::SteampollRunningHold => "steampoll_running_hold",
             RustInvokeChannel::SteampollRunningLastAppId => "steampoll_running_last_app_id",
@@ -818,7 +778,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlaunchPlay => "steamlaunch_play",
             RustInvokeChannel::SteamlaunchStop => "steamlaunch_stop",
             RustInvokeChannel::SteamlaunchInstall => "steamlaunch_install",
-            RustInvokeChannel::SteamlaunchUninstall => "steamlaunch_uninstall",
             RustInvokeChannel::SteamlaunchUpdate => "steamlaunch_update",
             RustInvokeChannel::SteamlaunchRoute => "steamlaunch_route",
             RustInvokeChannel::SteamlaunchEnrich => "steamlaunch_enrich",
@@ -833,7 +792,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgeSessionPhase => "steambridge_session_phase",
             RustInvokeChannel::SteambridgeSessionStop => "steambridge_session_stop",
             RustInvokeChannel::SteambridgeBridgeBottleSettings => "steambridge_bridge_bottle_settings",
-            RustInvokeChannel::SteambridgeUninstall => "steambridge_uninstall",
             RustInvokeChannel::SteambridgeUpdate => "steambridge_update",
             RustInvokeChannel::SteambridgeVerify => "steambridge_verify",
             RustInvokeChannel::InfoAnticheatInfo => "info_anticheat_info",
@@ -847,7 +805,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::EngineBottlePrepare => "engine_bottle_prepare",
             RustInvokeChannel::EngineBottleKillWineserver => "engine_bottle_kill_wineserver",
             RustInvokeChannel::EngineBottleRemoveBridge => "engine_bottle_remove_bridge",
-            RustInvokeChannel::EngineBottleRemovePerGame => "engine_bottle_remove_per_game",
             RustInvokeChannel::EngineLaunchSettingsGet => "engine_launch_settings_get",
             RustInvokeChannel::EngineDecideLaunch => "engine_decide_launch",
             RustInvokeChannel::EngineDecideCreation => "engine_decide_creation",
@@ -871,9 +828,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryRefreshInstalled => "legendary_refresh_installed",
             RustInvokeChannel::LegendaryGetInstallInfo => "legendary_get_install_info",
             RustInvokeChannel::LegendaryListUpdateable => "legendary_list_updateable",
-            RustInvokeChannel::LegendaryForceUninstall => "legendary_force_uninstall",
             RustInvokeChannel::LegendaryRepair => "legendary_repair",
-            RustInvokeChannel::LegendaryUninstall => "legendary_uninstall",
             RustInvokeChannel::LegendaryMoveInstall => "legendary_move_install",
             RustInvokeChannel::LegendaryImport => "legendary_import",
             RustInvokeChannel::LegendarySyncSaves => "legendary_sync_saves",
@@ -891,18 +846,15 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogApplyMacArch => "gog_apply_mac_arch",
             RustInvokeChannel::GogExecutable => "gog_executable",
             RustInvokeChannel::GogProductApi => "gog_product_api",
-            RustInvokeChannel::GogUninstall => "gog_uninstall",
             RustInvokeChannel::GogInstall => "gog_install",
             RustInvokeChannel::GogUpdate => "gog_update",
             RustInvokeChannel::GogMoveInstall => "gog_move_install",
             RustInvokeChannel::GogRepair => "gog_repair",
             RustInvokeChannel::GogImport => "gog_import",
-            RustInvokeChannel::GogForceUninstall => "gog_force_uninstall",
             RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
             RustInvokeChannel::GogRedistQueueElement => "gog_redist_queue_element",
             RustInvokeChannel::GogClearCache => "gog_clear_cache",
             RustInvokeChannel::NileLibrarySnapshot => "nile_library_snapshot",
-            RustInvokeChannel::NileForceUninstall => "nile_force_uninstall",
             RustInvokeChannel::NileImport => "nile_import",
             RustInvokeChannel::NileInstall => "nile_install",
             RustInvokeChannel::NileInstallInfo => "nile_install_info",
@@ -914,18 +866,14 @@ impl RustInvokeChannel {
             RustInvokeChannel::NileRepair => "nile_repair",
             RustInvokeChannel::NileStop => "nile_stop",
             RustInvokeChannel::NileStopGame => "nile_stop_game",
-            RustInvokeChannel::NileUninstall => "nile_uninstall",
             RustInvokeChannel::NileUpdate => "nile_update",
             RustInvokeChannel::SideloadStop => "sideload_stop",
-            RustInvokeChannel::SideloadUninstall => "sideload_uninstall",
             RustInvokeChannel::DownloadsEnqueue => "downloads_enqueue",
             RustInvokeChannel::DownloadsInfo => "downloads_info",
             RustInvokeChannel::DownloadsIsRunning => "downloads_is_running",
             RustInvokeChannel::DownloadsMarkQuitting => "downloads_mark_quitting",
             RustInvokeChannel::DownloadsRunSettled => "downloads_run_settled",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
-            RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
-            RustInvokeChannel::ShortcutsSteamRemove => "shortcuts_steam_remove",
             RustInvokeChannel::WindowsShellFolderRead => "windows_shell_folder_read",
             RustInvokeChannel::SettingsWriteConfig => "settings_write_config",
             RustInvokeChannel::AppUninstall => "app_uninstall",
@@ -2619,15 +2567,6 @@ impl SteampollMacArchVerdictArgs {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SteampollNextNoticeSeqArgs;
-
-impl SteampollNextNoticeSeqArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteampollReadRunningAppIdArgs {
     #[serde(default)]
@@ -3645,29 +3584,6 @@ impl SteamlaunchInstallArgs {
     }
 }
 
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteamlaunchUninstallArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) facts: Value,
-}
-
-impl std::fmt::Debug for SteamlaunchUninstallArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteamlaunchUninstallArgs")
-            .field("app_id", &self.app_id)
-            .field("facts", &"<redacted>")
-            .finish()
-    }
-}
-
-impl SteamlaunchUninstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlaunch_uninstall:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_uninstall:bad-args".to_string())
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamlaunchUpdateArgs {
     #[serde(rename = "appId")]
@@ -3982,50 +3898,6 @@ impl SteambridgeBridgeBottleSettingsArgs {
 }
 
 #[derive(Clone, Deserialize)]
-pub(crate) struct SteambridgeUninstallArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) removal: Value,
-    pub(crate) observe: SteambridgeUninstallArgsObserve,
-}
-
-impl std::fmt::Debug for SteambridgeUninstallArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteambridgeUninstallArgs")
-            .field("app_id", &self.app_id)
-            .field("removal", &"<redacted>")
-            .field("observe", &"<redacted>")
-            .finish()
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteambridgeUninstallArgsObserveRoots {
-    #[serde(rename = "steamRoot")]
-    pub(crate) steam_root: String,
-    #[serde(rename = "bottleSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bottle_steamapps_root: Option<String>,
-    #[serde(rename = "bridgeSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bridge_steamapps_root: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteambridgeUninstallArgsObserve {
-    pub(crate) roots: SteambridgeUninstallArgsObserveRoots,
-    #[serde(rename = "bridgeAuthoritative")]
-    pub(crate) bridge_authoritative: bool,
-}
-
-impl SteambridgeUninstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steambridge_uninstall:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steambridge_uninstall:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
 pub(crate) struct SteambridgeUpdateArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
@@ -4241,18 +4113,6 @@ pub(crate) struct EngineBottleRemoveBridgeArgs {
 impl EngineBottleRemoveBridgeArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_remove_bridge:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_remove_bridge:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineBottleRemovePerGameArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleRemovePerGameArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_remove_per_game:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_remove_per_game:bad-args".to_string())?;
         Ok(Self { request })
     }
 }
@@ -4713,19 +4573,6 @@ impl LegendaryListUpdateableArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LegendaryForceUninstallArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-}
-
-impl LegendaryForceUninstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "legendary_force_uninstall:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "legendary_force_uninstall:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct LegendaryRepairArgs {
     #[serde(rename = "appName")]
     pub(crate) app_name: String,
@@ -4735,19 +4582,6 @@ impl LegendaryRepairArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "legendary_repair:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "legendary_repair:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LegendaryUninstallArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-}
-
-impl LegendaryUninstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "legendary_uninstall:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "legendary_uninstall:bad-args".to_string())
     }
 }
 
@@ -5014,36 +4848,6 @@ impl GogProductApiArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogUninstallArgsRemove {
-    #[serde(rename = "shouldRemovePrefix")]
-    #[serde(default)]
-    pub(crate) should_remove_prefix: Option<bool>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogUninstallArgsRemoval {
-    #[serde(rename = "protectedRoots")]
-    #[serde(default)]
-    pub(crate) protected_roots: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct GogUninstallArgs {
-    pub(crate) app_name: String,
-    pub(crate) remove: GogUninstallArgsRemove,
-    pub(crate) removal: GogUninstallArgsRemoval,
-}
-
-impl GogUninstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_uninstall:bad-args".to_string())?.clone()).map_err(|_| "gog_uninstall:bad-args".to_string())?;
-        let remove = serde_json::from_value(args.get(1).ok_or_else(|| "gog_uninstall:bad-args".to_string())?.clone()).map_err(|_| "gog_uninstall:bad-args".to_string())?;
-        let removal = serde_json::from_value(args.get(2).ok_or_else(|| "gog_uninstall:bad-args".to_string())?.clone()).map_err(|_| "gog_uninstall:bad-args".to_string())?;
-        Ok(Self { app_name, remove, removal })
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GogInstallArgs {
     #[serde(rename = "appName")]
     pub(crate) app_name: String,
@@ -5146,18 +4950,6 @@ impl GogImportArgs {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct GogForceUninstallArgs {
-    pub(crate) app_name: String,
-}
-
-impl GogForceUninstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_force_uninstall:bad-args".to_string())?.clone()).map_err(|_| "gog_force_uninstall:bad-args".to_string())?;
-        Ok(Self { app_name })
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GogSyncSavesArgs {
     #[serde(rename = "appName")]
@@ -5228,18 +5020,6 @@ pub(crate) struct NileLibrarySnapshotArgs;
 impl NileLibrarySnapshotArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct NileForceUninstallArgs {
-    pub(crate) app_name: String,
-}
-
-impl NileForceUninstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_force_uninstall:bad-args".to_string())?.clone()).map_err(|_| "nile_force_uninstall:bad-args".to_string())?;
-        Ok(Self { app_name })
     }
 }
 
@@ -5392,18 +5172,6 @@ impl NileStopGameArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct NileUninstallArgs {
-    pub(crate) app_name: String,
-}
-
-impl NileUninstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_uninstall:bad-args".to_string())?.clone()).map_err(|_| "nile_uninstall:bad-args".to_string())?;
-        Ok(Self { app_name })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct NileUpdateArgs {
     pub(crate) app_name: String,
     pub(crate) max_workers: Option<i64>,
@@ -5426,25 +5194,6 @@ impl SideloadStopArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let app_name = serde_json::from_value(args.first().ok_or_else(|| "sideload_stop:bad-args".to_string())?.clone()).map_err(|_| "sideload_stop:bad-args".to_string())?;
         Ok(Self { app_name })
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SideloadUninstallArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    #[serde(rename = "deleteFiles")]
-    #[serde(default)]
-    pub(crate) delete_files: Option<bool>,
-    #[serde(rename = "protectedRoots")]
-    #[serde(default)]
-    pub(crate) protected_roots: Option<Vec<String>>,
-}
-
-impl SideloadUninstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "sideload_uninstall:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "sideload_uninstall:bad-args".to_string())
     }
 }
 
@@ -5572,137 +5321,6 @@ impl ShortcutsAddArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "shortcuts_add:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "shortcuts_add:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsRemoveArgs {
-    pub(crate) game: ShortcutsRemoveArgsGame,
-    pub(crate) notify: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum ShortcutsRemoveArgsGameRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsRemoveArgsGame {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) runner: ShortcutsRemoveArgsGameRunner,
-    pub(crate) title: String,
-    #[serde(rename = "isDlc")]
-    pub(crate) is_dlc: bool,
-    #[serde(rename = "artSquare")]
-    #[serde(default)]
-    pub(crate) art_square: Option<String>,
-    #[serde(rename = "artCover")]
-    #[serde(default)]
-    pub(crate) art_cover: Option<String>,
-    #[serde(rename = "artLogo")]
-    #[serde(default)]
-    pub(crate) art_logo: Option<String>,
-    #[serde(rename = "installPath")]
-    #[serde(default)]
-    pub(crate) install_path: Option<String>,
-    #[serde(default)]
-    pub(crate) executable: Option<String>,
-    #[serde(rename = "canAddSteamShortcut")]
-    pub(crate) can_add_steam_shortcut: bool,
-    #[serde(rename = "gogExecutable")]
-    #[serde(default)]
-    pub(crate) gog_executable: Option<String>,
-    #[serde(rename = "gogProductIcon")]
-    #[serde(default)]
-    pub(crate) gog_product_icon: Option<String>,
-}
-
-impl ShortcutsRemoveArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "shortcuts_remove:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "shortcuts_remove:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsSteamRemoveArgs {
-    pub(crate) game: ShortcutsSteamRemoveArgsGame,
-    pub(crate) settings: ShortcutsSteamRemoveArgsSettings,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum ShortcutsSteamRemoveArgsGameRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsSteamRemoveArgsGame {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) runner: ShortcutsSteamRemoveArgsGameRunner,
-    pub(crate) title: String,
-    #[serde(rename = "isDlc")]
-    pub(crate) is_dlc: bool,
-    #[serde(rename = "artSquare")]
-    #[serde(default)]
-    pub(crate) art_square: Option<String>,
-    #[serde(rename = "artCover")]
-    #[serde(default)]
-    pub(crate) art_cover: Option<String>,
-    #[serde(rename = "artLogo")]
-    #[serde(default)]
-    pub(crate) art_logo: Option<String>,
-    #[serde(rename = "installPath")]
-    #[serde(default)]
-    pub(crate) install_path: Option<String>,
-    #[serde(default)]
-    pub(crate) executable: Option<String>,
-    #[serde(rename = "canAddSteamShortcut")]
-    pub(crate) can_add_steam_shortcut: bool,
-    #[serde(rename = "gogExecutable")]
-    #[serde(default)]
-    pub(crate) gog_executable: Option<String>,
-    #[serde(rename = "gogProductIcon")]
-    #[serde(default)]
-    pub(crate) gog_product_icon: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsSteamRemoveArgsSettings {
-    #[serde(rename = "addDesktopShortcuts")]
-    pub(crate) add_desktop_shortcuts: bool,
-    #[serde(rename = "addStartMenuShortcuts")]
-    pub(crate) add_start_menu_shortcuts: bool,
-    #[serde(rename = "addSteamShortcuts")]
-    pub(crate) add_steam_shortcuts: bool,
-    #[serde(rename = "defaultSteamPath")]
-    #[serde(default)]
-    pub(crate) default_steam_path: Option<String>,
-}
-
-impl ShortcutsSteamRemoveArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "shortcuts_steam_remove:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "shortcuts_steam_remove:bad-args".to_string())
     }
 }
 

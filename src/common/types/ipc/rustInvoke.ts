@@ -44,7 +44,6 @@ import {
   RUST_STEAMPOLL_INSTALL_START,
   RUST_STEAMPOLL_INSTALL_STOP,
   RUST_STEAMPOLL_MAC_ARCH_VERDICT,
-  RUST_STEAMPOLL_NEXT_NOTICE_SEQ,
   RUST_STEAMPOLL_READ_RUNNING_APP_ID,
   RUST_STEAMPOLL_RUNNING_HOLD,
   RUST_STEAMPOLL_RUNNING_LAST_APP_ID,
@@ -78,7 +77,6 @@ import {
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_SESSION_STOP,
-  RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMLAUNCH_ENRICH,
@@ -86,7 +84,6 @@ import {
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_STOP,
-  RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
@@ -109,8 +106,6 @@ import {
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_INFO_WIKI_GET,
   RUST_SHORTCUTS_ADD,
-  RUST_SHORTCUTS_REMOVE,
-  RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
@@ -123,7 +118,6 @@ import {
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
-  RUST_ENGINE_BOTTLE_REMOVE_PER_GAME,
   RUST_ENGINE_LAUNCH_SETTINGS_GET,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_DECIDE_CREATION,
@@ -147,9 +141,7 @@ import {
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
-  RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_REPAIR,
-  RUST_LEGENDARY_UNINSTALL,
   RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_SYNC_SAVES,
@@ -167,18 +159,15 @@ import {
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_EXECUTABLE,
   RUST_GOG_PRODUCT_API,
-  RUST_GOG_UNINSTALL,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,
   RUST_GOG_MOVE_INSTALL,
   RUST_GOG_REPAIR,
   RUST_GOG_IMPORT,
-  RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_CLEAR_CACHE,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_FORCE_UNINSTALL,
   RUST_NILE_IMPORT,
   RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
@@ -190,10 +179,8 @@ import {
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
   RUST_NILE_STOP_GAME,
-  RUST_NILE_UNINSTALL,
   RUST_NILE_UPDATE,
   RUST_SIDELOAD_STOP,
-  RUST_SIDELOAD_UNINSTALL,
   RUST_DOWNLOADS_ENQUEUE,
   RUST_DOWNLOADS_INFO,
   RUST_DOWNLOADS_IS_RUNNING,
@@ -599,21 +586,10 @@ const shortcutSettings = z
   })
   .strict()
 
-/** Phase 94 (94-22): the one argument of the three Steam shortcut ops. */
-const shortcutSteamArgs = z
-  .object({ game: shortcutGame, settings: shortcutSettings })
-  .strict()
-
 /** One save location of the GOG save ops (the crate's `SaveLocation`): its name and the folder. */
 const gogSaveLocation = z
   .object({ name: z.string(), location: z.string() })
   .strict()
-
-/** `gog_uninstall`'s second argument (the crate's `RemoveArgs`): whether the game's Wine prefix goes too. */
-const removeArgs = z
-  .object({ shouldRemovePrefix: z.boolean().optional() })
-  .strict()
-  .meta({ title: 'remove' })
 
 /**
  * What the sidecar sends of the GOG ops that delete or move an install (the crate's `RemovalInputs`, 92-23): the extra protected roots
@@ -627,20 +603,6 @@ const gogRemoval = z
   })
   .strict()
   .meta({ title: 'removal' })
-
-/**
- * Phase 92.3 (92.3-06, 92.3-13): the one object `sideload_uninstall` is sent: the game, whether its files go and the extra protected
- * roots. The cross-store census and the titles of its games are the shell's (92.3-13): it puts them into
- * this object before the crate's `UninstallArgs` reads it. The shell sends no host with it.
- */
-const sideloadUninstallRequest = z
-  .object({
-    appName: z.string(),
-    deleteFiles: z.boolean().optional(),
-    protectedRoots: z.array(z.string()).optional()
-  })
-  .strict()
-  .meta({ title: 'request' })
 
 /**
  * Phase 92.3 (92.3-01, 92.3-13): what `nile_move_install` is sent of the crate's `MoveInputs`: the extra protected roots. The census
@@ -855,7 +817,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMPOLL_MAC_ARCH_VERDICT]: z.tuple([
     z.object({ installPath: z.string() }).strict()
   ]),
-  [RUST_STEAMPOLL_NEXT_NOTICE_SEQ]: empty,
   [RUST_STEAMPOLL_READ_RUNNING_APP_ID]: z.tuple([
     z.object({ strict: z.boolean().optional() }).strict().optional()
   ]),
@@ -1120,13 +1081,6 @@ export const rustInvokeArgs = {
       .object({ appId: steamlaunchAppId, args: steaminstallOpaque('args') })
       .strict()
   ]),
-  // The removal facts the router gathered (`RemovalFacts`: roots, known installs, protected roots), every one a path or
-  // holding one: opaque and `x-secret`; the crate decodes them strictly.
-  [RUST_STEAMLAUNCH_UNINSTALL]: z.tuple([
-    z
-      .object({ appId: steamlaunchAppId, facts: steaminstallOpaque('facts') })
-      .strict()
-  ]),
   [RUST_STEAMLAUNCH_UPDATE]: z.tuple([
     z
       .object({
@@ -1318,23 +1272,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS]: z.tuple([
     z.object({ appId: steamsvcText(64) }).strict()
   ]),
-  // Phase 95.3 (95.3-07): the bridge uninstall. `appId` is bounded text, not a digit pattern: a non-numeric id reaches the
-  // engine's name guard and answers `error`, as the TS did. The bottle is never an argument (the engine derives
-  // `GameLibSteamBridge-<appId>`), so `.strict()` refuses one. `removal` is the install's own opaque guard facts (strict in
-  // the crate); `observe` is the owner's observation facts, the roots the TS gathered (the `steamlib_uninstall_observe`
-  // roots schema) and whether the bridge is authoritative. Both can hold paths, so both are `x-secret`.
-  [RUST_STEAMBRIDGE_UNINSTALL]: z.tuple([
-    z
-      .object({
-        appId: steamsvcText(64),
-        removal: steaminstallOpaque('removal'),
-        observe: z
-          .object({ roots: pollRoots, bridgeAuthoritative: z.boolean() })
-          .strict()
-          .meta({ 'x-secret': true })
-      })
-      .strict()
-  ]),
   // Phase 95.3 (95.3-10): the bridge update and verify. One flat strict object each, mirroring the crate's `UpdateArgs` and
   // `VerifyArgs` (`maintenance/update.rs`, `maintenance/verify.rs`), whose strict decode and `within_bounds` run again. The
   // bottle is never an argument (the op derives `GameLibSteamBridge-<appId>` and checks `bottleSettings.wineCrossoverBottle`
@@ -1475,10 +1412,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_SHORTCUTS_REMOVE]: z.tuple([
-    z.object({ game: shortcutGame, notify: z.boolean() }).strict()
-  ]),
-  [RUST_SHORTCUTS_STEAM_REMOVE]: z.tuple([shortcutSteamArgs]),
   // Quick 261128-7wv: the raw Windows shell-folder read. The enum is the whole readable set, so the sidecar
   // cannot ask for any other registry value.
   [RUST_WINDOWS_SHELL_FOLDER_READ]: z.tuple([
@@ -1502,7 +1435,6 @@ export const rustInvokeArgs = {
   [RUST_ENGINE_BOTTLE_PREPARE]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_KILL_WINESERVER]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_REMOVE_BRIDGE]: engineOpRequest,
-  [RUST_ENGINE_BOTTLE_REMOVE_PER_GAME]: engineOpRequest,
   [RUST_ENGINE_LAUNCH_SETTINGS_GET]: engineOpRequest,
   // Phase 87 (87-54, D-03): the Steam bridge's engine decisions. One object each, decoded strictly by the crate; the
   // stored override, the monitor's phase and the wine-binary hints are values TypeScript gathered, never callbacks.
@@ -1672,15 +1604,9 @@ export const rustInvokeArgs = {
   [RUST_LEGENDARY_LIST_UPDATEABLE]: empty,
   // Phase 91.1 (STO-01, 91.1-23, write ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
   // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
-  [RUST_LEGENDARY_FORCE_UNINSTALL]: z.tuple([
-    z.object({ appName: z.string() }).strict()
-  ]),
   // Phase 91.1 (STO-01, 91.1-23, long ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
   // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
   [RUST_LEGENDARY_REPAIR]: z.tuple([
-    z.object({ appName: z.string() }).strict()
-  ]),
-  [RUST_LEGENDARY_UNINSTALL]: z.tuple([
     z.object({ appName: z.string() }).strict()
   ]),
   [RUST_LEGENDARY_MOVE_INSTALL]: z.tuple([
@@ -1758,11 +1684,6 @@ export const rustInvokeArgs = {
   // plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host. `removal` is the extra protected roots
   // only: since 92.3-13 the shell builds the census (install list and titles) from all five stores. A `null` list is a
   // census that could not be read, which the crate's `gamelib-safety` guard refuses on (never a delete).
-  [RUST_GOG_UNINSTALL]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    removeArgs,
-    gogRemoval
-  ]),
   // Phase 92.1 (STO-02, 92.1-02, D-12): the Rust GOG install and update, the typed download-manager shims' channels (`deletedBy: 93`). The
   // crate decodes both strictly again and answers the fixed `<op>:bad-args`. Neither object has Epic's SDL tag list or an `unattended` flag, and the install's
   // has no `dependencies` either (only the update's does, for the `gog-redist` entry): a caller that passed one must leave it out, and the
@@ -1807,7 +1728,6 @@ export const rustInvokeArgs = {
     z.string().meta({ title: 'appName' }),
     z.string().meta({ title: 'folderPath' })
   ]),
-  [RUST_GOG_FORCE_UNINSTALL]: z.tuple([z.string().meta({ title: 'appName' })]),
   // The save op (92-22): `locations: null` is the TS `undefined`. The crate bounds every text (4096 UTF-16 units, no NUL) and the lists
   // (1024), and checks the direction word again. (`gog_default_save_paths`, the other save op, is reached natively since 92.3-11.)
   [RUST_GOG_SYNC_SAVES]: z.tuple([
@@ -1844,7 +1764,6 @@ export const rustInvokeArgs = {
   // (deny_unknown_fields, the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to
   // the ops that take one.
   [RUST_NILE_LIBRARY_SNAPSHOT]: empty,
-  [RUST_NILE_FORCE_UNINSTALL]: z.tuple([z.string().meta({ title: 'appName' })]),
   [RUST_NILE_IMPORT]: z.tuple([
     z.string().meta({ title: 'appName' }),
     z.string().meta({ title: 'folderPath' })
@@ -1878,13 +1797,11 @@ export const rustInvokeArgs = {
     z.string().meta({ title: 'appName' }),
     z.boolean().meta({ title: 'stopWine' })
   ]),
-  [RUST_NILE_UNINSTALL]: z.tuple([z.string().meta({ title: 'appName' })]),
   [RUST_NILE_UPDATE]: z.tuple([
     z.string().meta({ title: 'appName' }),
     z.number().int().nonnegative().nullish().meta({ title: 'maxWorkers' })
   ]),
   [RUST_SIDELOAD_STOP]: z.tuple([z.string().meta({ title: 'appName' })]),
-  [RUST_SIDELOAD_UNINSTALL]: z.tuple([sideloadUninstallRequest]),
   [RUST_DOWNLOADS_ENQUEUE]: z.tuple([downloadsQueueElement]),
   [RUST_DOWNLOADS_INFO]: empty,
   [RUST_DOWNLOADS_IS_RUNNING]: empty,

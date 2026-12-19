@@ -1170,9 +1170,7 @@ describe('steamLaunchShimSchedule', () => {
     // 98.2-11 (2026-12-19): 6 -> 5, the uninstall shim went with the TS uninstaller.
     expect(channels).toHaveLength(5)
     expect([...channels].sort()).toEqual(
-      RUST_STEAMLAUNCH_CHANNELS.filter(
-        (c) => c !== 'steamlaunch_route' && c !== 'steamlaunch_uninstall'
-      )
+      RUST_STEAMLAUNCH_CHANNELS.filter((c) => c !== 'steamlaunch_route')
         .map((c) => `RUST_${c.toUpperCase()}`)
         .sort()
     )

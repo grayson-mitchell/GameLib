@@ -136,6 +136,10 @@ function extractUnbounded(source: string): string[] {
  * `cli_only_ops` to `ops`. `nile_user_data` joined it in 92.3-19, with the two other sign-in reads whose `rustInvoke` channels were deleted.
  */
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
+  nile_uninstall:
+    '98.2-11: uninstall is native; `uninstall_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  nile_force_uninstall:
+    '98.2-11: the launch hook calls the function in process; its `rustInvoke` channel is retired',
   nile_login: '92.3-15: authAmazon, a native `nile` channel',
   nile_login_data: '92.3-15: getAmazonLoginData, a native `nile` channel',
   nile_logout: '92.3-15: logoutAmazon, a native `nile` channel',
@@ -182,11 +186,8 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  *   - install, update: nile downloads that last as long as the game is big (the D-12 download-manager shims).
  *   - repair: verifies and re-downloads the install.
  *   - stop: ends the claim of a running install, update or repair (one table lookup).
- *   - uninstall: runs nile and deletes the install.
  *   - import: reads the game folder and runs nile.
  *   - move_install: copies the install folder.
- *   - force_uninstall: drops the game from `installed.json` and waits (bounded 2 s) for the mirror writer; recorded unbounded by the
- *     plan so a slow disk never ends it early.
  *   - stop_game: the tracked kill and the wineserver stop, each best effort and each with its own bound.
  *   - is_logged_in, user_data (92.3-15): one file read each.
  *   - probe_session (92.3-15): `list-updates --json` under the abort id `signin-probe-nile`, which its caller ends; under the generic cap.
@@ -202,10 +203,8 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_NILE_UPDATE: 'unbounded',
   RUST_NILE_REPAIR: 'unbounded',
   RUST_NILE_STOP: 'bounded',
-  RUST_NILE_UNINSTALL: 'unbounded',
   RUST_NILE_IMPORT: 'unbounded',
   RUST_NILE_MOVE_INSTALL: 'unbounded',
-  RUST_NILE_FORCE_UNINSTALL: 'unbounded',
   RUST_NILE_STOP_GAME: 'bounded'
 }
 
@@ -323,9 +322,10 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
       expect.arrayContaining(['nile_library_snapshot'])
     )
     // 98-13: 17 -> 15, `nile_change_install_path` and `nile_change_version_pinned_status` left the wire (native since 98-12).
-    expect(WIRE.size).toBeGreaterThanOrEqual(15)
+    // 98.2-11: 15 -> 13, the two uninstall channels are retired.
+    expect(WIRE.size).toBeGreaterThanOrEqual(13)
     expect(OPS.length).toBeGreaterThanOrEqual(17)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(15)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(13)
     expect(ARMS).toEqual(expect.arrayContaining(['nile_library_snapshot']))
     expect(sliceSources).toHaveLength(6)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

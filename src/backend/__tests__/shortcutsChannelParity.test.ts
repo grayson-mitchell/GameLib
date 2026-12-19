@@ -38,6 +38,10 @@ const OPS = extractOps(libRs)
 
 /** The crate ops that have no `rustInvoke` channel, by design: no constant, no zod tuple, no router arm. */
 const IN_PROCESS_ONLY_OPS: Readonly<Record<string, string>> = {
+  shortcuts_remove:
+    '98.2-11: uninstall is native; `uninstall_native.rs` calls `rpc_shortcuts_remove` in process and its `rustInvoke` channel is retired',
+  shortcuts_steam_remove:
+    '98.2-11: uninstall is native; `uninstall_native.rs` calls `rpc_shortcuts_steam_remove` in process and its `rustInvoke` channel is retired',
   shortcuts_exist:
     '98.1-15: shortcutsExists is native; `shortcuts_native.rs` calls `rpc_shortcuts_exist` in process and its `rustInvoke` channel is retired',
   shortcuts_steam_add:

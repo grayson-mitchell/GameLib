@@ -15,8 +15,7 @@ import {
   RUST_GOG_PRODUCT_API,
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
-  RUST_GOG_REPAIR,
-  RUST_GOG_UNINSTALL
+  RUST_GOG_REPAIR
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
@@ -147,26 +146,6 @@ describe('gog libraryShims', () => {
     }
   )
 
-  it("the census is the shell's: a sidecar-sent census or a stray removal key is refused (92.3-13)", () => {
-    expect(() =>
-      rustInvokeArgs[RUST_GOG_UNINSTALL].parse([
-        '123',
-        {},
-        { knownInstalls: null }
-      ])
-    ).toThrow()
-    expect(() =>
-      rustInvokeArgs[RUST_GOG_UNINSTALL].parse(['123', {}, { extra: 1 }])
-    ).toThrow()
-    expect(() =>
-      rustInvokeArgs[RUST_GOG_UNINSTALL].parse(['123', {}, {}])
-    ).not.toThrow()
-    expect(() =>
-      rustInvokeArgs[RUST_GOG_UNINSTALL].parse(['123', {}])
-    ).toThrow()
-    expect(() => rustInvokeArgs[RUST_GOG_UNINSTALL].parse(['123'])).toThrow()
-  })
-
   it('the schemas refuse a mac verdict outside 32 and 64 and a stray refresh key', () => {
     expect(() =>
       rustInvokeArgs[RUST_GOG_APPLY_MAC_ARCH].parse(['1', '128'])
@@ -187,7 +166,6 @@ describe('gog libraryShims', () => {
   })
 
   it('the channel names are the wire names the crate answers', () => {
-    expect(RUST_GOG_UNINSTALL).toBe('gog_uninstall')
     expect(RUST_GOG_REFRESH_INSTALLED).toBe('gog_refresh_installed')
     expect(RUST_GOG_LIBRARY_SNAPSHOT).toBe('gog_library_snapshot')
   })

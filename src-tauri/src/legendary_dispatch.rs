@@ -44,14 +44,14 @@ use gamelib_legendary::watch as legendary_watch;
 
 use crate::inprocess_args::{
     LegendaryChangeInstallPathArgs, LegendaryExtraInfoArgs, LegendaryGameInfoArgs,
-    LegendaryLaunchOptionsArgs,
+    LegendaryLaunchOptionsArgs, LegendaryUninstallArgs,
 };
 use crate::ipc_contract::{
-    LegendaryClearCacheArgs, LegendaryForceUninstallArgs, LegendaryGetInstallInfoArgs,
-    LegendaryImportArgs, LegendaryInstallArgs, LegendaryIsLoggedInArgs,
-    LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs, LegendaryMoveInstallArgs,
-    LegendaryRefreshArgs, LegendaryRefreshInstalledArgs, LegendaryRepairArgs,
-    LegendarySyncSavesArgs, LegendaryUninstallArgs, LegendaryUpdateArgs,
+    LegendaryClearCacheArgs, LegendaryGetInstallInfoArgs, LegendaryImportArgs,
+    LegendaryInstallArgs, LegendaryIsLoggedInArgs, LegendaryLibrarySnapshotArgs,
+    LegendaryListUpdateableArgs, LegendaryMoveInstallArgs, LegendaryRefreshArgs,
+    LegendaryRefreshInstalledArgs, LegendaryRepairArgs, LegendarySyncSavesArgs,
+    LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -284,7 +284,6 @@ const LIBRARY_CHANGING_OPS: &[&str] = &[
     "legendary_install",
     "legendary_update",
     "legendary_uninstall",
-    "legendary_force_uninstall",
     "legendary_import",
     "legendary_move_install",
     "legendary_change_install_path",
@@ -533,7 +532,6 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "legendary_change_install_path" => {
             LegendaryChangeInstallPathArgs::from_args(args).map(|_| ())
         }
-        "legendary_force_uninstall" => LegendaryForceUninstallArgs::from_args(args).map(|_| ()),
         "legendary_refresh" => LegendaryRefreshArgs::from_args(args).map(|_| ()),
         "legendary_refresh_installed" => LegendaryRefreshInstalledArgs::from_args(args).map(|_| ()),
         "legendary_game_info" => LegendaryGameInfoArgs::from_args(args).map(|_| ()),
@@ -1192,10 +1190,6 @@ pub(crate) mod tests {
                 vec![json!({ "appName": "abc" })],
             ),
             ("legendary_extra_info", vec![json!({ "appName": "abc" })]),
-            (
-                "legendary_force_uninstall",
-                vec![json!({ "appName": "abc" })],
-            ),
             ("legendary_repair", vec![json!({ "appName": "abc" })]),
             ("legendary_uninstall", vec![json!({ "appName": "abc" })]),
             (

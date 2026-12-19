@@ -139,9 +139,7 @@ function libraryInitBoundedCalls(source: string): number {
  *   - sync_saves (91.1-23): uploads or downloads save files.
  *   - import (91.1-23): verifies an imported folder.
  *   - move_install (91.1-23): copies a whole install.
- *   - uninstall (91.1-23): deletes an install's files.
  *   - repair (91.1-23): verifies and re-downloads an install.
- *   - force_uninstall (91.1-23): `--keep-files` removes the record only.
  *   - extra_info (91.1-26, G-91.1-4): up to three sequential HTTP fetches (product slug, store-content API, GraphQL sandbox).
  *   - launch_options (91.1-26, G-91.1-4): the cached install info, else `legendary info` up to four times, each a network call.
  *   - list_updateable (91.1-26, G-91.1-4): runs a network update check.
@@ -158,9 +156,7 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_CLEANUP: 'unbounded',
   RUST_LEGENDARY_IMPORT: 'unbounded',
   RUST_LEGENDARY_MOVE_INSTALL: 'unbounded',
-  RUST_LEGENDARY_UNINSTALL: 'unbounded',
   RUST_LEGENDARY_REPAIR: 'unbounded',
-  RUST_LEGENDARY_FORCE_UNINSTALL: 'bounded',
   RUST_LEGENDARY_LIST_UPDATEABLE: 'unbounded',
   RUST_LEGENDARY_GET_INSTALL_INFO: 'unbounded',
   RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
@@ -190,6 +186,10 @@ const IN_PROCESS_ONLY_OPS: readonly string[] = [
   // 98.2-02 (2026-12-19): no sidecar sender and no caller by op name. The shell's boot init and arch sweep call the crate's library
   // functions in process (`legendary_dispatch.rs`); the crate ops stay, and its own golden tests run them.
   'legendary_apply_mac_arch',
+  // 98.2-11 (2026-12-19): uninstall is native. `uninstall_native.rs` calls the op in process, and the launch hook calls the
+  // force-uninstall in process; neither has a TypeScript sender.
+  'legendary_uninstall',
+  'legendary_force_uninstall',
   'legendary_library_init'
 ]
 

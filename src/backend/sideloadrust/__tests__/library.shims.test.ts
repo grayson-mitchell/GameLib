@@ -5,10 +5,7 @@
  * fallback).
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_SIDELOAD_STOP,
-  RUST_SIDELOAD_UNINSTALL
-} from 'common/types/sidecarTransport'
+import { RUST_SIDELOAD_STOP } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import { sideloadStop } from '../libraryShims'
@@ -80,21 +77,7 @@ describe('sideload libraryShims', () => {
     expect(() => schema.parse([1])).toThrow()
   })
 
-  it("the census is the shell's, so a sidecar-sent census, a stray removal key or a path to remove is refused (92.3-13)", () => {
-    const schema = rustInvokeArgs[RUST_SIDELOAD_UNINSTALL]
-    expect(() =>
-      schema.parse([{ appName: 'a', knownInstalls: null }])
-    ).toThrow()
-    expect(() => schema.parse([{ appName: 'a', knownTitles: {} }])).toThrow()
-    expect(() => schema.parse([{ appName: 'a' }])).not.toThrow()
-    expect(() => schema.parse([{ appName: 'a', extra: 1 }])).toThrow()
-    expect(() => schema.parse([{ appName: 'a', path: '/x' }])).toThrow()
-    expect(() => schema.parse([{ deleteFiles: true }])).toThrow()
-    expect(() => schema.parse([])).toThrow()
-  })
-
   it('the channel names are the wire names the crate answers', () => {
     expect(RUST_SIDELOAD_STOP).toBe('sideload_stop')
-    expect(RUST_SIDELOAD_UNINSTALL).toBe('sideload_uninstall')
   })
 })

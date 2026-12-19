@@ -628,7 +628,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.2-04 (2026-12-19): 226 -> 223, the direct-launch verdict, one-shot launch and Play-here arms retired. Measured 223.
     // 98.2-04: 223 -> 222, the GOG achievement clear arm retired. Measured 222.
     // 98.2-10 (2026-12-19): 222 -> 223, the app_uninstall arm (temporary, retired in 98.3). Measured 223.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(223)
+    // 98.2-11 (2026-12-19): 223 -> 210, the twelve uninstall and shortcut-removal arms and the
+    // notice-sequence arm (its one sender was the bridge uninstall) retired. Measured 210.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(210)
     expect(router).not.toContain('_ =>')
   })
 
@@ -813,7 +815,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steampoll_install_start',
       'steampoll_install_stop',
       'steampoll_mac_arch_verdict',
-      'steampoll_next_notice_seq',
       'steampoll_read_running_app_id',
       'steampoll_running_hold',
       'steampoll_running_last_app_id',
@@ -877,7 +878,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamlaunch_play',
       'steamlaunch_route',
       'steamlaunch_stop',
-      'steamlaunch_uninstall',
       'steamlaunch_update',
       // Phase 95 plan 01: the Steam bridge install ops (the tracer, `steambridge_resolve_launch_exe`). PROVEN:
       // `steambridge_dispatch::tests` drives the arm's two decodes, the not-ready answer and a stored-target answer over a
@@ -895,12 +895,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.2-15).
       'steambridge_install',
       'steambridge_install_finish',
-      // 95.3-07: the bridge uninstall, the tracer of the maintenance ops. PROVEN: `golden_uninstall` replays all 7 recorded
-      // uninstall_flow cases through `ops::dispatch` (the ordered engine and observe calls and the answer the TS driver
-      // maps), `steambridge_dispatch::tests` drives the arm's generated and strict decodes (a planted bottle among them), the
-      // not-ready answer and the not-macos answer, and `gamelib-steambridge`'s uninstall tests hold the entry rules, the single
-      // flight, the reply mapping and the observe. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.3-15).
-      'steambridge_uninstall',
       // 96.3-12: the remove-all-copies sweep of one Steam title: the safety pre-check and the removal of each copy, the app's own
       // per-game bridge bottle through the engine's guarded op, and the owner's one closing observe. PROVEN: `golden_remove_all_copies`
       // replays all 13 recorded remove_all_copies cases through `ops::dispatch` (the ordered steampoll, safety, engine and observe
@@ -1039,9 +1033,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 87 plan 56a: the first-need pinned-engine download (`enginewine/fallback.ts` shim). PROVEN: `engine_dispatch::tests`
       // drives the arm's decode and not-ready.
       'engine_fallback_ensure',
-      // Phase 87 plan 70: the per-game bottle removal (`enginewine/bottles.ts` removeGameBottle shim). PROVEN:
-      // `engine_dispatch::tests` drives the arm on a FakeHome context (removed, sibling intact).
-      'engine_bottle_remove_per_game',
       // 95.1-14: the Steam game's per-game bridge bottle removal (the `removePerGameBridgeBottle` shim lands in 95.1-15).
       // PROVEN: `engine_dispatch::tests` drives the channel's resolution and the strict decode (an unknown member, a planted
       // bottle name among them, answers the bad-args word) and pins the engine's bridge prefix to `bridge_facts`;
@@ -1094,11 +1085,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'legendary_library_snapshot',
       // Phase 91.1 plans 21-23: the thin legendary stub's rustInvoke channels. PROVEN: `legendary_dispatch::tests` and the crate's own op tests; this gate only pins that no OTHER, undeclared arm has crept in.
       'legendary_repair',
-      'legendary_uninstall',
       'legendary_move_install',
       'legendary_import',
       'legendary_sync_saves',
-      'legendary_force_uninstall',
       'legendary_refresh',
       'legendary_refresh_installed',
       'legendary_get_install_info',
@@ -1127,11 +1116,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'gog_move_install',
       'gog_repair',
       'gog_import',
-      'gog_force_uninstall',
       'gog_sync_saves',
       'gog_redist_queue_element',
-      // Phase 92.1 plan 02 (2026-12-13): gog_uninstall, the first GOG write channel. PROVEN: gog_dispatch::tests drives the host append, the strict census and the reply after the installed-list frame.
-      'gog_uninstall',
       // Phase 92.3 plan 01: the seventeen Amazon channels the 92.3 router reaches over `rustInvoke` (`nile_dispatch::rpc_nile_op`). PROVEN: `nile_dispatch::tests` drives the not-ready and fixed bad-args answers; `nileChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
       'nile_library_snapshot',
       'nile_refresh',
@@ -1143,14 +1129,11 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'nile_update',
       'nile_repair',
       'nile_stop',
-      'nile_uninstall',
       'nile_import',
       'nile_move_install',
-      'nile_force_uninstall',
       'nile_stop_game',
       // Phase 92.3 plan 06: the sideload ops the 92.3 router reaches over `rustInvoke` (`sideload_dispatch::rpc_sideload_op`). PROVEN: `sideload_dispatch::tests` drives the not-ready and fixed bad-args answers and the crate op over an installed context; `sideloadChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
       'sideload_stop',
-      'sideload_uninstall',
       'downloads_enqueue',
       'downloads_info',
       'downloads_is_running',
@@ -1165,9 +1148,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // arm's decode and not-ready, and the real add, remove and Steam round trips on a FakeHome; `golden_add.rs`, `golden_remove.rs`
       // and `golden_steam.rs` replay the TS goldens.
       'shortcuts_add',
-      'shortcuts_remove',
       'shortcuts_steam_add',
-      'shortcuts_steam_remove',
       'shortcuts_steam_is_added',
       // Quick 261128-7wv: the raw Windows shell-folder read (`readWindowsShellFolder`). PROVEN: `shortcuts_dispatch::tests` drives the arm's decode,
       // its fixed bad-args and the fake-source answers; `gamelib-shortcuts`' `registry` tests drive the real read on Windows.

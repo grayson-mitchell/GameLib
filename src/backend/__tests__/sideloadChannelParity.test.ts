@@ -122,7 +122,9 @@ function extractUnbounded(source: string): string[] {
 
 /** The ops whose app channel is native (not `rustInvoke`), with the plan that gives each one: no constant, tuple or arm, by design. */
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
-  sideload_add_new_app: '92.3-11: addNewApp, a native `sideload` send'
+  sideload_add_new_app: '92.3-11: addNewApp, a native `sideload` send',
+  sideload_uninstall:
+    '98.2-11: uninstall is native; `uninstall_native.rs` calls the op in process and its `rustInvoke` channel is retired'
 }
 
 /**
@@ -141,11 +143,9 @@ const CLI_ONLY_BY_DESIGN: Readonly<Record<string, string>> = {
  * The recorded timeout decision of every sideload channel (92.3-06): `unbounded` is on the sidecar's `UNBOUNDED_RUST_CHANNELS`,
  * `bounded` is under the generic 60 s cap. A new `RUST_SIDELOAD_*` constant must be added here with the reason.
  *   - stop: the tracked kill and the wineserver stop, each best effort and each with its own bound.
- *   - uninstall: the guarded removal of a game's folder, which can be many gigabytes.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
-  RUST_SIDELOAD_STOP: 'bounded',
-  RUST_SIDELOAD_UNINSTALL: 'unbounded'
+  RUST_SIDELOAD_STOP: 'bounded'
 }
 
 /** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
@@ -263,13 +263,13 @@ describe('sideload channel parity (92.3-06, D-20, D-21)', () => {
     expect(OPS.length).toBeGreaterThanOrEqual(2)
     expect(CLI_ONLY.length).toBeGreaterThanOrEqual(2)
     expect([...WIRE.values()]).toEqual(
-      expect.arrayContaining(['sideload_stop', 'sideload_uninstall'])
+      expect.arrayContaining(['sideload_stop'])
     )
-    expect(WIRE.size).toBeGreaterThanOrEqual(2)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(2)
-    expect(ARMS).toEqual(
-      expect.arrayContaining(['sideload_stop', 'sideload_uninstall'])
-    )
+    // 98.2-11: 2 -> 1, `sideload_uninstall` lost its channel.
+    expect(WIRE.size).toBeGreaterThanOrEqual(1)
+    // 98.2-11: 2 -> 1, `sideload_uninstall` lost its channel.
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(1)
+    expect(ARMS).toEqual(expect.arrayContaining(['sideload_stop']))
     expect(() => extractOps('nothing here')).toThrow('ops not found')
     expect(() => extractCliOnly('nothing here')).toThrow(
       'CLI_ONLY_OPS not found'
@@ -468,15 +468,14 @@ describe('sideload channel parity (92.3-06, D-20, D-21)', () => {
       .filter((line) => !line.includes('RustInvokeChannel::SideloadStop'))
       .join('\n')
     expect(without).not.toEqual(routerRs)
-    expect([...extractArms(without, OPS)].sort()).not.toEqual([...OPS].sort())
+    // 98.2-11: one Sideload arm is left, so removing or hollowing it leaves none and the extractor throws.
+    expect(() => extractArms(without, OPS)).toThrow('no Sideload arm found')
     const hollow = routerRs.replace(
       /RustInvokeChannel::SideloadStop\s*=>\s*\{?\s*sideload_dispatch::rpc_sideload_op\(\s*"sideload_stop"\s*,\s*args\s*\)\s*\}?/,
       'RustInvokeChannel::SideloadStop => Ok(Value::Null)'
     )
     expect(hollow).not.toEqual(routerRs)
-    expect([...extractArms(hollow, OPS)].sort()).not.toEqual([...OPS].sort())
-    expect(extractSideloadVariants(hollow)).not.toEqual(
-      [...extractArms(hollow, OPS)].sort()
-    )
+    expect(() => extractArms(hollow, OPS)).toThrow('no Sideload arm found')
+    expect(extractSideloadVariants(hollow)).toEqual(['sideload_stop'])
   })
 })

@@ -6,7 +6,7 @@
 //! `native_router`, the runner dispatchers' decode tables, the sideload recents seam and, since 98.1-09, `tray` for
 //! `tray_set_icon`, `settings_native` for `settings_set` and, since 98.1-10, `info_dispatch` for `info_crossover_rating_map`,
 //! which `compat_native` calls, and since 98.1-13 `wine_dispatch` for the two run-command ops and, since 98.1-14, its tool call and the GOG offline-installer check that follows it, and, since 98.1-15, `shortcuts_dispatch` for the
-//! exist, Add to Steam and is-added ops, which `shortcuts_native` calls, and, since 98.2-02, `launch_dispatch` for the Wine check
+//! exist, Add to Steam and is-added ops, which `shortcuts_native` calls, since 98.2-11 the uninstall ops `uninstall_native` calls, and, since 98.2-02, `launch_dispatch` for the Wine check
 //! before launch, which `steambridge_dispatch` calls) still call the same ops in process
 //! and keep their decode. The bodies are the generated ones, unchanged, so the refusals and their fixed texts are exactly
 //! what they were. Nothing here is generated: a change is a hand edit, and a struct goes when its last in-process caller does.
@@ -1186,4 +1186,318 @@ impl LaunchCheckWineBeforeLaunchArgs {
         serde_json::from_value(first.clone())
             .map_err(|_| "launch_check_wine_before_launch:bad-args".to_string())
     }
+}
+
+// 98.2-11 (2026-12-19): the uninstall channels, retired with the TS uninstall. `uninstall_native` calls each body in process.
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryUninstallArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+}
+
+impl LegendaryUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "legendary_uninstall:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "legendary_uninstall:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogUninstallArgs {
+    pub(crate) app_name: String,
+    pub(crate) remove: GogUninstallArgsRemove,
+    pub(crate) removal: GogUninstallArgsRemoval,
+}
+
+impl GogUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_uninstall:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_uninstall:bad-args".to_string())?;
+        let remove = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "gog_uninstall:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_uninstall:bad-args".to_string())?;
+        let removal = serde_json::from_value(
+            args.get(2)
+                .ok_or_else(|| "gog_uninstall:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_uninstall:bad-args".to_string())?;
+        Ok(Self {
+            app_name,
+            remove,
+            removal,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogUninstallArgsRemove {
+    #[serde(rename = "shouldRemovePrefix")]
+    #[serde(default)]
+    pub(crate) should_remove_prefix: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogUninstallArgsRemoval {
+    #[serde(rename = "protectedRoots")]
+    #[serde(default)]
+    pub(crate) protected_roots: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileUninstallArgs {
+    pub(crate) app_name: String,
+}
+
+impl NileUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "nile_uninstall:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_uninstall:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SideloadUninstallArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    #[serde(rename = "deleteFiles")]
+    #[serde(default)]
+    pub(crate) delete_files: Option<bool>,
+    #[serde(rename = "protectedRoots")]
+    #[serde(default)]
+    pub(crate) protected_roots: Option<Vec<String>>,
+}
+
+impl SideloadUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "sideload_uninstall:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "sideload_uninstall:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteamlaunchUninstallArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) facts: Value,
+}
+
+impl std::fmt::Debug for SteamlaunchUninstallArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteamlaunchUninstallArgs")
+            .field("app_id", &self.app_id)
+            .field("facts", &"<redacted>")
+            .finish()
+    }
+}
+
+impl SteamlaunchUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steamlaunch_uninstall:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "steamlaunch_uninstall:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeUninstallArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) removal: Value,
+    pub(crate) observe: SteambridgeUninstallArgsObserve,
+}
+
+impl std::fmt::Debug for SteambridgeUninstallArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeUninstallArgs")
+            .field("app_id", &self.app_id)
+            .field("removal", &"<redacted>")
+            .field("observe", &"<redacted>")
+            .finish()
+    }
+}
+
+impl SteambridgeUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steambridge_uninstall:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "steambridge_uninstall:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeUninstallArgsObserveRoots {
+    #[serde(rename = "steamRoot")]
+    pub(crate) steam_root: String,
+    #[serde(rename = "bottleSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bottle_steamapps_root: Option<String>,
+    #[serde(rename = "bridgeSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bridge_steamapps_root: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeUninstallArgsObserve {
+    pub(crate) roots: SteambridgeUninstallArgsObserveRoots,
+    #[serde(rename = "bridgeAuthoritative")]
+    pub(crate) bridge_authoritative: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ShortcutsRemoveArgs {
+    pub(crate) game: ShortcutsRemoveArgsGame,
+    pub(crate) notify: bool,
+}
+
+impl ShortcutsRemoveArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "shortcuts_remove:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "shortcuts_remove:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum ShortcutsRemoveArgsGameRunner {
+    #[serde(rename = "gog")]
+    Gog,
+    #[serde(rename = "legendary")]
+    Legendary,
+    #[serde(rename = "nile")]
+    Nile,
+    #[serde(rename = "sideload")]
+    Sideload,
+    #[serde(rename = "steam")]
+    Steam,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ShortcutsRemoveArgsGame {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) runner: ShortcutsRemoveArgsGameRunner,
+    pub(crate) title: String,
+    #[serde(rename = "isDlc")]
+    pub(crate) is_dlc: bool,
+    #[serde(rename = "artSquare")]
+    #[serde(default)]
+    pub(crate) art_square: Option<String>,
+    #[serde(rename = "artCover")]
+    #[serde(default)]
+    pub(crate) art_cover: Option<String>,
+    #[serde(rename = "artLogo")]
+    #[serde(default)]
+    pub(crate) art_logo: Option<String>,
+    #[serde(rename = "installPath")]
+    #[serde(default)]
+    pub(crate) install_path: Option<String>,
+    #[serde(default)]
+    pub(crate) executable: Option<String>,
+    #[serde(rename = "canAddSteamShortcut")]
+    pub(crate) can_add_steam_shortcut: bool,
+    #[serde(rename = "gogExecutable")]
+    #[serde(default)]
+    pub(crate) gog_executable: Option<String>,
+    #[serde(rename = "gogProductIcon")]
+    #[serde(default)]
+    pub(crate) gog_product_icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ShortcutsSteamRemoveArgs {
+    pub(crate) game: ShortcutsSteamRemoveArgsGame,
+    pub(crate) settings: ShortcutsSteamRemoveArgsSettings,
+}
+
+impl ShortcutsSteamRemoveArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "shortcuts_steam_remove:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "shortcuts_steam_remove:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum ShortcutsSteamRemoveArgsGameRunner {
+    #[serde(rename = "gog")]
+    Gog,
+    #[serde(rename = "legendary")]
+    Legendary,
+    #[serde(rename = "nile")]
+    Nile,
+    #[serde(rename = "sideload")]
+    Sideload,
+    #[serde(rename = "steam")]
+    Steam,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ShortcutsSteamRemoveArgsGame {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) runner: ShortcutsSteamRemoveArgsGameRunner,
+    pub(crate) title: String,
+    #[serde(rename = "isDlc")]
+    pub(crate) is_dlc: bool,
+    #[serde(rename = "artSquare")]
+    #[serde(default)]
+    pub(crate) art_square: Option<String>,
+    #[serde(rename = "artCover")]
+    #[serde(default)]
+    pub(crate) art_cover: Option<String>,
+    #[serde(rename = "artLogo")]
+    #[serde(default)]
+    pub(crate) art_logo: Option<String>,
+    #[serde(rename = "installPath")]
+    #[serde(default)]
+    pub(crate) install_path: Option<String>,
+    #[serde(default)]
+    pub(crate) executable: Option<String>,
+    #[serde(rename = "canAddSteamShortcut")]
+    pub(crate) can_add_steam_shortcut: bool,
+    #[serde(rename = "gogExecutable")]
+    #[serde(default)]
+    pub(crate) gog_executable: Option<String>,
+    #[serde(rename = "gogProductIcon")]
+    #[serde(default)]
+    pub(crate) gog_product_icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ShortcutsSteamRemoveArgsSettings {
+    #[serde(rename = "addDesktopShortcuts")]
+    pub(crate) add_desktop_shortcuts: bool,
+    #[serde(rename = "addStartMenuShortcuts")]
+    pub(crate) add_start_menu_shortcuts: bool,
+    #[serde(rename = "addSteamShortcuts")]
+    pub(crate) add_steam_shortcuts: bool,
+    #[serde(rename = "defaultSteamPath")]
+    #[serde(default)]
+    pub(crate) default_steam_path: Option<String>,
 }

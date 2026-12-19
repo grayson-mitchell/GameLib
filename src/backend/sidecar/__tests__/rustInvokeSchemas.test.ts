@@ -25,8 +25,6 @@ import {
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_SHORTCUTS_ADD,
-  RUST_SHORTCUTS_REMOVE,
-  RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
@@ -39,7 +37,6 @@ import {
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_SESSION_STOP,
-  RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
@@ -74,7 +71,6 @@ import {
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_STOP,
-  RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMSVC_CHANNELS,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
@@ -251,7 +247,9 @@ describe('rustInvokeArgs', () => {
     // invokes now). Measured 223.
     // 98.2-04: 223 -> 222, the GOG achievement clear retired (a native send now). Measured 222.
     // 98.2-10 (2026-12-19): 222 -> 223, app_uninstall added (the recovery flow's uninstall; temporary, 98.3). Measured 223.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(223)
+    // 98.2-11 (2026-12-19): 223 -> 210, the twelve uninstall channels and the
+    // notice-sequence channel retired. Measured 210.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(210)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -508,23 +506,6 @@ describe('rustInvokeArgs', () => {
       [{ game, settings, notify: true, fromMenu: null }]
     ]) {
       expect(add.safeParse(bad).success).toBe(false)
-    }
-    expect(
-      rustInvokeArgs[RUST_SHORTCUTS_REMOVE].safeParse([{ game, notify: false }])
-        .success
-    ).toBe(true)
-    expect(
-      rustInvokeArgs[RUST_SHORTCUTS_REMOVE].safeParse([
-        { game, settings, notify: false }
-      ]).success
-    ).toBe(false)
-    for (const channel of [RUST_SHORTCUTS_STEAM_REMOVE]) {
-      const steam = rustInvokeArgs[channel]
-      expect(steam.safeParse([{ game, settings }]).success).toBe(true)
-      expect(steam.safeParse([{ game, settings, notify: true }]).success).toBe(
-        false
-      )
-      expect(steam.safeParse([{ game }]).success).toBe(false)
     }
   })
 
@@ -1003,15 +984,6 @@ describe('rustInvokeArgs', () => {
           [{ appId: '70', args: [] }],
           [{ appId: '70', args: 'x' }],
           [{ appId: '7x', args: {} }]
-        ]
-      ],
-      [
-        RUST_STEAMLAUNCH_UNINSTALL,
-        [[{ appId: '70', facts: { roots: { steamRoot: '/s' } } }]],
-        [
-          [{ appId: '70' }],
-          [{ appId: '70', facts: null }],
-          [{ appId: '70', facts: [] }]
         ]
       ],
       [
@@ -1649,147 +1621,6 @@ describe('rustInvokeArgs', () => {
           [
             {
               appName: '1000000',
-              removal: {},
-              observe: {
-                roots: { steamRoot: '/steam' },
-                bridgeAuthoritative: false
-              }
-            },
-            {}
-          ]
-        ]
-      ],
-      [
-        RUST_STEAMBRIDGE_UNINSTALL,
-        [
-          [
-            {
-              appId: '1000000',
-              removal: {
-                knownInstalls: [{ key: 'gog:x', path: '/Games/X' }],
-                selfKey: 'steam:1000000',
-                protectedRoots: ['/home/u'],
-                protectedNames: []
-              },
-              observe: {
-                roots: { steamRoot: '/steam' },
-                bridgeAuthoritative: false
-              }
-            }
-          ],
-          [
-            {
-              appId: '1000000',
-              removal: {},
-              observe: {
-                roots: {
-                  steamRoot: '/steam',
-                  bottleSteamappsRoot: null,
-                  bridgeSteamappsRoot: '/bridge/steamapps'
-                },
-                bridgeAuthoritative: true
-              }
-            }
-          ],
-          // Looser than the crate: a non-numeric app id reaches the engine's own name guard.
-          [
-            {
-              appId: 'not-numeric',
-              removal: {},
-              observe: {
-                roots: { steamRoot: '/steam' },
-                bridgeAuthoritative: false
-              }
-            }
-          ]
-        ],
-        [
-          [],
-          [{}],
-          [{ appId: '1000000' }],
-          [{ appId: '1000000', removal: {} }],
-          [
-            {
-              appId: 1000000,
-              removal: {},
-              observe: {
-                roots: { steamRoot: '/steam' },
-                bridgeAuthoritative: false
-              }
-            }
-          ],
-          [
-            {
-              appId: '9'.repeat(65),
-              removal: {},
-              observe: {
-                roots: { steamRoot: '/steam' },
-                bridgeAuthoritative: false
-              }
-            }
-          ],
-          // The observe object: roots need a steamRoot, the flag is required and the object is strict.
-          [
-            {
-              appId: '1000000',
-              removal: {},
-              observe: { roots: {}, bridgeAuthoritative: false }
-            }
-          ],
-          [
-            {
-              appId: '1000000',
-              removal: {},
-              observe: { roots: { steamRoot: '/steam' } }
-            }
-          ],
-          [
-            {
-              appId: '1000000',
-              removal: {},
-              observe: {
-                roots: { steamRoot: '/steam' },
-                bridgeAuthoritative: false,
-                source: 'native'
-              }
-            }
-          ],
-          [
-            {
-              appId: '1000000',
-              removal: 'steam:1000000',
-              observe: {
-                roots: { steamRoot: '/steam' },
-                bridgeAuthoritative: false
-              }
-            }
-          ],
-          // The strict object: a planted bottle, by any name, is refused (T-95.3-13).
-          [
-            {
-              appId: '1000000',
-              removal: {},
-              observe: {
-                roots: { steamRoot: '/steam' },
-                bridgeAuthoritative: false
-              },
-              bottle: 'GameLibSteamBridge'
-            }
-          ],
-          [
-            {
-              appId: '1000000',
-              removal: {},
-              observe: {
-                roots: { steamRoot: '/steam' },
-                bridgeAuthoritative: false
-              },
-              bottleName: '../x'
-            }
-          ],
-          [
-            {
-              appId: '1000000',
               removal: {},
               observe: {
                 roots: { steamRoot: '/steam' },

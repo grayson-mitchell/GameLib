@@ -136,6 +136,10 @@ function extractUnbounded(source: string): string[] {
  * gog op), and 92.1-09 and 92.1-13 add theirs, when they move them from `cli_only_ops` to `ops`.
  */
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
+  gog_uninstall:
+    '98.2-11: uninstall is native; `uninstall_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  gog_force_uninstall:
+    '98.2-11: the launch hook calls the function in process; its `rustInvoke` channel is retired',
   gog_default_save_paths: 'getDefaultSavePath is native (92.3-11)',
   gog_branch_password_get:
     '92.1-04: getPrivateBranchPassword, a native `gog` channel',
@@ -194,13 +198,10 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  *   - change_pinned_status: a store write.
  *   - executable: reads the game's info file.
  *   - product_api: one bounded HTTP read (the crate bounds the request).
- *   - uninstall (92.1-02): runs the uninstaller (a Windows launch waits for the permission prompt) and deletes the install, with no timeout in
- *     the TS it replaces.
  *   - install, update: gogdl downloads that last as long as the game is big (the D-12 download-manager shims).
  *   - move_install: copies the install folder.
  *   - repair: verifies and re-downloads the install.
  *   - import: reads the game folder and runs gogdl.
- *   - force_uninstall: one store write.
  *   - default_save_paths: the save dialog's default locations (a registry read or one `winepath` call).
  *   - sync_saves: runs gogdl against GOG's cloud.
  *   - redist_queue_element: builds one queue element in memory.
@@ -218,13 +219,11 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_APPLY_MAC_ARCH: 'bounded',
   RUST_GOG_EXECUTABLE: 'bounded',
   RUST_GOG_PRODUCT_API: 'bounded',
-  RUST_GOG_UNINSTALL: 'unbounded',
   RUST_GOG_INSTALL: 'unbounded',
   RUST_GOG_UPDATE: 'unbounded',
   RUST_GOG_MOVE_INSTALL: 'unbounded',
   RUST_GOG_REPAIR: 'unbounded',
   RUST_GOG_IMPORT: 'unbounded',
-  RUST_GOG_FORCE_UNINSTALL: 'bounded',
   RUST_GOG_SYNC_SAVES: 'unbounded',
   RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded',
   RUST_GOG_CLEAR_CACHE: 'bounded'
@@ -343,9 +342,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     // 98.1-11 (2026-12-19): 22 -> 20, `gog_achievements` and `gog_playtime_get` left the wire (`runner_misc_native` calls them).
     // 98.1-14 (2026-12-19): 20 -> 19, `gog_check_offline_installer` left the wire (the native `callTool` calls it in process).
     // 98.2-04: 19 -> 18, `gog_achievements_clear` left the wire (the native send calls it in process).
-    expect(WIRE.size).toBeGreaterThanOrEqual(18)
+    // 98.2-11: 18 -> 16, the two uninstall channels are retired.
+    expect(WIRE.size).toBeGreaterThanOrEqual(16)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(18)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(16)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

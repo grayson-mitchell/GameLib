@@ -38,12 +38,13 @@ use gamelib_launch::ctx::LaunchCtx;
 use gamelib_log::{Level, Prefix};
 use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 
-use crate::inprocess_args::{NileChangeInstallPathArgs, NileChangeVersionPinnedStatusArgs};
+use crate::inprocess_args::{
+    NileChangeInstallPathArgs, NileChangeVersionPinnedStatusArgs, NileUninstallArgs,
+};
 use crate::ipc_contract::{
-    NileForceUninstallArgs, NileImportArgs, NileInstallArgs, NileInstallInfoArgs,
-    NileInstallStateArgs, NileLibrarySnapshotArgs, NileListUpdatesArgs, NileMoveInstallArgs,
-    NileRefreshArgs, NileRefreshInstalledArgs, NileRepairArgs, NileStopArgs, NileStopGameArgs,
-    NileUninstallArgs, NileUpdateArgs,
+    NileImportArgs, NileInstallArgs, NileInstallInfoArgs, NileInstallStateArgs,
+    NileLibrarySnapshotArgs, NileListUpdatesArgs, NileMoveInstallArgs, NileRefreshArgs,
+    NileRefreshInstalledArgs, NileRepairArgs, NileStopArgs, NileStopGameArgs, NileUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -118,7 +119,6 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "nile_change_version_pinned_status" => {
             NileChangeVersionPinnedStatusArgs::from_args(args).map(|_| ())
         }
-        "nile_force_uninstall" => NileForceUninstallArgs::from_args(args).map(|_| ()),
         "nile_import" => NileImportArgs::from_args(args).map(|_| ()),
         "nile_install" => NileInstallArgs::from_args(args).map(|_| ()),
         "nile_install_info" => NileInstallInfoArgs::from_args(args).map(|_| ()),
@@ -151,12 +151,7 @@ fn max_args(op: &str) -> usize {
         | "nile_install_state"
         | "nile_stop_game"
         | "nile_update" => 2,
-        "nile_force_uninstall"
-        | "nile_install"
-        | "nile_install_info"
-        | "nile_repair"
-        | "nile_stop"
-        | "nile_uninstall" => 1,
+        "nile_install" | "nile_install_info" | "nile_repair" | "nile_stop" | "nile_uninstall" => 1,
         // `nile_is_logged_in`, `nile_library_snapshot`, `nile_list_updates`, `nile_probe_session`, `nile_refresh`,
         // `nile_refresh_installed`, `nile_user_data` and anything else: none.
         _ => 0,
@@ -170,7 +165,6 @@ fn max_args(op: &str) -> usize {
 const LIBRARY_CHANGING_OPS: &[&str] = &[
     "nile_change_install_path",
     "nile_change_version_pinned_status",
-    "nile_force_uninstall",
     "nile_import",
     "nile_install",
     "nile_install_state",
@@ -359,7 +353,9 @@ pub(crate) mod tests {
     /// The ops of the crate's `ops` whose app channel is native (`nile_native.rs`, 92.3-15), not a `rustInvoke` arm: the shell calls them
     /// in process, so they have no generated decode here and an `rpc_nile_op` call for one is refused with the fixed `<op>:bad-args`.
     /// `nile_user_data` is not listed: it has both, the native `getAmazonUserInfo` and a `rustInvoke` arm.
+    /// `nile_force_uninstall` is listed since 98.2-11: its channel is retired, and the launch hook calls the function.
     const NATIVE_ONLY_OPS: &[&str] = &[
+        "nile_force_uninstall",
         "nile_login",
         "nile_login_data",
         "nile_logout",
@@ -482,11 +478,7 @@ pub(crate) mod tests {
             "nile_change_version_pinned_status" | "nile_install_state" => {
                 vec![json!(APP), json!(true)]
             }
-            "nile_force_uninstall"
-            | "nile_install_info"
-            | "nile_repair"
-            | "nile_stop"
-            | "nile_uninstall"
+            "nile_install_info" | "nile_repair" | "nile_stop" | "nile_uninstall"
             | "nile_update" => vec![json!(APP)],
             "nile_import" => vec![json!(APP), json!("/folder")],
             "nile_install" => vec![json!({ "appName": APP, "path": "/games" })],
@@ -513,7 +505,8 @@ pub(crate) mod tests {
     #[test]
     fn nile_dispatch_every_routed_op_has_a_generated_decode_that_takes_its_sample_arguments() {
         // 17 channels of 92.3-01 plus the three sign-in reads of 92.3-15 (`nile_is_logged_in`, `nile_probe_session`, `nile_user_data`).
-        assert_eq!(routed_ops().len(), 20, "{:?}", routed_ops());
+        // 98.2-11: 20 -> 19, `nile_force_uninstall` left the arms.
+        assert_eq!(routed_ops().len(), 19, "{:?}", routed_ops());
         for op in routed_ops() {
             let args = sample_args(op);
             assert!(generated_decode(op, &args).is_ok(), "{op}");

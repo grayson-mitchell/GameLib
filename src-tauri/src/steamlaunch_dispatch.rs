@@ -24,6 +24,7 @@
 //! Secret hygiene (T-28-04): nothing here logs an argument, a path or a token; errors are fixed codes.
 
 use super::*;
+use crate::inprocess_args::SteamlaunchUninstallArgs;
 use gamelib_app::steam_actions::{self, Shaped, SteamActionsPort};
 use gamelib_core::shutdown::global;
 use gamelib_steambridge::bottled::provision::{
@@ -1970,12 +1971,6 @@ mod tests {
 
     /// Every arm with a payload its generated decode accepts.
     fn every_channel() -> Vec<(&'static str, Rpc, Vec<Value>)> {
-        let facts = json!({
-            "roots": { "steamRoot": "/s" },
-            "bridgeAuthoritative": false,
-            "knownInstalls": null,
-            "protectedRoots": []
-        });
         vec![
             (
                 "steamlaunch_enrich",
@@ -2003,11 +1998,6 @@ mod tests {
                 vec![json!({ "appId": "70", "phase": "before-bridge" })],
             ),
             (
-                "steamlaunch_uninstall",
-                rpc_steamlaunch_uninstall,
-                vec![json!({ "appId": "70", "facts": facts })],
-            ),
-            (
                 "steamlaunch_update",
                 rpc_steamlaunch_update,
                 vec![json!({ "appId": "70", "unattended": true })],
@@ -2016,10 +2006,12 @@ mod tests {
     }
 
     /// 98.2-04: ops whose `rustInvoke` channel is retired because only this process calls them (the native
-    /// `steamDirectLaunchVerdict` and `steamLaunchWithoutSteamOnce` handlers, through [`CrateSteamActions`]).
-    const IN_PROCESS_ONLY_OPS: [&str; 2] = [
+    /// `steamDirectLaunchVerdict` and `steamLaunchWithoutSteamOnce` handlers, through [`CrateSteamActions`]; 98.2-11:
+    /// `uninstall_native`, through [`rpc_steamlaunch_uninstall`]).
+    const IN_PROCESS_ONLY_OPS: [&str; 3] = [
         "steamlaunch_direct_launch_verdict",
         "steamlaunch_launch_without_steam_once",
+        "steamlaunch_uninstall",
     ];
 
     fn wire_ops() -> Vec<&'static str> {
@@ -2035,6 +2027,20 @@ mod tests {
             assert!(gamelib_steamlaunch::ops::OPS.contains(&name), "{name}");
         }
         let not_ready = Err(NOT_READY.to_string());
+        let facts = json!({
+            "roots": { "steamRoot": "/s" },
+            "bridgeAuthoritative": false,
+            "knownInstalls": null,
+            "protectedRoots": []
+        });
+        assert_eq!(
+            rpc_steamlaunch_uninstall(&[json!({ "appId": "70", "facts": facts })]),
+            not_ready
+        );
+        assert_eq!(
+            rpc_steamlaunch_uninstall(&[json!({ "appId": "70" })]),
+            Err("steamlaunch_uninstall:bad-args".to_string())
+        );
         assert_eq!(CrateSteamActions.direct_launch_verdict("70"), not_ready);
         assert_eq!(CrateSteamActions.launch_without_steam_once("70"), not_ready);
     }

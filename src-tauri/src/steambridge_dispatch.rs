@@ -15,6 +15,7 @@
 //! only.
 
 use super::*;
+use crate::inprocess_args::SteambridgeUninstallArgs;
 use gamelib_core::process::{ProcSpec, SpecRunner};
 use gamelib_core::shutdown::global;
 use gamelib_engine::launch::deadline::CancelReason;
