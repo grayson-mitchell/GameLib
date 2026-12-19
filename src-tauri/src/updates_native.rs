@@ -9,8 +9,14 @@
 //! Each store's list is the shell's own `rustInvoke` body, called in process. An update is queued as the TypeScript
 //! queued it: the `updateGame` element with `unattended: true`, through the `downloads_enqueue` arm. A read that fails
 //! for a game queues nothing for it: the check never guesses that a game does not ignore updates.
+//!
+//! The auto-update attempt map ([`Attempts`]) is this module's: the check records each unattended Steam update it queued,
+//! and an attended one ([`clear_attempt`]) drops the record.
 
 use super::*;
+
+use std::collections::HashMap;
+use std::sync::Mutex;
 
 use gamelib_app::uninstall::Runner;
 use gamelib_app::updates::{check_updates, Level as LineLevel, Line, Scope, UpdatePorts};
@@ -40,8 +46,6 @@ pub(crate) trait UpdateShell: Send + Sync {
     fn run_list_op(&self, op: &'static str) -> Result<Value, String>;
     /// `steaminstall_detect_updates`.
     fn detect_steam_updates(&self) -> Result<Value, String>;
-    /// Whether an unattended update of this Steam app was already tried for `target_build`.
-    fn attempted(&self, app_id: &str, target_build: Option<&str>) -> bool;
     /// `getGameSettings`; `null` when they could not be read.
     fn game_settings(&self, runner: &'static str, app_id: &str) -> Result<Value, String>;
     /// The runner's library entry, `{}` for a title it lacks.
@@ -81,10 +85,6 @@ impl UpdateShell for ProdShell {
         steaminstall_dispatch::rpc_steaminstall_detect_updates(&[json!({})])
     }
 
-    fn attempted(&self, _app_id: &str, _target_build: Option<&str>) -> bool {
-        false
-    }
-
     fn game_settings(&self, runner: &'static str, app_id: &str) -> Result<Value, String> {
         let args = vec![json!(app_id), json!(runner)];
         tauri::async_runtime::block_on(get_game_settings(Arc::clone(&self.native), args))
@@ -118,6 +118,36 @@ impl UpdateShell for ProdShell {
     }
 }
 
+/// The Steam apps an unattended update was queued for this session, each with the target build it was queued for.
+#[derive(Default)]
+pub(crate) struct Attempts {
+    by_app: Mutex<HashMap<String, String>>,
+}
+
+impl Attempts {
+    /// Records an unattended update of `app_id` for `target_build`.
+    pub(crate) fn note(&self, _app_id: &str, _target_build: Option<&str>) {}
+
+    /// Drops the record of `app_id`.
+    pub(crate) fn clear(&self, _app_id: &str) {}
+
+    /// Whether an unattended update of `app_id` was already queued for `target_build`.
+    pub(crate) fn was_attempted(&self, _app_id: &str, _target_build: Option<&str>) -> bool {
+        false
+    }
+}
+
+/// The running app's attempt map.
+pub(crate) fn session_attempts() -> Arc<Attempts> {
+    static ATTEMPTS: OnceLock<Arc<Attempts>> = OnceLock::new();
+    Arc::clone(ATTEMPTS.get_or_init(Arc::default))
+}
+
+/// An attended update of a Steam app re-arms its auto-update.
+pub(crate) fn clear_attempt(app_id: &str) {
+    session_attempts().clear(app_id);
+}
+
 /// What a check runs over.
 pub(crate) struct UpdateEnv {
     /// Every call into the shell.
@@ -126,12 +156,15 @@ pub(crate) struct UpdateEnv {
     pub(crate) native: Option<Arc<NativeCtx>>,
     /// Where the registrant is held: `global()` in the app.
     pub(crate) shutdown: Shutdown,
+    /// The auto-update attempt map: [`session_attempts`] in the app.
+    pub(crate) attempts: Arc<Attempts>,
 }
 
 /// `UpdatePorts` over the shell.
 struct ProdPorts<'a> {
     shell: &'a dyn UpdateShell,
     shutdown: &'a Shutdown,
+    attempts: &'a Attempts,
 }
 
 fn log_prefix(scope: Scope) -> Prefix {
@@ -174,7 +207,11 @@ impl UpdatePorts for ProdPorts<'_> {
     }
 
     fn auto_update_attempted(&self, app_id: &str, target_build: Option<&str>) -> bool {
-        self.shell.attempted(app_id, target_build)
+        self.attempts.was_attempted(app_id, target_build)
+    }
+
+    fn note_auto_update_attempt(&self, app_id: &str, target_build: Option<&str>) {
+        self.attempts.note(app_id, target_build);
     }
 
     fn ignores_updates(&self, runner: Runner, app_id: &str) -> Result<bool, String> {
@@ -246,6 +283,7 @@ pub(crate) async fn check_updates_with(env: UpdateEnv) -> Result<Vec<String>, St
         check_updates(&ProdPorts {
             shell: env.shell.as_ref(),
             shutdown: &env.shutdown,
+            attempts: &env.attempts,
         })
     })
     .await
@@ -271,6 +309,7 @@ pub(crate) async fn check_updates_in_process() -> Result<Vec<String>, String> {
         }),
         native: Some(native),
         shutdown: gamelib_core::shutdown::global().clone(),
+        attempts: session_attempts(),
     };
     check_updates_with(env).await
 }
@@ -282,7 +321,6 @@ mod tests {
     use std::collections::BTreeMap;
     use std::fs;
     use std::path::PathBuf;
-    use std::sync::Mutex;
     use std::time::Duration;
 
     /// The fewest goldens the replay may run over.
@@ -385,14 +423,6 @@ mod tests {
             self.answered(&self.input["steam"])
         }
 
-        fn attempted(&self, app_id: &str, target_build: Option<&str>) -> bool {
-            match self.input["attempted"][app_id].as_str() {
-                Some("*") => true,
-                Some(build) => Some(build) == target_build,
-                None => false,
-            }
-        }
-
         fn game_settings(&self, runner: &'static str, app_id: &str) -> Result<Value, String> {
             if self.unreadable == Some(app_id) {
                 return Ok(Value::Null);
@@ -474,16 +504,70 @@ mod tests {
             .collect()
     }
 
-    fn env(shell: &Arc<Fake>, shutdown: &Shutdown) -> UpdateEnv {
-        UpdateEnv {
+    /// One check over `shell` with the given attempt map.
+    fn check(
+        shell: &Arc<Fake>,
+        shutdown: &Shutdown,
+        attempts: &Arc<Attempts>,
+    ) -> Result<Vec<String>, String> {
+        tauri::async_runtime::block_on(check_updates_with(UpdateEnv {
             shell: Arc::clone(shell) as Arc<dyn UpdateShell>,
             native: None,
             shutdown: shutdown.clone(),
-        }
+            attempts: Arc::clone(attempts),
+        }))
     }
 
+    /// One check in a session whose attempt map holds what the case's `input` names.
     fn run(shell: &Arc<Fake>, shutdown: &Shutdown) -> Result<Vec<String>, String> {
-        tauri::async_runtime::block_on(check_updates_with(env(shell, shutdown)))
+        let attempts = Arc::new(Attempts::default());
+        for (app, build) in shell.input["attempted"].as_object().unwrap() {
+            attempts.note(app, build.as_str());
+        }
+        check(shell, shutdown, &attempts)
+    }
+
+    /// The named departures from the TypeScript: for each case they name, the effects expected instead.
+    fn deltas() -> BTreeMap<String, Value> {
+        read_json(&family_dir().join("deltas.json"))
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|delta| delta["cases"].as_object().unwrap().clone())
+            .collect()
+    }
+
+    /// The apps one check queued, in a session whose attempt map is `attempts`, when Steam reports the one stale bridge
+    /// app `10` with `target` as its target build.
+    fn queued_for_target(attempts: &Arc<Attempts>, target: Option<&str>) -> Vec<String> {
+        let mut input = input_of("on--steam-attempted-newer-build");
+        input["attempted"] = json!({});
+        let state = input["steam"][0].as_object_mut().unwrap();
+        match target {
+            Some(build) => state.insert("targetBuild".to_string(), json!(build)),
+            None => state.remove("targetBuild"),
+        };
+        let shell = Arc::new(fake(input));
+        assert!(check(&shell, &Shutdown::new(), attempts).is_ok());
+        shell.queued_apps()
+    }
+
+    #[test]
+    fn updates_native_skips_a_recorded_build_until_the_target_changes() {
+        let attempts = Arc::new(Attempts::default());
+        assert_eq!(queued_for_target(&attempts, Some("123")), ["10"]);
+        assert!(queued_for_target(&attempts, Some("123")).is_empty());
+        assert_eq!(queued_for_target(&attempts, Some("124")), ["10"]);
+    }
+
+    #[test]
+    fn updates_native_an_unknown_target_records_any_build() {
+        let attempts = Arc::new(Attempts::default());
+        assert_eq!(queued_for_target(&attempts, None), ["10"]);
+        assert!(queued_for_target(&attempts, None).is_empty());
+        assert!(queued_for_target(&attempts, Some("124")).is_empty());
+        attempts.clear("10");
+        assert_eq!(queued_for_target(&attempts, Some("124")), ["10"]);
     }
 
     fn fake(input: Value) -> Fake {
@@ -501,12 +585,16 @@ mod tests {
     fn updates_native_replays_every_golden_through_the_fake_queue() {
         let goldens = goldens();
         assert!(goldens.len() >= CASE_FLOOR, "{} goldens", goldens.len());
+        let deltas = deltas();
         let mut failures = Vec::new();
         for (name, golden) in &goldens {
             let shell = Arc::new(fake(golden["input"].clone()));
             let answer = json!(run(&shell, &Shutdown::new()).unwrap());
             let effects = shell.effects();
-            let wanted = expected(&golden["effects"]);
+            let wanted = expected(match deltas.get(name) {
+                Some(delta) => &delta["effects"],
+                None => &golden["effects"],
+            });
             if effects != wanted {
                 failures.push(format!(
                     "{name}: effects {} != {}",

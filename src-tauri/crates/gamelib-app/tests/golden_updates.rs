@@ -8,12 +8,32 @@
 //! element.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
 use gamelib_app::uninstall::Runner;
 use gamelib_app::updates::{check_updates, Level, Line, Scope, UpdatePorts};
 use serde_json::{json, Value};
+
+/// The named departures from the TypeScript: for each case they name, the effects expected instead.
+fn deltas() -> BTreeMap<String, Value> {
+    let mut cases = BTreeMap::new();
+    for (delta, body) in read_json(&family_dir().join("deltas.json"))
+        .as_object()
+        .unwrap()
+    {
+        assert!(
+            !body["reason"].as_str().unwrap().is_empty(),
+            "{delta}: a delta needs a reason"
+        );
+        for (case, expected) in body["cases"].as_object().unwrap() {
+            let previous = cases.insert(case.clone(), expected.clone());
+            assert!(previous.is_none(), "{case}: two deltas");
+        }
+    }
+    cases
+}
 
 /// The fewest cases the family may hold. The replay fails below it, and so does the manifest's floor, so deleting goldens
 /// (or lowering the JSON alone) cannot turn the replay vacuous.
@@ -56,6 +76,8 @@ fn answered(recorded: &Value) -> Result<Value, String> {
 struct Replay<'a> {
     input: &'a Value,
     effects: RefCell<Vec<Value>>,
+    /// The attempts the check recorded: the app and its target build.
+    attempts: RefCell<Vec<(String, Option<String>)>>,
 }
 
 impl Replay<'_> {
@@ -131,6 +153,12 @@ impl UpdatePorts for Replay<'_> {
         }
     }
 
+    fn note_auto_update_attempt(&self, app_id: &str, target_build: Option<&str>) {
+        self.attempts
+            .borrow_mut()
+            .push((app_id.to_string(), target_build.map(str::to_string)));
+    }
+
     fn stopped(&self) -> bool {
         false
     }
@@ -180,15 +208,42 @@ fn check_updates_goldens_replay() {
     assert_eq!(manifest["count"], json!(goldens.len()));
     assert!(manifest["floor"].as_u64().unwrap() >= CASE_FLOOR as u64);
 
+    let mut deltas = deltas();
+    let mut recorded = 0;
     let mut failures = Vec::new();
     for (name, golden) in &goldens {
         let ports = Replay {
             input: &golden["input"],
             effects: RefCell::default(),
+            attempts: RefCell::default(),
         };
         let answer = json!(check_updates(&ports));
         let effects = ports.effects.into_inner();
-        let wanted = expected(&golden["effects"]);
+        let delta = deltas.remove(name);
+        let wanted = expected(match &delta {
+            Some(delta) => &delta["effects"],
+            None => &golden["effects"],
+        });
+        // Each recorded attempt is one the lines name, and there is none where no delta names one.
+        let attempts = ports.attempts.into_inner();
+        let lines: Vec<String> = attempts
+            .iter()
+            .map(|(app, build)| {
+                format!(
+                    "Steam: auto-update attempt recorded for appId {app} (build {}); not retried for this build this session",
+                    build.as_deref().unwrap_or("*")
+                )
+            })
+            .collect();
+        let named: Vec<&str> = wanted
+            .iter()
+            .filter_map(|effect| effect["message"].as_str())
+            .filter(|message| message.contains("attempt recorded"))
+            .collect();
+        if lines != named {
+            failures.push(format!("{name}: attempts {lines:?} != {named:?}"));
+        }
+        recorded += attempts.len();
         if effects != wanted {
             failures.push(format!(
                 "{name}: effects {} != {}",
@@ -201,6 +256,9 @@ fn check_updates_goldens_replay() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let unused: Vec<&String> = deltas.keys().collect();
+    assert!(unused.is_empty(), "deltas with no replayed case: {unused:?}");
+    assert!(recorded >= 1, "no case recorded an attempt");
 }
 
 /// A store whose list is not a list of app names is that store's failure, and a game whose reads fail is that game's: the
@@ -257,6 +315,10 @@ impl UpdatePorts for Broken {
     fn enqueue(&self, app_id: &str, _game_info: &Value) -> Result<(), String> {
         self.effects.borrow_mut().push(format!("enqueue {app_id}"));
         Ok(())
+    }
+
+    fn note_auto_update_attempt(&self, app_id: &str, _target_build: Option<&str>) {
+        self.effects.borrow_mut().push(format!("attempt {app_id}"));
     }
 
     fn stopped(&self) -> bool {

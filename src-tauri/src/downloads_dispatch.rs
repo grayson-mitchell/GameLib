@@ -1010,6 +1010,33 @@ mod tests {
     }
 
     #[test]
+    fn an_attended_steam_update_clears_the_auto_update_attempt_on_both_paths() {
+        // Ids of this test's own: the attempt map is the process's.
+        let attempts = crate::updates_native::session_attempts();
+        let (slot, _ends) = filled(4);
+        let steam = |app: &str| {
+            let mut params = params();
+            params["appName"] = json!(app);
+            params["runner"] = json!("steam");
+            params["gameInfo"]["runner"] = json!("steam");
+            attempts.note(app, Some("123"));
+            params
+        };
+        // The renderer's `updateGame`.
+        call(slot, Enqueueing::Update, vec![steam("93101")]).unwrap();
+        assert!(!attempts.was_attempted("93101", Some("123")));
+        // The `downloads_enqueue` arm: the launch prompt's update is attended, the auto-update's is not.
+        for (app, unattended) in [("93102", false), ("93103", true)] {
+            let mut queued = self::element();
+            queued["type"] = json!("update");
+            queued["params"] = steam(app);
+            queued["params"]["unattended"] = json!(unattended);
+            enqueue_in(slot, &[queued]).unwrap();
+            assert_eq!(attempts.was_attempted(app, Some("123")), unattended, "{app}");
+        }
+    }
+
+    #[test]
     fn an_invalid_install_or_update_queues_nothing() {
         let (slot, mut ends) = filled(4);
         let mut unknown = params();

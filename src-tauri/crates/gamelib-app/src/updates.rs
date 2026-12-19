@@ -58,6 +58,8 @@ pub trait UpdatePorts {
     fn is_queued(&self, runner: Runner, app_id: &str) -> Result<bool, String>;
     /// Queues an unattended update of the game.
     fn enqueue(&self, app_id: &str, game_info: &Value) -> Result<(), String>;
+    /// Records that an unattended update of this Steam app was queued for `target_build`.
+    fn note_auto_update_attempt(&self, app_id: &str, target_build: Option<&str>);
     /// Whether nothing more may be started (the app is exiting).
     fn stopped(&self) -> bool;
     fn log(&self, line: &Line);

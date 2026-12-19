@@ -236,6 +236,10 @@ fn update_params(value: &Value) -> bool {
     strict_union(value, &[PARAMS, &placed(false), QUEUED_PARAMS]) && runner_matches(value)
 }
 
+/// An attended Steam update re-arms the game's auto-update: its recorded attempt is dropped. An unattended update, an
+/// install and another store's update change nothing. Called once an element is queued.
+pub(crate) fn note_queued_update(_element: &Value) {}
+
 /// `DMStatus`.
 fn status(value: &Value) -> bool {
     matches!(value.as_str(), Some("done" | "error" | "abort" | "paused"))
@@ -391,6 +395,25 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn downloads_native_an_attended_steam_update_clears_the_recorded_attempt() {
+        // Ids of this test's own: the attempt map is the process's.
+        let attempts = crate::updates_native::session_attempts();
+        let queued = |kind: &str, runner: &str, app: &str, unattended: bool| {
+            attempts.note(app, Some("123"));
+            let mut params = json!({ "appName": app, "runner": runner });
+            if unattended {
+                params["unattended"] = json!(true);
+            }
+            note_queued_update(&element(kind, params));
+            attempts.was_attempted(app, Some("123"))
+        };
+        assert!(!queued("update", "steam", "93001", false));
+        assert!(queued("update", "steam", "93002", true));
+        assert!(queued("install", "steam", "93003", false));
+        assert!(queued("update", "gog", "93004", false));
     }
 
     #[test]
