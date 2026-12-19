@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 13/25 plans executed
+**Plans:** 14/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3039,7 +3039,7 @@ Plans:
 **Wave 13**
 - [x] 98.2-13-PLAN.md — Native `importGame`; the TS import deleted in the same commit; import wires and the generic write wire retired
 **Wave 14**
-- [ ] 98.2-14-PLAN.md — Steam refresh roots and in-flight ids built in Rust
+- [x] 98.2-14-PLAN.md — Steam refresh roots and in-flight ids built in Rust
 **Wave 15**
 - [ ] 98.2-15-PLAN.md — Refresh body for every runner; GOG call preparation in process; boot refresh settled
 **Wave 16**

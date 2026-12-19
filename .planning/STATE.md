@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
 status: executing
-stopped_at: Completed 98.2-13-PLAN.md
-last_updated: "2026-12-19T12:05:31.537Z"
+stopped_at: Completed 98.2-14-PLAN.md
+last_updated: "2026-12-19T12:36:06.011Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: 864074f422dc8277007c107ee939f470feedc21f
+state_head: 5460f7276c299a24ae27c4efb29042ad305f1288
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 954
+  completed_plans: 955
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
-Plan: 14 of 25
+Plan: 15 of 25
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
@@ -1062,6 +1062,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.2 P11 | 125min | 2 tasks | 108 files |
 | Phase 98.2 P12 | 45min | 2 tasks | 59 files |
 | Phase 98.2 P13 | 100min | 2 tasks | 93 files |
+| Phase 98.2 P14 | 28min | 2 tasks | 23 files |
 
 ## Accumulated Context
 
@@ -2579,6 +2580,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.2]: Import: an aborted legendary import adds no shortcuts, a third named delta from the TS
 - [Phase 98.2]: 98.2-13: the native importGame accepts runner steam as the TS did, though no renderer path offers Import for a Steam game
 - [Phase 98.2]: 98.2-13: a retired wire whose Rust body is still called in process keeps its decoder struct in inprocess_args.rs
+- [Phase 98.2]: 98.2-14: steamsvc_refresh takes no argument; the Refresh's folders and in-flight apps are Rust-derived (steam_refresh_facts), in-flight being the union of the download queue, the native install table and the bridge flight table
 
 ### Pending Todos
 
@@ -3044,8 +3046,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T12:05:02.336Z
-Stopped at: Completed 98.2-13-PLAN.md
+Last session: 2026-12-19T12:35:36.036Z
+Stopped at: Completed 98.2-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
