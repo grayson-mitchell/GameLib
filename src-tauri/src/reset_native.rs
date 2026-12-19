@@ -294,8 +294,12 @@ fn remove_settings(env: &ResetEnv) -> bool {
 /// One reset over `env`. It blocks, so it runs on a plain thread of its own: the removal, then, after a removal only, the
 /// wait and the restart.
 pub(crate) fn reset_with(env: ResetEnv) {
-    // Not built yet (98.2-24, RED).
-    let _ = (remove_settings, RELAUNCH_DELAY, env.relaunch);
+    if !remove_settings(&env) {
+        return;
+    }
+    // No registrant here: an exit asked for during the wait is not held up by it.
+    thread::sleep(RELAUNCH_DELAY);
+    (env.relaunch)();
 }
 
 // ---------------------------------------------------------------------------------------------
