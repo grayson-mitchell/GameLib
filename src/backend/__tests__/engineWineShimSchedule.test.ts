@@ -252,7 +252,7 @@ const RAISE_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/testUtils/testAbortRegistry.ts'
 ]
 
-// 88.2-16: the importers of `launchrust/runner.ts`, every one counted per file. The adapter calls `runnerCall`. 88.2-19: the
+// 88.2-16: the importers of `launchrust/runner.ts`, every one counted per file. The adapter calls `wineCommandRun`. 88.2-19: the
 // sidecar bootstrap imports `gamesRunning` and `trackedKillAll` for the quit handler (D-27). 88.2-20: `handlers.ts` imports
 // `registerLaunchManagerHooks` to answer the shell's hook calls. 88.2-21: the bootstrap also builds the kill-aware stream
 // table and the abort forwarding (`runnerKill`, `runnerAbort`), `handlers.ts` registers the output listener,
@@ -661,30 +661,19 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.2. Callers `installFlowRegistration.ts` (98.2) and `runnerMiscFlowRegistration.ts` (98.1).
     deletedBy: 98.2
   },
-  // 88.2-15 (D-02, D-19): the runner command transport. `runnerCall` is `callRunner`'s helper path as one streaming call over
-  // `launch_runner_call`; the output and spawn frames the shell writes ahead of the reply reach the stream that asked
-  // through `registerRunnerOutputListener` (named in `wiring`, one owner). The adapter over these shims (88.2-16,
-  // `runnerAdapter.ts`) is the one importer; its boot wiring is 88.2-21. The managers' runner calls left with gog (92.1) and with nile,
-  // sideload, `storeManagerCommon` and `signInProbe/` (92.3-16, -18, -19). 92.3-20 (retarget 92.3 -> 98, the one row moved): `runnerAdapter.ts`
-  // is still live, because `deps.runner.run` is the sidecar's one command runner (`utils.ts`, `quitHandler.ts`, the helper-binary and
-  // vulkan probes, `macArch`, `knownFolders`, the Steam stop and run-from-folder reads), and the adapter goes with the shell cutover.
-  {
-    name: 'runnerCall',
-    file: 'src/backend/launchrust/runner.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_RUNNER_CALL',
-    wiring: ['registerRunnerOutputListener'],
-    callers: RUNNER_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.2. Only caller `callRunner` in `runnerAdapter.ts`, which has no non-test caller at 98-02 (the adapter's `runWineCommand` serves `shutdownWine`, 98.3).
-    deletedBy: 98.2
-  },
   // 88.2-15: ending a runner run. `runnerKill` is the spawned handle's `kill()` and spawnAsync's abort (both go with the shell
-  // cutover in 98); `runnerAbort` is `abortController.abort()`. Same file as `runnerCall`, so the same `callers`.
+  // cutover in 98); `runnerAbort` is `abortController.abort()`. One file, so the same `callers`. (The `runnerCall` row that
+  // stood above, the runner command itself, went with the `launch_runner_call` channel, 98.2-02: its one caller, the
+  // adapter's `callRunner`, had no caller left.) The output and spawn frames the shell writes ahead of a wine command's or a
+  // spawn's reply reach the stream that asked through `registerRunnerOutputListener` (named in `wiring`, one owner).
   {
     name: 'runnerKill',
     file: 'src/backend/launchrust/runner.ts',
     shape: 'shim',
     channel: 'RUST_LAUNCH_RUNNER_KILL',
+    // 98.2-02 (2026-12-19): the listener's wiring moved here from the deleted `runnerCall` row (98.2). The wine command and
+    // `spawnAsync` still stream through it, and it leaves with the kill this row names.
+    wiring: ['registerRunnerOutputListener'],
     callers: RUNNER_SHIM_IMPORTERS,
     // 98-02 (2026-12-17): 98 -> 98.3. Callers `runnerStream.ts`, `spawnAsync.ts` and the `command-runner` boot wiring; `spawnAsync` serves `shutdownWine`, `bridgeBottleLifecycle.ts` and `steam/processListing.ts` (98.3).
     deletedBy: 98.3
@@ -703,7 +692,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // 88.2-17 (D-02, D-19): the rest of the runner transport. `wineCommandRun` is `runWineCommand` (the wine command core with the
   // game and helper spawn classes) and goes with the Steam bridge's wine launch, which 97 moves into Rust; `winePathGet`, the
   // `getWinePath` shim whose only caller was the GOG TS, was deleted with it in 92.1-17. (A third row, `scriptRun`, the
-  // launcher's before and after scripts, left with its shim in 88.3-19: the Rust funnel runs them itself.) Same file as `runnerCall`, so the same
+  // launcher's before and after scripts, left with its shim in 88.3-19: the Rust funnel runs them itself.) One file, so the same
   // `callers`: the adapter (88.2-16, 88.2-17) is the one importer until the boot wiring (88.2-21).
   {
     name: 'wineCommandRun',
@@ -717,7 +706,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   },
   // 88.2-17 (D-02, D-07, D-19): spawnAsync, the tracked kills and the running-game query. `spawnAsyncRun` is `spawnAsync` over a
   // stream, and `trackedKillAll` and `gamesRunning` are the quit handler's reads of the Rust registry; all three go with the shell
-  // cutover in 98. `trackedKill` is `killTracked`, the managers' stop (nile and sideload leave in 92.3, but `legendaryRouterGame.ts` and `gogRouterGame.ts` keep it until 98). The same file as `runnerCall`, so the same `callers`.
+  // cutover in 98. `trackedKill` is `killTracked`, the managers' stop (nile and sideload leave in 92.3, but `legendaryRouterGame.ts` and `gogRouterGame.ts` keep it until 98). One file, so the same `callers`.
   {
     name: 'spawnAsyncRun',
     file: 'src/backend/launchrust/runner.ts',

@@ -1,10 +1,10 @@
 /**
- * The legendary oracle harness and scripted runner (91-06 Task 1, the tracer).
+ * The legendary oracle harness and its scripted seams (91-06 Task 1, the tracer).
  *
  * Pinned here: a hand edit of a golden fails compare mode, a missing golden fails, the manifest floor
- * guard and its empty-list self-test, an unscripted runner call rejects naming its argv, `fragment` modes
- * preserve each pipe's text, CRLF turns each `\n` into `\r\n`, `normalisePaths` leaves no profile path, the
- * recorded runner-call shape, and an abort mid-delivery stops later chunks and answers `{ abort: true }`.
+ * guard and its empty-list self-test, `fragment` modes preserve each pipe's text, CRLF turns each `\n` into
+ * `\r\n`, `normalisePaths` leaves no profile path, and an unscripted spawn, probe or `rustInvoke` call rejects
+ * naming what was asked.
  * No module mock: the harness writes into a scratch directory the test owns (`root`).
  */
 import {
@@ -17,8 +17,6 @@ import {
 import { tmpdir } from 'os'
 import { join, relative, isAbsolute } from 'path'
 import { archSpecificBinary } from 'backend/utils'
-import LogWriter from 'backend/logger/targetWriter'
-import { LogPrefix } from 'backend/logger/constants'
 import {
   assertManifest,
   deriveLegendaryPaths,
@@ -38,17 +36,9 @@ import {
 } from '../harness'
 import {
   createScriptedProcessRunner,
-  createScriptedRunner,
   createScriptedRustInvoke,
   createScriptedSpawnAsync
 } from '../scriptedRunner'
-
-const legendary = {
-  name: 'legendary' as const,
-  logPrefix: LogPrefix.Legendary,
-  bin: '/somewhere/legendary',
-  dir: '/somewhere'
-}
 
 describe('golden compare and write', () => {
   let root: string
@@ -314,158 +304,6 @@ describe('withLegendaryOracleProfile', () => {
       await withLegendaryOracleProfile((p) => void roots.add(p.home))
     }
     expect(roots.size).toBe(2)
-  })
-})
-
-describe('createScriptedRunner', () => {
-  it('an unscripted call rejects naming its argv', async () => {
-    const runner = createScriptedRunner([])
-    await expect(
-      runner.callRunner(['list', '--third-party'], legendary, {})
-    ).rejects.toThrow(
-      'unscripted legendary runner call: ["list","--third-party"]'
-    )
-  })
-
-  it('records the call in the normalised shape and answers from the transcript', async () => {
-    const seen: string[] = []
-    const runner = createScriptedRunner(
-      [{ argv: ['status', '--json'], transcript: 'status-json' }],
-      { normalise: (text) => text.replace('/cfg', '<CONFIG>') }
-    )
-    const result = await runner.callRunner(['status', '--json'], legendary, {
-      env: { LEGENDARY_CONFIG_PATH: '/cfg', B: 'b', A: 'a' },
-      abortId: 'sign-in-probe',
-      logMessagePrefix: 'Sign-in probe',
-      logWriters: [
-        new LogWriter({ kind: 'runner', runner: 'legendary' }, true)
-      ],
-      skipErrorHandler: true,
-      onOutput: (chunk) => seen.push(chunk)
-    })
-    expect(result.error).toBeUndefined()
-    expect(result.stdout).toContain('"account"')
-    expect(seen.join('')).toBe(loadTranscript('status-json').text)
-    expect(runner.calls).toEqual([
-      {
-        commandParts: ['status', '--json'],
-        runner: {
-          name: 'legendary',
-          logPrefix: LogPrefix.Legendary,
-          bin: '<RUNNER_BIN>',
-          dir: '<RUNNER_DIR>'
-        },
-        env: { A: 'a', B: 'b', LEGENDARY_CONFIG_PATH: '<CONFIG>' },
-        abortId: 'sign-in-probe',
-        logMessagePrefix: 'Sign-in probe',
-        logWriters: [{ kind: 'runner', runner: 'legendary' }],
-        observes: true,
-        skipErrorHandler: true
-      }
-    ])
-    runner.expectAllConsumed()
-  })
-
-  it('a call with no observer records observes false and a step is consumed once', async () => {
-    const runner = createScriptedRunner([
-      { transcript: 'status-json' },
-      { transcript: 'status-json', repeat: true }
-    ])
-    await runner.callRunner(['status'], legendary, {})
-    expect(runner.calls[0]?.observes).toBe(false)
-    expect(runner.calls[0]?.abortId).toBeNull()
-    await runner.callRunner(['status'], legendary, {})
-    await runner.callRunner(['status'], legendary, {})
-  })
-
-  it('a non-zero exit is the error and the stderr, as the Rust runner reports it', async () => {
-    const runner = createScriptedRunner([{ transcript: 'list-empty-config' }])
-    const result = await runner.callRunner(['list'], legendary, {})
-    expect(result.error).toBe('Process exited with code 1')
-    expect(result.stderr).toBe('Process exited with code 1')
-  })
-
-  it('an unconsumed step is reported by expectAllConsumed', () => {
-    const runner = createScriptedRunner([
-      { argv: ['cleanup'], transcript: 'cleanup' }
-    ])
-    expect(() => runner.expectAllConsumed()).toThrow(/cleanup/)
-  })
-
-  it('delivers at the chosen fragmentation, and every mode answers the same stdout', async () => {
-    const answers: string[] = []
-    for (const mode of [
-      'recorded',
-      'line',
-      'whole',
-      'split-mid-line'
-    ] as const) {
-      for (const crlf of [false, true]) {
-        const runner = createScriptedRunner([
-          { transcript: 'status-json', fragment: mode, crlf }
-        ])
-        const received: string[] = []
-        const result = await runner.callRunner(['status'], legendary, {
-          onOutput: (chunk) => received.push(chunk)
-        })
-        const expected = loadTranscript('status-json').text
-        const crlfOf = (text: string) =>
-          crlf ? text.replace(/\r?\n/g, '\r\n') : text
-        if (mode === 'whole') {
-          // One piece per pipe: the text of each pipe is whole, the interleaving between pipes is not kept.
-          expect(received.length).toBeLessThanOrEqual(2)
-          expect([...received].sort()).toEqual(
-            [
-              ...new Set(
-                loadTranscript('status-json').chunks.map((c) => c.pipe)
-              )
-            ]
-              .map((pipe) =>
-                crlfOf(
-                  loadTranscript('status-json')
-                    .chunks.filter((c) => c.pipe === pipe)
-                    .map((c) => c.text)
-                    .join('')
-                )
-              )
-              .sort()
-          )
-        } else {
-          expect(received.join('')).toBe(crlfOf(expected))
-        }
-        answers.push(result.stdout.replace(/\r\n/g, '\n'))
-      }
-    }
-    expect(new Set(answers).size).toBe(1)
-  })
-
-  it('aborts.call while chunks are delivered stops the delivery and answers abort for that id', async () => {
-    const transcript = loadTranscript('install-capture-title')
-    expect(transcript.chunks.length).toBeGreaterThan(3)
-    const runner = createScriptedRunner([
-      { transcript: 'install-capture-title' }
-    ])
-    const received: string[] = []
-    const result = await runner.callRunner(['install', 'x'], legendary, {
-      abortId: 'EOSOverlay',
-      onOutput: (chunk) => {
-        received.push(chunk)
-        if (received.length === 2) runner.aborts.call('EOSOverlay')
-      }
-    })
-    expect(received).toHaveLength(2)
-    expect(result.abort).toBe(true)
-    expect(result.error).toBeUndefined()
-    expect(runner.aborts.calledIds).toEqual(['EOSOverlay'])
-  })
-
-  it('aborts.call for another id leaves a run alone', async () => {
-    const runner = createScriptedRunner([{ transcript: 'status-json' }])
-    const result = await runner.callRunner(['status'], legendary, {
-      abortId: 'a',
-      onOutput: () => runner.aborts.call('b')
-    })
-    expect(result.abort).toBeUndefined()
   })
 })
 

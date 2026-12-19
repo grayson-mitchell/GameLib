@@ -68,8 +68,8 @@ describe('createTestServices', () => {
       (services.launcher.launchEventCallback as unknown as () => void)()
     ).toThrow('unscripted launcher call: launchEventCallback')
     expect(() =>
-      (services.commandRunner.callRunner as unknown as () => void)()
-    ).toThrow('unscripted command runner call: callRunner')
+      (services.commandRunner.runWineCommand as unknown as () => void)()
+    ).toThrow('unscripted command runner call: runWineCommand')
     expect(() => services.spawnAsync('x', [])).toThrow('unscripted spawnAsync')
     expect(() => services.quit.handleExit()).toThrow('unscripted quit')
   })

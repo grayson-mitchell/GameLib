@@ -46,9 +46,6 @@ import {
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_FALLBACK_ENSURE,
-  RUST_KNOWNFIX_APPLY_REGISTRY,
-  RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
-  RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_WINE_COMMAND,
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_RUN,
@@ -237,11 +234,9 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * were retired by 98.2-02: they had no sidecar sender. The Rust launch runs the steps in process, and the Wine check's
  * other caller is the shell's Steam bridge. `launch_epic_service_offline` makes one status request with the engine
  * fetch's own timeout and stays bounded. *
- * Twenty-third (Phase 88.2, 88.2-15): `launch_runner_call` runs one store CLI command (legendary, gogdl, nile, comet, a sideload
- * script) to its end, as long as the install, update, repair or game it hosts takes; the TS `callRunner` it replaces had no
- * timeout either. Rust bounds the run by its abort id, `launch_runner_kill` on the stream id and the app shutdown (the
- * registrant and the shutdown token), so no entry can outlive the sidecar. `launch_runner_kill` and `launch_runner_abort` are
- * lookups that end a run and stay bounded.
+ * Twenty-third (Phase 88.2, 88.2-15): `launch_runner_kill` and `launch_runner_abort` are lookups that end a run and stay
+ * bounded. (The channel that ran one store CLI command to its end, `launch_runner_call`, had no sidecar caller left and is
+ * retired, 98.2-02.)
  *
  * Twenty-fourth (Phase 88.2, 88.2-17): `launch_wine_command` runs one wine command for as long as the game or installer it hosts
  * takes (the TS `runWineCommand` it replaces had no timeout either). (88.3-19 retired `launch_script_run`, which ran a game's before
@@ -307,9 +302,9 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * the folder it is given; `legendary_sync_saves` uploads or downloads the save files of a cloud sync; `legendary_change_install_path` runs
  * `legendary move --skip-move`, one legendary command to its end. A 60 s cut-off would reject the call while Rust carried on. Each holds
  * the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar (a legendary run is also observed
- * under the app name's abort id, which the TS abort registry forwards to `launch_runner_abort`). The long reads (`get_install_info`, `launch_options`, `refresh`, `list_updateable`, `extra_info`) are in the thirty-sixth note; the single-file reads, `force_uninstall`, `apply_mac_arch` and `library_init` stay bounded.
+ * under the app name's abort id, which the TS abort registry forwards to `launch_runner_abort`). The long reads (`get_install_info`, `launch_options`, `refresh`, `list_updateable`, `extra_info`) are in the thirty-sixth note; the single-file reads and `force_uninstall` stay bounded.
  *
- * Thirty-sixth (Phase 91.1, 91.1-26, WR-04 of the 91.1 review, UAT gap G-91.1-4): five long read-style legendary ops. `legendary_get_install_info` and `legendary_launch_options` run `legendary info` up to four times (a manifest-less answer is asked for again three times), each a network call. `legendary_refresh` runs legendary's account list and then loads every title's metadata for the whole account; a fresh sign-in is the slow case. `legendary_list_updateable` runs a network update check. `legendary_extra_info` makes up to three sequential HTTP fetches: the product slug, the store-content API and the GraphQL sandbox. The TS they replace had no timeout, and a 60 s cut-off would reject the caller while Rust carried on, the failure-that-then-completes the thirty-fourth note describes. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected. `legendary_library_init` stays bounded, because Rust bounds its init and sweep at `LIBRARY_INIT_TIMEOUT` (45 s), inside the generic cap.
+ * Thirty-sixth (Phase 91.1, 91.1-26, WR-04 of the 91.1 review, UAT gap G-91.1-4): five long read-style legendary ops. `legendary_get_install_info` and `legendary_launch_options` run `legendary info` up to four times (a manifest-less answer is asked for again three times), each a network call. `legendary_refresh` runs legendary's account list and then loads every title's metadata for the whole account; a fresh sign-in is the slow case. `legendary_list_updateable` runs a network update check. `legendary_extra_info` makes up to three sequential HTTP fetches: the product slug, the store-content API and the GraphQL sandbox. The TS they replace had no timeout, and a 60 s cut-off would reject the caller while Rust carried on, the failure-that-then-completes the thirty-fourth note describes. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected.
  *
  * Thirty-seventh (Phase 91.2, 91.2-09): `legendary_default_save_path` is the save-sync dialog's default path for an Epic title. It runs `legendary sync-saves <app> --skip-upload --skip-download --accept-path`, a network call the TS `getDefaultLegendarySavePath` ran without a timeout, and a 60 s cut-off would answer the dialog an error while Rust carried on and wrote the path. Rust bounds the run's silence (the D-51 idle bound, `ReadBounds::DEFAULT.idle`), the run is observed under the abort id `<app>-savePath`, and the crate's `guarded` registrant and the shutdown token end it at exit, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected.
  *
@@ -367,7 +362,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_FALLBACK_ENSURE,
-  RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_WINE_COMMAND,
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_RUN,
@@ -424,13 +418,9 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
 /**
  * Channels that outlast the generic 60 s cap but still get a finite ceiling (WR-07, Phase 88 code review).
  *
- * `knownfix_apply_registry` applies a Steam game's tier-2 registry fixes, one `reg add` helper after another
- * with its own 15 s limit; `knownfix_resolve_overlay_env` installs a known-fix overlay on demand, a download
- * with its own 120 s limit. A 60 s cut-off would fail a launch Rust is still carrying on, so they are out of
- * the generic cap. They are not human-gated, though, and every bridge launch awaits both before the game starts: Rust bounds each step,
- * but the shell's thread, argument decode and reply frame sit outside that bound, so a lost reply would hang
- * the launch with no log line. Ten minutes comfortably exceeds the worst case in Rust (120 s plus several 15 s
- * helpers) and still ends a lost reply with a named rejection, which the settle helpers turn into a warning.
+ * Each entry here is bounded step by step in Rust, but the shell's thread, argument decode and reply frame sit outside that
+ * bound, so a lost reply would hang the caller with no log line; none is human-gated, so none is unbounded. Ten minutes ends
+ * a lost reply with a named rejection. (The two known-fix channels that opened this list are retired, 98.2-02.)
  *
  * Phase 90 (P-08) adds `steamsvc_session_acquire` and `steamsvc_refresh`: an acquire opens a CM logon (and may wait on a
  * Keychain read, which the shell bounds itself) and a Refresh runs the whole library sync. Both outlast the generic cap,
@@ -474,8 +464,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * and asks the engine to end its create, the other runs one capped removal.)
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
-  RUST_KNOWNFIX_APPLY_REGISTRY,
-  RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMINSTALL_HANDOFF,

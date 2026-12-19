@@ -4,10 +4,10 @@ import type {
 } from 'common/types/ipc/sidecarInternal'
 
 /**
- * The per-call stream table of a runner call that watches its output (Phase 88.2, 88.2-15, D-02). The shell writes
+ * The per-call stream table of a command that watches its output (Phase 88.2, 88.2-15, D-02). The shell writes
  * `runnerOutput` and `runnerSpawned` frames on the sidecar's stdin ahead of the call's reply; each names the stream
  * (`streamId`) the caller opened, and this table hands them to that stream's `onOutput` and `onSpawn` callbacks, which are
- * the callbacks `callRunner`'s `onOutput` option and `spawnAsync`'s observer have always taken.
+ * the callbacks `runWineCommand`'s `onOutput` option and `spawnAsync`'s observer take.
  *
  * `createRunnerStreams` keeps its table in a closure, so there is no module-level state, no timer and no handle (the
  * sidecar exit contract): two tables never share a stream, and a stream that is never closed holds only its own entry.

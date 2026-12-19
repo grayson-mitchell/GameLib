@@ -1,50 +1,33 @@
-import { runnerCall, wineCommandRun } from 'backend/launchrust/runner'
-import type {
-  RunnerCallRequest,
-  WineCommandRequest
-} from 'backend/launchrust/runner'
+import { wineCommandRun } from 'backend/launchrust/runner'
+import type { WineCommandRequest } from 'backend/launchrust/runner'
 import type { RunnerStreams } from 'backend/runnerStream'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import type { LogPrefix } from 'backend/logger/constants'
-import type {
-  CallRunnerOptions,
-  ExecResult,
-  Runner,
-  WineCommandArgs
-} from 'common/types'
+import type { CallRunnerOptions, WineCommandArgs } from 'common/types'
 import type LogWriter from 'backend/logger/targetWriter'
 
 /**
- * The commandRunner-shaped adapter over the runner transport (Phase 88.2, 88.2-16, D-02, D-19, D-30). `callRunner` has the
- * signature and the `ExecResult` the TS `createCommandRunner(...).callRunner` had, and runs the command in Rust
- * (`launch_runner_call`) instead of in `ProcessRunner`. The boot wires it in (88.2-21) and the TS runner is deleted (88.2-24).
+ * The commandRunner-shaped adapter over the command transport (Phase 88.2, 88.2-16, D-02, D-19, D-30). `runWineCommand` has
+ * the signature the TS command runner had, and runs the command in Rust (`launch_wine_command`) instead of in
+ * `ProcessRunner`. The boot wires it in (88.2-21) and the TS runner is deleted (88.2-24). Its other member, `callRunner`, had
+ * no caller left and went with the `launch_runner_call` channel (98.2-02).
  *
  * What the adapter does around the one invoke:
- * - hands Rust the caller's writers and then the runner's own, from a copy (the caller's array is left as it was), each
- *   through `LogWriter.handOff()` (the TS facade stays the only rotator, D-30), the runner's own last;
+ * - hands Rust the caller's writers, each through `LogWriter.handOff()` (the TS facade stays the only rotator, D-30);
  * - waits for the log forwarder to flush, so the lines the TypeScript logged before the call precede the ones Rust writes;
  * - opens a stream in the table of `runnerStream.ts` when the caller watches the output or the spawn, sends its id as the
  *   call's `streamId` with `observe: true`, and closes it when the call settles (which delivers anything still held);
- * - narrows the answer, which the transport leaves `unknown`, to an `ExecResult`.
+ * - narrows the answer, which the transport leaves `unknown`, to a `WineCommandResult`.
  *
- * The adapter logs nothing itself and keeps no state: a runner credential never reaches a log from here (Rust writes the
- * one redacted command line), and there is no TypeScript fallback (D-19), so a call Rust could not make rejects the caller.
+ * The adapter logs nothing itself and keeps no state, and there is no TypeScript fallback (D-19), so a call Rust could not
+ * make rejects the caller.
  */
 
 /** What the adapter takes from the rest of the backend, all of it passed in at boot (88.2-21). */
 export interface RunnerAdapterDeps extends RustInvokeDeps {
   /** The table `registerRunnerOutputListener` feeds, built with `createRunnerStreams({ kill })`. */
   streams: RunnerStreams
-  getRunnerLogWriter(runner: Runner): LogWriter
   /** `flushLogForwarder`: resolves once every line queued so far is written; never rejects. */
   flushLogs(): Promise<void>
-}
-
-/** The options `callRunner` takes: the TS ones, and the spawn observer the stream carries. */
-export type RunnerAdapterCallOptions = CallRunnerOptions & {
-  onSpawn?: (
-    child: Parameters<NonNullable<CallRunnerOptions['onOutput']>>[1]
-  ) => void
 }
 
 /**
@@ -53,14 +36,6 @@ export type RunnerAdapterCallOptions = CallRunnerOptions & {
  */
 type RunnerAdapterWineOptions = CallRunnerOptions & {
   spawnClass?: 'helper' | 'game'
-}
-
-/** The runner a `callRunner` call names (88.2-24: moved here from the deleted `commandRunner.ts`). */
-export interface RunnerProps {
-  name: Runner
-  logPrefix: LogPrefix
-  bin: string
-  dir?: string
 }
 
 /** What a wine command settles with (88.2-24: moved here from the deleted `commandRunner.ts`). */
@@ -76,33 +51,9 @@ type RunnerAdapterWineCommandArgs = Omit<WineCommandArgs, 'options'> & {
 }
 
 export interface RunnerAdapter {
-  callRunner: (
-    commandParts: string[],
-    runnerProps: RunnerProps,
-    options: RunnerAdapterCallOptions
-  ) => Promise<ExecResult>
   runWineCommand: (
     args: RunnerAdapterWineCommandArgs
   ) => Promise<WineCommandResult>
-}
-
-/**
- * Narrows Rust's answer to an `ExecResult`: an object with a string `stdout` and `stderr`. Any other answer is an error at the
- * call, never a malformed result in a caller. The object is handed on as it came, so `fullCommand`, `error`, `abort` and
- * the rest reach the caller as Rust set them.
- */
-export function settleExecResult(reply: unknown): ExecResult {
-  if (
-    typeof reply === 'object' &&
-    reply !== null &&
-    'stdout' in reply &&
-    typeof reply.stdout === 'string' &&
-    'stderr' in reply &&
-    typeof reply.stderr === 'string'
-  ) {
-    return reply as ExecResult
-  }
-  throw new Error('callRunner: the reply was not a command result')
 }
 
 /**
@@ -127,16 +78,6 @@ export function settleWineCommandResult(reply: unknown): WineCommandResult {
   throw new Error('runWineCommand: the reply was not a command result')
 }
 
-/** The caller's environment as `[key, value]` pairs in insertion order; a variable with no value is left out. */
-function envPairs(env: CallRunnerOptions['env']): string[][] | undefined {
-  if (!env) return undefined
-  const pairs: string[][] = []
-  for (const [key, value] of Object.entries(env)) {
-    if (typeof value === 'string') pairs.push([key, value])
-  }
-  return pairs
-}
-
 /** The caller's environment as a string map; a variable with no value is left out. */
 function envRecord(
   env: CallRunnerOptions['env']
@@ -150,76 +91,9 @@ function envRecord(
 }
 
 export function createRunnerAdapter(deps: RunnerAdapterDeps): RunnerAdapter {
-  async function callRunner(
-    commandParts: string[],
-    runnerProps: RunnerProps,
-    options: RunnerAdapterCallOptions
-  ): Promise<ExecResult> {
-    // 88.2-22 (D-02): the caller names a Rust sanitizer; Rust redacts before any log write.
-    const logSanitizer = options.logSanitizer
-
-    // A copy: the caller's array is never changed, so a reused options object hands the runner's writer off once per call
-    // (quick 261129-ads).
-    const logWriters = [
-      ...(options.logWriters ?? []),
-      deps.getRunnerLogWriter(runnerProps.name)
-    ]
-
-    const observe = !!options.onOutput || !!options.onSpawn
-    const streamId = observe
-      ? deps.streams.open({
-          onOutput: options.onOutput,
-          onSpawn: options.onSpawn
-        })
-      : undefined
-
-    try {
-      // The lines the TypeScript logged so far are written before Rust writes its own.
-      await deps.flushLogs()
-
-      // Claimed after the flush and sent with nothing awaited in between, so no line of a handed-off writer can slip in
-      // between the claim of its rotation and the call that makes it.
-      const logTargets: NonNullable<RunnerCallRequest['logTargets']> = []
-      for (const writer of logWriters) {
-        const handOff = writer.handOff()
-        if (handOff) logTargets.push(handOff)
-      }
-
-      const request: RunnerCallRequest = {
-        commandParts: commandParts.filter(Boolean),
-        runner: {
-          name: runnerProps.name,
-          bin: runnerProps.bin,
-          ...(runnerProps.dir !== undefined ? { dir: runnerProps.dir } : {}),
-          logPrefix: runnerProps.logPrefix
-        },
-        logTargets
-      }
-      if (streamId !== undefined) {
-        request.streamId = streamId
-        request.observe = true
-      }
-      const env = envPairs(options.env)
-      if (env) request.env = env
-      if (options.wrappers) request.wrappers = options.wrappers
-      if (options.logMessagePrefix !== undefined)
-        request.logMessagePrefix = options.logMessagePrefix
-      if (logSanitizer) request.logSanitizer = logSanitizer
-      if (options.abortId) request.abortId = options.abortId
-      if (options.trackKey !== undefined) request.trackKey = options.trackKey
-      if (options.cwd !== undefined) request.cwd = options.cwd
-      if (options.skipErrorHandler) request.skipErrorHandler = true
-      if (options.spawnClass) request.spawnClass = options.spawnClass
-
-      return settleExecResult(await runnerCall(deps, request))
-    } finally {
-      if (streamId !== undefined) deps.streams.close(streamId)
-    }
-  }
-
   /**
    * The log writers handed off, in order, each once; a closed or refused writer is left out. Called after the log forwarder's
-   * flush and sent with nothing awaited in between, as `callRunner` does.
+   * flush and sent with nothing awaited in between.
    */
   function handOffAll(
     writers: readonly LogWriter[] | undefined
@@ -288,5 +162,5 @@ export function createRunnerAdapter(deps: RunnerAdapterDeps): RunnerAdapter {
     }
   }
 
-  return { callRunner, runWineCommand }
+  return { runWineCommand }
 }

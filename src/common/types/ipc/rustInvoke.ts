@@ -133,12 +133,8 @@ import {
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
   RUST_ENGINE_CANCEL,
   RUST_ENGINE_FALLBACK_ENSURE,
-  RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_FETCH_REMOTE,
-  RUST_KNOWNFIX_REPORT_DETECTED,
-  RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
   RUST_LAUNCH_EPIC_SERVICE_OFFLINE,
-  RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_WINE_COMMAND,
@@ -150,12 +146,10 @@ import {
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
-  RUST_LEGENDARY_LIBRARY_INIT,
   RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
-  RUST_LEGENDARY_APPLY_MAC_ARCH,
   RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_UNINSTALL,
@@ -164,7 +158,6 @@ import {
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_LEGENDARY_CLEANUP,
-  RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
@@ -507,15 +500,7 @@ const humbleActionPair = z
   .strict()
 
 /**
- * A `WineInstallation` (or `null`) as `launch_check_wine_before_launch` takes it, opaque to the generated Rust decode
- * (`x-rust-value`). The shell-style six-key decode is the crate's.
- */
-const wineInstallation = z
-  .unknown()
-  .meta({ title: 'wine', 'x-rust-value': true })
-
-/**
- * One log writer of a runner call, as `LogWriter.handOff()` answers it: the typed target (the `LogFrameTarget` shape, a
+ * One log writer of a command, as `LogWriter.handOff()` answers it: the typed target (the `LogFrameTarget` shape, a
  * closed `kind` and never a path; `runner` for a `runner` or `game` target, `appName` and `type` for a `game` one), whether
  * its logs are disabled and whether the writer's first accepted entry must rotate the file. The crate checks the target
  * the way the log writer does and drops one it refuses.
@@ -1535,47 +1520,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  // Phase 88 (SVC-03, 88-14, D-03, D-19): the Steam bridge's registry fixes. One strict object; the crate reads the
-  // Steam tier-2 profile itself, so only the app id, the log label, the bridge settings (opaque to the generated
-  // decode, checked as a JSON object by the crate) and the bottle folder the caller computes cross. `bottleDir` is
-  // null when the bottle's folder is unknown.
-  [RUST_KNOWNFIX_APPLY_REGISTRY]: z.tuple([
-    z
-      .object({
-        appId: z.string(),
-        label: z.string(),
-        gameSettings: knownFixGameSettings,
-        bottleDir: z.string().nullable()
-      })
-      .strict()
-  ]),
-  // Phase 88 (SVC-03, 88-14, D-03, D-19): the Steam bridge's overlay env. `baseValues` is a string map holding only
-  // `KNOWN_FIX_OVERLAY_BASE_ENV_KEYS` that have a value (never the whole process env, T-88-33); `wineType` is null
-  // when the bridge settings carry none.
-  [RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV]: z.tuple([
-    z
-      .object({
-        appId: z.string(),
-        label: z.string(),
-        wineType: z.string().nullable(),
-        baseValues: knownFixEnvMap('baseValues')
-      })
-      .strict()
-  ]),
-  // Phase 88 (SVC-03, 88-15, D-03, D-19): the opt-in report of a detected fix. One strict object; `key`, `op` and
-  // `detector` are the closed sets the crate parses again, `appId` is a free string (the report's own schema decides
-  // whether it is a Steam app id) and `enabled` is the caller's `shareDetectedFixes === true` fact.
-  [RUST_KNOWNFIX_REPORT_DETECTED]: z.tuple([
-    z
-      .object({
-        appId: z.string(),
-        key: z.enum(['macArch', 'drm']),
-        op: z.enum(['add', 'remove']),
-        detector: z.enum(['macho', 'ceg']),
-        enabled: z.boolean()
-      })
-      .strict()
-  ]),
   // Phase 88.1 (SVC-03, 88.1-11, D-19): the Epic status check. `[service?]`; absent is the Epic Games Store. The crate
   // answers a boolean.
   [RUST_LAUNCH_EPIC_SERVICE_OFFLINE]: z.tuple([
@@ -1583,46 +1527,6 @@ export const rustInvokeArgs = {
       .enum(['Epic Games Store', 'Fortnite', 'Rocket League'])
       .optional()
       .meta({ title: 'service' })
-  ]),
-  // Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): a runner command, helper class, as one streaming call. One strict object. `env` is
-  // the caller's variables as `[key, value]` pairs (a JSON object would lose their order, which the logged command line lists
-  // them in); `logTargets` are the caller's log writers as typed targets (never a path), the runner's own last, each with
-  // whether its logs are disabled and whether its rotation is still owed; `streamId` names the `runnerOutput` frames of a
-  // call with `observe`. The shell appends the process environment and `PATH` itself (T-88.1-14), and the crate decodes
-  // the object strictly again.
-  [RUST_LAUNCH_RUNNER_CALL]: z.tuple([
-    z
-      .object({
-        streamId: z.string().optional(),
-        commandParts: z.array(z.string().meta({ title: 'part' })),
-        runner: z
-          .object({
-            name: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam']),
-            bin: z.string(),
-            dir: z.string().optional(),
-            logPrefix: z.string()
-          })
-          .strict(),
-        env: z
-          .array(
-            z
-              .array(z.string().meta({ title: 'item' }))
-              .length(2)
-              .meta({ title: 'pair' })
-          )
-          .optional(),
-        wrappers: z.array(z.string().meta({ title: 'word' })).optional(),
-        logMessagePrefix: z.string().optional(),
-        logTargets: z.array(runnerLogHandOff).optional(),
-        logSanitizer: z.enum(['gogAuth', 'nileAuth']).optional(),
-        abortId: z.string().optional(),
-        trackKey: z.string().optional(),
-        cwd: z.string().optional(),
-        skipErrorHandler: z.boolean().optional(),
-        observe: z.boolean().optional(),
-        spawnClass: z.enum(['helper', 'game']).optional()
-      })
-      .strict()
   ]),
   // Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): ends the run that answers to a stream id. `[streamId]`; the crate bounds the id (a
   // name with no separator or control character) and the shell answers whether a run answered to it.
@@ -1750,11 +1654,8 @@ export const rustInvokeArgs = {
   [RUST_LEGENDARY_IS_LOGGED_IN]: empty,
   // Phase 91.1 (STO-01, 91.1-17): the Epic library mirror's boot pull takes no argument.
   [RUST_LEGENDARY_LIBRARY_SNAPSHOT]: empty,
-  // Phase 91.1 (STO-01, 91.1-23): the Rust Epic library list takes no argument.
-  [RUST_LEGENDARY_GAMES_LIST]: empty,
   // Phase 91.1 (STO-01, 91.1-23, read ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
   // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
-  [RUST_LEGENDARY_LIBRARY_INIT]: empty,
   [RUST_LEGENDARY_REFRESH]: empty,
   [RUST_LEGENDARY_REFRESH_INSTALLED]: empty,
   [RUST_LEGENDARY_GET_INSTALL_INFO]: z.tuple([
@@ -1768,9 +1669,6 @@ export const rustInvokeArgs = {
   [RUST_LEGENDARY_LIST_UPDATEABLE]: empty,
   // Phase 91.1 (STO-01, 91.1-23, write ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
   // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
-  [RUST_LEGENDARY_APPLY_MAC_ARCH]: z.tuple([
-    z.object({ appName: z.string(), verdict: z.enum(['32', '64']) }).strict()
-  ]),
   [RUST_LEGENDARY_FORCE_UNINSTALL]: z.tuple([
     z.object({ appName: z.string() }).strict()
   ]),

@@ -249,7 +249,8 @@ describe('rustInvokeArgs', () => {
     // (their channels are native; `shortcuts_native` calls the ops in process). Measured 247.
     // 98.1-16 (2026-12-19): 247 -> 245, wine_valid and wine_discover_crossover retired (no TS sender). Measured 245.
     // 98.2-02 (2026-12-19): 245 -> 233, the twelve launch-path channels retired (no TS sender). Measured 233.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(233)
+    // 98.2-02 (2026-12-19): 233 -> 226, the six library and known-fix channels and launch_runner_call retired. Measured 226.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(226)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

@@ -1175,35 +1175,6 @@ export const RUST_ENGINE_FALLBACK_ENSURE = 'engine_fallback_ensure' as const
  */
 export const RUST_KNOWNFIX_FETCH_REMOTE = 'knownfix_fetch_remote' as const
 /**
- * Phase 88 (SVC-03, 88-14, D-03, D-19): the Steam bridge's registry fixes, reached through `applyRegistryFixes` in
- * `launchrust/knownFixes.ts`. `knownfix_apply_registry` takes one object, `{appId, label, gameSettings, bottleDir}`
- * (`bottleDir` null when the bottle's folder is unknown): Rust reads the Steam tier-2 profile itself, so the fix
- * data has one owner, applies its `registry` then `dllOverrides` into the bridge's bottle (every `reg add` a helper
- * through the wine command core, 15 s each, the prefix check skipped) and answers `null`. Several commands can pass
- * the 60 s `RUST_INVOKE_TIMEOUT_MS`, so it is in the sidecar's unbounded list.
- */
-export const RUST_KNOWNFIX_APPLY_REGISTRY = 'knownfix_apply_registry' as const
-/**
- * Phase 88 (SVC-03, 88-14, D-03, D-19): the Steam bridge's overlay env, reached through
- * `resolveKnownFixOverlayEnv` in `launchrust/knownFixes.ts`. `knownfix_resolve_overlay_env` takes one object,
- * `{appId, label, wineType, baseValues}` (`wineType` null when the bridge settings carry none): Rust reads the Steam
- * tier-2 profile's `overlays` itself, resolves them against `baseValues` (the target env vars the caller holds,
- * `KNOWN_FIX_OVERLAY_BASE_ENV_KEYS`), installing an overlay on demand (up to the 120 s download), and answers the env
- * map `{KEY: value}`. The download can pass the 60 s `RUST_INVOKE_TIMEOUT_MS`, so it is in the sidecar's unbounded
- * list.
- */
-export const RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV =
-  'knownfix_resolve_overlay_env' as const
-/**
- * Phase 88 (SVC-03, 88-15, D-03, D-19): the opt-in report of a fix a detector found, reached through
- * `reportDetectedFix` in `launchrust/knownFixes.ts`. `knownfix_report_detected` takes one object,
- * `{appId, key, op, detector, enabled}` (`enabled` is the caller's `shareDetectedFixes === true` setting fact, so Rust
- * reads no settings file), and answers the outcome word (`sent`, `disabled`, `already-sent`, ...). Nothing leaves the
- * machine unless every gate in the crate passes; the one POST is bounded at 8 s in Rust, so it stays inside the 60 s
- * `RUST_INVOKE_TIMEOUT_MS`.
- */
-export const RUST_KNOWNFIX_REPORT_DETECTED = 'knownfix_report_detected' as const
-/**
  * Phase 88.1 (SVC-03, 88.1-11, D-01, D-19): whether the Epic status page says a service is down, `isEpicServiceOffline`.
  * `launch_epic_service_offline` takes `[service?]` (`'Epic Games Store'`, `'Fortnite'` or `'Rocket League'`, the first
  * when absent) and answers a boolean. It makes one JSON GET of the status page through the engine fetch seam (nothing
@@ -1212,19 +1183,6 @@ export const RUST_KNOWNFIX_REPORT_DETECTED = 'knownfix_report_detected' as const
  */
 export const RUST_LAUNCH_EPIC_SERVICE_OFFLINE =
   'launch_epic_service_offline' as const
-/**
- * Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): `callRunner`, helper class, as one streaming call. `launch_runner_call` takes
- * `[args]` (`{ streamId?, commandParts, runner, env?, wrappers?, logMessagePrefix?, logTargets?, logSanitizer?, abortId?,
- * trackKey?, cwd?, skipErrorHandler?, observe?, spawnClass? }`: `env` is a list of `[key, value]` pairs, because a JSON
- * object loses the caller's order, and `logTargets` are the caller's log writers as typed targets, the runner's own last;
- * the shell appends the process environment and `PATH` itself, T-88.1-14) and answers the TS `ExecResult` `{ stdout,
- * stderr, fullCommand, error?, abort? }`. A call with `observe: true` is sent the output as it arrives: the shell writes
- * `runnerOutput` `[{ streamId, seq, pipe, chunk }]` and `runnerSpawned` `[{ streamId, pid }]` frames on the sidecar's
- * stdin before the reply (one ordered pipe), and `registerRunnerOutputListener` in `launchrust/runner.ts` hands each to
- * the stream that asked. A runner command runs for as long as an install or a game takes, so the channel is unbounded
- * (`UNBOUNDED_RUST_CHANNELS`); the abort id, `launch_runner_kill` and the app shutdown end it.
- */
-export const RUST_LAUNCH_RUNNER_CALL = 'launch_runner_call' as const
 /**
  * Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): ends the run of the call that watches a stream. `launch_runner_kill` takes
  * `[streamId]` (the id the caller opened and sent as the call's `streamId`; the spawned handle's `kill()` sends it) and
@@ -1245,7 +1203,9 @@ export const RUST_LAUNCH_RUNNER_ABORT = 'launch_runner_abort' as const
  * spawnClass? }`: `options` is only `{ env?, wrappers?, trackKey? }` (the functions and log writers of the TS options travel as
  * `streamId`, `observe` and `logTargets`); the shell appends the wine host facts (the process environment and the Darwin
  * release) itself, T-88.1-14) and answers `{ stdout, stderr, code? }` (`code` is absent when nothing ran, an invalid wine).
- * A call with `observe: true` is sent `runnerOutput` and `runnerSpawned` frames before the reply, as `launch_runner_call` is.
+ * A call with `observe: true` is sent the output as it arrives: the shell writes `runnerOutput` `[{ streamId, seq, pipe,
+ * chunk }]` and `runnerSpawned` `[{ streamId, pid }]` frames on the sidecar's stdin before the reply (one ordered pipe), and
+ * `registerRunnerOutputListener` in `launchrust/runner.ts` hands each to the stream that asked.
  * A wine command runs as long as the game or installer it hosts, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); a
  * tracked kill and the app shutdown end it.
  */
@@ -1311,10 +1271,6 @@ export const RUST_LAUNCH_READOPTED_ANNOUNCE =
  */
 export const RUST_LAUNCH_WINDOW_RAISE = 'launch_window_raise' as const
 /**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_library_init` op. It takes `[]` and answers `null`: `loadGamesInAccount`, then `refreshInstalled`, then the Mac arch sweep (`LegendaryLibraryManager.init` in Rust). No file is loaded until a game is asked for. The init and the Mac arch sweep run under the crate's `LIBRARY_INIT_TIMEOUT` (45 s, inside the generic 60 s cap) and the shutdown token, as the shell's boot init does (91.1-26); a cut sweep answers `null`, and an unprobed title is probed again at the next init. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_LIBRARY_INIT = 'legendary_library_init' as const
-/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_refresh` op. It takes `[]` and answers `{ stderr: "", stdout: "" }`: `refresh()`, legendary's account list and every title's metadata into the library, persisted to the `legendary_library` store. The shell appends the runner host. A signed-out account answers without running anything. Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it runs legendary's account list and then loads every title's metadata for the whole account, and a fresh sign-in is the slow case. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
 export const RUST_LEGENDARY_REFRESH = 'legendary_refresh' as const
@@ -1333,10 +1289,6 @@ export const RUST_LEGENDARY_GET_INSTALL_INFO =
  */
 export const RUST_LEGENDARY_LIST_UPDATEABLE =
   'legendary_list_updateable' as const
-/**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_apply_mac_arch` op. It takes `[{ appName, verdict }]` (`verdict` is `"32"` or `"64"`) and answers `null`: a native Mac build's arch verdict into the in-memory entry and the stored library list, pushed to the renderer. A title in neither the library nor the store changes nothing. No runner and no host. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_APPLY_MAC_ARCH = 'legendary_apply_mac_arch' as const
 /**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_force_uninstall` op. It takes `[{ appName }]` and answers `null`: `legendary uninstall <app> -y --keep-files`, then the renderer refresh. The shell appends the runner host. Short: it keeps the files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
@@ -1370,13 +1322,6 @@ export const RUST_LEGENDARY_CLEAR_CACHE = 'legendary_clear_cache' as const
  * Phase 91.2 (STO-01, 91.2-10, research gap 2): the Rust Epic `legendary_cleanup` op, `startLegendaryCleanup`'s `legendary cleanup`. It takes `[]` (the shell appends the runner host) and runs the command under the logout's abort id `legandary-cleanup` (the one cleanup spelling the Rust logout uses too), so a second run ends the first. It answers `null` once the run ended, whatever legendary's exit code (the TS never read it), or the runner's fixed text when the run could not start or went silent for the D-51 idle bound. Unbounded (`UNBOUNDED_RUST_CHANNELS`): the TS ran it fire-and-forget with no timeout; Rust bounds its silence. Its caller is `legendaryCleanup` (`legendaryrust/cacheShims.ts`), which `startLegendaryCleanup` in `utils.ts` calls without awaiting.
  */
 export const RUST_LEGENDARY_CLEANUP = 'legendary_cleanup' as const
-/**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic library list. `legendary_games_list` takes `[]` and answers an array of
- * `LegendaryGameInfo`: `Array.from(library.values())`, the list `refresh` persists and `getListOfGames` answers. A read of the Rust
- * library state in memory (no runner, no network), so the channel is bounded. It has no TS shim function in 91.1: its caller is the
- * 91.2 thin stub.
- */
-export const RUST_LEGENDARY_GAMES_LIST = 'legendary_games_list' as const
 /**
  * Phase 91 (STO-01, 91-19, D-12): the Rust Epic install. `legendary_install` takes `[{ appName, path, sdlList?, platformToInstall }]`
  * (the TS `InstallArgs` and the app name; `sdlList` is the SDL tags to install, `platformToInstall` one of `Win32`, `Windows` or
@@ -1882,11 +1827,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_ENGINE_CANCEL,
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_FETCH_REMOTE,
-  RUST_KNOWNFIX_APPLY_REGISTRY,
-  RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
-  RUST_KNOWNFIX_REPORT_DETECTED,
   RUST_LAUNCH_EPIC_SERVICE_OFFLINE,
-  RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_WINE_COMMAND,
@@ -1898,12 +1839,10 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
-  RUST_LEGENDARY_LIBRARY_INIT,
   RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
-  RUST_LEGENDARY_APPLY_MAC_ARCH,
   RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_UNINSTALL,
@@ -1912,7 +1851,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_LEGENDARY_CLEANUP,
-  RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,

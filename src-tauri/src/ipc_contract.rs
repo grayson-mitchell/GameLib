@@ -175,11 +175,7 @@ pub(crate) enum RustInvokeChannel {
     EngineCancel,
     EngineFallbackEnsure,
     KnownfixFetchRemote,
-    KnownfixApplyRegistry,
-    KnownfixResolveOverlayEnv,
-    KnownfixReportDetected,
     LaunchEpicServiceOffline,
-    LaunchRunnerCall,
     LaunchRunnerKill,
     LaunchRunnerAbort,
     LaunchWineCommand,
@@ -191,12 +187,10 @@ pub(crate) enum RustInvokeChannel {
     LaunchRun,
     LaunchReadoptedAnnounce,
     LaunchWindowRaise,
-    LegendaryLibraryInit,
     LegendaryRefresh,
     LegendaryRefreshInstalled,
     LegendaryGetInstallInfo,
     LegendaryListUpdateable,
-    LegendaryApplyMacArch,
     LegendaryForceUninstall,
     LegendaryRepair,
     LegendaryUninstall,
@@ -205,7 +199,6 @@ pub(crate) enum RustInvokeChannel {
     LegendarySyncSaves,
     LegendaryClearCache,
     LegendaryCleanup,
-    LegendaryGamesList,
     LegendaryInstall,
     LegendaryIsLoggedIn,
     LegendaryLibrarySnapshot,
@@ -412,11 +405,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::EngineCancel,
         RustInvokeChannel::EngineFallbackEnsure,
         RustInvokeChannel::KnownfixFetchRemote,
-        RustInvokeChannel::KnownfixApplyRegistry,
-        RustInvokeChannel::KnownfixResolveOverlayEnv,
-        RustInvokeChannel::KnownfixReportDetected,
         RustInvokeChannel::LaunchEpicServiceOffline,
-        RustInvokeChannel::LaunchRunnerCall,
         RustInvokeChannel::LaunchRunnerKill,
         RustInvokeChannel::LaunchRunnerAbort,
         RustInvokeChannel::LaunchWineCommand,
@@ -428,12 +417,10 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchRun,
         RustInvokeChannel::LaunchReadoptedAnnounce,
         RustInvokeChannel::LaunchWindowRaise,
-        RustInvokeChannel::LegendaryLibraryInit,
         RustInvokeChannel::LegendaryRefresh,
         RustInvokeChannel::LegendaryRefreshInstalled,
         RustInvokeChannel::LegendaryGetInstallInfo,
         RustInvokeChannel::LegendaryListUpdateable,
-        RustInvokeChannel::LegendaryApplyMacArch,
         RustInvokeChannel::LegendaryForceUninstall,
         RustInvokeChannel::LegendaryRepair,
         RustInvokeChannel::LegendaryUninstall,
@@ -442,7 +429,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendarySyncSaves,
         RustInvokeChannel::LegendaryClearCache,
         RustInvokeChannel::LegendaryCleanup,
-        RustInvokeChannel::LegendaryGamesList,
         RustInvokeChannel::LegendaryInstall,
         RustInvokeChannel::LegendaryIsLoggedIn,
         RustInvokeChannel::LegendaryLibrarySnapshot,
@@ -649,11 +635,7 @@ impl RustInvokeChannel {
             "engine_cancel" => Some(RustInvokeChannel::EngineCancel),
             "engine_fallback_ensure" => Some(RustInvokeChannel::EngineFallbackEnsure),
             "knownfix_fetch_remote" => Some(RustInvokeChannel::KnownfixFetchRemote),
-            "knownfix_apply_registry" => Some(RustInvokeChannel::KnownfixApplyRegistry),
-            "knownfix_resolve_overlay_env" => Some(RustInvokeChannel::KnownfixResolveOverlayEnv),
-            "knownfix_report_detected" => Some(RustInvokeChannel::KnownfixReportDetected),
             "launch_epic_service_offline" => Some(RustInvokeChannel::LaunchEpicServiceOffline),
-            "launch_runner_call" => Some(RustInvokeChannel::LaunchRunnerCall),
             "launch_runner_kill" => Some(RustInvokeChannel::LaunchRunnerKill),
             "launch_runner_abort" => Some(RustInvokeChannel::LaunchRunnerAbort),
             "launch_wine_command" => Some(RustInvokeChannel::LaunchWineCommand),
@@ -665,12 +647,10 @@ impl RustInvokeChannel {
             "launch_run" => Some(RustInvokeChannel::LaunchRun),
             "launch_readopted_announce" => Some(RustInvokeChannel::LaunchReadoptedAnnounce),
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
-            "legendary_library_init" => Some(RustInvokeChannel::LegendaryLibraryInit),
             "legendary_refresh" => Some(RustInvokeChannel::LegendaryRefresh),
             "legendary_refresh_installed" => Some(RustInvokeChannel::LegendaryRefreshInstalled),
             "legendary_get_install_info" => Some(RustInvokeChannel::LegendaryGetInstallInfo),
             "legendary_list_updateable" => Some(RustInvokeChannel::LegendaryListUpdateable),
-            "legendary_apply_mac_arch" => Some(RustInvokeChannel::LegendaryApplyMacArch),
             "legendary_force_uninstall" => Some(RustInvokeChannel::LegendaryForceUninstall),
             "legendary_repair" => Some(RustInvokeChannel::LegendaryRepair),
             "legendary_uninstall" => Some(RustInvokeChannel::LegendaryUninstall),
@@ -679,7 +659,6 @@ impl RustInvokeChannel {
             "legendary_sync_saves" => Some(RustInvokeChannel::LegendarySyncSaves),
             "legendary_clear_cache" => Some(RustInvokeChannel::LegendaryClearCache),
             "legendary_cleanup" => Some(RustInvokeChannel::LegendaryCleanup),
-            "legendary_games_list" => Some(RustInvokeChannel::LegendaryGamesList),
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
             "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
             "legendary_library_snapshot" => Some(RustInvokeChannel::LegendaryLibrarySnapshot),
@@ -888,11 +867,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::EngineCancel => "engine_cancel",
             RustInvokeChannel::EngineFallbackEnsure => "engine_fallback_ensure",
             RustInvokeChannel::KnownfixFetchRemote => "knownfix_fetch_remote",
-            RustInvokeChannel::KnownfixApplyRegistry => "knownfix_apply_registry",
-            RustInvokeChannel::KnownfixResolveOverlayEnv => "knownfix_resolve_overlay_env",
-            RustInvokeChannel::KnownfixReportDetected => "knownfix_report_detected",
             RustInvokeChannel::LaunchEpicServiceOffline => "launch_epic_service_offline",
-            RustInvokeChannel::LaunchRunnerCall => "launch_runner_call",
             RustInvokeChannel::LaunchRunnerKill => "launch_runner_kill",
             RustInvokeChannel::LaunchRunnerAbort => "launch_runner_abort",
             RustInvokeChannel::LaunchWineCommand => "launch_wine_command",
@@ -904,12 +879,10 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchRun => "launch_run",
             RustInvokeChannel::LaunchReadoptedAnnounce => "launch_readopted_announce",
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
-            RustInvokeChannel::LegendaryLibraryInit => "legendary_library_init",
             RustInvokeChannel::LegendaryRefresh => "legendary_refresh",
             RustInvokeChannel::LegendaryRefreshInstalled => "legendary_refresh_installed",
             RustInvokeChannel::LegendaryGetInstallInfo => "legendary_get_install_info",
             RustInvokeChannel::LegendaryListUpdateable => "legendary_list_updateable",
-            RustInvokeChannel::LegendaryApplyMacArch => "legendary_apply_mac_arch",
             RustInvokeChannel::LegendaryForceUninstall => "legendary_force_uninstall",
             RustInvokeChannel::LegendaryRepair => "legendary_repair",
             RustInvokeChannel::LegendaryUninstall => "legendary_uninstall",
@@ -918,7 +891,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendarySyncSaves => "legendary_sync_saves",
             RustInvokeChannel::LegendaryClearCache => "legendary_clear_cache",
             RustInvokeChannel::LegendaryCleanup => "legendary_cleanup",
-            RustInvokeChannel::LegendaryGamesList => "legendary_games_list",
             RustInvokeChannel::LegendaryInstall => "legendary_install",
             RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
             RustInvokeChannel::LegendaryLibrarySnapshot => "legendary_library_snapshot",
@@ -4429,83 +4401,6 @@ impl KnownfixFetchRemoteArgs {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct KnownfixApplyRegistryArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) label: String,
-    #[serde(rename = "gameSettings")]
-    pub(crate) game_settings: Value,
-    #[serde(rename = "bottleDir")]
-    pub(crate) bottle_dir: Option<String>,
-}
-
-impl KnownfixApplyRegistryArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "knownfix_apply_registry:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "knownfix_apply_registry:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct KnownfixResolveOverlayEnvArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) label: String,
-    #[serde(rename = "wineType")]
-    pub(crate) wine_type: Option<String>,
-    #[serde(rename = "baseValues")]
-    pub(crate) base_values: Value,
-}
-
-impl KnownfixResolveOverlayEnvArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "knownfix_resolve_overlay_env:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "knownfix_resolve_overlay_env:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct KnownfixReportDetectedArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) key: KnownfixReportDetectedArgsKey,
-    pub(crate) op: KnownfixReportDetectedArgsOp,
-    pub(crate) detector: KnownfixReportDetectedArgsDetector,
-    pub(crate) enabled: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum KnownfixReportDetectedArgsKey {
-    #[serde(rename = "macArch")]
-    MacArch,
-    #[serde(rename = "drm")]
-    Drm,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum KnownfixReportDetectedArgsOp {
-    #[serde(rename = "add")]
-    Add,
-    #[serde(rename = "remove")]
-    Remove,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum KnownfixReportDetectedArgsDetector {
-    #[serde(rename = "macho")]
-    Macho,
-    #[serde(rename = "ceg")]
-    Ceg,
-}
-
-impl KnownfixReportDetectedArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "knownfix_report_detected:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "knownfix_report_detected:bad-args".to_string())
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub(crate) enum LaunchEpicServiceOfflineArgsService {
     #[serde(rename = "Epic Games Store")]
@@ -4525,142 +4420,6 @@ impl LaunchEpicServiceOfflineArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let service = args.first().filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "launch_epic_service_offline:bad-args".to_string())?;
         Ok(Self { service })
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchRunnerCallArgs {
-    #[serde(rename = "streamId")]
-    #[serde(default)]
-    pub(crate) stream_id: Option<String>,
-    #[serde(rename = "commandParts")]
-    pub(crate) command_parts: Vec<String>,
-    pub(crate) runner: LaunchRunnerCallArgsRunner,
-    #[serde(default)]
-    pub(crate) env: Option<Vec<Vec<String>>>,
-    #[serde(default)]
-    pub(crate) wrappers: Option<Vec<String>>,
-    #[serde(rename = "logMessagePrefix")]
-    #[serde(default)]
-    pub(crate) log_message_prefix: Option<String>,
-    #[serde(rename = "logTargets")]
-    #[serde(default)]
-    pub(crate) log_targets: Option<Vec<LaunchRunnerCallArgsLogTargetsItem>>,
-    #[serde(rename = "logSanitizer")]
-    #[serde(default)]
-    pub(crate) log_sanitizer: Option<LaunchRunnerCallArgsLogSanitizer>,
-    #[serde(rename = "abortId")]
-    #[serde(default)]
-    pub(crate) abort_id: Option<String>,
-    #[serde(rename = "trackKey")]
-    #[serde(default)]
-    pub(crate) track_key: Option<String>,
-    #[serde(default)]
-    pub(crate) cwd: Option<String>,
-    #[serde(rename = "skipErrorHandler")]
-    #[serde(default)]
-    pub(crate) skip_error_handler: Option<bool>,
-    #[serde(default)]
-    pub(crate) observe: Option<bool>,
-    #[serde(rename = "spawnClass")]
-    #[serde(default)]
-    pub(crate) spawn_class: Option<LaunchRunnerCallArgsSpawnClass>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchRunnerCallArgsRunnerName {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchRunnerCallArgsRunner {
-    pub(crate) name: LaunchRunnerCallArgsRunnerName,
-    pub(crate) bin: String,
-    #[serde(default)]
-    pub(crate) dir: Option<String>,
-    #[serde(rename = "logPrefix")]
-    pub(crate) log_prefix: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchRunnerCallArgsLogTargetsItemTargetKind {
-    #[serde(rename = "general")]
-    General,
-    #[serde(rename = "gogRedist")]
-    GogRedist,
-    #[serde(rename = "runner")]
-    Runner,
-    #[serde(rename = "game")]
-    Game,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchRunnerCallArgsLogTargetsItemTargetType {
-    #[serde(rename = "launch")]
-    Launch,
-    #[serde(rename = "install")]
-    Install,
-    #[serde(rename = "import")]
-    Import,
-    #[serde(rename = "repair")]
-    Repair,
-    #[serde(rename = "update")]
-    Update,
-    #[serde(rename = "setup")]
-    Setup,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchRunnerCallArgsLogTargetsItemTarget {
-    pub(crate) kind: LaunchRunnerCallArgsLogTargetsItemTargetKind,
-    #[serde(rename = "appName")]
-    #[serde(default)]
-    pub(crate) app_name: Option<String>,
-    #[serde(default)]
-    pub(crate) runner: Option<String>,
-    #[serde(rename = "type")]
-    #[serde(default)]
-    pub(crate) type_: Option<LaunchRunnerCallArgsLogTargetsItemTargetType>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchRunnerCallArgsLogTargetsItem {
-    pub(crate) target: LaunchRunnerCallArgsLogTargetsItemTarget,
-    #[serde(default)]
-    pub(crate) disabled: Option<bool>,
-    #[serde(default)]
-    pub(crate) rotate: Option<bool>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchRunnerCallArgsLogSanitizer {
-    #[serde(rename = "gogAuth")]
-    GogAuth,
-    #[serde(rename = "nileAuth")]
-    NileAuth,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchRunnerCallArgsSpawnClass {
-    #[serde(rename = "helper")]
-    Helper,
-    #[serde(rename = "game")]
-    Game,
-}
-
-impl LaunchRunnerCallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_runner_call:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_runner_call:bad-args".to_string())
     }
 }
 
@@ -4946,15 +4705,6 @@ impl LaunchWindowRaiseArgs {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct LegendaryLibraryInitArgs;
-
-impl LegendaryLibraryInitArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
 pub(crate) struct LegendaryRefreshArgs;
 
 impl LegendaryRefreshArgs {
@@ -5003,28 +4753,6 @@ pub(crate) struct LegendaryListUpdateableArgs;
 impl LegendaryListUpdateableArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LegendaryApplyMacArchArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) verdict: LegendaryApplyMacArchArgsVerdict,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LegendaryApplyMacArchArgsVerdict {
-    #[serde(rename = "32")]
-    V32,
-    #[serde(rename = "64")]
-    V64,
-}
-
-impl LegendaryApplyMacArchArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "legendary_apply_mac_arch:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "legendary_apply_mac_arch:bad-args".to_string())
     }
 }
 
@@ -5161,15 +4889,6 @@ impl LegendaryClearCacheArgs {
 pub(crate) struct LegendaryCleanupArgs;
 
 impl LegendaryCleanupArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LegendaryGamesListArgs;
-
-impl LegendaryGamesListArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
     }

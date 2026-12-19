@@ -194,9 +194,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 87 plan 56a: engine_fallback_ensure is the first-need ~228 MB pinned-engine download, ended by its own result, the
     // caller's engine_cancel or the shutdown (D-17). Not a dialog channel.
     'RUST_ENGINE_FALLBACK_ENSURE',
-    // Phase 88.2 plan 15: launch_runner_call runs one store CLI command to its end, as long as the install or game it hosts takes
-    // (the TS callRunner it replaces had no timeout); ended by its abort id, launch_runner_kill or the shutdown. Not a dialog channel.
-    'RUST_LAUNCH_RUNNER_CALL',
     // Phase 88.2 plan 17: launch_wine_command runs one wine command for as long as the game or installer it hosts takes (the TS it
     // replaces had no timeout); ended by the tracked kill or the shutdown. Not a dialog channel. (launch_script_run, a game's launch
     // script, was retired in 88.3-19: the Rust funnel runs the scripts in process. launch_wine_path went in 92.3-17.)
@@ -337,13 +334,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     }
   })
 
-  // WR-07: the two known-fix channels outlast the generic 60 s cap but are not unbounded; they carry a finite
-  // ceiling so a lost reply cannot hang a launch.
-  test('the two known-fix channels are out of the unbounded list and carry a finite long ceiling', () => {
-    const KNOWNFIX = [
-      'RUST_KNOWNFIX_APPLY_REGISTRY',
-      'RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV'
-    ]
+  // WR-07: a channel that outlasts the generic 60 s cap but is not unbounded carries a finite ceiling, so a lost reply
+  // cannot hang its caller. (The two known-fix channels that opened this list were retired in 98.2-02.)
+  test('the long channels are out of the unbounded list and carry a finite long ceiling', () => {
     // Phase 90 (P-08): the Steam services' acquire and Refresh share the same finite ceiling.
     const STEAMSVC = ['RUST_STEAMSVC_SESSION_ACQUIRE', 'RUST_STEAMSVC_REFRESH']
     // Phase 90.1 plan 19 (2026-12-04, Headline 11): the bounded Steam install ops that still outlast the generic 60 s cap.
@@ -377,7 +370,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // the bottle tree, so it outlasts the generic 60 s cap too.
     const ENGINE = ['RUST_ENGINE_BOTTLE_REMOVE_BRIDGE']
     for (const channel of [
-      ...KNOWNFIX,
       ...STEAMSVC,
       ...STEAMINSTALL,
       ...STEAMLAUNCH,
@@ -394,7 +386,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       .filter(Boolean)
     expect(new Set(longMembers)).toEqual(
       new Set([
-        ...KNOWNFIX,
         ...STEAMSVC,
         ...STEAMINSTALL,
         ...STEAMLAUNCH,

@@ -1,13 +1,10 @@
 /**
- * The commandRunner-shaped adapter over the runner transport (Phase 88.2, 88.2-16, D-02). The transport is a fake
+ * The commandRunner-shaped adapter over the command transport (Phase 88.2, 88.2-16, D-02). The transport is a fake
  * `requestRustInvoke`; the listener, the stream table and the log writer are the real ones, so what is proved is the order
  * a caller sees: the flush before the invoke, the output frames before the reply, and each writer handed off once.
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_LAUNCH_RUNNER_CALL,
-  RUST_LAUNCH_WINE_COMMAND
-} from 'common/types/sidecarTransport'
+import { RUST_LAUNCH_WINE_COMMAND } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { createIpcRegistry } from 'backend/sidecar/ipcRegistry'
 import { createRunnerStreams } from 'backend/runnerStream'
@@ -20,14 +17,7 @@ import type { CommandRunner } from 'backend/services/types'
 import type { GameSettings } from 'common/types'
 import type { LogFrameTarget } from 'common/types/sidecarTransport'
 
-import {
-  createRunnerAdapter,
-  settleExecResult,
-  settleWineCommandResult
-} from '../runnerAdapter'
-import type { RunnerAdapterCallOptions, RunnerProps } from '../runnerAdapter'
-
-const RUNNER_TARGET: LogFrameTarget = { kind: 'runner', runner: 'legendary' }
+import { createRunnerAdapter, settleWineCommandResult } from '../runnerAdapter'
 const GAME_TARGET: LogFrameTarget = {
   kind: 'game',
   appName: 'Fortnite',
@@ -35,24 +25,10 @@ const GAME_TARGET: LogFrameTarget = {
   type: 'install'
 }
 
-const runnerProps: RunnerProps = {
-  name: 'legendary',
-  logPrefix: 'Legendary' as RunnerProps['logPrefix'],
-  bin: 'legendary',
-  dir: '/opt/legendary'
-}
-
-const RESULT = {
-  stdout: 'out',
-  stderr: '',
-  fullCommand: '/opt/legendary/legendary install Fortnite'
-}
-
 interface Rig {
   adapter: ReturnType<typeof createRunnerAdapter>
   events: string[]
   invokes: Array<{ channel: string; args: unknown[] }>
-  runnerWriter: LogWriter
   streams: ReturnType<typeof createRunnerStreams>
 }
 
@@ -64,7 +40,7 @@ function rig(
   behaviour: (
     streamId: string | undefined,
     send: (channel: string, ...args: unknown[]) => void
-  ) => unknown = () => RESULT
+  ) => unknown = () => ({ stdout: '', stderr: '' })
 ): Rig {
   const events: string[] = []
   const invokes: Rig['invokes'] = []
@@ -85,11 +61,9 @@ function rig(
     for (const listener of ipc.getListeners(channel))
       listener(undefined, ...args)
   }
-  const runnerWriter = new LogWriter(RUNNER_TARGET, false)
   const adapter = createRunnerAdapter({
     ...deps,
     streams,
-    getRunnerLogWriter: () => runnerWriter,
     flushLogs: () =>
       new Promise<void>((resolve) => {
         // Resolves on a later turn, so an invoke sent without waiting would be seen first.
@@ -99,7 +73,7 @@ function rig(
         }, 5)
       })
   })
-  return { adapter, events, invokes, runnerWriter, streams }
+  return { adapter, events, invokes, streams }
 }
 
 /** The `index`th call the fake transport got. */
@@ -108,253 +82,6 @@ function invokeAt(r: Rig, index: number): { channel: string; args: unknown[] } {
   if (!invoke) throw new Error(`no call ${index}`)
   return invoke
 }
-
-describe('createRunnerAdapter.callRunner', () => {
-  it('delivers every output frame to onOutput, in order, before the call resolves', async () => {
-    const r = rig((streamId, send) => {
-      send('runnerSpawned', { streamId, pid: 4242 })
-      send('runnerOutput', {
-        streamId,
-        seq: 1,
-        pipe: 'stderr',
-        chunk: 'second'
-      })
-      send('runnerOutput', { streamId, seq: 0, pipe: 'stdout', chunk: 'first' })
-      return RESULT
-    })
-    const seen: string[] = []
-    const spawned: Array<number | undefined> = []
-    const options: RunnerAdapterCallOptions = {
-      onOutput: (chunk) => {
-        seen.push(chunk)
-        r.events.push(`output:${chunk}`)
-      },
-      onSpawn: (child) => spawned.push(child.pid)
-    }
-    const result = await r.adapter.callRunner(
-      ['install', 'Fortnite'],
-      runnerProps,
-      options
-    )
-    r.events.push('resolved')
-
-    expect(seen).toEqual(['first', 'second'])
-    expect(spawned).toEqual([4242])
-    expect(r.events).toEqual([
-      'flushed',
-      'invoke',
-      'output:first',
-      'output:second',
-      'resolved'
-    ])
-    expect(result).toEqual(RESULT)
-    // The stream is closed when the call settles.
-    expect(r.streams.size()).toBe(0)
-  })
-
-  it('awaits the log flush before it sends the call', async () => {
-    const r = rig()
-    await r.adapter.callRunner(['list'], runnerProps, {})
-    expect(r.events).toEqual(['flushed', 'invoke'])
-  })
-
-  it('hands each caller writer off and the runner writer last, once, and leaves the caller array as it was', async () => {
-    const r = rig()
-    const gameWriter = new LogWriter(GAME_TARGET, false)
-    const callerWriters = [gameWriter]
-    const options: RunnerAdapterCallOptions = { logWriters: callerWriters }
-    await r.adapter.callRunner(['install', 'Fortnite'], runnerProps, options)
-
-    expect(options.logWriters).toBe(callerWriters)
-    expect(options.logWriters).toEqual([gameWriter])
-    const { channel, args } = invokeAt(r, 0)
-    expect(channel).toBe(RUST_LAUNCH_RUNNER_CALL)
-    const [request] = args as [{ logTargets: unknown }]
-    expect(request.logTargets).toEqual([
-      { target: GAME_TARGET, disabled: false, rotate: true },
-      { target: RUNNER_TARGET, disabled: false, rotate: true }
-    ])
-
-    // A second call hands the same writers off with their rotation spent.
-    await r.adapter.callRunner(['install', 'Fortnite'], runnerProps, {
-      logWriters: [gameWriter]
-    })
-    const second = invokeAt(r, 1)
-    expect((second.args[0] as { logTargets: unknown }).logTargets).toEqual([
-      { target: GAME_TARGET, disabled: false, rotate: false },
-      { target: RUNNER_TARGET, disabled: false, rotate: false }
-    ])
-  })
-
-  it('a reused options object hands the runner writer off once per call, not once per earlier call', async () => {
-    const r = rig()
-    const gameWriter = new LogWriter(GAME_TARGET, false)
-    const options: RunnerAdapterCallOptions = { logWriters: [gameWriter] }
-    await r.adapter.callRunner(['list'], runnerProps, options)
-    await r.adapter.callRunner(['list'], runnerProps, options)
-
-    const second = invokeAt(r, 1)
-    expect((second.args[0] as { logTargets: unknown }).logTargets).toEqual([
-      { target: GAME_TARGET, disabled: false, rotate: false },
-      { target: RUNNER_TARGET, disabled: false, rotate: false }
-    ])
-    expect(options.logWriters).toEqual([gameWriter])
-  })
-
-  it('a reused options object with no writers gains no logWriters and hands off only the runner writer', async () => {
-    const r = rig()
-    const options: RunnerAdapterCallOptions = {}
-    await r.adapter.callRunner(['list'], runnerProps, options)
-    await r.adapter.callRunner(['list'], runnerProps, options)
-
-    expect(options.logWriters).toBeUndefined()
-    const second = invokeAt(r, 1)
-    expect(
-      (
-        second.args[0] as { logTargets: Array<{ target: LogFrameTarget }> }
-      ).logTargets.map((t) => t.target)
-    ).toEqual([RUNNER_TARGET])
-  })
-
-  it('does not hand off a closed writer', async () => {
-    const r = rig()
-    const closed = new LogWriter(GAME_TARGET, false)
-    await closed.close()
-    await r.adapter.callRunner(['list'], runnerProps, { logWriters: [closed] })
-    const [request] = invokeAt(r, 0).args as [
-      { logTargets: Array<{ target: LogFrameTarget }> }
-    ]
-    expect(request.logTargets.map((t) => t.target)).toEqual([RUNNER_TARGET])
-  })
-
-  it('sends a request the zod schema accepts, with env as pairs and no stream when nothing is watched', async () => {
-    const r = rig()
-    await r.adapter.callRunner(['install', 'Fortnite'], runnerProps, {
-      env: { ZED: '1', GONE: undefined, ALPHA: '2' },
-      wrappers: ['gamemoderun'],
-      logMessagePrefix: 'Installing',
-      abortId: 'Fortnite',
-      trackKey: 'key',
-      cwd: '/tmp',
-      skipErrorHandler: true
-    })
-    const { args } = invokeAt(r, 0)
-    const parsed = rustInvokeArgs[RUST_LAUNCH_RUNNER_CALL].parse(args)
-    expect(parsed[0]).toMatchObject({
-      commandParts: ['install', 'Fortnite'],
-      runner: {
-        name: 'legendary',
-        bin: 'legendary',
-        dir: '/opt/legendary',
-        logPrefix: 'Legendary'
-      },
-      env: [
-        ['ZED', '1'],
-        ['ALPHA', '2']
-      ],
-      wrappers: ['gamemoderun'],
-      logMessagePrefix: 'Installing',
-      abortId: 'Fortnite',
-      trackKey: 'key',
-      cwd: '/tmp',
-      skipErrorHandler: true
-    })
-    expect(parsed[0]).not.toHaveProperty('streamId')
-    expect(parsed[0]).not.toHaveProperty('observe')
-  })
-
-  it('opens a stream and sends observe with its id when only a spawn observer is set', async () => {
-    const r = rig()
-    await r.adapter.callRunner(['launch', 'x'], runnerProps, {
-      onSpawn: () => undefined
-    })
-    const [request] = invokeAt(r, 0).args as [
-      { streamId?: string; observe?: boolean }
-    ]
-    expect(request.streamId).toBe('runner-stream-1')
-    expect(request.observe).toBe(true)
-  })
-
-  it('drops empty command parts, as the TypeScript did', async () => {
-    const r = rig()
-    await r.adapter.callRunner(
-      ['install', '', 'Fortnite', undefined as unknown as string],
-      runnerProps,
-      {}
-    )
-    const [request] = invokeAt(r, 0).args as [{ commandParts: string[] }]
-    expect(request.commandParts).toEqual(['install', 'Fortnite'])
-  })
-
-  it('drops a trailing empty part, so Rust finds the nile app name in the last part it is sent (quick 261204-9n9)', async () => {
-    const r = rig()
-    await r.adapter.callRunner(['install', 'app-nile', ''], runnerProps, {})
-    const [request] = invokeAt(r, 0).args as [{ commandParts: string[] }]
-    expect(request.commandParts).toEqual(['install', 'app-nile'])
-  })
-
-  it('sends the named sanitizer the caller asks for, and none when it asks for none (88.2-22)', async () => {
-    const events: unknown[] = []
-    const streams = createRunnerStreams({ kill: () => Promise.resolve(true) })
-    const adapter = createRunnerAdapter({
-      requestRustInvoke: ((_channel: string, args: unknown[]) => {
-        events.push(args[0])
-        return Promise.resolve(RESULT)
-      }) as unknown as RustInvokeDeps['requestRustInvoke'],
-      streams,
-      getRunnerLogWriter: () => new LogWriter(RUNNER_TARGET, false),
-      flushLogs: () => Promise.resolve()
-    })
-    await adapter.callRunner(['auth'], runnerProps, {
-      logSanitizer: 'gogAuth'
-    })
-    await adapter.callRunner(['auth'], runnerProps, {
-      logSanitizer: 'nileAuth'
-    })
-    await adapter.callRunner(['list'], runnerProps, {})
-    expect(events[0]).toMatchObject({ logSanitizer: 'gogAuth' })
-    expect(events[1]).toMatchObject({ logSanitizer: 'nileAuth' })
-    expect(events[2]).not.toHaveProperty('logSanitizer')
-  })
-
-  it('closes the stream and rejects when the call could not be made', async () => {
-    const r = rig(() => {
-      throw new Error('launch_runner_call:not-ready')
-    })
-    await expect(
-      r.adapter.callRunner(['list'], runnerProps, { onOutput: () => undefined })
-    ).rejects.toThrow('launch_runner_call:not-ready')
-    expect(r.streams.size()).toBe(0)
-  })
-
-  it('rejects an answer that is not a command result', async () => {
-    const r = rig(() => 'nope')
-    await expect(
-      r.adapter.callRunner(['list'], runnerProps, {})
-    ).rejects.toThrow('not a command result')
-  })
-})
-
-describe('settleExecResult', () => {
-  it('hands on a result as it came, with abort and error', () => {
-    const aborted = {
-      stdout: '',
-      stderr: '',
-      fullCommand: 'x',
-      abort: true
-    }
-    expect(settleExecResult(aborted)).toBe(aborted)
-    const failed = { stdout: '', stderr: 'bad', error: 'bad' }
-    expect(settleExecResult(failed)).toBe(failed)
-  })
-
-  it.each([null, undefined, 'x', 3, [], {}, { stdout: 'a' }, { stderr: 'a' }])(
-    'refuses %j',
-    (reply) => {
-      expect(() => settleExecResult(reply)).toThrow('not a command result')
-    }
-  )
-})
 
 const WINE_SETTINGS = {
   winePrefix: '/prefix',
@@ -497,7 +224,7 @@ describe('createRunnerAdapter.runWineCommand', () => {
     expect(r.streams.size()).toBe(0)
   })
 
-  it('flushes the logs, then hands each caller writer off once and does not add a runner writer', async () => {
+  it('flushes the logs, then hands each caller writer off once and no other writer', async () => {
     const r = rig(() => ({ stdout: '', stderr: '' }))
     const writer = new LogWriter(GAME_TARGET, false)
     await r.adapter.runWineCommand({
@@ -509,7 +236,27 @@ describe('createRunnerAdapter.runWineCommand', () => {
     expect(request.logTargets).toEqual([
       { target: GAME_TARGET, disabled: false, rotate: true }
     ])
-    expect(r.runnerWriter.handOff()).toMatchObject({ rotate: true })
+
+    // A second call hands the same writer off with its rotation spent.
+    await r.adapter.runWineCommand({
+      commandParts: ['x'],
+      options: { logWriters: [writer] }
+    })
+    expect(
+      (invokeAt(r, 1).args[0] as { logTargets: unknown }).logTargets
+    ).toEqual([{ target: GAME_TARGET, disabled: false, rotate: false }])
+  })
+
+  it('does not hand off a closed writer', async () => {
+    const r = rig()
+    const closed = new LogWriter(GAME_TARGET, false)
+    await closed.close()
+    await r.adapter.runWineCommand({
+      commandParts: ['x'],
+      options: { logWriters: [closed] }
+    })
+    const [request] = invokeAt(r, 0).args as [{ logTargets: unknown }]
+    expect(request.logTargets).toEqual([])
   })
 
   it('answers a refused wine without a code, closes the stream and rejects a call that could not be made', async () => {
@@ -533,10 +280,7 @@ describe('createRunnerAdapter.runWineCommand', () => {
   it('is assignable to the CommandRunner type every manager takes', () => {
     const r = rig()
     const asRunner: CommandRunner = r.adapter
-    expect(Object.keys(asRunner).sort()).toEqual([
-      'callRunner',
-      'runWineCommand'
-    ])
+    expect(Object.keys(asRunner)).toEqual(['runWineCommand'])
   })
 })
 

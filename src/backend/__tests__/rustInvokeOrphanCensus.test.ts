@@ -26,7 +26,7 @@ const DECLARING_FILES = new Set([
   'backend/sidecar/sidecarRpc.ts'
 ])
 
-type Owner = '98.2' | '98.3' | '98.4' | '98.5'
+type Owner = '98.3' | '98.4' | '98.5'
 
 const owned = (
   owner: Owner,
@@ -43,19 +43,6 @@ const owned = (
  * `rustInvoke` channel.
  */
 const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
-  // Known-fix registry and the runner library ops: the launch and refresh TypeScript that named them is 98.2's.
-  ...owned(
-    '98.2',
-    'known-fix and runner library ops with no sender: retired with the launch and refresh TypeScript 98.2 deletes',
-    [
-      'RUST_KNOWNFIX_APPLY_REGISTRY',
-      'RUST_KNOWNFIX_REPORT_DETECTED',
-      'RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV',
-      'RUST_LEGENDARY_APPLY_MAC_ARCH',
-      'RUST_LEGENDARY_GAMES_LIST',
-      'RUST_LEGENDARY_LIBRARY_INIT'
-    ]
-  ),
   // The hand-off deletion and its 14 channels of the folded todo `2026-12-17-phase-93-download-queue-live-checks` (no TS
   // sender after 93-22), plus the steaminstall ops the native install path replaced.
   ...owned(
@@ -199,7 +186,8 @@ describe('rustInvoke orphan census (98-13)', () => {
     // 98.1-15 (2026-12-19): 250 -> 247, three shortcut channels retired; the census reads 248.
     // 98.1-16 (2026-12-19): 247 -> 245, `wine_valid` and `wine_discover_crossover` retired; the census reads 246.
     // 98.2-02 (2026-12-19): 245 -> 233, twelve launch-path channels retired; the census reads 234.
-    expect(channels.length).toBeGreaterThan(233)
+    // 98.2-02 (2026-12-19): 233 -> 226, seven more retired (library, known-fix, runner call); the census reads 227.
+    expect(channels.length).toBeGreaterThan(226)
     expect(sources.length).toBeGreaterThan(500)
   })
 

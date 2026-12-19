@@ -483,7 +483,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(code).not.toContain('RustInvokeChannel::TraySetIcon')
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 233 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 226 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -624,7 +624,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.1-15 (2026-12-19): 250 -> 247, the shortcuts_exist, shortcuts_steam_add and shortcuts_steam_is_added arms are retired. Measured 247.
     // 98.1-16 (2026-12-19): 247 -> 245, the wine_valid and wine_discover_crossover arms are retired (no TS sender). Measured 245.
     // 98.2-02 (2026-12-19): 245 -> 233, twelve launch-path arms retired (no TS sender). Measured 233.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(233)
+    // 98.2-02 (2026-12-19): 233 -> 226, the six library and known-fix arms and the runner-call arm retired. Measured 226.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(226)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1056,21 +1057,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 88 plan 12: the download manager's install-time remote fixes fetch (`launchrust/knownFixes.ts` shim).
       // PROVEN: `knownfix_dispatch::tests` drives the arm's decode, not-ready and the crate's strict decode.
       'knownfix_fetch_remote',
-      // Phase 88 plan 13's two launcher arms (`knownfix_apply_profile_registry`, `knownfix_profile_overlay_env`) went in
-      // 88.1-19: the launch reaches those ops in Rust, in process.
-      // Phase 88 plan 14: the Steam bridge's registry fixes and overlay env (`launchrust/knownFixes.ts` shims).
-      // PROVEN: `knownfix_dispatch::tests` drives each arm's decode, not-ready and the crate's strict decode.
-      'knownfix_apply_registry',
-      'knownfix_resolve_overlay_env',
-      // Phase 88 plan 15: the Steam library's opt-in detected-fix report (`launchrust/knownFixes.ts` shim).
-      // PROVEN: `knownfix_dispatch::tests` drives the arm's decode, not-ready and the crate's strict decode.
-      'knownfix_report_detected',
       // Phase 88.1 plan 11: the Epic status check (its shim is `launchrust/launchUtils.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode, not-ready and
       // the offline answer over a FakeHome; `gamelib-launch`'s `utils_pieces.rs` replays golden/epic_status over recorded exchanges.
       'launch_epic_service_offline',
-      // Phase 88.2 plan 15: a runner command, helper class, as one streaming call (its shim is `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode,
-      // not-ready, the host facts the shell builds and a real `/bin/sh` call; `gamelib-launch`'s `golden_runner.rs` and `runner_real.rs` drive the crate.
-      'launch_runner_call',
       // Phase 88.2 plan 15: ending a runner run (`runnerKill` and `runnerAbort` in `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives each arm's decode, not-ready,
       // the false answer for an id no run holds and a real `/bin/sh` run ended by its stream id and by its abort id.
       'launch_runner_kill',
@@ -1110,15 +1099,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 91.1 plan 17: the Epic mirror's boot pull. PROVEN: `legendary_dispatch::tests` drives the arm's decode, not-ready and fixed bad-args (no echo), and the snapshot over a seeded context equals the crate's own `mirror::snapshot`.
       'legendary_library_snapshot',
       // Phase 91.1 plans 21-23: the thin legendary stub's rustInvoke channels. PROVEN: `legendary_dispatch::tests` and the crate's own op tests; this gate only pins that no OTHER, undeclared arm has crept in.
-      'legendary_games_list',
       'legendary_repair',
       'legendary_uninstall',
       'legendary_move_install',
       'legendary_import',
       'legendary_sync_saves',
-      'legendary_apply_mac_arch',
       'legendary_force_uninstall',
-      'legendary_library_init',
       'legendary_refresh',
       'legendary_refresh_installed',
       'legendary_get_install_info',

@@ -47,12 +47,11 @@ use crate::inprocess_args::{
     LegendaryLaunchOptionsArgs,
 };
 use crate::ipc_contract::{
-    LegendaryApplyMacArchArgs, LegendaryClearCacheArgs, LegendaryForceUninstallArgs,
-    LegendaryGamesListArgs, LegendaryGetInstallInfoArgs, LegendaryImportArgs, LegendaryInstallArgs,
-    LegendaryIsLoggedInArgs, LegendaryLibraryInitArgs, LegendaryLibrarySnapshotArgs,
-    LegendaryListUpdateableArgs, LegendaryMoveInstallArgs, LegendaryRefreshArgs,
-    LegendaryRefreshInstalledArgs, LegendaryRepairArgs, LegendarySyncSavesArgs,
-    LegendaryUninstallArgs, LegendaryUpdateArgs,
+    LegendaryClearCacheArgs, LegendaryForceUninstallArgs, LegendaryGetInstallInfoArgs,
+    LegendaryImportArgs, LegendaryInstallArgs, LegendaryIsLoggedInArgs,
+    LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs, LegendaryMoveInstallArgs,
+    LegendaryRefreshArgs, LegendaryRefreshInstalledArgs, LegendaryRepairArgs,
+    LegendarySyncSavesArgs, LegendaryUninstallArgs, LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -212,8 +211,8 @@ pub(crate) fn build_ctx(
 }
 
 /// The whole boot init and Mac arch sweep must end inside this (shutdown contract rule 4: boot work is bounded). It is the
-/// crate's one bound, [`legendary_library::LIBRARY_INIT_TIMEOUT`], shared with the sidecar-reachable
-/// `legendary_library_init` op so the two routes cannot drift (G-91.1-4), and it sits under the sidecar's 60 s cap. Both
+/// crate's one bound, [`legendary_library::LIBRARY_INIT_TIMEOUT`], shared with the crate's
+/// `legendary_library_init` op so the two routes cannot drift (G-91.1-4; its sidecar channel is retired, 98.2-02). Both
 /// halves read files; the sweep spawns `lipo` and `file` one at a time. It covers a library of twenty titles probed at
 /// their usual few milliseconds with room to spare, and a slower disk or a hung tool loses only the sweep, which starts
 /// over next boot (a title without a recorded verdict is probed again).
@@ -292,7 +291,6 @@ const LIBRARY_CHANGING_OPS: &[&str] = &[
     "legendary_repair",
     "legendary_refresh",
     "legendary_refresh_installed",
-    "legendary_apply_mac_arch",
     "legendary_default_save_path",
 ];
 
@@ -525,7 +523,6 @@ pub(crate) fn rpc_legendary_library_snapshot(args: &[Value]) -> Result<Value, St
 /// decode here is not a generic arm and is refused the same way.
 fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
     match op {
-        "legendary_games_list" => LegendaryGamesListArgs::from_args(args).map(|_| ()),
         "legendary_repair" => LegendaryRepairArgs::from_args(args).map(|_| ()),
         "legendary_uninstall" => LegendaryUninstallArgs::from_args(args).map(|_| ()),
         "legendary_move_install" => LegendaryMoveInstallArgs::from_args(args).map(|_| ()),
@@ -536,9 +533,7 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "legendary_change_install_path" => {
             LegendaryChangeInstallPathArgs::from_args(args).map(|_| ())
         }
-        "legendary_apply_mac_arch" => LegendaryApplyMacArchArgs::from_args(args).map(|_| ()),
         "legendary_force_uninstall" => LegendaryForceUninstallArgs::from_args(args).map(|_| ()),
-        "legendary_library_init" => LegendaryLibraryInitArgs::from_args(args).map(|_| ()),
         "legendary_refresh" => LegendaryRefreshArgs::from_args(args).map(|_| ()),
         "legendary_refresh_installed" => LegendaryRefreshInstalledArgs::from_args(args).map(|_| ()),
         "legendary_game_info" => LegendaryGameInfoArgs::from_args(args).map(|_| ()),
@@ -1144,37 +1139,39 @@ pub(crate) mod tests {
     fn legendary_dispatch_generic_op_answers_not_ready_bad_args_and_its_own_op_without_a_host() {
         let home = FakeHome::new("legendary-shell-generic-op-");
         let (ctx, runner) = scripted_ctx(&home);
-        let host = || -> Value { panic!("legendary_games_list takes no runner host") };
+        let host = || -> Value { panic!("legendary_clear_cache takes no runner host") };
+        let all = [json!("all")];
         // No context yet.
         assert_eq!(
-            rpc_legendary_op_over(None, "legendary_games_list", &[], host).unwrap_err(),
-            "legendary_games_list:not-ready"
+            rpc_legendary_op_over(None, "legendary_clear_cache", &all, host).unwrap_err(),
+            "legendary_clear_cache:not-ready"
         );
         // A stray argument is the crate's fixed text and never echoes what was sent.
         let secret = "SECRET-generic-op-argument-47";
-        let err = rpc_legendary_op_over(Some(&ctx), "legendary_games_list", &[json!(secret)], host)
-            .unwrap_err();
-        assert_eq!(err, "legendary_games_list:bad-args");
+        let err =
+            rpc_legendary_op_over(Some(&ctx), "legendary_clear_cache", &[json!(secret)], host)
+                .unwrap_err();
+        assert_eq!(err, "legendary_clear_cache:bad-args");
         assert!(!err.contains(secret));
         // An op with no generated decode here is refused, never reaching the crate.
         assert_eq!(
             rpc_legendary_op_over(Some(&ctx), "legendary_install", &[], host).unwrap_err(),
             "legendary_install:bad-args"
         );
-        // The op itself: the (empty) library as an array, with no runner call.
-        let answer = rpc_legendary_op_over(Some(&ctx), "legendary_games_list", &[], host).unwrap();
-        assert_eq!(answer, json!([]));
+        // The op itself answers `null`, with no runner call.
+        let answer =
+            rpc_legendary_op_over(Some(&ctx), "legendary_clear_cache", &all, host).unwrap();
+        assert_eq!(answer, Value::Null);
         assert!(runner.hosts.lock().unwrap().is_empty());
         assert_eq!(
-            rpc_legendary_op("legendary_games_list", &[]).unwrap_err(),
-            "legendary_games_list:not-ready"
+            rpc_legendary_op("legendary_clear_cache", &all).unwrap_err(),
+            "legendary_clear_cache:not-ready"
         );
     }
 
     /// One valid-shape argument list per generic op this test runs (none that starts a legendary run of its own length).
     fn generic_op_calls() -> Vec<(&'static str, Vec<Value>)> {
         vec![
-            ("legendary_library_init", vec![]),
             ("legendary_refresh", vec![]),
             ("legendary_refresh_installed", vec![]),
             ("legendary_game_info", vec![json!({ "appName": "abc" })]),
@@ -1184,10 +1181,6 @@ pub(crate) mod tests {
                 vec![json!({ "appName": "abc" })],
             ),
             ("legendary_extra_info", vec![json!({ "appName": "abc" })]),
-            (
-                "legendary_apply_mac_arch",
-                vec![json!({ "appName": "abc", "verdict": "64" })],
-            ),
             (
                 "legendary_force_uninstall",
                 vec![json!({ "appName": "abc" })],

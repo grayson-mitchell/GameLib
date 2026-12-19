@@ -430,36 +430,6 @@ pub(crate) fn runner_host() -> Value {
     runner_host_over(std::env::vars_os(), std::env::var_os("PATH"))
 }
 
-/// The body of the `launch_runner_call` arm over a given context and host: the generated decode (one object, the
-/// runner one of the five names) and an arity check first, so a bad call is rejected the same fixed `<op>:bad-args`
-/// literal before and after the install and never echoes the sidecar's value, then the crate over `[call, host]`,
-/// which decodes the object strictly again. `host` is the shell's own facts (T-88.1-14), taken only once the context
-/// is there.
-fn runner_call_over(
-    ctx: Option<&Arc<LaunchCtx>>,
-    args: &[Value],
-    host: impl FnOnce() -> Value,
-) -> Result<Value, String> {
-    LaunchRunnerCallArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("launch_runner_call:bad-args".to_string());
-    }
-    let ctx = ctx.ok_or_else(|| "launch_runner_call:not-ready".to_string())?;
-    rpc_launch_op(Some(ctx), "launch_runner_call", &[args[0].clone(), host()])
-}
-
-/// The `launch_runner_call` `rustInvoke` arm (88.2-15, D-02, D-19): a runner command, helper class, run to its end and
-/// answered as the TS `ExecResult`. The call runs here, on the dispatcher's worker thread for this one request (every
-/// `rustInvoke` runs on its own spawned thread, so a long run never holds the reader or another call), and a call
-/// that observes the stream writes its `runnerOutput` and `runnerSpawned` frames to the sidecar's stdin from that
-/// thread before this arm returns, so they reach the sidecar ahead of the reply on the one ordered pipe. The shell
-/// appends [`runner_host`]. A runner command runs as long as an install or a game, so the sidecar lists the channel as
-/// unbounded (`UNBOUNDED_RUST_CHANNELS`); the abort id, `launch_runner_kill`, the crate's `guarded` registrant and the
-/// shutdown token end it.
-pub(crate) fn rpc_launch_runner_call(args: &[Value]) -> Result<Value, String> {
-    runner_call_over(launch_ctx(), args, runner_host)
-}
-
 /// The host facts of a funnel run (T-88.1-14): the runner host (the environment the scripts inherit and the `PATH`)
 /// and the wine host (the environment and the Darwin release), both read from this process, never from the sidecar.
 fn funnel_host() -> Value {
@@ -989,6 +959,13 @@ mod tests {
         })
     }
 
+    /// Runs `call` through the crate's runner op over this test's host, which is how the kill, abort and tracked-kill
+    /// arms below get a live run (the op has no `rustInvoke` arm of its own, 98.2-02).
+    #[cfg(unix)]
+    fn run_runner(ctx: &Arc<LaunchCtx>, call: Value) -> Result<Value, String> {
+        rpc_launch_op(Some(ctx), "launch_runner_call", &[call, host()])
+    }
+
     #[test]
     fn the_runner_host_is_the_shells_environment_as_a_map_and_its_path() {
         use std::ffi::OsString;
@@ -1019,67 +996,6 @@ mod tests {
         let host = runner_host();
         assert!(host["env"].is_object());
         assert!(host["path"].is_string());
-    }
-
-    #[test]
-    fn the_runner_call_arm_is_not_ready_before_the_install_and_rejects_a_wrong_call_the_same_way_after(
-    ) {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        let secret = "/Users/someone/secret-profile-path";
-        assert_eq!(
-            runner_call_over(None, &[runner_call_args("true")], host),
-            Err("launch_runner_call:not-ready".to_string())
-        );
-        let mut stray_runner = runner_call_args("true");
-        stray_runner["runner"]["name"] = json!("epic");
-        let mut bad_target = runner_call_args("true");
-        bad_target["logTargets"] = json!([{"target": {"kind": secret}}]);
-        let wrong: Vec<Vec<Value>> = vec![
-            vec![],
-            vec![json!(secret)],
-            vec![json!({"commandParts": secret})],
-            vec![runner_call_args("true"), json!(secret)],
-            vec![stray_runner],
-            vec![bad_target],
-        ];
-        for args in wrong {
-            for ctx in [None, Some(&ctx)] {
-                let err = runner_call_over(ctx, &args, host).unwrap_err();
-                assert_eq!(err, "launch_runner_call:bad-args", "{args:?}");
-                assert!(!err.contains(secret), "{args:?}");
-            }
-        }
-        // An unknown key and a pair that is not two items pass the generated decode and are the crate's to refuse, which
-        // needs the context: the same fixed literal, never echoing what was sent.
-        let mut extra = runner_call_args("true");
-        extra["extra"] = json!(secret);
-        let mut short_pair = runner_call_args("true");
-        short_pair["env"] = json!([["ONLY-KEY"]]);
-        for args in [extra, short_pair] {
-            let err = runner_call_over(Some(&ctx), &[args], host).unwrap_err();
-            assert_eq!(err, "launch_runner_call:bad-args");
-            assert!(!err.contains(secret));
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn the_runner_call_arm_runs_the_call_over_the_shells_host_and_answers_the_exec_result() {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        // The child sees the shell's variables (the host) and the caller's own, which win.
-        let got = runner_call_over(
-            Some(&ctx),
-            &[runner_call_args("printf '%s-%s' \"$HOST_ONLY\" \"$ZED\"")],
-            || json!({"env": {"HOST_ONLY": "h", "ZED": "host", "PATH": "/usr/bin:/bin"}, "path": "/usr/bin:/bin"}),
-        )
-        .unwrap();
-        assert_eq!(got["stdout"], json!("h-1"), "{got}");
-        assert!(got.get("error").is_none(), "{got}");
-        // A non-zero exit is the answer's `error`, not an `Err`.
-        let failed = runner_call_over(Some(&ctx), &[runner_call_args("exit 3")], host).unwrap();
-        assert!(failed["error"].is_string(), "{failed}");
     }
 
     #[test]
@@ -1146,7 +1062,7 @@ mod tests {
         end: impl Fn(&Arc<LaunchCtx>) -> Result<Value, String>,
     ) -> Value {
         let runner_ctx = Arc::clone(ctx);
-        let runner = std::thread::spawn(move || runner_call_over(Some(&runner_ctx), &[call], host));
+        let runner = std::thread::spawn(move || run_runner(&runner_ctx, call));
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         loop {
             if end(ctx) == Ok(json!(true)) {
@@ -1170,8 +1086,7 @@ mod tests {
         other["streamId"] = json!("stream-other");
         other["observe"] = json!(true);
         let other_ctx = Arc::clone(&ctx);
-        let other_run =
-            std::thread::spawn(move || runner_call_over(Some(&other_ctx), &[other], host));
+        let other_run = std::thread::spawn(move || run_runner(&other_ctx, other));
         let mut mine = runner_call_args("sleep 30");
         mine["streamId"] = json!("stream-mine");
         mine["observe"] = json!(true);
@@ -1481,7 +1396,7 @@ mod tests {
         let mut call = runner_call_args(&format!("touch '{}'; sleep 30", marker.display()));
         call["trackKey"] = json!(key);
         let ctx = Arc::clone(ctx);
-        std::thread::spawn(move || runner_call_over(Some(&ctx), &[call], host))
+        std::thread::spawn(move || run_runner(&ctx, call))
     }
 
     #[cfg(unix)]

@@ -1,6 +1,5 @@
 import {
   RUST_LAUNCH_RUNNER_ABORT,
-  RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_GAMES_RUNNING,
   RUST_LAUNCH_RUNNER_KILL,
@@ -16,37 +15,19 @@ import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 import type { RunnerStreams } from 'backend/runnerStream'
 
 /**
- * The runner command transport (Phase 88.2, 88.2-15, D-02, D-19): `callRunner`'s helper path lives in Rust
+ * The command transport (Phase 88.2, 88.2-15, D-02, D-19): wine commands, `spawnAsync` and the run registry live in Rust
  * (`gamelib-launch`), and these shims are the TypeScript end of it. Each body is one returned typed call (D-06); the
- * schedule in `engineWineShimSchedule.test.ts` pins that and the phase that deletes each one.
+ * schedule in `engineWineShimSchedule.test.ts` pins that and the phase that deletes each one. The runner-command call
+ * itself had no sidecar caller left and is retired (98.2-02).
  *
  * A call that watches its output (`observe: true`) names a stream (`streamId`, opened in the table of
  * `backend/runnerStream.ts`) and the shell sends the output as `runnerOutput` frames and the spawn as a `runnerSpawned`
  * frame on the sidecar's stdin, ahead of the call's reply; {@link registerRunnerOutputListener} validates each and hands
- * it to the table. The adapter over these shims is wired at boot (88.2-16, 88.2-21) and the TS command runner is deleted (88.2-24).
+ * it to the table. The adapter over these shims is wired at boot (88.2-16, 88.2-21).
  *
  * The answer is `unknown`, because the transport is untyped. There is no TypeScript fallback (D-19): a rejected call (an
  * argument the crate refused, the shell not ready, a lost reply) fails the caller that asked.
  */
-
-/** One runner call, as the `launch_runner_call` zod schema takes it. */
-export type RunnerCallRequest = RustInvokeArgsOf<
-  typeof RUST_LAUNCH_RUNNER_CALL
->[0]
-
-/**
- * Runs one runner command, helper class, to its end. Resolves the `ExecResult` `{ stdout, stderr, fullCommand, error?,
- * abort? }` as `unknown`: a spawn failure, a signal or a non-zero exit is its `error`, a cancel its `abort`. A runner
- * command runs as long as the install or game it hosts, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); the abort
- * id, a kill on the stream id and the app shutdown end it. Rejects with Rust's category word when the call could not be
- * made.
- */
-export async function runnerCall(
-  deps: RustInvokeDeps,
-  args: RunnerCallRequest
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LAUNCH_RUNNER_CALL, [args])
-}
 
 /**
  * Ends the run of the call that watches `streamId` (the id the caller opened in the stream table and sent as the call's
@@ -85,7 +66,7 @@ export type WineCommandRequest = RustInvokeArgsOf<
  * text, and less for output heavy in control bytes, quotes or backslashes, so the reply fits the sidecar's 10 MiB line
  * (quick 261204-5kx), the exit code (`null` for a spawn that failed or a child a signal ended) and no code at all when nothing ran (an invalid wine).
  * A call that watches its output (`observe: true`, a `streamId` from the stream table) is sent the chunks and the spawn as
- * frames ahead of the reply, as {@link runnerCall} is. A wine command runs as long as the game or installer it hosts, so the
+ * frames ahead of the reply. A wine command runs as long as the game or installer it hosts, so the
  * channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); a tracked kill and the app shutdown end it. Rejects with Rust's category
  * word when the call could not be made.
  */

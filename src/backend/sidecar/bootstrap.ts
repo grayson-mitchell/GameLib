@@ -121,7 +121,6 @@ import {
   logError,
   logErrorSettled,
   logBootFacts,
-  getRunnerLogWriter,
   flushLogForwarder,
   bindLogTransport,
   LogPrefix
@@ -1180,9 +1179,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           throw new Error('command-runner step ran before abort-registry')
         state.services.runner = prebuilt.runner ?? ctx.runner
         state.services.clock = ctx.clock
-        const { config } = state.services
-        if (!config) throw new Error('boot: config step must run first')
-        // Every runner command and every spawnAsync child is Rust's (88.2-21, D-02, D-30): both adapters share the one stream
+        // Every wine command and every spawnAsync child is Rust's (88.2-21, D-02, D-30): both adapters share the one stream
         // table the shell's `runnerOutput` and `runnerSpawned` frames feed (`registerRunnerOutputListener`, handlers.ts). The
         // host is read lazily, it exists only after boot; nothing here starts a timer, a watcher or a child.
         const runnerStreams =
@@ -1202,13 +1199,9 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
               return requireHost(state).requestRustInvoke
             },
             streams: runnerStreams,
-            getRunnerLogWriter: (runner) =>
-              getRunnerLogWriter(runner, {
-                disableLogs: config.getSettings().disableLogs
-              }),
             flushLogs: flushLogForwarder
           })
-        // The same stream table: a spawnAsync caller's `onOutput` and abort ride the same frames and kill as the runner's.
+        // The same stream table: a spawnAsync caller's `onOutput` and abort ride the same frames and kill as a wine command's.
         state.services.spawnAsync =
           prebuilt.spawnAsync ??
           createSpawnAsync({

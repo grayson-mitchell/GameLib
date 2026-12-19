@@ -24,10 +24,6 @@ const libRs = readFileSync(
   join(ROOT, 'src-tauri/crates/gamelib-legendary/src/lib.rs'),
   'utf8'
 )
-const libraryRs = readFileSync(
-  join(ROOT, 'src-tauri/crates/gamelib-legendary/src/library.rs'),
-  'utf8'
-)
 const routerRs = readTauriShellProductionFile('rust_dispatch.rs')
 const sidecarRpcTs = readFileSync(
   join(ROOT, 'src/backend/sidecar/sidecarRpc.ts'),
@@ -115,22 +111,6 @@ function extractUnbounded(source: string): string[] {
   )
 }
 
-/** The seconds of `pub const LIBRARY_INIT_TIMEOUT: Duration = Duration::from_secs(N)` in library.rs. */
-function libraryInitTimeoutSeconds(source: string): number {
-  const m = /pub const LIBRARY_INIT_TIMEOUT:[^=]*=[^;]*from_secs\((\d+)\)/.exec(
-    stripLineComments(source)
-  )
-  if (!m) throw new Error('LIBRARY_INIT_TIMEOUT not found')
-  return Number(defined(m[1], 'seconds'))
-}
-
-/** The milliseconds of `RUST_INVOKE_TIMEOUT_MS = N` in sidecarRpc.ts (underscores allowed). */
-function rustInvokeCapMs(source: string): number {
-  const m = /const RUST_INVOKE_TIMEOUT_MS\s*=\s*([\d_]+)/.exec(source)
-  if (!m) throw new Error('RUST_INVOKE_TIMEOUT_MS not found')
-  return Number(defined(m[1], 'cap').replace(/_/g, ''))
-}
-
 /**
  * How many times the crate's source (comments cut) makes the bounded `library_init` call `init_and_sweep_bounded(ctx,
  * library::LIBRARY_INIT_TIMEOUT)`. The count is read over the whole source, so it does not depend on the router's indentation, a
@@ -155,7 +135,6 @@ function libraryInitBoundedCalls(source: string): number {
  *   - probe is ended by the pass's 45 s bound-abort by its abort id, inside the cap.
  *   - is_logged_in is one file existence check.
  *   - library_snapshot reads the Rust library state in memory (91.1-17); the sidecar's boot pull also races it against its own 5 s bound.
- *   - games_list reads the Rust library state in memory (91.1-23).
  *   - change_install_path (91.1-23): runs a legendary command to its end.
  *   - sync_saves (91.1-23): uploads or downloads save files.
  *   - import (91.1-23): verifies an imported folder.
@@ -163,7 +142,6 @@ function libraryInitBoundedCalls(source: string): number {
  *   - uninstall (91.1-23): deletes an install's files.
  *   - repair (91.1-23): verifies and re-downloads an install.
  *   - force_uninstall (91.1-23): `--keep-files` removes the record only.
- *   - apply_mac_arch (91.1-23): an in-memory write and a store write.
  *   - extra_info (91.1-26, G-91.1-4): up to three sequential HTTP fetches (product slug, store-content API, GraphQL sandbox).
  *   - launch_options (91.1-26, G-91.1-4): the cached install info, else `legendary info` up to four times, each a network call.
  *   - list_updateable (91.1-26, G-91.1-4): runs a network update check.
@@ -173,7 +151,6 @@ function libraryInitBoundedCalls(source: string): number {
  *   - refresh (91.1-26, G-91.1-4): legendary's account list, then every title's metadata for the whole account; a fresh sign-in is the slow case.
  *   - clear_cache (91.2-10, research gap 2): three store clears, no child.
  *   - cleanup (91.2-10, research gap 2): runs `legendary cleanup`, which the TS ran fire-and-forget with no timeout; Rust bounds its silence (D-51's idle bound).
- *   - library_init (91.1-23, 91.1-26): stays bounded because Rust bounds its init and sweep at `LIBRARY_INIT_TIMEOUT` (45 s), inside the cap.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_SYNC_SAVES: 'unbounded',
@@ -184,13 +161,10 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_UNINSTALL: 'unbounded',
   RUST_LEGENDARY_REPAIR: 'unbounded',
   RUST_LEGENDARY_FORCE_UNINSTALL: 'bounded',
-  RUST_LEGENDARY_APPLY_MAC_ARCH: 'bounded',
   RUST_LEGENDARY_LIST_UPDATEABLE: 'unbounded',
   RUST_LEGENDARY_GET_INSTALL_INFO: 'unbounded',
   RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
   RUST_LEGENDARY_REFRESH: 'unbounded',
-  RUST_LEGENDARY_LIBRARY_INIT: 'bounded',
-  RUST_LEGENDARY_GAMES_LIST: 'bounded',
   RUST_LEGENDARY_INSTALL: 'unbounded',
   RUST_LEGENDARY_IS_LOGGED_IN: 'bounded',
   RUST_LEGENDARY_LIBRARY_SNAPSHOT: 'bounded',
@@ -199,7 +173,7 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
 
 /**
  * Ops in `OPS` that have no `rustInvoke` channel by design: the shell's sign-in owner calls them in process (`signin_dispatch.rs`), and
- * the native game channels call four more (98-13).
+ * the native game channels call four more (98-13), and 98.2-02 retired three whose channel had no sender.
  * `legendary_probe` lost its channel in 92.3-19, when the TypeScript sign-in probe pass that called it was deleted. Such an op has no
  * wire constant, tuple or router arm.
  */
@@ -210,7 +184,13 @@ const IN_PROCESS_ONLY_OPS: readonly string[] = [
   'legendary_change_install_path',
   'legendary_extra_info',
   'legendary_game_info',
-  'legendary_launch_options'
+  'legendary_launch_options',
+  // 98.2-02 (2026-12-19): no sidecar sender; `legendary_native.rs` calls it in process.
+  'legendary_games_list',
+  // 98.2-02 (2026-12-19): no sidecar sender and no caller by op name. The shell's boot init and arch sweep call the crate's library
+  // functions in process (`legendary_dispatch.rs`); the crate ops stay, and its own golden tests run them.
+  'legendary_apply_mac_arch',
+  'legendary_library_init'
 ]
 
 const OPS = extractConst(libRs, 'OPS')
@@ -314,22 +294,10 @@ describe('legendary channel parity (91-19, D-12)', () => {
     )
   })
 
-  it("library_init's Rust bound ends inside the sidecar's generic rustInvoke cap (G-91.1-4)", () => {
-    const secs = libraryInitTimeoutSeconds(libraryRs)
-    const capMs = rustInvokeCapMs(sidecarRpcTs)
-    expect(secs * 1000).toBeLessThan(capMs)
-    expect(TIMEOUT_CLASS.RUST_LEGENDARY_LIBRARY_INIT).toBe('bounded')
+  it('the legendary_library_init op runs its init and sweep under the one bound (G-91.1-4)', () => {
+    // 98.2-02: its sidecar channel is retired, so there is no longer a rustInvoke cap for the bound to end inside.
     expect(libraryInitBoundedCalls(libRs)).toBe(1)
-  })
-
-  it('the library_init bound extractors throw on a source with nothing to find', () => {
-    expect(() => libraryInitTimeoutSeconds('')).toThrow(
-      /LIBRARY_INIT_TIMEOUT not found/
-    )
-    expect(() => rustInvokeCapMs('')).toThrow(
-      /RUST_INVOKE_TIMEOUT_MS not found/
-    )
-    // The bounded call is counted, so a source without it fails the "exactly once" check instead of throwing.
+    // A source without the call fails the "exactly once" check.
     expect(libraryInitBoundedCalls('')).toBe(0)
   })
 

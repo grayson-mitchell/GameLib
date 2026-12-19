@@ -6,9 +6,9 @@
  * 92.3-16; nile's `launch()` in `nile/games.ts` in 92.3-18). The adapter still carries `spawnClass` for the Rust-side callers.
  *
  * Two kinds of proof, because a manager's `launch()` cannot be driven without a launcher, a prefix and a game:
- * - behaviour: the real runner adapter, over a fake `requestRustInvoke`, sends `spawnClass: 'game'` on `launch_runner_call`
- *   and `launch_wine_command` when the caller sets it and sends nothing (the helper default) when it does not, and every
- *   request passes the same zod schema the sidecar checks before the frame is written;
+ * - behaviour: the real runner adapter, over a fake `requestRustInvoke`, sends `spawnClass: 'game'` on
+ *   `launch_wine_command` when the caller sets it and `helper` when it does not, and every request passes the same zod
+ *   schema the sidecar checks before the frame is written;
  * - source: no call in the manager code names the class.
  */
 import {
@@ -23,22 +23,16 @@ import {
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_LAUNCH_RUNNER_CALL,
-  RUST_LAUNCH_WINE_COMMAND
-} from 'common/types/sidecarTransport'
+import { RUST_LAUNCH_WINE_COMMAND } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { createRunnerStreams } from 'backend/runnerStream'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import LogWriter from 'backend/logger/targetWriter'
 import type { GameSettings } from 'common/types'
-import type { LogFrameTarget } from 'common/types/sidecarTransport'
 
 import { createRunnerAdapter } from '../runnerAdapter'
-import type { RunnerProps } from '../runnerAdapter'
 
-const RESULT = { stdout: '', stderr: '', fullCommand: 'x' }
+const RESULT = { stdout: '', stderr: '' }
 
 function rig() {
   const invokes: Array<{ channel: string; args: unknown[] }> = []
@@ -48,47 +42,15 @@ function rig() {
       return Promise.resolve(RESULT)
     }) as unknown as RustInvokeDeps['requestRustInvoke']
   }
-  const target: LogFrameTarget = { kind: 'runner', runner: 'legendary' }
-  const writer = new LogWriter(target, false)
   const adapter = createRunnerAdapter({
     ...deps,
     streams: createRunnerStreams({ kill: () => Promise.resolve(true) }),
-    getRunnerLogWriter: () => writer,
     flushLogs: () => Promise.resolve()
   })
   return { adapter, invokes }
 }
 
-const runnerProps: RunnerProps = {
-  name: 'legendary',
-  logPrefix: 'Legendary' as RunnerProps['logPrefix'],
-  bin: 'legendary',
-  dir: '/opt/legendary'
-}
-
 describe('the runner adapter carries the spawn class (D-05)', () => {
-  it('sends spawnClass game on launch_runner_call for a launch, and no class for an install', async () => {
-    const r = rig()
-    await r.adapter.callRunner(['launch', 'Fortnite'], runnerProps, {
-      abortId: 'Fortnite',
-      spawnClass: 'game'
-    })
-    await r.adapter.callRunner(['install', 'Fortnite'], runnerProps, {
-      abortId: 'Fortnite'
-    })
-    const [launch, install] = r.invokes
-    expect(launch?.channel).toBe(RUST_LAUNCH_RUNNER_CALL)
-    expect(install?.channel).toBe(RUST_LAUNCH_RUNNER_CALL)
-    const launchRequest = rustInvokeArgs[RUST_LAUNCH_RUNNER_CALL].parse(
-      launch?.args
-    )[0]
-    const installRequest = rustInvokeArgs[RUST_LAUNCH_RUNNER_CALL].parse(
-      install?.args
-    )[0]
-    expect(launchRequest.spawnClass).toBe('game')
-    expect(installRequest).not.toHaveProperty('spawnClass')
-  })
-
   it('sends spawnClass game on launch_wine_command for a game launch, and helper for any other wine command', async () => {
     const r = rig()
     const gameSettings = { winePrefix: '/p' } as GameSettings
@@ -183,21 +145,4 @@ describe('no other call sets the game class (T-88.2-29)', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
-
-  it.each(['gog', 'nile'] as const)(
-    'a %s install through the adapter sends no spawn class',
-    async (name) => {
-      const r = rig()
-      await r.adapter.callRunner(
-        ['install', 'game'],
-        { ...runnerProps, name, bin: name },
-        { abortId: 'game' }
-      )
-      const request = rustInvokeArgs[RUST_LAUNCH_RUNNER_CALL].parse(
-        r.invokes[0]?.args
-      )[0]
-      expect(request.runner.name).toBe(name)
-      expect(request).not.toHaveProperty('spawnClass')
-    }
-  )
 })

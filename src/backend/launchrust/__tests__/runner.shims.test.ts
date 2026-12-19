@@ -11,7 +11,6 @@ import {
   RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_GAMES_RUNNING,
   RUST_LAUNCH_RUNNER_ABORT,
-  RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_TRACKED_KILL,
@@ -26,7 +25,6 @@ import type { RunnerChildHandle } from 'backend/runnerStream'
 import {
   registerRunnerOutputListener,
   runnerAbort,
-  runnerCall,
   runnerKill,
   gamesList,
   gamesRunning,
@@ -35,11 +33,7 @@ import {
   trackedKillAll,
   wineCommandRun
 } from '../runner'
-import type {
-  RunnerCallRequest,
-  SpawnAsyncRequest,
-  WineCommandRequest
-} from '../runner'
+import type { SpawnAsyncRequest, WineCommandRequest } from '../runner'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -55,80 +49,6 @@ function fakeTransport(answer: unknown): RustInvokeDeps & {
     }) as unknown as RustInvokeDeps['requestRustInvoke']
   }
 }
-
-const call: RunnerCallRequest = {
-  streamId: 'runner-stream-1',
-  commandParts: ['launch', '1234', '--offline'],
-  runner: {
-    name: 'legendary',
-    bin: '/opt/legendary',
-    dir: '/opt',
-    logPrefix: 'Legendary'
-  },
-  env: [
-    ['ZED', '1'],
-    ['ALPHA', '2']
-  ],
-  logTargets: [
-    {
-      target: {
-        kind: 'game',
-        appName: '1234',
-        runner: 'legendary',
-        type: 'launch'
-      },
-      rotate: true
-    },
-    { target: { kind: 'runner', runner: 'legendary' }, disabled: false }
-  ],
-  logSanitizer: 'gogAuth',
-  abortId: '1234',
-  observe: true
-}
-
-describe('runnerCall', () => {
-  it('sends one launch_runner_call call carrying the request object and answers what Rust did', async () => {
-    const reply = { stdout: 'ok', stderr: '', fullCommand: 'legendary launch' }
-    const deps = fakeTransport(reply)
-    expect(await runnerCall(deps, call)).toBe(reply)
-    expect(deps.calls).toEqual([[RUST_LAUNCH_RUNNER_CALL, [call]]])
-    expect(RUST_LAUNCH_RUNNER_CALL).toBe('launch_runner_call')
-  })
-
-  it('sends a request that passes the channel schema, and the schema refuses a stray key, a runner, a target kind and a short pair', async () => {
-    const deps = fakeTransport({})
-    await runnerCall(deps, call)
-    for (const [, args] of deps.calls) {
-      expect(() =>
-        rustInvokeArgs[RUST_LAUNCH_RUNNER_CALL].parse(args)
-      ).not.toThrow()
-    }
-    const schema = rustInvokeArgs[RUST_LAUNCH_RUNNER_CALL]
-    const bare = {
-      commandParts: ['x'],
-      runner: { name: 'gog', bin: '/b', logPrefix: 'Gog' }
-    }
-    expect(() => schema.parse([bare])).not.toThrow()
-    expect(() => schema.parse([{ ...bare, extra: 1 }])).toThrow()
-    expect(() =>
-      schema.parse([{ ...bare, runner: { ...bare.runner, name: 'epic' } }])
-    ).toThrow()
-    expect(() =>
-      schema.parse([{ ...bare, logTargets: [{ target: { kind: '/etc/x' } }] }])
-    ).toThrow()
-    expect(() => schema.parse([{ ...bare, env: [['ONLY-KEY']] }])).toThrow()
-    expect(() => schema.parse([{ ...bare, env: [['A', 'b', 'c']] }])).toThrow()
-    expect(() => schema.parse([])).toThrow()
-  })
-
-  it('rejects with what the transport rejected with, with no TypeScript fallback', async () => {
-    const deps = fakeTransport(new Error('launch_runner_call:not-ready'))
-    await expect(runnerCall(deps, call)).rejects.toThrow(
-      'launch_runner_call:not-ready'
-    )
-    expect(deps.calls).toHaveLength(1)
-  })
-})
 
 /** A table over a transport, a registry with the listener installed and a way to send a frame as the shell does. */
 function rig() {

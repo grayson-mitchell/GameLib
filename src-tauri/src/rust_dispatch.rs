@@ -247,15 +247,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::KnownfixFetchRemote => {
             knownfix_dispatch::rpc_knownfix_fetch_remote(args)
         }
-        RustInvokeChannel::KnownfixApplyRegistry => {
-            knownfix_dispatch::rpc_knownfix_apply_registry(args)
-        }
-        RustInvokeChannel::KnownfixResolveOverlayEnv => {
-            knownfix_dispatch::rpc_knownfix_resolve_overlay_env(args)
-        }
-        RustInvokeChannel::KnownfixReportDetected => {
-            knownfix_dispatch::rpc_knownfix_report_detected(args)
-        }
         RustInvokeChannel::LaunchEpicServiceOffline => {
             launch_dispatch::rpc_launch_epic_service_offline(args)
         }
@@ -264,7 +255,6 @@ pub(crate) fn dispatch_rust_channel(
             launch_dispatch::rpc_launch_readopted_announce(args)
         }
         RustInvokeChannel::LaunchWindowRaise => launch_dispatch::rpc_launch_window_raise(args),
-        RustInvokeChannel::LaunchRunnerCall => launch_dispatch::rpc_launch_runner_call(args),
         RustInvokeChannel::LegendaryInstall => legendary_dispatch::rpc_legendary_install(args),
         RustInvokeChannel::LegendaryUpdate => legendary_dispatch::rpc_legendary_update(args),
         RustInvokeChannel::LegendaryIsLoggedIn => {
@@ -272,9 +262,6 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::LegendaryLibrarySnapshot => {
             legendary_dispatch::rpc_legendary_library_snapshot(args)
-        }
-        RustInvokeChannel::LegendaryGamesList => {
-            legendary_dispatch::rpc_legendary_op("legendary_games_list", args)
         }
         RustInvokeChannel::LegendaryRepair => {
             legendary_dispatch::rpc_legendary_op("legendary_repair", args)
@@ -297,14 +284,8 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryCleanup => {
             legendary_dispatch::rpc_legendary_op("legendary_cleanup", args)
         }
-        RustInvokeChannel::LegendaryApplyMacArch => {
-            legendary_dispatch::rpc_legendary_op("legendary_apply_mac_arch", args)
-        }
         RustInvokeChannel::LegendaryForceUninstall => {
             legendary_dispatch::rpc_legendary_op("legendary_force_uninstall", args)
-        }
-        RustInvokeChannel::LegendaryLibraryInit => {
-            legendary_dispatch::rpc_legendary_op("legendary_library_init", args)
         }
         RustInvokeChannel::LegendaryRefresh => {
             legendary_dispatch::rpc_legendary_op("legendary_refresh", args)

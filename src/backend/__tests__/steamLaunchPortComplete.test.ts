@@ -1155,8 +1155,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 219 -> 216 at Phase 98.2 plan 98.2-01 (2026-12-19): the two funnel hook twin rows and the funnel hook glue row left with
  * `launchrust/funnelHooks.ts`; measured 216.
+ *
+ * 216 -> 214 at Phase 98.2 plan 98.2-02 (2026-12-19): the `runnerCall` row left `engineWineShimSchedule.test.ts` and the
+ * `settleExecResult` row left `launchPortComplete.test.ts` with their exports; measured 214.
  */
-const PHASE_97_ROWS_FLOOR = 216
+const PHASE_97_ROWS_FLOOR = 214
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

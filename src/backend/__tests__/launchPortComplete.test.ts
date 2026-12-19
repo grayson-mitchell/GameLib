@@ -689,7 +689,7 @@ describe('runnerOraclePortComplete', () => {
  *
  * `forbiddenIdentifiers` is the runner-internal names with no surviving use, each checked with `git grep -w` on
  * 2026-11-27 after the deletion: `RunnerProps` and `WineCommandResult` moved to `runnerAdapter.ts` and `CommandRunner` is
- * `services/types.ts`'s, so none of the three is listed. The two `defines no` tests hold the utils names, which live on
+ * `services/types.ts`'s, so none of the three is listed (`RunnerProps` has since gone with `callRunner`, 98.2-02). The two `defines no` tests hold the utils names, which live on
  * as op and shim names elsewhere.
  */
 const COMMAND_RUNNER: SliceSpec = {
@@ -892,10 +892,10 @@ const RUNNER_SURVIVOR_FILES = ['src/backend/launchrust/runner.ts'] as const
 /**
  * The interim glue 88.2 leaves, a named table with the phase that deletes each name (88.2-24, D-25, ROADMAP 88.2 SC4).
  * These are not schedule rows: they are adapters and a stream table around the shims, not shims themselves.
- * `runnerAdapter.ts` gives every manager the old `commandRunner` shape over the runner transport (`createRunnerAdapter`, the
- * two reply settlers, and the types `RunnerProps`, `WineCommandResult`, `RunnerAdapter` and the call-option types), and
+ * `runnerAdapter.ts` gives every manager the old `commandRunner` shape over the command transport (`createRunnerAdapter`, the
+ * wine reply settler, and the types `WineCommandResult` and `RunnerAdapter`), and
  * leaves with the 98 managers and boot glue (97.3-16: the sidecar `commandRunner` has live consumers, so it is kept and dated by them); `runnerStream.ts` (`createRunnerStreams` and the stream types)
- * holds the callbacks a caller of `callRunner` or `runWineCommand` watches its output through, and `spawnAsync.ts`
+ * holds the callbacks a caller of `runWineCommand` or `spawnAsync` watches its output through, and `spawnAsync.ts`
  * (`createSpawnAsync` and the `SpawnAsync` type) is the `spawnAsync` adapter over `launch_spawn_async`; both leave with the
  * managers' own phase (98). A type export is no value, so the walk behind `survivorDiff` does not list it.
  */
@@ -905,15 +905,9 @@ const RUNNER_INTERIM_GLUE: readonly SurvivorRow[] = [
     name: 'createRunnerAdapter',
     // 97.3-16 (D-03): 97 -> 98, last caller the adapter (runnerAdapter.ts), which the 98 boot glue and managers retire.
     // 98-02 (2026-12-17): 98 -> 98.3. The adapter's `runWineCommand` serves `shutdownWine` in `utils.ts` (the `kill` channel, 98.3), so the
-    // adapter is built until then; `callRunner`, its other member, has no non-test caller.
+    // adapter is built until then. 98.2-02 (2026-12-19): `callRunner`, its other member, and the `settleExecResult` row that
+    // served it are deleted with the `launch_runner_call` channel.
     deletedBy: 98.3
-  },
-  {
-    file: 'src/backend/runnerAdapter.ts',
-    name: 'settleExecResult',
-    // 97.3-16 (D-03): 97 -> 98. The adapter is built at sidecar/bootstrap.ts and still serves `commandRunner.callRunner` and `runWineCommand` (nile/library.ts, nile/setup.ts, storeManagerCommon/games.ts, utils.ts shutdownWine); `settleExecResult` is called only inside it.
-    // 98-02 (2026-12-17): 98 -> 98.2. `settleExecResult` serves `callRunner` alone, which has no non-test caller; the adapter's wine command member outlives it (98.3).
-    deletedBy: 98.2
   },
   {
     file: 'src/backend/runnerAdapter.ts',
@@ -983,20 +977,22 @@ describe('commandRunnerSurvivors', () => {
     (RUNNER_SURVIVOR_FILES as readonly string[]).includes(r.file)
   )
 
-  it('anti-vacuity: the runner shim file is read and 9 rows are scheduled, and the glue table names 5 survivors in 3 files', () => {
+  it('anti-vacuity: the runner shim file is read and 8 rows are scheduled, and the glue table names 4 survivors in 3 files', () => {
     // 10 rows (runnerCall, runnerKill, runnerAbort, wineCommandRun, winePathGet, spawnAsyncRun, trackedKill, trackedKillAll,
     // gamesRunning, askForceUninstall) and two wiring helpers; `scriptRun` left in 88.3-19 (was 11, measured 2026-11-27).
     // 92.1-17: 9, `winePathGet` and `askForceUninstall` were deleted with the GOG TypeScript, their last caller (measured 2026-12-13;
     // the `registerLaunchManagerHooks` wiring moved to the `trackedKill` row).
-    assertAtOrAboveFloor('runner shim rows', shimRows.length, 9)
+    // 98.2-02 (2026-12-19): 9 -> 8, the `runnerCall` row is deleted with the `launch_runner_call` channel (measured 8).
+    assertAtOrAboveFloor('runner shim rows', shimRows.length, 8)
     for (const file of RUNNER_SURVIVOR_FILES) {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
       expect(shimRows.some((r) => r.file === file)).toBe(true)
     }
+    // 98.2-02 (2026-12-19): 5 -> 4, the `settleExecResult` row is deleted with `callRunner` (measured 4).
     assertAtOrAboveFloor(
       'runner interim glue rows',
       RUNNER_INTERIM_GLUE.length,
-      5
+      4
     )
     for (const file of RUNNER_INTERIM_GLUE_FILES) {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
@@ -1270,7 +1266,7 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 7 shim files are read, 16 rows are scheduled in them, and the glue table names the exports in its files', () => {
+  it('anti-vacuity: 7 shim files are read, 15 rows are scheduled in them, and the glue table names the exports in its files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     // 97.3-09: 12 -> 11 files and 44 -> 43 rows (`launchrust/flights.ts` and its one row, `launchFlightEnd`, are deleted).
@@ -1285,7 +1281,8 @@ describe('launchSurvivors', () => {
     // 92.3-20: 34 -> 20 (the 14 rows deleted with `builders.ts`, `prepare.ts` and the known-fix launch-override shims; measured 20).
     // 98-06: 19 -> 18 (`engineDialogDisplayed` is deleted with the sidecar's `dialogDisplayed` handler; measured 18).
     // 98.2-01 (2026-12-19): 18 -> 16 (the `answerFunnelHook` and `hookRefusal` rows are deleted with that file; measured 16).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 16)
+    // 98.2-02 (2026-12-19): 16 -> 15 (the `runnerCall` row; measured 15).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 15)
     // 97.3-15: 17 -> 15 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted).
     // 92.3-20: 15 -> 5 (`launchAdapters.ts`, `knownFixLaunchReply.ts` and the `launchBuilderReply.ts` settlers are deleted; measured 5).
     // 98.2-01 (2026-12-19): 5 -> 4 (the `answerFunnelHook` glue row is deleted with its file; measured 4).
