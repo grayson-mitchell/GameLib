@@ -327,8 +327,17 @@ pub(crate) async fn move_with(env: MoveEnv, request: MoveRequest) -> Result<(), 
     if env.shutdown.token().is_cancelled() {
         return Err(SHUTTING_DOWN.to_string());
     }
-    let _ = (registrant, request);
-    Err("moveInstall:not-built".to_string())
+    on_plain_thread("moveInstall", move || {
+        let _held = registrant;
+        move_game(
+            &request,
+            &ProdPorts {
+                env: &env,
+                request: &request,
+            },
+        )
+    })
+    .await?
 }
 
 /// The native context the boot built, for a caller that has none of its own.
@@ -407,7 +416,8 @@ impl MoveShell for ProdShell {
         match (&self.host, &self.engine.ui) {
             // The `notify` send's own body: skipped in Steam Deck game mode, delivered off this thread.
             (Some(host), _) => {
-                if app_shell_native::run_notify(host, title.to_string(), body.to_string()).is_err() {
+                if app_shell_native::run_notify(host, title.to_string(), body.to_string()).is_err()
+                {
                     shell_log("move: the notification could not be shown");
                 }
             }
@@ -439,6 +449,7 @@ mod tests {
     use std::time::Duration;
 
     /// The fixtures' Steam game.
+    #[cfg(unix)]
     const STEAM_APP: &str = "440";
 
     /// Keeps every renderer push.
@@ -625,8 +636,13 @@ mod tests {
     impl Rig {
         fn new() -> Rig {
             let home = FakeHome::new("gamelib-move-");
-            // The real path, so that what the folder checks resolve still reads as under the root.
-            let root = fs::canonicalize(home.root()).unwrap();
+            // The real path, so that what the folder checks resolve still reads as under the root. Windows runs no
+            // folder check, and its canonical form is not the spelling the path guard sees from the renderer.
+            let root = if cfg!(unix) {
+                fs::canonicalize(home.root()).unwrap()
+            } else {
+                home.root().to_path_buf()
+            };
             fs::create_dir_all(root.join("home")).unwrap();
             fs::create_dir_all(root.join("moved")).unwrap();
             fs::write(
@@ -774,7 +790,10 @@ mod tests {
             );
             assert_eq!(sent[0][2]["protectedRoots"], rig.roots(), "{op}");
             // GOG's op names the other installs; Amazon's takes no titles.
-            assert_eq!(sent[0][2].get("knownTitles").is_some(), op.starts_with("gog"));
+            assert_eq!(
+                sent[0][2].get("knownTitles").is_some(),
+                op.starts_with("gog")
+            );
             assert_eq!(rig.statuses(), ["moving", "done"]);
             assert_eq!(rig.shell.called("notify").len(), 2);
             assert!(rig.pushed("showDialog").is_empty());
