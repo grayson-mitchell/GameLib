@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
 status: executing
-stopped_at: Completed 98.2-03-PLAN.md
-last_updated: "2026-12-19T02:51:26.456Z"
+stopped_at: Completed 98.2-04-PLAN.md
+last_updated: "2026-12-19T03:59:01.807Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: 9b811ce720bc9afcf7ef16e6e3330ecb379874c1
+state_head: db5e0fdd39cc650023129873e79bbfeb784709ba
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 944
+  completed_plans: 945
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
-Plan: 4 of 25
+Plan: 5 of 25
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
@@ -1052,6 +1052,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.2 P01 | 37min | 2 tasks | 51 files |
 | Phase 98.2 P02 | 52min | 2 tasks | 31 files |
 | Phase 98.2 P03 | 28min | 2 tasks | 21 files |
+| Phase 98.2 P04 | 63min | 3 tasks | 138 files |
 
 ## Accumulated Context
 
@@ -2551,6 +2552,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.2]: 98.2-02: legendary games_list, apply_mac_arch and library_init crate ops stay, listed in-process only; no orphaned channel has a 98.2 owner
 - [Phase 98.2]: 98.2-03: protected_roots_now takes &EngineCtx; every renderer-triggered removal awaits the settings barrier before calling it
 - [Phase 98.2]: 98.2-03: trust-rooted removals of GameLib's own data keep short root lists for now (deferred-items.md)
+- [Phase 98.2]: The three Steam game-page actions refuse only wrong type or arity in the contract; a bad appId answers the closed value with no crate call (98.2-04)
+- [Phase 98.2]: EOS overlay runs already register under the overlay app name, so abort needed no registration change (98.2-04)
 
 ### Pending Todos
 
@@ -3016,8 +3019,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T02:50:48.830Z
-Stopped at: Completed 98.2-03-PLAN.md
+Last session: 2026-12-19T03:58:25.887Z
+Stopped at: Completed 98.2-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
