@@ -33,8 +33,8 @@ const RUNNER_FLOORS: [(&str, usize); 5] = [
     ("steam", 57),
 ];
 
-/// The runners whose arms are not ported yet. Their cases are counted and skipped.
-const PENDING_RUNNERS: &[&str] = &["legendary", "nile", "sideload", "steam"];
+/// The runners whose arms are not ported yet (98.2-19 empties the list). Their cases are counted and skipped.
+const PENDING_RUNNERS: &[&str] = &["steam"];
 
 /// The argument of each move op the shell puts the census into (`CENSUS_OPS`, `safety_dispatch.rs`).
 const CENSUS_SLOTS: [(&str, usize); 3] = [
