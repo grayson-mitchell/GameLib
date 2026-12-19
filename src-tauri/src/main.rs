@@ -180,6 +180,7 @@ mod sidecar_served_ledger;
 mod sideload_dispatch;
 mod signin_dispatch;
 mod single_instance;
+mod steam_refresh_facts;
 // Wired by the services assembly (`steamsvc_dispatch`, 90-14). The dev-vault and keyring constructors the
 // production path does not name are reached by tests only.
 #[allow(dead_code)]
@@ -2642,6 +2643,7 @@ mod tests {
         "steaminstall_dispatch.rs",
         "steamlaunch_dispatch.rs",
         "steamlib_dispatch.rs",
+        "steam_refresh_facts.rs",
         "steam_secrets.rs",
         "steampoll_dispatch.rs",
         "steamsvc_dispatch.rs",
@@ -2755,6 +2757,7 @@ mod tests {
         include_str!("steaminstall_dispatch.rs"),
         include_str!("steamlaunch_dispatch.rs"),
         include_str!("steamlib_dispatch.rs"),
+        include_str!("steam_refresh_facts.rs"),
         include_str!("steam_secrets.rs"),
         include_str!("steampoll_dispatch.rs"),
         include_str!("steamsvc_dispatch.rs"),

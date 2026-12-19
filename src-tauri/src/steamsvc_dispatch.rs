@@ -740,12 +740,17 @@ pub(crate) fn install_steamsvc(app: &AppHandle, store_host: &StoreHost, user_dat
         shell_eprintln!("[shell] steamsvc not installed: no home directory");
         return false;
     };
-    let Some(built) = build_services(app, store_host, user_data, PathBuf::from(home)) else {
+    let Some(built) = build_services(app, store_host, user_data, PathBuf::from(&home)) else {
         shell_eprintln!(
             "[shell] steamsvc not installed: a store or the known-fix context is missing"
         );
         return false;
     };
+    steam_refresh_facts::install_profile(steam_refresh_facts::ProfileFacts {
+        user_data: user_data.to_path_buf(),
+        home: PathBuf::from(&home),
+        is_mac: cfg!(target_os = "macos"),
+    });
     let installed = services::install(Arc::new(built));
     shell_eprintln!(
         "[shell] steamsvc: {}",
@@ -1040,14 +1045,23 @@ fn decode_refresh(args: &[Value]) -> Result<RefreshCall, String> {
     }
 }
 
+/// The call one Refresh runs: the roots are Rust's ([`steam_refresh_facts`], T-98.2-31), whatever the caller sent.
+fn refresh_call(sent: RefreshCall) -> Result<RefreshCall, String> {
+    Ok(RefreshCall {
+        roots: steam_refresh_facts::refresh_roots_now()?,
+        in_flight: sent.in_flight,
+    })
+}
+
 /// `steamsvc_refresh`: one whole Steam Refresh in Rust. The answer is `{exec}`, with `exec` always an
 /// object: a Refresh that did not sync names its reason word in `stderr` (quick 261205-402). An `Err` means the call
 /// did not run (bad args, the services not installed, the runtime, an encode failure), never a Refresh that failed.
 /// The log line names `done` or the reason word, a fixed vocabulary, never the detail.
 pub(crate) fn rpc_steamsvc_refresh(args: &[Value]) -> Result<Value, String> {
     SteamsvcRefreshArgs::from_args(args)?;
-    let call = decode_refresh(args)?;
+    let sent = decode_refresh(args)?;
     let svc = installed()?;
+    let call = refresh_call(sent)?;
     let outcome = asyncapi::block_on(svc.refresh(call))?;
     shell_eprintln!(
         "[shell] steamsvc_refresh: {}",
@@ -1830,6 +1844,43 @@ mod tests {
         assert!(decode_refresh(&[]).is_err());
     }
 
+    /// The refresh facts over `home`'s profile, as `install_steamsvc` installs them beside the services.
+    fn install_facts(home: &FakeHome) {
+        steam_refresh_facts::install_profile(steam_refresh_facts::ProfileFacts {
+            user_data: home.root().join("userData"),
+            home: home.root().to_path_buf(),
+            is_mac: false,
+        });
+    }
+
+    #[test]
+    fn a_refresh_scans_the_roots_rust_reads_and_ignores_the_callers() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        install_facts(&home);
+        std::fs::create_dir_all(home.root().join("userData")).expect("userData");
+        std::fs::write(
+            home.root().join("userData/config.json"),
+            json!({ "defaultSettings": { "defaultSteamPath": "/rust/steam" } }).to_string(),
+        )
+        .expect("config.json");
+        let sent = decode_refresh(&one(json!({
+            "roots": {
+                "steamRoot": "/caller/steam",
+                "bottleSteamappsRoot": "/caller/bottle",
+                "bridgeBottles": [{ "name": "b", "steamappsDir": "/caller/b" }],
+                "bridgeRootByApp": { "10": "/caller/b" }
+            },
+            "inFlight": []
+        })))
+        .expect("the sent call");
+        let call = refresh_call(sent).expect("the call");
+        assert_eq!(call.roots.steam_root, "/rust/steam");
+        assert_eq!(call.roots.bottle_steamapps_root, None);
+        assert!(call.roots.bridge_bottles.is_empty());
+        assert_eq!(call.roots.bridge_root_by_app, None);
+    }
+
     #[test]
     fn the_session_handlers_answer_the_wire_shapes_over_a_signed_out_profile() {
         let _turn = slot_turn();
@@ -1898,6 +1949,7 @@ mod tests {
         let _turn = slot_turn();
         let home = FakeHome::new("gamelib-steamsvc-shell-");
         services::install_for_test(fake_services(&home, None));
+        install_facts(&home);
         let root = home.root().join("steam").to_string_lossy().into_owned();
         let args = one(json!({ "roots": { "steamRoot": root }, "inFlight": [] }));
         let answer = std::thread::spawn(move || rpc_steamsvc_refresh(&args))

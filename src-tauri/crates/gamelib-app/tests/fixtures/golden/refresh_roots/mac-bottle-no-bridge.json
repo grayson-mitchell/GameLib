@@ -1,0 +1,25 @@
+{
+  "description": "the provisioned default bottle; the retired shared bridge bottle and a non-numeric one are no bridge bottle",
+  "platform": "darwin",
+  "tree": {
+    "dirs": [
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps"
+    ],
+    "files": [
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/cxbottle.conf",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-abc/cxbottle.conf"
+    ]
+  },
+  "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+  "bottleConfig": {},
+  "libraryIds": [
+    "570"
+  ],
+  "unresolvable": [],
+  "roots": {
+    "steamRoot": "<HOME>/Library/Application Support/Steam",
+    "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps"
+  }
+}

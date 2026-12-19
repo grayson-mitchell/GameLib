@@ -1,0 +1,22 @@
+{
+  "description": "a stored bottleName that was never created leaves the bottle root null, whatever wineCrossoverBottle holds",
+  "platform": "darwin",
+  "tree": {
+    "dirs": [
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps"
+    ],
+    "files": [
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf"
+    ]
+  },
+  "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+  "bottleConfig": {
+    "bottleName": "Missing"
+  },
+  "libraryIds": [],
+  "unresolvable": [],
+  "roots": {
+    "steamRoot": "<HOME>/Library/Application Support/Steam",
+    "bottleSteamappsRoot": null
+  }
+}

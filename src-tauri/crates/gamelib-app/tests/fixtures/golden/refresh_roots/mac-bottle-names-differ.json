@@ -1,0 +1,23 @@
+{
+  "description": "provisioned is read for bottleName, the steamapps root for wineCrossoverBottle, here under the 32-bit layout",
+  "platform": "darwin",
+  "tree": {
+    "dirs": [
+      "Library/Application Support/CrossOver/Bottles/Renamed/drive_c/Program Files/Steam/steamapps"
+    ],
+    "files": [
+      "Library/Application Support/CrossOver/Bottles/Provisioned/cxbottle.conf"
+    ]
+  },
+  "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+  "bottleConfig": {
+    "bottleName": "Provisioned",
+    "wineCrossoverBottle": "Renamed"
+  },
+  "libraryIds": [],
+  "unresolvable": [],
+  "roots": {
+    "steamRoot": "<HOME>/Library/Application Support/Steam",
+    "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/Renamed/drive_c/Program Files/Steam/steamapps"
+  }
+}
