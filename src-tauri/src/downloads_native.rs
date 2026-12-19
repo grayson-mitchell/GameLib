@@ -12,6 +12,9 @@
 //! arguments and in a queue element's `params`.
 //!
 //! A verdict is a boolean: nothing here reports what was wrong, so no argument text can reach a log (T-93-12).
+//!
+//! [`note_queued_update`] is what a queued element changes besides the queue: an attended Steam update re-arms the game's
+//! auto-update (98.2-21).
 
 use serde_json::Value;
 
@@ -20,6 +23,7 @@ use crate::sideload_dispatch::{
     short_text, strict_object, text_within, texts_4096, FieldCheck, EXTRA_INFO_FIELDS,
     INSTALLED_INFO_FIELDS,
 };
+use crate::updates_native::clear_attempt;
 
 type Field = (&'static str, bool, FieldCheck);
 
@@ -238,7 +242,15 @@ fn update_params(value: &Value) -> bool {
 
 /// An attended Steam update re-arms the game's auto-update: its recorded attempt is dropped. An unattended update, an
 /// install and another store's update change nothing. Called once an element is queued.
-pub(crate) fn note_queued_update(_element: &Value) {}
+pub(crate) fn note_queued_update(element: &Value) {
+    let text = |pointer: &str| element.pointer(pointer).and_then(Value::as_str);
+    let attended = element.pointer("/params/unattended") != Some(&Value::Bool(true));
+    if text("/type") == Some("update") && text("/params/runner") == Some("steam") && attended {
+        if let Some(app_id) = text("/params/appName") {
+            clear_attempt(app_id);
+        }
+    }
+}
 
 /// `DMStatus`.
 fn status(value: &Value) -> bool {

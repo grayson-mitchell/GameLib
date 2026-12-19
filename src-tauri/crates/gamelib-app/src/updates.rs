@@ -7,7 +7,8 @@
 //! leaves the others. One game's failure is a warning and leaves the others. The games are handled one at a time.
 //!
 //! Steam has one detection pass for both of its lists: every stale title gets a badge, and only a stale bridge title
-//! that was not already tried for its target build is a candidate.
+//! that was not already tried for its target build is a candidate. An unattended Steam update is recorded as tried when
+//! it is queued (the TypeScript recorded it later, when the bridge ran it).
 
 use serde_json::Value;
 
@@ -243,6 +244,18 @@ fn steam_candidates<'a>(ports: &dyn UpdatePorts, states: &'a [SteamState]) -> Ve
     candidates
 }
 
+/// Records the queued update as this session's attempt for the state's target build, so a failed update is not queued
+/// again for the same build.
+fn record_attempt(ports: &dyn UpdatePorts, state: &SteamState) {
+    ports.note_auto_update_attempt(&state.app_id, state.target_build.as_deref());
+    let line = format!(
+        "Steam: auto-update attempt recorded for appId {} (build {}); not retried for this build this session",
+        state.app_id,
+        state.target_build.as_deref().unwrap_or("*")
+    );
+    say(ports, Level::Info, Scope::Store(Runner::Steam), line, None);
+}
+
 /// Steam: one detection pass answers both lists. A failed pass is no update, and never the store's failure.
 fn check_steam(ports: &dyn UpdatePorts, auto: bool) -> Vec<String> {
     let detection = ports.detect_steam_updates();
@@ -273,7 +286,9 @@ fn check_steam(ports: &dyn UpdatePorts, auto: bool) -> Vec<String> {
                     if ports.stopped() {
                         break;
                     }
-                    auto_update(ports, Runner::Steam, &state.app_id);
+                    if auto_update(ports, Runner::Steam, &state.app_id) {
+                        record_attempt(ports, state);
+                    }
                 }
             }
         }

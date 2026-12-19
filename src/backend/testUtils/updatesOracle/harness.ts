@@ -42,7 +42,7 @@ const FIXTURES_ROOT = join(
 export const PINNED_NOW_MS = 1_700_000_000_000
 
 /** The stores whose list is one Rust op answering app names. */
-export type ListedRunner = 'gog' | 'legendary' | 'nile'
+type ListedRunner = 'gog' | 'legendary' | 'nile'
 
 const LISTED: readonly ListedRunner[] = ['gog', 'legendary', 'nile']
 
@@ -60,7 +60,7 @@ interface Rejects {
 }
 
 /** One Steam update state a case names; the rest of the shape is filled in. */
-export interface SteamStateSeed {
+interface SteamStateSeed {
   appId: string
   kind?: 'bridge' | 'registered'
   state?: 'stale' | 'current' | 'unknown'
@@ -117,13 +117,13 @@ interface FakeGame {
 }
 
 /** The queue `autoUpdate` reads and writes. */
-export interface FakeQueue {
+interface FakeQueue {
   info: () => Promise<unknown>
   enqueue: (element: unknown) => Promise<void>
 }
 
 /** The part of the built managers the recorder touches. */
-export interface Managers {
+interface Managers {
   library: Record<Runner, { getGame: (appName: string) => unknown }>
 }
 
@@ -199,11 +199,12 @@ function inputOf(testCase: UpdateCase): UpdateGolden['input'] {
   const apps: [Runner, string][] = []
   for (const runner of LISTED) {
     const list = lists[runner]
-    if (!rejects(list)) apps.push(...list.map((app) => [runner, app] as const))
+    if (!rejects(list))
+      apps.push(...list.map((app): [Runner, string] => [runner, app]))
   }
   if (!rejects(steamSeed)) {
     apps.push(
-      ...steamSeed.map((state) => ['steam', state.appId] as [Runner, string])
+      ...steamSeed.map((state): [Runner, string] => ['steam', state.appId])
     )
   }
   const games: Record<string, GameSeed> = {}
@@ -248,12 +249,13 @@ export async function runUpdateCase(
   const reply = <T>(answer: T | Rejects): Promise<T> =>
     inTurn(() => {
       if (rejects(answer)) throw new Error(answer.error)
-      return structuredClone(answer as T)
+      return structuredClone(answer)
     })
 
   wiring.captureLog((level, message, prefix) => {
     // The code under test logs either one string or `[text, error]`.
-    const [text, error] = Array.isArray(message) ? message : [message]
+    const parts = (Array.isArray(message) ? message : [message]) as unknown[]
+    const [text, error] = parts
     effects.push({
       log: level,
       prefix: prefix === undefined || prefix === '' ? 'General' : prefix,

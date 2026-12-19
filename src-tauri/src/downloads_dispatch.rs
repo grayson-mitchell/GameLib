@@ -336,13 +336,16 @@ pub(crate) fn enqueue_in(slot: &Slot, args: &[Value]) -> Result<Value, String> {
         return Err([op, ":bad-args"].concat());
     }
     let handle = slot.get().ok_or_else(|| not_ready(op))?;
-    let element = Json::from(decoded.element);
+    let element = Json::from(decoded.element.clone());
     // A `rustInvoke` arm runs on a worker thread of its own, so it can drive the runtime.
     let sent = tauri::async_runtime::block_on(async {
         tokio::time::timeout(ENQUEUE_BOUND, handle.enqueue(element)).await
     });
     match sent {
-        Ok(Ok(())) => Ok(Value::Null),
+        Ok(Ok(())) => {
+            downloads_native::note_queued_update(&decoded.element);
+            Ok(Value::Null)
+        }
         Ok(Err(_)) => Err([op, ":closed"].concat()),
         Err(_) => Err([op, ":busy"].concat()),
     }
@@ -559,9 +562,13 @@ async fn enqueue_call(
     let Some(params) = args.into_iter().next() else {
         return Err(native_router::invalid_args(channel, &[], &["too_small"]));
     };
-    let element = Json::from(queued_element(kind, params, now_ms()));
+    let queued = queued_element(kind, params, now_ms());
+    let element = Json::from(queued.clone());
     match tokio::time::timeout(ENQUEUE_BOUND, handle.enqueue(element)).await {
-        Ok(Ok(())) => Ok(Value::Null),
+        Ok(Ok(())) => {
+            downloads_native::note_queued_update(&queued);
+            Ok(Value::Null)
+        }
         Ok(Err(_)) => Err([channel, ":closed"].concat()),
         Err(_) => Err([channel, ":busy"].concat()),
     }
@@ -1032,7 +1039,11 @@ mod tests {
             queued["params"] = steam(app);
             queued["params"]["unattended"] = json!(unattended);
             enqueue_in(slot, &[queued]).unwrap();
-            assert_eq!(attempts.was_attempted(app, Some("123")), unattended, "{app}");
+            assert_eq!(
+                attempts.was_attempted(app, Some("123")),
+                unattended,
+                "{app}"
+            );
         }
     }
 

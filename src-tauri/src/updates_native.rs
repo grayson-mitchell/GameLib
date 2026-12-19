@@ -16,7 +16,7 @@
 use super::*;
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use gamelib_app::uninstall::Runner;
 use gamelib_app::updates::{check_updates, Level as LineLevel, Line, Scope, UpdatePorts};
@@ -118,7 +118,12 @@ impl UpdateShell for ProdShell {
     }
 }
 
-/// The Steam apps an unattended update was queued for this session, each with the target build it was queued for.
+/// Recorded when the attempt had no known target build: it matches any target until cleared.
+const ANY_BUILD: &str = "*";
+
+/// The Steam apps an unattended update was queued for this session, each with the target build it was queued for. A
+/// queued update that fails leaves the game stale; without this the next check would queue the same build again. Process
+/// memory only, never persisted: a restart tries again.
 #[derive(Default)]
 pub(crate) struct Attempts {
     by_app: Mutex<HashMap<String, String>>,
@@ -126,14 +131,25 @@ pub(crate) struct Attempts {
 
 impl Attempts {
     /// Records an unattended update of `app_id` for `target_build`.
-    pub(crate) fn note(&self, _app_id: &str, _target_build: Option<&str>) {}
+    pub(crate) fn note(&self, app_id: &str, target_build: Option<&str>) {
+        let build = target_build.unwrap_or(ANY_BUILD);
+        self.locked().insert(app_id.to_string(), build.to_string());
+    }
 
     /// Drops the record of `app_id`.
-    pub(crate) fn clear(&self, _app_id: &str) {}
+    pub(crate) fn clear(&self, app_id: &str) {
+        self.locked().remove(app_id);
+    }
 
     /// Whether an unattended update of `app_id` was already queued for `target_build`.
-    pub(crate) fn was_attempted(&self, _app_id: &str, _target_build: Option<&str>) -> bool {
-        false
+    pub(crate) fn was_attempted(&self, app_id: &str, target_build: Option<&str>) -> bool {
+        self.locked()
+            .get(app_id)
+            .is_some_and(|build| build == ANY_BUILD || Some(build.as_str()) == target_build)
+    }
+
+    fn locked(&self) -> MutexGuard<'_, HashMap<String, String>> {
+        self.by_app.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 

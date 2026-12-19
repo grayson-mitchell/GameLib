@@ -257,7 +257,10 @@ fn check_updates_goldens_replay() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     let unused: Vec<&String> = deltas.keys().collect();
-    assert!(unused.is_empty(), "deltas with no replayed case: {unused:?}");
+    assert!(
+        unused.is_empty(),
+        "deltas with no replayed case: {unused:?}"
+    );
     assert!(recorded >= 1, "no case recorded an attempt");
 }
 
