@@ -36,6 +36,7 @@ type MockContextValue = {
   storeFacet: string[]
   setStoreFacet: jest.Mock
   countForStore: jest.Mock
+  totalForStore: jest.Mock
   activeFilterDescriptors: { id: string; kind: string; value: string }[]
 }
 
@@ -47,6 +48,7 @@ function makeContextValue(
     storeFacet: [],
     setStoreFacet: jest.fn(),
     countForStore: jest.fn(() => 0),
+    totalForStore: jest.fn(() => 0),
     activeFilterDescriptors: [],
     ...overrides
   }
@@ -238,7 +240,8 @@ describe('FilterStoreFacet', () => {
   it('each row count comes from countForStore, called once per rendered row', () => {
     contextValue = makeContextValue({
       connectedStores: ['gog', 'steam'],
-      countForStore: jest.fn((value: string) => (value === 'gog' ? 4 : 9))
+      countForStore: jest.fn((value: string) => (value === 'gog' ? 4 : 9)),
+      totalForStore: jest.fn(() => 12)
     })
 
     const tree = FilterStoreFacet() as unknown as ReactElement
@@ -246,6 +249,7 @@ describe('FilterStoreFacet', () => {
 
     expect(rows.find((r) => r.props.label === 'GOG')?.props.count).toBe(4)
     expect(rows.find((r) => r.props.label === 'Steam')?.props.count).toBe(9)
+    expect(rows.find((r) => r.props.label === 'GOG')?.props.total).toBe(12)
     expect(contextValue.countForStore).toHaveBeenCalledTimes(2)
   })
 })

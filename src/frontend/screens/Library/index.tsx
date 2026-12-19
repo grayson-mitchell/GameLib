@@ -1038,6 +1038,7 @@ export default React.memo(function Library(): JSX.Element {
   // union inside `buildGridPipeline`; passing the grid's filtered output was
   // the defect, and this component can no longer express that mistake.
   const { countForStore, countForRunnability } = gridPipeline
+  const { totalForStore } = gridPipeline
 
   // D-26: the descriptor list and its count come from ONE call -- the count
   // is that list's `.length`, never a second independent computation, so
@@ -1278,6 +1279,7 @@ export default React.memo(function Library(): JSX.Element {
         runnabilityRows,
         connectedStores,
         countForStore,
+        totalForStore,
         countForRunnability
       }}
     >

@@ -24,6 +24,7 @@ import './index.scss'
 type FilterFacetRowProps = {
   label: string
   count?: number
+  total?: number
   checked: boolean
   onToggle: () => void
 }
@@ -34,6 +35,7 @@ type FilterFacetRowProps = {
 export function FilterFacetRow({
   label,
   count,
+  total,
   checked,
   onToggle
 }: FilterFacetRowProps) {
@@ -45,14 +47,17 @@ export function FilterFacetRow({
       onClick={onToggle}
       className={classNames('FilterFacetRow', {
         'FilterFacetRow--checked': checked,
-        'FilterFacetRow--zero': count === 0 && !checked
+        // A row that shows a total (the store rows) is never greyed out.
+        'FilterFacetRow--zero': count === 0 && total === undefined && !checked
       })}
     >
       <span className="FilterFacetRow__box" aria-hidden="true" />
       <span className="FilterFacetRow__label">{label}</span>
       {/* `count === undefined` (not a truthiness test) so a real 0 renders */}
       {count !== undefined && (
-        <span className="FilterFacetRow__count">{count}</span>
+        <span className="FilterFacetRow__count">
+          {total === undefined ? count : `${count} / ${total}`}
+        </span>
       )}
     </button>
   )

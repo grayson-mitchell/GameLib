@@ -96,6 +96,18 @@ describe('FilterFacetRow', () => {
     expect(zeroChecked.props.className).not.toContain('FilterFacetRow--zero')
   })
 
+  it('a row with a total is not greyed at count 0', () => {
+    const row = FilterFacetRow({
+      label: 'GOG',
+      count: 0,
+      total: 10,
+      checked: false,
+      onToggle: jest.fn()
+    }) as AnyElement
+
+    expect(row.props.className).not.toContain('FilterFacetRow--zero')
+  })
+
   it('count omitted entirely renders no count element (More-filters rows carry no counts -- D-28)', () => {
     const onToggle = jest.fn()
     const row = FilterFacetRow({
