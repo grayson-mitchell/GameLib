@@ -636,7 +636,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.2-20 (2026-12-20): 196 -> 190, the three runner moves, the two Steam helper ops and the Steam reconcile arms
     // retired (the move is native). Measured 190.
     // 98.2-22 (2026-12-20): 190 -> 186, the four update-list arms retired (the update check is native). Measured 186.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(186)
+    // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache arms retired (Clear Cache is native). Measured 182.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(182)
     expect(router).not.toContain('_ =>')
   })
 
@@ -963,14 +964,13 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 86 plan 19's `info_crossover_rating_map` arm left this list in 98.1-10: its one caller, the TS resolver
       // `info/crossover.ts`, is gone, and the native `getCrossoverIndex` calls the same function in process.
 
-      // Phase 86 plan 22 -- the wiki game info lookup and the wiki cache clear, two pass-through arms into
-      // `gamelib-info`. PROVEN: `golden_wiki.rs` replays all 31 wiki 86-06 TS goldens through
+      // Phase 86 plan 22 -- the wiki game info lookup, a pass-through arm into
+      // `gamelib-info` (the wiki cache clear's arm went with the TS Clear Cache, 98.2-23). PROVEN: `golden_wiki.rs` replays all 31 wiki 86-06 TS goldens through
       // `info_wiki_get` (results, requests, cache bytes, the stale rules, the dotted title, the GOG
       // `tsOnly` requests) and proves the clear empties the wiki cache and leaves umu untouched, twice
-      // over; `info_dispatch::tests` drives both arms' validation. The callers are the non-Steam shortcut
-      // resolver's and `clearCache`'s shims (86-23).
+      // over; `info_dispatch::tests` drives both ops' validation. The caller was the non-Steam shortcut
+      // resolver's shim (86-23).
       'info_wiki_get',
-      'info_wiki_cache_clear',
 
       // Phase 87 plan 18's two wine runtime arms (`wine_runtime_is_installed`, `wine_runtime_download`) went in 88.1-19:
       // the launch's runtime check and download run in Rust, in process, over the crate's ops.
@@ -1089,9 +1089,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'legendary_sync_saves',
       'legendary_refresh_installed',
       'legendary_get_install_info',
-      // Phase 91.2 plan 10: the Epic cache clear and `legendary cleanup` (`legendaryrust/cacheShims.ts`, called by `utils.ts`; the language change's own clear is in process since 98.1-09). PROVEN: `legendary_dispatch::tests` drives the clear arm (the closed scope, the stores emptied, no host) and the cleanup arm (the host appended, the logout's abort id, the fixed bad-args), and the crate's `cache_ops.rs` drives both ops over the stand-in binary.
-      'legendary_clear_cache',
-      'legendary_cleanup',
       // Phase 92.1 plan 01: the twelve GOG library channels the 92.1 router reaches over `rustInvoke` (`gog_dispatch::rpc_gog_op`). PROVEN: `gog_dispatch::tests` drives the not-ready and fixed bad-args answers of every one, the runner host append, `disableLogs` from the stored setting, the mirror wait before a library-changing reply and the READY resend; `gogChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
       'gog_library_snapshot',
       'gog_install_info',
@@ -1100,8 +1097,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'gog_executable',
       'gog_product_api',
       'gog_check_offline_installer',
-      // Phase 92.1 plan 02 (2026-12-13): the GOG cache clear and the presence, achievements and playtime channels. PROVEN: gog_dispatch::tests drives the clear over an installed context, the optional arguments, the host append and the fixed bad-args of each.
-      'gog_clear_cache',
+      // Phase 92.1 plan 02 (2026-12-13): the presence, achievements and playtime channels (the GOG cache clear's arm went with the TS Clear Cache, 98.2-23). PROVEN: gog_dispatch::tests drives the optional arguments, the host append and the fixed bad-args of each.
       'gog_presence_setting_changed',
       'gog_achievements',
       'gog_playtime_get',

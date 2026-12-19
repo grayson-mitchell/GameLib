@@ -591,8 +591,7 @@ describe('discountsPortComplete', () => {
  * 86-24 (SC4, D-13, D-18 and D-29 row 5): the wiki game info slice, umu included, is Rust. The CodeWeavers,
  * PCGamingWiki, AppleGamingWiki, GamesDB, ProtonDB, Steam Deck, HowLongToBeat and umu lookups and the
  * `wikigameinfo` cache are `gamelib-info` `wiki`; the TS module, its HLTB credentials and its store family
- * are deleted. The three callers that remain (the non-Steam shortcut, the GOG/Epic/Amazon launch GAMEID and
- * the sign-out clear) are the scheduled shims and resolver in `info/wiki.ts` (infoShimSchedule). The goldens,
+ * are deleted. The last TS shim, the cache clear in `info/wiki.ts`, went with the TS Clear Cache (98.2-23). The goldens,
  * recordings and starting profiles stay for the Rust golden tests.
  */
 const WIKI: SliceSpec = {
@@ -609,13 +608,14 @@ const WIKI: SliceSpec = {
     'src/backend/wiki_game_info/gamesdb/utils.ts',
     'src/backend/wiki_game_info/protondb/utils.ts',
     'src/backend/wiki_game_info/steamdeck/utils.ts',
-    'src/backend/info/__tests__/oracle/wiki.oracle.test.ts'
+    'src/backend/info/__tests__/oracle/wiki.oracle.test.ts',
+    'src/backend/info/wiki.ts',
+    'src/backend/info/__tests__/wiki.test.ts'
   ],
   kept: [
     'src-tauri/crates/gamelib-info/tests/fixtures/golden/wiki',
     'src-tauri/crates/gamelib-info/tests/fixtures/recorded/wiki',
-    'src-tauri/crates/gamelib-info/tests/fixtures/state/wiki',
-    'src/backend/info/wiki.ts'
+    'src-tauri/crates/gamelib-info/tests/fixtures/state/wiki'
   ],
   forbiddenIdentifiers: [
     'createWikiGameInfoStores',
@@ -693,17 +693,14 @@ describe('wikiPortComplete', () => {
     expect(generator?.code).toContain("'umu'")
   })
 
-  // Phase 94 plan 24: the `getWikiGameInfo` resolver (RUST_INFO_WIKI_GET) is deleted; the Rust shortcuts crate reaches the
-  // wiki lookup in-process through the shell's `WikiLookup`, so only the one shim remains (`getUmuId` went in 92.3-20).
-  it('info/wiki.ts holds the one shim and reaches Rust only through the wiki-cache constant (getUmuId went in 92.3-20)', () => {
-    const calls = findRustInfoCalls(tsWalk.files).filter((c) =>
-      c.path.endsWith('src/backend/info/wiki.ts')
-    )
-    expect(calls.map((c) => c.constant).sort()).toEqual([
-      'RUST_INFO_WIKI_CACHE_CLEAR'
-    ])
-    const wiki = tsWalk.files.find((f) => f.path === 'src/backend/info/wiki.ts')
-    expect(wiki?.code).not.toMatch(/axios|fetch\(|URLSearchParams/)
+  // Phase 94 plan 24 deleted the `getWikiGameInfo` resolver and 98.2-23 the last shim (the cache clear), so no TypeScript asks Rust
+  // for anything of the wiki any more.
+  it('no TS shim reaches the wiki slice (98.2-23: the cache clear runs in the shell)', () => {
+    expect(
+      findRustInfoCalls(tsWalk.files)
+        .filter((c) => c.constant.startsWith('RUST_INFO_WIKI'))
+        .map((c) => c.path)
+    ).toEqual([])
   })
 
   it('no registration holds an inert infoCaches or appRuntime member', () => {

@@ -49,7 +49,6 @@ import {
   RUST_LAUNCH_WINE_COMMAND,
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_RUN,
-  RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_REPAIR,
@@ -285,7 +284,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  *
  * Thirty-seventh (Phase 91.2, 91.2-09): `legendary_default_save_path` is the save-sync dialog's default path for an Epic title. It runs `legendary sync-saves <app> --skip-upload --skip-download --accept-path`, a network call the TS `getDefaultLegendarySavePath` ran without a timeout, and a 60 s cut-off would answer the dialog an error while Rust carried on and wrote the path. Rust bounds the run's silence (the D-51 idle bound, `ReadBounds::DEFAULT.idle`), the run is observed under the abort id `<app>-savePath`, and the crate's `guarded` registrant and the shutdown token end it at exit, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected.
  *
- * Thirty-eighth (Phase 91.2, 91.2-10): `legendary_cleanup` runs `legendary cleanup`, a long runner call the TS `startLegendaryCleanup` ran fire-and-forget with no timeout (the call is not awaited, but its request still waits on the reply, and a 60 s cut-off would log a failure while Rust carried on). Rust bounds the run's silence (the D-51 idle bound, `ReadBounds::DEFAULT.idle`), the run is observed under the logout's abort id `legandary-cleanup`, and the crate's `guarded` registrant and the shutdown token end it at exit, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected. `legendary_clear_cache` stays on the generic bound: it clears three stores and runs no child.
+ * Thirty-eighth (Phase 91.2, 91.2-10): `legendary_cleanup` runs `legendary cleanup`, a long runner call the TS `startLegendaryCleanup` ran fire-and-forget with no timeout (the call is not awaited, but its request still waits on the reply, and a 60 s cut-off would log a failure while Rust carried on). Rust bounds the run's silence (the D-51 idle bound, `ReadBounds::DEFAULT.idle`), the run is observed under the logout's abort id `legandary-cleanup`, and the crate's `guarded` registrant and the shutdown token end it at exit, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected. `legendary_clear_cache` stays on the generic bound: it clears three stores and runs no child. 98.2-23: both channels are retired with the TS Clear Cache; `clear_cache_native` calls the two ops in process.
  *
  * Thirty-ninth (Phase 95.1, 95.1-07, A4): `steambridge_redist_install` runs a game's shared redistributable pass: a download of
  * the shared depots, then several installers of up to 300 s each, one after another. Together they outlast the 10-minute LONG
@@ -367,7 +366,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_CLEANUP,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,

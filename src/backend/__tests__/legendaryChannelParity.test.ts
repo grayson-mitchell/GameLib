@@ -146,13 +146,9 @@ function libraryInitBoundedCalls(source: string): number {
  *   - get_install_info (91.1-26, G-91.1-4): `legendary info` up to four times (a manifest-less answer is asked for again three times).
  *   - game_info (91.1-23): reads one metadata file.
  *   - refresh_installed (91.1-23): reads two files.
- *   - clear_cache (91.2-10, research gap 2): three store clears, no child.
- *   - cleanup (91.2-10, research gap 2): runs `legendary cleanup`, which the TS ran fire-and-forget with no timeout; Rust bounds its silence (D-51's idle bound).
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_SYNC_SAVES: 'unbounded',
-  RUST_LEGENDARY_CLEAR_CACHE: 'bounded',
-  RUST_LEGENDARY_CLEANUP: 'unbounded',
   RUST_LEGENDARY_REPAIR: 'unbounded',
   RUST_LEGENDARY_GET_INSTALL_INFO: 'unbounded',
   RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
@@ -193,7 +189,10 @@ const IN_PROCESS_ONLY_OPS: readonly string[] = [
   'legendary_move_install',
   // 98.2-22: the update check is native; `updates_native.rs` calls the op in process.
   'legendary_list_updateable',
-  'legendary_library_init'
+  'legendary_library_init',
+  // 98.2-23: clearCache is native; `clear_cache_native.rs` calls both ops in process.
+  'legendary_clear_cache',
+  'legendary_cleanup'
 ]
 
 const OPS = extractConst(libRs, 'OPS')

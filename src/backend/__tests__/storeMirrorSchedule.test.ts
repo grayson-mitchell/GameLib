@@ -94,6 +94,10 @@
  * Amended 2026-12-15 (Phase 97.3, 97.3-17): `steam_metadata`, `steam_known_fix_reports` and `steam_direct_launch_verdict` move 97 -> 98. The
  * bridge TypeScript that read them (`bridgeVerdict.ts`, the direct-launch bridge arm, the known-fix shims) is deleted and 97 is closed, so
  * their registrations leave with the shell cutover (98). 82-STATE-OWNERSHIP.md moved with this file in the same commit.
+ *
+ * Amended 2026-12-20 (Phase 98.2, 98.2-23): Clear Cache is Rust, so `utils.ts` `clearCache`, the last TypeScript reader of
+ * `nile_library` and `nile_install_info`, is deleted with `nile/stores.ts`. Both are listed in `DELETED_IN_PHASE_98_2`; the
+ * Amazon stores are Rust-only and their `storeTable.json` rows are in `EXTRA_ROWS`. 82-STATE-OWNERSHIP.md records it.
  */
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -239,13 +243,22 @@ const DELETED_IN_PHASE_92_1: ReadonlySet<string> = new Set([
  * config stores whose last TS reader was the TS sign-in probe pass (deleted in 92.3-19): `gogConfigStore`, `humbleConfigStore`,
  * `legendaryConfigStore` (its `storeExpired` launch hook went with it; Rust's Epic funnel reads the flag from the file, A10) and
  * `nileConfigStore` (dropped from `nile/stores.ts`, which stays for the two caches below). Their `storeTable.json` rows are in `EXTRA_ROWS`
- * for the Rust host. `nile_library` and `nile_install_info` are NOT listed: `utils.ts` `clearCache` still reads them (98).
+ * for the Rust host. `nile_library` and `nile_install_info` went later, in 98.2 (`DELETED_IN_PHASE_98_2`).
  */
 const DELETED_IN_PHASE_92_3: ReadonlySet<string> = new Set([
   'gogConfigStore',
   'nileConfigStore',
   'legendaryConfigStore',
   'humbleConfigStore'
+])
+
+/**
+ * The two Amazon caches, deleted by 98.2-23 with `storeManagers/nile/stores.ts`: their last TS reader was `utils.ts`
+ * `clearCache`, which is Rust's now. Their `storeTable.json` rows are in `EXTRA_ROWS`.
+ */
+const DELETED_IN_PHASE_98_2: ReadonlySet<string> = new Set([
+  'nile_library',
+  'nile_install_info'
 ])
 
 /**
@@ -299,8 +312,8 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   steam_library: 89,
   gog_library: 92.1,
   legendary_library: 91.2,
-  // 92.3-20: `utils.ts` `clearCache` still empties and rewrites both Amazon caches, so `nile/stores.ts` stays until 98.
-  // 98-02: `utils.ts` `clearCache` is the last reader of both Amazon caches (clearCache and Reset, 98.2).
+  // 92.3-20: `utils.ts` `clearCache` still emptied and rewrote both Amazon caches, so `nile/stores.ts` stayed until 98.
+  // 98-02: `utils.ts` `clearCache` was the last reader of both Amazon caches (98.2); 98.2-23 deleted it and the store module.
   nile_library: 98.2,
   // 98-02: the readers are `bridge/bridgeVerdict.ts` and `bottleInstallRoute.ts` (Steam bridge, 98.3).
   steam_metadata: 98.3,
@@ -516,7 +529,8 @@ describe('TS-mirror deletion schedule (D-19)', () => {
           ...DELETED_IN_PHASE_92_3,
           ...DELETED_IN_PHASE_93,
           ...DELETED_IN_PHASE_94,
-          ...DELETED_IN_PHASE_98_1
+          ...DELETED_IN_PHASE_98_1,
+          ...DELETED_IN_PHASE_98_2
         ])
       )
     ).toEqual([])
@@ -569,6 +583,18 @@ describe('TS-mirror deletion schedule (D-19)', () => {
     }
   })
 
+  it('DELETED_IN_PHASE_98_2 lists every mirror scheduled for 98.2 and no other, each with no registration and no documented class (98.2-23)', () => {
+    const due = Object.entries(SCHEDULE)
+      .filter(([, phase]) => phase === 98.2)
+      .map(([store]) => store)
+      .sort()
+    expect(due).toEqual([...DELETED_IN_PHASE_98_2].sort())
+    for (const store of DELETED_IN_PHASE_98_2) {
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+      expect([store, mirrorExists(store, registered)]).toEqual([store, false])
+    }
+  })
+
   it('DELETED_IN_PHASE_93 lists every mirror scheduled for 93 and no other, each with no registration and no documented class (93-21)', () => {
     const due = Object.entries(SCHEDULE)
       .filter(([, phase]) => phase === 93)
@@ -612,7 +638,7 @@ describe('TS-mirror deletion schedule (D-19)', () => {
     expect(due).toEqual([...DELETED_IN_PHASE_92_3].sort())
   })
 
-  it('every store a Phase 92.3 plan deleted is scheduled for 92.3, has no registration and no documented class, and the Amazon caches and the sideload view stay registered until their 98 sub-phase (92.3-20, 98-02)', () => {
+  it('every store a Phase 92.3 plan deleted is scheduled for 92.3, has no registration and no documented class, and the sideload view stays registered until its 98 sub-phase (92.3-20, 98-02)', () => {
     expect(DELETED_IN_PHASE_92_3.size).toBe(4)
     for (const store of DELETED_IN_PHASE_92_3) {
       expect([store, SCHEDULE[store]]).toEqual([store, 92.3])
@@ -620,11 +646,9 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
       expect([store, mirrorExists(store, registered)]).toEqual([store, false])
     }
-    // 98-02 (2026-12-17): 98 -> the 98 sub-phase that deletes each store's last reader (the Amazon caches' `clearCache`, 98.2; the
-    // sideload view's library router, 98.5).
+    // 98-02 (2026-12-17): 98 -> the 98 sub-phase that deletes each store's last reader (the sideload view's library router,
+    // 98.5; the Amazon caches' `clearCache` went in 98.2-23).
     const STAYS_UNTIL: Readonly<Record<string, number>> = {
-      nile_library: 98.2,
-      nile_install_info: 98.2,
       sideloadedStore: 98.5
     }
     for (const [store, due] of Object.entries(STAYS_UNTIL)) {

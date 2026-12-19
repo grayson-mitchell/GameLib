@@ -412,3 +412,7 @@ Phase 98 split into 98, 98.1, 98.2, 98.3, 98.4 and 98.5 (operator-approved 2026-
 | `steam_known_fix_reports`, `steam_direct_launch_verdict` | TS mirror deleted | 98 | 98.5 | No TS reader is left; the stores go with `steam/stores.ts` and the mirrors (98.5). |
 
 `src/backend/__tests__/storeMirrorSchedule.test.ts` copies the "TS mirror deleted" column and fails when the two disagree, so its `SCHEDULE` moved with the table in the same commit.
+
+### 2026-12-20 (Phase 98.2 plan 98.2-23, Clear Cache is native)
+
+Clear Cache is Rust (`gamelib_app::clear_cache`), so `utils.ts` `clearCache`, the last TypeScript reader of the two Amazon caches, is deleted with `storeManagers/nile/stores.ts`. `nile_library` and `nile_install_info` are Rust-only: `gamelib-nile` opens both files and is their only writer, and their `storeTable.json` rows are in `EXTRA_ROWS` (`meta/genStoreTable.ts`). The "TS mirror deleted" cells already say 98.2 and are unchanged; `storeMirrorSchedule.test.ts` lists both in `DELETED_IN_PHASE_98_2`.

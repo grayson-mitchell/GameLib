@@ -88,7 +88,7 @@ describe('stores modules construct nothing at import (66.1-25, MH-1)', () => {
     'constants/key_value_stores.ts',
     'macArch/stores.ts',
     // 92.3-20: stores/humbleConfigStore.ts, stores/gogConfigStore.ts and storeManagers/legendary/stores.ts are deleted (Rust owns those files)
-    'storeManagers/nile/stores.ts',
+    // 98.2-23: storeManagers/nile/stores.ts is deleted (the Rust Clear Cache owns the two Amazon caches)
     'storeManagers/sideload/stores.ts',
     'storeManagers/steam/stores.ts'
   ]

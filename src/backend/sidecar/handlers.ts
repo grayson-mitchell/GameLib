@@ -164,14 +164,10 @@ export function registerHandlers(deps: {
     ipc,
     storeRoot: deps.services.storeRoot,
     managers: deps.services.managers,
-    stores: deps.services.stores,
-    dialogs: deps.services.host.dialogs,
     appState: deps.services.host.appState,
-    pushFrontendMessage: deps.services.host.pushFrontendMessage,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     paths: deps.services.paths,
     config: deps.services.config,
-    onlineMonitor: deps.services.onlineMonitor,
     requestRustInvoke: deps.services.host.requestRustInvoke
   })
   // Phase 98 (98-01): `clipboardWriteText` and `clipboardReadText` are native `app-shell` channels of the Rust router

@@ -117,10 +117,9 @@ const DEFAULT_RUST_ANSWERS: Record<string, (args: unknown[]) => unknown> = {
   info_anticheat_status: () => ({ needed: false }),
   info_anticheat_download: () => ({ written: false }),
   info_anticheat_info: () => null,
-  // 86-23: no umu id for any game, no wiki entry for any game, and the wiki cache clear answers null.
+  // 86-23: no umu id for any game and no wiki entry for any game.
   info_umu_get: () => null,
   info_wiki_get: () => null,
-  info_wiki_cache_clear: () => null,
   // 94-29 (D-24): the boot seeds the Humble signed-in view and a Steam refresh awaits the Humble ownership recompute,
   // both Rust calls now. The shell is signed out of Humble and the recompute answers null.
   humble_is_logged_in: () => false,

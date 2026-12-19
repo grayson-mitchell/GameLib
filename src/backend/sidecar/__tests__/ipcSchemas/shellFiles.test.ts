@@ -8,10 +8,6 @@ import {
 const noArgs = { valid: [[]], invalid: [['unexpected']] }
 
 const syncTable: FixtureTable<typeof shellFilesSyncArgs> = {
-  clearCache: {
-    valid: [[true], [false, true], [], [null, null]],
-    invalid: [['yes'], [true, true, true]]
-  },
   resetHeroic: noArgs
 }
 

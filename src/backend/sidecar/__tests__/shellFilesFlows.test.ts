@@ -18,25 +18,13 @@
  * unmocked since quick 261121-pwt), and `jest.mock('../sidecarRpc', ...)` partial mock this suite's
  * analog uses are required here too, for the identical reason.
  *
- * Plan 02 extends this suite with `clearCache`/`resetHeroic` coverage. `clearCache`'s dialog reaches REAL i18next
- * translations — `jest.unmock('i18next')` below is load-bearing (see
- * `gameDetailsFlows.test.ts`'s own header for the documented incident this
- * pattern exists to avoid: a `jest.mock('i18next', ...)` block here would
- * make the resolved-title assertion pass whether or not `bootstrap.ts`'s
- * i18next init ever ran). `resetHeroic` ACTUALLY DELETES `configPath`/
+ * Plan 02 extends this suite with `resetHeroic` coverage (`clearCache` went to Rust with Phase 98.2 plan 98.2-23; its order of work
+ * is pinned by `gamelib-app`'s `golden_clear_cache.rs`). `resetHeroic` ACTUALLY DELETES `configPath`/
  * `gamesConfigPath` — those paths come from the boot's own derivation over the
  * `jest.setupContainment.ts` redirect (HOME and the APPDATA/XDG_* variables all point into the
  * per-run disposable root), which is what keeps a suite that deletes files off the real profile.
  * (Until 66.4-20 a `pathShim` mock did this per suite; the shim is deleted.)
  */
-
-// ── i18next -- DEFEAT Jest's project-wide automatic manual mock. Without
-// this line `clearCache`'s dialog title would resolve to the automock's
-// `t(key) => key` echo (the literal string 'box.cache-cleared.title'), which
-// would make the "resolved English string" assertion below pass whether or
-// not bootstrap.ts's real i18next init ever ran. `jest.unmock` restores
-// default (real) module resolution — it does not substitute a replacement. ─
-jest.unmock('i18next')
 
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 
@@ -119,15 +107,12 @@ jest.mock('backend/config', () => {
   return { createGlobalConfig }
 })
 
-// ── backend/storeManagers mock — the boot's injected library managers come from this module, and
-// `clearCache`'s `startLegendaryCleanup` fires `legendary cleanup` through the injected legendary
-// manager. Without this stub that reaches the REAL legendary runner machinery (`launcher.ts`'s
-// `callRunner`, an actual `child_process.spawn()`) ────────────────────────────────────────────
+// ── backend/storeManagers mock — the boot's injected library managers come from this module; a stub keeps the real runner machinery out ─
 jest.mock('backend/storeManagers', () => {
   // `getListOfGames` is a plain function, not a jest.fn: resetMocks would wipe its return value, and
   // the safety guard (82-07) reads every manager's installed list for the known-installs check.
   const libraryManagerMap = {
-    legendary: { runRunnerCommand: jest.fn(), getListOfGames: () => [] }
+    legendary: { getListOfGames: () => [] }
   }
   return {
     libraryManagerMap,
@@ -140,41 +125,16 @@ jest.mock('backend/storeManagers', () => {
   }
 })
 
-// ── backend/dialog/dialog mock — narrow override, real module spread
-// (mirrors gameDetailsFlows.test.ts's own `notify` boundary choice).
-// `showDialogBoxModalAuto` is a bare `jest.fn()` here — this project's jest
-// config sets `resetMocks: true` (`src/backend/jest.config.js`), which wipes
-// ANY implementation set inside a `jest.mock(...)` factory before EVERY
-// test. Baking the real implementation in here would silently no-op after
-// the very first test runs. The REAL default implementation is
-// (re-)installed in the cache/reset describe block's own `beforeEach` below,
-// AFTER jest's automatic reset — the only place it survives. A single test
-// can still override it for one call via `mockImplementationOnce` to inject
-// a synthetic dialog failure, without touching `backend/ipc.ts`'s own
-// `sendFrontendMessage`, which structurally cannot throw (see `dialog.ts`'s
-// own two-branch body) ──────────────────────────────────────────────────────
-jest.mock('../../dialog/dialog', () => ({
-  ...jest.requireActual('../../dialog/dialog'),
-  showDialogBoxModalAuto: jest.fn()
-}))
-
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 import {
-  Frame,
   bootFresh,
   writeSend,
   handlerRegistry,
   listenerRegistry
 } from './helpers/sidecarHarness'
-import {
-  RUST_APP_RELAUNCH,
-  RUST_LEGENDARY_CLEANUP,
-  RUST_GOG_CLEAR_CACHE,
-  RUST_LEGENDARY_CLEAR_CACHE
-} from 'common/types/sidecarTransport'
+import { RUST_APP_RELAUNCH } from 'common/types/sidecarTransport'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
 import { fakeSafetyRustInvoke } from 'backend/testUtils/fakeSafetyRust'
-import { createTestOnlineMonitor } from 'backend/testUtils/testOnlineMonitor'
 
 // The config paths a boot derives for the jest-contained HOME (`jest.setupContainment`).
 const { appFolder, configPath, gamesConfigPath } = createContainedHomeAppPaths()
@@ -183,7 +143,6 @@ const { appFolder, configPath, gamesConfigPath } = createContainedHomeAppPaths()
 // handles the cases configure or inspect are rebound from that registry in
 // freshRegistry() (run before each case, ahead of any mock configuration), and
 // boot() then boots without a second reset.
-let showDialogBoxModalAuto: typeof import('../../dialog/dialog').showDialogBoxModalAuto
 let mockedGlobalConfigGet: jest.Mock
 let mockRequestRustInvoke: jest.Mock
 
@@ -194,7 +153,6 @@ function freshRegistry(): void {
   require('../bootstrap')
   const { createGlobalConfig } = require('backend/config')
   const { requestRustInvoke } = require('../sidecarRpc')
-  ;({ showDialogBoxModalAuto } = require('../../dialog/dialog'))
   /* eslint-enable @typescript-eslint/no-require-imports */
   mockedGlobalConfigGet = createGlobalConfig as jest.Mock
   mockRequestRustInvoke = requestRustInvoke as jest.Mock
@@ -269,268 +227,9 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
     rmSync(parentDir, { recursive: true, force: true })
   })
 
-  // ── REQ-34.3-05 / REQ-34.3-06 cache and reset channels (Phase 34.3 Plan 02) ─
+  // ── REQ-34.3-05 the reset channel (Phase 34.3 Plan 02) ─
 
-  describe('REQ-34.3-05 / REQ-34.3-06 cache and reset channels', () => {
-    // (Re-)install the REAL implementation after jest's own `resetMocks: true`
-    // (`src/backend/jest.config.js`) wipes whatever the mock factory set at
-    // module-load time, before EVERY test — see the mock's own docstring
-    // above. Without this, `showDialogBoxModalAuto` silently no-ops
-    // (returns `undefined`, never pushes a `showDialog` frame) in every test
-    // in this block except the one that sets its own `mockImplementationOnce`.
-    beforeEach(() => {
-      jest
-        .mocked(showDialogBoxModalAuto)
-        .mockImplementation(
-          jest.requireActual('../../dialog/dialog').showDialogBoxModalAuto
-        )
-    })
-
-    it('REQ-34.3-05 clearCache(showDialog=false) pushes refreshLibrary but NOT showDialog', async () => {
-      const { input, frames } = boot()
-      writeSend(input, 'clear-cache-false-1', 'clearCache', [false])
-      await flush()
-
-      const refreshFrame = frames.find(
-        (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
-      )
-      expect(refreshFrame).toBeDefined()
-
-      const dialogFrame = frames.find(
-        (f) => f.kind === 'frontendMessage' && f.channel === 'showDialog'
-      )
-      expect(dialogFrame).toBeUndefined()
-
-      // The Epic cache clear and `legendary cleanup` are Rust's (91.2-10): one rustInvoke call each, and the TS legendary runner is
-      // not reached.
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-        RUST_LEGENDARY_CLEAR_CACHE,
-        ['all']
-      )
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-        RUST_LEGENDARY_CLEANUP,
-        []
-      )
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { libraryManagerMap } = require('backend/storeManagers') as {
-        libraryManagerMap: { legendary: { runRunnerCommand: jest.Mock } }
-      }
-      expect(
-        libraryManagerMap.legendary.runRunnerCommand
-      ).not.toHaveBeenCalled()
-    })
-
-    it('REQ-34.3-06 clearCache(showDialog=true) pushes BOTH refreshLibrary and showDialog, with a RESOLVED title (not the raw i18next key)', async () => {
-      const { input, frames } = boot()
-      writeSend(input, 'clear-cache-true-1', 'clearCache', [true])
-      await flush()
-
-      const refreshFrame = frames.find(
-        (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
-      )
-      expect(refreshFrame).toBeDefined()
-
-      const dialogFrame = frames.find(
-        (f) => f.kind === 'frontendMessage' && f.channel === 'showDialog'
-      ) as { args?: unknown[] } | undefined
-      expect(dialogFrame).toBeDefined()
-      const [title] = dialogFrame?.args as unknown[]
-      // The requirement is that the title is a RESOLVED human string, never
-      // the raw i18next key. Which resolved string it is depends on whether
-      // i18next found `public/locales/en/translation.json` in this run:
-      //   - locales loaded    -> 'Cache cleared' (the real translation)
-      //   - locales not found -> 'Cache Cleared' (t()'s inline fallback arg)
-      // Under jest `app.getAppPath()` resolves to `process.cwd()` (this jest
-      // project's root, `src/backend`) rather than the repo root that
-      // `public/locales/en/` actually lives under, so which branch wins is
-      // environment-dependent (publicdir-getapppath-chunking gotcha family —
-      // the packaged-build half of this path is a named deferred-UAT item,
-      // not provable here). Asserting either exact casing makes this test
-      // flake, so assert the invariant instead.
-      //
-      // This still doubles as a live check that bootstrap.ts's real
-      // i18next.init() ran (not the project-wide automock's literal
-      // `t(key) => key` echo): with i18next mocked, `title` would resolve to
-      // the raw key `box.cache-cleared.title` and both assertions below fail.
-      expect(title).not.toBe('box.cache-cleared.title')
-      expect(['Cache cleared', 'Cache Cleared']).toContain(title)
-    })
-
-    it('REQ-34.3-06 clearCache never crashes the sidecar when the dialog path throws — logs and completes the send dispatch', async () => {
-      jest.mocked(showDialogBoxModalAuto).mockImplementationOnce(() => {
-        throw new Error('synthetic dialog failure')
-      })
-
-      const { input, frames } = boot()
-      writeSend(input, 'clear-cache-throw-1', 'clearCache', [true])
-      await flush()
-
-      // The send dispatch completed (no uncaught exception escaped and
-      // killed the process — if it had, this test itself would never reach
-      // this assertion).
-      const refreshFrame = frames.find(
-        (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
-      )
-      expect(refreshFrame).toBeDefined()
-
-      expect(warnSpy).toHaveBeenCalled()
-      const warned = warnSpy.mock.calls.some(([first]) =>
-        String(first).includes('clearCache')
-      )
-      expect(warned).toBe(true)
-    })
-
-    it('WR-31 clearCache pushes refreshLibrary only after the Rust Epic clear has settled', async () => {
-      let release: () => void = () => undefined
-      mockRequestRustInvoke.mockImplementation((channel: string) =>
-        channel === RUST_LEGENDARY_CLEAR_CACHE
-          ? new Promise<void>((resolve) => {
-              release = resolve
-            })
-          : Promise.resolve(undefined)
-      )
-      const { input, frames } = boot()
-      const refreshFrames = () =>
-        frames.filter(
-          (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
-        )
-
-      writeSend(input, 'clear-cache-held-1', 'clearCache', [false])
-      await flush()
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-        RUST_LEGENDARY_CLEAR_CACHE,
-        ['all']
-      )
-      expect(refreshFrames()).toHaveLength(0)
-
-      release()
-      await flush()
-      expect(refreshFrames()).toHaveLength(1)
-    })
-
-    it('WR-31 clearCache pushes refreshLibrary only after the Rust GOG clear has settled (92.1-14)', async () => {
-      let release: () => void = () => undefined
-      mockRequestRustInvoke.mockImplementation((channel: string) =>
-        channel === RUST_GOG_CLEAR_CACHE
-          ? new Promise<void>((resolve) => {
-              release = resolve
-            })
-          : Promise.resolve(undefined)
-      )
-      const { input, frames } = boot()
-      const refreshFrames = () =>
-        frames.filter(
-          (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
-        )
-
-      writeSend(input, 'clear-cache-gog-held-1', 'clearCache', [false])
-      await flush()
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_GOG_CLEAR_CACHE, [
-        { keepInstalled: false }
-      ])
-      expect(refreshFrames()).toHaveLength(0)
-
-      release()
-      await flush()
-      expect(refreshFrames()).toHaveLength(1)
-    })
-
-    it('WR-31 a rejected Epic clear still pushes refreshLibrary once (the warning is asserted in clearCacheWiki.test.ts)', async () => {
-      mockRequestRustInvoke.mockImplementation((channel: string) =>
-        channel === RUST_LEGENDARY_CLEAR_CACHE
-          ? Promise.reject(new Error('synthetic epic clear failure'))
-          : Promise.resolve(undefined)
-      )
-      const { input, frames } = boot()
-
-      writeSend(input, 'clear-cache-rejected-1', 'clearCache', [false])
-      await flush()
-
-      expect(
-        frames.filter(
-          (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
-        )
-      ).toHaveLength(1)
-    })
-
-    // debug/gog-offline-empties-cache.md: the renderer sends `clearCache(false, true)` on every
-    // version change. Offline, the refresh that follows cannot repopulate, so clearing then left
-    // the GOG library empty (gog_library.json 10 games -> 66 B). The version-change clear now
-    // waits for a connection; the clear a user asks for does not.
-    describe('version-change clear waits for a connection (debug/gog-offline-empties-cache.md)', () => {
-      const bootWithMonitor = (
-        monitor: ReturnType<typeof createTestOnlineMonitor>
-      ) =>
-        bootFresh({
-          reuseRegistry: true,
-          services: { storeRoot: testRoot, onlineMonitor: monitor },
-          context: { paths: { appFolder, configPath, gamesConfigPath } }
-        })
-
-      // The GOG caches are Rust's (92.1-14): a clear is the `gog_clear_cache` call the shell receives.
-      const gogClears = () =>
-        mockRequestRustInvoke.mock.calls.filter(
-          ([channel]) => channel === RUST_GOG_CLEAR_CACHE
-        )
-
-      const refreshFrames = (frames: Frame[]) =>
-        frames.filter(
-          (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
-        )
-
-      it('offline: sends no GOG clear and pushes no refresh', async () => {
-        const monitor = createTestOnlineMonitor({ online: false })
-        const { input, frames } = bootWithMonitor(monitor)
-
-        writeSend(input, 'clear-version-offline-1', 'clearCache', [false, true])
-        await flush()
-
-        expect(gogClears()).toHaveLength(0)
-        expect(refreshFrames(frames)).toHaveLength(0)
-      })
-
-      it('offline: clears and refreshes once the connection returns', async () => {
-        const monitor = createTestOnlineMonitor({ online: false })
-        const { input, frames } = bootWithMonitor(monitor)
-
-        writeSend(input, 'clear-version-offline-2', 'clearCache', [false, true])
-        await flush()
-        monitor.setOnline(true)
-        await flush()
-
-        expect(gogClears()).toEqual([
-          [RUST_GOG_CLEAR_CACHE, [{ keepInstalled: false }]]
-        ])
-        expect(refreshFrames(frames)).toHaveLength(1)
-      })
-
-      it('online: clears and refreshes at once, as before', async () => {
-        const monitor = createTestOnlineMonitor({ online: true })
-        const { input, frames } = bootWithMonitor(monitor)
-
-        writeSend(input, 'clear-version-online-1', 'clearCache', [false, true])
-        await flush()
-
-        expect(gogClears()).toEqual([
-          [RUST_GOG_CLEAR_CACHE, [{ keepInstalled: false }]]
-        ])
-        expect(refreshFrames(frames)).toHaveLength(1)
-      })
-
-      it('a clear the user asks for still happens offline', async () => {
-        const monitor = createTestOnlineMonitor({ online: false })
-        const { input, frames } = bootWithMonitor(monitor)
-
-        writeSend(input, 'clear-user-offline-1', 'clearCache', [false])
-        await flush()
-
-        expect(gogClears()).toEqual([
-          [RUST_GOG_CLEAR_CACHE, [{ keepInstalled: false }]]
-        ])
-        expect(refreshFrames(frames)).toHaveLength(1)
-      })
-    })
-
+  describe('REQ-34.3-05 the reset channel', () => {
     describe('resetHeroic (send) — real deletion behind a 1s setTimeout', () => {
       beforeEach(() => {
         jest.useFakeTimers({
@@ -645,11 +344,10 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
   // — derived from a literal table, not from the module under test ──────────
 
   const CHANNEL_KINDS: Record<string, 'send' | 'invoke'> = {
-    clearCache: 'send',
     resetHeroic: 'send'
   }
 
-  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 2 channels is registered with the kind that matches main.ts", () => {
+  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 1 channel is registered with the kind that matches main.ts", () => {
     boot()
 
     // Phase 72 D-09: the renderer removeFolder channel is gone.
@@ -673,7 +371,9 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       'openWinePrefixFAQ',
       'openSidInfoPage',
       // Phase 98.2 (98.2-04): a native `gog` send of the Rust router.
-      'clearAchievementCache'
+      'clearAchievementCache',
+      // Phase 98.2 (98.2-23): a native `app-shell` send of the Rust router.
+      'clearCache'
     ]) {
       expect(listenerRegistry.get(moved)?.length ?? 0).toBe(0)
       expect(handlerRegistry.has(moved)).toBe(false)
@@ -689,8 +389,9 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       expect(listenerRegistry.get(moved)?.length ?? 0).toBe(0)
       expect(handlerRegistry.has(moved)).toBe(false)
     }
-    // 9 -> 8 at Phase 98 Plan 05: `getShellPath` is deleted; 8 -> 3 at 98-08; 3 -> 2 at 98.2-04: `clearAchievementCache`.
-    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(2)
+    // 9 -> 8 at Phase 98 Plan 05: `getShellPath` is deleted; 8 -> 3 at 98-08; 3 -> 2 at 98.2-04: `clearAchievementCache`; 2 -> 1 at
+    // 98.2-23: `clearCache`.
+    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(1)
 
     for (const [channel, kind] of Object.entries(CHANNEL_KINDS)) {
       if (kind === 'send') {

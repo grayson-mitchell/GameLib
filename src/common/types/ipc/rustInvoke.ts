@@ -95,7 +95,6 @@ import {
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
-  RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_INFO_WIKI_GET,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
@@ -131,8 +130,6 @@ import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_CLEAR_CACHE,
-  RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
@@ -146,7 +143,6 @@ import {
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
-  RUST_GOG_CLEAR_CACHE,
   RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
@@ -1244,7 +1240,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_INFO_WIKI_CACHE_CLEAR]: z.tuple([z.object({}).strict()]),
   // Quick 261128-7wv: the raw Windows shell-folder read. The enum is the whole readable set, so the sidecar
   // cannot ask for any other registry value.
   [RUST_WINDOWS_SHELL_FOLDER_READ]: z.tuple([
@@ -1447,12 +1442,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  // Phase 91.2 (STO-01, 91.2-10): the scope is a closed enum here and in the crate, which answers the fixed `<op>:bad-args` for anything else.
-  [RUST_LEGENDARY_CLEAR_CACHE]: z.tuple([
-    z.enum(['all', 'gameinfo']).meta({ title: 'scope' })
-  ]),
-  // Phase 91.2 (STO-01, 91.2-10): no arguments; the shell appends the runner host.
-  [RUST_LEGENDARY_CLEANUP]: z.tuple([]),
   // Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG library ops. The crate decodes every value strictly again (deny_unknown_fields,
   // the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one, and a
   // left-out middle argument of `gog_install_info` is `null` on the wire.
@@ -1537,13 +1526,6 @@ export const rustInvokeArgs = {
         queuedAppNames: z.array(z.string()).optional()
       })
       .strict()
-  ]),
-  // No argument; the shell appends the runner host.
-  // Phase 92.1 (STO-02, 92.1-02, D-12): the cache clear and the presence, achievements and playtime ops. The crate decodes every value
-  // strictly again and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one. `keepInstalled`
-  // is the sign-outs' flag; a left-out `lang` or `appName` is `null` on the wire.
-  [RUST_GOG_CLEAR_CACHE]: z.tuple([
-    z.object({ keepInstalled: z.boolean().optional() }).strict()
   ]),
   // Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon library ops. The crate decodes every value strictly again
   // (deny_unknown_fields, the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to

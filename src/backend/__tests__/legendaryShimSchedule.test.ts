@@ -84,11 +84,12 @@ import { dirname, join } from 'path'
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
 // 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 310 -> 305, measured 305.
-const BACKEND_FILES_FLOOR = 305
+// 305 -> 301 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
+// tests are deleted. Measured 301.
+const BACKEND_FILES_FLOOR = 301
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
-const CACHE_FILE = `${LEGENDARYRUST_DIR}/cacheShims.ts`
 const MIRROR_FILE =
   'src/backend/storeManagers/legendary/mirror/LegendaryLibraryMirror.ts'
 const LIBRARY_SHIM_FILE = `${LEGENDARYRUST_DIR}/libraryShims.ts`
@@ -177,26 +178,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: AUTH_CALLERS,
     deletedBy: 99
   },
-  // 91.2-10, gap 2: the Epic half of `clearCache` (the version change and the Settings "clear cache" button, `utils.ts`). 98-03:
-  // `clearCache` (utils.ts) is 98.2. The language change's game-info clear is the shell's own since 98.1-09.
-  {
-    name: 'legendaryClearCache',
-    file: CACHE_FILE,
-    shape: 'shim',
-    channel: 'RUST_LEGENDARY_CLEAR_CACHE',
-    callers: ['src/backend/utils.ts'],
-    deletedBy: 98.2
-  },
-  // 91.2-10, gap 2: `startLegendaryCleanup`'s `legendary cleanup`, the one call `utils.ts` makes. 98-03: `startLegendaryCleanup` is
-  // run by the `clearCache` handler, so 98.2.
-  {
-    name: 'legendaryCleanup',
-    file: CACHE_FILE,
-    shape: 'shim',
-    channel: 'RUST_LEGENDARY_CLEANUP',
-    callers: ['src/backend/utils.ts'],
-    deletedBy: 98.2
-  },
+  // 91.2-10's two cache rows (`legendaryClearCache`, `legendaryCleanup`) went with the TS Clear Cache (98.2-23).
   // 91.1-17, D-23: the sidecar mirror's boot pull of Rust's Epic library (the Rust `mirror::snapshot`), raced against a 5 s bound
   // and never awaited at boot. Not a shim shape (the call sits in a `.then` of the race, not a returned typed call), so the row is
   // `relocated`: scheduled by file, export and callers. 91.2 points the readers at the mirror; Phase 99 deletes it with the sidecar.
@@ -424,8 +406,6 @@ describe('legendaryShimSchedule', () => {
       ])
     ).toEqual([
       ['legendaryIsLoggedIn', 99],
-      ['legendaryClearCache', 98.2],
-      ['legendaryCleanup', 98.2],
       ['legendaryRepair', 98.3],
       ['legendarySyncSaves', 98.2],
       ['legendaryGetInstallInfo', 98.3],

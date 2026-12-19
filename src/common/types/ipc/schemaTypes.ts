@@ -15,14 +15,6 @@ import { z } from 'zod'
 
 import type { Runner, WineInstallation } from '../../types'
 
-/**
- * A positional optional argument. JSON turns a positional `undefined` into `null` on the
- * wire, so the schema must accept both.
- */
-export function optionalArg<T extends z.ZodType>(schema: T) {
-  return schema.nullish()
-}
-
 export function nonEmptyString(max = 4096) {
   return z.string().min(1).max(max)
 }

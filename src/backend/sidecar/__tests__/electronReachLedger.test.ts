@@ -543,8 +543,10 @@ function computeElectronReach(
   return { visitedFiles: visited, electronImportingFiles }
 }
 
-/** Floor on files the reach walk visits (D-05): the original `> 224`. Never lower. */
-const VISITED_FILES_FLOOR = 225
+/** Floor on files the reach walk visits (D-05), originally `> 224`. Lowered only when files are really deleted, with a dated line. */
+// 225 -> 224 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
+// tests are deleted. Measured 224.
+const VISITED_FILES_FLOOR = 224
 
 describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-02)', () => {
   let reachResult: ElectronReachResult
@@ -707,7 +709,8 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
       reachResult.visitedFiles.size,
       VISITED_FILES_FLOOR
     )
-    expect(reachResult.visitedFiles.size).toBeGreaterThan(224)
+    // 224 -> 223 with the floor above (98.2-23).
+    expect(reachResult.visitedFiles.size).toBeGreaterThan(223)
   }, 30000)
 
   it('the gap-#3 edge is pinned as a known, documented fact: dispatch.ts reaches dialog.ts, which imports electron directly', () => {

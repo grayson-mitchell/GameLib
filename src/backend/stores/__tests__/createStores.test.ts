@@ -190,6 +190,17 @@ describe('createStores', () => {
     expect(Object.keys(stores)).not.toContain('wineManager')
   })
 
+  it('builds no nile_library or nile_install_info cache and no nile family: the Amazon stores are Rust-owned (98.2-23)', () => {
+    const built = builtCacheStores()
+    expect(built.has('nile_library')).toBe(false)
+    expect(built.has('nile_install_info')).toBe(false)
+    const stores = createStores({
+      registry: createStoreRegistry(),
+      root: createTestStoreRoot()
+    })
+    expect(Object.keys(stores)).not.toContain('nile')
+  })
+
   it('builds no itad_prices or itad_steam_gids cache: the ITAD store search is Rust-owned (86-17)', () => {
     const built = builtCacheStores()
     expect(built.has('itad_prices')).toBe(false)
@@ -212,12 +223,12 @@ describe('createStores', () => {
     expect(registry.names()).not.toContain('humbleConfigStore')
   })
 
-  it('two roots build independent stores: the nile cache stores do not share cells', () => {
+  it('two roots build independent stores: the macArch stores do not share cells', () => {
     const rootA = createTestStoreRoot()
     const rootB = createTestStoreRoot()
     const a = createStores({ registry: createStoreRegistry(), root: rootA })
     const b = createStores({ registry: createStoreRegistry(), root: rootB })
-    expect(a.nile.libraryStore).not.toBe(b.nile.libraryStore)
+    expect(a.macArch.macArchStore).not.toBe(b.macArch.macArchStore)
   })
 
   it('two boots get independent registries and instances, and no duplicate line', () => {

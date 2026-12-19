@@ -33,7 +33,8 @@ const CACHE_ROWS = tableFile.rows.filter(
  * 89-20: the Steam Refresh stamp, `gamelib-steamlib`'s, read by the sidecar through the library mirror;
  * 94-30: the Humble sync state and the public Steam app id cache, `gamelib-humble`'s;
  * 91.2-14: the four Epic caches, `gamelib-legendary`'s once the TypeScript manager is deleted;
- * 92.1-16: the three GOG caches (achievements, API info, install info), `gamelib-gog`'s once the TypeScript manager is deleted).
+ * 92.1-16: the three GOG caches (achievements, API info, install info), `gamelib-gog`'s once the TypeScript manager is deleted;
+ * 98.2-23: the Amazon install info cache, `gamelib-nile`'s once Clear Cache is Rust).
  */
 const NO_TS_STORE: readonly string[] = [
   'store_cache/itad_prices',
@@ -52,7 +53,8 @@ const NO_TS_STORE: readonly string[] = [
   'store_cache/legendary_gameinfo',
   'store_cache/legendary_games_override',
   'store_cache/legendary_install_info',
-  'store_cache/humble_sync'
+  'store_cache/humble_sync',
+  'store_cache/nile_install_info'
 ]
 
 interface Probe {

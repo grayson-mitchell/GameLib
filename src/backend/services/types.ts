@@ -59,9 +59,6 @@ export interface Stores {
   macArch: ReturnType<
     typeof import('backend/macArch/stores').createMacArchStores
   >
-  nile: ReturnType<
-    typeof import('backend/storeManagers/nile/stores').createNileStores
-  >
   sideload: ReturnType<
     typeof import('backend/storeManagers/sideload/stores').createSideloadStores
   >

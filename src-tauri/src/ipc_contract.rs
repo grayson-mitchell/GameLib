@@ -146,7 +146,6 @@ pub(crate) enum RustInvokeChannel {
     InfoAnticheatStatus,
     InfoAnticheatDownload,
     InfoWikiGet,
-    InfoWikiCacheClear,
     WineReleasesInfoReady,
     ConnectivityStatus,
     ConnectivityRecheck,
@@ -175,8 +174,6 @@ pub(crate) enum RustInvokeChannel {
     LegendaryGetInstallInfo,
     LegendaryRepair,
     LegendarySyncSaves,
-    LegendaryClearCache,
-    LegendaryCleanup,
     LegendaryInstall,
     LegendaryIsLoggedIn,
     LegendaryLibrarySnapshot,
@@ -190,7 +187,6 @@ pub(crate) enum RustInvokeChannel {
     GogRepair,
     GogSyncSaves,
     GogRedistQueueElement,
-    GogClearCache,
     NileLibrarySnapshot,
     NileInstall,
     NileInstallInfo,
@@ -336,7 +332,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::InfoAnticheatStatus,
         RustInvokeChannel::InfoAnticheatDownload,
         RustInvokeChannel::InfoWikiGet,
-        RustInvokeChannel::InfoWikiCacheClear,
         RustInvokeChannel::WineReleasesInfoReady,
         RustInvokeChannel::ConnectivityStatus,
         RustInvokeChannel::ConnectivityRecheck,
@@ -365,8 +360,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryGetInstallInfo,
         RustInvokeChannel::LegendaryRepair,
         RustInvokeChannel::LegendarySyncSaves,
-        RustInvokeChannel::LegendaryClearCache,
-        RustInvokeChannel::LegendaryCleanup,
         RustInvokeChannel::LegendaryInstall,
         RustInvokeChannel::LegendaryIsLoggedIn,
         RustInvokeChannel::LegendaryLibrarySnapshot,
@@ -380,7 +373,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogRepair,
         RustInvokeChannel::GogSyncSaves,
         RustInvokeChannel::GogRedistQueueElement,
-        RustInvokeChannel::GogClearCache,
         RustInvokeChannel::NileLibrarySnapshot,
         RustInvokeChannel::NileInstall,
         RustInvokeChannel::NileInstallInfo,
@@ -526,7 +518,6 @@ impl RustInvokeChannel {
             "info_anticheat_status" => Some(RustInvokeChannel::InfoAnticheatStatus),
             "info_anticheat_download" => Some(RustInvokeChannel::InfoAnticheatDownload),
             "info_wiki_get" => Some(RustInvokeChannel::InfoWikiGet),
-            "info_wiki_cache_clear" => Some(RustInvokeChannel::InfoWikiCacheClear),
             "wine_releases_info_ready" => Some(RustInvokeChannel::WineReleasesInfoReady),
             "connectivity_status" => Some(RustInvokeChannel::ConnectivityStatus),
             "connectivity_recheck" => Some(RustInvokeChannel::ConnectivityRecheck),
@@ -555,8 +546,6 @@ impl RustInvokeChannel {
             "legendary_get_install_info" => Some(RustInvokeChannel::LegendaryGetInstallInfo),
             "legendary_repair" => Some(RustInvokeChannel::LegendaryRepair),
             "legendary_sync_saves" => Some(RustInvokeChannel::LegendarySyncSaves),
-            "legendary_clear_cache" => Some(RustInvokeChannel::LegendaryClearCache),
-            "legendary_cleanup" => Some(RustInvokeChannel::LegendaryCleanup),
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
             "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
             "legendary_library_snapshot" => Some(RustInvokeChannel::LegendaryLibrarySnapshot),
@@ -570,7 +559,6 @@ impl RustInvokeChannel {
             "gog_repair" => Some(RustInvokeChannel::GogRepair),
             "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
             "gog_redist_queue_element" => Some(RustInvokeChannel::GogRedistQueueElement),
-            "gog_clear_cache" => Some(RustInvokeChannel::GogClearCache),
             "nile_library_snapshot" => Some(RustInvokeChannel::NileLibrarySnapshot),
             "nile_install" => Some(RustInvokeChannel::NileInstall),
             "nile_install_info" => Some(RustInvokeChannel::NileInstallInfo),
@@ -718,7 +706,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::InfoAnticheatStatus => "info_anticheat_status",
             RustInvokeChannel::InfoAnticheatDownload => "info_anticheat_download",
             RustInvokeChannel::InfoWikiGet => "info_wiki_get",
-            RustInvokeChannel::InfoWikiCacheClear => "info_wiki_cache_clear",
             RustInvokeChannel::WineReleasesInfoReady => "wine_releases_info_ready",
             RustInvokeChannel::ConnectivityStatus => "connectivity_status",
             RustInvokeChannel::ConnectivityRecheck => "connectivity_recheck",
@@ -747,8 +734,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryGetInstallInfo => "legendary_get_install_info",
             RustInvokeChannel::LegendaryRepair => "legendary_repair",
             RustInvokeChannel::LegendarySyncSaves => "legendary_sync_saves",
-            RustInvokeChannel::LegendaryClearCache => "legendary_clear_cache",
-            RustInvokeChannel::LegendaryCleanup => "legendary_cleanup",
             RustInvokeChannel::LegendaryInstall => "legendary_install",
             RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
             RustInvokeChannel::LegendaryLibrarySnapshot => "legendary_library_snapshot",
@@ -762,7 +747,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogRepair => "gog_repair",
             RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
             RustInvokeChannel::GogRedistQueueElement => "gog_redist_queue_element",
-            RustInvokeChannel::GogClearCache => "gog_clear_cache",
             RustInvokeChannel::NileLibrarySnapshot => "nile_library_snapshot",
             RustInvokeChannel::NileInstall => "nile_install",
             RustInvokeChannel::NileInstallInfo => "nile_install_info",
@@ -1217,6 +1201,7 @@ pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "changeLanguage",
     "changeTrayColor",
     "clearAchievementCache",
+    "clearCache",
     "clipboardWriteText",
     "connectivity-changed",
     "copySystemInfoToClipboard",
@@ -3769,16 +3754,6 @@ impl InfoWikiGetArgs {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct InfoWikiCacheClearArgs {}
-
-impl InfoWikiCacheClearArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "info_wiki_cache_clear:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "info_wiki_cache_clear:bad-args".to_string())
-    }
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct WineReleasesInfoReadyArgs {
     pub(crate) releases_info: Value,
@@ -4307,35 +4282,6 @@ impl LegendarySyncSavesArgs {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LegendaryClearCacheArgsScope {
-    #[serde(rename = "all")]
-    All,
-    #[serde(rename = "gameinfo")]
-    Gameinfo,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct LegendaryClearCacheArgs {
-    pub(crate) scope: LegendaryClearCacheArgsScope,
-}
-
-impl LegendaryClearCacheArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let scope = serde_json::from_value(args.first().ok_or_else(|| "legendary_clear_cache:bad-args".to_string())?.clone()).map_err(|_| "legendary_clear_cache:bad-args".to_string())?;
-        Ok(Self { scope })
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LegendaryCleanupArgs;
-
-impl LegendaryCleanupArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct LegendaryInstallArgs {
     #[serde(rename = "appName")]
@@ -4563,20 +4509,6 @@ impl GogRedistQueueElementArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "gog_redist_queue_element:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "gog_redist_queue_element:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogClearCacheArgs {
-    #[serde(rename = "keepInstalled")]
-    #[serde(default)]
-    pub(crate) keep_installed: Option<bool>,
-}
-
-impl GogClearCacheArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "gog_clear_cache:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "gog_clear_cache:bad-args".to_string())
     }
 }
 

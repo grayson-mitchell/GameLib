@@ -74,7 +74,9 @@ describe('storeTable.json', () => {
     // EXTRA_ROWS).
     // 12 -> 11 at Phase 98.1 plan 98.1-10 (2026-12-19): the literal lost `runsForMeStore` with its TS registration (its row moved to
     // EXTRA_ROWS).
-    expect(names.length).toBeGreaterThanOrEqual(11)
+    // 11 -> 9 at Phase 98.2 plan 98.2-23 (2026-12-20): the literal lost `nile_library` and `nile_install_info` with their TS
+    // stores (their rows moved to EXTRA_ROWS).
+    expect(names.length).toBeGreaterThanOrEqual(9)
     const rows = committed().rows
     const missing: string[] = []
     const wrongKind: string[] = []

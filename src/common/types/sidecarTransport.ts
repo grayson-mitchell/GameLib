@@ -978,13 +978,6 @@ export const RUST_INFO_ANTICHEAT_DOWNLOAD = 'info_anticheat_download' as const
 export const RUST_INFO_WIKI_GET = 'info_wiki_get' as const
 
 /**
- * Phase 86 (SVC-01, 86-22): empties the `wikigameinfo` cache (values and `__timestamp` keys together);
- * the umu cache is another store and is untouched. Args `{}`; resolves `null`. The one caller is
- * `clearCache` in `backend/utils.ts`, whose shim 86-23 writes.
- */
-export const RUST_INFO_WIKI_CACHE_CLEAR = 'info_wiki_cache_clear' as const
-
-/**
  * Phase 87 (SVC-02, 87-20): the Rust wine-manager ops, pass-throughs to `gamelib-wine`. The sidecar's one
  * remaining caller, the `releasesInfoReady` listener, reaches them through the `backend/enginewine/wineManager.ts`
  * shim; the renderer's `refreshWineVersionInfo`, `installWineVersion` and `removeWineVersion` are native
@@ -1208,14 +1201,6 @@ export const RUST_LEGENDARY_REPAIR = 'legendary_repair' as const
  */
 export const RUST_LEGENDARY_SYNC_SAVES = 'legendary_sync_saves' as const
 /**
- * Phase 91.2 (STO-01, 91.2-10, research gap 2): the Rust Epic `legendary_clear_cache` op, the Epic half of `clearCache`. It takes `[scope]`: `'all'` empties the install info, library and game info caches (the version-change clear and the Settings "clear cache" button), `'gameinfo'` empties the game info cache alone (a language change). Any other scope is refused with the fixed text `legendary_clear_cache:bad-args` and nothing is touched; only those three cache stores are opened, never `user.json`, `installed.json` or a game folder. It answers `null`. Bounded (the generic cap): a few store clears, no runner. Its callers are `legendaryClearCache` (`legendaryrust/cacheShims.ts`), which `utils.ts` and `appshell/language.ts` call.
- */
-export const RUST_LEGENDARY_CLEAR_CACHE = 'legendary_clear_cache' as const
-/**
- * Phase 91.2 (STO-01, 91.2-10, research gap 2): the Rust Epic `legendary_cleanup` op, `startLegendaryCleanup`'s `legendary cleanup`. It takes `[]` (the shell appends the runner host) and runs the command under the logout's abort id `legandary-cleanup` (the one cleanup spelling the Rust logout uses too), so a second run ends the first. It answers `null` once the run ended, whatever legendary's exit code (the TS never read it), or the runner's fixed text when the run could not start or went silent for the D-51 idle bound. Unbounded (`UNBOUNDED_RUST_CHANNELS`): the TS ran it fire-and-forget with no timeout; Rust bounds its silence. Its caller is `legendaryCleanup` (`legendaryrust/cacheShims.ts`), which `startLegendaryCleanup` in `utils.ts` calls without awaiting.
- */
-export const RUST_LEGENDARY_CLEANUP = 'legendary_cleanup' as const
-/**
  * Phase 91 (STO-01, 91-19, D-12): the Rust Epic install. `legendary_install` takes `[{ appName, path, sdlList?, platformToInstall }]`
  * (the TS `InstallArgs` and the app name; `sdlList` is the SDL tags to install, `platformToInstall` one of `Win32`, `Windows` or
  * `Mac`) and answers `{ status: 'done' | 'error' | 'abort', error? }`; the shell appends the runner host (the environment and `PATH`) itself.
@@ -1281,10 +1266,6 @@ export const RUST_GOG_SYNC_SAVES = 'gog_sync_saves' as const
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_redist_queue_element` op (`createRedistDMQueueElement` behind `pushRedistUpdateToQueue`'s test). It takes `[{ gameInfo, queuedAppNames? }]` (the library's `gog-redist` entry, opaque to the generated decode, and the app names already in the download queue) and answers the download-queue element, or `null` when the redist update is already queued. No runner and no host. Its caller is the 92.1 router.
  */
 export const RUST_GOG_REDIST_QUEUE_ELEMENT = 'gog_redist_queue_element' as const
-/**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_clear_cache` op (`clearCache(deps, 'gog', { keepInstalled })`'s GOG half, used by Clear Cache, the version-change clear and the sign-outs). It takes `[{ keepInstalled? }]` and answers `null`: `gog_api_info`, `gog_library`, `gog_install_info` and `gog_achievements` are emptied through the crate's store accessors, so the refresh's clear generation counts it; with `keepInstalled` the installed games' library entries (read before the clear) are written back. The playtime queue is untouched. No runner and no host. A cache that could not be emptied rejects with the fixed `gog_clear_cache:failed` (logged once, no path); a bad argument is `gog_clear_cache:bad-args`. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
- */
-export const RUST_GOG_CLEAR_CACHE = 'gog_clear_cache' as const
 /**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the boot pull of the Amazon library mirror. `nile_library_snapshot` takes `[]` and answers `{ rev, entries, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as `{ appName, info }` pairs (the same picture a `full` `nileLibraryChanged` frame carries). A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.3 router's mirror pull (92.3-07); until then nothing calls it.
  */
@@ -1616,7 +1597,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_INFO_ANTICHEAT_STATUS,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_WIKI_GET,
-  RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_WINE_RELEASES_INFO_READY,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
@@ -1645,8 +1625,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_CLEAR_CACHE,
-  RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
@@ -1660,7 +1638,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
-  RUST_GOG_CLEAR_CACHE,
   RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
@@ -1836,8 +1813,7 @@ export const RUST_INFO_CHANNELS = [
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
-  RUST_INFO_WIKI_GET,
-  RUST_INFO_WIKI_CACHE_CLEAR
+  RUST_INFO_WIKI_GET
 ] as const
 
 /** The set of channel names `requestRustInvoke()` is allowed to target. */

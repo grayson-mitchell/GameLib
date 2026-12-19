@@ -95,7 +95,9 @@ const EXEMPT_NAMES: readonly { name: string; reason: string }[] = [
 // 13 -> 12 at Phase 93 plan 93-21 (2026-12-17): deleting downloadmanager/stores.ts removed exactly one construction (downloadManager),
 // leaving 12. The floor tracks the construction list that plan shrank; it is not lowered to turn a run green.
 // 12 -> 11 at Phase 98.1 plan 98.1-10 (2026-12-19): deleting runsForMe/stores.ts removed exactly one construction (runsForMeStore).
-const MIN_CONSTRUCTIONS = 11
+// 11 -> 9 at Phase 98.2 plan 98.2-23 (2026-12-20): deleting nile/stores.ts removed exactly two constructions (nile_library and
+// nile_install_info).
+const MIN_CONSTRUCTIONS = 9
 // 15 -> 13 at Phase 86 plan 86-24 (2026-11-23): the same two deleted files, wiki_game_info/stores.ts and
 // crossover_index/stores.ts, were two of the files holding a construction.
 // 13 -> 12 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was one of the files holding a construction.
@@ -105,7 +107,8 @@ const MIN_CONSTRUCTIONS = 11
 // the files holding a construction (nile/stores.ts keeps its two CacheStores).
 // 7 -> 6 at Phase 93 plan 93-21 (2026-12-17): downloadmanager/stores.ts was one of the files holding a construction.
 // 6 -> 5 at Phase 98.1 plan 98.1-10 (2026-12-19): runsForMe/stores.ts was one of the files holding a construction.
-const MIN_FILES_WITH_CONSTRUCTION = 5
+// 5 -> 4 at Phase 98.2 plan 98.2-23 (2026-12-20): nile/stores.ts was one of the files holding a construction.
+const MIN_FILES_WITH_CONSTRUCTION = 4
 const MIN_MIRRORS = 10
 
 // This is a shrink-and-grow equality ratchet. Never widen it to admit a failing case
@@ -122,16 +125,16 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   sideloadedStore: 'user-state',
   macArchStore: 'user-state',
   // CacheStore (29)
-  nile_library: 'user-state',
   steam_metadata: 'cache',
   steam_known_fix_reports: 'user-state',
   // quick 261117-p38: a derivable "Launch without Steam" eligibility verdict (appId ->
   // verdict), recomputed from the install on demand, so cache, not user state.
-  steam_direct_launch_verdict: 'cache',
+  steam_direct_launch_verdict: 'cache'
   // 87-56c: `steam_engine_notices` (user-state) lost its TS store with the engine directory; its `storeTable.json` row stays for
   // the Rust host (`EXTRA_ROWS`), so it is no longer a TS declaration named here.
   // 90.1-26: `steam_update_prompt_ack` (user-state, Phase 74 D-06) lost its TS store the same way, with updatePromptAck.ts.
-  nile_install_info: 'cache'
+  // 98.2-23: `nile_library` (user-state) and `nile_install_info` (cache) lost their TS stores with `utils.ts` `clearCache`;
+  // their `storeTable.json` rows stay for the Rust host (`EXTRA_ROWS`).
   // 92.1-16: the eight GOG stores bar `gogConfigStore` (gogInstalledGamesStore, gogSyncStore, gogPrivateBranches, gog_library,
   // gog_api_info, gog_achievements, gog_install_info, gog_playtime_sync_queue) lost their TS stores with the GOG TypeScript; their
   // `storeTable.json` rows stay for the Rust host (`EXTRA_ROWS`), so they are no longer TS declarations named here.
@@ -268,7 +271,7 @@ describe('classification (D-02, D-13, D-14)', () => {
     ).toEqual(EXPECTED_TOKEN_BEARING)
   })
 
-  test.each(['nile_library', 'sideloadedStore'])(
+  test.each(['sideloadedStore'])(
     'D-02 library store %s is user-state',
     (name) => {
       expect(scannedKinds[name]).toBe('user-state')
@@ -331,11 +334,12 @@ describe('renderer mirror parity (D-02)', () => {
     }
   })
 
+  // 98.2-23: the Amazon library mirror has no TS construction any more; its kind is its store-table row's.
   test.each(['nile_library'])(
     'library mirror %s exists and is user-state',
     (name) => {
       expect(mirrors).toContain(name)
-      expect(EXPECTED_KINDS[name]).toBe('user-state')
+      expect(tableKinds.get(name)).toBe('user-state')
     }
   )
 
@@ -364,7 +368,9 @@ describe('renderer mirror parity (D-02)', () => {
     ['humble_local_redeemed', 'user-state'],
     ['humble_notified_expiration', 'user-state'],
     ['humble_settle_declined', 'user-state'],
-    ['humble_steam_appid', 'cache']
+    ['humble_steam_appid', 'cache'],
+    ['nile_library', 'user-state'],
+    ['nile_install_info', 'cache']
   ])(
     '%s has no TS construction and stays a %s store-table row',
     (name, kind) => {

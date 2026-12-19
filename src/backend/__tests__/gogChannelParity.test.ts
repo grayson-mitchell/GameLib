@@ -182,7 +182,9 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   gog_playtime_get:
     '98.1-11: getAchievements / getPlaytimeFromRunner are native; `runner_misc_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   gog_list_updateable:
-    '98.2-22: the update check is native; `updates_native.rs` calls the op in process and its `rustInvoke` channel is retired'
+    '98.2-22: the update check is native; `updates_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  gog_clear_cache:
+    '98.2-23: clearCache is native; `clear_cache_native.rs` calls the op in process and its `rustInvoke` channel is retired'
 }
 
 /**
@@ -217,7 +219,6 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  *   - sync_saves: runs gogdl against GOG's cloud.
  *   - redist_queue_element: builds one queue element in memory.
  *   - probe_session: one `gogdl auth` run, bounded by the caller with the abort id `gogdl-get-credentials` (92-15), so the generic cap holds.
- *   - clear_cache: four store clears (no child, no network).
  *   - achievements: one bounded HTTP read.
  *   - playtime_get: one bounded HTTP read.
  */
@@ -230,8 +231,7 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_UPDATE: 'unbounded',
   RUST_GOG_REPAIR: 'unbounded',
   RUST_GOG_SYNC_SAVES: 'unbounded',
-  RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded',
-  RUST_GOG_CLEAR_CACHE: 'bounded'
+  RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded'
 }
 
 /** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
@@ -352,9 +352,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     // 98.2-16: 13 -> 12, the refresh channel is retired (the refresh is native).
     // 98.2-20: 12 -> 11, the move channel is retired (the move is native).
     // 98.2-22: 11 -> 10, the update-list channel is retired (the update check is native).
-    expect(WIRE.size).toBeGreaterThanOrEqual(10)
+    // 98.2-23: 10 -> 9, the cache clear channel is retired (Clear Cache is native).
+    expect(WIRE.size).toBeGreaterThanOrEqual(9)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(10)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(9)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

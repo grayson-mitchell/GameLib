@@ -201,7 +201,9 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 98.2-16 (2026-12-20): 1063 -> 1061, `refreshShim.ts` and its test are deleted (measured 1061).
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 1061 -> 1057, measured 1057.
 // 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted with the `install.ts` contract part, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 1057 -> 1051, measured 1051.
-const SCANNED_FILES_FLOOR = 1051
+// 1051 -> 1047 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
+// tests are deleted. Measured 1047.
+const SCANNED_FILES_FLOOR = 1047
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

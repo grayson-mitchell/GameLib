@@ -199,7 +199,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::InfoAnticheatStatus => rpc_info_anticheat_status(args),
         RustInvokeChannel::InfoAnticheatDownload => rpc_info_anticheat_download(args),
         RustInvokeChannel::InfoWikiGet => rpc_info_wiki_get(args),
-        RustInvokeChannel::InfoWikiCacheClear => rpc_info_wiki_cache_clear(args),
         RustInvokeChannel::WineReleasesInfoReady => {
             wine_dispatch::rpc_wine_releases_info_ready(args)
         }
@@ -244,12 +243,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendarySyncSaves => {
             legendary_dispatch::rpc_legendary_op("legendary_sync_saves", args)
         }
-        RustInvokeChannel::LegendaryClearCache => {
-            legendary_dispatch::rpc_legendary_op("legendary_clear_cache", args)
-        }
-        RustInvokeChannel::LegendaryCleanup => {
-            legendary_dispatch::rpc_legendary_op("legendary_cleanup", args)
-        }
         RustInvokeChannel::LegendaryRefreshInstalled => {
             legendary_dispatch::rpc_legendary_op("legendary_refresh_installed", args)
         }
@@ -271,7 +264,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::GogRedistQueueElement => {
             gog_dispatch::rpc_gog_op("gog_redist_queue_element", args)
         }
-        RustInvokeChannel::GogClearCache => gog_dispatch::rpc_gog_op("gog_clear_cache", args),
         RustInvokeChannel::NileLibrarySnapshot => {
             nile_dispatch::rpc_nile_op("nile_library_snapshot", args)
         }

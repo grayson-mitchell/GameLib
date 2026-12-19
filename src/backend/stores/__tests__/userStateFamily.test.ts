@@ -32,6 +32,7 @@ import { storeSchemaVersionOf } from '../../testUtils/storeSchemaVersions'
  * `store_cache/gog_playtime_sync_queue` (the GOG installed list, library and playtime queue are `gamelib-gog`'s; the sidecar reads
  * the library through the mirror). `gog_store/config` keeps its TS store.
  * 98.1-10 added `store/runs-for-me` (the "Runs for me" record is `gamelib-launch`'s; the native `setRunsForMe` channel writes it).
+ * 98.2-23 added `store_cache/nile_library` (the Amazon library is `gamelib-nile`'s; the Rust Clear Cache empties it).
  */
 const NO_TS_STORE: readonly string[] = [
   'gog_store/installed',
@@ -51,6 +52,7 @@ const NO_TS_STORE: readonly string[] = [
   'store_cache/humble_revealed',
   'store_cache/humble_settle_declined',
   'store_cache/legendary_library',
+  'store_cache/nile_library',
   'store_cache/steam_engine_notices',
   'store_cache/steam_library',
   'store_cache/steam_pending_adoption',

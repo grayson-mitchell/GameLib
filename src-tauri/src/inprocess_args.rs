@@ -6,7 +6,7 @@
 //! `native_router`, the runner dispatchers' decode tables, the sideload recents seam and, since 98.1-09, `tray` for
 //! `tray_set_icon`, `settings_native` for `settings_set` and, since 98.1-10, `info_dispatch` for `info_crossover_rating_map`,
 //! which `compat_native` calls, and since 98.1-13 `wine_dispatch` for the two run-command ops and, since 98.1-14, its tool call and the GOG offline-installer check that follows it, and, since 98.1-15, `shortcuts_dispatch` for the
-//! exist, Add to Steam and is-added ops, which `shortcuts_native` calls, since 98.2-11 the uninstall ops `uninstall_native` calls, since 98.2-13 the three runner imports, the GOG executable and product API, the Epic status check and the shortcuts add that `import_native`, `shortcuts_native` and `runner_misc_native` call, and, since 98.2-16, the refresh ops' bodies `refresh_native` calls (two Steam, one each for Epic, GOG and Amazon), since 98.2-20 the three runner moves and the two Steam helper ops `move_native` calls, since 98.2-22 the four update-list ops `updates_native` calls, and, since 98.2-02, `launch_dispatch` for the Wine check
+//! exist, Add to Steam and is-added ops, which `shortcuts_native` calls, since 98.2-23 the four cache ops `clear_cache_native` calls, since 98.2-11 the uninstall ops `uninstall_native` calls, since 98.2-13 the three runner imports, the GOG executable and product API, the Epic status check and the shortcuts add that `import_native`, `shortcuts_native` and `runner_misc_native` call, and, since 98.2-16, the refresh ops' bodies `refresh_native` calls (two Steam, one each for Epic, GOG and Amazon), since 98.2-20 the three runner moves and the two Steam helper ops `move_native` calls, since 98.2-22 the four update-list ops `updates_native` calls, and, since 98.2-02, `launch_dispatch` for the Wine check
 //! before launch, which `steambridge_dispatch` calls) still call the same ops in process
 //! and keep their decode. The bodies are the generated ones, unchanged, so the refusals and their fixed texts are exactly
 //! what they were. Nothing here is generated: a change is a hand edit, and a struct goes when its last in-process caller does.
@@ -1993,5 +1993,68 @@ pub(crate) struct NileListUpdatesArgs;
 impl NileListUpdatesArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct InfoWikiCacheClearArgs {}
+
+impl InfoWikiCacheClearArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "info_wiki_cache_clear:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "info_wiki_cache_clear:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum LegendaryClearCacheArgsScope {
+    #[serde(rename = "all")]
+    All,
+    #[serde(rename = "gameinfo")]
+    Gameinfo,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct LegendaryClearCacheArgs {
+    pub(crate) scope: LegendaryClearCacheArgsScope,
+}
+
+impl LegendaryClearCacheArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let scope = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "legendary_clear_cache:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "legendary_clear_cache:bad-args".to_string())?;
+        Ok(Self { scope })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LegendaryCleanupArgs;
+
+impl LegendaryCleanupArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogClearCacheArgs {
+    #[serde(rename = "keepInstalled")]
+    #[serde(default)]
+    pub(crate) keep_installed: Option<bool>,
+}
+
+impl GogClearCacheArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "gog_clear_cache:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "gog_clear_cache:bad-args".to_string())
     }
 }

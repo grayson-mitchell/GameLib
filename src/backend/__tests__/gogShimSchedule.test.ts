@@ -88,13 +88,16 @@ import { dirname, join } from 'path'
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
 // 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 310 -> 305, measured 305.
-const BACKEND_FILES_FLOOR = 305
+// 305 -> 301 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
+// tests are deleted. Measured 301.
+const BACKEND_FILES_FLOOR = 301
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 // 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
 // starts the presence change); measured 25.
 // 4 -> 3 at 98.1-11 (2026-12-19): `gogrust/presenceShims.ts` deleted (`getAchievements` and `getPlaytimeFromRunner` are native); measured 3.
-const GOGRUST_FILES_FLOOR = 3
+// 3 -> 2 at 98.2-23 (2026-12-20): `gogrust/cacheShims.ts` deleted (Clear Cache is native); measured 2.
+const GOGRUST_FILES_FLOOR = 2
 // 25 -> 23 at 98.1-11 (2026-12-19): the `gogAchievements` and `gogPlaytimeGet` rows are deleted with their shims; measured 23.
 // 23 -> 22 at 98.1-14 (2026-12-19): the `gogCheckOfflineInstaller` row is deleted with its shim; measured 22.
 // 22 -> 21 at 98.2-04 (2026-12-19): the `gogAchievementsClear` row is deleted with its shim; measured 21.
@@ -103,15 +106,14 @@ const GOGRUST_FILES_FLOOR = 3
 // 98.2-16 (2026-12-20): 16 -> 15, the `gogRefresh` row is deleted with its shim.
 // 98.2-20 (2026-12-20): 15 -> 14, the move shim row is deleted; measured 14.
 // 98.2-22 (2026-12-20): 14 -> 13, the update-list shim row is deleted; measured 13.
-const SCHEDULE_ROWS_FLOOR = 13
+// 98.2-23 (2026-12-20): 13 -> 12, the `gogClearCache` row is deleted with its shim; measured 12.
+const SCHEDULE_ROWS_FLOOR = 12
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
 const SAVE_FILE = `${GOGRUST_DIR}/saveShims.ts`
-const CACHE_FILE = `${GOGRUST_DIR}/cacheShims.ts`
 // The non-router callers.
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
-const UTILS_FILE = 'src/backend/utils.ts'
 
 const ROUTER_DIR = 'src/backend/storeManagers/gog/router'
 const ROUTER_GAME_FILE = `${ROUTER_DIR}/gogRouterGame.ts`
@@ -247,16 +249,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     GAME_CALLERS,
     98.2
   ),
-  // 92-20: the GOG half of `clearCache` in utils.ts, which is 98.2 (98-03: the cache and reset family). 98.2-04: the achievement
-  // cache clear is a native send and its shim is deleted.
-  {
-    name: 'gogClearCache',
-    file: CACHE_FILE,
-    shape: 'shim',
-    channel: 'RUST_GOG_CLEAR_CACHE',
-    callers: [UTILS_FILE],
-    deletedBy: 98.2
-  },
+  // 92-20's `gogClearCache` row went with the TS Clear Cache (98.2-23). 98.2-04: the achievement cache clear is a native send and its
+  // shim is deleted.
   // D-22: the sign-in probe pass's GOG arm (`gogProbeSession`) is deleted with the TypeScript probe pass (92.3-19); the row and
   // `gogrust/auth.ts` went with it.
   // 92.1-07 (D-21): the thin GOG router pair over the shims and the mirror. `GogRouterLibrary` is constructed by `createStoreManagers`
@@ -551,7 +545,8 @@ describe('gogShimSchedule', () => {
     // 98.2-16: 13 -> 12, `gog_refresh` is retired (the refresh is native).
     // 98.2-20: 12 -> 11, `gog_move_install` is retired (the move is native).
     // 98.2-22: 11 -> 10, `gog_list_updateable` is retired (the update check is native).
-    expect(channels).toHaveLength(10)
+    // 98.2-23: 10 -> 9, `gog_clear_cache` is retired (Clear Cache is native).
+    expect(channels).toHaveLength(9)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
@@ -576,7 +571,7 @@ describe('gogShimSchedule', () => {
     expect(byPhase(98.1)).toEqual([])
     expect(byPhase(98.2)).toEqual([
       // 98.2-13: `gogImport`, `gogExecutable` and `gogProductApi` left with the TS import and its shortcuts add.
-      'gogClearCache',
+      // 98.2-23: `gogClearCache` left with the TS Clear Cache.
       // 98.2-22: `gogListUpdateable` left with the TS update check.
       'gogSyncSaves'
     ])
@@ -606,7 +601,8 @@ describe('gogShimSchedule', () => {
     // 98.2-16 (2026-12-20): 9 -> 8, the refresh shim is deleted.
     // 98.2-20 (2026-12-20): 8 -> 7, the move shim is deleted.
     // 98.2-22 (2026-12-20): 7 -> 6, the update-list shim is deleted.
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(6)
+    // 98.2-23 (2026-12-20): 6 -> 5, the cache clear shim is deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(5)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

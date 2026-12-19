@@ -72,7 +72,9 @@ import { join } from 'path'
 // 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
 // 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 314 -> 310, measured 310.
 // 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 310 -> 305, measured 305.
-const BACKEND_FILES_FLOOR = 305
+// 305 -> 301 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
+// tests are deleted. Measured 301.
+const BACKEND_FILES_FLOOR = 301
 const INFO_DIR = 'src/backend/info'
 
 /** The integer phases a row may be deleted by (87..99). */
@@ -103,12 +105,6 @@ interface ScheduleRow extends ShimRow {
  * per FILE, so all three rows list the one importer.
  */
 const ANTICHEAT_CALLERS = ['src/backend/sidecar/bootstrap.ts'] as const
-
-/**
- * Every importer of `info/wiki.ts` (86-23): `utils.ts` (`clearCache`'s wiki cache clear). The umu helper `resolveLaunchUmuId`
- * (`storeManagerCommon/umuGameId.ts`) went with the Amazon TypeScript (92.3-18), and `getUmuId` with it (92.3-20).
- */
-const WIKI_CALLERS = ['src/backend/utils.ts'] as const
 
 const SCHEDULE: readonly ScheduleRow[] = [
   // 86-09, recent games: `info/recentGames.ts` held two one-call shims (`addRecentGame`, `removeRecentGame`). 90.2-25 deleted the Steam
@@ -145,23 +141,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_INFO_ANTICHEAT_INFO',
     callers: ANTICHEAT_CALLERS,
     deletedBy: 88
-  },
+  }
   // 86-19's CrossOver rating-map resolver `getCrossoverIndex` (`info/crossover.ts`) is gone: 98.1-10 (2026-12-19) made the
   // channel native (`compat_native.rs`, which gathers every library's games in Rust) and deleted its row.
-  // 86-23, wiki game info. `clearWikiGameInfoCache` is a one-call shim behind `clearCache`, the function in `utils.ts` that the
-  // shell-files, GOG, Nile and Legendary paths call; phase 98 (shell) deletes it. Phase 94 plan 24 deleted the `getWikiGameInfo`
-  // resolver (the Rust shortcuts crate reaches the wiki lookup in-process through the shell's `WikiLookup`), and 92.3-20 deleted the
-  // `getUmuId` shim (its one caller, `storeManagerCommon/umuGameId.ts`, went with 92.3-18).
-  // 98-02 (2026-12-17): re-dated 98 -> 98.2. Its one caller, `utils.ts` `clearCache`, is the clearCache and Reset family, which 98.2
-  // (Play, refresh and game management) moves native.
-  {
-    name: 'clearWikiGameInfoCache',
-    file: 'src/backend/info/wiki.ts',
-    shape: 'shim',
-    channel: 'RUST_INFO_WIKI_CACHE_CLEAR',
-    callers: WIKI_CALLERS,
-    deletedBy: 98.2
-  }
+  // 86-23's wiki cache clear shim (`clearWikiGameInfoCache`, `info/wiki.ts`) went with the TS Clear Cache (98.2-23). Phase 94 plan 24
+  // deleted the `getWikiGameInfo` resolver, and 92.3-20 the `getUmuId` shim.
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`

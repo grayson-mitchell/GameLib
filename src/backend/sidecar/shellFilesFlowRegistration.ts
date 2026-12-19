@@ -2,17 +2,11 @@
  * Curated shell/files/diagnostics channel registration (Phase 34.3 Plans 01
  * and 02, D-14, REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06/REQ-34.3-13).
  *
- * Registers 4 of this slice's 22 channels onto platformApi's `ipcMain`
+ * Registers 1 of this slice's 22 channels onto platformApi's `ipcMain`
  * recorder, importing the REAL `backend/utils.ts` functions UNCHANGED
  * (`backend/utils/filesystem` was deleted by Phase 98 plan 98-08 with `checkDiskSpace`):
  *
- *   send (deps.ipc.on, 2; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openLoginPage`/`openKofiPage`/`openWinePrefixFAQ`/`openSidInfoPage` in Phase 98 plan 98-05, and `openFolder`/`showConfigFileInFolder`/`showItemInFolder` in Phase 98 plan 98-08, see `nativeChannels.json`):
- *     - `clearCache` -> `utils.ts`'s `clearCache(undefined)` (88.1-18: the version-change flag no longer reaches it; the pci.ids name caches it spared are Rust's now and `clearCache` does not empty them)
- *       + `pushFrontendMessage('refreshLibrary')` + (only when `args[0]` is
- *       truthy) `showDialogBoxModalAuto` called with NO `event` property
- *       (sidecar `send` listeners never have one — this takes the
- *       `sendFrontendMessage('showDialog', ...)` branch, `dialog.ts:23-31`,
- *       which never throws), reproducing `main.ts:787-803`'s exact body
+ *   send (deps.ipc.on, 1; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openLoginPage`/`openKofiPage`/`openWinePrefixFAQ`/`openSidInfoPage` in Phase 98 plan 98-05, `openFolder`/`showConfigFileInFolder`/`showItemInFolder` in Phase 98 plan 98-08 and `clearCache` in Phase 98.2 plan 98.2-23, see `nativeChannels.json`):
  *     - `clearAchievementCache` is NOT registered here: since 98.2-04 the Rust native router serves it
  *       (`src-tauri/src/gog_native.rs`)
  *     - `resetHeroic` -> `utils.ts`'s `resetHeroic(deps)`. Since Phase 82 plan 07 it is async
@@ -46,7 +40,7 @@
  * and drag `backend/ipc` (which imports the real `electron`) into this
  * module's import graph. This module therefore imports only from `../utils`,
  * `../process/appPaths`, `../dialog/dialog`, `../logger`, `./sidecarRpc`,
- * `i18next`, `node:path`, `graceful-fs`, and `common/types`.
+ * `node:path`, `graceful-fs`, and `common/types`.
  *
  * Scope honesty (Phase 34.3 Plan 02): `resetHeroic` is narrower than its UI
  * copy claims — it deletes ONLY `configPath` (`config.json`) and
@@ -67,13 +61,9 @@
 
 import type { AppState } from '../host/appState'
 import type { IpcRegistry } from './ipcRegistry'
-import { clearCache, startLegendaryCleanup, resetHeroic } from '../utils'
-import { showDialogBoxModalAuto } from '../dialog/dialog'
+import { resetHeroic } from '../utils'
 import type { HostServices } from '../host'
-import i18next from 'i18next'
-import type { ClearCacheDeps } from '../utils'
 import type { BootServices, StoreManagers } from '../services/types'
-import type { OnlineMonitor } from '../online_monitor'
 
 function logSendFailure(channel: string, error: unknown): void {
   console.warn(
@@ -83,8 +73,8 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * Registers this module's 2 shell/files/diagnostics channels (2
- * send, no invoke; 98.2-04 moved `clearAchievementCache` to Rust, quick 261115-tk8 deleted five link-opener sends, Phase 72 D-09 deleted
+ * Registers this module's 1 shell/files/diagnostics channel (1
+ * send, no invoke; 98.2-23 moved `clearCache` to Rust, 98.2-04 moved `clearAchievementCache` to Rust, quick 261115-tk8 deleted five link-opener sends, Phase 72 D-09 deleted
  * `removeFolder`, Phase 83 plan 06 moved `openExternalUrl` to Rust, Phase 98
  * plan 98-05 moved the four fixed-page openers, plan 98-08 moved `openFolder`,
  * `showConfigFileInFolder`, `showItemInFolder`, `pathExists` and `checkDiskSpace`).
@@ -95,11 +85,8 @@ function logSendFailure(channel: string, error: unknown): void {
 export function registerShellFilesFlows(deps: {
   ipc: Pick<IpcRegistry, 'on'>
   managers: Pick<StoreManagers, 'library'>
-  stores: ClearCacheDeps['stores']
-  dialogs: ClearCacheDeps['dialogs']
-  appState: ClearCacheDeps['appState'] & Pick<AppState, 'relaunch' | 'quit'>
-  /** This boot's backend -> frontend push (66.4-15). */
-  pushFrontendMessage: HostServices['pushFrontendMessage']
+  appState: Pick<AppState, 'relaunch' | 'quit'>
+  /** This boot's backend -> frontend push (66.4-15): a refused reset tells the user. */
   sendFrontendMessage: HostServices['sendFrontendMessage']
   /**
    * The boot's store root: a removed reset drops the settings documents' mirror cells through it
@@ -123,12 +110,10 @@ export function registerShellFilesFlows(deps: {
   >
   /** Settings, for the guard's protected roots (82-07). */
   config: Pick<BootServices['config'], 'getSettings'>
-  /** The version-change cache clear waits for a connection (debug/gog-offline-empties-cache.md). */
-  onlineMonitor: Pick<OnlineMonitor, 'runOnceWhenOnline'>
   /** The sidecar -> Rust leg the safety guard asks (82-07). */
   requestRustInvoke: HostServices['requestRustInvoke']
 }): void {
-  // ── send (6) ────
+  // ── send (1) ────
 
   // Phase 98 (98-05): `openLoginPage`, `openKofiPage`, `openWinePrefixFAQ` and `openSidInfoPage` are native `app-shell` sends of the Rust
   // router (nativeChannels.json).
@@ -139,66 +124,8 @@ export function registerShellFilesFlows(deps: {
   // Phase 98 (98-08): `openFolder` and `showItemInFolder` are native `app-shell` sends of the Rust router (nativeChannels.json); the open
   // policy is `gamelib_app::files::classify_folder_target`, pinned to goldens recorded from `classifyFolderTarget`.
 
-  // ── send (1): clearCache — reproduces main.ts:787-803's exact body. The
-  // dialog is called with NO `event` property: sidecar `send` listeners
-  // never have one, so `showDialogBoxModalAuto` always takes its
-  // `sendFrontendMessage('showDialog', ...)` branch (`dialog.ts:23-31`),
-  // which never throws. `refreshLibrary` rides the generic frontend_message
-  // relay via `pushFrontendMessage` — zero new Rust arms ─────────────────────
-
-  // The renderer sends `clearCache(false, true)` on every version change, so the next refresh
-  // refetches what the new version reads differently. That refetch needs a connection: cleared
-  // offline, the library is left empty with nothing to refill it (gog_library.json went from 10
-  // games to 66 B on an offline first launch after an update, debug/gog-offline-empties-cache.md).
-  // So the version-change clear waits for one (`runOnceWhenOnline` runs it at once when already
-  // online). If the app closes first the clear is skipped and the caches stay as they were; the
-  // next online refresh rewrites them. The clear a user asks for is not deferred.
-  deps.ipc.on('clearCache', (_event: unknown, ...args: unknown[]) => {
-    try {
-      const showDialog = args[0]
-      const fromVersionChange = args[1] === true
-      // The refresh waits for the Rust cache clear to settle (WR-31): a clear that landed after the refresh stored the library
-      // would erase it. `legendary cleanup` works on legendary's own files, not the stores the refresh writes, so it is not
-      // waited for. clearCache's promise never rejects, so the push is the one thing left to guard.
-      const clearAndRefresh = () => {
-        const cleared = clearCache(deps, undefined)
-        startLegendaryCleanup(deps)
-        void cleared.then(() => {
-          try {
-            deps.pushFrontendMessage('refreshLibrary')
-          } catch (error) {
-            logSendFailure('clearCache', error)
-          }
-        })
-      }
-      if (fromVersionChange) {
-        // Runs later than this handler's try block, so it needs a catch of its own.
-        deps.onlineMonitor.runOnceWhenOnline(() => {
-          try {
-            clearAndRefresh()
-          } catch (error) {
-            logSendFailure('clearCache', error)
-          }
-        })
-      } else {
-        clearAndRefresh()
-      }
-
-      if (showDialog) {
-        showDialogBoxModalAuto(deps, {
-          title: i18next.t('box.cache-cleared.title', 'Cache Cleared'),
-          message: i18next.t(
-            'box.cache-cleared.message',
-            'GameLib Cache Was Cleared!'
-          ),
-          type: 'MESSAGE',
-          buttons: [{ text: i18next.t('box.ok', 'OK') }]
-        })
-      }
-    } catch (error) {
-      logSendFailure('clearCache', error)
-    }
-  })
+  // Phase 98.2 (98.2-23): `clearCache` is a native `app-shell` send of the Rust router (`clear_cache_native.rs`); its order of work
+  // is `gamelib_app::clear_cache`, pinned to goldens recorded from the listener that stood here.
 
   // ── `clearAchievementCache` is a native `gog` send of the Rust router (Phase 98.2, 98.2-04).
 

@@ -352,14 +352,10 @@ pub(crate) fn rpc_info_wiki_get(args: &[Value]) -> Result<Value, String> {
     wiki_get_with(installed("info_wiki_get")?, args)
 }
 
-/// `info_wiki_cache_clear`: the one arg is `{}`. The caller is `clearCache`'s shim (86-23).
+/// `info_wiki_cache_clear`: the one arg is `{}`. The caller is the native Clear Cache (`clear_cache_native`, 98.2-23).
 pub(crate) fn wiki_cache_clear_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     InfoWikiCacheClearArgs::from_args(args)?;
     gamelib_info::dispatch_sync("info_wiki_cache_clear", args, ctx)
-}
-
-pub(crate) fn rpc_info_wiki_cache_clear(args: &[Value]) -> Result<Value, String> {
-    wiki_cache_clear_with(installed("info_wiki_cache_clear")?, args)
 }
 
 /// What a rejected `removeRecent` argument looks like: the JSON path and the zod-vocabulary code.
@@ -2543,10 +2539,6 @@ mod tests {
         assert_eq!(
             rpc_info_wiki_get(&[json!({ "title": "t", "appName": "a", "runner": "gog" })]),
             Err("info_wiki_get:not-ready".to_string())
-        );
-        assert_eq!(
-            rpc_info_wiki_cache_clear(&[json!({})]),
-            Err("info_wiki_cache_clear:not-ready".to_string())
         );
     }
 

@@ -221,7 +221,8 @@ describe('IPC schema coverage (D-15)', () => {
     expect(reg.invoke.size).toBeGreaterThan(10)
     // The send floor 22 -> 20 at 98.2-04: `abort` and `clearAchievementCache` went native; measured 21.
     // 20 -> 19 at 98.2-17 (2026-12-20): the window-focus frame is deleted; measured 20.
-    expect(reg.send.size).toBeGreaterThan(19)
+    // 19 -> 18 at 98.2-23 (2026-12-20): `clearCache` went native; measured 19.
+    expect(reg.send.size).toBeGreaterThan(18)
     expect(reg.push.size).toBeGreaterThan(30)
   })
 })

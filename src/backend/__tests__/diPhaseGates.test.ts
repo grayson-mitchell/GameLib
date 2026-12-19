@@ -167,7 +167,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.2-17 (2026-12-20): 236 -> 235, `sidecar/steamFlowRegistration.ts` is deleted with the focus frame (measured 235).
     // 98.2-20 (2026-12-20): 235 -> 232, moveNative.ts, bridgeScan.ts and installReconcile.ts are deleted (measured 232).
     // 98.2-22 (2026-12-20): 232 -> 227, the TS update check, its registration module, `downloads/updateElement.ts`, the auto-update marker and the update-state mirror read are deleted (measured 227).
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 227)
+    // 227 -> 223 at 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their tests are deleted (measured 223).
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 223)
   })
 
   const FORBIDDEN = [
@@ -224,8 +225,9 @@ describe('66.1 end state: stores modules', () => {
   // stores/gogConfigStore.ts and stores/humbleConfigStore.ts went too, which the `stores/` prefix filter never counted.
   // 7 -> 6 at Phase 93 plan 93-21 (2026-12-17): downloadmanager/stores.ts was deleted (the queue and its store are Rust's).
   // 6 -> 5 at Phase 98.1 plan 98.1-10 (2026-12-19): runsForMe/stores.ts was deleted (the "Runs for me" record is Rust's).
-  it('finds the 5 stores modules', () => {
-    expect(STORES_MODULES).toHaveLength(5)
+  // 5 -> 4 at Phase 98.2 plan 98.2-23 (2026-12-20): storeManagers/nile/stores.ts was deleted (the Amazon caches are Rust's).
+  it('finds the 4 stores modules', () => {
+    expect(STORES_MODULES).toHaveLength(4)
     for (const m of STORES_MODULES) {
       expect(existsSync(join(BACKEND, m))).toBe(true)
     }
@@ -310,7 +312,8 @@ describe('66.1 end state: stores modules', () => {
     // 9 -> 8 at Phase 92.3 plan 92.3-20 (2026-12-17): index.ts plus 7 stores modules now, after legendary/stores.ts was deleted.
     // 8 -> 7 at Phase 93 plan 93-21 (2026-12-17): index.ts plus 6 stores modules now, after downloadmanager/stores.ts was deleted.
     // 7 -> 6 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 6.
-    assertAtOrAboveFloor('66.1 stores modules', files.length, 6)
+    // 6 -> 5 at 98.2-23 (2026-12-20): `storeManagers/nile/stores.ts` is deleted; measured 5.
+    assertAtOrAboveFloor('66.1 stores modules', files.length, 5)
     const offenders: string[] = []
     for (const f of files) {
       const text = source(join(BACKEND, f))
@@ -482,7 +485,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.2-17 (2026-12-20): 236 -> 235, as above (measured 235).
     // 98.2-20 (2026-12-20): 235 -> 232, moveNative.ts, bridgeScan.ts and installReconcile.ts are deleted (measured 232).
     // 98.2-22 (2026-12-20): 232 -> 227, the TS update check, its registration module, `downloads/updateElement.ts`, the auto-update marker and the update-state mirror read are deleted (measured 227).
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 227)
+    // 227 -> 223 at 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their tests are deleted (measured 223).
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 223)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

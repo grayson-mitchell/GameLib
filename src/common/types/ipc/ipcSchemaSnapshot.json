@@ -270,26 +270,20 @@
     {
       "channel": "clearCache",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          }
-        ],
-        "items": false,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "showDialog",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "fromVersionChange",
+          "type": "boolean",
+          "optional": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "clipboardReadText",

@@ -38,9 +38,9 @@
  * THE DATA SIDE is not in this file: the library array can only be filtered if
  * the installed entries are still in it after a sign-out. The three backends
  * therefore keep the installed entries of their persisted library cache when
- * they sign out (`clearCache`'s `keepInstalled` in `backend/utils.ts` for GOG
- * and Amazon, `credential_cleanup` in the Rust `gamelib-legendary` crate for
- * Epic), and the frontend sign-out actions keep them in the in-memory array
+ * they sign out (the `keepInstalled` cache clear of the Rust `gamelib-gog` and
+ * `gamelib-nile` sign-outs, `credential_cleanup` in the Rust `gamelib-legendary`
+ * crate for Epic), and the frontend sign-out actions keep them in the in-memory array
  * (`keepInstalledRunnerLibrary`).
  */
 

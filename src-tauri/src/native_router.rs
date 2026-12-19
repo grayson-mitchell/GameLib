@@ -18,6 +18,7 @@
 //! `bootErrorSurface` never paints a native rejection as a fatal boot error.
 
 use crate::app_shell_native;
+use crate::clear_cache_native;
 use crate::compat_native;
 use crate::connectivity_native;
 use crate::downloads_dispatch;
@@ -247,6 +248,12 @@ pub(crate) enum SendPayload {
     GogLogout,
     /// `clearAchievementCache` (98.2-04): the app name; the `gog` slice worker forgets that game's cached achievements.
     GogClearAchievements(String),
+    /// `clearCache` (98.2-23): whether to end with the dialog, and whether a version change sent it; the `app-shell` slice worker
+    /// starts the clear, which runs on a thread of its own.
+    ClearCache {
+        show_dialog: bool,
+        from_version_change: bool,
+    },
     /// `abort` (98.2-04): the id to cancel; the `app-shell` slice worker offers it to the Rust owners of running work.
     Abort(String),
     /// `humbleDisconnect` (94-29): no argument; the `humble` slice worker wipes the session and the login
@@ -729,6 +736,16 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
             gog_native::clear_achievement_cache(&app)
         }
         ("abort", SendPayload::Abort(id)) => app_shell_native::run_abort(&id),
+        (
+            "clearCache",
+            SendPayload::ClearCache {
+                show_dialog,
+                from_version_change,
+            },
+        ) => {
+            clear_cache_native::clear_cache_in_process(show_dialog, from_version_change);
+            Ok(())
+        }
         ("humbleDisconnect", SendPayload::HumbleDisconnect) => {
             humble_dispatch::disconnect(ctx, Vec::new())
         }
@@ -1554,6 +1571,15 @@ impl NativeRouter {
                 validate: gog_native::parse_clear_achievement_cache,
             },
         );
+        // Phase 98.2 (98.2-23): Clear Cache, `clear_cache_native` over `gamelib_app::clear_cache`. It empties store caches only;
+        // the sidecar no longer registers it (one owner).
+        send.insert(
+            "clearCache",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: clear_cache_native::parse_clear_cache,
+            },
+        );
         send.insert(
             "abort",
             SendRoute {
@@ -1968,11 +1994,11 @@ mod tests {
     #[test]
     fn the_router_does_not_claim_sidecar_channels() {
         let router = router();
-        // Phase 98 (98-08): `pathExists` moved to the native router, so the sidecar-owned examples are `kill` (an invoke) and `clearCache`
-        // (a send). (98-11: `getInstallInfo` was the invoke example until it went native too.)
+        // Phase 98 (98-08): `pathExists` moved to the native router, so the sidecar-owned examples are `kill` (an invoke) and `resetHeroic`
+        // (a send). (98-11: `getInstallInfo` was the invoke example until it went native too; 98.2-23: `clearCache` was the send one.)
         assert!(router.invoke_handler("kill").is_none());
-        assert!(router.send_validator("clearCache").is_none());
-        assert!(router.route_send("clearCache", &[]).is_none());
+        assert!(router.send_validator("resetHeroic").is_none());
+        assert!(router.route_send("resetHeroic", &[]).is_none());
         assert!(router.invoke_handler("").is_none());
         assert!(router.invoke_handler("getHeroicVersion").is_some());
     }

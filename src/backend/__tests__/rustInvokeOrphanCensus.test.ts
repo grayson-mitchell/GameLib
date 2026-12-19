@@ -196,7 +196,8 @@ describe('rustInvoke orphan census (98-13)', () => {
     // 98.2-16 (2026-12-20): 202 -> 196, the six refresh channels retired; the census reads 197.
     // 98.2-20 (2026-12-20): 196 -> 190, the move, Steam helper and Steam reconcile channels retired; the census reads 191.
     // 98.2-22 (2026-12-20): 190 -> 186, the four update-list channels retired; the census reads 187.
-    expect(channels.length).toBeGreaterThan(186)
+    // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache channels retired; the census reads 183.
+    expect(channels.length).toBeGreaterThan(182)
     expect(sources.length).toBeGreaterThan(500)
   })
 

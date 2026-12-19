@@ -17,7 +17,6 @@ import {
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
-  RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_INFO_WIKI_GET,
   RUST_INVOKE_CHANNELS,
   RUST_LAUNCH_GAMES_LIST,
@@ -248,7 +247,8 @@ describe('rustInvokeArgs', () => {
     // 98.2-20 (2026-12-20): 196 -> 190, the three runner moves, the two Steam helper ops and the Steam reconcile
     // retired (the move is native). Measured 190.
     // 98.2-22 (2026-12-20): 190 -> 186, the four update-list channels retired (the update check is native). Measured 186.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(186)
+    // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache wires retired (Clear Cache is native). Measured 182.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(182)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -425,7 +425,7 @@ describe('rustInvokeArgs', () => {
     }
   })
 
-  it('accepts the wiki lookup args and the empty clear arg, and rejects drift (Phase 86 plan 22)', () => {
+  it('accepts the wiki lookup args and rejects drift (Phase 86 plan 22; the clear channel is retired, 98.2-23)', () => {
     const get = rustInvokeArgs[RUST_INFO_WIKI_GET]
     const game = { title: 'Portal 2', appName: '620', runner: 'steam' }
     expect(get.safeParse([game]).success).toBe(true)
@@ -439,10 +439,6 @@ describe('rustInvokeArgs', () => {
     ]) {
       expect(get.safeParse(bad).success).toBe(false)
     }
-    const clear = rustInvokeArgs[RUST_INFO_WIKI_CACHE_CLEAR]
-    expect(clear.safeParse([{}]).success).toBe(true)
-    expect(clear.safeParse([]).success).toBe(false)
-    expect(clear.safeParse([{ x: 1 }]).success).toBe(false)
   })
 
   it('accepts only the two readable shell folders and rejects drift (quick 261128-7wv)', () => {

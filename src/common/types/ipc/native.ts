@@ -888,6 +888,9 @@ export interface NativeSync {
   }) => void
   // Phase 98.1 (98.1-09): apply the stored tray variant, a send of the same slice so it follows the `setSetting` before it.
   changeTrayColor: () => void
+  // Phase 98.2 (98.2-23): empty the store caches and refresh the library, a send of the Rust `app-shell` slice.
+  // `showDialog` ends with the "Cache Cleared" dialog; `fromVersionChange` defers the clears until the app is online.
+  clearCache: (showDialog?: boolean, fromVersionChange?: boolean) => void
   // Phase 98.1 (98.1-09): store the language and empty the Epic game info cache, a send of the same slice.
   changeLanguage: (language: string) => void
   logError: (message: LogMessage) => void

@@ -13,7 +13,6 @@
 
 /// `(channel, owning sub-phase)`, grouped by owner then sorted by channel.
 pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
-    ("clearCache", "98.2"),
     ("resetHeroic", "98.2"),
     ("getSteamInstallSize", "98.3"),
     ("kill", "98.3"),

@@ -261,7 +261,6 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
   // 92.3-20 (D-22, D-29 row 5): the four account config files lost their last TS reader and their TS registration (the
   // sign-in probe pass that read them synchronously went with 92.3-19; the renderer reads them from the Rust host, Rust
   // is their sole writer), so the rows live here with the kinds unchanged and each keeps its renderer-facing `tsNames`.
-  // `nile_library` and `nile_install_info` keep their TS registrations (`utils.ts` `clearCache`, until 98).
   ...(
     [
       ['gog_store', 'gogConfigStore', false],
@@ -276,6 +275,24 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     tsNames: [tsName],
     kind: 'user-state' as const,
     tokenBearing,
+    dotPaths: true,
+    flavour: 'store' as const
+  })),
+  // 98.2-23 (D-22, D-29 row 5): the two Amazon caches lost their last TS reader and their TS registration (`utils.ts`
+  // `clearCache`; the Rust Clear Cache of `gamelib-app` empties them through `gamelib-nile`), so the rows live here with the
+  // kinds unchanged and each keeps its renderer-facing `tsNames`.
+  ...(
+    [
+      ['nile_install_info', 'cache'],
+      ['nile_library', 'user-state']
+    ] as const
+  ).map(([name, kind]) => ({
+    key: `store_cache/${name}`,
+    dir: 'store_cache',
+    name,
+    tsNames: [name],
+    kind,
+    tokenBearing: false,
     dotPaths: true,
     flavour: 'store' as const
   })),

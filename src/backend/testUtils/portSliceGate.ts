@@ -76,7 +76,9 @@ export const RUST_FILES_FLOOR = 40
 // 98.2-17 (2026-12-20): 243 -> 242, `sidecar/steamFlowRegistration.ts` is deleted with the focus frame; measured 242.
 // 98.2-20 (2026-12-20): 242 -> 239, `moveNative.ts`, `bridge/bridgeScan.ts` and `library/installReconcile.ts` are deleted; measured 239.
 // 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 239 -> 234, measured 234.
-export const BACKEND_FILES_FLOOR = 234
+// 98.2-23 (2026-12-20): 234 -> 230, `info/wiki.ts`, `gogrust/cacheShims.ts`, `legendaryrust/cacheShims.ts` and `nile/stores.ts`
+// are deleted with the TS Clear Cache; measured 230.
+export const BACKEND_FILES_FLOOR = 230
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

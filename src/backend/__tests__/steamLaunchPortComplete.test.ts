@@ -1182,8 +1182,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 180 -> 179 at Phase 98.2 plan 98.2-22 (2026-12-20): the update-state mirror read row left the steam library schedule
  * with the TS auto-update marker; measured 179.
+ *
+ * 179 -> 178 at Phase 98.2 plan 98.2-23 (2026-12-20): the wiki cache clear shim row left the info schedule with the TS
+ * Clear Cache; measured 178.
  */
-const PHASE_97_ROWS_FLOOR = 179
+const PHASE_97_ROWS_FLOOR = 178
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

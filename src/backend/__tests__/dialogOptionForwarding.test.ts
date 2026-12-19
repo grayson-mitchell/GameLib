@@ -267,10 +267,7 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_LEGENDARY_GET_INSTALL_INFO',
     // Phase 91.2 plan 09 (research gap 1): legendary_default_save_path ran `legendary sync-saves --accept-path`, a network call; it left this
     // list in 92.3-11, when `getDefaultSavePath` went native and the op lost its `rustInvoke` channel.
-    // Phase 91.2 plan 10 (research gap 2): legendary_cleanup runs `legendary cleanup`, a runner call the TS ran fire-and-forget with no
-    // timeout; Rust bounds its silence (D-51's idle bound) and the app shutdown ends it. Not a dialog channel. legendary_clear_cache
-    // stays on the generic bound (three store clears).
-    'RUST_LEGENDARY_CLEANUP',
+    // 98.2-23 (2026-12-20): legendary_cleanup left both lists with the TS Clear Cache (the shell runs the op in process).
     // Phase 92.1 plan 01: the long GOG library ops (the offline-installer check left with its TS caller, 98.1-14; the update
     // list with the TS update check, 98.2-22). gog_install_info runs `gogdl info` and the GOG network with no timeout in the TS
     // it replaces; the app shutdown ends it. Not a dialog channel. The other GOG library channels stay on the generic bound.

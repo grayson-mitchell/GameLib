@@ -1,6 +1,6 @@
 //! The production Rust Clear Cache (98.2-23, ROADMAP 98.2 SC3): `gamelib_app::clear_cache` over the shell's ports.
 //!
-//! [`clear_cache_in_process`] returns at once. The work runs on one plain thread (the store clears drive the runtime
+//! The router's native `clearCache` send (the `app-shell` slice) lands on [`clear_cache_in_process`], which returns at once. The work runs on one plain thread (the store clears drive the runtime
 //! themselves) holding a `Shutdown` registrant until it returns. `legendary cleanup` gets a thread and a registrant of
 //! its own, and nothing waits for it; the crate ends the run on the shutdown token.
 //!
@@ -20,10 +20,11 @@ use gamelib_info::ctx::InfoCtx;
 use gamelib_legendary::ctx::LegendaryCtx;
 use gamelib_log::{Level, Prefix};
 use gamelib_nile::ctx::NileCtx;
-use serde_json::{json, Map};
+use serde_json::{json, Map, Value};
 use std::time::Duration;
 
 use crate::in_app_dialog::{self, DialogButton, DialogFrame, RaisePolicy};
+use crate::native_router::SendPayload;
 
 /// The registrant one clear holds from before its thread starts until the thread returns.
 const REGISTRANT: &str = "app-clear-cache";
@@ -269,9 +270,23 @@ pub(crate) fn clear_cache_with(
     spawned.ok()
 }
 
-/// [`clear_cache_with`] over the running app. Returns at once.
-// Task 3 of 98.2-23 routes the `clearCache` send here and removes this.
-#[allow(dead_code)]
+/// The native `clearCache` send's arguments: `[showDialog?, fromVersionChange?]`, each a boolean, `null` or absent.
+pub(crate) fn parse_clear_cache(args: &[Value]) -> Result<SendPayload, &'static str> {
+    if args.len() > 2 {
+        return Err("too_big");
+    }
+    let flag = |index: usize| match args.get(index) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(flag)) => Ok(*flag),
+        Some(_) => Err("invalid_type"),
+    };
+    Ok(SendPayload::ClearCache {
+        show_dialog: flag(0)?,
+        from_version_change: flag(1)?,
+    })
+}
+
+/// [`clear_cache_with`] over the running app: the native `clearCache` send. Returns at once.
 pub(crate) fn clear_cache_in_process(show_dialog: bool, from_version_change: bool) {
     let Some(engine) = engine_dispatch::engine_ctx().cloned() else {
         gamelib_log::log(
@@ -301,7 +316,6 @@ mod tests {
     use gamelib_nile::library::stores::{self, NileCache, LIBRARY_KEY};
     use gamelib_store::json::Json;
     use gamelib_testutil::FakeHome;
-    use serde_json::Value;
 
     /// Everything a clear did, in order.
     #[derive(Default)]
@@ -478,6 +492,34 @@ mod tests {
         ] });
         assert!(position(&events, &dialog) < push);
         assert!(events.contains(&json!("cleanup")));
+    }
+
+    #[test]
+    fn clear_cache_native_the_send_decodes_two_optional_flags() {
+        let decoded = |show_dialog, from_version_change| {
+            Ok(SendPayload::ClearCache {
+                show_dialog,
+                from_version_change,
+            })
+        };
+        assert_eq!(parse_clear_cache(&[]), decoded(false, false));
+        assert_eq!(parse_clear_cache(&[json!(true)]), decoded(true, false));
+        assert_eq!(
+            parse_clear_cache(&[json!(false), json!(true)]),
+            decoded(false, true)
+        );
+        assert_eq!(
+            parse_clear_cache(&[Value::Null, Value::Null]),
+            decoded(false, false)
+        );
+        for args in [
+            vec![json!(1)],
+            vec![json!("true")],
+            vec![json!(true), json!("true")],
+            vec![json!(true), json!(false), json!(true)],
+        ] {
+            assert!(parse_clear_cache(&args).is_err(), "{args:?}");
+        }
     }
 
     #[test]

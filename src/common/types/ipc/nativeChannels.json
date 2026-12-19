@@ -613,6 +613,17 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [{}], [1, 2]]
     },
+    "clearCache": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        { "name": "showDialog", "type": "boolean", "optional": true },
+        { "name": "fromVersionChange", "type": "boolean", "optional": true }
+      ],
+      "returns": "void",
+      "valid": [[], [true], [false, true], [null, null], [true, false]],
+      "invalid": [[1], ["true"], [true, "true"], [{}], [true, false, true]]
+    },
     "moveInstall": {
       "kind": "invoke",
       "slice": "app-shell",
