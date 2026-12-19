@@ -14,6 +14,7 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 
+use gamelib_app::uninstall::steam::{PollSource, SteamRouteRequest};
 use gamelib_app::uninstall::{
     uninstall, Blocked, BottleRequest, KnownInstall, Refusal, Removal, Runner, RunnerCall,
     SafetyRequest, StatusUpdate, UninstallPorts, UninstallRequest,
@@ -293,6 +294,21 @@ impl UninstallPorts for Scripted<'_> {
 
     fn remove_game_bottle(&self, request: &BottleRequest) -> Result<Value, String> {
         self.request("engine_bottle_remove_per_game", json!([request]))
+    }
+
+    fn poll_roots(&self, source: PollSource) -> Option<Value> {
+        Some(json!(match source {
+            PollSource::Native => "<pollRoots:native>",
+            PollSource::Bridge => "<pollRoots:bridge>",
+        }))
+    }
+
+    fn bridge_authoritative(&self) -> bool {
+        false
+    }
+
+    fn route_steam(&self, request: &SteamRouteRequest) -> Result<Value, String> {
+        self.request("steamlaunch_uninstall", json!([request]))
     }
 
     fn run_uninstall(&self, call: &RunnerCall) -> Result<Value, String> {

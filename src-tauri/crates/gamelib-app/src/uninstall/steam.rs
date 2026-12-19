@@ -1,0 +1,118 @@
+//! The Steam uninstall arm (98.2-09): `SteamRouterGame.uninstall` and `gatherRemovalFacts`, over the ports.
+//!
+//! The removal facts are built here from Rust state through the ports: nothing the renderer sends reaches the guard
+//! (T-98.2-21). The route op runs the uninstall the Steam client or GameLib's own native delete handles, and answers its
+//! result.
+
+use serde::Serialize;
+use serde_json::Value;
+
+use super::{settle, KnownInstall, RunEnd, StoreReply, UninstallPorts, UninstallRequest};
+
+/// Which copy of a game the poll roots are asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PollSource {
+    /// The native Steam library.
+    Native,
+    /// The game's own bridge bottle, whose root must then resolve.
+    Bridge,
+}
+
+/// A known install with its library title, as the Steam route names it in a refusal.
+#[derive(Debug, Clone, Serialize)]
+pub struct TitledInstall {
+    pub key: String,
+    pub path: String,
+    pub title: Option<String>,
+}
+
+/// What the route's removal guard decides on (`gatherRemovalFacts`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovalFacts {
+    /// The native poll roots, as the poll reads them. Opaque here.
+    pub roots: Value,
+    /// Whether the bridge copy decides the game's installed state.
+    pub bridge_authoritative: bool,
+    /// Every other installed game; `None` when a store could not be listed, which the guard refuses.
+    pub known_installs: Option<Vec<TitledInstall>>,
+    pub protected_roots: Vec<String>,
+}
+
+/// What `steamlaunch_uninstall` is asked.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SteamRouteRequest {
+    pub app_id: String,
+    pub facts: RemovalFacts,
+}
+
+/// The route's answer.
+enum Answer {
+    /// The uninstall ran, or was refused, inside the route op.
+    Result(StoreReply),
+    /// The copy sits in a bridge bottle.
+    Bridge,
+}
+
+impl Answer {
+    /// `{ result }` or `{ route: 'bridge', bottle }` and nothing else; `None` for any other shape, which must never
+    /// reach a bridge removal.
+    fn parse(reply: &Value) -> Option<Self> {
+        let map = reply.as_object()?;
+        if map.len() == 1 {
+            return StoreReply::parse(map.get("result")?).map(Answer::Result);
+        }
+        let bridge = map.len() == 2
+            && map.get("route").and_then(Value::as_str) == Some("bridge")
+            && map.get("bottle").is_some_and(Value::is_string);
+        bridge.then_some(Answer::Bridge)
+    }
+}
+
+/// Every installed game but this one, each with its title; `None` when the census is unavailable.
+fn titled_installs<P: UninstallPorts>(
+    ports: &P,
+    installs: Option<Vec<KnownInstall>>,
+) -> Option<Vec<TitledInstall>> {
+    installs.map(|installs| {
+        installs
+            .into_iter()
+            .map(|install| TitledInstall {
+                title: ports.known_title(&install.key),
+                key: install.key,
+                path: install.path,
+            })
+            .collect()
+    })
+}
+
+/// The route op over the removal facts, and what its answer means.
+pub(super) fn uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P) -> RunEnd {
+    let Some(roots) = ports.poll_roots(PollSource::Native) else {
+        ports.warn("uninstall: the Steam poll roots are not available");
+        return RunEnd::Failed;
+    };
+    let installs = ports.known_installs(Some(&super::self_key(request)));
+    let facts = RemovalFacts {
+        roots,
+        bridge_authoritative: ports.bridge_authoritative(),
+        known_installs: titled_installs(ports, installs),
+        protected_roots: ports.protected_roots(),
+    };
+    let answer = ports
+        .route_steam(&SteamRouteRequest {
+            app_id: request.app_name.clone(),
+            facts,
+        })
+        .ok()
+        .as_ref()
+        .and_then(Answer::parse);
+    match answer {
+        Some(Answer::Result(reply)) => settle(ports, &reply),
+        _ => {
+            ports.warn("uninstall: the Steam uninstall route did not answer");
+            RunEnd::Failed
+        }
+    }
+}

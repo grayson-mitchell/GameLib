@@ -1,12 +1,13 @@
-//! The uninstall orchestration (98.2-08): what `uninstallGameCallback` and the routers' `uninstall` did, over ports.
+//! The uninstall orchestration (98.2-08, 98.2-09): what `uninstallGameCallback` and the routers' `uninstall` did, over ports.
 //!
 //! The order is the safety property. The stored prefix is checked before the store uninstalls anything; a refusal, a failure
 //! or a call that did not answer ends the uninstall with one `done` and nothing more removed; only then go the prefix (or the
 //! game's own bottle), the settings and logs, and the fix file. Pinned to `tests/fixtures/golden/uninstall/`, recorded from
-//! the real TypeScript.
+//! the real TypeScript. The Steam arm is [`steam`].
 //!
 //! Where this departs from the TypeScript, `golden/uninstall/deltas.json` names it: only a clean answer from the store goes
-//! on to any removal, and no post-step failure turns a finished uninstall into a failed one.
+//! on to any removal, no post-step failure turns a finished uninstall into a failed one, and a failed Steam uninstall
+//! ends the tile's spinner.
 //!
 //! Every removal here is a request to a port: this module touches no file and deletes nothing itself. The guard's inputs
 //! come from the census and the app's own settings and paths, never from the game being removed.
@@ -15,6 +16,10 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
+
+pub mod steam;
+
+use steam::{PollSource, SteamRouteRequest};
 
 /// The reason words a removal notice may carry (`REMOVAL_REASONS`, `common/types/safety.ts`).
 const REMOVAL_REASONS: [&str; 21] = [
@@ -53,6 +58,7 @@ pub enum Runner {
     Gog,
     Nile,
     Sideload,
+    Steam,
 }
 
 impl Runner {
@@ -62,6 +68,7 @@ impl Runner {
             "gog" => Some(Runner::Gog),
             "nile" => Some(Runner::Nile),
             "sideload" => Some(Runner::Sideload),
+            "steam" => Some(Runner::Steam),
             _ => None,
         }
     }
@@ -72,7 +79,15 @@ impl Runner {
             Runner::Gog => "gog",
             Runner::Nile => "nile",
             Runner::Sideload => "sideload",
+            Runner::Steam => "steam",
         }
+    }
+
+    /// The Steam client owns this store's installs (`installHandOffToClient`, `installManagedExternally`): an uninstall
+    /// removes no Wine prefix, because a bottled game's prefix is the shared Steam bottle, and it sends no
+    /// "uninstalled" notification or final done, because the ACF poller sends both once the manifest is gone.
+    fn client_managed(self) -> bool {
+        self == Runner::Steam
     }
 
     /// The store word of the fix file's name (`storeMap`); a sideloaded game has no fix file.
@@ -82,6 +97,7 @@ impl Runner {
             Runner::Gog => Some("gog"),
             Runner::Nile => Some("amazon"),
             Runner::Sideload => None,
+            Runner::Steam => Some("steam"),
         }
     }
 }
@@ -236,6 +252,12 @@ pub trait UninstallPorts {
     fn remove_tree(&self, request: &SafetyRequest) -> Removal;
     /// `engine_bottle_remove_per_game`: the raw reply, or that the call did not answer.
     fn remove_game_bottle(&self, request: &BottleRequest) -> Result<Value, String>;
+    /// The Steam poll roots as the poll reads them, `None` when the asked root cannot be resolved.
+    fn poll_roots(&self, source: PollSource) -> Option<Value>;
+    /// Whether the bridge copy decides this game's installed state.
+    fn bridge_authoritative(&self) -> bool;
+    /// `steamlaunch_uninstall`, the Steam uninstall route: its raw reply, or the rejection word.
+    fn route_steam(&self, request: &SteamRouteRequest) -> Result<Value, String>;
     /// The store's uninstall: its raw reply, or that the call failed.
     fn run_uninstall(&self, call: &RunnerCall) -> Result<Value, String>;
     fn remove_shortcuts(&self, game: &Self::Game) -> Result<(), String>;
@@ -250,9 +272,11 @@ pub fn uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
     send_status(ports, request, UNINSTALLING);
     let title = ports.title();
 
+    let removes_prefix = request.should_remove_prefix && !request.runner.client_managed();
+
     // D-14: the prefix is checked BEFORE the store uninstalls anything, so a refusal leaves the game, its settings and the
     // prefix as they were, and pressing Uninstall again runs the same checks.
-    if request.should_remove_prefix {
+    if removes_prefix {
         if let Err(blocked) = check_stored_prefix(request, ports) {
             push_refusal(ports, request, "uninstall", "refused", &title, blocked);
             send_status(ports, request, DONE);
@@ -274,15 +298,18 @@ pub fn uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
     }
 
     // The game is uninstalled from here on: a refused or failed removal below is reported and does not undo that.
-    if request.should_remove_prefix {
+    if removes_prefix {
         remove_prefix(request, ports, &title);
     }
     if request.should_remove_setting {
         remove_settings_and_logs(request, ports);
     }
     remove_fix_file(request, ports);
-    ports.notify_uninstalled(&title);
-    send_status(ports, request, DONE);
+    // The ACF poller confirms a Steam uninstall, so it notifies and settles the tile.
+    if !request.runner.client_managed() {
+        ports.notify_uninstalled(&title);
+        send_status(ports, request, DONE);
+    }
 }
 
 /// How the store's uninstall ended.
@@ -324,6 +351,8 @@ fn run_store<P: UninstallPorts>(request: &UninstallRequest, ports: &P) -> RunEnd
     // Nile's post-steps run on the game as it was: afterwards the library holds no install path (92.2-20).
     let before = matches!(request.runner, Runner::Nile).then(|| ports.game());
     let call = match request.runner {
+        // Its own route op and post-steps: no store call, no shortcut removal.
+        Runner::Steam => return steam::uninstall(request, ports),
         Runner::Legendary => RunnerCall::Legendary { app_name },
         Runner::Gog => RunnerCall::Gog {
             app_name,
@@ -345,15 +374,9 @@ fn run_store<P: UninstallPorts>(request: &UninstallRequest, ports: &P) -> RunEnd
         ports.warn("uninstall: the store uninstall did not answer");
         return RunEnd::Failed;
     };
-    if reply.refused || reply.failed {
-        return RunEnd::Stopped;
-    }
-    if reply.error {
-        ports.warn("uninstall: the store uninstall answered an error");
-        return RunEnd::Failed;
-    }
-    if reply.abort {
-        return RunEnd::Stopped;
+    let end = settle(ports, &reply);
+    if !matches!(end, RunEnd::Uninstalled) {
+        return end;
     }
     match request.runner {
         Runner::Legendary | Runner::Gog => remove_shortcut_entries(ports, &ports.game()),
@@ -363,7 +386,23 @@ fn run_store<P: UninstallPorts>(request: &UninstallRequest, ports: &P) -> RunEnd
             }
         }
         // Rust's sideload uninstall removes them itself, while the library entry is still there.
-        Runner::Sideload => {}
+        // Steam returned above.
+        Runner::Sideload | Runner::Steam => {}
+    }
+    end
+}
+
+/// What a store's answer means for the orchestration: only a clean one goes on to any removal.
+fn settle<P: UninstallPorts>(ports: &P, reply: &StoreReply) -> RunEnd {
+    if reply.refused || reply.failed {
+        return RunEnd::Stopped;
+    }
+    if reply.error {
+        ports.warn("uninstall: the store uninstall answered an error");
+        return RunEnd::Failed;
+    }
+    if reply.abort {
+        return RunEnd::Stopped;
     }
     RunEnd::Uninstalled
 }
