@@ -5,6 +5,11 @@
  * TypeScript fails here.
  */
 import type { Runner } from 'common/types'
+import { GogRouterGame } from 'backend/storeManagers/gog/router/gogRouterGame'
+import { LegendaryRouterGame } from 'backend/storeManagers/legendary/router/legendaryRouterGame'
+import { NileRouterGame } from 'backend/storeManagers/nile/router/nileRouterGame'
+import { SideloadRouterGame } from 'backend/storeManagers/sideload/router/sideloadRouterGame'
+import { SteamRouterGame } from 'backend/storeManagers/steam/router/steamRouter'
 import {
   assertUninstallManifest,
   caseId,
@@ -18,6 +23,7 @@ import {
   writeOrCompareUninstallGolden,
   type AppDataFile,
   type OtherGame,
+  type Routers,
   type UninstallCase,
   type UninstallGolden
 } from '../harness'
@@ -327,6 +333,14 @@ const CASES: UninstallCase[] = [
   ...STEAM_CASES
 ]
 
+const ROUTERS: Routers = {
+  legendary: LegendaryRouterGame,
+  gog: GogRouterGame,
+  nile: NileRouterGame,
+  sideload: SideloadRouterGame,
+  steam: SteamRouterGame
+}
+
 const ids = CASES.map(caseId)
 const recorded = new Map<string, UninstallGolden>()
 
@@ -341,7 +355,7 @@ describe('uninstall oracle', () => {
   it.each(CASES.map((testCase) => [caseId(testCase), testCase] as const))(
     '%s',
     async (id, testCase) => {
-      const golden = await runUninstallCase(testCase)
+      const golden = await runUninstallCase(testCase, ROUTERS)
       recorded.set(id, golden)
       expect(golden.answer).toBeNull()
       writeOrCompareUninstallGolden(id, golden)

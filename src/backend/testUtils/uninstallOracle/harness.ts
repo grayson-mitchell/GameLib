@@ -23,6 +23,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { GameInfo, GameSettings, Runner } from 'common/types'
+import type { Game } from 'common/types/game_manager'
 import type { ManagerDeps } from 'backend/services/types'
 import {
   uninstallGameCallback,
@@ -30,11 +31,6 @@ import {
 } from 'backend/utils/uninstaller'
 import { collectKnownInstalls } from 'backend/safety/knownInstalls'
 import { protectedRootsFor } from 'backend/safety/protectedRoots'
-import { LegendaryRouterGame } from 'backend/storeManagers/legendary/router/legendaryRouterGame'
-import { GogRouterGame } from 'backend/storeManagers/gog/router/gogRouterGame'
-import { NileRouterGame } from 'backend/storeManagers/nile/router/nileRouterGame'
-import { SideloadRouterGame } from 'backend/storeManagers/sideload/router/sideloadRouterGame'
-import { SteamRouterGame } from 'backend/storeManagers/steam/router/steamRouter'
 import { pollRootsFor } from 'backend/storeManagers/steam/pollRust/rustSteamPoll'
 import {
   assertManifest,
@@ -67,7 +63,7 @@ const FIXTURES_ROOT = join(
   'fixtures'
 )
 
-export const TITLE = 'Test Game'
+const TITLE = 'Test Game'
 export const DEFAULT_PREFIX = '/gamelib-golden/prefixes/default'
 export const OWN_PREFIX = '/gamelib-golden/prefixes/own'
 const INSTALL_PATH = '/gamelib-golden/games/own'
@@ -78,7 +74,7 @@ export class Reject {
 }
 
 /** One scripted reply: a value, a rejection, or a function of the request's arguments. */
-export type Reply = unknown
+type Reply = unknown
 
 export type AppDataFile = 'settings' | 'log' | 'lastPlayLog' | 'fix'
 
@@ -177,13 +173,14 @@ export interface UninstallGolden {
 
 const RUNNERS: Runner[] = ['legendary', 'gog', 'nile', 'sideload', 'steam']
 
-const ROUTERS = {
-  legendary: LegendaryRouterGame,
-  gog: GogRouterGame,
-  nile: NileRouterGame,
-  sideload: SideloadRouterGame,
-  steam: SteamRouterGame
-}
+/**
+ * Each runner's real router. The test injects them: the shim schedule censuses count who imports a router, and a
+ * non-test file here would read as a new caller.
+ */
+export type Routers = Record<
+  Runner,
+  new (appName: string, deps: ManagerDeps) => Game
+>
 
 /** A Steam appId outside the bridge allowlist, so no host reads the Mac-only bridge-authoritative rule. */
 const STEAM_APP_ID = '999000111'
@@ -229,11 +226,12 @@ function portable<T>(value: T, root: string): T {
 }
 
 export async function runUninstallCase(
-  testCase: UninstallCase
+  testCase: UninstallCase,
+  routers: Routers
 ): Promise<UninstallGolden> {
   const root = mkdtempSync(join(tmpdir(), 'gamelib-uninstall-oracle-'))
   try {
-    return await record(testCase, root)
+    return await record(testCase, routers, root)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -241,6 +239,7 @@ export async function runUninstallCase(
 
 async function record(
   testCase: UninstallCase,
+  routers: Routers,
   root: string
 ): Promise<UninstallGolden> {
   const { runner } = testCase
@@ -405,7 +404,7 @@ async function record(
     } as never)
   }
 
-  const Router = ROUTERS[runner]
+  const Router = routers[runner]
   const game = new Router(appName, deps)
   game.getGameInfo = () => own
   game.getSettings = () =>
