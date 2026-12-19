@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 17/25 plans executed
+**Plans:** 18/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3047,7 +3047,7 @@ Plans:
 **Wave 17**
 - [x] 98.2-17-PLAN.md — Focus reconcile run by Rust; the focus frame deleted
 **Wave 18**
-- [ ] 98.2-18-PLAN.md — Move goldens for every runner (Steam included); non-Steam move orchestration in gamelib-app
+- [x] 98.2-18-PLAN.md — Move goldens for every runner (Steam included); non-Steam move orchestration in gamelib-app
 **Wave 19**
 - [ ] 98.2-19-PLAN.md — Steam Move as the MoveApp flow (D-982-01); the move body on production ports over temp dirs
 **Wave 20**
