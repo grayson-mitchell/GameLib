@@ -394,6 +394,8 @@ pub(crate) enum AppOp {
     /// `tray::rpc_tray_set_icon` (98.1-09): one `{variant}` object, which swaps the tray image. It is posted to the main thread
     /// and not waited on, so a queued change never holds its slice against the exit path.
     TraySetIcon,
+    /// `app_lifecycle::rpc_main_window_hide` (98.2-05): no args; hides GameLib for a Steam game's Play.
+    HideMainWindow,
 }
 
 /// The ten store-embed entry points an [`AppOp::StoreEmbed`] may name (the pure crate's own closed channel set).
@@ -441,6 +443,7 @@ impl NativeHost for AppNativeHost {
             AppOp::DialogOpen => crate::dialogs::rpc_dialog_open(&args, &self.0),
             AppOp::StoreEmbed(op) => crate::store_embed_native::run_op(op, &args, &self.0),
             AppOp::OpenPath => crate::shell_open::shell_open_path(&self.0, &args),
+            AppOp::HideMainWindow => crate::app_lifecycle::rpc_main_window_hide(&self.0),
             AppOp::TraySetIcon => {
                 let app = self.0.clone();
                 self.0

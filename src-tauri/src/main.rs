@@ -148,6 +148,7 @@ mod ipc_contract;
 mod keyring_dispatch;
 mod knownfix_dispatch;
 mod launch_dispatch;
+mod launch_native;
 mod legendary_dispatch;
 mod legendary_hooks;
 mod legendary_native;
@@ -2604,6 +2605,7 @@ mod tests {
         "ipc_contract.rs",
         "keyring_dispatch.rs",
         "knownfix_dispatch.rs",
+        "launch_native.rs",
         "launch_dispatch.rs",
         "legendary_dispatch.rs",
         "legendary_hooks.rs",
@@ -2714,6 +2716,7 @@ mod tests {
         include_str!("ipc_contract.rs"),
         include_str!("keyring_dispatch.rs"),
         include_str!("knownfix_dispatch.rs"),
+        include_str!("launch_native.rs"),
         include_str!("launch_dispatch.rs"),
         include_str!("legendary_dispatch.rs"),
         include_str!("legendary_hooks.rs"),

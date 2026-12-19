@@ -28,8 +28,9 @@ const TRAY_ICON_TEMPLATE: &[u8] = include_bytes!("../../public/icon-tray-templat
 /// Electron tray sidestepped this by handing a deep-link URL to `handleProtocol`, which
 /// resolved the runner itself; routing an INTERNAL click out through a URL scheme is exactly
 /// what this plan's constraints forbid (T-35-21), so the resolution step is exposed as a plain
-/// sidecar channel instead and the launch itself goes through the SAME, already-hardened
-/// `launch` handler the UI uses. No URL is constructed anywhere on this path.
+/// sidecar channel instead and the launch itself goes through the shell's own launch body
+/// ([`launch_native::launch_in_process`](crate::launch_native::launch_in_process), 98.2-05), which
+/// keeps the same runner guard. No URL is constructed anywhere on this path.
 const TRAY_RESOLVE_RUNNER_CHANNEL: &str = "trayResolveRunner";
 
 /// Rebuild the tray's context menu from the current recent-games cache.
@@ -252,12 +253,13 @@ pub(crate) fn open_about_window_from_tray(app: &AppHandle) {
     }
 }
 
-/// Dispatch a recent-game launch to the sidecar, in-process.
+/// Launch a recent game from the tray, in the shell (98.2-05).
 ///
-/// One hop when the cached entry carries a runner, two when it does not — both on a spawned
-/// worker thread so a menu click never blocks the UI thread:
-///   1. (ONLY when `known_runner` is `None`) `trayResolveRunner` -> the runner for this appName.
-///   2. `launch` -> the SAME invoke handler the renderer's own launch button uses.
+/// The work runs on a spawned worker thread, so a menu click never blocks the UI thread:
+///   1. (ONLY when `known_runner` is `None`) the sidecar's `trayResolveRunner` -> the runner for
+///      this appName.
+///   2. [`launch_native::launch_in_process`](crate::launch_native::launch_in_process) -> the shared
+///      launch body, which waits for settings sent before it and applies the runner guard.
 ///
 /// **Why the probe still exists.** `RecentGame` now persists `runner` (`common/types.ts`), so a
 /// freshly-written entry needs no lookup at all — the value was always available at the write
@@ -267,67 +269,90 @@ pub(crate) fn open_about_window_from_tray(app: &AppHandle) {
 /// deliberately not deleted: a migration that stranded those entries would trade a slow-but-
 /// correct path for a dead menu item.
 ///
-/// `launch` IS on `LONG_RUNNING_CHANNELS` (quick 261026-jmm), so this call waits for the real
-/// result. For the runners whose handler awaits the whole game session, that means the spawned
-/// worker thread blocks for the session, which is fine because it is this call's own thread and
-/// never the UI thread. The outcome is still only logged, not surfaced, because the tray has
-/// nothing to show the user either way.
+/// The launch lasts as long as the game session for a funnel runner, and the worker thread waits
+/// for it, which is fine because it is this call's own thread. The outcome is only logged: the
+/// tray has nothing to show the user either way.
 pub(crate) fn dispatch_tray_launch(
     app: &AppHandle,
     app_name: String,
     known_runner: Option<String>,
 ) {
-    let Some(state) = app.try_state::<Arc<SidecarState>>() else {
-        shell_eprintln!("[shell] WARN: tray recent-game launch: no sidecar state -- skipping");
+    let Some(ctx) = app.try_state::<NativeRouter>().map(|router| router.ctx()) else {
+        shell_eprintln!("[shell] WARN: tray recent-game launch: no native router -- skipping");
         return;
     };
-    let state = state.inner().clone();
+    let state = app
+        .try_state::<Arc<SidecarState>>()
+        .map(|state| state.inner().clone());
     thread::spawn(move || {
-        let runner = match known_runner {
-            Some(runner) => {
-                shell_eprintln!(
-                    "[shell] tray recent-game launch: using the runner persisted on the entry (no lookup needed)"
-                );
-                runner
-            }
-            None => {
-                shell_eprintln!(
-                    "[shell] tray recent-game launch: entry carries no runner (pre-Phase-35 entry) -- falling back to the trayResolveRunner probe"
-                );
-                match state.invoke(
-                    TRAY_RESOLVE_RUNNER_CHANNEL.to_string(),
-                    vec![Value::String(app_name.clone())],
-                ) {
-                    Ok(Value::String(runner)) => runner,
-                    Ok(_) => {
-                        shell_eprintln!(
-                            "[shell] tray recent-game launch: sidecar could not resolve a runner for the selected entry -- not launching"
-                        );
-                        return;
-                    }
+        tray_launch_over(
+            app_name,
+            known_runner,
+            |app_name| resolve_tray_runner(state.as_deref(), app_name),
+            |app_name, runner| {
+                let launch = crate::launch_native::launch_in_process(ctx, app_name, runner);
+                match tauri::async_runtime::block_on(launch) {
+                    Ok(_) => shell_eprintln!("[shell] tray recent-game launch: answered"),
                     Err(e) => {
-                        shell_eprintln!(
-                            "[shell] WARN: tray recent-game launch: runner lookup failed ({e})"
-                        );
-                        return;
+                        shell_eprintln!("[shell] WARN: tray recent-game launch: err={e}")
                     }
                 }
-            }
-        };
-        let mut payload = serde_json::Map::new();
-        payload.insert("appName".to_string(), Value::String(app_name));
-        payload.insert("runner".to_string(), Value::String(runner));
-        match state.invoke("launch".to_string(), vec![Value::Object(payload)]) {
-            Ok(_) => {
-                shell_eprintln!("[shell] tray recent-game launch: dispatched to the sidecar: ok")
-            }
-            Err(e) => {
-                shell_eprintln!(
-                    "[shell] tray recent-game launch: dispatched to the sidecar: err={e}"
-                )
-            }
-        }
+            },
+        );
     });
+}
+
+/// [`dispatch_tray_launch`]'s own steps over given lookup and launch: the runner persisted on the
+/// entry is used as it stands; only an entry without one is looked up, and an entry whose runner
+/// cannot be found launches nothing.
+fn tray_launch_over(
+    app_name: String,
+    known_runner: Option<String>,
+    resolve: impl FnOnce(&str) -> Option<String>,
+    launch: impl FnOnce(String, String),
+) {
+    let runner = match known_runner {
+        Some(runner) => {
+            shell_eprintln!(
+                "[shell] tray recent-game launch: using the runner persisted on the entry (no lookup needed)"
+            );
+            runner
+        }
+        None => {
+            shell_eprintln!(
+                "[shell] tray recent-game launch: entry carries no runner (pre-Phase-35 entry) -- falling back to the trayResolveRunner probe"
+            );
+            let Some(runner) = resolve(&app_name) else {
+                return;
+            };
+            runner
+        }
+    };
+    launch(app_name, runner);
+}
+
+/// The legacy probe: asks the sidecar which runner `app_name` belongs to. `None` logs why.
+fn resolve_tray_runner(state: Option<&SidecarState>, app_name: &str) -> Option<String> {
+    let Some(state) = state else {
+        shell_eprintln!("[shell] WARN: tray recent-game launch: no sidecar state -- not launching");
+        return None;
+    };
+    match state.invoke(
+        TRAY_RESOLVE_RUNNER_CHANNEL.to_string(),
+        vec![Value::String(app_name.to_string())],
+    ) {
+        Ok(Value::String(runner)) => Some(runner),
+        Ok(_) => {
+            shell_eprintln!(
+                "[shell] tray recent-game launch: sidecar could not resolve a runner for the selected entry -- not launching"
+            );
+            None
+        }
+        Err(e) => {
+            shell_eprintln!("[shell] WARN: tray recent-game launch: runner lookup failed ({e})");
+            None
+        }
+    }
 }
 
 // Swap the real Tauri tray's icon (Phase 34.1 Plan 06, D-11). `settings_native` calls it through `AppOp::TraySetIcon`
@@ -390,6 +415,44 @@ pub(crate) fn rpc_tray_set_icon(args: &[Value], app: &AppHandle) -> Result<Value
 mod tests {
     use super::*;
     use serde_json::json;
+
+    // ---- 98.2-05: a recent game launches through the shell's launch body ----
+
+    /// What [`tray_launch_over`] asked: the names looked up and the launches.
+    fn tray_launch(
+        known_runner: Option<&str>,
+        resolved: Option<&str>,
+    ) -> (Vec<String>, Vec<(String, String)>) {
+        let (mut lookups, mut launches) = (Vec::new(), Vec::new());
+        tray_launch_over(
+            "Alpha".to_string(),
+            known_runner.map(str::to_string),
+            |app_name| {
+                lookups.push(app_name.to_string());
+                resolved.map(str::to_string)
+            },
+            |app_name, runner| launches.push((app_name, runner)),
+        );
+        (lookups, launches)
+    }
+
+    #[test]
+    fn a_tray_entry_with_a_runner_launches_without_asking_the_sidecar() {
+        let (lookups, launches) = tray_launch(Some("gog"), Some("nile"));
+        assert!(lookups.is_empty());
+        assert_eq!(launches, [("Alpha".to_string(), "gog".to_string())]);
+    }
+
+    #[test]
+    fn a_tray_entry_without_a_runner_launches_the_one_looked_up_or_nothing() {
+        let (lookups, launches) = tray_launch(None, Some("nile"));
+        assert_eq!(lookups, ["Alpha"]);
+        assert_eq!(launches, [("Alpha".to_string(), "nile".to_string())]);
+
+        let (lookups, launches) = tray_launch(None, None);
+        assert_eq!(lookups, ["Alpha"]);
+        assert!(launches.is_empty());
+    }
 
     // ---- quick 260930-lyk: tri-state tray glyph (Auto / Light / Dark) ----
 

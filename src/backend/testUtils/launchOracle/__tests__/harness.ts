@@ -10,6 +10,9 @@
  * one host. The Rust port (`gamelib_app::launch`) is held to those bytes by `tests/golden_launch.rs`. No expected
  * value is typed by hand: `GAMELIB_WRITE_LAUNCH_GOLDEN=1` writes the goldens from the TypeScript, and the default
  * mode compares against them.
+ *
+ * It lives under `__tests__` so the Rust-shim importer censuses, which skip that folder, do not count a test-only
+ * recorder as a caller. It goes with `handleLaunch` in 98.2-06.
  */
 import { join } from 'path'
 import {
@@ -31,6 +34,7 @@ const FAMILY = 'launch'
 
 const FIXTURES_ROOT = join(
   __dirname,
+  '..',
   '..',
   '..',
   '..',

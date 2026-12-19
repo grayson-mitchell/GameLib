@@ -1,0 +1,313 @@
+//! Play (98.2-05): the one launch body every entry point runs, over `gamelib_app::launch`.
+//!
+//! [`run_launch`] waits on [`settings_barrier`] before anything reads a setting, so a launch sent just after a
+//! settings change uses it, whoever asked for it. The launch then runs on a plain thread: a funnel runner through
+//! [`launch_run_over`], a Steam game through the `steamlaunch_play` arm's own body, in process, behind the hide of the
+//! main window when the settings ask for it. [`launch_in_process`] is the entry point for a caller inside the shell
+//! (the tray).
+//!
+//! **Rust shutdown contract.** The thread is named `launch` and holds a `Registrant` of the same name for as long as
+//! the launch lasts, which for the funnel is the whole game session; the funnel and the Steam op watch the token and
+//! end their waits when exit begins. Nothing here starts a process or a timer: the funnel and the Steam crate spawn
+//! their own through `gamelib-proc`.
+
+use crate::launch_dispatch::{funnel_host, launch_ctx, launch_run_over};
+use crate::native_router::{on_plain_thread, AppOp, NativeCtx, NativeHost};
+use crate::settings_native::{boot_facts, settings_barrier};
+use crate::steamlaunch_dispatch::rpc_steamlaunch_play;
+use crate::{engine_dispatch, shell_log};
+use gamelib_app::launch::{self, Failure, HideSettings, LaunchPort};
+use gamelib_core::shutdown::Shutdown;
+use gamelib_engine::config::{global_settings_merged, SettingsFacts};
+use gamelib_engine::ctx::EngineCtx;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+/// The name of the launch's thread and of the registrant it holds.
+const LAUNCH_NAME: &str = "launch";
+
+type Funnel = Box<dyn Fn(Value) -> Result<Value, String> + Send>;
+type SteamPlay = Box<dyn Fn(&str) -> Result<Value, String> + Send>;
+
+/// What the body reaches outside its context. [`LaunchDeps::shell`] is the shell's own; a test passes fakes.
+pub(crate) struct LaunchDeps {
+    shutdown: Shutdown,
+    /// Where the settings are read from; `None` before the engine is installed, which reads as the defaults.
+    engine: Option<Arc<EngineCtx>>,
+    facts: fn() -> SettingsFacts,
+    funnel: Funnel,
+    steam_play: SteamPlay,
+}
+
+impl LaunchDeps {
+    /// The app's shutdown, engine, launch funnel and Steam Play.
+    pub(crate) fn shell() -> LaunchDeps {
+        LaunchDeps {
+            shutdown: gamelib_core::shutdown::global().clone(),
+            engine: engine_dispatch::engine_ctx().cloned(),
+            facts: boot_facts,
+            funnel: Box::new(|request| launch_run_over(launch_ctx(), &[request], funnel_host)),
+            steam_play: Box::new(|app_id| rpc_steamlaunch_play(&[json!({ "appId": app_id })])),
+        }
+    }
+}
+
+/// [`LaunchPort`] over the deps and the app.
+struct ShellPort<'a> {
+    deps: &'a LaunchDeps,
+    host: Arc<dyn NativeHost>,
+}
+
+impl LaunchPort for ShellPort<'_> {
+    fn hide_settings(&self) -> HideSettings {
+        let Some(engine) = &self.deps.engine else {
+            return HideSettings::default();
+        };
+        let settings = global_settings_merged(engine, &(self.deps.facts)());
+        let on = |key: &str| settings.get(key).and_then(Value::as_bool) == Some(true);
+        HideSettings {
+            minimize_on_launch: on("minimizeOnLaunch"),
+            no_tray_icon: on("noTrayIcon"),
+        }
+    }
+
+    fn is_mac(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
+
+    fn hide_window(&self) {
+        if self
+            .host
+            .app_call(AppOp::HideMainWindow, Vec::new())
+            .is_err()
+        {
+            shell_log("launch: the main window could not be hidden");
+        }
+    }
+
+    fn run_funnel(&self, request: Value) -> Result<Value, String> {
+        (self.deps.funnel)(request)
+    }
+
+    fn play_steam(&self, app_id: &str) -> Result<Value, String> {
+        (self.deps.steam_play)(app_id)
+    }
+}
+
+/// The log line of a Play that did not run or did not finish: the runner (one of the five names) and the callee's
+/// fixed code, never the appName.
+fn failure_line(failure: &Failure) -> String {
+    match failure {
+        Failure::Refused => "launch: refused, not a launch request".to_string(),
+        Failure::Failed { runner, error } => format!("launch failed runner={runner}: {error}"),
+    }
+}
+
+/// The shared body of a Play: `request` is the invoke's one argument, the answer its `{ status }`. It resolves when the
+/// launch is over.
+pub(crate) async fn run_launch(
+    ctx: Arc<NativeCtx>,
+    request: Value,
+    deps: LaunchDeps,
+) -> Result<Value, String> {
+    settings_barrier(&ctx).await?;
+    let host = Arc::clone(&ctx.host);
+    on_plain_thread(LAUNCH_NAME, move || {
+        let _running = deps.shutdown.register(LAUNCH_NAME);
+        let launched = launch::run(Some(&request), &ShellPort { deps: &deps, host });
+        if let Some(failure) = &launched.failure {
+            shell_log(&failure_line(failure));
+        }
+        launched.answer
+    })
+    .await
+}
+
+/// [`run_launch`] for a caller inside the shell, which names the game.
+pub(crate) async fn launch_in_process(
+    ctx: Arc<NativeCtx>,
+    app_name: String,
+    runner: String,
+) -> Result<Value, String> {
+    launch_in_process_over(ctx, app_name, runner, LaunchDeps::shell()).await
+}
+
+/// [`launch_in_process`] over given deps.
+async fn launch_in_process_over(
+    ctx: Arc<NativeCtx>,
+    app_name: String,
+    runner: String,
+    deps: LaunchDeps,
+) -> Result<Value, String> {
+    let request = json!({ "appName": app_name, "runner": runner });
+    run_launch(ctx, request, deps).await
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::config::SettingsFacts;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use serde_json::{json, Value};
+
+    use super::{run_launch, LaunchDeps};
+    use crate::native_router::{AppOp, NativeCtx, NativeHost};
+
+    /// What the fakes were asked, in order.
+    type Seen = Arc<Mutex<Vec<String>>>;
+
+    fn seen(log: &Seen) -> Vec<String> {
+        log.lock().unwrap().clone()
+    }
+
+    fn note(log: &Seen, line: String) {
+        log.lock().unwrap().push(line);
+    }
+
+    /// A host that records the app operations asked of it.
+    struct RecordingHost(Seen);
+
+    impl NativeHost for RecordingHost {
+        fn open_url(&self, _url: String) {}
+
+        fn reveal_path(&self, _path: String) {}
+
+        fn app_call(&self, op: AppOp, _args: Vec<Value>) -> Result<Value, String> {
+            note(&self.0, format!("{op:?}"));
+            Ok(Value::Null)
+        }
+    }
+
+    fn ctx_over(log: &Seen) -> Arc<NativeCtx> {
+        Arc::new(NativeCtx::for_tests(
+            Arc::new(RecordingHost(Arc::clone(log))),
+            None,
+        ))
+    }
+
+    /// An engine whose settings live under `home`.
+    fn engine_over(home: &FakeHome) -> Arc<EngineCtx> {
+        let root = home.root();
+        Arc::new(EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            Platform::Mac,
+            EnginePaths {
+                app_folder: root.join("app"),
+                user_data: root.join("app"),
+                tools_path: root.join("app").join("tools"),
+                user_home: root.to_path_buf(),
+                temp: root.join("tmp"),
+            },
+            Shutdown::new(),
+        ))
+    }
+
+    /// Writes the global settings document with `settings` as the stored values.
+    fn store_settings(home: &FakeHome, settings: Value) {
+        let folder = home.root().join("app");
+        std::fs::create_dir_all(&folder).unwrap();
+        let document = json!({ "defaultSettings": settings, "version": "v0" });
+        std::fs::write(folder.join("config.json"), document.to_string()).unwrap();
+    }
+
+    /// Deps over `engine` whose funnel answers `reply` and whose Steam Play answers `true`, both recorded.
+    fn deps(log: &Seen, engine: Option<Arc<EngineCtx>>, reply: Value) -> LaunchDeps {
+        let (funnel_log, play_log) = (Arc::clone(log), Arc::clone(log));
+        LaunchDeps {
+            shutdown: Shutdown::new(),
+            engine,
+            facts: SettingsFacts::default,
+            funnel: Box::new(move |request| {
+                note(&funnel_log, format!("funnel {request}"));
+                Ok(reply.clone())
+            }),
+            steam_play: Box::new(move |app_id| {
+                note(&play_log, format!("play {app_id}"));
+                Ok(Value::Bool(true))
+            }),
+        }
+    }
+
+    fn run(ctx: &Arc<NativeCtx>, request: Value, deps: LaunchDeps) -> Result<Value, String> {
+        tauri::async_runtime::block_on(run_launch(Arc::clone(ctx), request, deps))
+    }
+
+    #[test]
+    fn a_funnel_runner_answers_the_funnels_status() {
+        let log = Seen::default();
+        let ctx = ctx_over(&log);
+        let request = json!({ "appName": "Alpha", "runner": "legendary" });
+        let answer = run(
+            &ctx,
+            request,
+            deps(&log, None, json!({ "status": "abort" })),
+        );
+        assert_eq!(answer, Ok(json!({ "status": "abort" })));
+        assert_eq!(
+            seen(&log),
+            [r#"funnel {"appName":"Alpha","runner":"legendary"}"#]
+        );
+    }
+
+    #[test]
+    fn a_steam_play_hides_the_window_before_it_plays_when_the_settings_ask() {
+        let home = FakeHome::new("shell-launch-hide-");
+        store_settings(&home, json!({ "minimizeOnLaunch": true }));
+        let log = Seen::default();
+        let ctx = ctx_over(&log);
+        let request = json!({ "appName": "70", "runner": "steam" });
+        let answer = run(
+            &ctx,
+            request,
+            deps(&log, Some(engine_over(&home)), Value::Null),
+        );
+        assert_eq!(answer, Ok(json!({ "status": "done" })));
+        assert_eq!(seen(&log), ["HideMainWindow", "play 70"]);
+    }
+
+    /// With no tray icon only macOS can bring the window back (from the Dock), so only it hides.
+    #[test]
+    fn a_steam_play_with_no_tray_icon_hides_on_macos_alone() {
+        let home = FakeHome::new("shell-launch-no-tray-");
+        store_settings(
+            &home,
+            json!({ "minimizeOnLaunch": true, "noTrayIcon": true }),
+        );
+        let log = Seen::default();
+        let ctx = ctx_over(&log);
+        let request = json!({ "appName": "70", "runner": "steam" });
+        run(
+            &ctx,
+            request,
+            deps(&log, Some(engine_over(&home)), Value::Null),
+        )
+        .expect("the launch answers");
+        let expected: &[&str] = if cfg!(target_os = "macos") {
+            &["HideMainWindow", "play 70"]
+        } else {
+            &["play 70"]
+        };
+        assert_eq!(seen(&log), expected);
+    }
+
+    #[test]
+    fn a_request_that_is_not_a_launch_reaches_nothing() {
+        let log = Seen::default();
+        let ctx = ctx_over(&log);
+        for request in [
+            Value::Null,
+            json!({ "appName": "70", "runner": "constructor" }),
+            json!({ "appName": "", "runner": "steam" }),
+        ] {
+            let answer = run(&ctx, request, deps(&log, None, json!({ "status": "done" })));
+            assert_eq!(answer, Ok(json!({ "status": "error" })));
+        }
+        assert!(seen(&log).is_empty());
+    }
+}

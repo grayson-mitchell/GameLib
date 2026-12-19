@@ -8,6 +8,7 @@
 //! - [`connectivity`]: the online monitor's state machine (98-04), wired into the shell by 98-09.
 //! - [`store_embed`]: the in-app store embed's arg repacking and reply shaping (98-07), called by the shell's native handlers.
 //! - [`exe_path`]: the `PATH` lookup behind `hasExecutable` (98.1-17), called by the shell's native handler.
+//! - [`launch`]: Play's guard, arm choice, hide decision and reply settling (98.2-05), called by the shell's shared launch body.
 //! - [`files`]: path containment, the folder-open classification and the disk-space reply (98-08), called by the shell's native handlers.
 //! - [`game`]: the game page's `getGameInfo` reply shaping (98-10), called by the shell's native handlers; 98-11 and 98-12 add the other game channels.
 //! - [`steam_actions`]: the appId guard and reply shaping of the game page's three Steam actions (98.2-04), called by the shell's native handlers.
@@ -16,5 +17,6 @@ pub mod connectivity;
 pub mod exe_path;
 pub mod files;
 pub mod game;
+pub mod launch;
 pub mod steam_actions;
 pub mod store_embed;

@@ -432,7 +432,7 @@ pub(crate) fn runner_host() -> Value {
 
 /// The host facts of a funnel run (T-88.1-14): the runner host (the environment the scripts inherit and the `PATH`)
 /// and the wine host (the environment and the Darwin release), both read from this process, never from the sidecar.
-fn funnel_host() -> Value {
+pub(crate) fn funnel_host() -> Value {
     serde_json::json!({ "runner": runner_host(), "wine": wine_dispatch::wine_run_host() })
 }
 
@@ -445,7 +445,7 @@ const STEAM_NOT_IN_FUNNEL: &str = "launch_run:steam-not-in-funnel";
 /// ([`STEAM_NOT_IN_FUNNEL`], 98.2-01, T-98.2-01) before any hook, process or file is touched; then the crate over
 /// `[params, host]`, which decodes the object strictly again. `host` is the shell's own facts, taken only once the
 /// context is there.
-fn launch_run_over(
+pub(crate) fn launch_run_over(
     ctx: Option<&Arc<LaunchCtx>>,
     args: &[Value],
     host: impl FnOnce() -> Value,

@@ -14,7 +14,7 @@ import {
   type HidesCase,
   type HideSettings,
   type LaunchCase
-} from '../harness'
+} from './harness'
 
 const APP = 'Alpha'
 const STEAM_APP = '206060'
