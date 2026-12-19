@@ -77,10 +77,8 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   'moveInstall',
   // Phase 100 CR-02: steamRemoveAllCopies deletes every recorded install root. (`changeInstallPath` left at Phase 98 plan 98-12: it is a
   // native `app-shell` invoke, so no sidecar bound applies to it.)
-  'steamRemoveAllCopies',
-  // Phase 88.2 plan 18 (D-26): the Rust-to-sidecar manager-hook channel. 88.2 sends game_title and
-  // force_uninstall; 88.3's funnel `launch` hook spans a whole play session, so no bound is right.
-  'launchManagerCall'
+  'steamRemoveAllCopies'
+  // 98.2 (98.2-01): the Rust-to-sidecar manager-hook channel left this list; the launch funnel's hooks are all Rust.
 ]
 
 /**

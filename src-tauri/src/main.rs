@@ -334,15 +334,6 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     // an inline failure for it in plan 100-14, and a 60s rejection there would be false. Added on
     // shape, not timed.
     "steamRemoveAllCopies",
-    // Phase 88.2 plan 18 (D-26): the Rust-to-sidecar channel the Rust launch services ask the TS library
-    // managers through (`launch_dispatch::SidecarManagerHooks`). 88.2 sends `game_title` and
-    // `force_uninstall`, both quick; the funnel's `launch` hook (88.3-06) now spans a whole play session on this
-    // same channel, so no wall-clock value is correct for the channel (the `launch` shape above). The funnel's
-    // other six ops (`launch_facts`, `sync_saves`, the presence pair, `persist_bottle_wine_version`,
-    // `update_gog_playtime`) are quick, but they share the channel's one entry. Added on
-    // that shape, not timed. A hook pending when the sidecar closes fails through
-    // `drain_pending_invokes`, and each call waits on a thread of its own, never the shared blocking pool.
-    "launchManagerCall",
 ];
 
 /// Cap on `SidecarState::abandoned`, oldest-dropped past this bound.
@@ -3407,14 +3398,6 @@ mod tests {
         // Phase 98 (98-12): `changeInstallPath` is a native invoke now, so the list no longer names it.
         assert!(!LONG_RUNNING_CHANNELS.contains(&"changeInstallPath"));
         assert_eq!(timeout_for("steamRemoveAllCopies"), None);
-    }
-
-    #[test]
-    fn launch_manager_call_is_long_running() {
-        // 88.2-18 (D-26): the manager-hook channel Rust asks the TS managers through; 88.3's funnel
-        // `launch` hook on it spans a whole play session, so it waits indefinitely.
-        assert!(LONG_RUNNING_CHANNELS.contains(&"launchManagerCall"));
-        assert_eq!(timeout_for("launchManagerCall"), None);
     }
 
     #[test]

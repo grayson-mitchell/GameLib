@@ -21,11 +21,10 @@
 //! [`wine_dispatch::wine_run_host`], appended here; the sidecar sends neither.
 //!
 //! 88.3-06 (D-01, D-26): the `launch_run` arm starts one Play in the Rust launch funnel
-//! (`gamelib_launch::funnel`); [`SidecarManagerHooks`] carries every funnel hook (`launch_facts`, `launch`,
-//! `sync_saves`, `set_presence`, `clear_presence`, `persist_bottle_wine_version`, `update_gog_playtime`) to the TS
-//! managers over the one `launchManagerCall` channel, and [`ShellFunnel`] does the funnel's window, wake lock and CLI
-//! exit work through the shell's own functions. The settings write of the Wine a launch chose is `RoutedHooks`'s own
-//! (98.1-08) and never crosses.
+//! (`gamelib_launch::funnel`); the funnel's manager hooks are [`RoutedHooks`], every one answered in Rust (98.2-01
+//! retired the hook channel to the TS managers), and [`ShellFunnel`] does the funnel's window, wake lock and CLI
+//! exit work through the shell's own functions. A Steam game is refused at the arm's entry: Steam Play is
+//! `steamlaunch_play`.
 //!
 //! 88.1-14 (D-28): the context carries a dialog source, [`ShellDialogs`], the same native message box
 //! `dialog_message` shows, so `checkWineBeforeLaunch` asks its question from Rust. A dismissal is `None`, never
@@ -92,7 +91,7 @@ impl LaunchDialogs for ShellDialogs {
 fn ask_on_own_thread(
     show: impl FnOnce() -> Option<usize> + Send + 'static,
 ) -> gamelib_core::process::BoxFuture<Option<usize>> {
-    let (tx, rx) = hook_slot::<Option<usize>>();
+    let (tx, rx) = answer_slot::<Option<usize>>();
     let spawned = thread::Builder::new()
         .name(DIALOG_THREAD_NAME.into())
         .spawn(move || tx.send(show()));
@@ -102,70 +101,19 @@ fn ask_on_own_thread(
     Box::pin(async move { rx.await.flatten() })
 }
 
-/// The Rust-to-sidecar invoke channel the TS managers answer (88.2-18, D-26). Called as `[op, payload]`: 88.2's
-/// two ops, [`HOOK_OP_GAME_TITLE`] and [`HOOK_OP_FORCE_UNINSTALL`], carry `{ runner, appName }`, and 88.3-06's
-/// funnel ops carry the payload each of them documents below. It is in `LONG_RUNNING_CHANNELS`: the funnel's
-/// `launch` hook spans a whole play session on this channel, so no wall-clock bound is right for it.
-///
-/// From 92.3-18 the five game ops (`game_title`, `force_uninstall`, `launch_facts`, `launch`, `sync_saves`) cross it for `steam`
-/// only: `RoutedHooks` (`legendary_hooks.rs`) answers them for every other runner in Rust, in an exhaustive match, and the
-/// sidecar's schema refuses a game op naming another runner. The wine write-back (`persist_bottle_wine_version`) is not a
-/// game op: it still crosses for every runner. The settings write of the Wine a launch chose never crosses (98.1-08).
-pub(crate) const LAUNCH_MANAGER_CALL: &str = "launchManagerCall";
-const HOOK_OP_GAME_TITLE: &str = "game_title";
-const HOOK_OP_FORCE_UNINSTALL: &str = "force_uninstall";
-/// `{ runner, appName }`; answers the `LaunchFacts` object.
-const HOOK_OP_LAUNCH_FACTS: &str = "launch_facts";
-/// `{ runner, appName, launchArguments?, args?, skipVersionCheck?, log }` (an argument the Play did not send is
-/// left out; `log` is `{ target, disabled, rotate }`); answers `{ launched, rotated? }` once the game's process
-/// is over.
-const HOOK_OP_LAUNCH: &str = "launch";
-/// `{ runner, appName, direction, savesPath, gogSaves }` (`direction` is `--skip-upload` or `--skip-download`,
-/// the other two the game's settings values, `null` when absent); answers `true`, or `false` when the sync threw
-/// (the TS handler has written the error line).
-const HOOK_OP_SYNC_SAVES: &str = "sync_saves";
-/// `{ runner, appName }`; answers `true`, or `false` when the store defines no presence.
-const HOOK_OP_SET_PRESENCE: &str = "set_presence";
-/// `{ runner }`; answers `true`, or `false` when the store defines no presence.
-const HOOK_OP_CLEAR_PRESENCE: &str = "clear_presence";
-/// `{ runner, appName, wine }`; answers `true`, or `false` when the store defines no such member.
-const HOOK_OP_PERSIST_BOTTLE_WINE_VERSION: &str = "persist_bottle_wine_version";
-/// `{ appName, start, end }` (the instants as `toISOString` text); answers `true`.
-const HOOK_OP_UPDATE_GOG_PLAYTIME: &str = "update_gog_playtime";
-/// The name of the thread each hook call runs on (never the shared blocking pool: a call may wait as long
-/// as the sidecar takes, and must not hold a pool worker the rest of the shell needs).
-const HOOK_THREAD_NAME: &str = "launch-manager-hook";
-/// The fixed category word of every failure of the transport. It never carries the runner, the app name or the
-/// sidecar's error text (T-88.2-47).
-const HOOK_SIDECAR: &str = "sidecar";
-/// The fixed category word of a reply that is not the shape the op answers.
-const HOOK_BAD_REPLY: &str = "bad-reply";
-
-/// How a hook reaches the sidecar: the channel and its arguments in, the sidecar's reply or its error text out.
-/// The production one is [`sidecar_invoke`]; a test passes a scripted one.
-type HookInvoke = Arc<dyn Fn(&str, Vec<Value>) -> Result<Value, String> + Send + Sync>;
-
-/// `SidecarState::invoke` over the sidecar the shell spawned. The state does not exist yet when [`install`]
-/// runs (the sidecar is spawned after the launch context is built), so it is looked up per call; before it
-/// exists, and after the sidecar closed, the call is an error and the hook answers `HookError("sidecar")`.
-fn sidecar_invoke(channel: &str, args: Vec<Value>) -> Result<Value, String> {
-    let state = store_dispatch::sidecar_state().ok_or_else(|| HOOK_SIDECAR.to_string())?;
-    state.invoke(channel.to_string(), args)
-}
-
-/// The slot a hook's thread answers into and the future reads: a value, the waker of whoever awaits it, and
+/// The slot a dialog's thread answers into and the future reads: a value, the waker of whoever awaits it, and
 /// whether the thread ended without answering.
-struct HookSlot<T> {
+struct AnswerSlot<T> {
     value: Option<T>,
     waker: Option<std::task::Waker>,
     closed: bool,
 }
 
 /// The sending half. Dropping it without sending (a panicking thread) closes the slot, so the future
-/// answers an error instead of waiting forever.
-struct HookSender<T>(Arc<Mutex<HookSlot<T>>>);
+/// answers `None` instead of waiting forever.
+struct AnswerSender<T>(Arc<Mutex<AnswerSlot<T>>>);
 
-impl<T> HookSender<T> {
+impl<T> AnswerSender<T> {
     fn send(self, value: T) {
         let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
         slot.value = Some(value);
@@ -175,7 +123,7 @@ impl<T> HookSender<T> {
     }
 }
 
-impl<T> Drop for HookSender<T> {
+impl<T> Drop for AnswerSender<T> {
     fn drop(&mut self) {
         let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
         slot.closed = true;
@@ -186,9 +134,9 @@ impl<T> Drop for HookSender<T> {
 }
 
 /// The receiving half: ready with the thread's answer, or with `None` if the thread ended without one.
-struct HookReceiver<T>(Arc<Mutex<HookSlot<T>>>);
+struct AnswerReceiver<T>(Arc<Mutex<AnswerSlot<T>>>);
 
-impl<T> std::future::Future for HookReceiver<T> {
+impl<T> std::future::Future for AnswerReceiver<T> {
     type Output = Option<T>;
 
     fn poll(
@@ -207,243 +155,13 @@ impl<T> std::future::Future for HookReceiver<T> {
     }
 }
 
-fn hook_slot<T>() -> (HookSender<T>, HookReceiver<T>) {
-    let slot = Arc::new(Mutex::new(HookSlot {
+fn answer_slot<T>() -> (AnswerSender<T>, AnswerReceiver<T>) {
+    let slot = Arc::new(Mutex::new(AnswerSlot {
         value: None,
         waker: None,
         closed: false,
     }));
-    (HookSender(Arc::clone(&slot)), HookReceiver(slot))
-}
-
-/// The shell's [`ManagerHooks`] (88.2-18, D-26): each call asks the TS managers over [`LAUNCH_MANAGER_CALL`]
-/// from a thread of its own and answers through a one-shot slot. An error of any kind (no sidecar, a closed
-/// sidecar, an error reply, a thread that would not start) is `HookError("sidecar")`, never the text of the
-/// error and never the runner or the app name (T-88.2-47); a sidecar that goes away fails every pending call
-/// through `drain_pending_invokes` (T-88.2-28), so no call outlives it.
-struct SidecarManagerHooks {
-    invoke: HookInvoke,
-}
-
-impl SidecarManagerHooks {
-    fn new(invoke: HookInvoke) -> SidecarManagerHooks {
-        SidecarManagerHooks { invoke }
-    }
-
-    /// Sends `[op, { runner, appName }]` from a named thread and answers the reply, or the category word.
-    fn ask(
-        &self,
-        op: &'static str,
-        runner: gamelib_launch::runner::RunnerName,
-        app_name: &str,
-    ) -> gamelib_core::process::BoxFuture<Result<Value, gamelib_launch::hooks::HookError>> {
-        self.ask_with(
-            op,
-            serde_json::json!({ "runner": runner.as_str(), "appName": app_name }),
-        )
-    }
-
-    /// Sends `[op, payload]` from a thread of its own (named [`HOOK_THREAD_NAME`], never the shared blocking
-    /// pool: a call may wait as long as the sidecar takes) and answers the reply, or the category word. A
-    /// sidecar that is not there, one that closed, an error reply and a thread that would not start or ended
-    /// without answering are all `HookError("sidecar")`; nothing of the payload or the error text is kept.
-    fn ask_with(
-        &self,
-        op: &'static str,
-        payload: Value,
-    ) -> gamelib_core::process::BoxFuture<Result<Value, gamelib_launch::hooks::HookError>> {
-        use gamelib_launch::hooks::HookError;
-        let invoke = Arc::clone(&self.invoke);
-        let args = vec![serde_json::json!(op), payload];
-        let (tx, rx) = hook_slot::<Result<Value, String>>();
-        let spawned = thread::Builder::new()
-            .name(HOOK_THREAD_NAME.into())
-            .spawn(move || {
-                let reply = invoke(LAUNCH_MANAGER_CALL, args);
-                tx.send(reply);
-            });
-        if spawned.is_err() {
-            return Box::pin(async { Err(HookError(HOOK_SIDECAR)) });
-        }
-        Box::pin(async move {
-            match rx.await {
-                Some(Ok(reply)) => Ok(reply),
-                _ => Err(HookError(HOOK_SIDECAR)),
-            }
-        })
-    }
-}
-
-/// A reply that must be exactly `true`: an acknowledgement. Anything else is `bad-reply`.
-fn acknowledged(reply: &Value) -> Result<(), gamelib_launch::hooks::HookError> {
-    match reply {
-        Value::Bool(true) => Ok(()),
-        _ => Err(gamelib_launch::hooks::HookError(HOOK_BAD_REPLY)),
-    }
-}
-
-/// The acknowledgement of a store member that may not exist (`launchHooks[runner].setPresence?.()`): `true` is
-/// done, `false` is a store that defines none (`unavailable`, which the funnel treats as "nothing to do").
-fn acknowledged_or_undefined(reply: &Value) -> Result<(), gamelib_launch::hooks::HookError> {
-    match reply {
-        Value::Bool(true) => Ok(()),
-        Value::Bool(false) => Err(gamelib_launch::hooks::HookError("unavailable")),
-        _ => Err(gamelib_launch::hooks::HookError(HOOK_BAD_REPLY)),
-    }
-}
-
-/// `launch`'s payload: the arguments the Play sent are present, the ones it did not send are left out (the TS
-/// passed `undefined`, which is not `null`), then the log hand-off.
-fn launch_payload(
-    runner: gamelib_launch::runner::RunnerName,
-    app_name: &str,
-    args: &gamelib_launch::hooks::LaunchHookArgs,
-) -> Value {
-    let mut payload = serde_json::Map::new();
-    payload.insert("runner".into(), Value::String(runner.as_str().to_string()));
-    payload.insert("appName".into(), Value::String(app_name.to_string()));
-    if let Some(option) = &args.launch_arguments {
-        payload.insert("launchArguments".into(), option.clone());
-    }
-    if let Some(extra) = &args.args {
-        payload.insert("args".into(), serde_json::json!(extra));
-    }
-    if let Some(skip) = args.skip_version_check {
-        payload.insert("skipVersionCheck".into(), Value::Bool(skip));
-    }
-    payload.insert(
-        "log".into(),
-        serde_json::to_value(&args.log).unwrap_or(Value::Null),
-    );
-    Value::Object(payload)
-}
-
-impl gamelib_launch::hooks::ManagerHooks for SidecarManagerHooks {
-    fn game_title(
-        &self,
-        runner: gamelib_launch::runner::RunnerName,
-        app_name: &str,
-    ) -> gamelib_core::process::BoxFuture<Result<String, gamelib_launch::hooks::HookError>> {
-        use gamelib_launch::hooks::HookError;
-        let reply = self.ask(HOOK_OP_GAME_TITLE, runner, app_name);
-        Box::pin(async move {
-            match reply.await? {
-                Value::String(title) => Ok(title),
-                _ => Err(HookError(HOOK_BAD_REPLY)),
-            }
-        })
-    }
-
-    fn force_uninstall(
-        &self,
-        runner: gamelib_launch::runner::RunnerName,
-        app_name: &str,
-    ) -> gamelib_core::process::BoxFuture<Result<(), gamelib_launch::hooks::HookError>> {
-        let reply = self.ask(HOOK_OP_FORCE_UNINSTALL, runner, app_name);
-        Box::pin(async move { reply.await.map(|_| ()) })
-    }
-
-    fn launch_facts(
-        &self,
-        runner: gamelib_launch::runner::RunnerName,
-        app_name: &str,
-    ) -> gamelib_core::process::BoxFuture<
-        Result<gamelib_launch::hooks::LaunchFacts, gamelib_launch::hooks::HookError>,
-    > {
-        use gamelib_launch::hooks::HookError;
-        let reply = self.ask(HOOK_OP_LAUNCH_FACTS, runner, app_name);
-        Box::pin(async move {
-            serde_json::from_value(reply.await?).map_err(|_| HookError(HOOK_BAD_REPLY))
-        })
-    }
-
-    fn launch(
-        &self,
-        runner: gamelib_launch::runner::RunnerName,
-        app_name: &str,
-        args: gamelib_launch::hooks::LaunchHookArgs,
-    ) -> gamelib_core::process::BoxFuture<
-        Result<gamelib_launch::hooks::LaunchHookReply, gamelib_launch::hooks::HookError>,
-    > {
-        use gamelib_launch::hooks::HookError;
-        let reply = self.ask_with(HOOK_OP_LAUNCH, launch_payload(runner, app_name, &args));
-        Box::pin(async move {
-            serde_json::from_value(reply.await?).map_err(|_| HookError(HOOK_BAD_REPLY))
-        })
-    }
-
-    fn sync_saves(
-        &self,
-        runner: gamelib_launch::runner::RunnerName,
-        app_name: &str,
-        args: gamelib_launch::hooks::SyncSavesArgs,
-    ) -> gamelib_core::process::BoxFuture<Result<(), gamelib_launch::hooks::HookError>> {
-        use gamelib_launch::hooks::HookError;
-        let reply = self.ask_with(
-            HOOK_OP_SYNC_SAVES,
-            serde_json::json!({
-                "runner": runner.as_str(),
-                "appName": app_name,
-                "direction": args.direction.flag(),
-                "savesPath": args.saves_path,
-                "gogSaves": args.gog_saves,
-            }),
-        );
-        Box::pin(async move {
-            match reply.await? {
-                Value::Bool(true) => Ok(()),
-                // The TS call threw and its handler wrote the error line.
-                Value::Bool(false) => Err(HookError("failed")),
-                _ => Err(HookError(HOOK_BAD_REPLY)),
-            }
-        })
-    }
-
-    fn set_presence(
-        &self,
-        runner: gamelib_launch::runner::RunnerName,
-        app_name: &str,
-    ) -> gamelib_core::process::BoxFuture<Result<(), gamelib_launch::hooks::HookError>> {
-        let reply = self.ask(HOOK_OP_SET_PRESENCE, runner, app_name);
-        Box::pin(async move { acknowledged_or_undefined(&reply.await?) })
-    }
-
-    fn clear_presence(
-        &self,
-        runner: gamelib_launch::runner::RunnerName,
-    ) -> gamelib_core::process::BoxFuture<Result<(), gamelib_launch::hooks::HookError>> {
-        let reply = self.ask_with(
-            HOOK_OP_CLEAR_PRESENCE,
-            serde_json::json!({ "runner": runner.as_str() }),
-        );
-        Box::pin(async move { acknowledged_or_undefined(&reply.await?) })
-    }
-
-    fn persist_bottle_wine_version(
-        &self,
-        runner: gamelib_launch::runner::RunnerName,
-        app_name: &str,
-        wine: Value,
-    ) -> gamelib_core::process::BoxFuture<Result<(), gamelib_launch::hooks::HookError>> {
-        let reply = self.ask_with(
-            HOOK_OP_PERSIST_BOTTLE_WINE_VERSION,
-            serde_json::json!({ "runner": runner.as_str(), "appName": app_name, "wine": wine }),
-        );
-        Box::pin(async move { acknowledged_or_undefined(&reply.await?) })
-    }
-
-    fn update_gog_playtime(
-        &self,
-        app_name: &str,
-        start_iso: &str,
-        end_iso: &str,
-    ) -> gamelib_core::process::BoxFuture<Result<(), gamelib_launch::hooks::HookError>> {
-        let reply = self.ask_with(
-            HOOK_OP_UPDATE_GOG_PLAYTIME,
-            serde_json::json!({ "appName": app_name, "start": start_iso, "end": end_iso }),
-        );
-        Box::pin(async move { acknowledged(&reply.await?) })
-    }
+    (AnswerSender(Arc::clone(&slot)), AnswerReceiver(slot))
 }
 
 /// The funnel's window and power work over the shell's own functions (88.3-06, D-26): the main window, the
@@ -484,23 +202,19 @@ impl gamelib_launch::funnel::shell::FunnelShell for ShellFunnel {
     }
 }
 
-/// The hooks the shell's launch context carries: legendary's, GOG's, sideload's and nile's five funnel ops answered in Rust (nile's
-/// since 92.3-12), everything else over the sidecar, looked up per call (91.1-16, 92.1-08, 92.3-10, D-16; the router and its route
-/// table are `legendary_hooks`).
+/// The hooks the shell's launch context carries: legendary's, GOG's, sideload's and nile's, all in Rust (91.1-16, 92.1-08,
+/// 92.3-10, D-16; the router and its route table are `legendary_hooks`).
 fn shell_hooks() -> Arc<dyn gamelib_launch::hooks::ManagerHooks> {
-    let sidecar: Arc<dyn gamelib_launch::hooks::ManagerHooks> =
-        Arc::new(SidecarManagerHooks::new(Arc::new(sidecar_invoke)));
     Arc::new(RoutedHooks::new(
         legendary_hooks::legendary_hooks(),
         legendary_hooks::gog_hooks(),
         legendary_hooks::nile_hooks(),
         legendary_hooks::sideload_hooks(),
-        sidecar,
     ))
 }
 
-/// The context with the shell's manager hooks over the sidecar ([`install`] calls this; a test calls it over
-/// its own context to see what the installed one carries).
+/// The context with the shell's manager hooks ([`install`] calls this; a test calls it over its own context to see
+/// what the installed one carries).
 fn with_shell_hooks(ctx: LaunchCtx) -> LaunchCtx {
     ctx.with_hooks(shell_hooks())
 }
@@ -529,7 +243,7 @@ impl WineManagerFacts for ShellWineManager {
 }
 
 /// Builds the launch context from the engine, known-fix, wine and information contexts and stores it, with the
-/// dialog source over the app's native message box and the manager hooks over the sidecar (88.2-18). A no-op when any of the four was not installed (no home
+/// dialog source over the app's native message box and the manager hooks (88.2-18). A no-op when any of the four was not installed (no home
 /// directory), so every launch channel answers not ready. A second call is ignored (the first context stays).
 pub(crate) fn install(app: &AppHandle) {
     let (Some(engine), Some(knownfix), Some(wine), Some(info)) = (
@@ -997,18 +711,26 @@ fn funnel_host() -> Value {
     serde_json::json!({ "runner": runner_host(), "wine": wine_dispatch::wine_run_host() })
 }
 
+/// What the `launch_run` arm answers for a Steam game. Steam Play is `steamlaunch_play`; the funnel never sees one.
+const STEAM_NOT_IN_FUNNEL: &str = "launch_run:steam-not-in-funnel";
+
 /// The body of the `launch_run` arm over a given context and host: the generated decode (one object, the runner
 /// one of the five names) and an arity check first, so a bad call is rejected the same fixed `<op>:bad-args` literal
-/// before and after the install and never echoes the sidecar's value, then the crate over `[params, host]`, which
-/// decodes the object strictly again. `host` is the shell's own facts, taken only once the context is there.
+/// before and after the install and never echoes the sidecar's value; then a Steam game is refused
+/// ([`STEAM_NOT_IN_FUNNEL`], 98.2-01, T-98.2-01) before any hook, process or file is touched; then the crate over
+/// `[params, host]`, which decodes the object strictly again. `host` is the shell's own facts, taken only once the
+/// context is there.
 fn launch_run_over(
     ctx: Option<&Arc<LaunchCtx>>,
     args: &[Value],
     host: impl FnOnce() -> Value,
 ) -> Result<Value, String> {
-    LaunchRunArgs::from_args(args)?;
+    let params = LaunchRunArgs::from_args(args)?;
     if args.len() != 1 {
         return Err("launch_run:bad-args".to_string());
+    }
+    if params.runner == LaunchRunArgsRunner::Steam {
+        return Err(STEAM_NOT_IN_FUNNEL.to_string());
     }
     let ctx = ctx.ok_or_else(|| "launch_run:not-ready".to_string())?;
     rpc_launch_op(Some(ctx), "launch_run", &[args[0].clone(), host()])
@@ -1016,8 +738,8 @@ fn launch_run_over(
 
 /// The `launch_run` `rustInvoke` arm (88.3-06, D-01, D-19): one Play through the Rust launch funnel, answering
 /// `{ status }` when the game's process is over. The funnel runs here, on the dispatcher's worker thread for this one
-/// request (every `rustInvoke` runs on its own spawned thread), and reaches the TS managers over `launchManagerCall`
-/// and the window and the wake lock through [`ShellFunnel`]. A launch spans a whole play session, so the sidecar lists
+/// request (every `rustInvoke` runs on its own spawned thread), asks the store crates through [`RoutedHooks`]
+/// and reaches the window and the wake lock through [`ShellFunnel`]. A launch spans a whole play session, so the sidecar lists
 /// the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the funnel's registrant and the app shutdown end it. There is
 /// no sidecar fallback: before [`install`] the answer is `launch_run:not-ready`.
 pub(crate) fn rpc_launch_run(args: &[Value]) -> Result<Value, String> {
@@ -2516,9 +2238,10 @@ mod tests {
         assert_eq!(tracked_kill_all_over(Some(&ctx), &[]), Ok(json!(0)));
     }
 
-    // ---- the manager hooks over the sidecar (88.2-18, D-26) ------------------------------------------
+    // ---- the launch dialog and the installed context (88.1-14, 88.2-18) ------------------------------
 
-    use gamelib_launch::hooks::{HookError, ManagerHooks};
+    use gamelib_launch::hooks::testing::{HookCall, RecordingHooks};
+    use gamelib_launch::hooks::{LaunchFacts, LaunchHookReply};
     use gamelib_launch::runner::RunnerName;
     use std::future::Future;
 
@@ -2576,127 +2299,6 @@ mod tests {
         assert_eq!(answer, None);
     }
 
-    /// What a scripted invoke saw: the channel, its arguments and the name of the thread it ran on.
-    type Seen = Arc<Mutex<Vec<(String, Vec<Value>, Option<String>)>>>;
-
-    /// An invoke that answers `reply` and records every call.
-    fn scripted(reply: Result<Value, String>) -> (HookInvoke, Seen) {
-        let seen: Seen = Arc::new(Mutex::new(Vec::new()));
-        let recorder = Arc::clone(&seen);
-        let invoke: HookInvoke = Arc::new(move |channel, args| {
-            recorder.lock().unwrap().push((
-                channel.to_string(),
-                args,
-                thread::current().name().map(str::to_string),
-            ));
-            reply.clone()
-        });
-        (invoke, seen)
-    }
-
-    #[test]
-    fn game_title_asks_the_manager_call_channel_and_answers_the_decoded_title() {
-        let (invoke, seen) = scripted(Ok(json!("Hades")));
-        let hooks = SidecarManagerHooks::new(invoke);
-        let title = block_on(hooks.game_title(RunnerName::Gog, "1234"));
-        assert_eq!(title, Ok("Hades".to_string()));
-        let seen = seen.lock().unwrap();
-        assert_eq!(seen.len(), 1);
-        assert_eq!(seen[0].0, "launchManagerCall");
-        assert_eq!(
-            seen[0].1,
-            vec![
-                json!("game_title"),
-                json!({ "runner": "gog", "appName": "1234" })
-            ]
-        );
-    }
-
-    #[test]
-    fn force_uninstall_asks_its_op_and_accepts_any_success_reply() {
-        for reply in [json!(null), json!(true), json!({ "done": 1 })] {
-            let (invoke, seen) = scripted(Ok(reply));
-            let hooks = SidecarManagerHooks::new(invoke);
-            assert_eq!(
-                block_on(hooks.force_uninstall(RunnerName::Legendary, "abc")),
-                Ok(())
-            );
-            let seen = seen.lock().unwrap();
-            assert_eq!(
-                seen[0].1,
-                vec![
-                    json!("force_uninstall"),
-                    json!({ "runner": "legendary", "appName": "abc" })
-                ]
-            );
-        }
-    }
-
-    #[test]
-    fn a_title_that_is_not_a_string_is_a_bad_reply() {
-        let (invoke, _) = scripted(Ok(json!({ "title": "x" })));
-        let hooks = SidecarManagerHooks::new(invoke);
-        assert_eq!(
-            block_on(hooks.game_title(RunnerName::Nile, "abc")),
-            Err(HookError("bad-reply"))
-        );
-    }
-
-    #[test]
-    fn every_hook_call_runs_on_a_dedicated_named_thread() {
-        let (invoke, seen) = scripted(Ok(json!("t")));
-        let hooks = SidecarManagerHooks::new(invoke);
-        let caller = thread::current().name().map(str::to_string);
-        let _ = block_on(hooks.game_title(RunnerName::Gog, "1"));
-        let _ = block_on(hooks.force_uninstall(RunnerName::Gog, "1"));
-        let seen = seen.lock().unwrap();
-        assert_eq!(seen.len(), 2);
-        for call in seen.iter() {
-            assert_eq!(call.2.as_deref(), Some("launch-manager-hook"));
-            assert_ne!(call.2, caller);
-        }
-    }
-
-    #[test]
-    fn an_invoke_error_maps_to_a_hook_error_without_the_payload() {
-        // The sidecar's own error text names the app and the runner; none of it may come back.
-        let (invoke, _) = scripted(Err(
-            "boom while asking secret-app-name for legendary at /home/someone".to_string(),
-        ));
-        let hooks = SidecarManagerHooks::new(invoke);
-        let title = block_on(hooks.game_title(RunnerName::Legendary, "secret-app-name"));
-        let forced = block_on(hooks.force_uninstall(RunnerName::Legendary, "secret-app-name"));
-        assert_eq!(title, Err(HookError("sidecar")));
-        assert_eq!(forced, Err(HookError("sidecar")));
-        for shown in [format!("{title:?}"), format!("{forced:?}")] {
-            for leaked in ["secret-app-name", "legendary", "boom", "/home/someone"] {
-                assert!(!shown.contains(leaked), "{shown} leaked {leaked}");
-            }
-        }
-    }
-
-    #[test]
-    fn a_thread_that_ends_without_answering_is_a_hook_error() {
-        let invoke: HookInvoke = Arc::new(|_, _| panic!("the sidecar handle blew up"));
-        let hooks = SidecarManagerHooks::new(invoke);
-        assert_eq!(
-            block_on(hooks.force_uninstall(RunnerName::Gog, "1")),
-            Err(HookError("sidecar"))
-        );
-    }
-
-    #[test]
-    fn before_the_sidecar_exists_every_hook_is_a_hook_error() {
-        // The shell's production invoke, in a unit test that never spawned a sidecar.
-        let hooks = SidecarManagerHooks::new(Arc::new(sidecar_invoke));
-        if store_dispatch::sidecar_state().is_none() {
-            assert_eq!(
-                block_on(hooks.game_title(RunnerName::Steam, "1")),
-                Err(HookError("sidecar"))
-            );
-        }
-    }
-
     /// The text of the part of `install` the shell composes its context in.
     fn install_source() -> &'static str {
         let source = include_str!("launch_dispatch.rs");
@@ -2720,55 +2322,6 @@ mod tests {
         assert!(!install.contains("with_errors("));
     }
 
-    // ---- the hooks at sidecar EOF (T-88.2-28), over a real SidecarState ---------------------------------
-
-    /// A real `SidecarState` over a child that reads stdin and never answers, killed when dropped. Unix only:
-    /// the child is `sh`.
-    #[cfg(unix)]
-    struct SilentSidecar(Arc<SidecarState>);
-
-    #[cfg(unix)]
-    impl SilentSidecar {
-        fn new() -> SilentSidecar {
-            let mut child = std::process::Command::new("sh")
-                .args(["-c", "cat >/dev/null"])
-                .stdin(std::process::Stdio::piped())
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::piped())
-                .spawn()
-                .unwrap();
-            let stdin = child.stdin.take().unwrap();
-            SilentSidecar(Arc::new(SidecarState {
-                stdin: Mutex::new(stdin),
-                pending: Mutex::new(HashMap::new()),
-                abandoned: Mutex::new(VecDeque::new()),
-                counter: AtomicU64::new(1),
-                child: Mutex::new(child),
-                shutting_down: AtomicBool::new(false),
-                eof_surfaced: AtomicBool::new(false),
-                tree_reaped: AtomicBool::new(false),
-                reader_done: shell_state::ReaderDone::default(),
-            }))
-        }
-
-        /// Hooks whose invoke is this state's own `invoke`, the call the production hooks make.
-        fn hooks(&self) -> SidecarManagerHooks {
-            let state = Arc::clone(&self.0);
-            SidecarManagerHooks::new(Arc::new(move |channel, args| {
-                state.invoke(channel.to_string(), args)
-            }))
-        }
-    }
-
-    #[cfg(unix)]
-    impl Drop for SilentSidecar {
-        fn drop(&mut self) {
-            let mut child = self.0.child.lock().unwrap_or_else(|e| e.into_inner());
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
-
     /// Polls `condition` until it holds or five seconds pass.
     #[cfg(unix)]
     fn wait_until(condition: impl Fn() -> bool) -> bool {
@@ -2782,153 +2335,38 @@ mod tests {
         condition()
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_hook_pending_at_sidecar_eof_answers_an_error_inside_the_drain() {
-        let sidecar = SilentSidecar::new();
-        let state = Arc::clone(&sidecar.0);
-        let hooks = sidecar.hooks();
-        let (answered, answer) = std::sync::mpsc::channel();
-        let caller = thread::spawn(move || {
-            let _ = answered.send(block_on(
-                hooks.game_title(RunnerName::Legendary, "pending-app"),
-            ));
-        });
-        assert!(
-            wait_until(|| state.pending.lock().unwrap().len() == 1),
-            "the hook call never reached the pending table"
-        );
-        assert!(
-            answer.try_recv().is_err(),
-            "a hook the sidecar has not answered must still be waiting"
-        );
-        // The reader thread's EOF handling: every pending invoke is failed at once.
-        let drained = drain_pending_invokes(&state.pending, &state.abandoned);
-        assert_eq!(drained.len(), 1);
-        assert_eq!(drained[0].1, "launchManagerCall");
-        let answered = answer
-            .recv_timeout(Duration::from_secs(5))
-            .expect("the hook must answer inside the drain, not wait for the sidecar");
-        assert_eq!(answered, Err(HookError("sidecar")));
-        caller.join().unwrap();
-    }
-
-    /// A dialog source that answers every question with "Yes" and keeps the titles it was shown.
-    #[cfg(unix)]
-    struct YesDialogs(Mutex<Vec<String>>);
-
-    #[cfg(unix)]
-    impl LaunchDialogs for YesDialogs {
-        fn ask(
-            &self,
-            title: &str,
-            _message: &str,
-            buttons: &[String],
-        ) -> gamelib_core::process::BoxFuture<Option<usize>> {
-            self.0.lock().unwrap().push(title.to_string());
-            assert_eq!(buttons.len(), 2);
-            Box::pin(std::future::ready(Some(1)))
-        }
-    }
-
-    /// An engine log that keeps `(level, line)`.
-    #[cfg(unix)]
-    #[derive(Default)]
-    struct LinesLog(Mutex<Vec<(&'static str, String)>>);
-
-    #[cfg(unix)]
-    impl gamelib_engine::sinks::EngineLog for LinesLog {
-        fn info(&self, line: &str) {
-            self.0.lock().unwrap().push(("info", line.to_string()));
-        }
-        fn warn(&self, line: &str) {
-            self.0.lock().unwrap().push(("warn", line.to_string()));
-        }
-        fn error(&self, line: &str) {
-            self.0.lock().unwrap().push(("error", line.to_string()));
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_yes_over_hooks_the_sidecar_never_answers_writes_the_fixed_failure_line_and_is_not_success()
-    {
-        let home = FakeHome::new("launch-shell-");
-        let sidecar = SilentSidecar::new();
-        let dialogs = Arc::new(YesDialogs(Mutex::new(Vec::new())));
-        let log = Arc::new(LinesLog::default());
-        let ctx = ctx_built(&home, Some(log.clone()))
-            .with_dialogs(dialogs.clone())
-            .with_hooks(Arc::new(sidecar.hooks()));
-
-        // The sidecar goes away: its EOF handling fails every pending invoke, over and over until the ask is done.
-        let stop = Arc::new(AtomicBool::new(false));
-        let state = Arc::clone(&sidecar.0);
-        let flag = Arc::clone(&stop);
-        let eof = thread::spawn(move || {
-            while !flag.load(Ordering::SeqCst) {
-                drain_pending_invokes(&state.pending, &state.abandoned);
-                thread::sleep(Duration::from_millis(2));
-            }
-        });
-
-        let (done, answer) = std::sync::mpsc::channel();
-        let asker = thread::spawn(move || {
-            let reply = gamelib_launch::dispatch_sync(
-                "launch_ask_force_uninstall",
-                &[json!({ "runner": "legendary", "appName": "some-app" })],
-                &ctx,
-            );
-            let _ = done.send(reply);
-        });
-        let reply = answer.recv_timeout(Duration::from_secs(10));
-        stop.store(true, Ordering::SeqCst);
-        eof.join().unwrap();
-        let reply = reply.expect("the ask must finish once the sidecar is gone");
-        asker.join().unwrap();
-
-        // The click was Yes, so the reply is the index; the uninstall behind it did not happen, and says so.
-        assert_eq!(reply, Ok(json!(1)));
-        // The title hook failed too, so the dialog took the app name.
-        assert_eq!(*dialogs.0.lock().unwrap(), vec!["some-app".to_string()]);
-        let lines = log.0.lock().unwrap().clone();
-        assert!(
-            lines.contains(&(
-                "error",
-                "forceUninstall hook failed (legendary)".to_string()
-            )),
-            "{lines:?}"
-        );
-        for (_, line) in &lines {
-            assert!(!line.contains("some-app"), "{line}");
-        }
-    }
-
     // ---- the funnel over the shell (88.3-06, D-01, D-19, D-26) ---------------------------------------------
-
-    /// What a per-op scripted invoke saw: the op of each `launchManagerCall` frame, in order, with its payload.
-    type SeenOps = Arc<Mutex<Vec<(String, Value)>>>;
-
-    /// An invoke that answers each funnel op from `answer` (the op and its payload in, the reply out) and keeps
-    /// every frame it saw, checking the channel is the one the TS managers answer.
-    fn scripted_ops(
-        answer: impl Fn(&str, &Value) -> Result<Value, String> + Send + Sync + 'static,
-    ) -> (HookInvoke, SeenOps) {
-        let seen: SeenOps = Arc::new(Mutex::new(Vec::new()));
-        let recorder = Arc::clone(&seen);
-        let invoke: HookInvoke = Arc::new(move |channel, args| {
-            assert_eq!(channel, "launchManagerCall");
-            let op = args[0].as_str().expect("an op").to_string();
-            let payload = args[1].clone();
-            let reply = answer(&op, &payload);
-            recorder.lock().unwrap().push((op, payload));
-            reply
-        });
-        (invoke, seen)
-    }
 
     fn launch_run_params(app_name: &str) -> Value {
         json!({ "appName": app_name, "runner": "sideload" })
+    }
+
+    /// Recording hooks that answer a native game installed at `install_path`, whose process starts and ends at once.
+    fn recording_native_game(install_path: &str) -> Arc<RecordingHooks> {
+        let facts: LaunchFacts = serde_json::from_value(json!({
+            "gameInfo": {
+                "title": "Alpha",
+                "install": { "install_path": install_path, "platform": "linux" }
+            },
+            "settings": {},
+            "isNative": true,
+        }))
+        .unwrap();
+        Arc::new(
+            RecordingHooks::new()
+                .with_launch_facts(Ok(facts))
+                .with_launch(Ok(LaunchHookReply {
+                    launched: true,
+                    rotated: false,
+                })),
+        )
+    }
+
+    /// An install folder under `home` that exists, so the funnel goes on to the launch.
+    fn installed_game(home: &FakeHome) -> String {
+        let install = home.root().join("games").join("alpha");
+        std::fs::create_dir_all(&install).unwrap();
+        install.to_string_lossy().into_owned()
     }
 
     fn no_host() -> Value {
@@ -2936,54 +2374,61 @@ mod tests {
     }
 
     #[test]
-    fn launch_run_reaches_the_funnel_and_the_launch_hook() {
-        let home = FakeHome::new("launch-shell-");
-        // A native game whose install folder exists, so the funnel goes on to the launch.
-        let install = home.root().join("games").join("alpha");
-        std::fs::create_dir_all(&install).unwrap();
-        let install_path = install.to_string_lossy().into_owned();
-        let (invoke, seen) = scripted_ops(move |op, _| match op {
-            "launch_facts" => Ok(json!({
-                "gameInfo": {
-                    "title": "Alpha",
-                    "install": { "install_path": install_path, "platform": "linux" }
-                },
-                "settings": {},
-                "isNative": true,
-            })),
-            "launch" => Ok(json!({ "launched": true, "rotated": false })),
-            _ => Ok(json!(true)),
-        });
-        let ctx =
-            Arc::new(ctx_built(&home, None).with_hooks(Arc::new(SidecarManagerHooks::new(invoke))));
+    fn launch_run_reaches_the_funnel_and_asks_no_store_for_a_hook_it_does_not_define() {
+        for runner in ["legendary", "nile", "sideload"] {
+            let home = FakeHome::new("launch-shell-");
+            let recorder = recording_native_game(&installed_game(&home));
+            let routed = RoutedHooks::new(
+                recorder.clone(),
+                recorder.clone(),
+                recorder.clone(),
+                recorder.clone(),
+            );
+            let ctx = Arc::new(ctx_built(&home, None).with_hooks(Arc::new(routed)));
 
-        let answer = launch_run_over(Some(&ctx), &[launch_run_params("alpha")], no_host);
-        assert_eq!(answer, Ok(json!({ "status": "done" })));
+            let params = json!({ "appName": "alpha", "runner": runner });
+            let answer = launch_run_over(Some(&ctx), &[params], no_host);
+            assert_eq!(answer, Ok(json!({ "status": "done" })), "{runner}");
 
-        let seen = seen.lock().unwrap();
-        let ops: Vec<&str> = seen.iter().map(|(op, _)| op.as_str()).collect();
-        assert_eq!(ops.first(), Some(&"launch_facts"), "{ops:?}");
-        let launch_at = ops
-            .iter()
-            .position(|op| *op == "launch")
-            .expect("the launch hook was called");
-        assert!(launch_at > 0, "{ops:?}");
-        // The facts were asked for this game, and the launch hook is told the game and the log's state.
-        assert_eq!(
-            seen[0].1,
-            json!({ "runner": "sideload", "appName": "alpha" })
-        );
-        let payload = &seen[launch_at].1;
-        assert_eq!(payload["runner"], json!("sideload"));
-        assert_eq!(payload["appName"], json!("alpha"));
-        assert_eq!(payload["log"]["target"]["appName"], json!("alpha"));
-        // The Play sent no launch option, args or version-check flag, so none is in the frame (absent, not null).
-        for absent in ["launchArguments", "args", "skipVersionCheck"] {
+            let calls = recorder.calls();
             assert!(
-                payload.get(absent).is_none(),
-                "{absent} must be left out: {payload}"
+                matches!(calls.first(), Some(HookCall::LaunchFacts { .. })),
+                "{runner}: {calls:?}"
+            );
+            assert!(
+                calls
+                    .iter()
+                    .any(|call| matches!(call, HookCall::Launch { .. })),
+                "{runner}: {calls:?}"
+            );
+            // Presence and the bottle re-persist are the router's own `unavailable`: no store was asked, and the
+            // launch still ran to `done`.
+            assert!(
+                !calls.iter().any(|call| matches!(
+                    call,
+                    HookCall::SetPresence { .. }
+                        | HookCall::ClearPresence { .. }
+                        | HookCall::PersistBottleWineVersion { .. }
+                )),
+                "{runner}: {calls:?}"
             );
         }
+    }
+
+    #[test]
+    fn launch_run_refuses_a_steam_game_before_any_hook() {
+        let home = FakeHome::new("launch-shell-");
+        // The recorder is the context's hooks itself, so any hook call at all is seen.
+        let recorder = recording_native_game(&installed_game(&home));
+        let ctx = Arc::new(ctx_built(&home, None).with_hooks(recorder.clone()));
+        let params = json!({ "appName": "440", "runner": "steam" });
+        for ctx in [None, Some(&ctx)] {
+            let answer = launch_run_over(ctx, std::slice::from_ref(&params), || {
+                panic!("a refused launch reads no host facts")
+            });
+            assert_eq!(answer, Err("launch_run:steam-not-in-funnel".to_string()));
+        }
+        assert!(recorder.calls().is_empty(), "{:?}", recorder.calls());
     }
 
     #[test]
@@ -3049,232 +2494,6 @@ mod tests {
         // The crate's strict decode takes exactly this shape, so a real call is not refused for its host.
         let decoded: gamelib_launch::funnel::FunnelHost = serde_json::from_value(host).unwrap();
         assert!(!decoded.runner.env.is_empty());
-    }
-
-    /// One funnel hook op: what it sends, what a good reply decodes to and what a wrong one is called.
-    macro_rules! funnel_hook_op_test {
-        ($name:ident, $op:expr, $payload:expr, $good:expr, $wrong:expr, $call:expr) => {
-            #[test]
-            fn $name() {
-                let call: fn(&SidecarManagerHooks) -> Result<(), HookError> = $call;
-                // A good reply: the frame is `[op, payload]` on `launchManagerCall`, from a thread of its own.
-                let (invoke, seen) = scripted(Ok($good));
-                assert_eq!(call(&SidecarManagerHooks::new(invoke)), Ok(()));
-                {
-                    let seen = seen.lock().unwrap();
-                    assert_eq!(seen.len(), 1);
-                    assert_eq!(seen[0].0, "launchManagerCall");
-                    assert_eq!(seen[0].1, vec![json!($op), $payload]);
-                    assert_eq!(seen[0].2.as_deref(), Some("launch-manager-hook"));
-                }
-                // The sidecar's error is the fixed word `sidecar`, never its text, the runner or the app name.
-                let (invoke, _) = scripted(Err("boom SECRET-APP-NAME legendary".to_string()));
-                let err = call(&SidecarManagerHooks::new(invoke)).unwrap_err();
-                assert_eq!(err, HookError("sidecar"));
-                // A reply of the wrong shape is the fixed word `bad-reply`.
-                let (invoke, _) = scripted(Ok($wrong));
-                assert_eq!(
-                    call(&SidecarManagerHooks::new(invoke)),
-                    Err(HookError("bad-reply"))
-                );
-            }
-        };
-    }
-
-    funnel_hook_op_test!(
-        launch_facts_sends_runner_and_app_and_decodes_the_facts_strictly,
-        "launch_facts",
-        json!({ "runner": "gog", "appName": "app" }),
-        json!({ "gameInfo": {}, "settings": {}, "isNative": true, "global": { "minimizeOnLaunch": true } }),
-        json!({ "gameInfo": {}, "settings": {}, "unknownKey": 1 }),
-        |hooks| block_on(hooks.launch_facts(RunnerName::Gog, "app")).map(|_| ())
-    );
-
-    fn launch_hook_args(with_options: bool) -> gamelib_launch::hooks::LaunchHookArgs {
-        gamelib_launch::hooks::LaunchHookArgs {
-            launch_arguments: with_options.then(|| json!({ "type": "basic", "name": "Windowed" })),
-            args: with_options.then(|| vec!["-windowed".to_string()]),
-            skip_version_check: with_options.then_some(true),
-            log: gamelib_launch::funnel::log::LogHandOffWire {
-                target: gamelib_launch::funnel::log::LogTargetWire {
-                    kind: "game",
-                    app_name: "app".to_string(),
-                    runner: "gog",
-                    log_type: "launch",
-                },
-                disabled: false,
-                rotate: true,
-            },
-        }
-    }
-
-    funnel_hook_op_test!(
-        launch_sends_the_play_arguments_and_the_log_state_and_decodes_the_reply_strictly,
-        "launch",
-        json!({
-            "runner": "gog",
-            "appName": "app",
-            "launchArguments": { "type": "basic", "name": "Windowed" },
-            "args": ["-windowed"],
-            "skipVersionCheck": true,
-            "log": {
-                "target": { "kind": "game", "appName": "app", "runner": "gog", "type": "launch" },
-                "disabled": false,
-                "rotate": true
-            }
-        }),
-        json!({ "launched": true, "rotated": true }),
-        json!({ "launched": "yes" }),
-        |hooks| block_on(hooks.launch(RunnerName::Gog, "app", launch_hook_args(true))).map(|_| ())
-    );
-
-    #[test]
-    fn launch_leaves_out_what_the_play_did_not_send_and_answers_a_launched_game() {
-        let payload = launch_payload(RunnerName::Gog, "app", &launch_hook_args(false));
-        assert_eq!(
-            payload,
-            json!({
-                "runner": "gog",
-                "appName": "app",
-                "log": {
-                    "target": { "kind": "game", "appName": "app", "runner": "gog", "type": "launch" },
-                    "disabled": false,
-                    "rotate": true
-                }
-            })
-        );
-        // `rotated` may be left out of the reply (it means "not claimed").
-        let (invoke, _) = scripted(Ok(json!({ "launched": false })));
-        let reply = block_on(SidecarManagerHooks::new(invoke).launch(
-            RunnerName::Gog,
-            "app",
-            launch_hook_args(false),
-        ));
-        assert_eq!(
-            reply,
-            Ok(gamelib_launch::hooks::LaunchHookReply {
-                launched: false,
-                rotated: false
-            })
-        );
-    }
-
-    funnel_hook_op_test!(
-        sync_saves_sends_the_direction_flag_and_the_saves_settings_and_decodes_an_acknowledgement,
-        "sync_saves",
-        json!({
-            "runner": "gog",
-            "appName": "app",
-            "direction": "--skip-upload",
-            "savesPath": "/saves",
-            "gogSaves": []
-        }),
-        json!(true),
-        json!("done"),
-        |hooks| block_on(hooks.sync_saves(
-            RunnerName::Gog,
-            "app",
-            gamelib_launch::hooks::SyncSavesArgs {
-                direction: gamelib_launch::hooks::SyncDirection::SkipUpload,
-                saves_path: json!("/saves"),
-                gog_saves: json!([]),
-            },
-        ))
-    );
-
-    #[test]
-    fn a_sync_that_threw_is_the_word_failed_and_the_upload_flag_is_skip_download() {
-        let (invoke, seen) = scripted(Ok(json!(false)));
-        let reply = block_on(SidecarManagerHooks::new(invoke).sync_saves(
-            RunnerName::Legendary,
-            "app",
-            gamelib_launch::hooks::SyncSavesArgs {
-                direction: gamelib_launch::hooks::SyncDirection::SkipDownload,
-                saves_path: Value::Null,
-                gog_saves: Value::Null,
-            },
-        ));
-        assert_eq!(reply, Err(HookError("failed")));
-        assert_eq!(
-            seen.lock().unwrap()[0].1[1]["direction"],
-            json!("--skip-download")
-        );
-    }
-
-    funnel_hook_op_test!(
-        set_presence_sends_runner_and_app_and_decodes_an_acknowledgement,
-        "set_presence",
-        json!({ "runner": "gog", "appName": "app" }),
-        json!(true),
-        json!({ "ok": true }),
-        |hooks| block_on(hooks.set_presence(RunnerName::Gog, "app"))
-    );
-
-    funnel_hook_op_test!(
-        clear_presence_sends_the_runner_only_and_decodes_an_acknowledgement,
-        "clear_presence",
-        json!({ "runner": "gog" }),
-        json!(true),
-        json!(null),
-        |hooks| block_on(hooks.clear_presence(RunnerName::Gog))
-    );
-
-    funnel_hook_op_test!(
-        persist_bottle_wine_version_sends_the_wine_and_decodes_an_acknowledgement,
-        "persist_bottle_wine_version",
-        json!({ "runner": "steam", "appName": "1", "wine": { "name": "w", "bin": "/w", "type": "wine" } }),
-        json!(true),
-        json!("ok"),
-        |hooks| block_on(hooks.persist_bottle_wine_version(
-            RunnerName::Steam,
-            "1",
-            json!({ "name": "w", "bin": "/w", "type": "wine" }),
-        ))
-    );
-
-    #[test]
-    fn a_store_that_defines_no_presence_or_bottle_hook_is_unavailable_not_a_failure() {
-        let (invoke, _) = scripted(Ok(json!(false)));
-        let hooks = SidecarManagerHooks::new(invoke);
-        assert_eq!(
-            block_on(hooks.set_presence(RunnerName::Legendary, "app")),
-            Err(HookError("unavailable"))
-        );
-        assert_eq!(
-            block_on(hooks.clear_presence(RunnerName::Legendary)),
-            Err(HookError("unavailable"))
-        );
-        assert_eq!(
-            block_on(hooks.persist_bottle_wine_version(RunnerName::Steam, "1", json!(null))),
-            Err(HookError("unavailable"))
-        );
-    }
-
-    funnel_hook_op_test!(
-        update_gog_playtime_sends_the_instants_and_decodes_an_acknowledgement,
-        "update_gog_playtime",
-        json!({ "appName": "app", "start": "2026-01-01T00:00:00.000Z", "end": "2026-01-01T01:00:00.000Z" }),
-        json!(true),
-        json!(false),
-        |hooks| block_on(hooks.update_gog_playtime(
-            "app",
-            "2026-01-01T00:00:00.000Z",
-            "2026-01-01T01:00:00.000Z",
-        ))
-    );
-
-    #[test]
-    fn a_funnel_hook_whose_thread_ends_without_answering_is_an_error_not_a_hang() {
-        let invoke: HookInvoke = Arc::new(|_, _| panic!("the sidecar handle blew up"));
-        let hooks = SidecarManagerHooks::new(invoke);
-        assert_eq!(
-            block_on(hooks.launch(RunnerName::Gog, "app", launch_hook_args(false))),
-            Err(HookError("sidecar"))
-        );
-        assert_eq!(
-            block_on(hooks.launch_facts(RunnerName::Gog, "app")),
-            Err(HookError("sidecar"))
-        );
     }
 
     #[test]
