@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
 status: executing
-stopped_at: Completed 98.2-21-PLAN.md
-last_updated: "2026-12-19T19:03:40.943Z"
+stopped_at: Completed 98.2-22-PLAN.md
+last_updated: "2026-12-19T20:34:34.763Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: 3eb87846dbc67f72cf47a278df76f4eed747575c
+state_head: 5559fd93e8cc1c65e740c325ebe9abf2c95dc2b4
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 962
+  completed_plans: 963
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
-Plan: 22 of 25
+Plan: 23 of 25
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
@@ -1070,6 +1070,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.2 P19 | 25min | 2 tasks | 12 files |
 | Phase 98.2 P20 | 111min | 2 tasks | 103 files |
 | Phase 98.2 P21 | 53min | 2 tasks | 40 files |
+| Phase 98.2 P22 | 81min | 2 tasks | 114 files |
 
 ## Accumulated Context
 
@@ -2600,6 +2601,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.2]: A runner move refuses a protected source or an overlapping destination before any file moves (rsync into its own folder deleted the install)
 - [Phase 98.2]: The auto-update attempt map is Rust session state, recorded when an unattended Steam update is queued and cleared by any attended Steam update enqueue
 - [Phase 98.2]: The Rust update check queues nothing for a game whose settings, entry, availability or queue read fails
+- [Phase 98.2]: 98.2-22: downloads/updateElement.ts and steam/mirror/updateShims.ts are deleted; the update check's removal took their last production caller
+- [Phase 98.2]: 98.2-22: the four update-list crate ops stay, listed as in-process-only in the channel parity tests; updates_native is their one caller
 
 ### Pending Todos
 
@@ -3065,8 +3068,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T19:03:09.849Z
-Stopped at: Completed 98.2-21-PLAN.md
+Last session: 2026-12-19T20:34:04.031Z
+Stopped at: Completed 98.2-22-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
