@@ -57,10 +57,10 @@ function goldenOptions(): { root: string; mode: GoldenMode } {
 }
 
 /** One scripted answer: a reply, or the fixed error the call rejects with. */
-export type Answer<T> = { reply: T } | { error: string }
+type Answer<T> = { reply: T } | { error: string }
 
 /** One app the reconcile flipped to native. */
-export interface FlippedApp {
+interface FlippedApp {
   appId: string
   /** The install path in the library, `null` when the entry has none. */
   installPath: string | null

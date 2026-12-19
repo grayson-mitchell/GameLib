@@ -533,7 +533,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'sidecarStdoutFramesOnly.test.ts',
   'signInProbeBootWire.test.ts',
   'steamAuthFlows.test.ts',
-  'steamFocusRefreshWire.test.ts',
   'steamNativeInstallDefault.test.ts',
   'stdinEofRelease.test.ts',
   'storeLayer.test.ts',

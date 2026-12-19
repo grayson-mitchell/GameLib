@@ -217,22 +217,10 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // `steamlaunch` slice).
   // Phase 96.3 (96.3-09, 2026-12-12): invoke 7 -> 3 -- steamBottleProvision, steamBottleStatus and
   // persistBottleWineVersion went native (the `steamlaunch` slice) and the provisioned-read channel was retired.
-  'steamAuthFlowRegistration.ts': { invoke: 3, send: 0 },
-  // Quick 260908-ci2 (2026-09-08): send 0 -> 1 -- `shellWindowFocused`, restoring the
-  // install-badge reconciliation trigger dropped in the Electron to Tauri cutover
-  // (`mainWindow.on('focus', ...)`, `main.ts:272-274`, deleted in `5643c7583`). Shell-originated
-  // (the Rust `.setup()` window-focus handler), not renderer-originated. Invoke count unchanged.
-  // Phase 81 Plan 07 (D-05): invoke 3 -> 4 -- steamLaunchWithoutSteamOnce, the one-shot launch from the refused-restart notice.
-  // Phase 81 Plan 08 (D-01): invoke 4 -> 5 -- steamAdoptionStatus, the game page's pending-adoption read.
-  // Phase 81 Plan 08 task 2 (D-02, D-03): invoke 5 -> 7 -- steamAdoptionRestartNow and steamAdoptionOpenSteam.
-  // Debug play-here-other-device (2026-11-30): invoke 7 -> 8 -- steamPlayHere, "Play here" on the Playing-on-another-device dialog.
-  // Phase 90.2 (90.2-22, 2026-12-05): invoke 8 -> 7 -- steamAdoptionStatus went native (the `steamlaunch` slice).
-  // Phase 90.2 (90.2-22, 2026-12-05): invoke 7 -> 5 -- steamAdoptionRestartNow and steamAdoptionOpenSteam went native.
-  // Phase 98.2 Plan 04 / 98.2-04 (2026-12-19): invoke 5 -> 4 -- `steamDirectLaunchVerdict` is a native `steamlaunch` invoke.
-  // ... and invoke 4 -> 2: `steamLaunchWithoutSteamOnce` and `steamPlayHere` are native `steamlaunch` invokes too.
-  // Phase 98.2 Plan 06 / 98.2-06 (2026-12-19): invoke 2 -> 1 -- `launch` is a native `steamlaunch` invoke.
-  // Phase 98.2 Plan 16 / 98.2-16 (2026-12-20): invoke 1 -> 0 -- `refreshLibrary` is a native `app-shell` invoke.
-  'steamFlowRegistration.ts': { invoke: 0, send: 1 }
+  'steamAuthFlowRegistration.ts': { invoke: 3, send: 0 }
+  // `steamFlowRegistration.ts` is deleted (Phase 98.2 Plan 17 / 98.2-17, 2026-12-20): its invokes had all gone native by
+  // 98.2-16, and its last registration, the window-focus send listener, went with the frame (the reconcile is the
+  // shell's, `steam_reconcile.rs`).
   // Phase 98 Plan 07 (2026-12-18): the `storeEmbedFlowRegistration.ts` row is gone -- its ten channels (nine invokes and the bounds send,
   // Phase 40 Plan 05) are native `app-shell` channels of the Rust router, and the module is deleted.
   // Phase 87 Plan 36 (D-23): the `wineToolsFlowRegistration.ts` row is gone -- its last channel (`runWineCommand`)
@@ -245,16 +233,15 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
  * Modules whose `register*Flows()` docstring deliberately states no total.
  * Listing them makes "no claim" a visible choice rather than an omission: a
  * module that quietly loses its count lands here only by someone editing this
- * list. `steamAuth` describes its channels as named trios and `steamFlows`
- * names both of its handlers outright, so neither states a number.
+ * list. `steamAuth` describes its channels as named trios, so it states
+ * no number.
  */
 const NO_COUNT_CLAIM = new Set([
   // Phase 94 Plan 22: the file holds `registerProcessShortcut`'s one send channel next to `registerAppShellFlows`'s
   // 19, so the registration function's docstring states its own 19 (6 invoke + 13 send) in words that are not a
   // file-wide total, and the file's census total is the EXPECTED row above.
   'appShellFlowRegistration.ts',
-  'steamAuthFlowRegistration.ts',
-  'steamFlowRegistration.ts'
+  'steamAuthFlowRegistration.ts'
   // 66.4-19 (D-66.4-01): runnerAuth/shortcuts/wineTools lost their `let registered` latch, so
   // their docstrings are adjacent to the function again and their stated totals are gated.
 ])
@@ -487,8 +474,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 18 -> 17 by Phase 98.2 Plan 16 / 98.2-16 (2026-12-20): `refreshLibrary` went native. The floor is the measured
  * count.
+ *
+ * Lowered 17 -> 16 by Phase 98.2 Plan 17 / 98.2-17 (2026-12-20): the window-focus listener is deleted with
+ * `steamFlowRegistration.ts`. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 17
+const REGISTRATIONS_FLOOR = 16
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -581,7 +571,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 10 -> 9 (2026-12-19, Phase 98.1 Plan 17): `settingsFlowRegistration.ts` is deleted (every settings channel is native).
       // 9 -> 8 (2026-12-19, Phase 98.1 Plan 10): `enrichmentFlowRegistration.ts` is deleted (its last two channels are native).
       // 8 -> 7 at Phase 98.1 Plan 11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted.
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(7)
+      // 7 -> 6 (2026-12-20, Phase 98.2 Plan 17): `steamFlowRegistration.ts` is deleted.
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(6)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {

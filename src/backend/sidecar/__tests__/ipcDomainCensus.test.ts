@@ -251,7 +251,8 @@ function ownerlessChannels(
  */
 // 9 -> 8 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 8.
 // 8 -> 7 at 98.1-11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted; measured 7.
-const FILES_FLOOR = 7
+// 7 -> 6 at 98.2-17 (2026-12-20): `steamFlowRegistration.ts` is deleted; measured 6.
+const FILES_FLOOR = 6
 
 const DECLARATIONS_FLOOR = 284
 
@@ -282,7 +283,7 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   it('(a) every channel a FlowRegistration registers is declared in its paired ipc/<domain>.ts', () => {
     const files = registrationFiles()
     assertAtOrAboveFloor('ipcDomainCensus files', files.length, FILES_FLOOR)
-    expect(files.length).toBe(7) // 8 before 98.1-11 deleted runnerMiscFlowRegistration.ts, 9 before 98.1-10 deleted enrichmentFlowRegistration.ts, 10 before 98.1-17 deleted settingsFlowRegistration.ts, 11 before 98-07 deleted storeEmbedFlowRegistration.ts, 12 before 98-06 deleted dialogFlowRegistration.ts, 13 before 98-01 deleted clipboardFlowRegistration.ts, 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
+    expect(files.length).toBe(6) // 7 before 98.2-17 deleted steamFlowRegistration.ts, 8 before 98.1-11 deleted runnerMiscFlowRegistration.ts, 9 before 98.1-10 deleted enrichmentFlowRegistration.ts, 10 before 98.1-17 deleted settingsFlowRegistration.ts, 11 before 98-07 deleted storeEmbedFlowRegistration.ts, 12 before 98-06 deleted dialogFlowRegistration.ts, 13 before 98-01 deleted clipboardFlowRegistration.ts, 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
     for (const f of files) {
       const domain = f.replace('FlowRegistration.ts', '')
       const source = readFileSync(join(SIDECAR_DIR, f), 'utf-8')

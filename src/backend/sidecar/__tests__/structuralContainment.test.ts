@@ -918,7 +918,7 @@ describe('shadowing: a per-suite os mock is INERT (quick task 260905-jg4)', () =
       .map(backendRelative)
   }
 
-  it('leg 1: the shadowed population is real and large — at least 19 backend suites declare an os mock in code', () => {
+  it('leg 1: the shadowed population is real and large — at least 12 backend suites declare an os mock in code', () => {
     // A FLOOR, not an exact pin. An exact count would go red every time a
     // suite is added or removed, which is how a pin gets "fixed" by being
     // loosened rather than read (this repo has that lesson recorded twice).
@@ -933,7 +933,9 @@ describe('shadowing: a per-suite os mock is INERT (quick task 260905-jg4)', () =
     // 16 -> 15 at 98.1-11 (2026-12-19): `runnerMiscFlows.test.ts`, one of the declarers, is deleted with its module; measured 15.
     // 15 -> 13 at 98.2-16 (2026-12-20): `skeletonFlows.test.ts` and `steamFlows.test.ts`, two of the declarers, held only
     // `refreshLibrary` cases and are deleted with the TS refresh; measured 13.
-    expect(declarers.length).toBeGreaterThanOrEqual(13)
+    // 13 -> 12 at 98.2-17 (2026-12-20): `steamFocusRefreshWire.test.ts`, one of the declarers, is deleted with the focus
+    // frame; measured 12.
+    expect(declarers.length).toBeGreaterThanOrEqual(12)
 
     // ...and every one of them is genuinely shadowed, because none of them IS
     // the effective registration. The effective one is not a `*.test.ts` file

@@ -161,8 +161,6 @@ const libraryFrame = (over: Record<string, unknown> = {}) => ({
 })
 
 const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
-  // main.rs SHELL_WINDOW_FOCUSED: empty args
-  shellWindowFocused: noArgs,
   // 89-15: one rev of Rust's Steam library owner, for the sidecar's read-only mirror
   steamLibraryChanged: {
     valid: [
@@ -625,11 +623,11 @@ describe('sidecarInternal schemas', () => {
 
   // 98.2-01 (2026-12-19): 20 -> 19, the manager-hook channel is retired.
   // 98.2-07 (2026-12-19): 19 -> 18, the tray's runner lookup channel is retired.
-  it('registers the eighteen channels with the right kind and caller', () => {
+  // 98.2-17 (2026-12-20): 18 -> 17, the window-focus frame is retired (the reconcile is the shell's).
+  it('registers the seventeen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'handleProtocolUrl',
-      'shellWindowFocused',
       'storeMirrorEvent',
       'steamLibraryChanged',
       'steamMacArchVerdict',
@@ -682,7 +680,7 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(18) // 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
+    ).toBe(17) // 18 -> 17, 98.2-17 (2026-12-20): `shellWindowFocused` is deleted; 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
   })
 
   it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {

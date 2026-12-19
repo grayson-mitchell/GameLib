@@ -13,7 +13,6 @@ use serde_json::Value;
 
 pub(crate) const READY_SENTINEL: &str = "__GAMELIB_SIDECAR_READY__";
 pub(crate) const FRONTEND_MESSAGE_EVENT: &str = "frontend_message";
-pub(crate) const SHELL_WINDOW_FOCUSED: &str = "shellWindowFocused";
 pub(crate) const STORE_FRAME_KIND: &str = "store";
 pub(crate) const STORE_MIRROR_EVENT_CHANNEL: &str = "storeMirrorEvent";
 pub(crate) const RUST_INVOKE_KIND: &str = "rustInvoke";

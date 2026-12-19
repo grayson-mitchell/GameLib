@@ -35,7 +35,6 @@ import {
   READY_SENTINEL,
   RUST_INVOKE_CHANNELS,
   RUST_INVOKE_KIND,
-  SHELL_WINDOW_FOCUSED,
   STORE_FRAME_KIND,
   STORE_MIRROR_EVENT_CHANNEL
 } from '../src/common/types/sidecarTransport'
@@ -870,7 +869,6 @@ function buildContract(): string {
     constants: {
       READY_SENTINEL,
       FRONTEND_MESSAGE_EVENT,
-      SHELL_WINDOW_FOCUSED,
       STORE_FRAME_KIND,
       STORE_MIRROR_EVENT_CHANNEL,
       RUST_INVOKE_KIND,

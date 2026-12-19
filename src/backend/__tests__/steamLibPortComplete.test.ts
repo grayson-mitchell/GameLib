@@ -132,7 +132,7 @@ const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/library/index.ts',
   'src/backend/storeManagers/steam/router/steamRouter.ts',
   'src/backend/storeManagers/steam/moveNative.ts',
-  'src/backend/sidecar/steamFlowRegistration.ts',
+  // 98.2-17 (2026-12-20): sidecar/steamFlowRegistration.ts is deleted (the window-focus reconcile is the shell's).
   // 89-19: the Mac arch writers and the update-state cache's readers and writers are shims over the owner.
   'src/backend/storeManagers/steam/library/macArch.ts',
   'src/backend/storeManagers/steam/macArchKnownFix.ts',

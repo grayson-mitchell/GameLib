@@ -1,7 +1,6 @@
 use super::*;
 
-// Transport constants (READY_SENTINEL, FRONTEND_MESSAGE_EVENT, SHELL_WINDOW_FOCUSED,
-// RUST_INVOKE_KIND) come from the generated `ipc_contract.rs`
+// Transport constants (READY_SENTINEL, FRONTEND_MESSAGE_EVENT, RUST_INVOKE_KIND) come from the generated `ipc_contract.rs`
 // (regenerate with `pnpm gen:ipc-contract`).
 
 // ---- Sidecar lifecycle + stdout reader ----

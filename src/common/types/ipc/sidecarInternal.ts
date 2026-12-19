@@ -1,8 +1,7 @@
 /**
  * Schemas for channels no `<Domain>` file declares (Phase 67, plan 18; RESEARCH open question 2).
  *
- * These are shell-originated (`health`, `shellWindowFocused`,
- * `handleProtocolUrl`, the steam-poll callbacks, `storeMirrorEvent`). They are NOT part of the `ipc/index.ts` umbrella types, so
+ * These are shell-originated (`health`, `handleProtocolUrl`, the steam-poll callbacks, `storeMirrorEvent`). They are NOT part of the `ipc/index.ts` umbrella types, so
  * they never appear on `window.api`. The map names carry no Sync/Async suffix so the census
  * parser (`ipcDomainParse`) does not treat them as a declared domain part.
  *
@@ -413,7 +412,6 @@ export const sidecarInternalInvokeArgs = {
 }
 
 export const sidecarInternalSendArgs = {
-  shellWindowFocused: noArgs,
   // Shell-originated: the answer to one sidecar store frame (Phase 85).
   storeMirrorEvent: z.tuple([storeMirrorEvent]),
   // Shell-originated: one rev of Rust's Steam library owner, for the sidecar's read-only mirror (89-15). Never renderer-reachable.
@@ -453,7 +451,6 @@ export const sidecarInternalSendArgs = {
 export const sidecarInternalCallers = {
   health: 'shell',
   handleProtocolUrl: 'shell',
-  shellWindowFocused: 'shell',
   storeMirrorEvent: 'shell',
   steamLibraryChanged: 'shell',
   steamMacArchVerdict: 'shell',

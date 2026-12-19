@@ -147,7 +147,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 239 -> 237 at Phase 98.2 plan 98.2-16 (2026-12-20): `steam/session/refreshShim.ts` and `humbleshortcuts/humbleOwnership.ts`
 // deleted (`refreshLibrary` is native); measured 237. The same commit drops the two deleted refresh flow suites' baselines
 // and lowers `library.updates.test.ts`'s by one (its mock of the deleted shim).
-const DEFAULT_MIN_BACKEND_FILES = 237
+// 237 -> 236 at Phase 98.2 plan 98.2-17 (2026-12-20): `sidecar/steamFlowRegistration.ts` deleted (the window-focus reconcile
+// is the shell's); measured 236. The same commit drops the deleted wire suite's jestMock baseline.
+const DEFAULT_MIN_BACKEND_FILES = 236
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

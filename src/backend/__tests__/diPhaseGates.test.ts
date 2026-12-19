@@ -164,7 +164,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
     // 98.2-13 (2026-12-19): 240 -> 238, two TS modules deleted with the TS import (measured 238).
     // 98.2-16 (2026-12-20): 238 -> 236, `refreshShim.ts` and `humbleOwnership.ts` are deleted (measured 236).
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 236)
+    // 98.2-17 (2026-12-20): 236 -> 235, `sidecar/steamFlowRegistration.ts` is deleted with the focus frame (measured 235).
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 235)
   })
 
   const FORBIDDEN = [
@@ -340,7 +341,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 11 -> 10 at Phase 98.1 plan 98.1-17 (2026-12-19): `settingsFlowRegistration.ts` is deleted (every settings channel is native); measured 10.
     // 10 -> 9 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 9.
     // 9 -> 8 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts` is deleted; measured 8.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 8)
+    // 8 -> 7 at 98.2-17 (2026-12-20): `sidecar/steamFlowRegistration.ts` is deleted; measured 7.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 7)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -474,7 +476,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
     // 98.2-13 (2026-12-19): 240 -> 238, as above (measured 238).
     // 98.2-16 (2026-12-20): 238 -> 236, `refreshShim.ts` and `humbleOwnership.ts` are deleted (measured 236).
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 236)
+    // 98.2-17 (2026-12-20): 236 -> 235, as above (measured 235).
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 235)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
