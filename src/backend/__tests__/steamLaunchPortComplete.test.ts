@@ -720,7 +720,8 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
     // deleted with bridgeSessionReactions.ts; the census reads 8 after, and the floor follows the measured count.
     // 93-19 (2026-12-17): 8 -> 6. The update gate's two rows (the schedule row and its ROUTER_BRANCHES row) are deleted with
     // bridgeLaunchUpdateGate.ts; the floor follows by exactly those two.
-    assertAtOrAboveFloor('bridge rows', rows.bridge, 6)
+    // 98.2-04 (2026-12-19): 6 -> 5, the `toView` row is deleted with directLaunchVerdictCore.ts; measured 5.
+    assertAtOrAboveFloor('bridge rows', rows.bridge, 5)
   })
 
   it('self-test: a planted 90.2 row literal is found, an inline self-test row is not, and an empty census is refused', () => {
@@ -1158,8 +1159,12 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 216 -> 214 at Phase 98.2 plan 98.2-02 (2026-12-19): the `runnerCall` row left `engineWineShimSchedule.test.ts` and the
  * `settleExecResult` row left `launchPortComplete.test.ts` with their exports; measured 214.
+ *
+ * 214 -> 209 at Phase 98.2 plan 98.2-04 (2026-12-19): the one-shot launch, direct-launch verdict and `toView` rows left
+ * `steamLaunchShimSchedule.test.ts` and the two Play-here rows left `steamServicesShimSchedule.test.ts` with their code;
+ * measured 209.
  */
-const PHASE_97_ROWS_FLOOR = 214
+const PHASE_97_ROWS_FLOOR = 209
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

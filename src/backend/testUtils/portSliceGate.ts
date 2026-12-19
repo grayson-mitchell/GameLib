@@ -69,7 +69,8 @@ export const RUST_FILES_FLOOR = 40
 // 257 -> 253 at 98.1-14 (2026-12-19): the engine and Wine fact modules deleted (no TS caller was left); measured 253.
 // 253 -> 252 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` is deleted; measured 252.
 // 252 -> 251 at 98.2-01 (2026-12-19): `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 251.
-export const BACKEND_FILES_FLOOR = 251
+// 251 -> 250 at 98.2-04 (2026-12-19): `steam/bridge/directLaunchVerdictCore.ts` is deleted (the verdict view is Rust's); measured 250.
+export const BACKEND_FILES_FLOOR = 250
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

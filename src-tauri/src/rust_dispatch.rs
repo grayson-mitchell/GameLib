@@ -176,17 +176,11 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::SteaminstallPrescreen => rpc_steaminstall_prescreen(args),
         RustInvokeChannel::SteamlaunchPlay => rpc_steamlaunch_play(args),
-        RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce => {
-            rpc_steamlaunch_launch_without_steam_once(args)
-        }
         RustInvokeChannel::SteamlaunchStop => rpc_steamlaunch_stop(args),
         RustInvokeChannel::SteamlaunchInstall => rpc_steamlaunch_install(args),
         RustInvokeChannel::SteamlaunchUninstall => rpc_steamlaunch_uninstall(args),
         RustInvokeChannel::SteamlaunchUpdate => rpc_steamlaunch_update(args),
         RustInvokeChannel::SteamlaunchRoute => rpc_steamlaunch_route(args),
-        RustInvokeChannel::SteamlaunchDirectLaunchVerdict => {
-            rpc_steamlaunch_direct_launch_verdict(args)
-        }
         RustInvokeChannel::SteamlaunchEnrich => rpc_steamlaunch_enrich(args),
         RustInvokeChannel::SteambridgeBottleDiscard => rpc_steambridge_bottle_discard(args),
         RustInvokeChannel::SteambridgeBottleProvision => rpc_steambridge_bottle_provision(args),
@@ -197,7 +191,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteambridgeHelperHosting => rpc_steambridge_helper_hosting(args),
         RustInvokeChannel::SteambridgeInstall => rpc_steambridge_install(args),
         RustInvokeChannel::SteambridgeInstallFinish => rpc_steambridge_install_finish(args),
-        RustInvokeChannel::SteambridgePlayHere => rpc_steambridge_play_here(args),
         RustInvokeChannel::SteambridgeRemoveAllCopies => rpc_steambridge_remove_all_copies(args),
         RustInvokeChannel::SteambridgeSessionPhase => rpc_steambridge_session_phase(args),
         RustInvokeChannel::SteambridgeBridgeBottleSettings => {

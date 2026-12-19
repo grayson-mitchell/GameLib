@@ -74,7 +74,6 @@ import {
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
@@ -82,10 +81,8 @@ import {
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
-  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
-  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_STOP,
@@ -1095,7 +1092,6 @@ export const rustInvokeArgs = {
   ]),
   // ---- Steam launch, adoption and route ops (Phase 90.2, 90.2-20). One strict object each; the crate re-decodes strictly.
   [RUST_STEAMLAUNCH_PLAY]: steamlaunchAppArg,
-  [RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE]: steamlaunchAppArg,
   [RUST_STEAMLAUNCH_STOP]: z.tuple([
     z
       .object({
@@ -1147,7 +1143,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: steamlaunchAppArg,
   [RUST_STEAMLAUNCH_ENRICH]: steamlaunchAppArg,
   // Phase 96.1 (96.1-07): the provision of one app's own per-game bridge bottle (caller: the install driver, until 96.4
   // deletes it). `bottleName` is bounded text: the crate refuses anything but exactly `GameLibSteamBridge-<digits>` with its
@@ -1233,12 +1228,6 @@ export const rustInvokeArgs = {
         cegMarkers: z.array(steamsvcText(256)).max(64)
       })
       .strict()
-  ]),
-  // Phase 96 (96-15): "Play here", the kick of the other device's Steam session. `appId` is renderer input: one to ten
-  // digits (`steamlibAppId`; the generator supports no pattern, so zod refuses a bad one at the sidecar boundary and the
-  // crate answers `{ ok: false, reason: 'bad-app-id' }` for it before any run).
-  [RUST_STEAMBRIDGE_PLAY_HERE]: z.tuple([
-    z.object({ appId: steamlibAppId }).strict()
   ]),
   // Phase 95.2 (95.2-06): the whole bridge install of one game, and its owed finish. `appId` is bounded text (the crate
   // answers a non-numeric one `bad-args`); `installArgs` is the same opaque record `steaminstall_install` takes, passed

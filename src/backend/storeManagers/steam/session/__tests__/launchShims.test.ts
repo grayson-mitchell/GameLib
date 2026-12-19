@@ -41,13 +41,6 @@ const CASES: ReadonlyArray<{
     reply: false
   },
   {
-    name: 'steamlaunchLaunchWithoutSteamOnce',
-    call: (rust) => shims.steamlaunchLaunchWithoutSteamOnce(rust, '400'),
-    channel: 'steamlaunch_launch_without_steam_once',
-    args: [{ appId: '400' }],
-    reply: false
-  },
-  {
     name: 'steamlaunchStop',
     call: (rust) => shims.steamlaunchStop(rust, '400', 'before-bridge'),
     channel: 'steamlaunch_stop',
@@ -119,16 +112,6 @@ const CASES: ReadonlyArray<{
     channel: 'steamlaunch_update',
     args: [{ appId: '400', unattended: false, optInDlc: ['401'] }],
     reply: { route: 'bridge', unattended: false, optInDlc: ['401'] }
-  },
-  {
-    name: 'steamlaunchDirectLaunchVerdict',
-    call: (rust) => shims.steamlaunchDirectLaunchVerdict(rust, '400'),
-    channel: 'steamlaunch_direct_launch_verdict',
-    args: [{ appId: '400' }],
-    reply: {
-      kind: 'answered',
-      verdict: { applies: false, reason: 'not-installed' }
-    }
   },
   {
     name: 'steamlaunchEnrich',

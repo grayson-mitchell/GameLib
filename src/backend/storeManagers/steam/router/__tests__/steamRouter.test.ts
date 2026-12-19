@@ -11,10 +11,8 @@ import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import {
   RUST_STEAMBRIDGE_SESSION_PHASE,
-  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
-  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_STOP,
   RUST_STEAMLAUNCH_UNINSTALL,
@@ -489,56 +487,5 @@ describe('SteamRouterGame.stop', () => {
       stopArgs('before-bridge'),
       stopArgs('after-bridge')
     ])
-  })
-})
-
-describe('SteamRouterGame direct launch (Launch without Steam)', () => {
-  it("getDirectLaunchVerdict answers Rust's verdict", async () => {
-    const verdict = { applies: false, reason: 'steam-drm' }
-    const r = scripted({
-      [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: { kind: 'answered', verdict }
-    })
-    await expect(
-      new SteamRouterGame(APP, r.deps).getDirectLaunchVerdict()
-    ).resolves.toEqual(verdict)
-  })
-
-  it('getDirectLaunchVerdict refuses a bridge input hand-off (the bridge arm is Rust, 97.3-09)', async () => {
-    const r = scripted({
-      [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: {
-        kind: 'bridge',
-        input: {
-          appId: APP,
-          host: 'darwin',
-          kind: 'bridge',
-          installPath: '/b/steamapps/common',
-          buildid: '9'
-        }
-      }
-    })
-    await expect(
-      new SteamRouterGame(APP, r.deps).getDirectLaunchVerdict()
-    ).rejects.toThrow('the reply does not have the documented shape')
-  })
-
-  it("the one-shot's boolean answer is the launch", async () => {
-    const r = scripted({ [RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE]: true })
-    await expect(
-      new SteamRouterGame(APP, r.deps).launchWithoutSteam()
-    ).resolves.toBe(true)
-    expect(r.rust()).toEqual([
-      {
-        channel: RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
-        args: [{ appId: APP }]
-      }
-    ])
-  })
-
-  it('a one-shot that Rust did not launch is false, with no Steam fallback from here', async () => {
-    const r = scripted({ [RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE]: false })
-    await expect(
-      new SteamRouterGame(APP, r.deps).launchWithoutSteam()
-    ).resolves.toBe(false)
-    expect(r.of(RUST_STEAMLAUNCH_PLAY)).toEqual([])
   })
 })

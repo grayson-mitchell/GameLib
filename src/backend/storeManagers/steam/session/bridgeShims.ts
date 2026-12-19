@@ -7,7 +7,6 @@ import {
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
@@ -171,18 +170,6 @@ export async function steambridgeHelperHosting(
   rust: RustInvokeDeps
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_HELPER_HOSTING, [])
-}
-
-/**
- * "Play here" (96-17; `steambridge_play_here`): disconnects the other device's Steam session so this Mac may claim the
- * play slot. The kick is account-wide and nothing is launched. Answers `{ ok: true, outcome } | { ok: false, reason }`;
- * `parsePlayHereReply` narrows it to the `ok` flag. The `steamPlayHere` registration calls it until 98.
- */
-export async function steambridgePlayHere(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_PLAY_HERE>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_PLAY_HERE, [args])
 }
 
 /**

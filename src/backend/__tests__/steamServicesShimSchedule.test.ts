@@ -828,24 +828,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.4: read by the quit handler's isBridgeHosting dep in `sidecar/bootstrap.ts`, quit is 98.4
     deletedBy: 98.4
   },
-  {
-    shape: 'shim',
-    name: 'steambridgePlayHere',
-    file: `${SESSION_DIR}/bridgeShims.ts`,
-    channel: 'RUST_STEAMBRIDGE_PLAY_HERE',
-    why: 'the "Play here" kick of the other device\'s Steam session in Rust; the steamPlayHere registration in sidecar/steamFlowRegistration.ts is its one caller until 98 moves the registration into the shell',
-    // 98-03 (2026-12-18): 98 -> 98.2: its caller is the steamPlayHere Play channel in `steamFlowRegistration.ts`, 98.2
-    deletedBy: 98.2
-  },
-  {
-    shape: 'survivor',
-    name: 'parsePlayHereReply',
-    file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_play_here to its ok flag, true only for { ok: true }, so a refusal or an unreadable reply leaves the dialog up; the steamPlayHere registration reads it until 98',
-    usedBy: ['src/backend/sidecar/steamFlowRegistration.ts'],
-    // 98-03 (2026-12-18): 98 -> 98.2: its caller is the steamPlayHere Play channel in `steamFlowRegistration.ts`, 98.2
-    deletedBy: 98.2
-  },
   // 96.2-12: the session ops' shims (D-03). Each carries the plan that wires its caller, and its last caller's phase.
   {
     shape: 'shim',

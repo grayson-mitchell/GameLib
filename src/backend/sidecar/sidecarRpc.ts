@@ -95,10 +95,8 @@ import {
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
-  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
-  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_UNINSTALL,
@@ -271,8 +269,8 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * holds a Rust registrant and a shutdown watch, `steaminstall_cancel` ends it, and sidecar EOF cancels every one, so none
  * outlives the sidecar.
  *
- * Thirty-first (Phase 90.2, 90.2-20): `steamlaunch_play` and `steamlaunch_launch_without_steam_once` lead or join the one
- * Steam flight. A joiner waits for the leader's whole dispatch, which can hand the flight to the TS bridge arm for as long
+ * Thirty-first (Phase 90.2, 90.2-20): `steamlaunch_play` leads or joins the one
+ * Steam flight (98.2-04: `steamlaunch_launch_without_steam_once` is retired; the shell runs the one-shot itself). A joiner waits for the leader's whole dispatch, which can hand the flight to the TS bridge arm for as long
  * as a bridge launch takes, as the funnel's in-process wait does; a leader can wait out a Restart Steam now (its 30 s quit wait)
  * and the Play gate. The TS dispatch they replace had no timeout. Each op holds a Rust registrant and runs on the current
  * sidecar session, which sidecar EOF cancels, so none outlives the sidecar. Not dialog channels.
@@ -377,7 +375,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE,
@@ -456,6 +453,7 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * 96-15 adds `steambridge_helper_ensure`: a bridged Play's helper readiness can hold up to 60 s for Steam plus the last
  * READY wait; Rust bounds each step and ends on shutdown, and the ceiling only ends a lost reply. (`steambridge_other_session`
  * and `steambridge_play_here` stay on the default ceiling: their own bounds are 12 s and 15 s.)
+ * (98.2-04: `steambridge_play_here` is retired; the shell runs the kick itself.)
  * (96.4-06: `steambridge_helper_ensure` is retired; the launch op runs the readiness in process.)
  *
  * 96.1-07 adds `steambridge_bottle_provision`: a bottle create runs up to the engine's 120 s cap (the built-in engine's wineboot
@@ -470,7 +468,6 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMLAUNCH_ROUTE,
-  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,

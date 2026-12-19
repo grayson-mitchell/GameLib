@@ -480,12 +480,6 @@ pub(crate) fn rpc_steamlaunch_play(args: &[Value]) -> Result<Value, String> {
     )
 }
 
-/// `steamlaunch_launch_without_steam_once`: the refused-restart notice's one-shot "Launch without Steam".
-pub(crate) fn rpc_steamlaunch_launch_without_steam_once(args: &[Value]) -> Result<Value, String> {
-    SteamlaunchLaunchWithoutSteamOnceArgs::from_args(args)?;
-    run_installed("steamlaunch_launch_without_steam_once", args)
-}
-
 /// `steamlaunch_stop`: the non-bridge half of a Stop, before or after the bridge's own stop.
 pub(crate) fn rpc_steamlaunch_stop(args: &[Value]) -> Result<Value, String> {
     SteamlaunchStopArgs::from_args(args)?;
@@ -514,12 +508,6 @@ pub(crate) fn rpc_steamlaunch_update(args: &[Value]) -> Result<Value, String> {
 pub(crate) fn rpc_steamlaunch_route(args: &[Value]) -> Result<Value, String> {
     SteamlaunchRouteArgs::from_args(args)?;
     run_installed("steamlaunch_route", args)
-}
-
-/// `steamlaunch_direct_launch_verdict`: whether a Mac-native copy can launch without Steam.
-pub(crate) fn rpc_steamlaunch_direct_launch_verdict(args: &[Value]) -> Result<Value, String> {
-    SteamlaunchDirectLaunchVerdictArgs::from_args(args)?;
-    run_installed("steamlaunch_direct_launch_verdict", args)
 }
 
 /// `steamlaunch_enrich`: `fetchMetadataIfNeeded` for one game.
@@ -605,7 +593,7 @@ fn or_closed(out: Result<Value, String>, closed: Value) -> Value {
 // The game page's Steam actions (98.2-04): `gamelib_app::steam_actions` over the crate ops
 // ---------------------------------------------------------------------------------------------
 
-/// The three crate calls, made in this process the way their `rustInvoke` arms made them: the launch ops through
+/// The three crate calls, made in this process the way their retired `rustInvoke` arms made them: the launch ops through
 /// [`run_installed`] (tracked by the registry, the appId held to a u32) and the kick through the bridge's dispatch.
 /// Each blocks, so it runs on a plain thread.
 struct CrateSteamActions;
@@ -626,7 +614,7 @@ impl SteamActionsPort for CrateSteamActions {
     }
 
     fn play_here(&self, app_id: &str) -> Result<Value, String> {
-        crate::steambridge_dispatch::rpc_steambridge_play_here(&[json!({ "appId": app_id })])
+        crate::steambridge_dispatch::play_here(app_id)
     }
 }
 
@@ -686,6 +674,33 @@ pub(crate) fn steam_direct_launch_verdict(_ctx: Arc<NativeCtx>, args: Vec<Value>
         args,
         steam_actions::verdict_view,
         steam_actions::verdict_error_view(),
+    ))
+}
+
+/// The native `steamLaunchWithoutSteamOnce` handler (the refused-restart notice's one-shot "Launch without Steam",
+/// Phase 81 D-05): the launch's boolean. The crate takes the one Steam flight and re-derives the verdict at click time
+/// (T-81-24), so this passes only the guarded appId. Any failure answers `false`.
+pub(crate) fn steam_launch_without_steam_once(
+    _ctx: Arc<NativeCtx>,
+    args: Vec<Value>,
+) -> NativeFuture {
+    Box::pin(steam_action(
+        "steamLaunchWithoutSteamOnce",
+        args,
+        steam_actions::once_reply,
+        Value::Bool(false),
+    ))
+}
+
+/// The native `steamPlayHere` handler (the "Playing on another device" dialog's "Play here", 96-17): the kick of the
+/// other device's Steam session. `true` means its play claim is gone and the renderer may press Play again. It never
+/// launches anything, and any failure answers `false`.
+pub(crate) fn steam_play_here(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(steam_action(
+        "steamPlayHere",
+        args,
+        steam_actions::play_here_reply,
+        Value::Bool(false),
     ))
 }
 
@@ -1951,11 +1966,6 @@ mod tests {
         });
         vec![
             (
-                "steamlaunch_direct_launch_verdict",
-                rpc_steamlaunch_direct_launch_verdict,
-                vec![json!({ "appId": "70" })],
-            ),
-            (
                 "steamlaunch_enrich",
                 rpc_steamlaunch_enrich,
                 vec![json!({ "appId": "70" })],
@@ -1964,11 +1974,6 @@ mod tests {
                 "steamlaunch_install",
                 rpc_steamlaunch_install,
                 vec![json!({ "appId": "70", "args": { "path": "/g" } })],
-            ),
-            (
-                "steamlaunch_launch_without_steam_once",
-                rpc_steamlaunch_launch_without_steam_once,
-                vec![json!({ "appId": "70" })],
             ),
             (
                 "steamlaunch_play",
@@ -1998,6 +2003,46 @@ mod tests {
         ]
     }
 
+    /// 98.2-04: ops whose `rustInvoke` channel is retired because only this process calls them (the native
+    /// `steamDirectLaunchVerdict` and `steamLaunchWithoutSteamOnce` handlers, through [`CrateSteamActions`]).
+    const IN_PROCESS_ONLY_OPS: [&str; 2] = [
+        "steamlaunch_direct_launch_verdict",
+        "steamlaunch_launch_without_steam_once",
+    ];
+
+    fn wire_ops() -> Vec<&'static str> {
+        gamelib_steamlaunch::ops::OPS
+            .into_iter()
+            .filter(|op| !IN_PROCESS_ONLY_OPS.contains(op))
+            .collect()
+    }
+
+    #[test]
+    fn steamlaunch_in_process_actions_answer_not_ready_before_the_boot() {
+        for name in IN_PROCESS_ONLY_OPS {
+            assert!(gamelib_steamlaunch::ops::OPS.contains(&name), "{name}");
+        }
+        let not_ready = Err(NOT_READY.to_string());
+        assert_eq!(CrateSteamActions.direct_launch_verdict("70"), not_ready);
+        assert_eq!(CrateSteamActions.launch_without_steam_once("70"), not_ready);
+    }
+
+    /// The three actions' tuple: one string. Its digits are `steam_actions`' rule, so any string passes here.
+    #[test]
+    fn steamlaunch_action_args_are_exactly_one_string() {
+        for text in ["570", "abc", "", "12345678901"] {
+            assert_eq!(decode_action_app_id(&[json!(text)]), Ok(json!(text)));
+        }
+        assert_eq!(decode_action_app_id(&[]), Err(("(args)", "too_small")));
+        assert_eq!(
+            decode_action_app_id(&[json!("570"), Value::Null]),
+            Err(("(args)", "too_big"))
+        );
+        for bad in [json!(570), Value::Null] {
+            assert_eq!(decode_action_app_id(&[bad]), Err(("0", "invalid_type")));
+        }
+    }
+
     #[test]
     fn steamlaunch_ops_equal_the_generated_and_the_ts_channels() {
         let mut generated: Vec<&str> = RustInvokeChannel::ALL
@@ -2006,7 +2051,7 @@ mod tests {
             .filter(|name| name.starts_with("steamlaunch_"))
             .collect();
         generated.sort_unstable();
-        assert_eq!(generated, gamelib_steamlaunch::ops::OPS);
+        assert_eq!(generated, wire_ops());
         let ts = include_str!("../../src/common/types/sidecarTransport.ts");
         let mut declared: Vec<&str> = ts
             .split('\'')
@@ -2017,9 +2062,9 @@ mod tests {
             .collect();
         declared.sort_unstable();
         declared.dedup();
-        assert_eq!(declared, gamelib_steamlaunch::ops::OPS);
+        assert_eq!(declared, wire_ops());
         let names: Vec<&str> = every_channel().iter().map(|(n, _, _)| *n).collect();
-        assert_eq!(names, gamelib_steamlaunch::ops::OPS);
+        assert_eq!(names, wire_ops());
     }
 
     #[test]
@@ -2047,6 +2092,10 @@ mod tests {
         // phase, `windowsBuildChosen` on a read that does not take it.
         let drift = [
             ("steamlaunch_enrich", json!({ "appId": "4294967296" })),
+            (
+                "steamlaunch_direct_launch_verdict",
+                json!({ "appId": "4294967296" }),
+            ),
             (
                 "steamlaunch_stop",
                 json!({ "appId": "70", "phase": "during" }),

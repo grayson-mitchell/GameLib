@@ -36,25 +36,17 @@ export const steamAsyncArgs = {
     optionalArg(z.union([runnerArg(), z.literal('all')])),
     optionalArg(refreshOrigin)
   ]),
-  launch: z.tuple([launchParamsArg]),
-  // quick 261117-p38 / q1t: the "Launch without Steam" verdict for the per-game setting toggle is a native invoke
-  // since 98.2-04; it is declared in native.ts.
-  // Phase 81 D-05: the one-shot "Launch without Steam" on a refused Play restart's notice.
-  steamLaunchWithoutSteamOnce: z.tuple([z.string().regex(/^\d{1,10}$/)]),
+  launch: z.tuple([launchParamsArg])
+  // The three game-page actions (the "Launch without Steam" verdict, its one-shot launch and "Play here") are native
+  // invokes since 98.2-04; they are declared in native.ts.
   // Phase 81 D-01..D-03: the game page's pending-adoption read is a native invoke since 90.2-22 (the Rust
   // `steamlaunch` slice, `nativeChannels.json`); it is declared in native.ts.
   // D-02 / D-03: the note's two actions are native invokes too since 90.2-22 (native.ts).
-  // Debug play-here-other-device: "Play here" on the Playing-on-another-device dialog (appId is
-  // the game the user wanted to start; renderer input, same rule).
-  steamPlayHere: z.tuple([z.string().regex(/^\d{1,10}$/)])
 }
 
 interface SteamAsyncReturns {
   refreshLibrary: Promise<void>
   launch: StatusPromise
-  steamLaunchWithoutSteamOnce: Promise<boolean>
-  /** True when the other device's play claim is gone and the renderer may press Play again. */
-  steamPlayHere: Promise<boolean>
 }
 
 // D-12: typing only, never parsed at runtime. Every payload originates in the backend, so the

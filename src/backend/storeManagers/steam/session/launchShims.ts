@@ -1,9 +1,7 @@
 import type { InstallArgs } from 'common/types'
 import {
-  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
-  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_STOP,
   RUST_STEAMLAUNCH_UNINSTALL,
@@ -12,7 +10,6 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { gatherRemovalFacts } from '../router/uninstallFacts'
 import {
-  parseDirectLaunchVerdictAnswer,
   parseEnrichAnswer,
   parseInstallAnswer,
   parsePlayAnswer,
@@ -23,8 +20,8 @@ import {
 
 /**
  * The typed async shims over Rust's Steam launch, adoption and route ops (`gamelib-steamlaunch`, Phase 90.2, 90.2-23,
- * D-23). The Steam launch, Stop, the install, uninstall and update routes, the route reads, the direct-launch verdict and
- * the metadata enrichment are Rust's; the router (90.2-24) reaches them only through these until `LibraryManager.getGame`
+ * D-23). The Steam launch, Stop, the install, uninstall and update routes, the route reads and the metadata
+ * enrichment are Rust's; the router (90.2-24) reaches them only through these until `LibraryManager.getGame`
  * goes (98).
  *
  * Each shim is one `requestRustInvoke(RUST_STEAMLAUNCH_*)` call and one strict parse of its answer (`launchReplies.ts`),
@@ -42,22 +39,6 @@ import {
 export async function steamlaunchPlay(rust: RustInvokeDeps, appId: string) {
   return parsePlayAnswer(
     await rust.requestRustInvoke(RUST_STEAMLAUNCH_PLAY, [{ appId }])
-  )
-}
-
-/**
- * The refused-restart notice's one-shot "Launch without Steam" (`dispatchSteamLaunchWithoutSteamOnce`): the Play
- * answer. A verdict that does not apply answers `false` and launches nothing (no Steam fallback).
- */
-export async function steamlaunchLaunchWithoutSteamOnce(
-  rust: RustInvokeDeps,
-  appId: string
-) {
-  return parsePlayAnswer(
-    await rust.requestRustInvoke(RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE, [
-      { appId }
-    ]),
-    'steamlaunch_launch_without_steam_once'
   )
 }
 
@@ -122,21 +103,6 @@ export async function steamlaunchUpdate(
       optInDlc === undefined
         ? { appId, unattended }
         : { appId, unattended, optInDlc }
-    ])
-  )
-}
-
-/**
- * Whether a Mac-native copy can launch without Steam: the verdict, or a bridge install the router asks the TS bridge
- * arm about with the input Rust handed back.
- */
-export async function steamlaunchDirectLaunchVerdict(
-  rust: RustInvokeDeps,
-  appId: string
-) {
-  return parseDirectLaunchVerdictAnswer(
-    await rust.requestRustInvoke(RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT, [
-      { appId }
     ])
   )
 }

@@ -35,7 +35,6 @@ import {
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
@@ -70,10 +69,8 @@ import {
   RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
   RUST_STEAMLAUNCH_CHANNELS,
-  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
-  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_STOP,
@@ -250,7 +247,9 @@ describe('rustInvokeArgs', () => {
     // 98.1-16 (2026-12-19): 247 -> 245, wine_valid and wine_discover_crossover retired (no TS sender). Measured 245.
     // 98.2-02 (2026-12-19): 245 -> 233, the twelve launch-path channels retired (no TS sender). Measured 233.
     // 98.2-02 (2026-12-19): 233 -> 226, the six library and known-fix channels and launch_runner_call retired. Measured 226.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(226)
+    // 98.2-04 (2026-12-19): 226 -> 223, the direct-launch verdict, the one-shot launch and Play here retired (native
+    // invokes now). Measured 223.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(223)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -980,14 +979,7 @@ describe('rustInvokeArgs', () => {
           [{ appId: '70' }, {}]
         ]
       ],
-      ...[
-        RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
-        RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
-        RUST_STEAMLAUNCH_ENRICH
-      ].map(
-        (channel) =>
-          [channel, [[{ appId: '70' }]], APP_BAD] as (typeof CASES)[number]
-      ),
+      [RUST_STEAMLAUNCH_ENRICH, [[{ appId: '70' }]], APP_BAD],
       [
         RUST_STEAMLAUNCH_STOP,
         [
@@ -1482,21 +1474,6 @@ describe('rustInvokeArgs', () => {
           ],
           [{ appId: '219990', cegMarkers: [], appFolder: 'folder' }],
           [{ appId: '219990', cegMarkers: [] }, {}]
-        ]
-      ],
-      [
-        RUST_STEAMBRIDGE_PLAY_HERE,
-        [[{ appId: '1' }], [{ appId: '1234567890' }]],
-        [
-          [],
-          [{}],
-          [{ appId: 206060 }],
-          [{ appId: '12345678901' }],
-          [{ appId: '' }],
-          [{ appId: '12a' }],
-          [{ appId: '-1' }],
-          [{ appId: '206060', extra: 1 }],
-          [{ appId: '206060' }, {}]
         ]
       ],
       // 96.2-11: the Stop and the phase query take one strict { appId } (the crate checks the digits). The launch has no channel

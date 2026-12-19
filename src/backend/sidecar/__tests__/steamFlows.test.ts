@@ -107,7 +107,6 @@ jest.mock('../../launchrust/launcher', () => ({
 import { bootFresh, writeInvoke } from './helpers/sidecarHarness'
 import {
   RUST_MAIN_WINDOW_HIDE,
-  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY
 } from 'common/types/sidecarTransport'
 
@@ -298,43 +297,6 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
 
   // Test D (a Steam launch Rust answered adds no recent-games entry of the sidecar's own) went in 98-13 with the
   // `info_recent_add` channel: the sidecar can no longer send it, so the double entry it guarded cannot happen.
-
-  // Phase 81 D-05 / 90.2-24: the refused-restart notice's one-shot is the router's `launchWithoutSteam()`, one
-  // `steamlaunch_launch_without_steam_once` call; the appId is still checked here first (T-81-23).
-  it('steamLaunchWithoutSteamOnce is one Rust one-shot call with the appId, answering its boolean', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'once-1', 'steamLaunchWithoutSteamOnce', ['999004'])
-    await flush()
-    const calls = answerRust(
-      input,
-      frames,
-      RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
-      false
-    )
-    await flush()
-    expect(calls.map((frame) => frame.args)).toEqual([[{ appId: '999004' }]])
-    expect(frames.find((frame) => frame.id === 'once-1')).toMatchObject({
-      ok: true,
-      result: false
-    })
-  })
-
-  it('steamLaunchWithoutSteamOnce refuses a non-numeric appId before any Rust call', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'once-bad', 'steamLaunchWithoutSteamOnce', ['../x'])
-    await flush()
-    expect(
-      frames.filter(
-        (frame) =>
-          frame.kind === 'rustInvoke' &&
-          frame.channel === RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE
-      )
-    ).toEqual([])
-    // The channel schema refuses it at the boundary (the handler's own regex is the second check).
-    expect(frames.find((frame) => frame.id === 'once-bad')).toMatchObject({
-      ok: false
-    })
-  })
 
   // quick 261108-kpc: "Hide GameLib for every launch" must also cover in-app Steam launches,
   // which never pass through launcher.ts. isMac is mocked false here, so the tray gate applies.

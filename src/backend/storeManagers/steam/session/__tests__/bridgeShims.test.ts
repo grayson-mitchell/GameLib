@@ -144,12 +144,6 @@ const CASES: ReadonlyArray<{
     channel: 'steambridge_helper_hosting',
     args: []
   },
-  {
-    name: 'steambridgePlayHere',
-    call: (rust) => shims.steambridgePlayHere(rust, { appId: '206060' }),
-    channel: 'steambridge_play_here',
-    args: [{ appId: '206060' }]
-  },
   // 96.1-09: the creation family.
   {
     name: 'steambridgeBottleProvision',
@@ -259,7 +253,6 @@ describe('the bridge reply narrowers (95-01)', () => {
       'parseDrmPrefetchReply',
       'parseHelperHostingReply',
       'parseInstallFinishReply',
-      'parsePlayHereReply',
       'parseRemoveAllCopiesReply',
       'parseSessionPhaseReply',
       'parseSessionStopReply'
@@ -695,26 +688,6 @@ describe('parseHelperHostingReply (96-17, T-96-41)', () => {
     ['a rejection', new Error('steambridge:not-ready')]
   ])('reads %s as hosting', (_label, raw) => {
     expect(replies.parseHelperHostingReply(raw)).toBe(true)
-  })
-})
-
-describe('parsePlayHereReply (96-17)', () => {
-  it('answers true only for { ok: true }', () => {
-    expect(replies.parsePlayHereReply({ ok: true, outcome: 'cleared' })).toBe(
-      true
-    )
-    expect(replies.parsePlayHereReply({ ok: true })).toBe(true)
-  })
-
-  it.each([
-    ['{ ok: false, reason }', { ok: false, reason: 'bad-app-id' }],
-    ['a truthy non-boolean', { ok: 1 }],
-    ['no ok member', {}],
-    ['null', null],
-    ['an array', [{ ok: true }]],
-    ['a rejection', new Error('steambridge:not-ready')]
-  ])('answers false on %s', (_label, raw) => {
-    expect(replies.parsePlayHereReply(raw)).toBe(false)
   })
 })
 

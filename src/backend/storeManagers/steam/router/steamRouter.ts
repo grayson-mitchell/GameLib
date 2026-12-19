@@ -1,6 +1,6 @@
 /**
  * The Steam `Game` (Phase 90.2, 90.2-24, SC3, D-04): what `libraryManagers.steam.getGame` answers. A thin router with
- * no state and no orchestration. Each routed member (launch, launchWithoutSteam, install, update, uninstall, stop) is
+ * no state and no orchestration. Each routed member (launch, install, update, uninstall, stop) is
  * one Rust shim call and one branch on its answer, between the Rust result and one scheduled bridge or bottle function;
  * every other member is one call to a shim, a member read, a scheduled bridge function or a cross-store util.
  *
@@ -34,9 +34,7 @@ import {
 } from './memberReads'
 import { gatherRemovalFacts } from './uninstallFacts'
 import {
-  steamlaunchDirectLaunchVerdict,
   steamlaunchInstall,
-  steamlaunchLaunchWithoutSteamOnce,
   steamlaunchPlay,
   steamlaunchStop,
   steamlaunchUninstall,
@@ -165,17 +163,6 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     _skipVersionCheck?: boolean
   ): Promise<boolean> {
     return steamlaunchPlay(this.deps, this.appId)
-  }
-
-  /** Whether this game may launch without Steam: Rust's verdict. */
-  async getDirectLaunchVerdict() {
-    const answer = await steamlaunchDirectLaunchVerdict(this.deps, this.appId)
-    return answer.verdict
-  }
-
-  /** The refused-restart notice's one-shot "Launch without Steam" (Phase 81 D-05), in Rust: the launch's boolean. */
-  async launchWithoutSteam(): Promise<boolean> {
-    return steamlaunchLaunchWithoutSteamOnce(this.deps, this.appId)
   }
 
   moveInstall(newInstallPath: string): Promise<InstallResult> {

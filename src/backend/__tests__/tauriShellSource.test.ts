@@ -625,7 +625,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.1-16 (2026-12-19): 247 -> 245, the wine_valid and wine_discover_crossover arms are retired (no TS sender). Measured 245.
     // 98.2-02 (2026-12-19): 245 -> 233, twelve launch-path arms retired (no TS sender). Measured 233.
     // 98.2-02 (2026-12-19): 233 -> 226, the six library and known-fix arms and the runner-call arm retired. Measured 226.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(226)
+    // 98.2-04 (2026-12-19): 226 -> 223, the direct-launch verdict, one-shot launch and Play-here arms retired. Measured 223.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(223)
     expect(router).not.toContain('_ =>')
   })
 
@@ -869,10 +870,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 90.2 plan 20: the Steam launch, adoption and route ops. PROVEN: `steamlaunch_dispatch::tests` drives the arm's
       // two decodes, the not-ready answer and Play and route answers over scripted hosts wired as the boot wires them;
       // `gamelib-steamlaunch`'s `ops` tests decode every op strictly and its goldens replay the crate.
-      'steamlaunch_direct_launch_verdict',
       'steamlaunch_enrich',
       'steamlaunch_install',
-      'steamlaunch_launch_without_steam_once',
       'steamlaunch_play',
       'steamlaunch_route',
       'steamlaunch_stop',
@@ -930,13 +929,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // for only the named app), and `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over
       // the installed helper context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96-17).
       'steambridge_helper_hosting',
-      // 96-15: the rest of the helper on the wire (the ensure's channel retired in 96.4-06). PROVEN: `gamelib-steambridge`'s `helper::ops` tests hold
-      // the ensure shape over a ready helper (status, port and the launch secret), its not-macos and shutting-down words with nothing
-      // spawned, a refused spawn's own word, the guard reading's three kinds, the kick's outcomes and `bad-app-id` before any run, and the one
-      // caller of the kick; `golden_helper_ready` and `golden_other_session` replay the recorded cases through the same machine;
-      // `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over the installed helper
-      // context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96-17).
-      'steambridge_play_here',
       // 96.1-07: the bottle provision, its cancel and the discard. PROVEN: `gamelib-steambridge`'s `bottle::ops` tests hold the
       // strict decode of all three (the both-or-neither fallback, the object checks, the cancel id rule, every bound), the
       // answers over a scripted engine (a ready bottle reused with no call, a CrossOver and a built-in create with the pin

@@ -62,14 +62,6 @@ describe('parsePlayAnswer', () => {
       'steamlaunch_play: the reply does not have the documented shape'
     )
   })
-
-  it('names the op it parses for', () => {
-    expect(
-      rejectionOf(() =>
-        replies.parsePlayAnswer(null, 'steamlaunch_launch_without_steam_once')
-      ).message
-    ).toMatch(/^steamlaunch_launch_without_steam_once: /)
-  })
 })
 
 /**
@@ -237,53 +229,6 @@ parserTable(
     { route: 'bridge', unattended: false, optInDlc: [401] },
     { route: 'bridge', unattended: false, optInDlc: ['4a'] },
     { route: 'bottle', unattended: false, optInDlc: null }
-  ]
-)
-
-parserTable(
-  'parseDirectLaunchVerdictAnswer',
-  replies.parseDirectLaunchVerdictAnswer,
-  'steamlaunch_direct_launch_verdict',
-  [
-    {
-      kind: 'answered',
-      verdict: {
-        applies: true,
-        kind: 'mac-native',
-        warning: 'steam-api',
-        launch: { binaryPath: '/g/G.app/Contents/MacOS/G', args: ['-x'] }
-      }
-    },
-    {
-      kind: 'answered',
-      verdict: {
-        applies: true,
-        kind: 'mac-native',
-        warning: 'none',
-        launch: { args: [], workingDir: '/g' }
-      }
-    },
-    { kind: 'answered', verdict: { applies: false, reason: 'steam-drm' } },
-    {
-      kind: 'answered',
-      verdict: { applies: false, reason: 'mac-arch-unsupported' }
-    }
-  ],
-  [
-    { kind: 'answered', verdict: { applies: false, reason: 'error' } },
-    { kind: 'answered', verdict: { applies: true, kind: 'mac-native' } },
-    // 97.3-09: the bridge arm is Rust's; a hand-off input is no longer a documented answer.
-    {
-      kind: 'bridge',
-      input: {
-        appId: '400',
-        host: 'darwin',
-        kind: 'bridge',
-        installPath: '/b/steamapps/common',
-        buildid: '123'
-      }
-    },
-    { applies: false, reason: 'steam-drm' }
   ]
 )
 

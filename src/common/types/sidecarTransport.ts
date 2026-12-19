@@ -901,10 +901,6 @@ export const RUST_STEAMINSTALL_PRESCREEN = 'steaminstall_prescreen' as const
 /** Rust-side channel name: `steamlaunch_play`. One Play of a Steam game, whole: the single flight, the route and its launch, the bridge head and the late-Steam-DRM fallback included. Args `{ appId }`; answers the launch's boolean. Unbounded. */
 export const RUST_STEAMLAUNCH_PLAY = 'steamlaunch_play' as const
 
-/** Rust-side channel name: `steamlaunch_launch_without_steam_once`. The refused-restart notice's one-shot "Launch without Steam" (`dispatchSteamLaunchWithoutSteamOnce`). Args `{ appId }`; answers the Play answer. Unbounded. */
-// prettier-ignore
-export const RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE = 'steamlaunch_launch_without_steam_once' as const
-
 /** Rust-side channel name: `steamlaunch_stop`. The non-bridge half of `SteamGame.stop()`, before or after the bridge's own stop. Args `{ appId, phase }`; answers the phase result. */
 export const RUST_STEAMLAUNCH_STOP = 'steamlaunch_stop' as const
 
@@ -919,10 +915,6 @@ export const RUST_STEAMLAUNCH_UPDATE = 'steamlaunch_update' as const
 
 /** Rust-side channel name: `steamlaunch_route`. One route read (`launch`, `bridge-launch` (a boolean: whether a Play takes the bridge route, with no CrossOver pre-flight), `install`, `uninstall`, `update`, `repair`, `move`, `bridge-route`, `bottle-eligible`, `is-native`). Args `{ appId, op, windowsBuildChosen? }`; answers the route. Long ceiling. */
 export const RUST_STEAMLAUNCH_ROUTE = 'steamlaunch_route' as const
-
-/** Rust-side channel name: `steamlaunch_direct_launch_verdict`. Whether a Mac-native copy can launch without Steam. Args `{ appId }`; answers `{ kind: 'answered', verdict }` or `{ kind: 'bridge', input }`. Long ceiling. */
-// prettier-ignore
-export const RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT = 'steamlaunch_direct_launch_verdict' as const
 
 /** Rust-side channel name: `steamlaunch_enrich`. `fetchMetadataIfNeeded` for one game. Args `{ appId }`; answers `joined`, `refused`, `settled` or `no-entry`. Long ceiling (it can queue for a fetch slot). */
 export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
@@ -955,8 +947,6 @@ export const RUST_STEAMBRIDGE_INSTALL_FINISH =
 /** Rust-side channel name: `steambridge_launch`. A bridged Play, from the inputs the TypeScript head prepared (96.2-11, D-06): the helper ensure, the `gamelib_bridge.cfg` write, the launch deadline, the shared redist pass, the process monitor and the wine child's spawn. Args: one strict object `{ appId, offline, title, exePath, installRoot, helper, settings, redistSettings, commandParts, startFolder, facts, arms, wineLog, overlayShimLines }` (every list capped, every string bounded; `helper`, `installRoot` and `wineLog` are `null` for a launch without them). Answers `{ started, generation?, helper? }` once the wine child is spawned, never when the game ends: `started: false` is a launch that refused (a refusal sends its own `steamBridgeSetupRequired` frame), `helper` the ready helper's status word. Unbounded ceiling: the helper's Steam wait and the shared-redist installers outlast the long one; each is bounded in Rust and ends on quit. */
 /** Rust-side channel name: `steambridge_other_session`. One fresh guard reading for the DRM-mode launch's check (96-15, the correction to D-02; its TS caller is 97's): answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`. Args `{ appId }`. Default ceiling: the helper's own bound is 12 s. */
 /** Rust-side channel name: `steambridge_place_shim`. Places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its bridge bottle (the guards, the import scan, the coverage verdict, the withhold rules, the copy and the DRM stamp). Args `{ appId, gameExePath, bottleName?, persistedInterfaceVersions?, persistedOriginalFingerprints?, gameInstallRoot? }`; the built shim paths are the shell's, never an argument. Answers the `PlaceShimResult` object (`status` is `placed`, `already-placed`, `placed-miss`, `no-steam-api`, `withheld`, `shim-not-built` or `error`). Walks up to 512 PEs and writes the shim and its backup atomically. Long ceiling. */
-/** Rust-side channel name: `steambridge_play_here`. The Play-here dialog's kick of the other device's Steam session (96-15, the correction to D-02; its caller is the 98-owned `steamPlayHere` registration): answers `{ ok: true, outcome: 'cleared' | 'already-clear' } | { ok: false, reason }`. Args `{ appId }`, one to ten digits; the kick is account-wide and nothing is launched. The one channel that can kick. Default ceiling: the helper's own bound is 15 s. */
-export const RUST_STEAMBRIDGE_PLAY_HERE = 'steambridge_play_here' as const
 /** Rust-side channel name: `steambridge_remove_all_copies`. The remove-all-copies sweep of one Steam title (96.3-12): enumerates every install copy the app has (the native Steam folder, the shared GameLibSteam bottle and its own per-game bridge bottle), then for each, in order, the safety pre-check over the TS-gathered facts, the copy's removal and, for a bridge copy that names this app's own `GameLibSteamBridge-<appId>`, that bottle through the engine's guarded removal, and ends with the owner's one `uninstall_observe` on `native`. One copy refusing or failing never stops the others. Args `{ appName, removal, observe }`: `removal` is the guard facts (`knownInstalls`, `selfKey`, `protectedRoots`, `protectedNames`; `knownInstalls: null` stays unknown and the safety check refuses on it), `observe` is `{ roots, bridgeAuthoritative }` with the poll roots every copy's ops use (a `bottle` or `bridge` copy whose root is `null` is refused); the bottle is never an argument. Answers `{ removed, refused, error? }`: a non-numeric `appName` answers `error: 'invalid appId'` and calls nothing, a failed closing observe answers the counts so far with `error: 'sweep failed'`. A bridge bottle the engine refuses is left in place and the copy still counts removed. A sweep takes the app's uninstall flight: beside an uninstall or sweep of the same app it answers `steambridge_uninstall:busy`. Not macOS-only: a native copy is swept on every platform. Unbounded ceiling: a sweep deletes whole install folders in turn (Rust bounds each step). */
 export const RUST_STEAMBRIDGE_REMOVE_ALL_COPIES =
   'steambridge_remove_all_copies' as const
@@ -1785,13 +1775,11 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_STOP,
   RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMLAUNCH_ROUTE,
-  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
@@ -1800,7 +1788,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
@@ -2023,10 +2010,8 @@ export const RUST_STEAMINSTALL_CHANNELS = [
  * `gamelib_steamlaunch::ops::OPS` (a shell test holds the two equal).
  */
 export const RUST_STEAMLAUNCH_CHANNELS = [
-  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
-  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_STOP,
@@ -2046,7 +2031,6 @@ export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,

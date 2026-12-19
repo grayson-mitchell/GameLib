@@ -246,7 +246,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // flight; a joiner waits the leader's whole dispatch, as launch_flight_wait does. Each holds a registrant on a sidecar
     // session that EOF cancels. Not dialog channels.
     'RUST_STEAMLAUNCH_PLAY',
-    'RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE',
     // Phase 90.2 code review CR-01: steamlaunch_install, steamlaunch_update and steamlaunch_uninstall run steaminstall_install,
     // steaminstall_update_native and steaminstall_uninstall_native in process (a whole download, a native update, a Steam-side
     // uninstall wait), so each is unbounded like the op it wraps. Under the 10-minute long ceiling a big download rejected on
@@ -350,11 +349,7 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // generic 60 s cap. (The install, uninstall and update routes are unbounded since the code review's CR-01.)
     // Phase 90.2 code review (WR-02): steamlaunch_enrich queues for one of five fetch slots, so a render of many un-enriched
     // games passes the generic 60 s cap.
-    const STEAMLAUNCH = [
-      'RUST_STEAMLAUNCH_ROUTE',
-      'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT',
-      'RUST_STEAMLAUNCH_ENRICH'
-    ]
+    const STEAMLAUNCH = ['RUST_STEAMLAUNCH_ROUTE', 'RUST_STEAMLAUNCH_ENRICH']
     // Phase 95 gap closure (G-95-2, WR-03): resolve_launch_exe can make two 25 s PICS reads plus connect and acquire,
     // and place_shim walks up to 512 PEs and writes, so both outlast the generic 60 s cap.
     // 95.3-07: steambridge_uninstall runs the per-game removal (stops the wineserver, the capped cxbottle, deletes the tree, which
@@ -506,7 +501,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     expect(members).not.toContain('RUST_STEAMBRIDGE_BOTTLE_PROVISION')
     // These stay on the default 60 s ceiling: neither unbounded nor long.
     for (const channel of [
-      'RUST_STEAMBRIDGE_PLAY_HERE',
       'RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL',
       'RUST_STEAMBRIDGE_BOTTLE_DISCARD',
       // 96.2-11: a session Stop is a capped bottle stop and a helper stop, the phase a registry read.

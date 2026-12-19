@@ -382,7 +382,7 @@ export type SteamDirectLaunchWarning = 'none' | 'steam-api' | 'unknown'
 
 /**
  * quick 261117-q1t: why the "Launch without Steam" toggle is unavailable. 'error' is
- * only produced by the sidecar handler on bad input or a thrown verdict.
+ * only produced by the shell handler (`gamelib_app::steam_actions`) on bad input or a failed verdict.
  */
 export type SteamDirectLaunchUnavailableReason =
   | 'host-unsupported'

@@ -133,13 +133,11 @@ pub(crate) enum RustInvokeChannel {
     SteaminstallReadAcfInstalldir,
     SteaminstallPrescreen,
     SteamlaunchPlay,
-    SteamlaunchLaunchWithoutSteamOnce,
     SteamlaunchStop,
     SteamlaunchInstall,
     SteamlaunchUninstall,
     SteamlaunchUpdate,
     SteamlaunchRoute,
-    SteamlaunchDirectLaunchVerdict,
     SteamlaunchEnrich,
     SteambridgeBottleDiscard,
     SteambridgeBottleProvision,
@@ -148,7 +146,6 @@ pub(crate) enum RustInvokeChannel {
     SteambridgeHelperHosting,
     SteambridgeInstall,
     SteambridgeInstallFinish,
-    SteambridgePlayHere,
     SteambridgeRemoveAllCopies,
     SteambridgeSessionPhase,
     SteambridgeSessionStop,
@@ -363,13 +360,11 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteaminstallReadAcfInstalldir,
         RustInvokeChannel::SteaminstallPrescreen,
         RustInvokeChannel::SteamlaunchPlay,
-        RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce,
         RustInvokeChannel::SteamlaunchStop,
         RustInvokeChannel::SteamlaunchInstall,
         RustInvokeChannel::SteamlaunchUninstall,
         RustInvokeChannel::SteamlaunchUpdate,
         RustInvokeChannel::SteamlaunchRoute,
-        RustInvokeChannel::SteamlaunchDirectLaunchVerdict,
         RustInvokeChannel::SteamlaunchEnrich,
         RustInvokeChannel::SteambridgeBottleDiscard,
         RustInvokeChannel::SteambridgeBottleProvision,
@@ -378,7 +373,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgeHelperHosting,
         RustInvokeChannel::SteambridgeInstall,
         RustInvokeChannel::SteambridgeInstallFinish,
-        RustInvokeChannel::SteambridgePlayHere,
         RustInvokeChannel::SteambridgeRemoveAllCopies,
         RustInvokeChannel::SteambridgeSessionPhase,
         RustInvokeChannel::SteambridgeSessionStop,
@@ -593,13 +587,11 @@ impl RustInvokeChannel {
             "steaminstall_read_acf_installdir" => Some(RustInvokeChannel::SteaminstallReadAcfInstalldir),
             "steaminstall_prescreen" => Some(RustInvokeChannel::SteaminstallPrescreen),
             "steamlaunch_play" => Some(RustInvokeChannel::SteamlaunchPlay),
-            "steamlaunch_launch_without_steam_once" => Some(RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce),
             "steamlaunch_stop" => Some(RustInvokeChannel::SteamlaunchStop),
             "steamlaunch_install" => Some(RustInvokeChannel::SteamlaunchInstall),
             "steamlaunch_uninstall" => Some(RustInvokeChannel::SteamlaunchUninstall),
             "steamlaunch_update" => Some(RustInvokeChannel::SteamlaunchUpdate),
             "steamlaunch_route" => Some(RustInvokeChannel::SteamlaunchRoute),
-            "steamlaunch_direct_launch_verdict" => Some(RustInvokeChannel::SteamlaunchDirectLaunchVerdict),
             "steamlaunch_enrich" => Some(RustInvokeChannel::SteamlaunchEnrich),
             "steambridge_bottle_discard" => Some(RustInvokeChannel::SteambridgeBottleDiscard),
             "steambridge_bottle_provision" => Some(RustInvokeChannel::SteambridgeBottleProvision),
@@ -608,7 +600,6 @@ impl RustInvokeChannel {
             "steambridge_helper_hosting" => Some(RustInvokeChannel::SteambridgeHelperHosting),
             "steambridge_install" => Some(RustInvokeChannel::SteambridgeInstall),
             "steambridge_install_finish" => Some(RustInvokeChannel::SteambridgeInstallFinish),
-            "steambridge_play_here" => Some(RustInvokeChannel::SteambridgePlayHere),
             "steambridge_remove_all_copies" => Some(RustInvokeChannel::SteambridgeRemoveAllCopies),
             "steambridge_session_phase" => Some(RustInvokeChannel::SteambridgeSessionPhase),
             "steambridge_session_stop" => Some(RustInvokeChannel::SteambridgeSessionStop),
@@ -825,13 +816,11 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteaminstallReadAcfInstalldir => "steaminstall_read_acf_installdir",
             RustInvokeChannel::SteaminstallPrescreen => "steaminstall_prescreen",
             RustInvokeChannel::SteamlaunchPlay => "steamlaunch_play",
-            RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce => "steamlaunch_launch_without_steam_once",
             RustInvokeChannel::SteamlaunchStop => "steamlaunch_stop",
             RustInvokeChannel::SteamlaunchInstall => "steamlaunch_install",
             RustInvokeChannel::SteamlaunchUninstall => "steamlaunch_uninstall",
             RustInvokeChannel::SteamlaunchUpdate => "steamlaunch_update",
             RustInvokeChannel::SteamlaunchRoute => "steamlaunch_route",
-            RustInvokeChannel::SteamlaunchDirectLaunchVerdict => "steamlaunch_direct_launch_verdict",
             RustInvokeChannel::SteamlaunchEnrich => "steamlaunch_enrich",
             RustInvokeChannel::SteambridgeBottleDiscard => "steambridge_bottle_discard",
             RustInvokeChannel::SteambridgeBottleProvision => "steambridge_bottle_provision",
@@ -840,7 +829,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgeHelperHosting => "steambridge_helper_hosting",
             RustInvokeChannel::SteambridgeInstall => "steambridge_install",
             RustInvokeChannel::SteambridgeInstallFinish => "steambridge_install_finish",
-            RustInvokeChannel::SteambridgePlayHere => "steambridge_play_here",
             RustInvokeChannel::SteambridgeRemoveAllCopies => "steambridge_remove_all_copies",
             RustInvokeChannel::SteambridgeSessionPhase => "steambridge_session_phase",
             RustInvokeChannel::SteambridgeSessionStop => "steambridge_session_stop",
@@ -1325,6 +1313,8 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "steamClientSetupRecheck",
     "steamClientSetupStart",
     "steamDirectLaunchVerdict",
+    "steamLaunchWithoutSteamOnce",
+    "steamPlayHere",
     "steamPollCredential",
     "steamPollQR",
     "steamStartCredentials",
@@ -3607,19 +3597,6 @@ impl SteamlaunchPlayArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlaunchLaunchWithoutSteamOnceArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteamlaunchLaunchWithoutSteamOnceArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlaunch_launch_without_steam_once:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_launch_without_steam_once:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamlaunchStopArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
@@ -3742,19 +3719,6 @@ impl SteamlaunchRouteArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlaunch_route:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_route:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlaunchDirectLaunchVerdictArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteamlaunchDirectLaunchVerdictArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlaunch_direct_launch_verdict:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_direct_launch_verdict:bad-args".to_string())
     }
 }
 
@@ -3927,19 +3891,6 @@ impl SteambridgeInstallFinishArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_install_finish:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_install_finish:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteambridgePlayHereArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteambridgePlayHereArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steambridge_play_here:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steambridge_play_here:bad-args".to_string())
     }
 }
 

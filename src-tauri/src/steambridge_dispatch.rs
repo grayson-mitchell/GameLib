@@ -1218,10 +1218,6 @@ impl gamelib_steambridge::bottled::BottleConfig for ShellBottleConfig {
     }
 }
 
-/// A shell handler: one argument list in, the op's answer or its refusal word out.
-#[cfg(test)]
-type RpcHandler = fn(&[Value]) -> Result<Value, String>;
-
 /// Reads one library entry (by app id) as JSON.
 type BottledEntryFn = Box<dyn Fn(&str) -> Option<Value> + Send + Sync>;
 
@@ -2487,13 +2483,12 @@ pub(crate) fn rpc_steambridge_drm_prefetch(args: &[Value]) -> Result<Value, Stri
     run_op("steambridge_drm_prefetch", args)
 }
 
-/// `steambridge_play_here`: the "Play here" kick of the other device's Steam session (96-15, T-96-35, T-96-36).
-/// The appId is renderer input: the generated decode refuses anything but 1 to 10 digits, and the crate checks the
-/// digits again before any run. Answers `{ ok: true, outcome }` or `{ ok: false, reason }`. This channel is the only
-/// path to the kick.
-pub(crate) fn rpc_steambridge_play_here(args: &[Value]) -> Result<Value, String> {
-    SteambridgePlayHereArgs::from_args(args)?;
-    run_op("steambridge_play_here", args)
+/// `steambridge_play_here`: the "Play here" kick of the other device's Steam session (96-15, T-96-35, T-96-36), for
+/// the native `steamPlayHere` handler in this process (98.2-04; it has no `rustInvoke` channel). The appId is renderer
+/// input: `steam_actions` refuses anything but 1 to 10 digits, and the crate checks the digits again before any run.
+/// Answers `{ ok: true, outcome }` or `{ ok: false, reason }`. This is the only path to the kick.
+pub(crate) fn play_here(app_id: &str) -> Result<Value, String> {
+    run_op("steambridge_play_here", &[json!({ "appId": app_id })])
 }
 
 /// `steambridge_install`: the whole bridge install of one game in its own per-game bridge bottle (95.2-06). The
@@ -3887,43 +3882,24 @@ mod tests {
         gamelib_steambridge::helper::reset_for_test();
     }
 
-    /// 96-15 (T-96-35): `steambridge_play_here` over the wire refuses a malformed payload
-    /// before the crate, answer `not-ready` before the helper context is installed, and Play here answers `bad-app-id`
-    /// for any appId that is not 1 to 10 digits.
+    /// 96-15 (T-96-35): Play here answers `not-ready` before the helper context is installed, and `bad-app-id` for any
+    /// appId that is not 1 to 10 digits. 98.2-04 retired its wire channel, so the call is the in-process one.
     #[test]
-    fn steambridge_other_session_and_play_here_refuse_malformed_and_wait_for_the_boot() {
+    fn steambridge_play_here_refuses_a_bad_app_id_and_waits_for_the_boot() {
         let _turn = turn();
         gamelib_steambridge::helper::reset_for_test();
         let home = fictional_home();
         gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        let not_ready = Err(gamelib_steambridge::ops::NOT_READY.to_string());
-        let handlers: [(&str, RpcHandler); 1] =
-            [("steambridge_play_here", rpc_steambridge_play_here)];
-        for (op, handler) in handlers {
-            for args in [
-                vec![],
-                vec![json!({})],
-                vec![json!({ "appId": 7 })],
-                vec![json!({ "appId": "1", "extra": true })],
-            ] {
-                let refused = handler(&args);
-                assert!(refused.is_err(), "{op} {args:?}");
-                assert_ne!(
-                    refused, not_ready,
-                    "{op} {args:?}: refused before the crate"
-                );
-            }
-            assert_eq!(
-                handler(&[json!({ "appId": "206060" })]),
-                not_ready,
-                "{op} before the helper context is installed"
-            );
-        }
-        // The generator supports no pattern, so the digit rule is zod's at the sidecar and the crate's again here: a
-        // bad appId is a named refusal with nothing run, even before the helper context exists.
+        assert_eq!(
+            play_here("206060"),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string()),
+            "before the helper context is installed"
+        );
+        // The crate applies the digit rule itself: a bad appId is a named refusal with nothing run, even before the
+        // helper context exists.
         for bad in ["12345678901", "", "12a", "-1"] {
             assert_eq!(
-                rpc_steambridge_play_here(&[json!({ "appId": bad })]),
+                play_here(bad),
                 Ok(json!({ "ok": false, "reason": "bad-app-id" })),
                 "{bad:?}"
             );

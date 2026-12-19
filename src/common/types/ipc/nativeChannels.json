@@ -6699,6 +6699,34 @@
       "returns": "SteamDirectLaunchView",
       "valid": [["570"], ["abc"], [""], ["12345678901"]],
       "invalid": [[], [570], [null], ["570", null]]
+    },
+    "steamLaunchWithoutSteamOnce": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; a string that is not 1 to 10 digits answers false and makes no call"
+        }
+      ],
+      "returns": "boolean",
+      "valid": [["570"], ["abc"], [""], ["12345678901"]],
+      "invalid": [[], [570], [null], ["570", null]]
+    },
+    "steamPlayHere": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; a string that is not 1 to 10 digits answers false and makes no call"
+        }
+      ],
+      "returns": "boolean",
+      "valid": [["570"], ["abc"], [""], ["12345678901"]],
+      "invalid": [[], [570], [null], ["570", null]]
     }
   }
 }

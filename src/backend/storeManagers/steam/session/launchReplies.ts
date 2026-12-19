@@ -2,7 +2,6 @@ import { z } from 'zod'
 import type { ExecResult } from 'common/types'
 import type { InstallResult } from 'common/types/game_manager'
 import type { BottleOrBridgeRoute } from '../bottleInstallRoute'
-import type { DirectLaunchVerdict } from '../bridge/directLaunchVerdictCore'
 
 /**
  * The strict parsers for what the `steamlaunch_*` ops answer (`launchShims.ts`, Phase 90.2, 90.2-23, D-23). Each reads
@@ -33,12 +32,9 @@ function strict<T>(op: string, schema: z.ZodType<T>, reply: unknown): T {
  */
 const playAnswer = z.boolean()
 
-/** Parses `steamlaunch_play` (and `steamlaunch_launch_without_steam_once`, which answers the same). */
-export function parsePlayAnswer(
-  reply: unknown,
-  op = 'steamlaunch_play'
-): z.infer<typeof playAnswer> {
-  return strict(op, playAnswer, reply)
+/** Parses `steamlaunch_play`. */
+export function parsePlayAnswer(reply: unknown): z.infer<typeof playAnswer> {
+  return strict('steamlaunch_play', playAnswer, reply)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -163,45 +159,8 @@ export function parseUpdateAnswer(
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The direct-launch verdict and the enrichment
+// The enrichment
 // ---------------------------------------------------------------------------------------------------------------------
-
-/** One computed verdict (`direct.rs` `Verdict::to_json`), the type the verdict cache and the renderer's view read. */
-const directLaunchVerdict = z.discriminatedUnion('applies', [
-  z.strictObject({
-    applies: z.literal(true),
-    kind: z.enum(['mac-native', 'bridge']),
-    warning: z.enum(['none', 'steam-api', 'unknown']),
-    launch: z.strictObject({
-      binaryPath: z.string().optional(),
-      args: z.array(z.string()),
-      workingDir: z.string().optional()
-    })
-  }),
-  z.strictObject({
-    applies: z.literal(false),
-    reason: z.enum([
-      'host-unsupported',
-      'route-unsupported',
-      'not-installed',
-      'steam-drm',
-      'mac-arch-unsupported'
-    ])
-  })
-]) satisfies z.ZodType<DirectLaunchVerdict>
-
-/** What the direct-launch verdict answers (`ops.rs` `direct_verdict_json`): the verdict, answered in Rust. */
-const directVerdictAnswer = z.strictObject({
-  kind: z.literal('answered'),
-  verdict: directLaunchVerdict
-})
-
-/** Parses `steamlaunch_direct_launch_verdict`. */
-export function parseDirectLaunchVerdictAnswer(
-  reply: unknown
-): z.infer<typeof directVerdictAnswer> {
-  return strict('steamlaunch_direct_launch_verdict', directVerdictAnswer, reply)
-}
 
 /**
  * What an enrichment answers (`ops.rs`): `joined` a fetch in flight, `refused` (a non-numeric appId), `settled`, or

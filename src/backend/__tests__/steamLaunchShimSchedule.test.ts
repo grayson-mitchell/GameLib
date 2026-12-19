@@ -169,8 +169,10 @@ const BRIDGE_AND_BOTTLE_MODULES = [
  * runtime and what only they imported); the walk reads 10 after (38 before).
  * 97.3-15 lowered it 10 -> 9: `bridge/drm/drmPaths.ts` moved to meta/steamBridgeArchives.ts; the walk reads 9 after.
  * 93-19 lowered it 9 -> 8: `bridge/bridgeLaunchUpdateGate.ts` is deleted (the gate is Rust's); the walk reads 8 after.
+ * 98.2-04 (2026-12-19) lowered it 8 -> 7: `bridge/directLaunchVerdictCore.ts` is deleted (the verdict view is Rust's); the
+ * walk reads 7 after.
  */
-const BRIDGE_FILES_FLOOR = 8
+const BRIDGE_FILES_FLOOR = 7
 
 /**
  * The steamlaunch shims (90.2-23, D-23): one per op, each a row with its channel and why. A shim no file calls yet
@@ -186,14 +188,6 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       // 97.3-09: bridgeLaunchRoute.ts and directLaunchBridge.ts are deleted; the router is the one caller.
       usedBy: [ROUTER],
       // 98-03 (2026-12-18): 98 -> 98.2: one press of Play is the router launch member, 98.2.
-      deletedBy: 98.2
-    },
-    {
-      name: 'steamlaunchLaunchWithoutSteamOnce',
-      channel: 'RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE',
-      why: 'the refused-restart notice\'s one-shot "Launch without Steam" (dispatchSteamLaunchWithoutSteamOnce)',
-      usedBy: [ROUTER],
-      // 98-03 (2026-12-18): 98 -> 98.2: the steamLaunchWithoutSteamOnce Play channel, 98.2.
       deletedBy: 98.2
     },
     {
@@ -229,14 +223,6 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       deletedBy: 98.3
     },
     {
-      name: 'steamlaunchDirectLaunchVerdict',
-      channel: 'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT',
-      why: 'whether a Mac-native copy can launch without Steam, or the bridge input for the TS bridge arm',
-      usedBy: [ROUTER],
-      // 98-03 (2026-12-18): 98 -> 98.2: the steamDirectLaunchVerdict Play channel, 98.2.
-      deletedBy: 98.2
-    },
-    {
       name: 'steamlaunchEnrich',
       channel: 'RUST_STEAMLAUNCH_ENRICH',
       why: "fetchMetadataIfNeeded in Rust, fired from the library mirror read's need test",
@@ -256,20 +242,11 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
 /** The strict parsers (90.2-23, T-90.2-52): each is named by the shims that answer through it. */
 const REPLY_ROWS: readonly ScheduleRow[] = (
   [
-    [
-      'parsePlayAnswer',
-      "steamlaunch_play's and steamlaunch_launch_without_steam_once's answer, strictly",
-      98.2
-    ],
+    ['parsePlayAnswer', "steamlaunch_play's answer, strictly", 98.2],
     ['parseStopAnswer', "steamlaunch_stop's phase answer, strictly", 98.3],
     ['parseInstallAnswer', "steamlaunch_install's answer, strictly", 98.3],
     ['parseUninstallAnswer', "steamlaunch_uninstall's answer, strictly", 98.3],
     ['parseUpdateAnswer', "steamlaunch_update's answer, strictly", 98.3],
-    [
-      'parseDirectLaunchVerdictAnswer',
-      "steamlaunch_direct_launch_verdict's answer, strictly",
-      98.2
-    ],
     ['parseEnrichAnswer', "steamlaunch_enrich's answer, strictly", 98.4]
   ] as const
 ).map(
@@ -569,17 +546,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // (router/steamRouter.ts:77); the router is cut over in 98.
     // 98-03 (2026-12-18): 98 -> 98.4: the router getSettings' bottle arm; getSettings is last called by `protocol.ts` (98.4)
     deletedBy: 98.4
-  },
-  {
-    shape: 'relocated',
-    name: 'toView',
-    file: `${BRIDGE_DIR}/directLaunchVerdictCore.ts`,
-    from: `${STEAM_DIR}/directLaunch/directLaunchVerdict.ts`,
-    why: "the renderer's view of a bridge verdict (the launch plan dropped), for the sidecar's getSteamDirectLaunchVerdict answer",
-    usedBy: [`src/backend/sidecar/steamFlowRegistration.ts`],
-    // 97.3-15 (D-03): 97 -> 98. Its one importer, `sidecar/steamFlowRegistration.ts` (the getSteamDirectLaunchVerdict registration), moves in 98.
-    // 98-03 (2026-12-18): 98 -> 98.2: the getSteamDirectLaunchVerdict registration in `sidecar/steamFlowRegistration.ts`, a Play channel (98.2)
-    deletedBy: 98.2
   },
   // 90.2-25 (D-08): the install form's two bridge-and-bottle writes, moved unchanged out of installFormIpc.ts (its read,
   // isSteamBottleEligible, is Rust's since 90.2-22). 96.3-09 moved the first (the bottle engine write) to Rust, so its
@@ -1265,7 +1231,8 @@ describe('steamLaunchShimSchedule', () => {
     const channels = SCHEDULE.filter((r) => r.shape === 'rust-shim').map((r) =>
       String(r.channel)
     )
-    expect(channels).toHaveLength(8)
+    // 98.2-04 (2026-12-19): 8 -> 6, the one-shot launch and direct-launch verdict shims are deleted with their channels.
+    expect(channels).toHaveLength(6)
     expect([...channels].sort()).toEqual(
       RUST_STEAMLAUNCH_CHANNELS.filter((c) => c !== 'steamlaunch_route')
         .map((c) => `RUST_${c.toUpperCase()}`)
@@ -1310,15 +1277,7 @@ describe('steamLaunchShimSchedule', () => {
       true
     )
     const names = routerMembers(sf).map((m) => m.name)
-    for (const member of [
-      'launch',
-      'launchWithoutSteam',
-      'install',
-      'update',
-      'uninstall',
-      'stop',
-      'getDirectLaunchVerdict'
-    ])
+    for (const member of ['launch', 'install', 'update', 'uninstall', 'stop'])
       expect(names).toContain(member)
   })
 

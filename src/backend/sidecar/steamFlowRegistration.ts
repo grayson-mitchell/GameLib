@@ -103,9 +103,6 @@ import { isMac } from '../constants/environment'
 // `runner === 'steam'` branch's own comment below.
 import type { BootServices } from '../services/types'
 import type LogWriter from '../logger/targetWriter'
-// 96-17: the "Play here" kick is Rust's (`steambridge_play_here`), reached through its one shim and narrower.
-import { steambridgePlayHere } from '../storeManagers/steam/session/bridgeShims'
-import { parsePlayHereReply } from '../storeManagers/steam/session/bridgeReplies'
 import { logInfo, logWarning, LogPrefix, RunnerToLogPrefixMap } from '../logger'
 import type { LaunchParams, Runner, StatusPromise } from 'common/types'
 // SHELL_WINDOW_FOCUSED: the third channel registerSteamFlows() below owns (quick-260908-ci2).
@@ -403,32 +400,6 @@ async function handleLaunch(
   }
 }
 
-const DIRECT_LAUNCH_APP_ID = /^\d{1,10}$/
-
-/**
- * Phase 81 D-05: the one-shot "Launch without Steam" from the refused-restart notice. The appId is
- * renderer input, so it is re-validated here (T-81-23); the backend re-derives the verdict inside
- * the dispatch (T-81-24). Any failure answers false.
- */
-async function handleLaunchWithoutSteamOnce(
-  deps: SteamFlowDeps,
-  appId: unknown
-): Promise<boolean> {
-  if (typeof appId !== 'string' || !DIRECT_LAUNCH_APP_ID.test(appId)) {
-    return false
-  }
-  try {
-    // 90.2-24: the router's one-shot, in Rust (the shared flight, the verdict at click time, T-81-24).
-    return await deps.managers.library.steam.getGame(appId).launchWithoutSteam()
-  } catch (err) {
-    logWarning(
-      [`steamLaunchWithoutSteamOnce failed appId=${appId}:`, err],
-      LogPrefix.Steam
-    )
-    return false
-  }
-}
-
 /**
  * Registers `refreshLibrary` (read-flow), `launch` (action-flow), and
  * `shellWindowFocused` (install-state refresh trigger) — the first two as
@@ -447,38 +418,12 @@ export type SteamFlowDeps = Pick<
     appState: Pick<AppState, 'hideMainWindow'>
     notifications: Pick<BootServices['host']['notifications'], 'show'>
     sendFrontendMessage: SendFrontendMessage
-    /** `requestRustInvoke` is the launcher's own Rust leg: the recent-games shim reads it from here (86-09). */
-    launcher: Pick<
-      BootServices['launcher'],
-      'launchEventCallback' | 'requestRustInvoke'
-    >
+    launcher: Pick<BootServices['launcher'], 'launchEventCallback'>
     /** The boot-owned auth trigger the refresh dispatch notes into: its label and its one-shot logon grant (D-66.3-13). */
     steamSession: Pick<BootServices['steamSession'], 'authTrigger'>
     /** The Rust transport the Humble ownership recompute after a Steam-inclusive refresh is made over (94-29, D-24). */
     humble: RustInvokeDeps
   }
-
-/**
- * The `steamPlayHere` handler body behind the "Playing on another device" dialog's "Play here" button (96-17). The
- * appId is renderer input: only a string of one to ten digits reaches Rust (zod and the crate check it again), anything
- * else answers false with no call. The answer is the kick's `ok`: true means the other device's play claim is gone and
- * the renderer may press Play again, false means the dialog stays. It never launches anything, and a rejection answers
- * false.
- */
-async function handlePlayHere(
-  deps: Pick<SteamFlowDeps, 'launcher'>,
-  appId: unknown
-): Promise<boolean> {
-  if (typeof appId !== 'string' || !/^\d{1,10}$/.test(appId)) return false
-  try {
-    return parsePlayHereReply(
-      await steambridgePlayHere(deps.launcher, { appId })
-    )
-  } catch (err) {
-    logWarning(['steamPlayHere failed:', err], LogPrefix.Steam)
-    return false
-  }
-}
 
 export function registerSteamFlows(deps: SteamFlowDeps): void {
   deps.ipc.handle('refreshLibrary', (event: unknown, ...args: unknown[]) =>
@@ -486,17 +431,6 @@ export function registerSteamFlows(deps: SteamFlowDeps): void {
   )
   deps.ipc.handle('launch', (event: unknown, ...args: unknown[]) =>
     handleLaunch(deps, event, ...args)
-  )
-  deps.ipc.handle(
-    'steamLaunchWithoutSteamOnce',
-    (_event: unknown, ...args: unknown[]) =>
-      handleLaunchWithoutSteamOnce(deps, args[0])
-  )
-  // Phase 90.2 (90.2-22, D-06): `steamAdoptionStatus`, `steamAdoptionRestartNow` and `steamAdoptionOpenSteam` are
-  // native invokes of the Rust `steamlaunch` slice (`nativeChannels.json`, `steamlaunch_dispatch.rs`), with the same
-  // replies. The sidecar registers none of them, so each channel has one owner (no fallback).
-  deps.ipc.handle('steamPlayHere', (_event: unknown, ...args: unknown[]) =>
-    handlePlayHere(deps, args[0])
   )
 
   // Restores the install-badge reconciliation trigger dropped in the

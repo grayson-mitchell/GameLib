@@ -20,17 +20,8 @@ const queuePush: FixtureTable<typeof downloadQueueFrontendMessagesArgs> = {
 }
 
 const steamAsync: FixtureTable<typeof steamAsyncArgs> = {
-  // 98.2-04: steamDirectLaunchVerdict went native (the `steamlaunch` slice); its vectors live in nativeChannels.json.
-  steamLaunchWithoutSteamOnce: {
-    valid: [['570']],
-    invalid: [['abc'], ['12345678901'], [570], []]
-  },
-  // 90.2-22: steamAdoptionStatus, steamAdoptionRestartNow and steamAdoptionOpenSteam went native (the `steamlaunch`
-  // slice); their vectors live in nativeChannels.json.
-  steamPlayHere: {
-    valid: [['570']],
-    invalid: [['abc'], ['12345678901'], [570], []]
-  },
+  // 98.2-04: the three game-page Steam actions went native (the `steamlaunch` slice), and 90.2-22 the adoption channels;
+  // their vectors live in nativeChannels.json.
   refreshLibrary: {
     valid: [[], ['steam'], ['all', 'startup'], [null, null]],
     invalid: [['bogus'], ['all', 1], ['all', 'o'.repeat(300)]]

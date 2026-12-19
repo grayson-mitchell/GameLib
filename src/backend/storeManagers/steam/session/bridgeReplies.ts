@@ -252,14 +252,6 @@ export function parseHelperHostingReply(raw: unknown): boolean {
   return !(isObj(raw) && raw.hosting === false)
 }
 
-/**
- * Narrows `steambridge_play_here` (96-17): `true` only for `{ ok: true, ... }`. A refusal (`{ ok: false, reason }`,
- * `bad-app-id` included), any other shape and a rejection are `false`: the dialog stays and nothing is launched.
- */
-export function parsePlayHereReply(raw: unknown): boolean {
-  return isObj(raw) && raw.ok === true
-}
-
 /** What an unreadable provision reply, a rejection included, reads as: a fixed text, never a path. */
 const BOTTLE_PROVISION_BAD_REPLY = 'Bottle provisioning answered unexpectedly'
 

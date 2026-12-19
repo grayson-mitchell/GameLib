@@ -1390,6 +1390,11 @@ impl NativeRouter {
             "steamDirectLaunchVerdict",
             steamlaunch_dispatch::steam_direct_launch_verdict,
         );
+        invoke.insert(
+            "steamLaunchWithoutSteamOnce",
+            steamlaunch_dispatch::steam_launch_without_steam_once,
+        );
+        invoke.insert("steamPlayHere", steamlaunch_dispatch::steam_play_here);
         // Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup's three renderer channels, run over the bottled context. The
         // setup runs as a task of the session runtime; the sidecar no longer registers any of them (one owner, no
         // fallback), and `isSteamBottleProvisioned` has no renderer caller and no channel.
@@ -2470,6 +2475,8 @@ mod tests {
     /// `steamlaunch` slice.
     const STEAMLAUNCH_CHANNELS: &[&str] = &[
         "steamDirectLaunchVerdict",
+        "steamLaunchWithoutSteamOnce",
+        "steamPlayHere",
         "steamAdoptionStatus",
         "steamAdoptionRestartNow",
         "steamAdoptionOpenSteam",

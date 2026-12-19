@@ -213,7 +213,8 @@ describe('IPC schema coverage (D-15)', () => {
     // (32 -> 29 registered, the same 3-wide margin); measured 29.
     // 26 -> 19 at 98.1-15 (2026-12-19): the six shortcut channels went native (28 -> 22 registered, the same 3-wide
     // margin; `callTool` had already left at 98.1-14).
-    expect(reg.invoke.size).toBeGreaterThan(19)
+    // 19 -> 15 at 98.2-04 (2026-12-19): the three Steam game-page actions went native; measured 18, the same 3-wide margin.
+    expect(reg.invoke.size).toBeGreaterThan(15)
     expect(reg.send.size).toBeGreaterThan(22)
     expect(reg.push.size).toBeGreaterThan(30)
   })
