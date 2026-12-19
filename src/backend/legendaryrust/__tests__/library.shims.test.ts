@@ -9,7 +9,6 @@ import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_MOVE_INSTALL,
-  RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES
@@ -20,7 +19,6 @@ import {
   legendaryGetInstallInfo,
   legendaryListUpdateable,
   legendaryMoveInstall,
-  legendaryRefresh,
   legendaryRefreshInstalled,
   legendaryRepair,
   legendarySyncSaves
@@ -84,12 +82,6 @@ const REQUEST_CASES: Array<{
     name: 'legendaryListUpdateable',
     channel: RUST_LEGENDARY_LIST_UPDATEABLE,
     call: (d) => legendaryListUpdateable(d),
-    args: []
-  },
-  {
-    name: 'legendaryRefresh',
-    channel: RUST_LEGENDARY_REFRESH,
-    call: (d) => legendaryRefresh(d),
     args: []
   },
   {

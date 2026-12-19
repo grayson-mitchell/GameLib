@@ -2,7 +2,6 @@ import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_MOVE_INSTALL,
-  RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
@@ -63,11 +62,6 @@ export async function legendaryListUpdateable(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_LEGENDARY_LIST_UPDATEABLE, [])
-}
-
-/** `LegendaryRouterLibrary.refresh`: legendary's account list and every title's metadata into the library. Answers `{ stderr, stdout }`. Unbounded. */
-export async function legendaryRefresh(deps: RustInvokeDeps): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_REFRESH, [])
 }
 
 /** `LegendaryRouterLibrary.refreshInstalled`: `installed.json` and the third-party list into the installed map. Answers `null`. */

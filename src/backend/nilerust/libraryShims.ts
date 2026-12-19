@@ -4,7 +4,6 @@ import {
   RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_NILE_LIST_UPDATES,
   RUST_NILE_MOVE_INSTALL,
-  RUST_NILE_REFRESH,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
@@ -71,11 +70,6 @@ export async function nileMoveInstall(
   args: Args<typeof RUST_NILE_MOVE_INSTALL>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_NILE_MOVE_INSTALL, args)
-}
-
-/** The thin router's `refresh` (`handleRefreshLibrary`'s Amazon leg): `[]`, answering `{ stderr, stdout }` once the single-flight library sync ends. Unbounded. */
-export async function nileRefresh(deps: RustInvokeDeps): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_REFRESH, [])
 }
 
 /** The thin router's `refreshInstalled`: `[]`, reading `installed.json` into the installed map again. Answers `null`. */

@@ -81,7 +81,8 @@ import { dirname, join } from 'path'
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
-const BACKEND_FILES_FLOOR = 316
+// 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
+const BACKEND_FILES_FLOOR = 314
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
@@ -223,7 +224,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     'RUST_LEGENDARY_LIST_UPDATEABLE',
     98.2
   ),
-  libraryShim('legendaryRefresh', 'RUST_LEGENDARY_REFRESH', 98.2),
+  // 98.2-16 (2026-12-20): the `legendaryRefresh` row is deleted with its shim (the refresh is Rust).
   libraryShim(
     'legendaryRefreshInstalled',
     'RUST_LEGENDARY_REFRESH_INSTALLED',
@@ -432,7 +433,6 @@ describe('legendaryShimSchedule', () => {
       ['legendarySyncSaves', 98.2],
       ['legendaryGetInstallInfo', 98.3],
       ['legendaryListUpdateable', 98.2],
-      ['legendaryRefresh', 98.2],
       ['legendaryRefreshInstalled', 98.4]
     ])
     // 93-22 (D-16): the progress listener row is deleted with its frame.

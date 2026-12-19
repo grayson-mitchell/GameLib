@@ -10,7 +10,6 @@ import {
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_MOVE_INSTALL,
-  RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR
 } from 'common/types/sidecarTransport'
@@ -21,7 +20,6 @@ import {
   gogLibrarySnapshot,
   gogListUpdateable,
   gogMoveInstall,
-  gogRefresh,
   gogRefreshInstalled,
   gogRepair
 } from '../libraryShims'
@@ -65,12 +63,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_GOG_LIST_UPDATEABLE,
     call: (d) => gogListUpdateable(d),
     args: []
-  },
-  {
-    name: 'gogRefresh',
-    channel: RUST_GOG_REFRESH,
-    call: (d) => gogRefresh(d, [{ disableLogs: true }]),
-    args: [{ disableLogs: true }]
   },
   {
     name: 'gogRefreshInstalled',
@@ -122,23 +114,16 @@ describe('gog libraryShims', () => {
     }
   )
 
-  it('the schemas refuse a mac verdict outside 32 and 64 and a stray refresh key', () => {
+  it('the schemas refuse a mac verdict outside 32 and 64', () => {
     expect(() =>
       rustInvokeArgs[RUST_GOG_APPLY_MAC_ARCH].parse(['1', '128'])
     ).toThrow()
-    expect(() =>
-      rustInvokeArgs[RUST_GOG_REFRESH].parse([{ disableLogs: true, x: 1 }])
-    ).toThrow()
   })
 
-  it('a refresh with no request and a left-out install-info middle argument reach the channel unchanged', async () => {
+  it('a left-out install-info middle argument reaches the channel unchanged', async () => {
     const deps = fakeTransport(null)
-    await gogRefresh(deps, [])
     await gogInstallInfo(deps, ['123', null, null])
-    expect(deps.calls).toEqual([
-      [RUST_GOG_REFRESH, []],
-      [RUST_GOG_INSTALL_INFO, ['123', null, null]]
-    ])
+    expect(deps.calls).toEqual([[RUST_GOG_INSTALL_INFO, ['123', null, null]]])
   })
 
   it('the channel names are the wire names the crate answers', () => {

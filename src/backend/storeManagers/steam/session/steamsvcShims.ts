@@ -1,8 +1,6 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
-  RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -71,27 +69,4 @@ export async function steamsvcNoteAuthTrigger(
   trigger: SteamsvcAuthTrigger
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMSVC_NOTE_AUTH_TRIGGER, [{ trigger }])
-}
-
-/**
- * Notes the trigger a `refreshLibrary` dispatch implies and arms its one-shot logon grant. `runner` and `origin` are the
- * renderer's raw values: an absent one is `undefined`, which the default turns into the `null` the wire carries (a JSON
- * frame drops an `undefined` property). Answers `{}`.
- */
-export async function steamsvcNoteRefreshTrigger(
-  rust: RustInvokeDeps,
-  runner: string | null = null,
-  origin: string | null = null
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMSVC_NOTE_REFRESH_TRIGGER, [
-    { runner, origin }
-  ])
-}
-
-/**
- * One whole Steam Refresh in Rust. Answers `{ exec }`, and `exec` is always an object, with the reason
- * word in `stderr` when the Refresh did not sync (quick 261205-402).
- */
-export async function steamsvcRefresh(rust: RustInvokeDeps): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMSVC_REFRESH, [])
 }

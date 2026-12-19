@@ -2,17 +2,16 @@ import { logWarning, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import {
   steamsvcNoteAuthTrigger,
-  steamsvcNoteRefreshTrigger,
   type SteamsvcAuthTrigger
 } from './steamsvcShims'
 
 /**
  * The Steam auth trigger, as the TypeScript that still notes it sees it (Phase 90, 90-18, D-10). The trigger label, the
  * origin allowlist, the runner gate and the one-shot logon grant are Rust state (`gamelib-steamsvc`, pinned by
- * `golden/trigger`); the sidecar holds none. This slot is two calls over the `steamsvc_note_*` channels.
+ * `golden/trigger`); the sidecar holds none. This slot is one call over `steamsvc_note_auth_trigger`; the refresh
+ * trigger is noted by the Rust refresh itself (98.2-16).
  *
- * Exit contract: no timer, no handle, nothing at load. Logging: the failure's class name only, never an origin or a
- * runner (both are renderer-supplied).
+ * Exit contract: no timer, no handle, nothing at load. Logging: the failure's class name only.
  */
 export function createAuthTriggerShim(rust: RustInvokeDeps) {
   const errName = (err: unknown): string =>
@@ -30,26 +29,6 @@ export function createAuthTriggerShim(rust: RustInvokeDeps) {
           LogPrefix.Steam
         )
       })
-    },
-
-    /**
-     * Notes the trigger a `refreshLibrary` dispatch implies and arms its one-shot logon grant. Awaited by the dispatch
-     * before the fan-out, so the grant is armed before the Rust Refresh it triggers starts and is consumed by that
-     * Refresh and no other (Pitfall 2). Rust arms nothing for a named non-Steam runner (T-d61-03). A failure warns and
-     * resolves: no grant armed is a deferred Steam Refresh, never a failed refresh of another store.
-     */
-    async noteRefreshTrigger(
-      runner?: string | null,
-      origin?: string | null
-    ): Promise<void> {
-      try {
-        await steamsvcNoteRefreshTrigger(rust, runner, origin)
-      } catch (err) {
-        logWarning(
-          `Steam: noting the refresh trigger failed (${errName(err)})`,
-          LogPrefix.Steam
-        )
-      }
     }
   }
 }

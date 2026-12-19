@@ -110,7 +110,8 @@ import { join } from 'path'
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
-const BACKEND_FILES_FLOOR = 316
+// 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
+const BACKEND_FILES_FLOOR = 314
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -457,32 +458,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.4: the Steam library's boot `init` notes the 'startup' trigger (`library/index.ts`), a boot-time consumer, 98.4; the 'game-page' note goes with 98-11
     deletedBy: 98.4
   },
-  {
-    shape: 'shim',
-    name: 'steamsvcNoteRefreshTrigger',
-    file: `${SESSION_DIR}/steamsvcShims.ts`,
-    channel: 'RUST_STEAMSVC_NOTE_REFRESH_TRIGGER',
-    why: 'notes the trigger a refreshLibrary dispatch implies and arms its one-shot logon grant. The one caller is the auth-trigger shim (90-18); the cross-store refreshLibrary fan-out that awaits it leaves with the shell cutover (98)',
-    usedBy: [`${SESSION_DIR}/authTriggerShim.ts`],
-    // 98-03 (2026-12-18): 98 -> 98.2: reached only by the refreshLibrary path (`steamFlowRegistration.ts` refresh handler, `library/index.ts` refresh), 98.2
-    deletedBy: 98.2
-  },
-  {
-    shape: 'shim',
-    name: 'steamsvcRefresh',
-    file: `${SESSION_DIR}/steamsvcShims.ts`,
-    channel: 'RUST_STEAMSVC_REFRESH',
-    why: 'one whole Steam Refresh in Rust, reached through the manager shim (P-02, wired in 90-18). The cross-store refreshLibrary fan-out is the last TS caller of the manager that calls it and leaves with the shell cutover (98)',
-    usedBy: [`${SESSION_DIR}/refreshShim.ts`],
-    // 98-03 (2026-12-18): 98 -> 98.2: reached only by the refreshLibrary path (`steamFlowRegistration.ts` refresh handler, `library/index.ts` refresh), 98.2
-    deletedBy: 98.2
-  },
   // 90-18 (D-10): the auth-trigger slot. The gate and the grant are Rust's; this is two calls over the steamsvc_note_* channels.
   {
     shape: 'survivor',
     name: 'createAuthTriggerShim',
     file: `${SESSION_DIR}/authTriggerShim.ts`,
-    why: 'builds the steamSession.authTrigger slot (the sidecar boot and the test session build it); the cross-store refreshLibrary fan-out that awaits its noteRefreshTrigger is TS until the shell cutover (98)',
+    why: 'builds the steamSession.authTrigger slot (the sidecar boot and the test session build it); the library manager notes startup through it',
     usedBy: [
       'src/backend/sidecar/bootstrap.ts',
       'src/backend/testUtils/testSteamSession.ts'
@@ -506,27 +487,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.4: the Steam library's boot `init` notes the 'startup' trigger (`library/index.ts`), a boot-time consumer, 98.4; the 'game-page' note goes with 98-11
     deletedBy: 98.4
   },
-  {
-    shape: 'survivor',
-    name: 'noteRefreshTrigger',
-    file: `${SESSION_DIR}/authTriggerShim.ts`,
-    member: true,
-    why: 'the refreshLibrary dispatch awaits it before the fan-out so its grant is armed for the Rust Refresh it triggers (Pitfall 2); the dispatch is TS until the shell cutover (98)',
-    usedBy: ['src/backend/sidecar/steamFlowRegistration.ts'],
-    // 98-03 (2026-12-18): 98 -> 98.2: reached only by the refreshLibrary path (`steamFlowRegistration.ts` refresh handler, `library/index.ts` refresh), 98.2
-    deletedBy: 98.2
-  },
   // 90-18 (SC1, P-02, P-03, P-04): the manager's side of a Refresh.
-  {
-    shape: 'survivor',
-    name: 'refreshThroughRust',
-    file: `${SESSION_DIR}/refreshShim.ts`,
-    // 98.2-14 (2026-12-20): the shim sends no facts; Rust reads the folders and the apps in flight.
-    why: 'the cross-store refreshLibrary fan-out is TS until the shell cutover (98); P-02. SteamLibraryManager.refresh() is the one caller: one steamsvc_refresh call with no argument (the folders scanned and the apps in flight are Rust-derived, 98.2-14, and the Rust Refresh runs the bridge launch-target backfill itself, 95-11)',
-    usedBy: [`${STEAM_DIR}/library/index.ts`],
-    // 98-03 (2026-12-18): 98 -> 98.2: reached only by the refreshLibrary path (`steamFlowRegistration.ts` refresh handler, `library/index.ts` refresh), 98.2
-    deletedBy: 98.2
-  },
   // 90.1-26 (2026-12-04): the getPersistedSteamId64 member is deleted with its last callers (depot/plan.ts and
   // depotRust/{install,secondary,verify}.ts), as the 90.1-03 census scheduled.
   {

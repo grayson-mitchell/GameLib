@@ -9,7 +9,6 @@
  * manager answered. Exit contract: no timers, no handles, no work at import, no module-level state.
  */
 import { z } from 'zod'
-import type { ExecResult } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
 import type { NileGameInfo, NileInstallInfo } from 'common/types/nile'
 import type { ManagerDeps } from 'backend/services/types'
@@ -18,16 +17,9 @@ import {
   nileInstallInfo,
   nileInstallState,
   nileListUpdates,
-  nileRefresh,
   nileRefreshInstalled
 } from 'backend/nilerust/libraryShims'
 import { NileRouterGame } from './nileRouterGame'
-
-/** What `nile_refresh` answers: the run's text, once the single-flight library sync ends. */
-const refreshAnswer = z.looseObject({
-  stdout: z.string(),
-  stderr: z.string()
-})
 
 export class NileRouterLibrary implements LibraryManager {
   constructor(private readonly deps: ManagerDeps) {}
@@ -39,11 +31,6 @@ export class NileRouterLibrary implements LibraryManager {
 
   getGame(id: string): NileRouterGame {
     return new NileRouterGame(id, this.deps)
-  }
-
-  /** Rust's single-flight library sync; it persists the library and feeds the mirror. */
-  async refresh(): Promise<ExecResult> {
-    return refreshAnswer.parse(await nileRefresh(this.deps))
   }
 
   /** Rust's `installed.json` re-read into the installed map; resolves once Rust has it. */

@@ -20,7 +20,6 @@ import {
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_MOVE_INSTALL,
-  RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES
@@ -426,17 +425,12 @@ describe('GogRouterLibrary members', () => {
     expect(r.calls).toEqual([])
   })
 
-  test('refresh sends gog_refresh and answers the run result; refreshInstalled rejects when Rust does', async () => {
+  test('refreshInstalled rejects when Rust does', async () => {
     const r = rig({
-      [RUST_GOG_REFRESH]: run({ stdout: 'out' }),
       [RUST_GOG_REFRESH_INSTALLED]: new Error('gog_refresh_installed:shutdown')
     })
-    expect(await r.library().refresh()).toEqual(run({ stdout: 'out' }))
     await expect(r.library().refreshInstalled()).rejects.toThrow('shutdown')
-    expect(r.calls.map((c) => c.channel)).toEqual([
-      RUST_GOG_REFRESH,
-      RUST_GOG_REFRESH_INSTALLED
-    ])
+    expect(r.calls.map((c) => c.channel)).toEqual([RUST_GOG_REFRESH_INSTALLED])
   })
 
   test('getInstallInfo sends gog_install_info with only the options Rust takes, and maps null to undefined', async () => {
@@ -543,7 +537,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
-const FILES_FLOOR = 316
+// 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
+const FILES_FLOOR = 314
 
 describe('member-surface guard (T-92.1-17)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

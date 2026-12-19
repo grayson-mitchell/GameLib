@@ -4,8 +4,8 @@
  * path).
  *
  * Registers the `health` invoke handler (27-02's own dispatch-path proof,
- * kept for `bootstrap.test.ts`'s Behavior 3 assertion), the curated Steam
- * read/action flow channels (`registerSteamFlows()`, `steamFlowRegistration.ts`),
+ * kept for `bootstrap.test.ts`'s Behavior 3 assertion), the Steam focus
+ * listener (`registerSteamFlows()`, `steamFlowRegistration.ts`),
  * the curated Steam QR-login channels (`registerSteamAuthFlows()`,
  * `steamAuthFlowRegistration.ts` — Phase 30 Plan 01, D-01/D-02/D-08), the
  * curated install-slice channels (`registerInstallFlows(services)`,
@@ -112,17 +112,7 @@ export function registerHandlers(deps: {
     deps.services.appInfo
   )
 
-  registerSteamFlows({
-    ipc,
-    appRuntime: deps.services.appRuntime,
-    managers: deps.services.managers,
-    stores: deps.services.stores,
-    steamInstallRuntime: deps.services.steamInstallRuntime,
-    notifications: deps.services.host.notifications,
-    sendFrontendMessage: deps.services.host.sendFrontendMessage,
-    steamSession: deps.services.steamSession,
-    humble: deps.services.host
-  })
+  registerSteamFlows({ ipc, managers: deps.services.managers })
   registerSteamAuthFlows({ ...deps.services, ipc })
   registerInstallFlows({ ...deps.services, ipc })
   // Phase 98 (98-05, D-10): the dev-only `devSweepEpicCookieDomain` channel and its registration are gone (unreachable from the

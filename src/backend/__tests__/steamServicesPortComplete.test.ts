@@ -150,7 +150,6 @@ const KEPT = [
   `${STEAM}/session/sessionShim.ts`,
   `${STEAM}/session/steamsvcShims.ts`,
   `${STEAM}/session/authTriggerShim.ts`,
-  `${STEAM}/session/refreshShim.ts`,
   `${STEAM}/session/signInFrames.ts`,
   `${STEAM}/session/leaseClient.ts`,
   `${STEAM}/session/steamCmTypes.ts`,
@@ -199,7 +198,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 98.2-01 (2026-12-19): 1069 -> 1068, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 1068.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
 // 98.2-13 (2026-12-19): 1065 -> 1063 with the TS import deletions (measured 1063).
-const SCANNED_FILES_FLOOR = 1063
+// 98.2-16 (2026-12-20): 1063 -> 1061, `refreshShim.ts` and its test are deleted (measured 1061).
+const SCANNED_FILES_FLOOR = 1061
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

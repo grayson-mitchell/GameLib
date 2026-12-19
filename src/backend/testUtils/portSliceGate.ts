@@ -72,7 +72,8 @@ export const RUST_FILES_FLOOR = 40
 // 251 -> 250 at 98.2-04 (2026-12-19): `steam/bridge/directLaunchVerdictCore.ts` is deleted (the verdict view is Rust's); measured 250.
 // 98.2-11 (2026-12-19): 250 -> 247, the TS uninstall files are deleted; measured 247.
 // 98.2-13 (2026-12-19): 247 -> 245, two TS modules deleted with the TS import (measured 245).
-export const BACKEND_FILES_FLOOR = 245
+// 98.2-16 (2026-12-20): 245 -> 243, `refreshShim.ts` and `humbleOwnership.ts` are deleted; measured 243.
+export const BACKEND_FILES_FLOOR = 243
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

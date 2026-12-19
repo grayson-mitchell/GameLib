@@ -9,33 +9,7 @@ import type {
   SteamRequestNoticePayload,
   SteamSetupDownloadProgress
 } from '../steam'
-import {
-  optionalArg,
-  runnerArg,
-  type InvokeFns,
-  type PushFns
-} from './schemaTypes'
-
-// `origin` (quick-260817-d61) is observability + the Steam keyring deferral trigger ONLY: it
-// must never carry user data, hence the tight bound.
-const refreshOrigin = z.string().max(256)
-
-export const steamAsyncArgs = {
-  refreshLibrary: z.tuple([
-    optionalArg(z.union([runnerArg(), z.literal('all')])),
-    optionalArg(refreshOrigin)
-  ])
-  // The renderer's Play is a native invoke since 98.2-06 (`nativeChannels.json`); it is declared in native.ts.
-  // The three game-page actions (the "Launch without Steam" verdict, its one-shot launch and "Play here") are native
-  // invokes since 98.2-04; they are declared in native.ts.
-  // Phase 81 D-01..D-03: the game page's pending-adoption read is a native invoke since 90.2-22 (the Rust
-  // `steamlaunch` slice, `nativeChannels.json`); it is declared in native.ts.
-  // D-02 / D-03: the note's two actions are native invokes too since 90.2-22 (native.ts).
-}
-
-interface SteamAsyncReturns {
-  refreshLibrary: Promise<void>
-}
+import { type PushFns } from './schemaTypes'
 
 // D-12: typing only, never parsed at runtime. Every payload originates in the backend, so the
 // object arms are z.custom type carriers rather than strict shapes.
@@ -107,7 +81,6 @@ export const steamFrontendMessagesArgs = {
   progressUpdate: z.tuple([z.custom<GameStatus>(isObject)])
 }
 
-export type SteamAsync = InvokeFns<typeof steamAsyncArgs, SteamAsyncReturns>
 export type SteamFrontendMessages = PushFns<typeof steamFrontendMessagesArgs>
 
 // Phase 34.15 (34.15-02), D-06/D-07: the Steam library sync tri-state and its

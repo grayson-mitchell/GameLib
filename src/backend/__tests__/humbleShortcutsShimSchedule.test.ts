@@ -106,7 +106,8 @@ import * as ts from 'typescript'
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
-const BACKEND_FILES_FLOOR = 316
+// 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
+const BACKEND_FILES_FLOOR = 314
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const
@@ -250,20 +251,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     ],
     // 98-02 (2026-12-17): 98 -> 98.4. `processShortcut` goes with the quit path (94 D-27; `processShortcut` and `quitHandler.ts` are 98.4).
     deletedBy: 98.4
-  },
-  // 94-29 (D-24): the sidecar's one remaining Humble call, a one-call seam to Rust's Humble owner: the ownership recompute the Steam refresh
-  // flow calls. 92.3-19 deleted the signed-in view, its seed and the probe with the TypeScript sign-in probe pass that read them; the
-  // shell's sign-in owner calls the two Rust ops itself.
-  {
-    name: 'recomputeHumbleOwnership',
-    file: 'src/backend/humbleshortcuts/humbleOwnership.ts',
-    shape: 'shim',
-    channel: 'RUST_HUMBLE_RECOMPUTE_OWNERSHIP',
-    callers: ['src/backend/sidecar/steamFlowRegistration.ts'],
-    // 92-02 flag F-S, resolved at 92.2-01 by a move to 98: its one caller `steamFlowRegistration.ts` (`handleRefreshLibrary`, 98)
-    // outlives 92.3.
-    // 98-02 (2026-12-17): 98 -> 98.2. Only caller is `handleRefreshLibrary` in `steamFlowRegistration.ts` (refreshLibrary, 98.2).
-    deletedBy: 98.2
   }
 ]
 

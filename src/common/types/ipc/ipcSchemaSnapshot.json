@@ -2140,50 +2140,27 @@
     {
       "channel": "refreshLibrary",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "anyOf": [
-              {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "legendary",
-                      "gog",
-                      "sideload",
-                      "nile",
-                      "steam"
-                    ]
-                  },
-                  {
-                    "type": "string",
-                    "const": "all"
-                  }
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 256
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "library",
+          "type": "string",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true,
+          "note": "a store name, `all` or none; the handler refuses any other name by naming it"
+        },
+        {
+          "name": "origin",
+          "type": "string",
+          "maxLength": 256,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "refreshWineVersionInfo",

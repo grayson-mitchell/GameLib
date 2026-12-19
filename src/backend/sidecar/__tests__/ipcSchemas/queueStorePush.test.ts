@@ -1,8 +1,5 @@
 import { downloadQueueFrontendMessagesArgs } from 'common/types/ipc/downloadQueue'
-import {
-  steamAsyncArgs,
-  steamFrontendMessagesArgs
-} from 'common/types/ipc/steam'
+import { steamFrontendMessagesArgs } from 'common/types/ipc/steam'
 import { legendaryFrontendMessagesArgs } from 'common/types/ipc/legendary'
 import { gogFrontendMessagesArgs } from 'common/types/ipc/gog'
 import { channelSchemas } from 'common/types/ipc/channelSchemas'
@@ -16,15 +13,6 @@ const queuePush: FixtureTable<typeof downloadQueueFrontendMessagesArgs> = {
   changedDMQueueInformation: {
     valid: [[[], 'idle']],
     invalid: [[], [{}, 'idle'], [[], 1]]
-  }
-}
-
-const steamAsync: FixtureTable<typeof steamAsyncArgs> = {
-  // 98.2-04: the three game-page Steam actions went native (the `steamlaunch` slice), and 90.2-22 the adoption channels;
-  // their vectors live in nativeChannels.json, and since 98.2-06 so do `launch`'s.
-  refreshLibrary: {
-    valid: [[], ['steam'], ['all', 'startup'], [null, null]],
-    invalid: [['bogus'], ['all', 1], ['all', 'o'.repeat(300)]]
   }
 }
 
@@ -103,13 +91,11 @@ const gogPush: FixtureTable<typeof gogFrontendMessagesArgs> = {
 describe('queue, steam, legendary and gog channel schemas', () => {
   it('has a fixture for every key', () => {
     expectFixtureCoverage(downloadQueueFrontendMessagesArgs, queuePush)
-    expectFixtureCoverage(steamAsyncArgs, steamAsync)
     expectFixtureCoverage(steamFrontendMessagesArgs, steamPush)
     expectFixtureCoverage(legendaryFrontendMessagesArgs, legendaryPush)
     expectFixtureCoverage(gogFrontendMessagesArgs, gogPush)
   })
   runFixtureTable(downloadQueueFrontendMessagesArgs, queuePush)
-  runFixtureTable(steamAsyncArgs, steamAsync)
   runFixtureTable(steamFrontendMessagesArgs, steamPush)
   runFixtureTable(legendaryFrontendMessagesArgs, legendaryPush)
   runFixtureTable(gogFrontendMessagesArgs, gogPush)
@@ -117,7 +103,6 @@ describe('queue, steam, legendary and gog channel schemas', () => {
   it('registers every channel in channelSchemas', () => {
     for (const k of [
       ...Object.keys(downloadQueueFrontendMessagesArgs),
-      ...Object.keys(steamAsyncArgs),
       ...Object.keys(steamFrontendMessagesArgs),
       ...Object.keys(legendaryFrontendMessagesArgs),
       ...Object.keys(gogFrontendMessagesArgs)

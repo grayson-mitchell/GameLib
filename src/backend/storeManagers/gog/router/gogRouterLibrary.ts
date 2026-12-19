@@ -9,7 +9,7 @@
  * to the member surface the rest of the backend calls. Exit contract: no timers, no handles, no work at import, no module-level state.
  */
 import { z } from 'zod'
-import type { ExecResult, InstallPlatform } from 'common/types'
+import type { InstallPlatform } from 'common/types'
 import type { GogGameInfo, GogInstallInfo } from 'common/types/gog'
 import type { LibraryManager } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -18,16 +18,9 @@ import type { ManagerDeps } from 'backend/services/types'
 import {
   gogInstallInfo,
   gogListUpdateable,
-  gogRefresh,
   gogRefreshInstalled
 } from 'backend/gogrust/libraryShims'
 import { GogRouterGame } from './gogRouterGame'
-
-/** What `gog_refresh` answers: the run's text, once the single-flight library refresh ends. */
-const refreshAnswer = z.looseObject({
-  stdout: z.string(),
-  stderr: z.string()
-})
 
 type InstallInfoOptions = NonNullable<
   RustInvokeArgsOf<typeof RUST_GOG_INSTALL_INFO>[2]
@@ -43,11 +36,6 @@ export class GogRouterLibrary implements LibraryManager {
 
   getGame(id: string): GogRouterGame {
     return new GogRouterGame(id, this.deps)
-  }
-
-  /** Rust's single-flight library refresh; it persists the library and feeds the mirror. */
-  async refresh(): Promise<ExecResult> {
-    return refreshAnswer.parse(await gogRefresh(this.deps, []))
   }
 
   /** Rust's `installed.json` re-read into the installed map; resolves once the mirror has it. */

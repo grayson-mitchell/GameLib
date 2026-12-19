@@ -15,7 +15,7 @@ import type { NativeAsync, NativeSync } from './native'
 import type { OauthLoginAsync } from './oauthLogin'
 import type { RunnerMiscAsync } from './runnerMisc'
 import type { ShellFilesSync } from './shellFiles'
-import type { SteamAsync, SteamFrontendMessages } from './steam'
+import type { SteamFrontendMessages } from './steam'
 import type { SteamAuthAsync } from './steamAuth'
 import type { TestStubsSync, TestStubsAsync } from './testStubs'
 import type { WindowSync, WindowAsync } from './window'
@@ -37,7 +37,6 @@ export type AsyncIPCFunctions = AppShellAsync &
   NativeAsync &
   OauthLoginAsync &
   RunnerMiscAsync &
-  SteamAsync &
   SteamAuthAsync &
   TestStubsAsync &
   WindowAsync &

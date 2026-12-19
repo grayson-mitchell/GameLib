@@ -26,7 +26,7 @@ const DECLARING_FILES = new Set([
   'backend/sidecar/sidecarRpc.ts'
 ])
 
-type Owner = '98.3' | '98.4' | '98.5'
+type Owner = '98.2' | '98.3' | '98.4' | '98.5'
 
 const owned = (
   owner: Owner,
@@ -43,6 +43,15 @@ const owned = (
  * `rustInvoke` channel.
  */
 const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
+  // 98.2-16 Task 1: the TypeScript refresh is deleted; Task 2 retires its wires.
+  ...owned('98.2', 'retired by 98.2-16 Task 2', [
+    'RUST_STEAMSVC_REFRESH',
+    'RUST_STEAMSVC_NOTE_REFRESH_TRIGGER',
+    'RUST_GOG_REFRESH',
+    'RUST_LEGENDARY_REFRESH',
+    'RUST_NILE_REFRESH',
+    'RUST_HUMBLE_RECOMPUTE_OWNERSHIP'
+  ]),
   // The hand-off deletion and its 14 channels of the folded todo `2026-12-17-phase-93-download-queue-live-checks` (no TS
   // sender after 93-22), plus the steaminstall ops the native install path replaced.
   ...owned(

@@ -9,7 +9,7 @@
  * module-level state.
  */
 import { z } from 'zod'
-import type { ExecResult, InstallPlatform } from 'common/types'
+import type { InstallPlatform } from 'common/types'
 import type {
   LegendaryGameInfo,
   LegendaryInstallInfo
@@ -18,20 +18,13 @@ import type { LibraryManager } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type { RUST_LEGENDARY_GET_INSTALL_INFO } from 'common/types/sidecarTransport'
 import type { ManagerDeps } from 'backend/services/types'
-import { logInfo, logWarning, LogPrefix } from 'backend/logger'
+import { logWarning, LogPrefix } from 'backend/logger'
 import {
   legendaryGetInstallInfo,
   legendaryListUpdateable,
-  legendaryRefresh,
   legendaryRefreshInstalled
 } from 'backend/legendaryrust/libraryShims'
 import { LegendaryRouterGame } from './legendaryRouterGame'
-
-/** What `legendary_refresh` answers: the empty run result (a signed-out account answers it without running anything). */
-const refreshAnswer = z.looseObject({
-  stdout: z.string(),
-  stderr: z.string()
-})
 
 type InstallInfoRequest = RustInvokeArgsOf<
   typeof RUST_LEGENDARY_GET_INSTALL_INFO
@@ -47,12 +40,6 @@ export class LegendaryRouterLibrary implements LibraryManager {
 
   getGame(id: string): LegendaryRouterGame {
     return new LegendaryRouterGame(id, this.deps)
-  }
-
-  /** Rust's refresh (the account list and every title's metadata); it persists the library and feeds the mirror. */
-  async refresh(): Promise<ExecResult | null> {
-    logInfo('Refreshing library...', LogPrefix.Legendary)
-    return refreshAnswer.parse(await legendaryRefresh(this.deps))
   }
 
   /** Rust's `installed.json` and third-party re-read into the installed map; resolves once the mirror has it. */

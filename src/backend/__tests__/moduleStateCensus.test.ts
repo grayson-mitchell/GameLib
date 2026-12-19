@@ -116,7 +116,8 @@ function violations(
 // 98.2-04 (2026-12-19): 245 -> 244, `steam/bridge/directLaunchVerdictCore.ts` is deleted; measured 244.
 // 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
 // 98.2-13 (2026-12-19): 241 -> 239, two TS modules deleted with the TS import (measured 239).
-const BACKEND_FILES_FLOOR = 239
+// 98.2-16 (2026-12-20): 239 -> 237, two TS modules deleted with the TS refresh (measured 237).
+const BACKEND_FILES_FLOOR = 237
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

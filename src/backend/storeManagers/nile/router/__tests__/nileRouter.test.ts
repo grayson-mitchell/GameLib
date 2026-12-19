@@ -402,17 +402,10 @@ describe('NileRouterLibrary members', () => {
     expect(r.calls).toEqual([])
   })
 
-  test('refresh and refreshInstalled are one shim call each', async () => {
-    const r = rig({
-      nile_refresh: run({ stdout: 'synced' }),
-      nile_refresh_installed: null
-    })
-    expect(await r.library().refresh()).toEqual(run({ stdout: 'synced' }))
+  test('refreshInstalled is one shim call', async () => {
+    const r = rig({ nile_refresh_installed: null })
     await r.library().refreshInstalled()
-    expect(r.calls).toEqual([
-      { channel: 'nile_refresh', args: [] },
-      { channel: 'nile_refresh_installed', args: [] }
-    ])
+    expect(r.calls).toEqual([{ channel: 'nile_refresh_installed', args: [] }])
   })
 
   test('getInstallInfo and listUpdateableGames answer what Rust answers; a failure rejects', async () => {
@@ -505,7 +498,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
-const FILES_FLOOR = 316
+// 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
+const FILES_FLOOR = 314
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

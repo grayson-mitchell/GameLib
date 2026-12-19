@@ -25,9 +25,7 @@
  *   T-D — fail-soft consumer: same transport, `refreshInstallState` mocked to REJECT; no
  *         unhandled rejection, and a subsequent frame is still processed afterward.
  */
-import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
-import { createTestHostServices } from 'backend/testUtils/testHostServices'
 import {
   readTauriShellProductionFile,
   readTauriShellProductionSource
@@ -111,9 +109,8 @@ describe('T-B: producer wiring pin (Focused(true) block references the channel +
 //
 // Hybrid pattern: the LIGHT direct-transport harness (`startRpcServer` + `PassThrough`,
 // `storeEmbedWireContract.test.ts`'s own pattern) avoids the heavy `init`/`startSidecar`
-// bootstrap, combined with `steamFlows.test.ts`'s mock set -- needed because
-// `steamFlowRegistration.ts`'s import graph (via `launchrust/launcher.ts`) is too heavy to import safely
-// under Jest without it, even though this file drives none of those flows.
+// bootstrap. The mock set below is for the real `SteamLibraryManager`'s import graph, which is too heavy to import
+// safely under Jest without it, even though this file drives only the focus listener.
 jest.mock('os', () => {
   const actual = jest.requireActual('os')
   return {
@@ -155,14 +152,10 @@ jest.mock('../../storeManagers/steam/session/sessionShim', () => ({
   createSteamSessionShim: () => mockSteamUser
 }))
 
-const launchEventCallbackMock = jest.fn()
-
 // The steam manager is a REAL SteamLibraryManager (built from test deps, 66.1-23 -- there is no
 // import-time singleton any more) that `steamFlowRegistration.ts` dispatches through, so
 // `jest.spyOn` on its `refreshInstallState` method observes the real production call path, not
 // a stand-in.
-import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
-import { createTestSteamInstallRuntime } from 'backend/testUtils/testSteamInstallRuntime'
 import SteamLibraryManager from '../../storeManagers/steam/library'
 import { registerSteamFlows } from '../steamFlowRegistration'
 import { createTestSidecarRpc } from '../../testUtils/testSidecarRpc'
@@ -171,8 +164,7 @@ const rpc = createTestSidecarRpc()
 import { createIpcRegistry } from '../ipcRegistry'
 import {
   createTestManagerDeps,
-  createTestManagers,
-  createTestStores
+  createTestManagers
 } from '../../testUtils/testServices'
 
 const libraryManagerMap = {
@@ -182,21 +174,8 @@ const libraryManagerMap = {
 /** The slices `registerSteamFlows` takes; the steam manager is the real singleton. */
 const ipc = createIpcRegistry()
 const steamFlowDeps = () => ({
-  sendFrontendMessage: jest.fn(),
-  appRuntime: createTestAppRuntime(),
   ipc,
-  config: { getSettings: () => ({}) } as never,
-  appState: createTestHostServices().appState,
-  managers: createTestManagers({ library: { steam: libraryManagerMap.steam } }),
-  stores: createTestStores(),
-  notifications: createTestHostServices().notifications,
-  steamSession: createTestSteamSession(),
-  steamInstallRuntime: createTestSteamInstallRuntime(),
-  humble: { requestRustInvoke: async () => null },
-  launcher: {
-    launchEventCallback: (...args: unknown[]) =>
-      launchEventCallbackMock(...args)
-  } as never
+  managers: createTestManagers({ library: { steam: libraryManagerMap.steam } })
 })
 
 // `backend/logger`'s real `logWarning`/`logInfo` dereference a module-private

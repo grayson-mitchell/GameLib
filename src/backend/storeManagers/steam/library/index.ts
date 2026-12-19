@@ -1,12 +1,11 @@
 import type { SteamGameInfo } from 'common/types/steam'
 import type { ManagerDeps } from 'backend/services/types'
-import { ExecResult, InstallPlatform, InstallInfo } from 'common/types'
+import { InstallPlatform, InstallInfo } from 'common/types'
 import { LibraryManager } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { SteamRouterGame } from '../router/steamRouter'
 import { findSteamGameInfo } from '../router/memberReads'
 import { steamlibReconcile } from '../mirror/libraryShims'
-import { refreshThroughRust } from '../session/refreshShim'
 import { refreshInstallState, verifyFlippedNative } from './installReconcile'
 import { steaminstallDetectUpdates } from '../session/installShims'
 import { parseUpdateStates } from '../session/installReplies'
@@ -25,8 +24,9 @@ export default class SteamLibraryManager implements LibraryManager {
    * resumable (D-07, softened by steam-startup-resume-crash / D-04), clears a breadcrumb whose manifest is already
    * fully installed (260821-rb5), diffs the install state and rewrites stale art URLs, all in Rust. It is bounded at
    * 12 s here over the owner's 10 s: on a timeout or a refusal one line is logged and startup goes on. The native
-   * installs in flight are named in the call so the surface skips a title a live install owns (T-23-14). Then a
-   * background sync when online and logged in (D-01 / D-09).
+   * installs in flight are named in the call so the surface skips a title a live install owns (T-23-14). The
+   * background sync this once started when online and logged in went with the TypeScript refresh (98.2-16); nothing in
+   * production calls `init` (98.2-15), so neither it nor the reconcile runs today.
    */
   async init(): Promise<void> {
     // quick 261029-pkp / D-09: the shell used to re-arm persisted "Restart Steam to finish" holds
@@ -45,24 +45,16 @@ export default class SteamLibraryManager implements LibraryManager {
       )
     }
 
-    // Background sync once per session (D-01 / D-03). quick-260817-d61: names
-    // the deferral's log line 'startup' rather than an empty label — the gate
-    // itself lives at the top of refresh() below, not here; this call only
-    // sets the label (a 'startup' note arms no grant).
+    // quick-260817-d61: names a later keyring read's log line 'startup' rather than an empty label (a 'startup' note
+    // arms no grant).
     if (this.deps.steamUser.isLoggedIn()) {
       this.deps.steamSession.authTrigger.noteSteamAuthTrigger('startup')
-      this.deps.onlineMonitor.runOnceWhenOnline(() => this.refresh())
     }
   }
 
   /** The thin router over Rust's Steam launch, install and route ops (90.2-24, SC3). */
   getGame(id: string): SteamRouterGame {
     return new SteamRouterGame(id, this.deps)
-  }
-
-  /** A Refresh that did not sync resolves with its reason word in `stderr`; a rejection is a call that did not run. */
-  async refresh(): Promise<ExecResult> {
-    return refreshThroughRust(this.deps)
   }
 
   /**

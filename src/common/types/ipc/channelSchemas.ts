@@ -13,7 +13,7 @@ import { engineAsyncArgs, engineFrontendMessagesArgs } from './engine'
 import { loggerFrontendMessagesArgs } from './logger'
 import { humbleFrontendMessagesArgs } from './humble'
 import { downloadQueueFrontendMessagesArgs } from './downloadQueue'
-import { steamAsyncArgs, steamFrontendMessagesArgs } from './steam'
+import { steamFrontendMessagesArgs } from './steam'
 import {
   appShellAsyncArgs,
   appShellFrontendMessagesArgs,
@@ -55,7 +55,6 @@ const inboundEntries = mergeChannelEntries(
   defineChannelEntries('invoke', gameDetailsAsyncArgs),
   defineChannelEntries('invoke', runnerMiscAsyncArgs),
   defineChannelEntries('invoke', engineAsyncArgs),
-  defineChannelEntries('invoke', steamAsyncArgs),
   defineChannelEntries('send', appShellSyncArgs),
   defineChannelEntries('invoke', appShellAsyncArgs),
   defineChannelEntries('invoke', sidecarInternalInvokeArgs, {
@@ -91,10 +90,10 @@ const pushEntries = mergeChannelEntries(
 
 /**
  * Direction-aware keying (67-18). The runtime validates inbound frames by channel name, so the
- * invoke/send namespace must be unique. A push may share a name with an inbound channel
- * (`refreshLibrary`: legendary push vs steam invoke; `connectivity-changed`: appShell push vs
- * renderer send). Those pushes live in `collidingPushSchemas` instead, so neither direction
- * shadows the other. Pushes are typing-only (D-12) and never parsed at runtime.
+ * invoke/send namespace must be unique. A push may share a name with an inbound channel. Those
+ * pushes live in `collidingPushSchemas` instead, so neither direction shadows the other. None does
+ * today (`refreshLibrary` and `connectivity-changed` are pushes whose inbound namesakes are native
+ * channels, which this file does not declare). Pushes are typing-only (D-12) and never parsed at runtime.
  */
 export const collidingPushSchemas: Readonly<Record<string, ChannelEntry>> =
   Object.fromEntries(

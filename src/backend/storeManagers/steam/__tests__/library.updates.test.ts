@@ -19,7 +19,6 @@ jest.mock('../mirror/updateShims', () => ({
   getLastKnownSteamUpdateState: jest.fn()
 }))
 jest.mock('../library/acfState', () => ({ scanDownloadingAppIds: jest.fn() }))
-jest.mock('../session/refreshShim', () => ({ refreshThroughRust: jest.fn() }))
 jest.mock('../../../dialog/dialog', () => ({ notify: jest.fn() }))
 
 /**

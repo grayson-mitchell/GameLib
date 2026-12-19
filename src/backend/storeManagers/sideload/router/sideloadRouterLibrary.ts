@@ -33,11 +33,6 @@ export class SideloadRouterLibrary implements LibraryManager {
     logWarning(`installState not implemented on Sideload Library Manager`)
   }
 
-  refresh(): Promise<null> {
-    logWarning(`refresh not implemented on Sideload Library Manager`)
-    return Promise.resolve(null)
-  }
-
   /** The TS manager ignored its argument, warned and answered the empty sentinel; a game's own `getGameInfo` is the real read. */
   getGameInfo(): SideloadGameInfo {
     logWarning(`getGameInfo not implemented on Sideload Library Manager`)

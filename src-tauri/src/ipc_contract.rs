@@ -1205,6 +1205,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "persistBottleWineVersion",
     "readConfig",
     "redeemSteamKey",
+    "refreshLibrary",
     "refreshWineVersionInfo",
     "removeEosOverlay",
     "removeFromSteam",

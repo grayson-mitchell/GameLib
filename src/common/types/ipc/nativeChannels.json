@@ -822,6 +822,50 @@
         ]
       ]
     },
+    "refreshLibrary": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "library",
+          "type": "string",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true,
+          "note": "a store name, `all` or none; the handler refuses any other name by naming it"
+        },
+        {
+          "name": "origin",
+          "type": "string",
+          "maxLength": 256,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["sideload"],
+        ["sideload", "startup"],
+        ["sideload", null],
+        ["bogus"],
+        ["bogus", "action-icons-refresh-button"]
+      ],
+      "invalid": [
+        [1],
+        [true],
+        [["steam"]],
+        ["ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"],
+        ["sideload", 1],
+        ["sideload", {}],
+        [
+          "sideload",
+          "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+        ],
+        ["sideload", "startup", "extra"]
+      ]
+    },
     "uninstall": {
       "kind": "invoke",
       "slice": "app-shell",

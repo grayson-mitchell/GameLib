@@ -1,14 +1,12 @@
 /**
- * The five steamsvc shims (Phase 90, 90-16, P-01; seven until 90.2-26 deleted the uncalled `steamsvcEnsureClientReady`, six until
- * 92.3-20 deleted `steamsvcProbeCredential` with its channel):
+ * The three steamsvc shims (Phase 90, 90-16, P-01; seven until 90.2-26 deleted the uncalled `steamsvcEnsureClientReady`, six until
+ * 92.3-20 deleted `steamsvcProbeCredential` with its channel, five until 98.2-16 deleted the refresh pair):
  * each sends exactly one call on its `RUST_STEAMSVC_*` channel with the args its parameters build, and returns what Rust
  * answered, unchanged. The schedule test proves the one-call shape; this proves the call itself.
  */
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import {
   steamsvcNoteAuthTrigger,
-  steamsvcNoteRefreshTrigger,
-  steamsvcRefresh,
   steamsvcSessionAcquire
 } from '../steamsvcShims'
 
@@ -51,38 +49,12 @@ describe('steamsvc shims', () => {
     ])
   })
 
-  it('steamsvcNoteRefreshTrigger passes the renderer values through and sends an undefined one as null', async () => {
-    const { rust, calls } = rustReturning({})
-    await steamsvcNoteRefreshTrigger(rust, 'steam', 'user')
-    await steamsvcNoteRefreshTrigger(rust, undefined, undefined)
-    await steamsvcNoteRefreshTrigger(rust)
-    expect(calls).toEqual([
-      {
-        channel: 'steamsvc_note_refresh_trigger',
-        args: [{ runner: 'steam', origin: 'user' }]
-      },
-      {
-        channel: 'steamsvc_note_refresh_trigger',
-        args: [{ runner: null, origin: null }]
-      },
-      {
-        channel: 'steamsvc_note_refresh_trigger',
-        args: [{ runner: null, origin: null }]
-      }
-    ])
-  })
-
-  it('steamsvcRefresh sends no argument on steamsvc_refresh and returns the reply', async () => {
-    const reply = { exec: { stdout: '', stderr: 'deferred' } }
-    const { rust, calls } = rustReturning(reply)
-    await expect(steamsvcRefresh(rust)).resolves.toBe(reply)
-    expect(calls).toEqual([{ channel: 'steamsvc_refresh', args: [] }])
-  })
-
   it('a rejection from Rust propagates: a shim never falls back', async () => {
     const rust = {
       requestRustInvoke: () => Promise.reject(new Error('steamsvc:bad-args'))
     } as unknown as RustInvokeDeps
-    await expect(steamsvcRefresh(rust)).rejects.toThrow('steamsvc:bad-args')
+    await expect(steamsvcNoteAuthTrigger(rust, 'startup')).rejects.toThrow(
+      'steamsvc:bad-args'
+    )
   })
 })

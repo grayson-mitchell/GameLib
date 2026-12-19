@@ -2,7 +2,8 @@
 //!
 //! One body, [`refresh_with`]: the settings barrier, then the whole orchestration on a plain thread (the store refreshes
 //! drive the runtime themselves) holding a `Shutdown` registrant until it returns. Every call into the rest of the shell
-//! goes through [`RefreshShell`], so a test reaches no store. [`refresh_in_process`] is the body over the running app.
+//! goes through [`RefreshShell`], so a test reaches no store. [`refresh_in_process`] is the body over the running app,
+//! and [`refresh_library`] is the renderer's `refreshLibrary` invoke over it (98.2-16).
 //!
 //! Each store's refresh is the shell's own `rustInvoke` body, called in process, so both routes build the same
 //! arguments. In the all-runners branch each store has its own thread. No log line carries renderer text except the
@@ -16,7 +17,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_log::{Level, Prefix};
 use serde_json::{json, Value};
 
-use crate::native_router::{on_plain_thread, NativeCtx};
+use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::settings_native::settings_barrier;
 
 /// The registrant one refresh holds from before its thread starts until the body returns.
@@ -212,8 +213,6 @@ pub(crate) fn install(native: Arc<NativeCtx>) {
 
 /// [`refresh_with`] over the running app. `runner` is one store's name, `"all"` or none; `origin` is the label of what
 /// asked, which Steam's own allow-list reads (D-66.3-13).
-// 98.2-16 Task 1 points `refreshLibrary` here and removes this allow.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn refresh_in_process(
     runner: Option<String>,
     origin: Option<String>,
@@ -224,6 +223,54 @@ pub(crate) async fn refresh_in_process(
         shutdown: gamelib_core::shutdown::global().clone(),
     };
     refresh_with(env, runner, origin).await
+}
+
+// ---------------------------------------------------------------------------------------------
+// The channel
+// ---------------------------------------------------------------------------------------------
+
+/// The longest runner argument and the longest origin label, in UTF-16 units (`nativeChannels.json`).
+const RUNNER_MAX_UTF16: usize = 64;
+const ORIGIN_MAX_UTF16: usize = 256;
+
+/// The runner and the origin of one `refreshLibrary` call.
+type ChannelRequest = (Option<String>, Option<String>);
+
+/// Decodes `[library?, origin?]`: two optional bounded strings. A JSON `null` is an absent argument (the renderer's
+/// "every store" call arrives as `[null, ...]`). Which store names exist is the body's, so an unknown one is named there.
+fn refresh_channel_request(args: &[Value]) -> Result<ChannelRequest, (&'static str, &'static str)> {
+    if args.len() > 2 {
+        return Err(("(args)", "too_big"));
+    }
+    let text = |index: usize, path: &'static str, max: usize| match args.get(index) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(word)) if word.encode_utf16().count() <= max => Ok(Some(word.clone())),
+        Some(Value::String(_)) => Err((path, "too_big")),
+        Some(_) => Err((path, "invalid_type")),
+    };
+    Ok((
+        text(0, "0", RUNNER_MAX_UTF16)?,
+        text(1, "1", ORIGIN_MAX_UTF16)?,
+    ))
+}
+
+/// `refreshLibrary` over the body `run`: decode, run, answer nothing.
+async fn refresh_channel<F>(
+    args: &[Value],
+    run: impl FnOnce(Option<String>, Option<String>) -> F,
+) -> Result<Value, String>
+where
+    F: std::future::Future<Output = Result<(), String>>,
+{
+    let (runner, origin) = refresh_channel_request(args)
+        .map_err(|(path, code)| invalid_args("refreshLibrary", &[path], &[code]))?;
+    run(runner, origin).await?;
+    Ok(Value::Null)
+}
+
+/// `refreshLibrary`: the renderer's library refresh (98.2-16). It resolves once every store it named has run.
+pub(crate) fn refresh_library(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { refresh_channel(&args, refresh_in_process).await })
 }
 
 #[cfg(test)]
@@ -448,6 +495,72 @@ mod tests {
         });
         assert_eq!(run(&shell, &Shutdown::new(), Some("steam")), Ok(()));
         assert_eq!(shell.calls()[1..], ["steamsvc_refresh", "humble"]);
+    }
+
+    /// One channel call over a body that records what it was given.
+    fn channel(args: &[Value]) -> (Result<Value, String>, Vec<ChannelRequest>) {
+        let seen = Mutex::new(Vec::new());
+        let answer = tauri::async_runtime::block_on(refresh_channel(args, |runner, origin| {
+            seen.lock().unwrap().push((runner, origin));
+            async { Ok(()) }
+        }));
+        (answer, seen.into_inner().unwrap())
+    }
+
+    #[test]
+    fn refresh_native_the_channel_takes_two_optional_bounded_strings() {
+        let some = |word: &str| Some(word.to_string());
+        for (args, request) in [
+            (json!([]), (None, None)),
+            (json!([null]), (None, None)),
+            (json!([null, null]), (None, None)),
+            (json!(["steam"]), (some("steam"), None)),
+            (json!(["all", "startup"]), (some("all"), some("startup"))),
+            (json!([null, "startup"]), (None, some("startup"))),
+            (json!(["bogus"]), (some("bogus"), None)),
+            (
+                json!(["o".repeat(64), "o".repeat(256)]),
+                (some(&"o".repeat(64)), some(&"o".repeat(256))),
+            ),
+        ] {
+            let (answer, seen) = channel(args.as_array().unwrap());
+            assert_eq!(answer, Ok(Value::Null), "{args}");
+            assert_eq!(seen, [request], "{args}");
+        }
+        for args in [
+            json!([1]),
+            json!([["steam"]]),
+            json!(["o".repeat(65)]),
+            json!(["steam", 1]),
+            json!(["steam", "o".repeat(257)]),
+            json!(["steam", "startup", "extra"]),
+        ] {
+            let (answer, seen) = channel(args.as_array().unwrap());
+            let error = answer.expect_err("refused");
+            assert!(
+                error.starts_with(crate::ipc_contract::IPC_INVALID_ARGS_MARKER),
+                "{args}: {error}"
+            );
+            assert!(!error.contains("ooo"), "no argument is echoed: {error}");
+            assert!(seen.is_empty(), "{args}");
+        }
+    }
+
+    #[test]
+    fn refresh_native_the_channel_rejects_with_the_bodys_error() {
+        let answer = tauri::async_runtime::block_on(refresh_channel(
+            &[json!("bogus")],
+            |runner, _origin| async move {
+                Err(format!(
+                    "refreshLibrary: unknown runner '{}'",
+                    runner.unwrap_or_default()
+                ))
+            },
+        ));
+        assert_eq!(
+            answer,
+            Err("refreshLibrary: unknown runner 'bogus'".to_string())
+        );
     }
 
     #[test]

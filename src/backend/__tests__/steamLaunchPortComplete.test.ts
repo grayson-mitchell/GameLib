@@ -1170,8 +1170,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 199 -> 194 at Phase 98.2 plan 98.2-13 (2026-12-19): the import's engine-settings, Epic status and shortcuts add rows
  * left the engine and humble shortcuts schedules with the TS import; measured 194.
+ *
+ * 194 -> 189 at Phase 98.2 plan 98.2-16 (2026-12-20): the two refresh shim rows and two refresh member rows of the steam
+ * services schedule and the humble recompute row left with the TS refresh; measured 189.
  */
-const PHASE_97_ROWS_FLOOR = 194
+const PHASE_97_ROWS_FLOOR = 189
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

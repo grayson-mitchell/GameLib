@@ -13,7 +13,6 @@ import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_MOVE_INSTALL,
-  RUST_LEGENDARY_REFRESH,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES
@@ -318,12 +317,6 @@ describe('LegendaryRouterLibrary members', () => {
     expect(r.calls).toEqual([])
   })
 
-  test('refresh sends legendary_refresh and answers the empty run result', async () => {
-    const r = rig({ [RUST_LEGENDARY_REFRESH]: run() })
-    expect(await r.library().refresh()).toEqual(run())
-    expect(r.calls).toEqual([{ channel: RUST_LEGENDARY_REFRESH, args: [] }])
-  })
-
   test('refreshInstalled sends legendary_refresh_installed and rejects when Rust does', async () => {
     const r = rig({ [RUST_LEGENDARY_REFRESH_INSTALLED]: null })
     await r.library().refreshInstalled()
@@ -412,7 +405,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 98.2-01 (2026-12-19): 322 -> 321, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 321.
 // 98.2-11 (2026-12-19): 321 -> 318, the TS uninstaller, the uninstall facts file and the notice seq file are deleted.
 // 98.2-13 (2026-12-19): 318 -> 316; `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` are deleted.
-const FILES_FLOOR = 316
+// 98.2-16 (2026-12-20): 316 -> 314, `refreshShim.ts` and `humbleOwnership.ts` are deleted with the TS refresh; measured 314.
+const FILES_FLOOR = 314
 
 describe('member-surface guard (T-91.2-24)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

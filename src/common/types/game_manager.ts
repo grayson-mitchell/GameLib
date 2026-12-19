@@ -78,7 +78,6 @@ export interface Game {
 export interface LibraryManager {
   init: () => Promise<void>
   getGame: (id: string) => Game
-  refresh: () => Promise<ExecResult | null>
   getGameInfo: (appName: string, forceReload?: boolean) => GameInfo | undefined
   /**
    * Synchronous enumeration of every game this runner knows about (installed
