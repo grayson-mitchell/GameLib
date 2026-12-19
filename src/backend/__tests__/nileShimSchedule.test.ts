@@ -461,8 +461,6 @@ describe('nileShimSchedule', () => {
   // (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_NILE_INSTALL',
-    // 98.2-20: the move's shim went with the TS move; Task 2 retires the channel.
-    'RUST_NILE_MOVE_INSTALL',
     'RUST_NILE_UPDATE'
   ]
 
@@ -475,7 +473,8 @@ describe('nileShimSchedule', () => {
     // 98.2-11: 15 -> 13, `nile_uninstall` and `nile_force_uninstall` are retired.
     // 98.2-13: 13 -> 12, `nile_import` is retired (the import is native).
     // 98.2-16: 12 -> 11, `nile_refresh` is retired (the refresh is native).
-    expect(channels).toHaveLength(11)
+    // 98.2-20: 11 -> 10, `nile_move_install` is retired (the move is native).
+    expect(channels).toHaveLength(10)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )

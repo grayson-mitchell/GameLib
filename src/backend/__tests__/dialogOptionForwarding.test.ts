@@ -219,7 +219,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_STEAMINSTALL_UPDATE_NATIVE',
     'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
     'RUST_STEAMINSTALL_VALIDATE',
-    'RUST_STEAMINSTALL_HELPER_REQUEST',
     // 95.3-20: RUST_STEAMINSTALL_DOWNLOAD_DEPOTS and RUST_STEAMINSTALL_VERIFY are retired; steambridge_update and steambridge_verify run
     // the depot jobs in process and carry the unbounded ceiling below.
     // 95.1-20: RUST_STEAMINSTALL_SHARED_REDIST is retired; the bridge runner downloads in process.
@@ -260,7 +259,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 91.1 plan 23: the long generic legendary ops (repair, move_install, sync_saves, change_install_path) each
     // run a legendary command or a file copy to its end (the TS they replace had no timeout); ended by the app shutdown. Not dialog channels.
     'RUST_LEGENDARY_REPAIR',
-    'RUST_LEGENDARY_MOVE_INSTALL',
     'RUST_LEGENDARY_SYNC_SAVES',
     // 98-13: `RUST_LEGENDARY_CHANGE_INSTALL_PATH`, `RUST_LEGENDARY_LAUNCH_OPTIONS` and `RUST_LEGENDARY_EXTRA_INFO` left the wire (98-11, 98-12 made them native).
     // Phase 91.1 plan 26 (G-91.1-4, WR-04 of the 91.1 review): the five long read-style legendary ops run `legendary info` up to
@@ -283,7 +281,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 92.1 plan 02 (2026-12-13): ten more GOG channels (install, update, move_install, repair, import, force_uninstall, default_save_paths, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
     'RUST_GOG_INSTALL',
     'RUST_GOG_UPDATE',
-    'RUST_GOG_MOVE_INSTALL',
     'RUST_GOG_REPAIR',
     'RUST_GOG_SYNC_SAVES',
     // Phase 92.3 plan 01: long Amazon (nile) library ops. install_info and list_updates
@@ -296,7 +293,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_NILE_INSTALL',
     'RUST_NILE_UPDATE',
     'RUST_NILE_REPAIR',
-    'RUST_NILE_MOVE_INSTALL',
     // Phase 92.3 plan 06: sideload_stop stays on the generic bound (the tracked kill and the wineserver stop each carry their own).
     // 98.2-11 (2026-12-19): the store, sideload and Steam uninstall channels left both lists with the TS uninstall.
     // 98.2-13 (2026-12-19): the three runner import channels left both lists (the import is native).

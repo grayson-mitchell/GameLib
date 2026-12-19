@@ -536,8 +536,6 @@ describe('gogShimSchedule', () => {
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_GOG_APPLY_MAC_ARCH',
     'RUST_GOG_INSTALL',
-    // 98.2-20: the move's shim went with the TS move; Task 2 retires the channel.
-    'RUST_GOG_MOVE_INSTALL',
     'RUST_GOG_REDIST_QUEUE_ELEMENT',
     'RUST_GOG_UPDATE'
   ]
@@ -555,7 +553,8 @@ describe('gogShimSchedule', () => {
     // them in process).
     // 98.2-13: 16 -> 13, `gog_executable`, `gog_product_api` and `gog_import` are retired (the import is native).
     // 98.2-16: 13 -> 12, `gog_refresh` is retired (the refresh is native).
-    expect(channels).toHaveLength(12)
+    // 98.2-20: 12 -> 11, `gog_move_install` is retired (the move is native).
+    expect(channels).toHaveLength(11)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )

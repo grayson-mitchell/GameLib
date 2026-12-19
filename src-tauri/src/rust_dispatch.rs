@@ -140,7 +140,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamlibInstallClear => rpc_steamlib_install_clear(args),
         RustInvokeChannel::SteamlibInstallSet => rpc_steamlib_install_set(args),
         RustInvokeChannel::SteamlibMacArch => rpc_steamlib_mac_arch(args),
-        RustInvokeChannel::SteamlibReconcile => rpc_steamlib_reconcile(args),
         RustInvokeChannel::SteamlibSessionNative => rpc_steamlib_session_native(args),
         RustInvokeChannel::SteamlibSnapshot => rpc_steamlib_snapshot(args),
         RustInvokeChannel::SteamlibUninstallObserve => rpc_steamlib_uninstall_observe(args),
@@ -163,8 +162,6 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::SteaminstallUninstallNative => rpc_steaminstall_uninstall_native(args),
         RustInvokeChannel::SteaminstallValidate => rpc_steaminstall_validate(args),
-        RustInvokeChannel::SteaminstallHelperRequest => rpc_steaminstall_helper_request(args),
-        RustInvokeChannel::SteaminstallLibraryTargets => rpc_steaminstall_library_targets(args),
         RustInvokeChannel::SteaminstallReadAcfInstalldir => {
             rpc_steaminstall_read_acf_installdir(args)
         }
@@ -245,9 +242,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryRepair => {
             legendary_dispatch::rpc_legendary_op("legendary_repair", args)
         }
-        RustInvokeChannel::LegendaryMoveInstall => {
-            legendary_dispatch::rpc_legendary_op("legendary_move_install", args)
-        }
         RustInvokeChannel::LegendarySyncSaves => {
             legendary_dispatch::rpc_legendary_op("legendary_sync_saves", args)
         }
@@ -279,7 +273,6 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::GogInstall => gog_dispatch::rpc_gog_op("gog_install", args),
         RustInvokeChannel::GogUpdate => gog_dispatch::rpc_gog_op("gog_update", args),
-        RustInvokeChannel::GogMoveInstall => gog_dispatch::rpc_gog_op("gog_move_install", args),
         RustInvokeChannel::GogRepair => gog_dispatch::rpc_gog_op("gog_repair", args),
         RustInvokeChannel::GogSyncSaves => gog_dispatch::rpc_gog_op("gog_sync_saves", args),
         RustInvokeChannel::GogRedistQueueElement => {
@@ -295,7 +288,6 @@ pub(crate) fn dispatch_rust_channel(
             nile_dispatch::rpc_nile_op("nile_install_state", args)
         }
         RustInvokeChannel::NileListUpdates => nile_dispatch::rpc_nile_op("nile_list_updates", args),
-        RustInvokeChannel::NileMoveInstall => nile_dispatch::rpc_nile_op("nile_move_install", args),
         RustInvokeChannel::NileRefreshInstalled => {
             nile_dispatch::rpc_nile_op("nile_refresh_installed", args)
         }

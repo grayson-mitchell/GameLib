@@ -44,7 +44,6 @@ import {
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_INSTALL_SET,
   RUST_STEAMLIB_MAC_ARCH,
-  RUST_STEAMLIB_RECONCILE,
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
@@ -53,8 +52,6 @@ import {
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_HANDOFF,
-  RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
@@ -249,7 +246,9 @@ describe('rustInvokeArgs', () => {
     // 98.2-13 (2026-12-19): 210 -> 202, the three runner imports, the GOG executable and product API, the Epic status
     // check, the shortcuts add and the settings config write retired (the import is native). Measured 202.
     // 98.2-16 (2026-12-20): 202 -> 196, the six refresh channels retired (the refresh is native). Measured 196.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(196)
+    // 98.2-20 (2026-12-20): 196 -> 190, the three runner moves, the two Steam helper ops and the Steam reconcile
+    // retired (the move is native). Measured 190.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(190)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -517,19 +516,6 @@ describe('rustInvokeArgs', () => {
         ],
         bad: [[{ ...app, op: 'verdict', verdict: '16' }], [{ ...app, op: 'x' }]]
       },
-      [RUST_STEAMLIB_RECONCILE]: {
-        ok: [
-          { roots, mode: 'boot', inFlight: [] },
-          { roots, mode: 'afterRefresh', appIds: ['1'], inFlight: ['2'] },
-          { roots, mode: 'focus', inFlight: [], bridgeAllowlist: ['730'] }
-        ],
-        bad: [
-          [{ roots, mode: 'sometimes', inFlight: [] }],
-          [{ roots, mode: 'boot' }],
-          [{ roots, mode: 'boot', inFlight: ['not-a-number'] }],
-          [{ roots, mode: 'boot', inFlight: Array(20001).fill('1') }]
-        ]
-      },
       [RUST_STEAMLIB_SESSION_NATIVE]: {
         ok: [{ ...app, token: 1, op: 'begin' }],
         bad: [
@@ -693,9 +679,10 @@ describe('rustInvokeArgs', () => {
     })
 
     // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify channels retired. 96.4-06: 17 -> 16, steaminstall_install retired.
-    it('has fifteen channels', () => {
+    it('has thirteen channels', () => {
       // 97.3-17: 16 -> 15, steaminstall_select_files retired (its one caller was deleted in 97.3-14).
-      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(15)
+      // 98.2-20 (2026-12-20): 15 -> 13, steaminstall_helper_request and steaminstall_library_targets retired.
+      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(13)
     })
 
     const opts = {
@@ -736,20 +723,6 @@ describe('rustInvokeArgs', () => {
         [{ ...app, experimentalInstallApp: true, path: '/lib' }],
         [[{ ...app, experimentalInstallApp: 'yes' }], [{ ...app, x: 1 }]]
       ],
-      [
-        RUST_STEAMINSTALL_HELPER_REQUEST,
-        [
-          {
-            kind: 'move',
-            ...app,
-            libraryPath: '/l',
-            wait: true,
-            addLibrary: false
-          }
-        ],
-        [[{ kind: 'uninstall', ...app }], [{ kind: 'install', ...app, x: 1 }]]
-      ],
-      [RUST_STEAMINSTALL_LIBRARY_TARGETS, [], [[{}]]],
       [
         RUST_STEAMINSTALL_PRESCREEN,
         [{ ...app, opts }],

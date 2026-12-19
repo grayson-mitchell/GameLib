@@ -6,7 +6,7 @@
 //! `native_router`, the runner dispatchers' decode tables, the sideload recents seam and, since 98.1-09, `tray` for
 //! `tray_set_icon`, `settings_native` for `settings_set` and, since 98.1-10, `info_dispatch` for `info_crossover_rating_map`,
 //! which `compat_native` calls, and since 98.1-13 `wine_dispatch` for the two run-command ops and, since 98.1-14, its tool call and the GOG offline-installer check that follows it, and, since 98.1-15, `shortcuts_dispatch` for the
-//! exist, Add to Steam and is-added ops, which `shortcuts_native` calls, since 98.2-11 the uninstall ops `uninstall_native` calls, since 98.2-13 the three runner imports, the GOG executable and product API, the Epic status check and the shortcuts add that `import_native`, `shortcuts_native` and `runner_misc_native` call, and, since 98.2-16, the refresh ops' bodies `refresh_native` calls (two Steam, one each for Epic, GOG and Amazon), and, since 98.2-02, `launch_dispatch` for the Wine check
+//! exist, Add to Steam and is-added ops, which `shortcuts_native` calls, since 98.2-11 the uninstall ops `uninstall_native` calls, since 98.2-13 the three runner imports, the GOG executable and product API, the Epic status check and the shortcuts add that `import_native`, `shortcuts_native` and `runner_misc_native` call, and, since 98.2-16, the refresh ops' bodies `refresh_native` calls (two Steam, one each for Epic, GOG and Amazon), since 98.2-20 the three runner moves and the two Steam helper ops `move_native` calls, and, since 98.2-02, `launch_dispatch` for the Wine check
 //! before launch, which `steambridge_dispatch` calls) still call the same ops in process
 //! and keep their decode. The bodies are the generated ones, unchanged, so the refusals and their fixed texts are exactly
 //! what they were. Nothing here is generated: a change is a hand edit, and a struct goes when its last in-process caller does.
@@ -1788,5 +1788,161 @@ pub(crate) struct NileRefreshArgs;
 impl NileRefreshArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallHelperRequestArgs {
+    pub(crate) kind: SteaminstallHelperRequestArgsKind,
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "libraryPath")]
+    #[serde(default)]
+    pub(crate) library_path: Option<String>,
+    #[serde(default)]
+    pub(crate) wait: Option<bool>,
+    #[serde(rename = "addLibrary")]
+    #[serde(default)]
+    pub(crate) add_library: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallHelperRequestArgsKind {
+    #[serde(rename = "install")]
+    Install,
+    #[serde(rename = "move")]
+    Move,
+}
+
+impl std::fmt::Debug for SteaminstallHelperRequestArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallHelperRequestArgs")
+            .field("kind", &self.kind)
+            .field("app_id", &self.app_id)
+            .field("library_path", &"<redacted>")
+            .field("wait", &self.wait)
+            .field("add_library", &self.add_library)
+            .finish()
+    }
+}
+
+impl SteaminstallHelperRequestArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steaminstall_helper_request:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "steaminstall_helper_request:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SteaminstallLibraryTargetsArgs;
+
+impl SteaminstallLibraryTargetsArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryMoveInstallArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    #[serde(rename = "newInstallPath")]
+    pub(crate) new_install_path: String,
+}
+
+impl LegendaryMoveInstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "legendary_move_install:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "legendary_move_install:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogMoveInstallArgsRemoval {
+    #[serde(rename = "protectedRoots")]
+    #[serde(default)]
+    pub(crate) protected_roots: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogMoveInstallArgs {
+    pub(crate) app_name: String,
+    pub(crate) new_install_path: String,
+    pub(crate) removal: GogMoveInstallArgsRemoval,
+}
+
+impl GogMoveInstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_move_install:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_move_install:bad-args".to_string())?;
+        let new_install_path = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "gog_move_install:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_move_install:bad-args".to_string())?;
+        let removal = serde_json::from_value(
+            args.get(2)
+                .ok_or_else(|| "gog_move_install:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_move_install:bad-args".to_string())?;
+        Ok(Self {
+            app_name,
+            new_install_path,
+            removal,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct NileMoveInstallArgsInputs {
+    #[serde(rename = "protectedRoots")]
+    #[serde(default)]
+    pub(crate) protected_roots: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileMoveInstallArgs {
+    pub(crate) app_name: String,
+    pub(crate) new_install_path: String,
+    pub(crate) inputs: NileMoveInstallArgsInputs,
+}
+
+impl NileMoveInstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "nile_move_install:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_move_install:bad-args".to_string())?;
+        let new_install_path = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "nile_move_install:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_move_install:bad-args".to_string())?;
+        let inputs = serde_json::from_value(
+            args.get(2)
+                .ok_or_else(|| "nile_move_install:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_move_install:bad-args".to_string())?;
+        Ok(Self {
+            app_name,
+            new_install_path,
+            inputs,
+        })
     }
 }

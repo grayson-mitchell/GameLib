@@ -9,7 +9,6 @@ import {
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_NILE_LIST_UPDATES,
-  RUST_NILE_MOVE_INSTALL,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
@@ -129,33 +128,6 @@ describe('nile libraryShims', () => {
       await expect(call(deps)).rejects.toThrow(`${channel}:not-ready`)
     }
   )
-
-  it("the census is the shell's: a sidecar-sent knownInstalls or a stray key is refused, and so is a missing inputs object (92.3-13)", () => {
-    expect(() =>
-      rustInvokeArgs[RUST_NILE_MOVE_INSTALL].parse([
-        'A',
-        '/new',
-        { protectedRoots: [] }
-      ])
-    ).not.toThrow()
-    expect(() =>
-      rustInvokeArgs[RUST_NILE_MOVE_INSTALL].parse([
-        'A',
-        '/new',
-        { knownInstalls: null }
-      ])
-    ).toThrow()
-    expect(() =>
-      rustInvokeArgs[RUST_NILE_MOVE_INSTALL].parse([
-        'A',
-        '/new',
-        { protectedRoots: [], extra: 1 }
-      ])
-    ).toThrow()
-    expect(() =>
-      rustInvokeArgs[RUST_NILE_MOVE_INSTALL].parse(['A', '/new'])
-    ).toThrow()
-  })
 
   // 98.2-16 (2026-12-20): ten -> nine, the refresh shim is deleted. 98.2-20: nine -> eight, the move shim is deleted.
   it('every shim has its own channel: eight distinct wire names', () => {

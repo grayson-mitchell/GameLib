@@ -106,7 +106,6 @@ pub(crate) enum RustInvokeChannel {
     SteamlibBridgeFailed,
     SteamlibInstallClear,
     SteamlibMacArch,
-    SteamlibReconcile,
     SteamlibSessionNative,
     SteamlibSnapshot,
     SteamlibUninstallObserve,
@@ -123,8 +122,6 @@ pub(crate) enum RustInvokeChannel {
     SteaminstallUpdatePromptAnswer,
     SteaminstallUninstallNative,
     SteaminstallValidate,
-    SteaminstallHelperRequest,
-    SteaminstallLibraryTargets,
     SteaminstallReadAcfInstalldir,
     SteaminstallPrescreen,
     SteamlaunchPlay,
@@ -179,7 +176,6 @@ pub(crate) enum RustInvokeChannel {
     LegendaryGetInstallInfo,
     LegendaryListUpdateable,
     LegendaryRepair,
-    LegendaryMoveInstall,
     LegendarySyncSaves,
     LegendaryClearCache,
     LegendaryCleanup,
@@ -194,7 +190,6 @@ pub(crate) enum RustInvokeChannel {
     GogApplyMacArch,
     GogInstall,
     GogUpdate,
-    GogMoveInstall,
     GogRepair,
     GogSyncSaves,
     GogRedistQueueElement,
@@ -204,7 +199,6 @@ pub(crate) enum RustInvokeChannel {
     NileInstallInfo,
     NileInstallState,
     NileListUpdates,
-    NileMoveInstall,
     NileRefreshInstalled,
     NileRepair,
     NileStop,
@@ -306,7 +300,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibBridgeFailed,
         RustInvokeChannel::SteamlibInstallClear,
         RustInvokeChannel::SteamlibMacArch,
-        RustInvokeChannel::SteamlibReconcile,
         RustInvokeChannel::SteamlibSessionNative,
         RustInvokeChannel::SteamlibSnapshot,
         RustInvokeChannel::SteamlibUninstallObserve,
@@ -323,8 +316,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteaminstallUpdatePromptAnswer,
         RustInvokeChannel::SteaminstallUninstallNative,
         RustInvokeChannel::SteaminstallValidate,
-        RustInvokeChannel::SteaminstallHelperRequest,
-        RustInvokeChannel::SteaminstallLibraryTargets,
         RustInvokeChannel::SteaminstallReadAcfInstalldir,
         RustInvokeChannel::SteaminstallPrescreen,
         RustInvokeChannel::SteamlaunchPlay,
@@ -379,7 +370,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryGetInstallInfo,
         RustInvokeChannel::LegendaryListUpdateable,
         RustInvokeChannel::LegendaryRepair,
-        RustInvokeChannel::LegendaryMoveInstall,
         RustInvokeChannel::LegendarySyncSaves,
         RustInvokeChannel::LegendaryClearCache,
         RustInvokeChannel::LegendaryCleanup,
@@ -394,7 +384,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogApplyMacArch,
         RustInvokeChannel::GogInstall,
         RustInvokeChannel::GogUpdate,
-        RustInvokeChannel::GogMoveInstall,
         RustInvokeChannel::GogRepair,
         RustInvokeChannel::GogSyncSaves,
         RustInvokeChannel::GogRedistQueueElement,
@@ -404,7 +393,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::NileInstallInfo,
         RustInvokeChannel::NileInstallState,
         RustInvokeChannel::NileListUpdates,
-        RustInvokeChannel::NileMoveInstall,
         RustInvokeChannel::NileRefreshInstalled,
         RustInvokeChannel::NileRepair,
         RustInvokeChannel::NileStop,
@@ -506,7 +494,6 @@ impl RustInvokeChannel {
             "steamlib_bridge_failed" => Some(RustInvokeChannel::SteamlibBridgeFailed),
             "steamlib_install_clear" => Some(RustInvokeChannel::SteamlibInstallClear),
             "steamlib_mac_arch" => Some(RustInvokeChannel::SteamlibMacArch),
-            "steamlib_reconcile" => Some(RustInvokeChannel::SteamlibReconcile),
             "steamlib_session_native" => Some(RustInvokeChannel::SteamlibSessionNative),
             "steamlib_snapshot" => Some(RustInvokeChannel::SteamlibSnapshot),
             "steamlib_uninstall_observe" => Some(RustInvokeChannel::SteamlibUninstallObserve),
@@ -523,8 +510,6 @@ impl RustInvokeChannel {
             "steaminstall_update_prompt_answer" => Some(RustInvokeChannel::SteaminstallUpdatePromptAnswer),
             "steaminstall_uninstall_native" => Some(RustInvokeChannel::SteaminstallUninstallNative),
             "steaminstall_validate" => Some(RustInvokeChannel::SteaminstallValidate),
-            "steaminstall_helper_request" => Some(RustInvokeChannel::SteaminstallHelperRequest),
-            "steaminstall_library_targets" => Some(RustInvokeChannel::SteaminstallLibraryTargets),
             "steaminstall_read_acf_installdir" => Some(RustInvokeChannel::SteaminstallReadAcfInstalldir),
             "steaminstall_prescreen" => Some(RustInvokeChannel::SteaminstallPrescreen),
             "steamlaunch_play" => Some(RustInvokeChannel::SteamlaunchPlay),
@@ -579,7 +564,6 @@ impl RustInvokeChannel {
             "legendary_get_install_info" => Some(RustInvokeChannel::LegendaryGetInstallInfo),
             "legendary_list_updateable" => Some(RustInvokeChannel::LegendaryListUpdateable),
             "legendary_repair" => Some(RustInvokeChannel::LegendaryRepair),
-            "legendary_move_install" => Some(RustInvokeChannel::LegendaryMoveInstall),
             "legendary_sync_saves" => Some(RustInvokeChannel::LegendarySyncSaves),
             "legendary_clear_cache" => Some(RustInvokeChannel::LegendaryClearCache),
             "legendary_cleanup" => Some(RustInvokeChannel::LegendaryCleanup),
@@ -594,7 +578,6 @@ impl RustInvokeChannel {
             "gog_apply_mac_arch" => Some(RustInvokeChannel::GogApplyMacArch),
             "gog_install" => Some(RustInvokeChannel::GogInstall),
             "gog_update" => Some(RustInvokeChannel::GogUpdate),
-            "gog_move_install" => Some(RustInvokeChannel::GogMoveInstall),
             "gog_repair" => Some(RustInvokeChannel::GogRepair),
             "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
             "gog_redist_queue_element" => Some(RustInvokeChannel::GogRedistQueueElement),
@@ -604,7 +587,6 @@ impl RustInvokeChannel {
             "nile_install_info" => Some(RustInvokeChannel::NileInstallInfo),
             "nile_install_state" => Some(RustInvokeChannel::NileInstallState),
             "nile_list_updates" => Some(RustInvokeChannel::NileListUpdates),
-            "nile_move_install" => Some(RustInvokeChannel::NileMoveInstall),
             "nile_refresh_installed" => Some(RustInvokeChannel::NileRefreshInstalled),
             "nile_repair" => Some(RustInvokeChannel::NileRepair),
             "nile_stop" => Some(RustInvokeChannel::NileStop),
@@ -708,7 +690,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibBridgeFailed => "steamlib_bridge_failed",
             RustInvokeChannel::SteamlibInstallClear => "steamlib_install_clear",
             RustInvokeChannel::SteamlibMacArch => "steamlib_mac_arch",
-            RustInvokeChannel::SteamlibReconcile => "steamlib_reconcile",
             RustInvokeChannel::SteamlibSessionNative => "steamlib_session_native",
             RustInvokeChannel::SteamlibSnapshot => "steamlib_snapshot",
             RustInvokeChannel::SteamlibUninstallObserve => "steamlib_uninstall_observe",
@@ -725,8 +706,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteaminstallUpdatePromptAnswer => "steaminstall_update_prompt_answer",
             RustInvokeChannel::SteaminstallUninstallNative => "steaminstall_uninstall_native",
             RustInvokeChannel::SteaminstallValidate => "steaminstall_validate",
-            RustInvokeChannel::SteaminstallHelperRequest => "steaminstall_helper_request",
-            RustInvokeChannel::SteaminstallLibraryTargets => "steaminstall_library_targets",
             RustInvokeChannel::SteaminstallReadAcfInstalldir => "steaminstall_read_acf_installdir",
             RustInvokeChannel::SteaminstallPrescreen => "steaminstall_prescreen",
             RustInvokeChannel::SteamlaunchPlay => "steamlaunch_play",
@@ -781,7 +760,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryGetInstallInfo => "legendary_get_install_info",
             RustInvokeChannel::LegendaryListUpdateable => "legendary_list_updateable",
             RustInvokeChannel::LegendaryRepair => "legendary_repair",
-            RustInvokeChannel::LegendaryMoveInstall => "legendary_move_install",
             RustInvokeChannel::LegendarySyncSaves => "legendary_sync_saves",
             RustInvokeChannel::LegendaryClearCache => "legendary_clear_cache",
             RustInvokeChannel::LegendaryCleanup => "legendary_cleanup",
@@ -796,7 +774,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogApplyMacArch => "gog_apply_mac_arch",
             RustInvokeChannel::GogInstall => "gog_install",
             RustInvokeChannel::GogUpdate => "gog_update",
-            RustInvokeChannel::GogMoveInstall => "gog_move_install",
             RustInvokeChannel::GogRepair => "gog_repair",
             RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
             RustInvokeChannel::GogRedistQueueElement => "gog_redist_queue_element",
@@ -806,7 +783,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::NileInstallInfo => "nile_install_info",
             RustInvokeChannel::NileInstallState => "nile_install_state",
             RustInvokeChannel::NileListUpdates => "nile_list_updates",
-            RustInvokeChannel::NileMoveInstall => "nile_move_install",
             RustInvokeChannel::NileRefreshInstalled => "nile_refresh_installed",
             RustInvokeChannel::NileRepair => "nile_repair",
             RustInvokeChannel::NileStop => "nile_stop",
@@ -2767,51 +2743,6 @@ impl SteamlibMacArchArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibReconcileArgs {
-    pub(crate) roots: SteamlibReconcileArgsRoots,
-    pub(crate) mode: SteamlibReconcileArgsMode,
-    #[serde(rename = "appIds")]
-    #[serde(default)]
-    pub(crate) app_ids: Option<Vec<String>>,
-    #[serde(rename = "inFlight")]
-    pub(crate) in_flight: Vec<String>,
-    #[serde(rename = "bridgeAllowlist")]
-    #[serde(default)]
-    pub(crate) bridge_allowlist: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibReconcileArgsRoots {
-    #[serde(rename = "steamRoot")]
-    pub(crate) steam_root: String,
-    #[serde(rename = "bottleSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bottle_steamapps_root: Option<String>,
-    #[serde(rename = "bridgeSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bridge_steamapps_root: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteamlibReconcileArgsMode {
-    #[serde(rename = "boot")]
-    Boot,
-    #[serde(rename = "focus")]
-    Focus,
-    #[serde(rename = "afterRefresh")]
-    AfterRefresh,
-    #[serde(rename = "restoreLocal")]
-    RestoreLocal,
-}
-
-impl SteamlibReconcileArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlib_reconcile:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlib_reconcile:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamlibSessionNativeArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
@@ -3251,57 +3182,6 @@ impl SteaminstallValidateArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steaminstall_validate:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steaminstall_validate:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteaminstallHelperRequestArgs {
-    pub(crate) kind: SteaminstallHelperRequestArgsKind,
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    #[serde(rename = "libraryPath")]
-    #[serde(default)]
-    pub(crate) library_path: Option<String>,
-    #[serde(default)]
-    pub(crate) wait: Option<bool>,
-    #[serde(rename = "addLibrary")]
-    #[serde(default)]
-    pub(crate) add_library: Option<bool>,
-}
-
-impl std::fmt::Debug for SteaminstallHelperRequestArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteaminstallHelperRequestArgs")
-            .field("kind", &self.kind)
-            .field("app_id", &self.app_id)
-            .field("library_path", &"<redacted>")
-            .field("wait", &self.wait)
-            .field("add_library", &self.add_library)
-            .finish()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteaminstallHelperRequestArgsKind {
-    #[serde(rename = "install")]
-    Install,
-    #[serde(rename = "move")]
-    Move,
-}
-
-impl SteaminstallHelperRequestArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_helper_request:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_helper_request:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SteaminstallLibraryTargetsArgs;
-
-impl SteaminstallLibraryTargetsArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 
@@ -4442,21 +4322,6 @@ impl LegendaryRepairArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LegendaryMoveInstallArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    #[serde(rename = "newInstallPath")]
-    pub(crate) new_install_path: String,
-}
-
-impl LegendaryMoveInstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "legendary_move_install:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "legendary_move_install:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct LegendarySyncSavesArgs {
     #[serde(rename = "appName")]
     pub(crate) app_name: String,
@@ -4691,29 +4556,6 @@ impl GogUpdateArgs {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogMoveInstallArgsRemoval {
-    #[serde(rename = "protectedRoots")]
-    #[serde(default)]
-    pub(crate) protected_roots: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct GogMoveInstallArgs {
-    pub(crate) app_name: String,
-    pub(crate) new_install_path: String,
-    pub(crate) removal: GogMoveInstallArgsRemoval,
-}
-
-impl GogMoveInstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_move_install:bad-args".to_string())?.clone()).map_err(|_| "gog_move_install:bad-args".to_string())?;
-        let new_install_path = serde_json::from_value(args.get(1).ok_or_else(|| "gog_move_install:bad-args".to_string())?.clone()).map_err(|_| "gog_move_install:bad-args".to_string())?;
-        let removal = serde_json::from_value(args.get(2).ok_or_else(|| "gog_move_install:bad-args".to_string())?.clone()).map_err(|_| "gog_move_install:bad-args".to_string())?;
-        Ok(Self { app_name, new_install_path, removal })
-    }
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct GogRepairArgs {
     pub(crate) app_name: String,
@@ -4851,29 +4693,6 @@ pub(crate) struct NileListUpdatesArgs;
 impl NileListUpdatesArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct NileMoveInstallArgsInputs {
-    #[serde(rename = "protectedRoots")]
-    #[serde(default)]
-    pub(crate) protected_roots: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct NileMoveInstallArgs {
-    pub(crate) app_name: String,
-    pub(crate) new_install_path: String,
-    pub(crate) inputs: NileMoveInstallArgsInputs,
-}
-
-impl NileMoveInstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_move_install:bad-args".to_string())?.clone()).map_err(|_| "nile_move_install:bad-args".to_string())?;
-        let new_install_path = serde_json::from_value(args.get(1).ok_or_else(|| "nile_move_install:bad-args".to_string())?.clone()).map_err(|_| "nile_move_install:bad-args".to_string())?;
-        let inputs = serde_json::from_value(args.get(2).ok_or_else(|| "nile_move_install:bad-args".to_string())?.clone()).map_err(|_| "nile_move_install:bad-args".to_string())?;
-        Ok(Self { app_name, new_install_path, inputs })
     }
 }
 

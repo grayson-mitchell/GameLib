@@ -60,7 +60,8 @@ fn ops_are_sorted_and_unique() {
 fn the_table_has_the_eighteen_channels() {
     // The sixteen of plan 89-12, plus `steamlib_update_needs_pics` (89-10's handoff for 89-19's batched
     // PICS shim), plus `steamlib_bridge_running` (90.2-07, ruling 5).
-    assert_eq!(OPS.len(), 18);
+    // 98.2-20: 18 -> 17, steamlib_reconcile retired (the shell's passes call the owner's `reconcile` directly).
+    assert_eq!(OPS.len(), 17);
     assert!(OPS.iter().all(|op| op.starts_with("steamlib_")));
     assert_eq!(
         OPS.iter()
@@ -107,7 +108,6 @@ fn valid_args(op: &str) -> Value {
         "steamlib_install_clear" => json!({ "appId": "100" }),
         "steamlib_install_set" => install_args("100")[0].clone(),
         "steamlib_mac_arch" => json!({ "appId": "100", "op": "check" }),
-        "steamlib_reconcile" => json!({ "roots": roots(), "mode": "focus", "inFlight": [] }),
         "steamlib_resume" => json!({ "appId": "100", "op": "clear" }),
         "steamlib_session_native" => json!({ "appId": "100", "token": 1, "op": "begin" }),
         "steamlib_snapshot" => json!({}),
@@ -174,7 +174,7 @@ fn every_op_checks_its_app_id() {
     for op in OPS.iter().filter(|op| **op != "steamlib_snapshot") {
         let mut args = valid_args(op);
         if args.get("appId").is_none() {
-            continue; // steamlib_apply_refresh and steamlib_reconcile carry lists, checked below
+            continue; // steamlib_apply_refresh carries a list, checked below
         }
         for bad in ["", "12345678901", "10a", "-1", " 1"] {
             args["appId"] = json!(bad);
@@ -196,18 +196,6 @@ fn lists_and_strings_are_bounded() {
     bad(
         "steamlib_apply_refresh",
         json!({ "entries": vec![json!({}); 20_001], "syncedAtMs": 1 }),
-    );
-    bad(
-        "steamlib_reconcile",
-        json!({ "roots": roots(), "mode": "boot", "inFlight": vec!["1"; 20_001] }),
-    );
-    bad(
-        "steamlib_reconcile",
-        json!({ "roots": roots(), "mode": "boot", "inFlight": ["x"] }),
-    );
-    bad(
-        "steamlib_reconcile",
-        json!({ "roots": roots(), "mode": "afterRefresh", "inFlight": [] }),
     );
     bad(
         "steamlib_bridge_installed",
@@ -656,34 +644,11 @@ async fn the_mac_arch_ops_check_judge_and_seed() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_uninstall_observation_and_a_reconcile_answer_over_a_missing_root() {
-    let (_fx, owner, _guard) = opened(&["100"]);
+async fn an_uninstall_observation_answers_over_a_missing_root() {
+    let (_fx, _owner, _guard) = opened(&["100"]);
     let observed = call(
         "steamlib_uninstall_observe",
         valid_args("steamlib_uninstall_observe"),
     );
     assert!(observed.get("rev").is_some() && observed.get("entry").is_some());
-
-    // The reconcile is async: from inside the runtime it refuses, from a worker thread it runs.
-    assert_eq!(
-        dispatch("steamlib_reconcile", &[valid_args("steamlib_reconcile")]),
-        Err("steamlib_reconcile:wrong-thread".to_string())
-    );
-    let worker = tokio::task::block_in_place(|| {
-        std::thread::spawn(|| dispatch("steamlib_reconcile", &[valid_args("steamlib_reconcile")]))
-            .join()
-            .expect("the worker did not panic")
-    });
-    let reply = worker.expect("the reconcile answers");
-    for key in [
-        "rev",
-        "upserts",
-        "surfaced",
-        "flippedNative",
-        "complete",
-        "skipped",
-    ] {
-        assert!(reply.get(key).is_some(), "the reply carries {key}");
-    }
-    assert!(rev(&reply) >= owner.rev().saturating_sub(1));
 }

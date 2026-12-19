@@ -39,13 +39,13 @@ use gamelib_log::{Level, Prefix};
 use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 
 use crate::inprocess_args::{
-    NileChangeInstallPathArgs, NileChangeVersionPinnedStatusArgs, NileImportArgs, NileRefreshArgs,
-    NileUninstallArgs,
+    NileChangeInstallPathArgs, NileChangeVersionPinnedStatusArgs, NileImportArgs,
+    NileMoveInstallArgs, NileRefreshArgs, NileUninstallArgs,
 };
 use crate::ipc_contract::{
     NileInstallArgs, NileInstallInfoArgs, NileInstallStateArgs, NileLibrarySnapshotArgs,
-    NileListUpdatesArgs, NileMoveInstallArgs, NileRefreshInstalledArgs, NileRepairArgs,
-    NileStopArgs, NileStopGameArgs, NileUpdateArgs,
+    NileListUpdatesArgs, NileRefreshInstalledArgs, NileRepairArgs, NileStopArgs, NileStopGameArgs,
+    NileUpdateArgs,
 };
 
 /// The one context, set once by [`install`].

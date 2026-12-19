@@ -138,6 +138,8 @@ function extractUnbounded(source: string): string[] {
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   nile_refresh:
     '98.2-16: the library refresh is native; `refresh_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  nile_move_install:
+    '98.2-20: moveInstall is native; `move_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   nile_import:
     '98.2-13: import is native; `import_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   nile_uninstall:
@@ -205,7 +207,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_NILE_UPDATE: 'unbounded',
   RUST_NILE_REPAIR: 'unbounded',
   RUST_NILE_STOP: 'bounded',
-  RUST_NILE_MOVE_INSTALL: 'unbounded',
   RUST_NILE_STOP_GAME: 'bounded'
 }
 
@@ -326,9 +327,10 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     // 98.2-11: 15 -> 13, the two uninstall channels are retired.
     // 98.2-13: 13 -> 12, the import channel is retired.
     // 98.2-16: 12 -> 11, the refresh channel is retired (the refresh is native).
-    expect(WIRE.size).toBeGreaterThanOrEqual(11)
+    // 98.2-20: 11 -> 10, the move channel is retired (the move is native).
+    expect(WIRE.size).toBeGreaterThanOrEqual(10)
     expect(OPS.length).toBeGreaterThanOrEqual(17)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(11)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(10)
     expect(ARMS).toEqual(expect.arrayContaining(['nile_library_snapshot']))
     expect(sliceSources).toHaveLength(6)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(
@@ -432,15 +434,7 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     )
   })
 
-  it("nile_move_install is sent the protected roots and no host (the census is the shell's, 92.3-13), and nile_stop_game is a launch-slice op (92.3-01)", () => {
-    const tuples = rustInvokeArgs as Record<string, z.ZodType>
-    const move = z.toJSONSchema(defined(tuples.nile_move_install, 'move'), {
-      io: 'input'
-    })
-    expect(propertyNames(move)).toEqual(
-      expect.arrayContaining(['protectedRoots'])
-    )
-    expect(propertyNames(move)).not.toContain('knownInstalls')
+  it('nile_stop_game is a launch-slice op, not a runner-host op (92.3-01)', () => {
     const launch = extractSliceList(
       defined(sliceSources[SLICE_FILES.indexOf('launch/mod.rs')], 'launch'),
       'ops'

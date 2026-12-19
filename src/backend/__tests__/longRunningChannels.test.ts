@@ -69,9 +69,7 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   // 98.1 (98.1-11): `syncSaves` left this list; the Rust native router answers it.
   'syncGOGSaves',
   // 98.2 (98.2-06): `launch` left this list; the Rust native router answers it.
-  // Phase 100 CR-02 (plan 100-11): the sidecar's moveInstall handler awaits the whole
-  // getGame(appName).moveInstall(path) copy, so a large move outlives the 60s bound.
-  'moveInstall',
+  // 98.2 (98.2-20): `moveInstall` left this list; the Rust native router answers it.
   // Phase 100 CR-02: steamRemoveAllCopies deletes every recorded install root. (`changeInstallPath` left at Phase 98 plan 98-12: it is a
   // native `app-shell` invoke, so no sidecar bound applies to it.)
   'steamRemoveAllCopies'
@@ -476,8 +474,8 @@ describe('REQ-34.2-12 main.rs LONG_RUNNING_CHANNELS exemption list (D-10)', () =
     expect(extractLongRunningChannels()).toContain('repair')
   })
 
-  test('Phase 100 CR-02 moveInstall is a member — the sidecar handler awaits the whole copy, so a large move outlives 60s', () => {
-    expect(extractLongRunningChannels()).toContain('moveInstall')
+  test('98.2-20 moveInstall is NOT a member — it is a native invoke, so no sidecar bound applies', () => {
+    expect(extractLongRunningChannels()).not.toContain('moveInstall')
   })
 
   test('Phase 98 (98-12) changeInstallPath is NOT a member — it is a native app-shell invoke, not a sidecar invoke', () => {

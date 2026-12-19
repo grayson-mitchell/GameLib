@@ -142,6 +142,8 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
     '98.2-13: import is native; `shortcuts_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   gog_refresh:
     '98.2-16: the library refresh is native; `refresh_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  gog_move_install:
+    '98.2-20: moveInstall is native; `move_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   gog_import:
     '98.2-13: import is native; `import_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   gog_uninstall:
@@ -225,7 +227,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_APPLY_MAC_ARCH: 'bounded',
   RUST_GOG_INSTALL: 'unbounded',
   RUST_GOG_UPDATE: 'unbounded',
-  RUST_GOG_MOVE_INSTALL: 'unbounded',
   RUST_GOG_REPAIR: 'unbounded',
   RUST_GOG_SYNC_SAVES: 'unbounded',
   RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded',
@@ -348,9 +349,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     // 98.2-11: 18 -> 16, the two uninstall channels are retired.
     // 98.2-13: 16 -> 13, the executable, product API and import channels are retired.
     // 98.2-16: 13 -> 12, the refresh channel is retired (the refresh is native).
-    expect(WIRE.size).toBeGreaterThanOrEqual(12)
+    // 98.2-20: 12 -> 11, the move channel is retired (the move is native).
+    expect(WIRE.size).toBeGreaterThanOrEqual(11)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(12)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(11)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

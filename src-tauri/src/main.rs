@@ -309,17 +309,8 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     "syncGOGSaves",
     // 98.2 (98.2-06): `launch` left this list. It is a native `steamlaunch` invoke now (`launch_native::launch`),
     // awaited for the whole session, so no sidecar transport bound applies to it.
-    // Phase 100 gap closure (100-REVIEW CR-02, plan 100-11). The sidecar's moveInstall handler
-    // (`installFlowRegistration.ts`, `deps.ipc.handle('moveInstall', ...)`) sends status 'moving'
-    // and then awaits the whole `getGame(appName).moveInstall(path)` copy before it settles, so
-    // the invoke lasts as long as the copy. At the 60s bound the renderer saw a rejection while
-    // the copy continued. Since Phase 100 the Location row catches that rejection, so it read
-    // "Move failed" with a Retry that could start a second move on the same install. The shape is
-    // the same as `uninstall`: arbitrarily long on a large install directory. Added on the
-    // handler's shape, like `uninstall` and the 2026-10-05 entries, NOT on a live timing;
-    // 100-HUMAN-UAT item 20 times a Move over 60s. A crashed sidecar still fails fast via
-    // `drain_pending_invokes`.
-    "moveInstall",
+    // 98.2 (98.2-20): `moveInstall` left this list. It is a native `game-actions` invoke now (`move_native::move_install`),
+    // awaited for the whole copy with no sidecar transport bound.
     // Phase 98 (98-12): `changeInstallPath` left this list. It is a native `app-shell` invoke now (the Rust
     // `game_native::change_install_path`: Epic and Amazon record the path through their crates in process, the other runners change
     // nothing), so no sidecar transport bound applies to it.
@@ -3389,8 +3380,9 @@ mod tests {
     #[test]
     fn install_location_and_remove_all_copies_channels_are_exempt() {
         // Phase 100 CR-02 (plan 100-11): each awaits work with no wall-clock ceiling of its own,
-        // so a 60s rejection would be a false failure in the Location row and the danger zone.
-        assert_eq!(timeout_for("moveInstall"), None);
+        // so a 60s rejection would be a false failure in the danger zone.
+        // 98.2 (98.2-20): `moveInstall` is a native invoke now, so the list no longer names it.
+        assert!(!LONG_RUNNING_CHANNELS.contains(&"moveInstall"));
         // Phase 98 (98-12): `changeInstallPath` is a native invoke now, so the list no longer names it.
         assert!(!LONG_RUNNING_CHANNELS.contains(&"changeInstallPath"));
         assert_eq!(timeout_for("steamRemoveAllCopies"), None);

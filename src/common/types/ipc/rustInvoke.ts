@@ -56,7 +56,6 @@ import {
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_MAC_ARCH,
-  RUST_STEAMLIB_RECONCILE,
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
@@ -85,8 +84,6 @@ import {
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_HANDOFF,
-  RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
@@ -135,7 +132,6 @@ import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_REPAIR,
-  RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_LEGENDARY_CLEANUP,
@@ -150,7 +146,6 @@ import {
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,
-  RUST_GOG_MOVE_INSTALL,
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
@@ -160,7 +155,6 @@ import {
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIST_UPDATES,
-  RUST_NILE_MOVE_INSTALL,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
@@ -245,11 +239,6 @@ const steamlibAppId = z
   .refine((v) => /^\d{1,10}$/.test(v), 'appId: 1 to 10 digits')
 const steamlibText = (max: number) =>
   z.string().refine((v) => v.length <= max, `at most ${max} characters`)
-/** The most entries one Refresh, and the most appIds one list, carries. */
-const STEAMLIB_MAX_ENTRIES = 20000
-const steamlibAppIds = z
-  .array(steamlibAppId)
-  .refine((v) => v.length <= STEAMLIB_MAX_ENTRIES, 'at most 20000 appIds')
 const steamlibAppArg = z.tuple([z.object({ appId: steamlibAppId }).strict()])
 // Phase 90 (90-14): the Steam services channels. A reason is one of the eight `AuthSessionReason` words; text is bounded.
 const steamsvcReason = z.enum([
@@ -545,30 +534,6 @@ const gogSaveLocation = z
   .strict()
 
 /**
- * What the sidecar sends of the GOG ops that delete or move an install (the crate's `RemovalInputs`, 92-23): the extra protected roots
- * only. The census (every other store's installs and each key's title) is the shell's since 92.3-13: it builds it from all five stores
- * and puts the install list and the titles into this object before the crate reads it, so a census the sidecar sent can never reach
- * a removal (T-92.3-38).
- */
-const gogRemoval = z
-  .object({
-    protectedRoots: z.array(z.string()).optional()
-  })
-  .strict()
-  .meta({ title: 'removal' })
-
-/**
- * Phase 92.3 (92.3-01, 92.3-13): what `nile_move_install` is sent of the crate's `MoveInputs`: the extra protected roots. The census
- * (`null` when a store could not be listed, which refuses the move) is the shell's. The shell sends no runner host.
- */
-const nileMoveInputs = z
-  .object({
-    protectedRoots: z.array(z.string()).optional()
-  })
-  .strict()
-  .meta({ title: 'inputs' })
-
-/**
  * 98.2-10: the one object `app_uninstall` is sent: what the renderer's `uninstall` carries, by name. Temporary: 98.3
  * retires it with the recovery flow that is its only sender.
  */
@@ -827,17 +792,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_STEAMLIB_RECONCILE]: z.tuple([
-    z
-      .object({
-        roots: pollRoots,
-        mode: z.enum(['boot', 'focus', 'afterRefresh', 'restoreLocal']),
-        appIds: steamlibAppIds.optional(),
-        inFlight: steamlibAppIds,
-        bridgeAllowlist: steamlibAppIds.optional()
-      })
-      .strict()
-  ]),
   [RUST_STEAMLIB_SESSION_NATIVE]: z.tuple([
     z
       .object({
@@ -967,18 +921,6 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   [RUST_STEAMINSTALL_VALIDATE]: steaminstallAppArg,
-  [RUST_STEAMINSTALL_HELPER_REQUEST]: z.tuple([
-    z
-      .object({
-        kind: z.enum(['install', 'move']),
-        appId: steaminstallAppId,
-        libraryPath: steaminstallOptPath,
-        wait: z.boolean().optional(),
-        addLibrary: z.boolean().optional()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMINSTALL_LIBRARY_TARGETS]: empty,
   [RUST_STEAMINSTALL_READ_ACF_INSTALLDIR]: steaminstallAcfArg,
   [RUST_STEAMINSTALL_PRESCREEN]: z.tuple([
     z.object({ appId: steaminstallAppId, opts: steaminstallDepotOpts }).strict()
@@ -1504,16 +1446,6 @@ export const rustInvokeArgs = {
   [RUST_LEGENDARY_REPAIR]: z.tuple([
     z.object({ appName: z.string() }).strict()
   ]),
-  [RUST_LEGENDARY_MOVE_INSTALL]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        newInstallPath: z.string()
-        // The census (every store's installs but this title's own, D-48 D; `null` when a store could not be listed, and the old
-        // folder is then not deleted, D-30) is the shell's since 92.3-13: it puts the install list here before the crate reads it.
-      })
-      .strict()
-  ]),
   [RUST_LEGENDARY_SYNC_SAVES]: z.tuple([
     z
       .object({
@@ -1595,11 +1527,6 @@ export const rustInvokeArgs = {
       .nullish()
       .meta({ title: 'overwrites' })
   ]),
-  [RUST_GOG_MOVE_INSTALL]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.string().meta({ title: 'newInstallPath' }),
-    gogRemoval
-  ]),
   [RUST_GOG_REPAIR]: z.tuple([z.string().meta({ title: 'appName' })]),
   // The save op (92-22): `locations: null` is the TS `undefined`. The crate bounds every text (4096 UTF-16 units, no NUL) and the lists
   // (1024), and checks the direction word again. (`gog_default_save_paths`, the other save op, is reached natively since 92.3-11.)
@@ -1653,11 +1580,6 @@ export const rustInvokeArgs = {
     z.boolean().meta({ title: 'state' })
   ]),
   [RUST_NILE_LIST_UPDATES]: empty,
-  [RUST_NILE_MOVE_INSTALL]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.string().meta({ title: 'newInstallPath' }),
-    nileMoveInputs
-  ]),
   [RUST_NILE_REFRESH_INSTALLED]: empty,
   [RUST_NILE_REPAIR]: z.tuple([z.string().meta({ title: 'appName' })]),
   [RUST_NILE_STOP]: z.tuple([z.string().meta({ title: 'appName' })]),

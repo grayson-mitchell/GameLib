@@ -1527,16 +1527,6 @@ pub(crate) mod tests {
             ),
             ("steaminstall_handoff", rpc_steaminstall_handoff, app()),
             (
-                "steaminstall_helper_request",
-                rpc_steaminstall_helper_request,
-                vec![json!({ "kind": "install", "appId": "70" })],
-            ),
-            (
-                "steaminstall_library_targets",
-                rpc_steaminstall_library_targets,
-                vec![],
-            ),
-            (
                 "steaminstall_prescreen",
                 rpc_steaminstall_prescreen,
                 vec![json!({ "appId": "70", "opts": depot_opts() })],

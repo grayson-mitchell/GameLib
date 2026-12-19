@@ -633,7 +633,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.2-13 (2026-12-19): 210 -> 202, the three runner imports, the GOG executable and product API, the Epic status,
     // shortcuts add and settings config write arms retired (the import is native). Measured 202.
     // 98.2-16 (2026-12-20): 202 -> 196, the six refresh arms retired (the refresh is native). Measured 196.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(196)
+    // 98.2-20 (2026-12-20): 196 -> 190, the three runner moves, the two Steam helper ops and the Steam reconcile arms
+    // retired (the move is native). Measured 190.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(190)
     expect(router).not.toContain('_ =>')
   })
 
@@ -840,7 +842,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // crate's `tests/bridge_running.rs` and `steamlib_dispatch::tests` drive the op and the EOF clear.
       'steamlib_install_clear',
       'steamlib_mac_arch',
-      'steamlib_reconcile',
       'steamlib_session_native',
       'steamlib_snapshot',
       'steamlib_uninstall_observe',
@@ -860,8 +861,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steaminstall_delete_cancelled',
       'steaminstall_detect_updates',
       'steaminstall_handoff',
-      'steaminstall_helper_request',
-      'steaminstall_library_targets',
       'steaminstall_prescreen',
       'steaminstall_queue_head_installed',
       'steaminstall_read_acf_installdir',
@@ -1086,7 +1085,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'legendary_library_snapshot',
       // Phase 91.1 plans 21-23: the thin legendary stub's rustInvoke channels. PROVEN: `legendary_dispatch::tests` and the crate's own op tests; this gate only pins that no OTHER, undeclared arm has crept in.
       'legendary_repair',
-      'legendary_move_install',
       'legendary_import',
       'legendary_sync_saves',
       'legendary_refresh_installed',
@@ -1112,7 +1110,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 92.1 plan 02 (2026-12-13): nine more GOG channels (install, update, move_install, repair, import, force_uninstall, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
       'gog_install',
       'gog_update',
-      'gog_move_install',
       'gog_repair',
       'gog_import',
       'gog_sync_saves',
@@ -1128,7 +1125,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'nile_repair',
       'nile_stop',
       'nile_import',
-      'nile_move_install',
       'nile_stop_game',
       // Phase 92.3 plan 06: the sideload ops the 92.3 router reaches over `rustInvoke` (`sideload_dispatch::rpc_sideload_op`). PROVEN: `sideload_dispatch::tests` drives the not-ready and fixed bad-args answers and the crate op over an installed context; `sideloadChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
       'sideload_stop',

@@ -71,8 +71,8 @@ const ROUTED_OPS = OPS.filter((op) => !RETIRED_OPS.includes(op))
 describe('steamlib channel parity (plan 89-12)', () => {
   it('anti-vacuity: extraction found the ops and the extractor rejects a missing const', () => {
     // The sixteen channels of the plan, plus steamlib_update_needs_pics (89-10's handoff, for 89-19's batched PICS shim),
-    // plus steamlib_bridge_running (90.2-07, ruling 5).
-    expect(OPS).toHaveLength(18)
+    // plus steamlib_bridge_running (90.2-07, ruling 5). 98.2-20: 18 -> 17, steamlib_reconcile deleted (no caller left).
+    expect(OPS).toHaveLength(17)
     expect(RETIRED_OPS).toEqual([
       'steamlib_apply_refresh',
       'steamlib_bridge_installed',

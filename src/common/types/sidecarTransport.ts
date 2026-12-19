@@ -778,9 +778,6 @@ export const RUST_STEAMLIB_INSTALL_CLEAR = 'steamlib_install_clear' as const
 /** Rust-side channel name: `steamlib_mac_arch`. The Mach-O arch group: `check` answers `{ needed }`, `verdict` and `seedKnownFix` answer `{ rev, entry }`. Args `{ appId, op: 'check' | 'verdict' | 'seedKnownFix', source?, verdict?, saysMac32? }`. */
 export const RUST_STEAMLIB_MAC_ARCH = 'steamlib_mac_arch' as const
 
-/** Rust-side channel name: `steamlib_reconcile`. Runs one bounded install-state reconcile (boot, focus, after a Refresh, restore-local). Args `{ roots, mode, appIds?, inFlight, bridgeAllowlist? }`; answers `{ rev, upserts, surfaced, flippedNative, complete, skipped }`. */
-export const RUST_STEAMLIB_RECONCILE = 'steamlib_reconcile' as const
-
 // 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamlib_resume` is retired as a rustInvoke channel. Its TS shim left
 // with its last caller in 90.1-26; `gamelib-steaminstall` writes the resume breadcrumbs on the owner in process, so the
 // crate op stays for that caller. `steamLibChannelParity.test.ts` names it as retired.
@@ -860,14 +857,6 @@ export const RUST_STEAMINSTALL_UNINSTALL_NATIVE =
 
 /** Rust-side channel name: `steaminstall_validate`. Verifies a Steam-registered game through Steam (the helper's `--wait`, else `steam://validate`). Args `{ appId }`; answers an `ExecResult` or rejects with the TS message. Unbounded; `steaminstall_cancel` ends the wait. */
 export const RUST_STEAMINSTALL_VALIDATE = 'steaminstall_validate' as const
-
-/** Rust-side channel name: `steaminstall_helper_request`. One InstallApp or MoveApp request to running Mac Steam through the bundled helper (no channel names the helper). Args `{ kind, appId, libraryPath?, wait?, addLibrary? }`; answers the helper outcome. Unbounded. */
-export const RUST_STEAMINSTALL_HELPER_REQUEST =
-  'steaminstall_helper_request' as const
-
-/** Rust-side channel name: `steaminstall_library_targets`. The registered Steam libraries an install can target. No args; answers `SteamLibraryTarget[]`. */
-export const RUST_STEAMINSTALL_LIBRARY_TARGETS =
-  'steaminstall_library_targets' as const
 
 /** Rust-side channel name: `steaminstall_read_acf_installdir`. The ACF's `installdir` for an app. Args `{ steamappsDir, appId }`; answers a string or `null`. */
 export const RUST_STEAMINSTALL_READ_ACF_INSTALLDIR =
@@ -1224,10 +1213,6 @@ export const RUST_LEGENDARY_LIST_UPDATEABLE =
  */
 export const RUST_LEGENDARY_REPAIR = 'legendary_repair' as const
 /**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_move_install` op. It takes `[{ appName, newInstallPath }]` (an absolute parent folder) and answers `{ status: "done" | "error", error? }`: the install moves (rsync, `mv -f`, or robocopy on Windows) and the new path is recorded; `progressUpdate` messages report the move. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it copies the whole install. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_MOVE_INSTALL = 'legendary_move_install' as const
-/**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_sync_saves` op. It takes `[{ appName, arg, path }]` (`arg` one of legendary's five sync options, `path` empty or absolute) and answers everything legendary printed, or `No path provided.` for an empty path. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a cloud-save sync uploads or downloads the save files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
 export const RUST_LEGENDARY_SYNC_SAVES = 'legendary_sync_saves' as const
@@ -1298,10 +1283,6 @@ export const RUST_GOG_INSTALL = 'gog_install' as const
  */
 export const RUST_GOG_UPDATE = 'gog_update' as const
 /**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_move_install` op. It takes `[appName, newInstallPath, removal]` (`removal` is the census `{ knownInstalls: [{ key, path }] | null, protectedRoots?, knownTitles? }` the TS facade passes until 92.2; a `null` census refuses the delete of the old folder) and answers `{ status: 'done' | 'error', error? }`. The shell appends the runner host. Rejections: `gog_move_install:failed` (a setup that failed after the move) `| :could-not-start | :already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it copies the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
- */
-export const RUST_GOG_MOVE_INSTALL = 'gog_move_install' as const
-/**
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_repair` op. It takes `[appName]` and answers the run's `{ stdout, stderr, fullCommand, error?, abort? }` (or `{ stderr, stdout }` when there are no credentials). The shell appends the runner host. Rejections: `gog_repair:already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it verifies and re-downloads the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
  */
 export const RUST_GOG_REPAIR = 'gog_repair' as const
@@ -1337,10 +1318,6 @@ export const RUST_NILE_INSTALL_STATE = 'nile_install_state' as const
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_list_updates` op. It takes `[]` and answers an array of the app names nile reports updateable. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it asks Amazon about every installed game. Its caller is the 92.3 router.
  */
 export const RUST_NILE_LIST_UPDATES = 'nile_list_updates' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_move_install` op. It takes `[appName, newInstallPath, { knownInstalls, protectedRoots? }]` and answers `{ status: 'done' | 'error', error? }`. The census is the caller's and the shell sends NO runner host: `knownInstalls` is `[{ key, path }]` read from every other store, or `null` when a store could not be listed, which refuses the move (92.3-13 moves the census to the shell). Unbounded (`UNBOUNDED_RUST_CHANNELS`): it copies the install folder. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_MOVE_INSTALL = 'nile_move_install' as const
 /**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` is read into the installed map again. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
@@ -1616,7 +1593,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_MAC_ARCH,
-  RUST_STEAMLIB_RECONCILE,
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
@@ -1633,8 +1609,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_VALIDATE,
-  RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMLAUNCH_PLAY,
@@ -1689,7 +1663,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_REPAIR,
-  RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_LEGENDARY_CLEANUP,
@@ -1704,7 +1677,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,
-  RUST_GOG_MOVE_INSTALL,
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
@@ -1714,7 +1686,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIST_UPDATES,
-  RUST_NILE_MOVE_INSTALL,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
@@ -1806,7 +1777,6 @@ export const RUST_STEAMLIB_CHANNELS = [
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_INSTALL_SET,
   RUST_STEAMLIB_MAC_ARCH,
-  RUST_STEAMLIB_RECONCILE,
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE
@@ -1829,8 +1799,6 @@ export const RUST_STEAMINSTALL_CHANNELS = [
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_HANDOFF,
-  RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,

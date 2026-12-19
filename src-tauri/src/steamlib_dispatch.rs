@@ -2,8 +2,8 @@
 //! rustInvoke channels, and the owner's lifecycle.
 //!
 //! Channels: each validates through its generated Args struct, then calls the Tauri-free `gamelib-steamlib`
-//! dispatch on the calling worker thread (`steamlib_reconcile` blocks on the owner's runtime and answers
-//! `wrong-thread` if called from inside one). There is no sidecar fallback for these channels.
+//! dispatch on the calling worker thread. There is no sidecar fallback for these channels. The install-state
+//! reconcile is not a channel (98.2-20): `steam_reconcile` and the move call the owner's `reconcile` directly.
 //!
 //! Lifecycle: [`install_steamlib_owner`] opens the owner at boot on the process's store host and the steampoll
 //! runtime (a multi-thread one), before the poll host, and installs the facade the channels answer from;
@@ -50,11 +50,6 @@ pub(crate) fn rpc_steamlib_install_set(args: &[Value]) -> Result<Value, String> 
 pub(crate) fn rpc_steamlib_mac_arch(args: &[Value]) -> Result<Value, String> {
     SteamlibMacArchArgs::from_args(args)?;
     gamelib_steamlib::dispatch::dispatch("steamlib_mac_arch", args)
-}
-
-pub(crate) fn rpc_steamlib_reconcile(args: &[Value]) -> Result<Value, String> {
-    SteamlibReconcileArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_reconcile", args)
 }
 
 pub(crate) fn rpc_steamlib_session_native(args: &[Value]) -> Result<Value, String> {
@@ -180,7 +175,7 @@ fn open_and_install(
     host: Arc<dyn OwnerHost>,
     shutdown: Shutdown,
 ) -> Option<Owner> {
-    // The steampoll runtime is a multi-thread one: `steamlib_reconcile` blocks on the owner's handle.
+    // The steampoll runtime is a multi-thread one: the reconcile passes block on the owner's handle.
     let handle = gamelib_steampoll::runtime::handle();
     let owner = match Owner::open_with_shutdown(
         store_host,
