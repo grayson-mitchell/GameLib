@@ -47,3 +47,5 @@ Done in 98.2-01 (2026-12-19). `RoutedHooks` answers `unavailable` for presence o
 whole `launchManagerCall` channel, `presenceHookRunner`, `funnelHooks.ts` and `buildLaunchHooks` are deleted. The
 Steam-only arms were confirmed unreachable and went with the channel; the funnel now refuses a Steam game at its entry.
 `launchHookChannelRetired.test.ts` keeps the names out of code.
+
+Closed by 98.2-01, commit `745b0ff9ec`.

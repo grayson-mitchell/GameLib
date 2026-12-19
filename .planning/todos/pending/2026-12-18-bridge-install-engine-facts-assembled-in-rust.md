@@ -29,3 +29,16 @@ its inputs first would be thrown away.
 
 The Rust bridge install orchestrator gathers those facts in Rust, reusing the `wine_facts` reads where they
 overlap, and `steamEngineFacts` and `steamPrepareFacts` are deleted with the driver.
+
+## What is left after 98.2 (98.2-25, 2026-12-20)
+
+The text above still holds: `bridgeInstallDriver.ts` still spreads `steamEngineFacts` and `steamPrepareFacts`. The
+rest of the TypeScript fact assembly:
+
+- The Epic and GOG `stop()` paths (`legendaryRouterGame.ts`, `gogRouterGame.ts`) still read the game's settings and
+  `isNative()` in TypeScript to run `shutdownWine`. 98.3 ports them with the `kill` channel.
+- The `getBottleGameSettings` overlay (`steam/bridge/bottleGameSettings.ts`), the bottle arm of the Steam router's
+  `getSettings`. Its schedule row dates it 98.4, when `protocol.ts` stops calling `getSettings`.
+
+Gone since 98.1: the `launch_facts` hook was deleted with the launch hook channel in 98.2-01, and `importGame`'s engine
+settings assembly went with the TypeScript import in 98.2-13.

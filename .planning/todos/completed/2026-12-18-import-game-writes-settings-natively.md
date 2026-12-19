@@ -42,3 +42,6 @@ import chose. `importGame` is still sidecar-served until 98.2.
 
 The import writes its keys through `write_game_config` in process and keeps the failure arm (98.2-12). The
 `settings_write_config` wire and `apply_write_config` are retired (98.2-13). The launch barrier has its own todo.
+
+Closed by 98.2-12, commit `88b92bdf45` (the import writes through `write_game_config`), and 98.2-13, commit
+`864074f422` (the wires are retired).

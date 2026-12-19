@@ -27,3 +27,8 @@ missed by that launch.
 The native `launch` handler awaits `settings_native::settings_barrier(&ctx)` before it reads any global or
 per-game setting. Add a test like `a_read_sent_after_a_set_answers_the_new_value`: send `setSetting` over a
 slow slice worker, then launch, and assert the launch saw the new value.
+
+## Resolution
+
+Closed by 98.2-05, commit `d8f25a6ddd`: the shared launch body (`launch_native::run_launch`) waits on
+`settings_barrier` before anything reads a setting. Its test landed in commit `9c7dbcab49`.

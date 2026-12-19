@@ -56,3 +56,9 @@ Updated by 98-13 (2026-12-18).
   `ORPHANS_OWNED_LATER` (`src/backend/__tests__/rustInvokeOrphanCensus.test.ts`) with owner 98.2; retire each with the launch
   TypeScript 98.2 deletes, keeping any in-process function a Rust caller uses (`steambridge_dispatch.rs` uses
   `launch_check_wine_before_launch`). The census fails if one gains a caller or is retired without its entry going.
+
+## Resolution
+
+Closed by 98.2-02 (2026-12-19), commit `2c951e0bfb`: the twelve launch-path channels are retired, and with the three
+98-13 retired (above) all fifteen are gone. Checked at the 98.2 close (98.2-25): no `RUST_*` constant of the fifteen is
+left under `src/` or `src-tauri/`.
