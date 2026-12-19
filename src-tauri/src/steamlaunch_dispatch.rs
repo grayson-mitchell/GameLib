@@ -2727,9 +2727,9 @@ mod tests {
         );
     }
 
-    /// `getSteamDeleteRoute` over the scripted hosts: the library entry's install path in the system Steam library
-    /// (no `libraryfolders.vdf` under the empty `defaultSteamPath`) resolves native, so the settings and the pending
-    /// record decide; a path outside every root, or none, is closed.
+    /// `getSteamDeleteRoute` over the scripted hosts: the library entry's install path in a library that the
+    /// `libraryfolders.vdf` under `defaultSteamPath` lists resolves native, so the settings and the pending record
+    /// decide; a path outside every root, or none, is closed.
     #[test]
     fn steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record() {
         let registry = OpRegistry::new(Shutdown::new());
@@ -2743,9 +2743,29 @@ mod tests {
             )
             .expect("a reply")
         };
-        let native_copy = |settings: Value| {
+        // A Steam root in a temporary home: the system library exists on Linux only.
+        let home = gamelib_testutil::FakeHome::new("steam-delete-route-");
+        let steam = home.root().join("Steam");
+        std::fs::create_dir_all(steam.join("steamapps")).expect("a steamapps folder");
+        let steam_path = steam.to_string_lossy().into_owned();
+        std::fs::write(
+            steam.join("steamapps").join("libraryfolders.vdf"),
+            format!(
+                "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
+                steam_path.replace('\\', "\\\\")
+            ),
+        )
+        .expect("a libraryfolders.vdf");
+        let install_path = steam
+            .join("steamapps")
+            .join("common")
+            .join("Dota")
+            .to_string_lossy()
+            .into_owned();
+        let native_copy = |mut settings: Value| {
             let mut fake = Fake::new(Join::Launched);
-            fake.install_path = Some("/usr/share/steam/steamapps/common/Dota".into());
+            fake.install_path = Some(install_path.clone());
+            settings["defaultSteamPath"] = json!(steam_path);
             fake.settings = Some(settings);
             fake
         };
