@@ -10,7 +10,6 @@
  * TypeScript leg until 98, H2); `nileRouter.test.ts` holds it to the thin shape and to the TypeScript manager's recorded answers. Exit
  * contract: no timers, no handles, no work at import, no module-level state.
  */
-import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
 import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
 import type { Game } from 'common/types/game_manager'
@@ -154,16 +153,5 @@ export class NileRouterGame implements Game {
         )
       }
     }
-  }
-
-  isGameAvailable(): Promise<boolean> {
-    const info = this.getGameInfo()
-    return Promise.resolve(
-      Boolean(
-        info.is_installed &&
-        info.install.install_path &&
-        existsSync(info.install.install_path)
-      )
-    )
   }
 }

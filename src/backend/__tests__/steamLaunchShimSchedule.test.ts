@@ -105,27 +105,22 @@ const MEMBER_READ_USERS = {
   // 90.2-25: games.ts, gameLaunch.ts, gameEligibility.ts, the route shells and directLaunch/ are deleted; the router is
   // the last reader of the eligibility rule (its two halves are private to memberReads.ts now, nothing else names them).
   isBottleEligibleFromMirror: [ROUTER],
-  isNativeFromMirror: [ROUTER],
   // library/index.ts: LibraryManager.getGameInfo, the same mirror read (90.2-24, no SteamGame built for it).
-  findSteamGameInfo: [`${STEAM_DIR}/library/index.ts`, ROUTER],
-  isSteamGameAvailable: [ROUTER]
+  findSteamGameInfo: [`${STEAM_DIR}/library/index.ts`, ROUTER]
 } satisfies Record<string, readonly string[]>
 
 /**
  * 98-03 (2026-12-18): the sub-phase that deletes each member read's last caller, by the router member that reaches it:
  * - isBottleEligibleFromMirror 98.4: the router getSettings (bottle arm), last called by `protocol.ts` (98.4).
- * - isNativeFromMirror 98.2: the router isNative, called by the launch hooks (`launchrust/funnelHooks.ts`, 98.2) and the settings and
- *   engine fact readers (98.1); the `isNative` channel is native (98-12) and the router member stays for those callers.
  * - findSteamGameInfo 98.4: the router getGameInfo, last called by `protocol.ts` and the quit handler's `gameTitle` (98.4).
+ * - (Phase 98.2 plan 98.2-25, 2026-12-20) `isNativeFromMirror` and `isSteamGameAvailable` are deleted: the callers of the
+ *   router's isNative (the launch hooks, the fact readers) and isGameAvailable (the auto-update loop) are gone. isNative
+ *   negates `isBottleEligibleFromMirror` itself, and isGameAvailable left the `Game` interface and every router.
  * - (Phase 98 plan 98-12, 2026-12-18) `steamExtraInfo` was dated 98 and is deleted with the router getExtraInfo: the `getExtraInfo` channel is native and no TS read it.
- * - isSteamGameAvailable 98.2: the router isGameAvailable, called by the auto-update loop in `storeManagers/index.ts` (98.2); the
- *   `isGameAvailable` channel is native (98-12) and the router member stays for that caller.
  */
 const MEMBER_READ_DELETED_BY = {
   isBottleEligibleFromMirror: 98.4,
-  isNativeFromMirror: 98.2,
-  findSteamGameInfo: 98.4,
-  isSteamGameAvailable: 98.2
+  findSteamGameInfo: 98.4
 } satisfies Record<keyof typeof MEMBER_READ_USERS, number>
 
 const HANDLE_USERS = [
@@ -435,9 +430,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     [
       [
         'isBottleEligibleFromMirror',
-        'the bottle-eligibility verdict the launch, install, uninstall, settings and direct-launch reads branch on'
-      ],
-      ['isNativeFromMirror', 'SteamGame.isNative(), sync, for launcher.ts']
+        'the bottle-eligibility verdict the launch, install, uninstall, settings and direct-launch reads branch on, negated by SteamGame.isNative()'
+      ]
     ] as const
   ).map(
     ([name, why]): ScheduleRow => ({
@@ -459,10 +453,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
       [
         'findSteamGameInfo',
         'SteamGame.findGameInfo()/getGameInfo(): the library mirror entry, firing steamlaunchEnrich on the need test'
-      ],
-      [
-        'isSteamGameAvailable',
-        'SteamGame.isGameAvailable(): installed and on disk'
       ]
     ] as const
   ).map(

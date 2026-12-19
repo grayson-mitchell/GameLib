@@ -299,7 +299,6 @@ describe('sideloadedStoreView (Decision F): reads only', () => {
     r.library().getListOfGames()
     r.game().getGameInfo()
     r.game().isNative()
-    await r.game().isGameAvailable()
     expect(r.calls).toEqual([])
   })
 })
@@ -324,16 +323,6 @@ describe('SideloadRouterGame: stop', () => {
 })
 
 describe('SideloadRouterGame: the fixed members', () => {
-  test('isGameAvailable: a browser game is, a file that exists is, nothing else is', async () => {
-    const browser = entry({ install: { platform: 'Browser', is_dlc: false } })
-    expect(await rig({}, [browser]).game().isGameAvailable()).toBe(true)
-    const here = entry({ install: { executable: __filename, is_dlc: false } })
-    expect(await rig({}, [here]).game().isGameAvailable()).toBe(true)
-    const gone = entry({ install: { executable: '/no/such/file' } })
-    expect(await rig({}, [gone]).game().isGameAvailable()).toBe(false)
-    expect(await rig({}, []).game().isGameAvailable()).toBe(false)
-  })
-
   test('the members a sideloaded game never had answer as the TS did and warn once', async () => {
     const r = rig()
     const g = r.game()

@@ -1,7 +1,7 @@
 /**
  * The sync member reads (Phase 90.2, 90.2-23, T-90.2-53).
  *
- * Parity: the TS bottle-eligibility rule (`isNativeFromMirror`, `isBottleEligibleFromMirror`) is a copy of Rust's one
+ * Parity: the TS bottle-eligibility rule (`isBottleEligibleFromMirror`, negated for `is-native`) is a copy of Rust's one
  * rule, so it is replayed over every recorded `golden/route` case whose op is `is-native` or `bottle-eligible`: the
  * mirror is seeded from the case's `seed.metadata`, the host from its `platform`, and the TS answer must equal the
  * recorded one. A case whose recording changed the game's metadata drove a platform capture (the async path, not the
@@ -12,21 +12,15 @@
  * never awaits it, and logs a miss once per appId.
  *
  * No module mocks (the backend DI ratchet): the host is `jest.replaceProperty` on the environment module, the logger a
- * `jest.spyOn`, and the install path a real temp directory that the availability test removes.
+ * `jest.spyOn`.
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ManagerDeps } from 'backend/services/types'
 import * as environment from 'backend/constants/environment'
 import * as logger from 'backend/logger'
 import { RUST_STEAMLAUNCH_ENRICH } from 'common/types/sidecarTransport'
-import {
-  findSteamGameInfo,
-  isBottleEligibleFromMirror,
-  isNativeFromMirror,
-  isSteamGameAvailable
-} from '../memberReads'
+import { findSteamGameInfo, isBottleEligibleFromMirror } from '../memberReads'
 
 let mockLogWarning: jest.SpyInstance
 
@@ -95,7 +89,7 @@ function recordedAnswer(step: GoldenStep): boolean {
 
 function tsAnswer(step: GoldenStep, deps: ManagerDeps): boolean {
   return step.op === 'is-native'
-    ? isNativeFromMirror(deps, step.input.appId)
+    ? !isBottleEligibleFromMirror(deps, step.input.appId)
     : isBottleEligibleFromMirror(deps, step.input.appId)
 }
 
@@ -237,22 +231,4 @@ describe('findSteamGameInfo', () => {
   })
 
   // Phase 98 (98-12): `steamExtraInfo` is deleted with the native `getExtraInfo` channel (Rust notes the game-page trigger itself).
-
-  it('isSteamGameAvailable answers installed-and-on-disk only', async () => {
-    const installPath = mkdtempSync(join(tmpdir(), 'gamelib-member-reads-'))
-    const onDisk = { ...ENTRY, install: { install_path: installPath } }
-    try {
-      const { deps } = libraryDeps(
-        { '400': onDisk, '401': { ...onDisk, is_installed: false } },
-        { '400': CAPTURED, '401': CAPTURED }
-      )
-      await expect(isSteamGameAvailable(deps, '400')).resolves.toBe(true)
-      await expect(isSteamGameAvailable(deps, '401')).resolves.toBe(false)
-      await expect(isSteamGameAvailable(deps, '402')).resolves.toBe(false)
-      rmSync(installPath, { recursive: true, force: true })
-      await expect(isSteamGameAvailable(deps, '400')).resolves.toBe(false)
-    } finally {
-      rmSync(installPath, { recursive: true, force: true })
-    }
-  })
 })

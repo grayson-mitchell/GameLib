@@ -207,27 +207,6 @@ describe('LegendaryRouterGame members', () => {
     expect(crossover.game().isNative()).toBe(false)
   })
 
-  test('isGameAvailable reads the mirror entry and the install folder', async () => {
-    const r = rig()
-    seed(r.mirror, [
-      legendaryGameInfoFixture({
-        app_name: APP,
-        is_installed: true,
-        install: { install_path: __dirname }
-      }),
-      legendaryGameInfoFixture({
-        app_name: 'Gone',
-        is_installed: true,
-        install: { install_path: '/definitely/not/here' }
-      }),
-      legendaryGameInfoFixture({ app_name: 'Not', is_installed: false })
-    ])
-    expect(await r.game().isGameAvailable()).toBe(true)
-    expect(await r.game('Gone').isGameAvailable()).toBe(false)
-    expect(await r.game('Not').isGameAvailable()).toBe(false)
-    expect(await r.game('Unknown').isGameAvailable()).toBe(false)
-  })
-
   test('stop ends the tracked run and shuts Wine down for a title that is not native', async () => {
     const kill = jest.spyOn(launchRunner, 'trackedKill').mockResolvedValue(null)
     jest

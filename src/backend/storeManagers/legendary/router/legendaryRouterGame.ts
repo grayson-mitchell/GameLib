@@ -8,7 +8,6 @@
  * `legendaryShimSchedule.test.ts` schedules it `deletedBy: 98`, with `LegendaryRouterLibrary`; `legendaryRouter.test.ts` holds it
  * to the thin shape. Exit contract: no timers, no handles, no work at import, no module-level state.
  */
-import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
 import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
 import type { LegendaryGameInfo } from 'common/types/legendary'
@@ -149,16 +148,5 @@ export class LegendaryRouterGame implements Game {
       )
       await shutdownWine(this.deps, gameSettings)
     }
-  }
-
-  isGameAvailable(): Promise<boolean> {
-    const info = this.deps.legendaryRuntime.mirror.getGame(this.appName)
-    return Promise.resolve(
-      Boolean(
-        info?.is_installed &&
-        info.install.install_path &&
-        existsSync(info.install.install_path)
-      )
-    )
   }
 }

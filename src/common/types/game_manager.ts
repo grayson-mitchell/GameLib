@@ -71,7 +71,6 @@ export interface Game {
     gogSaves?: GOGCloudSavesLocation[]
   ) => Promise<string>
   stop: (stopWine?: boolean) => Promise<void>
-  isGameAvailable: () => Promise<boolean>
 }
 
 export interface LibraryManager {

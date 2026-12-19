@@ -9,7 +9,6 @@
  * holds it to the thin shape and to what the TypeScript manager answered. Exit contract: no timers, no handles, no work at import, no
  * module-level state.
  */
-import { existsSync } from 'graceful-fs'
 import type {
   ExecResult,
   GameInfo,
@@ -41,15 +40,6 @@ export class SideloadRouterGame implements Game {
   async getSettings(): Promise<GameSettings> {
     const gameConfig = this.deps.gameConfigs.get(this.appName)
     return await gameConfig.getSettings()
-  }
-
-  /** A browser game is available, one with an executable is when the file is there, and one with neither is not (the TS never answered). */
-  isGameAvailable(): Promise<boolean> {
-    const { install } = this.getGameInfo()
-    if (install?.platform === 'Browser') return Promise.resolve(true)
-    return Promise.resolve(
-      Boolean(install?.executable && existsSync(install.executable))
-    )
   }
 
   /** A sideloaded game's launch is Rust's Play funnel (`SideloadHooks`, 92.3-10); nothing in TS asks one to launch. */

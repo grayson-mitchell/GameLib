@@ -22,12 +22,7 @@ import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamGameHandle } from './steamGameHandle'
-import {
-  findSteamGameInfo,
-  isBottleEligibleFromMirror,
-  isNativeFromMirror,
-  isSteamGameAvailable
-} from './memberReads'
+import { findSteamGameInfo, isBottleEligibleFromMirror } from './memberReads'
 import {
   steamlaunchInstall,
   steamlaunchPlay,
@@ -121,9 +116,12 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     return 'status' in result ? null : result
   }
 
-  /** Sync, so it reads the metadata mirror (the TS copy of Rust's `route::is_native`). */
+  /**
+   * Sync, so it reads the metadata mirror (the TS copy of Rust's `route::is_native`), per OS (D-11): true unless the game
+   * is bottle-eligible, which off macOS none is.
+   */
   isNative(): boolean {
-    return isNativeFromMirror(this.deps, this.appId)
+    return !isBottleEligibleFromMirror(this.deps, this.appId)
   }
 
   /** One press of Play, in Rust (`steamlaunch_play`, D-04): the launch's own boolean (the bridge head is Rust's too). */
@@ -186,9 +184,5 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     if (!('stopped' in before) || before.stopped !== null) return
     if (await stopBridgeSession(this)) return
     await steamlaunchStop(this.deps, this.appId, 'after-bridge')
-  }
-
-  isGameAvailable(): Promise<boolean> {
-    return isSteamGameAvailable(this.deps, this.appId)
   }
 }

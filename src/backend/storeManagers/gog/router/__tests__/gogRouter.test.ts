@@ -341,22 +341,6 @@ describe('GogRouterGame members', () => {
     expect(logWarning).toHaveBeenCalledTimes(1)
   })
 
-  test('isGameAvailable reads the mirror entry and the install folder', async () => {
-    const r = rig()
-    expect(await r.game().isGameAvailable()).toBe(false)
-    seed(r.mirror, [
-      entry({
-        is_installed: true,
-        install: { install_path: '/definitely/not/here' }
-      })
-    ])
-    expect(await r.game().isGameAvailable()).toBe(false)
-    seed(r.mirror, [
-      entry({ is_installed: true, install: { install_path: __dirname } })
-    ])
-    expect(await r.game().isGameAvailable()).toBe(true)
-  })
-
   test('stop ends the tracked run and shuts Wine down for a title that is not native', async () => {
     const kill = jest.spyOn(launchRunner, 'trackedKill').mockResolvedValue(null)
     jest

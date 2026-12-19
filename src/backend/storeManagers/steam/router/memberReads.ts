@@ -4,17 +4,16 @@
  * test are sync, so these read the sidecar's mirrors of Rust's state instead.
  *
  * Two groups, scheduled apart:
- * - the bottle-eligibility rule (`isNativeFromMirror`, `isBottleEligibleFromMirror`, `isForcedWindowsViaBottleFromMirror`,
+ * - the bottle-eligibility rule (`isBottleEligibleFromMirror`, `isForcedWindowsViaBottleFromMirror`,
  *   `isBottleEligibleFromPlatforms`), lifted unchanged out of `gameEligibility.ts` over the `steam_metadata` mirror. It
  *   is the TS copy of Rust's one rule (`route::is_native` / `bottle_eligible_now`, 90.2-15), held to it by the parity
  *   replay in `memberReads.test.ts`, and it goes with that mirror (97);
- * - the library mirror reads (`findSteamGameInfo`, `isSteamGameAvailable`), lifted out of
- *   `games.ts`, which fire the metadata enrichment in Rust (`steamlaunchEnrich`) where `findGameInfo` fired
- *   `fetchMetadataIfNeeded`; they go with `LibraryManager.getGame` (98).
+ * - the library mirror read (`findSteamGameInfo`), lifted out of
+ *   `games.ts`, which fires the metadata enrichment in Rust (`steamlaunchEnrich`) where `findGameInfo` fired
+ *   `fetchMetadataIfNeeded`; it goes with `LibraryManager.getGame` (98).
  *
  * Exit contract: no timers, no handles, no work at import, no module-level mutable state.
  */
-import { existsSync } from 'graceful-fs'
 import type { SteamGameInfo } from 'common/types/steam'
 import { logWarning, LogPrefix } from 'backend/logger'
 import { isMac } from 'backend/constants/environment'
@@ -87,18 +86,6 @@ export function isBottleEligibleFromMirror(
     isBottleEligibleFromPlatforms(deps, appId) ||
     isForcedWindowsViaBottleFromMirror(deps, appId)
   )
-}
-
-/**
- * `SteamGame.isNative()`, per OS (D-11). Non-macOS always answers true (the native steam:// delegation; Proton is
- * Steam's own concern). On macOS it answers true UNLESS the game is bottle-eligible: confirmed not-native by a captured
- * appdetails fetch, a confirmed 32-bit build, or a persisted forced-Windows install.
- */
-export function isNativeFromMirror(
-  deps: MetadataMirrorDeps,
-  appId: string
-): boolean {
-  return !isBottleEligibleFromMirror(deps, appId)
 }
 
 /**
@@ -185,23 +172,4 @@ export function findSteamGameInfo(
   }
 
   return existing
-}
-
-/**
- * `SteamGame.isGameAvailable()`: the game is installed and its install_path exists on disk (the question its
- * gog/nile/legendary analogs answer). LIB-07's forced-hide reading is SUPERSEDED by REQ-37-02 / D-15: a delisted store
- * page is not non-availability here; `is_delisted` is user-driven filterable state (filterEngine's delisted facet).
- */
-export function isSteamGameAvailable(
-  deps: ManagerDeps,
-  appId: string
-): Promise<boolean> {
-  const info = findSteamGameInfo(deps, appId)
-  return Promise.resolve(
-    Boolean(
-      info?.is_installed &&
-      info.install?.install_path &&
-      existsSync(info.install.install_path)
-    )
-  )
 }

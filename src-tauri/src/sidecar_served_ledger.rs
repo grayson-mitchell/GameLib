@@ -27,8 +27,9 @@ pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("quit", "98.4"),
 ];
 
-/// The sub-phases that may own a sidecar-served channel.
-const OWNERS: &[&str] = &["98.1", "98.2", "98.3", "98.4"];
+/// The sub-phases that may still own a sidecar-served channel. 98.1 and 98.2 are closed (98.2-25): a row either of them
+/// owns fails `every_owner_is_a_remaining_sub_phase`.
+const OWNERS: &[&str] = &["98.3", "98.4"];
 
 #[cfg(test)]
 mod tests {

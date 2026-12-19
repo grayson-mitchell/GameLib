@@ -10,7 +10,6 @@
  * channels that reach it keep a Steam TypeScript leg until 98, H2); `gogRouter.test.ts` holds it to the thin shape. Exit contract: no timers, no handles, no work at import, no
  * module-level state.
  */
-import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
 import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
 import type { GOGCloudSavesLocation, GogGameInfo } from 'common/types/gog'
@@ -159,16 +158,5 @@ export class GogRouterGame implements Game {
       )
       await shutdownWine(this.deps, gameSettings)
     }
-  }
-
-  isGameAvailable(): Promise<boolean> {
-    const info = this.deps.gogRuntime.mirror.getGame(this.appName)
-    return Promise.resolve(
-      Boolean(
-        info?.is_installed &&
-        info.install.install_path &&
-        existsSync(info.install.install_path)
-      )
-    )
   }
 }
