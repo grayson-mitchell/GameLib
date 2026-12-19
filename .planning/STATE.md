@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
 status: executing
-stopped_at: Completed 98.2-16-PLAN.md
-last_updated: "2026-12-19T14:25:39.675Z"
+stopped_at: Completed 98.2-17-PLAN.md
+last_updated: "2026-12-19T15:14:13.036Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: 03c1db75d9b3dba2afeeada0d152e67104036d6f
+state_head: 6e158308300d0dcf1e6b9ea7670024437def5dbc
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 957
+  completed_plans: 958
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
-Plan: 17 of 25
+Plan: 18 of 25
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
@@ -1065,6 +1065,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.2 P14 | 28min | 2 tasks | 23 files |
 | Phase 98.2 P15 | 40min | 2 tasks | 45 files |
 | Phase 98.2 P16 | 60min | 2 tasks | 86 files |
+| Phase 98.2 P17 | 50min | 2 tasks | 49 files |
 
 ## Accumulated Context
 
@@ -2586,6 +2587,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.2]: 98.2-15: the Steam library's boot refresh is dead (initAll has no production caller), so no boot step or run_once_when_online was added
 - [Phase 98.2]: 98.2-16: refreshLibrary is native; the refresh wires are retired and their Rust bodies stay for refresh_native
 - [Phase 98.2]: 98.2-16: boot refresh call deleted; nothing calls init, so the boot install-state reconcile does not run today
+- [Phase 98.2]: reconcileCalls is one Rust body (gamelib_steamsvc::refresh::reconcile_inputs), shared by the Refresh and the focus pass
+- [Phase 98.2]: steamFlowRegistration.ts is deleted with the focus frame; installReconcile.ts's non-move users are SteamLibraryManager methods production does not call (98.2-20 decides)
 
 ### Pending Todos
 
@@ -3051,8 +3054,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T14:25:09.970Z
-Stopped at: Completed 98.2-16-PLAN.md
+Last session: 2026-12-19T15:13:43.163Z
+Stopped at: Completed 98.2-17-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

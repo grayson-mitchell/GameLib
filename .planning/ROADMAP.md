@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 16/25 plans executed
+**Plans:** 17/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3045,7 +3045,7 @@ Plans:
 **Wave 16**
 - [x] 98.2-16-PLAN.md — Native `refreshLibrary`; the TS refresh deleted in the same commit; refresh wires retired
 **Wave 17**
-- [ ] 98.2-17-PLAN.md — Focus reconcile run by Rust; the focus frame deleted
+- [x] 98.2-17-PLAN.md — Focus reconcile run by Rust; the focus frame deleted
 **Wave 18**
 - [ ] 98.2-18-PLAN.md — Move goldens for every runner (Steam included); non-Steam move orchestration in gamelib-app
 **Wave 19**
