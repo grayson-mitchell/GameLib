@@ -636,12 +636,23 @@ pub(crate) mod tests {
         ui: Option<Arc<dyn EngineUi>>,
         emitter: Option<Arc<dyn gamelib_core::emitter::FrontendEmitter>>,
     ) -> Arc<LaunchCtx> {
+        launch_over_app_folder(root, root.to_path_buf(), ui, emitter)
+    }
+
+    /// [`launch_over_with_emitter`] with the engine's app folder somewhere other than `root`, which holds the home folder
+    /// (98.2-03: an app folder that is not an ancestor of the home folder, as on a real machine).
+    pub(crate) fn launch_over_app_folder(
+        root: &Path,
+        app_folder: PathBuf,
+        ui: Option<Arc<dyn EngineUi>>,
+        emitter: Option<Arc<dyn gamelib_core::emitter::FrontendEmitter>>,
+    ) -> Arc<LaunchCtx> {
         let mut engine = EngineCtx::new(
             Arc::new(StoreHost::new()),
             Arc::new(SystemClock),
             EnginePlatform::Mac,
             EnginePaths {
-                app_folder: root.to_path_buf(),
+                app_folder,
                 user_data: root.join("userData"),
                 tools_path: root.join("tools"),
                 user_home: root.join("home"),

@@ -163,6 +163,7 @@ mod relay_commands;
 mod runner_misc_native;
 mod rust_dispatch;
 mod safety_dispatch;
+mod safety_native;
 mod scan_dispatch;
 mod settings_native;
 mod shell_open;
@@ -2630,6 +2631,7 @@ mod tests {
         "runner_misc_native.rs",
         "rust_dispatch.rs",
         "safety_dispatch.rs",
+        "safety_native.rs",
         "depot_dispatch.rs",
         "scan_dispatch.rs",
         "settings_native.rs",
@@ -2739,6 +2741,7 @@ mod tests {
         include_str!("runner_misc_native.rs"),
         include_str!("rust_dispatch.rs"),
         include_str!("safety_dispatch.rs"),
+        include_str!("safety_native.rs"),
         include_str!("depot_dispatch.rs"),
         include_str!("scan_dispatch.rs"),
         include_str!("settings_native.rs"),

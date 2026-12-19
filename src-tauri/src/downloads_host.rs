@@ -847,7 +847,7 @@ impl Emitter for ShellEmitter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::legendary_dispatch::tests::launch_over_with_emitter;
+    use crate::legendary_dispatch::tests::{launch_over_app_folder, launch_over_with_emitter};
     use gamelib_downloads::ports::DialogButton;
     use gamelib_engine::sinks::EngineUi;
     use gamelib_testutil::FakeHome;
@@ -1147,6 +1147,53 @@ mod tests {
     }
 
     #[test]
+    fn a_cancel_delete_of_a_folder_the_app_or_a_setting_names_is_refused() {
+        let mut rig = rig(FakeStores::default());
+        let root = rig.home.root().to_path_buf();
+        let app_folder = root.join("appdata");
+        rig.host.launch = launch_over_app_folder(&root, app_folder.clone(), None, None);
+        let install = root.join("elsewhere").join("installs");
+        let prefix = root.join("elsewhere").join("wineprefix");
+        std::fs::create_dir_all(&app_folder).unwrap();
+        std::fs::write(
+            app_folder.join("config.json"),
+            json!({ "version": "v0", "defaultSettings": {
+                "defaultInstallPath": install.to_string_lossy(),
+                "sharedWinePrefix": prefix.to_string_lossy(),
+            } })
+            .to_string(),
+        )
+        .unwrap();
+        let game_folder = root.join("home").join("Games").join("GameLib");
+        let shared = game_folder.join("Prefixes").join("shared");
+        // Deepest first, so a delete that wrongly succeeds cannot take a later case's folder with it.
+        for protected in [app_folder, shared, game_folder, install, prefix] {
+            std::fs::create_dir_all(&protected).unwrap();
+            std::fs::write(protected.join("keep.bin"), b"k").unwrap();
+            let name = protected.file_name().unwrap().to_string_lossy();
+            let host = ShellHost {
+                stores: Arc::new(FakeStores {
+                    game_info: Some(json!({ "folder_name": name })),
+                    known: Some(Vec::new()),
+                    ..FakeStores::default()
+                }),
+                ..rig.host.clone()
+            };
+            let parent = protected.parent().unwrap().to_string_lossy().into_owned();
+            assert_eq!(
+                block(host.cancel_delete(element("gog", &parent, "Windows"))),
+                CancelDelete::Refused,
+                "{protected:?}"
+            );
+            assert!(protected.join("keep.bin").exists(), "{protected:?}");
+        }
+        assert_eq!(
+            rig.seen.lines(),
+            vec!["Warning removeFolder: refused to delete the folder (IsProtectedRoot)"; 5]
+        );
+    }
+
+    #[test]
     fn a_cancel_delete_with_no_census_is_refused() {
         let (rig, games) = delete_rig("Game", None);
         let element = element("gog", &games.to_string_lossy(), "Windows");
@@ -1433,22 +1480,26 @@ mod tests {
             .map(|root| root.as_str().unwrap())
             .collect();
         let home = &rig.host.launch.engine.paths.user_home;
-        for root in [
+        let game_folder = home.join("Games").join("GameLib");
+        let prefixes = game_folder.join("Prefixes");
+        // The whole list, in order, as the builder this replaced sent it.
+        let expected: Vec<String> = [
             home.clone(),
             rig.host.launch.engine.paths.app_folder.clone(),
-            home.join("Games").join("GameLib"),
-            home.join("Games")
-                .join("GameLib")
-                .join("Prefixes")
-                .join("shared"),
-            home.join("Downloads"),
+            game_folder,
+            prefixes.clone(),
+            prefixes.join("default"),
+            prefixes.join("shared"),
             games,
-        ] {
-            assert!(
-                roots.contains(&root.to_string_lossy().as_ref()),
-                "{root:?} is not in {roots:?}"
-            );
-        }
+            home.join("Desktop"),
+            home.join("Documents"),
+            home.join("Downloads"),
+            home.join("Applications"),
+        ]
+        .iter()
+        .map(|root| root.to_string_lossy().into_owned())
+        .collect();
+        assert_eq!(roots, expected);
     }
 
     #[test]
