@@ -627,7 +627,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.2-02 (2026-12-19): 233 -> 226, the six library and known-fix arms and the runner-call arm retired. Measured 226.
     // 98.2-04 (2026-12-19): 226 -> 223, the direct-launch verdict, one-shot launch and Play-here arms retired. Measured 223.
     // 98.2-04: 223 -> 222, the GOG achievement clear arm retired. Measured 222.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(222)
+    // 98.2-10 (2026-12-19): 222 -> 223, the app_uninstall arm (temporary, retired in 98.3). Measured 223.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(223)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1188,7 +1189,11 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'connectivity_status',
       // 98-09 (2026-12-18): the mirror's fresh offline finding (`online_monitor.ts` `recheckConnectivity`). PROVEN: `connectivity_native::tests` drives the
       // arm's two-string decode (nine malformed shapes refused, the not-ready answer) and the owner it feeds (an online status moves to check-online, any other is ignored).
-      'connectivity_recheck'
+      'connectivity_recheck',
+      // 98.2-10 (2026-12-19): the macOS 32-bit recovery flow's uninstall (`macArch/recovery.ts`), temporary until 98.3. PROVEN:
+      // `uninstall_native::tests` drives the fixed bad-args, the request it builds and the not-ready answer, and the body over a
+      // temporary profile.
+      'app_uninstall'
     ]
     const newArms = armNames.filter(
       (name) => name && !preExistingArms.includes(name)

@@ -27,7 +27,7 @@ use gamelib_app::uninstall::steam::{
     BridgeRequest, PollSource, SteamRouteRequest, UninstallFailedNotice,
 };
 use gamelib_app::uninstall::{
-    Blocked, BottleRequest, KnownInstall, Refusal, Removal, RunnerCall, SafetyRequest,
+    Blocked, BottleRequest, KnownInstall, Refusal, Removal, Runner, RunnerCall, SafetyRequest,
     StatusUpdate, UninstallPorts, UninstallRequest,
 };
 use gamelib_core::emitter::FrontendEmitter;
@@ -111,6 +111,8 @@ pub(crate) trait UninstallShell: Send + Sync {
     fn notify(&self, title: &str, body: &str);
     /// Waits, bounded, for the store writes the sidecar has queued.
     fn settle_store_writes(&self);
+    /// Sends one frame to the sidecar, if there is one.
+    fn send_sidecar(&self, channel: &str, args: Vec<Value>);
 }
 
 /// Everything an uninstall reads before it deletes anything, and the sinks it answers through.
@@ -545,8 +547,18 @@ impl UninstallPorts for ProdPorts<'_> {
         )
     }
 
-    // The removal's eviction (`safety_dispatch`) has already dropped the shell's own copy of the document.
-    fn drop_settings_doc(&self, _path: &str) {}
+    // The removal's eviction (`safety_dispatch`) has dropped the shell's own copy of the document. The sidecar's mirror
+    // still holds it and would go on serving it, so it is told to forget the store.
+    fn drop_settings_doc(&self, _path: &str) {
+        self.env.shell.send_sidecar(
+            STORE_MIRROR_EVENT_CHANNEL,
+            vec![json!({
+                "store": format!("GamesConfig/{}", self.app_name()),
+                "rev": 0,
+                "op": "dropped",
+            })],
+        );
+    }
 
     // The shell holds no per-game settings object: every read goes to the store host, which the eviction cleared.
     fn forget_game_config(&self, _app_name: &str) {}
@@ -591,8 +603,6 @@ pub(crate) fn install(native: Arc<NativeCtx>) {
 }
 
 /// [`uninstall_with`] over the running app.
-// Task 2 of 98.2-10 routes the recovery wire here and removes this attribute.
-#[allow(dead_code)]
 pub(crate) async fn uninstall_in_process(request: UninstallRequest) -> Result<(), String> {
     let engine = engine_dispatch::engine_ctx()
         .cloned()
@@ -602,6 +612,43 @@ pub(crate) async fn uninstall_in_process(request: UninstallRequest) -> Result<()
         request,
     )
     .await
+}
+
+// ---------------------------------------------------------------------------------------------
+// The recovery wire (temporary, 98.3 retires it)
+// ---------------------------------------------------------------------------------------------
+
+/// The request of an `app_uninstall` call; anything else is the fixed `app_uninstall:bad-args`.
+fn app_uninstall_request(args: &[Value]) -> Result<UninstallRequest, String> {
+    let args = AppUninstallArgs::from_args(args)?;
+    Ok(UninstallRequest {
+        app_name: args.app_name,
+        runner: match args.runner {
+            AppUninstallArgsRunner::Gog => Runner::Gog,
+            AppUninstallArgsRunner::Legendary => Runner::Legendary,
+            AppUninstallArgsRunner::Nile => Runner::Nile,
+            AppUninstallArgsRunner::Sideload => Runner::Sideload,
+            AppUninstallArgsRunner::Steam => Runner::Steam,
+        },
+        should_remove_prefix: args.should_remove_prefix,
+        should_remove_setting: args.should_remove_setting,
+    })
+}
+
+fn app_uninstall_over(
+    args: &[Value],
+    run: impl FnOnce(UninstallRequest) -> Result<(), String>,
+) -> Result<Value, String> {
+    run(app_uninstall_request(args)?)?;
+    Ok(Value::Null)
+}
+
+/// `app_uninstall`: the macOS 32-bit recovery flow's uninstall (`backend/macArch/recovery.ts`), answered `null` once the
+/// body has finished. It runs on the `rustInvoke` call's own thread, which is not a runtime thread.
+pub(crate) fn rpc_app_uninstall(args: &[Value]) -> Result<Value, String> {
+    app_uninstall_over(args, |request| {
+        tauri::async_runtime::block_on(uninstall_in_process(request))
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -713,6 +760,12 @@ impl UninstallShell for ProdShell {
     fn settle_store_writes(&self) {
         let _ = crate::store_dispatch::wait_idle(STORE_WRITES_WAIT);
     }
+
+    fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
+        if let Some(ui) = &self.engine.ui {
+            ui.send_to_sidecar(channel, args);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -721,7 +774,6 @@ mod tests {
     use crate::compat_native::LibraryLists;
     use crate::legendary_dispatch::tests::launch_over;
     use crate::safety_dispatch::tests::{five_stores, Stores};
-    use gamelib_app::uninstall::Runner;
     use gamelib_launch::runner::RunnerName;
     use gamelib_shortcuts::game::ShortcutGame;
     use gamelib_testutil::FakeHome;
@@ -894,6 +946,10 @@ mod tests {
         }
 
         fn settle_store_writes(&self) {}
+
+        fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
+            self.record("sidecar", json!([channel, args]));
+        }
     }
 
     /// One temporary profile: the five stores of the safety fixtures, settings files and a recording shell.
@@ -1144,6 +1200,7 @@ mod tests {
         assert!(rig.shell.called("legendary_uninstall").is_empty());
         assert!(prefix.join("drive_c/save.dat").is_file());
         assert!(rig.root().join("GamesConfig/l1.json").is_file());
+        assert!(rig.shell.called("sidecar").is_empty());
     }
 
     #[test]
@@ -1215,6 +1272,14 @@ mod tests {
         assert!(!fixes.join("l1-epic.json").exists());
         assert!(fixes.join("l1-gog.json").is_file());
         assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+        // The sidecar's mirror is told to forget the removed document, in the shape its channel schema takes.
+        assert_eq!(
+            rig.shell.called("sidecar"),
+            [json!([
+                "storeMirrorEvent",
+                [{ "store": "GamesConfig/l1", "rev": 0, "op": "dropped" }]
+            ])]
+        );
     }
 
     #[test]
@@ -1268,6 +1333,61 @@ mod tests {
         );
         assert!(rig.shell.called("legendary_uninstall").is_empty());
         assert!(rig.statuses().is_empty());
+    }
+
+    #[test]
+    fn uninstall_native_the_recovery_wire_refuses_a_malformed_request_and_runs_nothing() {
+        let whole = json!({
+            "appName": "g1", "runner": "gog",
+            "shouldRemovePrefix": false, "shouldRemoveSetting": false
+        });
+        let without = |field: &str| {
+            let mut request = whole.clone();
+            request.as_object_mut().unwrap().remove(field);
+            request
+        };
+        let mut unknown_runner = whole.clone();
+        unknown_runner["runner"] = json!("itch");
+        for args in [
+            vec![],
+            vec![json!("g1")],
+            vec![unknown_runner],
+            vec![without("appName")],
+            vec![without("runner")],
+            vec![without("shouldRemovePrefix")],
+            vec![without("shouldRemoveSetting")],
+        ] {
+            assert_eq!(
+                app_uninstall_over(&args, |_| panic!("a malformed request ran")),
+                Err("app_uninstall:bad-args".to_string()),
+                "{args:?}"
+            );
+            assert_eq!(
+                rpc_app_uninstall(&args),
+                Err("app_uninstall:bad-args".to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn uninstall_native_the_recovery_wire_runs_the_body_once_and_answers_null() {
+        let args = [json!({
+            "appName": "g1", "runner": "gog",
+            "shouldRemovePrefix": true, "shouldRemoveSetting": false
+        })];
+        let mut ran = None;
+        let answer = app_uninstall_over(&args, |request| {
+            ran = Some(request);
+            Ok(())
+        });
+        assert_eq!(answer, Ok(Value::Null));
+        let ran = ran.expect("the body ran");
+        assert_eq!(ran.app_name, "g1");
+        assert_eq!(ran.runner, Runner::Gog);
+        assert!(ran.should_remove_prefix);
+        assert!(!ran.should_remove_setting);
+        // Without an installed engine context the production body refuses before anything runs.
+        assert_eq!(rpc_app_uninstall(&args), Err(NOT_READY.to_string()));
     }
 
     #[test]

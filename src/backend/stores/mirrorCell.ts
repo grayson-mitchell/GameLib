@@ -66,9 +66,14 @@ interface PendingOp {
  * this process's own frames and carry its `originSeq`; `changed` reports a write from another
  * origin (the renderer, 85-17) and has none. A `changed` event names the write the way a frame
  * does: `key` and `valueJson` is a `set`, `key` alone a `delete`, `valueJson` alone a `replace`,
- * neither a `clear`.
+ * neither a `clear`. `dropped` (98.2-10) says the shell deleted the store's file: the cell is forgotten.
  */
-type StoreMirrorEventOp = 'applied' | 'refused' | 'flushed' | 'changed'
+type StoreMirrorEventOp =
+  | 'applied'
+  | 'refused'
+  | 'flushed'
+  | 'changed'
+  | 'dropped'
 
 export interface StoreMirrorEvent {
   store: string
@@ -451,6 +456,7 @@ export function isStoreMirrorEvent(value: unknown): value is StoreMirrorEvent {
   const e = value as Record<string, unknown>
   if (typeof e.store !== 'string' || typeof e.rev !== 'number') return false
   if (typeof e.op !== 'string') return false
+  if (e.op === 'dropped') return true
   if (e.op === 'changed') {
     return (
       (e.key === undefined || typeof e.key === 'string') &&
@@ -545,6 +551,7 @@ export class MirrorRegistry {
   applyEvent(event: StoreMirrorEvent): boolean {
     const cell = this.byStoreKey.get(event.store)
     if (!cell) return false
+    if (event.op === 'dropped') return this.drop(cell.path)
     cell.applyEvent(event)
     return true
   }

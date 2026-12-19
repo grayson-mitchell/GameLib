@@ -312,7 +312,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_NILE_FORCE_UNINSTALL',
     // Phase 92.3 plan 06: sideload_uninstall removes a game's folder through the guarded removal, which can be many gigabytes. Not a
     // dialog channel. sideload_stop stays on the generic bound (the tracked kill and the wineserver stop each carry their own).
-    'RUST_SIDELOAD_UNINSTALL'
+    'RUST_SIDELOAD_UNINSTALL',
+    // 98.2-10 (2026-12-19): app_uninstall runs one whole uninstall in the shell (a store run, then the guarded removals), with no
+    // time bound of its own. Temporary: 98.3 retires it with the recovery flow. Not a dialog channel.
+    'RUST_APP_UNINSTALL'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {

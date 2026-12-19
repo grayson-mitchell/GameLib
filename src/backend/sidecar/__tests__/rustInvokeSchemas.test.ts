@@ -250,7 +250,8 @@ describe('rustInvokeArgs', () => {
     // 98.2-04 (2026-12-19): 226 -> 223, the direct-launch verdict, the one-shot launch and Play here retired (native
     // invokes now). Measured 223.
     // 98.2-04: 223 -> 222, the GOG achievement clear retired (a native send now). Measured 222.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(222)
+    // 98.2-10 (2026-12-19): 222 -> 223, app_uninstall added (the recovery flow's uninstall; temporary, 98.3). Measured 223.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(223)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

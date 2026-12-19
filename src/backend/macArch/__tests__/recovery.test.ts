@@ -1,4 +1,4 @@
-// No real subprocess runs here: the detection helper, store, uninstaller,
+// No real subprocess runs here: the detection helper, store, rustInvoke,
 // download queue and store managers are all mocked, so no fake-HOME profile is
 // needed and no `env` literal appears.
 
@@ -39,7 +39,9 @@ jest.mock('backend/utils/macArch', () => ({
 
 const getInstallInfo = jest.fn()
 const getGameInfo = jest.fn()
+const requestRustInvoke = jest.fn()
 const deps = {
+  requestRustInvoke: (...a: unknown[]) => requestRustInvoke(...a),
   stores: { macArch: macArchStores },
   miscRuntime: { macArchPrompts: createMacArchPromptChain() },
   getQueueClient: () => ({
@@ -52,10 +54,6 @@ const deps = {
     }
   }
 } as unknown as MacArchRecoveryDeps
-const uninstallGameCallback = jest.fn()
-jest.mock('backend/utils/uninstaller', () => ({
-  uninstallGameCallback: (...a: unknown[]) => uninstallGameCallback(...a)
-}))
 const enqueue = jest.fn()
 
 const m = macArch as jest.Mocked<typeof macArch>
@@ -146,7 +144,7 @@ describe('offerWindowsReinstall', () => {
   })
   test('decline: nothing uninstalled or queued', async () => {
     await offerWindowsReinstall(deps, 'gog', 'g1')
-    expect(uninstallGameCallback).not.toHaveBeenCalled()
+    expect(requestRustInvoke).not.toHaveBeenCalled()
     expect(enqueue).not.toHaveBeenCalled()
   })
   test('accept: uninstall then queue a Windows install', async () => {
@@ -164,14 +162,20 @@ describe('offerWindowsReinstall', () => {
       })
       .mockReturnValueOnce({ title: 'G', is_installed: false })
     await offerWindowsReinstall(deps, 'gog', 'g1')
-    expect(uninstallGameCallback).toHaveBeenCalledWith(
-      expect.objectContaining({ libraryManagers: expect.anything() }),
-      undefined,
-      'g1',
-      'gog',
-      false,
-      false
-    )
+    // The shell's uninstall, keeping the prefix and the settings.
+    expect(requestRustInvoke.mock.calls).toEqual([
+      [
+        'app_uninstall',
+        [
+          {
+            appName: 'g1',
+            runner: 'gog',
+            shouldRemovePrefix: false,
+            shouldRemoveSetting: false
+          }
+        ]
+      ]
+    ])
     expect(enqueue).toHaveBeenCalledTimes(1)
     const el = enqueue.mock.calls[0][0]
     expect(el.type).toBe('install')
@@ -192,7 +196,18 @@ describe('offerWindowsReinstall', () => {
       install: { install_path: '/games/G.app' }
     })
     await offerWindowsReinstall(deps, 'gog', 'g1')
-    expect(uninstallGameCallback).toHaveBeenCalled()
+    expect(requestRustInvoke).toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
+  })
+  test('accept but the uninstall is refused by the shell: nothing queued', async () => {
+    m.promptMac32WindowsReinstall.mockResolvedValue(true)
+    getGameInfo.mockReturnValue({
+      title: 'G',
+      is_installed: false,
+      install: { install_path: '/games/G.app' }
+    })
+    requestRustInvoke.mockRejectedValueOnce(new Error('uninstall:not-ready'))
+    await offerWindowsReinstall(deps, 'gog', 'g1')
     expect(enqueue).not.toHaveBeenCalled()
   })
 })

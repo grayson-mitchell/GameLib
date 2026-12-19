@@ -44,9 +44,17 @@ const storeMirrorChanged = z.strictObject({
   key: nonEmptyString(65536).optional(),
   valueJson: z.string().optional()
 })
+// 98.2-10: the shell deleted a store's file from its own body (an uninstall removing a game's settings), so the mirror
+// forgets the document. Its revs restart at 1 after the eviction, so this is not a `changed` clear.
+const storeMirrorDropped = z.strictObject({
+  store: nonEmptyString(128),
+  rev: z.literal(0),
+  op: z.literal('dropped')
+})
 const storeMirrorEvent = z.discriminatedUnion('op', [
   storeMirrorAck,
-  storeMirrorChanged
+  storeMirrorChanged,
+  storeMirrorDropped
 ])
 
 // 97.3-16: the `engineSelectionChanged` frame (87-42, D-24) is retired with the sidecar's engine selection view; the shell no longer sends it.

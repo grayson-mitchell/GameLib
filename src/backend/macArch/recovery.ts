@@ -11,9 +11,9 @@
 //    so the loop drains once the single in-flight probe ends. Nothing is issued
 //    synchronously at boot: the sweep starts after an unref'd 20 s timer.
 //
-// uninstaller and downloadqueue are imported lazily (await import()) to avoid
-// a gog/legendary -> recovery -> storeManagers cycle. The managers arrive by
-// injection (66.1).
+// downloadqueue is imported lazily (await import()) to avoid a
+// gog/legendary -> recovery -> storeManagers cycle. The managers arrive by
+// injection (66.1). The uninstall is the shell's (98.2-10).
 
 import { asStoreGame } from 'common/gameInfoNarrowing'
 import type { MiscRuntimeSlice } from '../miscRuntime'
@@ -31,6 +31,7 @@ import {
   promptMac32WindowsReinstall,
   verdictFromArchs
 } from 'backend/utils/macArch'
+import { RUST_APP_UNINSTALL } from 'common/types/sidecarTransport'
 import type { Runner } from 'common/types'
 import type { ManagerDeps } from 'backend/services/types'
 
@@ -40,13 +41,8 @@ export interface MacArchRecoveryDeps extends MiscRuntimeSlice<'macArchPrompts'> 
   getQueueClient: ManagerDeps['getQueueClient']
   stores: MacArchStoresDeps['stores']
   runner: Pick<ManagerDeps['runner'], 'run'>
-  config: Pick<ManagerDeps['config'], 'getSettings'>
   dialogs: ManagerDeps['dialogs']
-  notifications: ManagerDeps['notifications']
-  sendFrontendMessage: ManagerDeps['sendFrontendMessage']
   requestRustInvoke: ManagerDeps['requestRustInvoke']
-  paths: ManagerDeps['paths']
-  appRuntime: Pick<ManagerDeps['appRuntime'], 'events'>
 }
 
 /** The verdict store slice (66.1, R1). */
@@ -201,23 +197,15 @@ export async function offerWindowsReinstall(
     const installLanguage = before?.install?.language
     const installDlcs = asStoreGame(before, 'gog')?.install?.installedDLCs
 
-    const { uninstallGameCallback } = await import('backend/utils/uninstaller')
-    await uninstallGameCallback(
+    // Keeps the prefix and the settings: the Windows install that follows reuses them.
+    await deps.requestRustInvoke(RUST_APP_UNINSTALL, [
       {
-        libraryManagers: deps.libraryManagers,
-        config: deps.config,
-        notifications: deps.notifications,
-        paths: deps.paths,
-        sendFrontendMessage: deps.sendFrontendMessage,
-        requestRustInvoke: deps.requestRustInvoke,
-        appRuntime: deps.appRuntime
-      },
-      undefined as never,
-      appName,
-      runner,
-      false,
-      false
-    )
+        appName,
+        runner,
+        shouldRemovePrefix: false,
+        shouldRemoveSetting: false
+      }
+    ])
 
     const after = manager.getGameInfo(appName, true)
     if (after?.is_installed) {

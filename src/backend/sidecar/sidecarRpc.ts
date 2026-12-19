@@ -81,6 +81,7 @@ import {
   RUST_NILE_UNINSTALL,
   RUST_NILE_UPDATE,
   RUST_SIDELOAD_UNINSTALL,
+  RUST_APP_UNINSTALL,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_DIALOG_MESSAGE,
   RUST_INVOKE_CHANNELS,
@@ -348,6 +349,10 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * Forty-fifth (Phase 92.1, 92.1-01): four long GOG library ops. `gog_refresh` lists the whole account and loads every game's metadata (a fresh sign-in is the slow case); `gog_install_info` runs `gogdl info` and the GOG network; `gog_list_updateable` asks GOG for the builds of every installed game. The fourth, the offline-installer check, left with its TS caller (98.1-14). The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other eight GOG library channels read memory, a file or one short call and stay on the generic bound.
  *
  * Forty-sixth (Phase 92.1, 92.1-02): the long GOG write channels. `gog_uninstall` runs the game's uninstaller (a Windows run waits behind a permission prompt) and then deletes the install folder, `gog_install` and `gog_update` run gogdl downloads that last as long as the game is big, `gog_move_install` copies the install, `gog_repair` verifies and re-downloads it, `gog_import` reads the game folder and runs gogdl, `gog_sync_saves` runs gogdl against GOG's cloud. The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other GOG write and probe channels read a store or one short call and stay on the generic bound.
+ *
+ * Forty-seventh (98.2-10): `app_uninstall`, the recovery flow's whole uninstall (a store run, then the guarded removals).
+ * The shell's body holds an `app-uninstall` registrant for exactly its run and each step bounds or ends on shutdown; a
+ * store uninstall has no time bound of its own. Temporary, retired in 98.3.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_MESSAGE,
@@ -409,7 +414,8 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_NILE_REPAIR,
   RUST_NILE_UNINSTALL,
   RUST_NILE_UPDATE,
-  RUST_SIDELOAD_UNINSTALL
+  RUST_SIDELOAD_UNINSTALL,
+  RUST_APP_UNINSTALL
 ]
 
 /**

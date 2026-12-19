@@ -37,7 +37,8 @@ import { createTestAppRuntime } from '../../testUtils/testAppRuntime'
 import { fakeSafetyRustInvoke } from '../../testUtils/fakeSafetyRust'
 import { uninstallGameCallback } from '../../utils/uninstaller'
 import { resetHeroic } from '../../utils'
-import type { StoreMirrorEvent } from '../mirrorCell'
+import { isStoreMirrorEvent, type StoreMirrorEvent } from '../mirrorCell'
+import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
 import type { RequestRustInvoke } from '../../host'
 import { RUST_SAFETY_REMOVE_TREE } from 'common/types/sidecarTransport'
 
@@ -403,6 +404,38 @@ describe('uninstall drops the settings cell when the removal reports removed (T-
  * after it evicted the stores, is not swallowed as a no-op. A silent sink with hand-written acks
  * arms the bug: the disk sink keeps a rev counter that survives the deletion and would ack at N+1.
  */
+describe('the shell drops a document it deleted itself (98.2-10)', () => {
+  // The exact payload `uninstall_native` sends after its guarded removal of the settings.
+  const dropped = {
+    store: `GamesConfig/${APP}`,
+    rev: 0,
+    op: 'dropped'
+  } as const
+
+  it('is a storeMirrorEvent the channel schema and the sidecar both take', () => {
+    expect(
+      sidecarInternalSendArgs.storeMirrorEvent.safeParse([dropped]).success
+    ).toBe(true)
+    expect(isStoreMirrorEvent(dropped)).toBe(true)
+  })
+
+  it('no cell serves the removed document afterwards', () => {
+    seedGlobal()
+    const { root } = build()
+    writeGame(root, { maxSharpness: 3 })
+    rmSync(gamePath())
+    // The shell's own eviction tells this process nothing: the cell still answers.
+    expect(readSettingsDoc(root, gamePath())).toBeDefined()
+
+    expect(root.mirrors.applyEvent(dropped)).toBe(true)
+
+    expect(root.mirrors.peek(gamePath())).toBeUndefined()
+    expect(readSettingsDoc(root, gamePath())).toBeUndefined()
+    // a repeat, or one for a document never read, finds no cell
+    expect(root.mirrors.applyEvent(dropped)).toBe(false)
+  })
+})
+
 describe('reset drops every settings cell when the removal reports removed (C-WR-01)', () => {
   const OTHER = '2050650'
   const WIKI = 'store_cache/wikigameinfo'

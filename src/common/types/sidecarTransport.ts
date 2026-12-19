@@ -1656,6 +1656,15 @@ export const RUST_HUMBLE_RECOMPUTE_OWNERSHIP =
 export const RUST_SETTINGS_WRITE_CONFIG = 'settings_write_config' as const
 
 /**
+ * 98.2-10: the macOS 32-bit recovery flow's uninstall, run by the shell's own body. It takes
+ * `[{ appName, runner, shouldRemovePrefix, shouldRemoveSetting }]` and answers `null` once the body has finished; the
+ * shell pushes the statuses, the notices and the notification itself. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a store
+ * uninstall takes as long as the game is big. TEMPORARY: 98.3 ports `backend/macArch/recovery.ts` to Rust and retires
+ * it with its shell arm and its argument schema.
+ */
+export const RUST_APP_UNINSTALL = 'app_uninstall' as const
+
+/**
  * Single source of truth for the sidecar→Rust `rustInvoke` channel allowlist (T-28-03).
  * `requestRustInvoke()` in sidecarRpc.ts refuses to emit a frame for any channel not listed
  * here. Must be kept in sync with Rust's `dispatch_rust_channel` match arms (plan 28-02).
@@ -1882,7 +1891,8 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_SHORTCUTS_REMOVE,
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_WINDOWS_SHELL_FOLDER_READ,
-  RUST_SETTINGS_WRITE_CONFIG
+  RUST_SETTINGS_WRITE_CONFIG,
+  RUST_APP_UNINSTALL
 ] as const
 
 /** Phase 63 (D-03): the scanner channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
