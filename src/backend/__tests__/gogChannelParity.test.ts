@@ -150,6 +150,7 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
     '92.1-09: setCyberpunkModConfig, a native `gog` channel',
   gog_login: '92.1-13: authGOG, a native `gog` channel',
   gog_logout: '92.1-13: logoutGOG, a native `gog` send',
+  gog_achievements_clear: '98.2-04: clearAchievementCache, a native `gog` send',
   gog_check_offline_installer:
     '98.1-14: callTool is native; `wine_dispatch.rs` runs the GOG offline-installer check in process and its `rustInvoke` channel is retired',
   gog_probe_session:
@@ -206,7 +207,6 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  *   - probe_session: one `gogdl auth` run, bounded by the caller with the abort id `gogdl-get-credentials` (92-15), so the generic cap holds.
  *   - clear_cache: four store clears (no child, no network).
  *   - achievements: one bounded HTTP read.
- *   - achievements_clear: one store write.
  *   - playtime_get: one bounded HTTP read.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
@@ -227,8 +227,7 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_FORCE_UNINSTALL: 'bounded',
   RUST_GOG_SYNC_SAVES: 'unbounded',
   RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded',
-  RUST_GOG_CLEAR_CACHE: 'bounded',
-  RUST_GOG_ACHIEVEMENTS_CLEAR: 'bounded'
+  RUST_GOG_CLEAR_CACHE: 'bounded'
 }
 
 /** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
@@ -343,9 +342,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     // 98.1-05: 23 -> 22, `gog_presence_setting_changed` left the wire (the settings write calls it in process).
     // 98.1-11 (2026-12-19): 22 -> 20, `gog_achievements` and `gog_playtime_get` left the wire (`runner_misc_native` calls them).
     // 98.1-14 (2026-12-19): 20 -> 19, `gog_check_offline_installer` left the wire (the native `callTool` calls it in process).
-    expect(WIRE.size).toBeGreaterThanOrEqual(19)
+    // 98.2-04: 19 -> 18, `gog_achievements_clear` left the wire (the native send calls it in process).
+    expect(WIRE.size).toBeGreaterThanOrEqual(18)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(19)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(18)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

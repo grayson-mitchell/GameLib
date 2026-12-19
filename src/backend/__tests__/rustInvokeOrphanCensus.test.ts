@@ -188,7 +188,8 @@ describe('rustInvoke orphan census (98-13)', () => {
     // 98.2-02 (2026-12-19): 245 -> 233, twelve launch-path channels retired; the census reads 234.
     // 98.2-02 (2026-12-19): 233 -> 226, seven more retired (library, known-fix, runner call); the census reads 227.
     // 98.2-04 (2026-12-19): 226 -> 223, three Steam game-page action channels retired; the census reads 224.
-    expect(channels.length).toBeGreaterThan(223)
+    // 98.2-04: 223 -> 222, the GOG achievement clear retired; the census reads 223.
+    expect(channels.length).toBeGreaterThan(222)
     expect(sources.length).toBeGreaterThan(500)
   })
 

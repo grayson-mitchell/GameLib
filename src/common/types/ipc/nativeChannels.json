@@ -1158,6 +1158,22 @@
       "valid": [[true], [false]],
       "invalid": [[], [null], ["true"], [1], [0], [true, false]]
     },
+    "abort": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "id",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["GE-Proton9-20"], ["98bc04bc842e4906993fd6d6644ffb8d"]],
+      "invalid": [[], [""], [1], [null], ["a", "b"]]
+    },
     "unlock": {
       "kind": "send",
       "slice": "app-shell",
@@ -5231,6 +5247,22 @@
       "returns": "void",
       "valid": [[]],
       "invalid": [["extra"], [null], [true], [{}]]
+    },
+    "clearAchievementCache": {
+      "kind": "send",
+      "slice": "gog",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["1207658924"]],
+      "invalid": [[], [""], [1], [null], ["1", "2"]]
     },
     "getAmazonLoginData": {
       "kind": "invoke",

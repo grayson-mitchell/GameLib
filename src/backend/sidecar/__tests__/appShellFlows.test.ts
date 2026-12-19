@@ -36,9 +36,9 @@
  *     own strategy: a plain `{ getSettings, setSetting, set, flush }` stub
  *     avoids GlobalConfigV0's own on-disk read/write path.
  *   - `i18next` — the Snap warning's translator, a `t` that answers the default value.
- *   - `backend/utils/aborthandler/aborthandler` (`callAbortController`) — a
- *     narrow jest.fn() boundary mock so `abort`'s wiring can be asserted
- *     directly, mirroring `backend/storeManagers`'s boundary role in
+ *   - `backend/utils/aborthandler/aborthandler` (`createAbortRegistry`) — a
+ *     narrow mock so the quit path's `abortAll` can be asserted directly,
+ *     mirroring `backend/storeManagers`'s boundary role in
  *     `downloadQueueFlows.test.ts`.
  *
  * Every other module in the registration/transport/store path
@@ -179,13 +179,11 @@ jest.mock('i18next', () => ({
   }
 }))
 
-// ── abort handler mock — a narrow jest.fn() boundary so `abort`'s wiring can
-// be asserted directly, a narrow boundary ───────────────────────────────────────────
+// ── abort handler mock ───────────────────────────────────────────────────
 // The registry is boot-built (66.4-13): the mock exposes `createAbortRegistry` (the factory the
-// boot step and createTestServices call) over two narrow jest.fn() boundaries. `abortAll` is
+// boot step and createTestServices call) over a narrow jest.fn() boundary. `abortAll` is
 // what `handleExit`'s DESTRUCTIVE branch calls (CR-04: it must exist, or that branch throws a
 // TypeError partway through and any "did the destructive branch run?" assertion is vacuous).
-const mockedCallAbortController = jest.fn()
 const mockedCallAllAbortControllers = jest.fn()
 jest.mock('../../utils/aborthandler/aborthandler', () => ({
   createAbortRegistry: () => ({
@@ -193,7 +191,7 @@ jest.mock('../../utils/aborthandler/aborthandler', () => ({
     delete: () => undefined,
     has: () => false,
     getSignal: () => undefined,
-    call: (id: string) => mockedCallAbortController(id),
+    call: () => undefined,
     abortAll: () => mockedCallAllAbortControllers()
   })
 }))
@@ -331,7 +329,6 @@ function directDeps(stores: unknown = {}, sendFrontendMessage = jest.fn()) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     requestRustInvoke: require('../sidecarRpc').requestRustInvoke,
     sendFrontendMessage,
-    aborts: { call: (id: string) => mockedCallAbortController(id) },
     appState: { raiseMainWindowForInAppDialog: jest.fn() },
     config: {
       getSettings: () => scopedConfigFactory().getSettings(),
@@ -426,7 +423,6 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
       checkForUpdatesOnStartup: false,
       language: 'en'
     })
-    mockedCallAbortController.mockClear()
     mockedCallAllAbortControllers.mockClear()
     // 96-17: the quit dialog's bridged-session question is Rust's `steambridge_helper_hosting`; nothing hosts a game here.
     mockRequestRustInvoke.mockReset().mockImplementation((channel: string) =>
@@ -659,13 +655,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
 
   // Phase 98 (98-05): `openWebviewPage` is a native `app-shell` send of the Rust router (cases in `native_router.rs`).
 
-  it('REQ-34.1-05 abort (send) reaches callAbortController with the passed id', async () => {
-    const { input } = boot()
-    writeSend(input, 'abort-1', 'abort', ['download-999'])
-    await flush()
-
-    expect(mockedCallAbortController).toHaveBeenCalledWith('download-999')
-  })
+  // Phase 98.2 (98.2-04): `abort` is a native `app-shell` send of the Rust router (cases in `app_shell_native.rs`).
 
   // Phase 98 (98-05): `lock` and `unlock` are native `app-shell` sends of the Rust router; the kind-split cases (REQ-35-20) are Rust
   // tests in `app_shell_native.rs`.

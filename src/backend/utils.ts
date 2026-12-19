@@ -47,7 +47,7 @@ import {
   legendaryCleanup,
   legendaryClearCache
 } from './legendaryrust/cacheShims'
-import { gogAchievementsClear, gogClearCache } from './gogrust/cacheShims'
+import { gogClearCache } from './gogrust/cacheShims'
 import { RUST_STEAMFILES_READ_LIBRARY_FOLDERS } from 'common/types/sidecarTransport'
 import { guardedRemoveTree } from './safety/rustSafety'
 import { collectKnownInstalls, titleForKnownKey } from './safety/knownInstalls'
@@ -271,25 +271,6 @@ function clearCache(
     if (keptNile.length > 0) nile.libraryStore.set('library', keptNile)
   }
   return Promise.all(rustClears).then(() => undefined)
-}
-
-/**
- * Forgets one game's cached GOG achievements: Rust's `gog_achievements_clear` (92.1-14, 92-20). The answer settles once the
- * clear has, and never rejects: a failure is logged, as the send channel that calls this has no reply to carry it.
- */
-function clearAchievementCache(
-  deps: RustInvokeDeps,
-  appName: string
-): Promise<void> {
-  return gogAchievementsClear(deps, [appName]).then(
-    () => undefined,
-    (error: unknown) => {
-      logWarning(
-        ['Could not clear the GOG achievement cache:', error],
-        LogPrefix.Backend
-      )
-    }
-  )
 }
 
 /**
@@ -1241,7 +1222,6 @@ export {
   getCurrentChangelog,
   removeSpecialcharacters,
   clearCache,
-  clearAchievementCache,
   resetHeroic,
   getLegendaryBin,
   getGOGdlBin,

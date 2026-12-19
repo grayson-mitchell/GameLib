@@ -505,6 +505,53 @@ pub(crate) fn run_unlock() -> Result<(), String> {
     unlock_over(&HELD_WAKE_LOCKS, wake_lock_stop)
 }
 
+/// The longest id an `abort` send takes, in UTF-16 units (the TS schema's bound): an app name or a Wine version.
+const ABORT_ID_MAX_UTF16: usize = 256;
+
+/// Validate the args of an `abort` send: exactly one non-empty string of at most [`ABORT_ID_MAX_UTF16`] units.
+pub(crate) fn parse_abort(args: &[Value]) -> Result<SendPayload, &'static str> {
+    match args {
+        [Value::String(id)] if id.is_empty() => Err("too_small"),
+        [Value::String(id)] if id.encode_utf16().count() > ABORT_ID_MAX_UTF16 => Err("too_big"),
+        [Value::String(id)] => Ok(SendPayload::Abort(id.clone())),
+        _ => Err("bad-args"),
+    }
+}
+
+/// `abort` (send job, slice `app-shell`): cancels the Rust work that answers to `id`. A Wine-manager install of that
+/// version is cancelled first (Phase 87, 87-20, D-14); any other id goes to the runner abort table, which holds the
+/// Epic, GOG and Amazon runs and the EOS overlay install (under the overlay's app name). An id nothing answers to is one
+/// logged line (T-98.2-11).
+pub(crate) fn run_abort(id: &str) -> Result<(), String> {
+    abort_over(
+        id,
+        |id| crate::wine_dispatch::cancel_install_for_abort(&[json!(id)]),
+        |id| crate::launch_dispatch::rpc_launch_runner_abort(&[json!(id)]),
+        |level, line| gamelib_log::log(Prefix::Backend, level, line),
+    );
+    Ok(())
+}
+
+/// The body of [`run_abort`] over its two owners and the log.
+fn abort_over(
+    id: &str,
+    cancel_wine_install: impl FnOnce(&str) -> bool,
+    abort_run: impl FnOnce(&str) -> Result<Value, String>,
+    log: impl FnOnce(Level, &str),
+) {
+    if cancel_wine_install(id) {
+        return;
+    }
+    match abort_run(id) {
+        Ok(Value::Bool(true)) => {}
+        Ok(_) => log(
+            Level::Error,
+            &format!("Aborting not possible. Could not find a matching abort controller for {id}"),
+        ),
+        Err(word) => log(Level::Warning, &format!("Aborting {id} failed: {word}")),
+    }
+}
+
 /// Validate the args of a `relaunchApp` send: none.
 pub(crate) fn parse_relaunch_app(args: &[Value]) -> Result<SendPayload, &'static str> {
     if args.is_empty() {
@@ -1018,6 +1065,74 @@ mod tests {
     use crate::ipc_contract::IPC_INVALID_ARGS_MARKER;
     use serde_json::json;
     use std::sync::Mutex;
+
+    #[test]
+    fn parse_abort_takes_exactly_one_bounded_non_empty_string() {
+        assert_eq!(
+            parse_abort(&[json!("GE-Proton9-20")]),
+            Ok(SendPayload::Abort("GE-Proton9-20".to_string()))
+        );
+        assert!(parse_abort(&[json!("a".repeat(ABORT_ID_MAX_UTF16))]).is_ok());
+        for args in [
+            vec![],
+            vec![json!("")],
+            vec![json!("a".repeat(ABORT_ID_MAX_UTF16 + 1))],
+            vec![json!(1)],
+            vec![Value::Null],
+            vec![json!("a"), json!("b")],
+        ] {
+            assert!(parse_abort(&args).is_err(), "{args:?}");
+        }
+    }
+
+    /// What [`abort_over`] asked of the runner table and logged, over the two owners' answers.
+    fn abort_with(
+        wine_owns: bool,
+        runner: Result<Value, String>,
+    ) -> (Vec<String>, Vec<(Level, String)>) {
+        let asked = Mutex::new(Vec::new());
+        let lines = Mutex::new(Vec::new());
+        abort_over(
+            "the-id",
+            |_| wine_owns,
+            |id| {
+                asked.lock().unwrap().push(id.to_string());
+                runner
+            },
+            |level, line| lines.lock().unwrap().push((level, line.to_string())),
+        );
+        (asked.into_inner().unwrap(), lines.into_inner().unwrap())
+    }
+
+    #[test]
+    fn abort_offers_the_id_to_the_wine_install_first_then_to_the_runner_table() {
+        assert_eq!(abort_with(true, Ok(json!(false))), (vec![], vec![]));
+        assert_eq!(
+            abort_with(false, Ok(json!(true))),
+            (vec!["the-id".to_string()], vec![])
+        );
+    }
+
+    #[test]
+    fn abort_of_an_id_nothing_answers_to_is_one_logged_line() {
+        let (_, lines) = abort_with(false, Ok(json!(false)));
+        assert_eq!(
+            lines,
+            vec![(
+                Level::Error,
+                "Aborting not possible. Could not find a matching abort controller for the-id"
+                    .to_string()
+            )]
+        );
+        let (_, lines) = abort_with(false, Err("launch_runner_abort:not-ready".to_string()));
+        assert_eq!(
+            lines,
+            vec![(
+                Level::Warning,
+                "Aborting the-id failed: launch_runner_abort:not-ready".to_string()
+            )]
+        );
+    }
 
     /// A host whose `app_call` records what it was asked and answers a fixed reply.
     struct FakeApp {

@@ -39,9 +39,8 @@
  *       the engine's handler, a `head:` ack to the Steam bridge's, any other dropped)
  *     - `quit` -> `backend/utils`'s `handleExit()` (`main.ts:680`), reaching
  *       `platformApi.app.exit()` -> the existing `app_exit` rustInvoke arm
- *     - `abort` -> `callAbortController(id)`, imported directly from
- *       `utils/aborthandler/aborthandler.ts` (`main.ts:15` shape) — NOT via
- *       `utils/ipc_handler.ts` (D-09 below)
+ *     - `abort` is NOT registered here: since 98.2-04 the Rust native router serves it
+ *       (`src-tauri/src/app_shell_native.rs`)
  *     - `setTitleBarOverlay` is deleted (Phase 98, 98-05, D-10): a logged no-op with no caller left
  *     - `frontendReady` (D-11, Plan 05, REQ-34.6-04/07/13) -> a deliberate
  *       subset of `main.ts:560-601`: `logSendHandlerReached` (the send-kind
@@ -77,13 +76,6 @@
  *
  * D-09 (curated-import discipline, carried forward from Phase 30 D-08): no
  * file under `src/backend/sidecar/` may import the real `electron` module.
- * `abort` currently lives in `utils/ipc_handler.ts`, which ALSO registers
- * slice-6/8 channels (`getLegendaryVersion`, `getSystemInfo`,
- * `hasExecutable`, …) at import time — side-effect-importing that whole file
- * would prematurely drag those import graphs into this slice's sidecar
- * bundle. `callAbortController` is therefore imported directly from its own
- * declaration module instead, and only the one channel this slice owns is
- * re-registered here.
  *
  * D-11 (Phase 34.6 Plan 05, REQ-34.6-04/07/13): `frontendReady` (send-kind,
  * `preload/api/misc.ts:93`'s `makeListenerCaller` — NOT invoke-kind, contrary
@@ -136,7 +128,6 @@ import {
 } from '../appshell/releases'
 import { showDialogBoxModalAuto, type DialogBoxDeps } from '../dialog/dialog'
 import { detectVCRedist } from '../utils'
-import type { AbortRegistry } from '../utils/aborthandler/aborthandler'
 import type { GlobalConfigSlice } from '../config'
 import { logInfo, logWarning, LogPrefix } from '../logger'
 import type { MirrorRegistry } from '../stores/mirrorCell'
@@ -201,8 +192,6 @@ export interface AppShellFlowDeps
   dialogs: Pick<Dialogs, 'showErrorBox' | 'showMessageBox'>
   /** The boot's store mirrors: `quit` waits for the shell to have applied their writes (85-11). */
   storeMirrors: Pick<MirrorRegistry, 'flushStores'>
-  /** The boot-owned abort registry the `abort` channel signals (66.4-13). */
-  aborts: Pick<AbortRegistry, 'call'>
   quit: Pick<QuitHandler, 'handleExit'>
   stores: Pick<Stores, 'kvs'>
   config: Pick<GlobalConfigSlice, 'getSettings'>
@@ -218,7 +207,7 @@ export interface AppShellFlowDeps
 }
 
 /**
- * Registers the app-shell channels, 4 invoke and 4 send (8; the census total of this file is one higher
+ * Registers the app-shell channels, 4 invoke and 3 send (7; the census total of this file is one higher
  * since Phase 94 plan 22 moved the `processShortcut` hotkey here, see `registerProcessShortcut`). Called once from
  * `handlers.ts` — this
  * module owns no side effects at import time beyond the imports above; the
@@ -270,13 +259,8 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
   // Phase 98 (98-05): `relaunchApp` and `openWebviewPage` are native `app-shell` sends of the Rust router (nativeChannels.json); the
   // relaunch-vs-quit latch the sidecar's `appState` held for them is `app_lifecycle.rs`'s `RelaunchLatch` now.
 
-  deps.ipc.on('abort', (_event: unknown, ...args: unknown[]) => {
-    try {
-      deps.aborts.call(args[0] as string)
-    } catch (error) {
-      logSendFailure('abort', error)
-    }
-  })
+  // Phase 98.2 (98.2-04): `abort` is a native `app-shell` send of the Rust router: both renderer callers (a Wine install and
+  // the EOS overlay install) name work Rust runs.
 
   // Phase 98 (98-05): `lock` and `unlock` are native `app-shell` sends of the Rust router (nativeChannels.json): the two held wake-lock
   // ids live in `app_shell_native.rs`, and the exit path's `wake_lock_release_all` still releases them.

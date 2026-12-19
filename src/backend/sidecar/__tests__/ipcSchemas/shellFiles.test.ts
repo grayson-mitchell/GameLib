@@ -12,10 +12,6 @@ const syncTable: FixtureTable<typeof shellFilesSyncArgs> = {
     valid: [[true], [false, true], [], [null, null]],
     invalid: [['yes'], [true, true, true]]
   },
-  clearAchievementCache: {
-    valid: [['1245620']],
-    invalid: [[''], [null]]
-  },
   resetHeroic: noArgs
 }
 

@@ -249,7 +249,8 @@ describe('rustInvokeArgs', () => {
     // 98.2-02 (2026-12-19): 233 -> 226, the six library and known-fix channels and launch_runner_call retired. Measured 226.
     // 98.2-04 (2026-12-19): 226 -> 223, the direct-launch verdict, the one-shot launch and Play here retired (native
     // invokes now). Measured 223.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(223)
+    // 98.2-04: 223 -> 222, the GOG achievement clear retired (a native send now). Measured 222.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(222)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

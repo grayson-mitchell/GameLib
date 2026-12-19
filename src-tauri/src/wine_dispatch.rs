@@ -396,9 +396,9 @@ pub(crate) fn cancel_install(id: &str) -> bool {
     }
 }
 
-/// The renderer's `abort(id)` (a sidecar send channel): cancels the wine-manager install of that id.
-/// `true` means Rust owned it and the sidecar need not be asked; anything but one string, or an id
-/// with no install, is `false` and the send goes on to the sidecar as before.
+/// The renderer's `abort(id)` (a native `app-shell` send): cancels the wine-manager install of that id.
+/// `true` means an install was cancelled; anything but one string, or an id with no install, is `false` and
+/// the id goes on to the runner abort table ([`crate::app_shell_native::run_abort`]).
 pub(crate) fn cancel_install_for_abort(args: &[Value]) -> bool {
     match args {
         [Value::String(id)] => cancel_install(id),

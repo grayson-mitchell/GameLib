@@ -92,7 +92,8 @@ const BACKEND_FILES_FLOOR = 321
 const GOGRUST_FILES_FLOOR = 3
 // 25 -> 23 at 98.1-11 (2026-12-19): the `gogAchievements` and `gogPlaytimeGet` rows are deleted with their shims; measured 23.
 // 23 -> 22 at 98.1-14 (2026-12-19): the `gogCheckOfflineInstaller` row is deleted with its shim; measured 22.
-const SCHEDULE_ROWS_FLOOR = 22
+// 22 -> 21 at 98.2-04 (2026-12-19): the `gogAchievementsClear` row is deleted with its shim; measured 21.
+const SCHEDULE_ROWS_FLOOR = 21
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
@@ -303,20 +304,13 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     GAME_CALLERS,
     98.2
   ),
-  // 92-20: the GOG halves of `clearCache` and `clearAchievementCache` in utils.ts, which are 98.2 (98-03: the cache and reset family).
+  // 92-20: the GOG half of `clearCache` in utils.ts, which is 98.2 (98-03: the cache and reset family). 98.2-04: the achievement
+  // cache clear is a native send and its shim is deleted.
   {
     name: 'gogClearCache',
     file: CACHE_FILE,
     shape: 'shim',
     channel: 'RUST_GOG_CLEAR_CACHE',
-    callers: [UTILS_FILE],
-    deletedBy: 98.2
-  },
-  {
-    name: 'gogAchievementsClear',
-    file: CACHE_FILE,
-    shape: 'shim',
-    channel: 'RUST_GOG_ACHIEVEMENTS_CLEAR',
     callers: [UTILS_FILE],
     deletedBy: 98.2
   },
@@ -607,7 +601,8 @@ describe('gogShimSchedule', () => {
     // three native game channels (98-13), less `RUST_GOG_PRESENCE_SETTING_CHANGED` (98.1-05: the settings write calls the op in process).
     // 98.1-11 (2026-12-19): 22 -> 20, `RUST_GOG_ACHIEVEMENTS` and `RUST_GOG_PLAYTIME_GET` are retired (`runner_misc_native` calls the ops).
     // 98.1-14 (2026-12-19): 20 -> 19, `RUST_GOG_CHECK_OFFLINE_INSTALLER` is retired (`callTool` runs the op in process).
-    expect(channels).toHaveLength(19)
+    // 98.2-04: 19 -> 18, `RUST_GOG_ACHIEVEMENTS_CLEAR` is retired (the native send calls the op in process).
+    expect(channels).toHaveLength(18)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
@@ -632,7 +627,6 @@ describe('gogShimSchedule', () => {
     // 98.1-15 (2026-12-19): the last two 98.1 rows, `gogExecutable` and `gogProductApi`, are re-dated to 98.2.
     expect(byPhase(98.1)).toEqual([])
     expect(byPhase(98.2)).toEqual([
-      'gogAchievementsClear',
       'gogClearCache',
       'gogExecutable',
       'gogForceUninstall',
@@ -664,7 +658,8 @@ describe('gogShimSchedule', () => {
     // The 18 channel shims (22 less the three Phase 98 plan 98-12 deleted and the presence setting one 98.1-05 deleted), then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the verdict hand-off listener (92.1-11).
     // 98.1-11 (2026-12-19): 18 -> 16, the achievements and playtime shims are deleted.
     // 98.1-14 (2026-12-19): 16 -> 15, the offline-installer check shim is deleted.
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(15)
+    // 98.2-04: 15 -> 14, the achievement cache clear shim is deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(14)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

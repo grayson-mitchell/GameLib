@@ -378,13 +378,13 @@ export interface SteamGameInfo extends GameInfoCore {
 }
 
 /** quick 261117-q1t: what the "Launch without Steam" toggle warns about. */
-export type SteamDirectLaunchWarning = 'none' | 'steam-api' | 'unknown'
+type SteamDirectLaunchWarning = 'none' | 'steam-api' | 'unknown'
 
 /**
  * quick 261117-q1t: why the "Launch without Steam" toggle is unavailable. 'error' is
  * only produced by the shell handler (`gamelib_app::steam_actions`) on bad input or a failed verdict.
  */
-export type SteamDirectLaunchUnavailableReason =
+type SteamDirectLaunchUnavailableReason =
   | 'host-unsupported'
   /** The Mac binary has no slice this Mac can execute (i386/PPC only). */
   | 'mac-arch-unsupported'

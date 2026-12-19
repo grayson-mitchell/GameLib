@@ -149,7 +149,6 @@ export function registerHandlers(deps: {
     ipc,
     storeMirrors: deps.services.storeRoot.mirrors,
     appRuntime: deps.services.appRuntime,
-    aborts: deps.services.aborts,
     requestRustInvoke: deps.services.host.requestRustInvoke,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     managers: deps.services.managers,

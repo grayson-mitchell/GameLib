@@ -6,15 +6,15 @@
  * recorder, importing the REAL `backend/utils.ts` functions UNCHANGED
  * (`backend/utils/filesystem` was deleted by Phase 98 plan 98-08 with `checkDiskSpace`):
  *
- *   send (deps.ipc.on, 3; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openLoginPage`/`openKofiPage`/`openWinePrefixFAQ`/`openSidInfoPage` in Phase 98 plan 98-05, and `openFolder`/`showConfigFileInFolder`/`showItemInFolder` in Phase 98 plan 98-08, see `nativeChannels.json`):
+ *   send (deps.ipc.on, 2; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openLoginPage`/`openKofiPage`/`openWinePrefixFAQ`/`openSidInfoPage` in Phase 98 plan 98-05, and `openFolder`/`showConfigFileInFolder`/`showItemInFolder` in Phase 98 plan 98-08, see `nativeChannels.json`):
  *     - `clearCache` -> `utils.ts`'s `clearCache(undefined)` (88.1-18: the version-change flag no longer reaches it; the pci.ids name caches it spared are Rust's now and `clearCache` does not empty them)
  *       + `pushFrontendMessage('refreshLibrary')` + (only when `args[0]` is
  *       truthy) `showDialogBoxModalAuto` called with NO `event` property
  *       (sidecar `send` listeners never have one — this takes the
  *       `sendFrontendMessage('showDialog', ...)` branch, `dialog.ts:23-31`,
  *       which never throws), reproducing `main.ts:787-803`'s exact body
- *     - `clearAchievementCache` -> `utils.ts`'s `clearAchievementCache(appName)`
- *       + `logInfo(...)` from `../logger` (`main.ts:805-811`)
+ *     - `clearAchievementCache` is NOT registered here: since 98.2-04 the Rust native router serves it
+ *       (`src-tauri/src/gog_native.rs`)
  *     - `resetHeroic` -> `utils.ts`'s `resetHeroic(deps)`. Since Phase 82 plan 07 it is async
  *       and guarded: both targets are checked by the Rust safety guard before either is deleted,
  *       a refusal pushes a notice and does NOT relaunch or quit; no build-conditional branch
@@ -67,15 +67,9 @@
 
 import type { AppState } from '../host/appState'
 import type { IpcRegistry } from './ipcRegistry'
-import {
-  clearCache,
-  startLegendaryCleanup,
-  clearAchievementCache,
-  resetHeroic
-} from '../utils'
+import { clearCache, startLegendaryCleanup, resetHeroic } from '../utils'
 import { showDialogBoxModalAuto } from '../dialog/dialog'
 import type { HostServices } from '../host'
-import { logInfo, LogPrefix } from '../logger'
 import i18next from 'i18next'
 import type { ClearCacheDeps } from '../utils'
 import type { BootServices, StoreManagers } from '../services/types'
@@ -89,8 +83,8 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * Registers this module's 3 shell/files/diagnostics channels (3
- * send, no invoke; quick 261115-tk8 deleted five link-opener sends, Phase 72 D-09 deleted
+ * Registers this module's 2 shell/files/diagnostics channels (2
+ * send, no invoke; 98.2-04 moved `clearAchievementCache` to Rust, quick 261115-tk8 deleted five link-opener sends, Phase 72 D-09 deleted
  * `removeFolder`, Phase 83 plan 06 moved `openExternalUrl` to Rust, Phase 98
  * plan 98-05 moved the four fixed-page openers, plan 98-08 moved `openFolder`,
  * `showConfigFileInFolder`, `showItemInFolder`, `pathExists` and `checkDiskSpace`).
@@ -206,24 +200,7 @@ export function registerShellFilesFlows(deps: {
     }
   })
 
-  // ── send (1): clearAchievementCache — main.ts:805-811 ─────────────────────
-
-  deps.ipc.on(
-    'clearAchievementCache',
-    (_event: unknown, ...args: unknown[]) => {
-      try {
-        const appName = args[0] as string
-        void clearAchievementCache(deps, appName).then(() =>
-          logInfo(
-            'Achievement cache was cleared for game: ' + appName,
-            LogPrefix.Backend
-          )
-        )
-      } catch (error) {
-        logSendFailure('clearAchievementCache', error)
-      }
-    }
-  )
+  // ── `clearAchievementCache` is a native `gog` send of the Rust router (Phase 98.2, 98.2-04).
 
   // ── send (1): resetHeroic — main.ts:813. Calls utils.ts's guarded, async
   // resetHeroic (82-07); no build-conditional branch here or in utils.ts. The relaunch/quit

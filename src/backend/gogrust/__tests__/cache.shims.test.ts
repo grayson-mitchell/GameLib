@@ -4,13 +4,10 @@
  * same zod tuples the sidecar checks before the frame is written, and that a rejection is the caller's (no TypeScript fallback).
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_GOG_ACHIEVEMENTS_CLEAR,
-  RUST_GOG_CLEAR_CACHE
-} from 'common/types/sidecarTransport'
+import { RUST_GOG_CLEAR_CACHE } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import { gogAchievementsClear, gogClearCache } from '../cacheShims'
+import { gogClearCache } from '../cacheShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -39,12 +36,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_GOG_CLEAR_CACHE,
     call: (d) => gogClearCache(d, [{ keepInstalled: true }]),
     args: [{ keepInstalled: true }]
-  },
-  {
-    name: 'gogAchievementsClear',
-    channel: RUST_GOG_ACHIEVEMENTS_CLEAR,
-    call: (d) => gogAchievementsClear(d, [null]),
-    args: [null]
   }
 ]
 
@@ -78,16 +69,6 @@ describe('gog cache shims', () => {
     }
   )
 
-  it('a clear with no app and one app both reach the channel unchanged', async () => {
-    const deps = fakeTransport(null)
-    await gogAchievementsClear(deps, ['123'])
-    await gogClearCache(deps, [{}])
-    expect(deps.calls).toEqual([
-      [RUST_GOG_ACHIEVEMENTS_CLEAR, ['123']],
-      [RUST_GOG_CLEAR_CACHE, [{}]]
-    ])
-  })
-
   it('the clear schema refuses a stray key', () => {
     expect(() =>
       rustInvokeArgs[RUST_GOG_CLEAR_CACHE].parse([
@@ -96,8 +77,7 @@ describe('gog cache shims', () => {
     ).toThrow()
   })
 
-  it('the channel names are the wire names the crate answers', () => {
+  it('the channel name is the wire name the crate answers', () => {
     expect(RUST_GOG_CLEAR_CACHE).toBe('gog_clear_cache')
-    expect(RUST_GOG_ACHIEVEMENTS_CLEAR).toBe('gog_achievements_clear')
   })
 })

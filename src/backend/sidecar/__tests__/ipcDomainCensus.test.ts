@@ -388,6 +388,7 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // `getCometVersion` (runnerMisc.ts) are deleted outright (no caller), net -4: 294 -> 290.
     // Phase 98.2 Plan 04 / 98.2-04 (2026-12-19): steamDirectLaunchVerdict (steam.ts) moved to native.ts (NativeAsync), net 0.
     // Phase 98.2 Plan 04: steamLaunchWithoutSteamOnce and steamPlayHere (steam.ts) moved to native.ts too, net 0.
+    // Phase 98.2 Plan 04: abort (appShell.ts) and clearAchievementCache (shellFiles.ts) moved to native.ts, net 0.
     expect(total).toBe(290)
     // Floor (Phase 67): originally measured - 6. Re-measured at 290 after quick 261115-tk8's deliberate
     // six-channel deletion and quick 261117-p38's two added channels (288 + 2), so the floor moves

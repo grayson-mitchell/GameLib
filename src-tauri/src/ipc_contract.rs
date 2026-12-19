@@ -218,7 +218,6 @@ pub(crate) enum RustInvokeChannel {
     GogSyncSaves,
     GogRedistQueueElement,
     GogClearCache,
-    GogAchievementsClear,
     NileLibrarySnapshot,
     NileForceUninstall,
     NileImport,
@@ -445,7 +444,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogSyncSaves,
         RustInvokeChannel::GogRedistQueueElement,
         RustInvokeChannel::GogClearCache,
-        RustInvokeChannel::GogAchievementsClear,
         RustInvokeChannel::NileLibrarySnapshot,
         RustInvokeChannel::NileForceUninstall,
         RustInvokeChannel::NileImport,
@@ -672,7 +670,6 @@ impl RustInvokeChannel {
             "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
             "gog_redist_queue_element" => Some(RustInvokeChannel::GogRedistQueueElement),
             "gog_clear_cache" => Some(RustInvokeChannel::GogClearCache),
-            "gog_achievements_clear" => Some(RustInvokeChannel::GogAchievementsClear),
             "nile_library_snapshot" => Some(RustInvokeChannel::NileLibrarySnapshot),
             "nile_force_uninstall" => Some(RustInvokeChannel::NileForceUninstall),
             "nile_import" => Some(RustInvokeChannel::NileImport),
@@ -901,7 +898,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
             RustInvokeChannel::GogRedistQueueElement => "gog_redist_queue_element",
             RustInvokeChannel::GogClearCache => "gog_clear_cache",
-            RustInvokeChannel::GogAchievementsClear => "gog_achievements_clear",
             RustInvokeChannel::NileLibrarySnapshot => "nile_library_snapshot",
             RustInvokeChannel::NileForceUninstall => "nile_force_uninstall",
             RustInvokeChannel::NileImport => "nile_import",
@@ -1353,11 +1349,13 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
 
 /// Renderer send channels owned by the Rust native router (Phase 83), sorted.
 pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
+    "abort",
     "addNewApp",
     "cancelDownload",
     "changeGameVersionPinnedStatus",
     "changeLanguage",
     "changeTrayColor",
+    "clearAchievementCache",
     "clipboardWriteText",
     "connectivity-changed",
     "copySystemInfoToClipboard",
@@ -5215,18 +5213,6 @@ impl GogClearCacheArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "gog_clear_cache:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "gog_clear_cache:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct GogAchievementsClearArgs {
-    pub(crate) app_name: Option<String>,
-}
-
-impl GogAchievementsClearArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = args.first().filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_achievements_clear:bad-args".to_string())?;
-        Ok(Self { app_name })
     }
 }
 

@@ -18,8 +18,7 @@
  * unmocked since quick 261121-pwt), and `jest.mock('../sidecarRpc', ...)` partial mock this suite's
  * analog uses are required here too, for the identical reason.
  *
- * Plan 02 extends this suite with `clearCache`/`clearAchievementCache`/
- * `resetHeroic` coverage. `clearCache`'s dialog reaches REAL i18next
+ * Plan 02 extends this suite with `clearCache`/`resetHeroic` coverage. `clearCache`'s dialog reaches REAL i18next
  * translations — `jest.unmock('i18next')` below is load-bearing (see
  * `gameDetailsFlows.test.ts`'s own header for the documented incident this
  * pattern exists to avoid: a `jest.mock('i18next', ...)` block here would
@@ -171,7 +170,6 @@ import {
 import {
   RUST_APP_RELAUNCH,
   RUST_LEGENDARY_CLEANUP,
-  RUST_GOG_ACHIEVEMENTS_CLEAR,
   RUST_GOG_CLEAR_CACHE,
   RUST_LEGENDARY_CLEAR_CACHE
 } from 'common/types/sidecarTransport'
@@ -534,20 +532,6 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       })
     })
 
-    it('REQ-34.3-06 clearAchievementCache (send) sends the Rust GOG achievements clear for the appName (92.1-14)', async () => {
-      const appName = `gamelib-shellfilesflows-achv-test-${process.pid}`
-      mockRequestRustInvoke.mockResolvedValue(null)
-
-      const { input } = boot()
-      writeSend(input, 'clear-achv-1', 'clearAchievementCache', [appName])
-      await flush()
-
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-        RUST_GOG_ACHIEVEMENTS_CLEAR,
-        [appName]
-      )
-    })
-
     describe('resetHeroic (send) — real deletion behind a 1s setTimeout', () => {
       beforeEach(() => {
         jest.useFakeTimers({
@@ -663,11 +647,10 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
 
   const CHANNEL_KINDS: Record<string, 'send' | 'invoke'> = {
     clearCache: 'send',
-    clearAchievementCache: 'send',
     resetHeroic: 'send'
   }
 
-  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 3 channels is registered with the kind that matches main.ts", () => {
+  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 2 channels is registered with the kind that matches main.ts", () => {
     boot()
 
     // Phase 72 D-09: the renderer removeFolder channel is gone.
@@ -689,7 +672,9 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       'openLoginPage',
       'openKofiPage',
       'openWinePrefixFAQ',
-      'openSidInfoPage'
+      'openSidInfoPage',
+      // Phase 98.2 (98.2-04): a native `gog` send of the Rust router.
+      'clearAchievementCache'
     ]) {
       expect(listenerRegistry.get(moved)?.length ?? 0).toBe(0)
       expect(handlerRegistry.has(moved)).toBe(false)
@@ -705,7 +690,8 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       expect(listenerRegistry.get(moved)?.length ?? 0).toBe(0)
       expect(handlerRegistry.has(moved)).toBe(false)
     }
-    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(3) // 9 -> 8 at Phase 98 Plan 05: `getShellPath` is deleted; 8 -> 3 at 98-08
+    // 9 -> 8 at Phase 98 Plan 05: `getShellPath` is deleted; 8 -> 3 at 98-08; 3 -> 2 at 98.2-04: `clearAchievementCache`.
+    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(2)
 
     for (const [channel, kind] of Object.entries(CHANNEL_KINDS)) {
       if (kind === 'send') {

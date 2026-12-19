@@ -239,6 +239,10 @@ pub(crate) enum SendPayload {
     SteamLogout,
     /// `logoutGOG` (92.1-13): no argument; the `gog` slice worker runs the crate's `gog_logout` to the end.
     GogLogout,
+    /// `clearAchievementCache` (98.2-04): the app name; the `gog` slice worker forgets that game's cached achievements.
+    GogClearAchievements(String),
+    /// `abort` (98.2-04): the id to cancel; the `app-shell` slice worker offers it to the Rust owners of running work.
+    Abort(String),
     /// `humbleDisconnect` (94-29): no argument; the `humble` slice worker wipes the session and the login
     /// webview's storage.
     HumbleDisconnect,
@@ -712,6 +716,10 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         }
         ("logoutSteam", SendPayload::SteamLogout) => steamsvc_dispatch::steam_logout(),
         ("logoutGOG", SendPayload::GogLogout) => gog_native::logout_gog(),
+        ("clearAchievementCache", SendPayload::GogClearAchievements(app)) => {
+            gog_native::clear_achievement_cache(&app)
+        }
+        ("abort", SendPayload::Abort(id)) => app_shell_native::run_abort(&id),
         ("humbleDisconnect", SendPayload::HumbleDisconnect) => {
             humble_dispatch::disconnect(ctx, Vec::new())
         }
@@ -1510,6 +1518,20 @@ impl NativeRouter {
                         Err("too_big")
                     }
                 },
+            },
+        );
+        send.insert(
+            "clearAchievementCache",
+            SendRoute {
+                slice: GOG_SLICE,
+                validate: gog_native::parse_clear_achievement_cache,
+            },
+        );
+        send.insert(
+            "abort",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_abort,
             },
         );
         // Phase 94 (94-29, D-16): the Humble sign-out and the silent sign-in cancel are sends of the `humble` slice
@@ -2317,8 +2339,9 @@ mod tests {
             .map(|(name, _)| name.as_str())
             .collect();
         // 92.1-04's five GOG-only channels that need no GOG library state, 92.1-09's three that read the Rust library (`syncGOGSaves` and the
-        // two Cyberpunk REDmod channels) and 92.1-13's sign-in pair: `authGOG` and the `logoutGOG` send.
-        assert_eq!(gog.len(), 10, "{gog:?}");
+        // two Cyberpunk REDmod channels) and 92.1-13's sign-in pair: `authGOG` and the `logoutGOG` send. 98.2-04 adds the
+        // `clearAchievementCache` send.
+        assert_eq!(gog.len(), 11, "{gog:?}");
         for name in [
             "getGogdlVersion",
             "getGOGLinuxInstallersLangs",
@@ -2330,13 +2353,15 @@ mod tests {
             "setCyberpunkModConfig",
             "authGOG",
             "logoutGOG",
+            "clearAchievementCache",
         ] {
             assert!(gog.contains(&name), "{gog:?}");
         }
         let ctx = router.ctx();
         for name in gog {
-            // The gog slice is invoke-only but for one send, the sign-out (G-30-01), which is why it has a send queue.
-            if name == "logoutGOG" {
+            // The gog slice is invoke-only but for two sends, the sign-out (G-30-01) and the achievement cache clear, which
+            // is why it has a send queue.
+            if name == "logoutGOG" || name == "clearAchievementCache" {
                 assert_eq!(m["channels"][name]["kind"], "send", "{name}");
                 assert!(router.send_validator(name).is_some(), "{name}");
                 // A send registered as an invoke fails silently (G-30-01): it must be absent from the invoke map.
@@ -2364,6 +2389,17 @@ mod tests {
         }
         // The slice's one FIFO worker runs the sign-out send.
         assert!(router.queues.contains_key(GOG_SLICE));
+        // `clearAchievementCache`'s vectors: one app name is valid, anything else is rejected.
+        let validate = router.send_validator("clearAchievementCache").unwrap();
+        for args in vectors(&m["channels"]["clearAchievementCache"], "valid") {
+            assert!(
+                matches!(validate(&args), Ok(SendPayload::GogClearAchievements(_))),
+                "{args:?}"
+            );
+        }
+        for args in vectors(&m["channels"]["clearAchievementCache"], "invalid") {
+            assert!(validate(&args).is_err(), "{args:?}");
+        }
         // `logoutGOG`'s own vectors: no argument is valid, anything sent is rejected (answered `Ok`, dropped and logged by name).
         let validate = router.send_validator("logoutGOG").unwrap();
         for args in vectors(&m["channels"]["logoutGOG"], "valid") {
@@ -2613,6 +2649,8 @@ mod tests {
         "unlock",
         "relaunchApp",
         "dialogDisplayed",
+        // Phase 98.2 (98.2-04): the renderer's cancel of a Wine or EOS overlay install.
+        "abort",
         // Phase 98 (98-07): the in-app store embed's ten channels (nine invokes and the bounds send).
         "storeEmbedOpen",
         "storeEmbedSetBounds",

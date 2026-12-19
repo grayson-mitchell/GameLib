@@ -1163,8 +1163,10 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  * 214 -> 209 at Phase 98.2 plan 98.2-04 (2026-12-19): the one-shot launch, direct-launch verdict and `toView` rows left
  * `steamLaunchShimSchedule.test.ts` and the two Play-here rows left `steamServicesShimSchedule.test.ts` with their code;
  * measured 209.
+ *
+ * 209 -> 208 at the same plan: the `gogAchievementsClear` row left `gogShimSchedule.test.ts` with its shim; measured 208.
  */
-const PHASE_97_ROWS_FLOOR = 209
+const PHASE_97_ROWS_FLOOR = 208
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

@@ -68,11 +68,11 @@ use crate::inprocess_args::{
     GogLaunchOptionsArgs, GogPlaytimeGetArgs, GogPresenceSettingChangedArgs,
 };
 use crate::ipc_contract::{
-    GogAchievementsClearArgs, GogApplyMacArchArgs, GogClearCacheArgs, GogExecutableArgs,
-    GogForceUninstallArgs, GogImportArgs, GogInstallArgs, GogInstallInfoArgs,
-    GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs, GogProductApiArgs,
-    GogRedistQueueElementArgs, GogRefreshArgs, GogRefreshInstalledArgs, GogRepairArgs,
-    GogSyncSavesArgs, GogUninstallArgs, GogUpdateArgs,
+    GogApplyMacArchArgs, GogClearCacheArgs, GogExecutableArgs, GogForceUninstallArgs,
+    GogImportArgs, GogInstallArgs, GogInstallInfoArgs, GogLibrarySnapshotArgs,
+    GogListUpdateableArgs, GogMoveInstallArgs, GogProductApiArgs, GogRedistQueueElementArgs,
+    GogRefreshArgs, GogRefreshInstalledArgs, GogRepairArgs, GogSyncSavesArgs, GogUninstallArgs,
+    GogUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -795,7 +795,6 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
             GogPresenceSettingChangedArgs::from_args(args).map(|_| ())
         }
         "gog_achievements" => GogAchievementsArgs::from_args(args).map(|_| ()),
-        "gog_achievements_clear" => GogAchievementsClearArgs::from_args(args).map(|_| ()),
         "gog_playtime_get" => GogPlaytimeGetArgs::from_args(args).map(|_| ()),
         _ => Err([op, ":bad-args"].concat()),
     }
@@ -824,7 +823,6 @@ fn max_args(op: &str) -> usize {
         | "gog_redist_queue_element"
         | "gog_clear_cache"
         | "gog_presence_setting_changed"
-        | "gog_achievements_clear"
         | "gog_playtime_get" => 1,
         // `gog_library_snapshot`, `gog_list_updateable`, `gog_refresh_installed`, `gog_probe_session` and anything else: none.
         _ => 0,
@@ -1241,7 +1239,6 @@ pub(crate) mod tests {
             "gog_force_uninstall",
             "gog_redist_queue_element",
             "gog_clear_cache",
-            "gog_achievements_clear",
         ] {
             let args = [json!("123")];
             let call = prepare_call(&ctx, op, &args, || panic!("{op} takes no runner host"));
@@ -1834,18 +1831,6 @@ pub(crate) mod tests {
             let call = prepare_call(&ctx, "gog_achievements", &sent, host);
             assert_eq!(&call[..sent.len()], &sent[..]);
             assert_eq!(call.last(), Some(&host()));
-        }
-        for sent in [vec![], vec![json!("123")], vec![Value::Null]] {
-            assert!(generated_decode("gog_achievements_clear", &sent).is_ok());
-            assert!(sent.len() <= max_args("gog_achievements_clear"));
-            // Over an installed context the crate clears one game's entry, or the whole cache, and answers `null`.
-            assert_eq!(
-                rpc_gog_op_over(Some(&ctx), "gog_achievements_clear", &sent, || {
-                    panic!("gog_achievements_clear takes no runner host")
-                })
-                .unwrap(),
-                Value::Null
-            );
         }
         let call = prepare_call(&ctx, "gog_presence_setting_changed", &[json!(true)], host);
         assert_eq!(call, vec![json!(true), host()]);

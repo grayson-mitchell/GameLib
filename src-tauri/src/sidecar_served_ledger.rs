@@ -13,9 +13,7 @@
 
 /// `(channel, owning sub-phase)`, grouped by owner then sorted by channel.
 pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
-    ("abort", "98.2"),
     ("checkGameUpdates", "98.2"),
-    ("clearAchievementCache", "98.2"),
     ("clearCache", "98.2"),
     ("importGame", "98.2"),
     ("launch", "98.2"),

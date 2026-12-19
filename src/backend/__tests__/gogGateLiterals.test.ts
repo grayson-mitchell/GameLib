@@ -40,7 +40,7 @@ const LITERALS_FLOOR = 18
 const RUST_FILES_FLOOR = 100
 
 const NATIVE_PATH_SUFFIX = ' answered on the native path'
-const NOTE_COUNT = 10
+const NOTE_COUNT = 11
 
 interface Emitter {
   /** Repo-relative Rust file the gate names as the emitter. */
@@ -251,7 +251,7 @@ describe('gog gate literals (92.1-15, HANDOFF 92-01 and 92-18)', () => {
     const gogNative = productionByPath.get(`${SHELL}/gog_native.rs`) ?? ''
     const notes = noteConstants(gogNative)
 
-    it('gog_native.rs holds exactly ten NOTE constants', () => {
+    it('gog_native.rs holds exactly eleven NOTE constants', () => {
       expect(notes.size).toBe(NOTE_COUNT)
       expect(gogChannels).toHaveLength(NOTE_COUNT)
     })

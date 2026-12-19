@@ -626,7 +626,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.2-02 (2026-12-19): 245 -> 233, twelve launch-path arms retired (no TS sender). Measured 233.
     // 98.2-02 (2026-12-19): 233 -> 226, the six library and known-fix arms and the runner-call arm retired. Measured 226.
     // 98.2-04 (2026-12-19): 226 -> 223, the direct-launch verdict, one-shot launch and Play-here arms retired. Measured 223.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(223)
+    // 98.2-04: 223 -> 222, the GOG achievement clear arm retired. Measured 222.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(222)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1118,7 +1119,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'gog_clear_cache',
       'gog_presence_setting_changed',
       'gog_achievements',
-      'gog_achievements_clear',
       'gog_playtime_get',
       // Phase 92.1 plan 02 (2026-12-13): nine more GOG channels (install, update, move_install, repair, import, force_uninstall, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
       'gog_install',

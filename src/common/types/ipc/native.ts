@@ -886,6 +886,9 @@ export interface NativeSync {
   // releases both.
   lock: (playing: boolean) => void
   unlock: () => void
+  // Phase 98.2 (98.2-04): cancels the Rust work that answers to `id` (a Wine-manager install version, or a runner run's abort
+  // id such as the EOS overlay's app name). An id nothing answers to is logged and ignored.
+  abort: (id: string) => void
   // Phase 98 (98-05): restarts the app (the Rust `rpc_app_relaunch`); an exit requested while the relaunch is in flight is dropped.
   relaunchApp: () => void
   // Phase 98 (98-09): the renderer's two connectivity sends, handed to the Rust connectivity owner. `connectivity-changed` reports one of the
@@ -940,6 +943,8 @@ export interface NativeSync {
   // worker (a second sign-out waits for the first), run over the crate's `gog_logout`. It awaits nothing and never rejects; a sign-out
   // that left cookies or credentials behind is one fixed log line.
   logoutGOG: () => void
+  // Phase 98.2 (98.2-04): forgets one game's cached GOG achievements; the outcome is logged, not answered.
+  clearAchievementCache: (appName: string) => void
   // Phase 94 (94-29, G-30-01): Humble's sign-out and silent sign-in cancel, sends of the Rust `humble` slice: no
   // argument, queued on the slice's FIFO worker (a stop-login sent after a disconnect runs after the wipe). Neither
   // awaits anything or rejects. `humbleStopLogin` is fired when the sign-in route unmounts before a cookie is accepted.
