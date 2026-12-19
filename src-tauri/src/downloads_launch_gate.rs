@@ -261,12 +261,13 @@ impl Plays {
 
     /// Marks `app_id` until the answer is dropped, a rejected or panicking Play included. `None`: another press leads.
     fn lead<'a>(&'a self, app_id: &'a str) -> Option<Leading<'a>> {
-        locked(&self.ids)
-            .insert(app_id.to_string())
-            .then_some(Leading {
-                plays: self,
-                app_id,
-            })
+        // `then`, never `then_some`: an eagerly built guard would be dropped on a refused insert while the lock is still
+        // held, deadlocking on it and removing the leader's mark.
+        let inserted = locked(&self.ids).insert(app_id.to_string());
+        inserted.then(|| Leading {
+            plays: self,
+            app_id,
+        })
     }
 }
 
@@ -469,6 +470,17 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
+
+    /// 98.2-04: a second press while one leads is refused without deadlocking, and the leader keeps its mark.
+    #[test]
+    fn a_refused_lead_neither_deadlocks_nor_drops_the_leaders_mark() {
+        let plays = Plays::default();
+        let leading = plays.lead("70").expect("the first press leads");
+        assert!(plays.lead("70").is_none());
+        assert!(plays.contains("70"));
+        drop(leading);
+        assert!(!plays.contains("70"));
+    }
 
     const APP: &str = "70";
 
