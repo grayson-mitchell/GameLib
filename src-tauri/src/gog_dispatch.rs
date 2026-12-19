@@ -3467,6 +3467,37 @@ pub(crate) mod tests {
         assert!(after_second.starts_with(&after_boot));
     }
 
+    /// 98.2-15: the library refresh's in-process GOG call is the arm's own body, so the stored `disableLogs` decides whether
+    /// the `Games List` log is written, as it does for a `rustInvoke` refresh.
+    #[test]
+    fn gog_dispatch_the_in_process_refresh_honours_the_stored_disable_logs() {
+        for (label, stored, logged) in [
+            ("on", Some(true), false),
+            ("off", Some(false), true),
+            ("unset", None, true),
+        ] {
+            let home = FakeHome::new("gog-shell-in-process-refresh-");
+            let log = gog_log_path(&home);
+            let sink = WriterSink::over(&home);
+            let ctx = logged_boot_ctx(&home, sink.clone(), stored.unwrap_or(false));
+            if stored.is_none() {
+                std::fs::write(
+                    home.root().join("config.json"),
+                    json!({ "version": "v0", "defaultSettings": {
+                        "altGogdlBin": "/opt/gogdl/gogdl"
+                    } })
+                    .to_string(),
+                )
+                .unwrap();
+            }
+            crate::refresh_native::gog_refresh_over(Some(&ctx), host)
+                .expect("the refresh answered");
+            sink.flush();
+            let text = std::fs::read_to_string(&log).unwrap_or_default();
+            assert_eq!(text.contains("Games List:"), logged, "{label}: {text}");
+        }
+    }
+
     /// With `disableLogs` stored, the boot claims nothing: the previous log stays where it was and no `.old` appears.
     #[test]
     fn gog_dispatch_a_disabled_log_is_not_rotated_at_boot() {

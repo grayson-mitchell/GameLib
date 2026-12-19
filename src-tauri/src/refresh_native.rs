@@ -35,6 +35,15 @@ pub(crate) trait RefreshShell: Send + Sync {
     fn recompute_humble(&self) -> Result<(), String>;
 }
 
+/// The GOG refresh over a given context and host: the `rustInvoke` arm's own body, whose `prepare_call` builds
+/// `[{ disableLogs }]` from the stored setting and appends the runner host.
+pub(crate) fn gog_refresh_over(
+    ctx: Option<&Arc<gamelib_gog::ctx::GogCtx>>,
+    host: impl FnOnce() -> Value,
+) -> Result<Value, String> {
+    gog_dispatch::rpc_gog_op_over(ctx, "gog_refresh", &[], host)
+}
+
 /// The shell's own bodies.
 struct ProdShell;
 
@@ -46,8 +55,9 @@ impl RefreshShell for ProdShell {
 
     fn run_store_op(&self, op: &'static str) -> Result<Value, String> {
         match op {
-            // The `rustInvoke` route's own body: its `prepare_call` builds `[{ disableLogs }]` from the stored setting.
-            "gog_refresh" => gog_dispatch::rpc_gog_op(op, &[]),
+            "gog_refresh" => {
+                gog_refresh_over(gog_dispatch::gog_ctx(), launch_dispatch::runner_host)
+            }
             "legendary_refresh" => legendary_dispatch::rpc_legendary_op(op, &[]),
             "nile_refresh" => nile_dispatch::rpc_nile_op(op, &[]),
             // Takes no argument: Rust reads the folders and the apps in flight itself (98.2-14), from the disk.
