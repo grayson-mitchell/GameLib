@@ -68,10 +68,7 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   'downloadRuntime',
   // 98.1 (98.1-11): `syncSaves` left this list; the Rust native router answers it.
   'syncGOGSaves',
-  // Quick 261026-jmm / todo `2026-10-25-bridge-launch-invoke-times-out-during-first-launch-
-  // redist-install`: a game launch awaits the whole session for non-Steam runners, and a bridge
-  // first launch measured ~2 min installing redists, so no 60s bound is correct.
-  'launch',
+  // 98.2 (98.2-06): `launch` left this list; the Rust native router answers it.
   // Phase 100 CR-02 (plan 100-11): the sidecar's moveInstall handler awaits the whole
   // getGame(appName).moveInstall(path) copy, so a large move outlives the 60s bound.
   'moveInstall',

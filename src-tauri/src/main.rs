@@ -300,22 +300,8 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     "installWineVersion",
     "downloadRuntime",
     "syncGOGSaves",
-    // Todo `2026-10-25-bridge-launch-invoke-times-out-during-first-launch-redist-install`
-    // (quick 261026-jmm). MEASURED in quick 261025-rkj, Manor Lords (1363080), first bridge
-    // launch 2026-10-25: the shared redist step (`installSteamBridgeSharedRedists`) downloaded
-    // the declared 228980 depots in about 50s and ran three installers in about 70s, click to
-    // game start about 2 min, and the renderer logged `[BLANKPROBE-MARK] unhandled-rejection
-    // sidecar invoke timed out: launch t=101402ms` while the sidecar carried on and the game
-    // started. Structurally this is broader than the bridge: `handleLaunch`
-    // (steamFlowRegistration.ts) routes every non-Steam runner through `launchEventCallback`,
-    // which awaits the whole game session, so every Epic/GOG/Amazon/sideload session longer
-    // than 60s also hit this bound and had its real late response dropped as an unknown id.
-    // There is no wall-clock value correct for a game session (same shape as openDialog). The
-    // trade: a wedged launch handler becomes a never-settling promise rather than a 60s
-    // rejection, as already accepted for install/repair/runWineCommand; a crashed sidecar still
-    // fails fast via `drain_pending_invokes`. Rejected alternatives (decoupling the bridge launch
-    // via status events; renderer treating the timeout as non-fatal) each fix only the bridge path.
-    "launch",
+    // 98.2 (98.2-06): `launch` left this list. It is a native `steamlaunch` invoke now (`launch_native::launch`),
+    // awaited for the whole session, so no sidecar transport bound applies to it.
     // Phase 100 gap closure (100-REVIEW CR-02, plan 100-11). The sidecar's moveInstall handler
     // (`installFlowRegistration.ts`, `deps.ipc.handle('moveInstall', ...)`) sends status 'moving'
     // and then awaits the whole `getGame(appName).moveInstall(path)` copy before it settles, so
@@ -3381,9 +3367,9 @@ mod tests {
     }
 
     #[test]
-    fn launch_is_exempt() {
-        // quick 261026-jmm: a game launch awaits the whole session; no 60s bound is correct.
-        assert_eq!(timeout_for("launch"), None);
+    fn launch_is_not_on_the_sidecar_exemption_list() {
+        // 98.2-06: the Rust router answers `launch`, so it never reaches the sidecar forward this list bounds.
+        assert_eq!(timeout_for("launch"), Some(INVOKE_TIMEOUT));
     }
 
     #[test]

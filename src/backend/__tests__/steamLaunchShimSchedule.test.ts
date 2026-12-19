@@ -188,7 +188,8 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       // 97.3-09: bridgeLaunchRoute.ts and directLaunchBridge.ts are deleted; the router is the one caller.
       usedBy: [ROUTER],
       // 98-03 (2026-12-18): 98 -> 98.2: one press of Play is the router launch member, 98.2.
-      deletedBy: 98.2
+      // 98.2-06 (2026-12-19): 98.2 -> 98.4: the renderer's Play is native, but `protocol.ts` plays Steam through the router.
+      deletedBy: 98.4
     },
     {
       name: 'steamlaunchStop',
@@ -242,7 +243,8 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
 /** The strict parsers (90.2-23, T-90.2-52): each is named by the shims that answer through it. */
 const REPLY_ROWS: readonly ScheduleRow[] = (
   [
-    ['parsePlayAnswer', "steamlaunch_play's answer, strictly", 98.2],
+    // 98.2-06 (2026-12-19): 98.2 -> 98.4 with `steamlaunchPlay`: `protocol.ts` plays Steam through the router.
+    ['parsePlayAnswer', "steamlaunch_play's answer, strictly", 98.4],
     ['parseStopAnswer', "steamlaunch_stop's phase answer, strictly", 98.3],
     ['parseInstallAnswer', "steamlaunch_install's answer, strictly", 98.3],
     ['parseUninstallAnswer', "steamlaunch_uninstall's answer, strictly", 98.3],
