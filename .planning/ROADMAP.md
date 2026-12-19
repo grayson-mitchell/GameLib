@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 5/25 plans executed
+**Plans:** 6/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3023,7 +3023,7 @@ Plans:
 **Wave 5**
 - [x] 98.2-05-PLAN.md — Launch body: goldens and one shared Rust launch with the settings barrier inside; the tray uses it
 **Wave 6**
-- [ ] 98.2-06-PLAN.md — Native `launch`; the TS launch handler, its census rows and recorder deleted in the same commit
+- [x] 98.2-06-PLAN.md — Native `launch`; the TS launch handler, its census rows and recorder deleted in the same commit
 **Wave 7**
 - [ ] 98.2-07-PLAN.md — Tray launches without the sidecar; runner-less recents dropped (D-982-02); trayResolveRunner deleted
 **Wave 8**
