@@ -96,7 +96,7 @@ pub trait MovePorts {
 /// The line a rejected path logs: never the path (T-34.6-32).
 const REJECTED_LINE: &str =
     "moveInstall: rejected a renderer-supplied path that is not a plausible absolute filesystem path";
-/// What an arm that is not ported yet answers. Nothing calls this module until every arm is.
+/// What the Steam arm answers until 98.2-19 ports it. Nothing calls this module before then.
 const NOT_PORTED: &str = "This game's move is not ported yet";
 
 /// How a store's move ended.
@@ -175,19 +175,32 @@ pub fn move_game<P: MovePorts>(request: &MoveRequest, ports: &P) -> Result<(), S
     Ok(())
 }
 
-/// The router's part: the store's move.
+/// The router's part: the store's move, with the arguments that store's op takes. The census goes into the object argument
+/// (the first of Epic's, the third of GOG's and Amazon's); Epic's crate builds its own protected roots.
 fn run_store<P: MovePorts>(request: &MoveRequest, ports: &P) -> MoveEnd {
     let (app_name, path) = (&request.app_name, &request.path);
+    let guarded = |op: &'static str| {
+        let removal = json!({ "protectedRoots": ports.protected_roots() });
+        run_op(ports, op, vec![json!(app_name), json!(path), removal])
+    };
     match request.runner {
-        Runner::Gog => {
-            let removal = json!({ "protectedRoots": ports.protected_roots() });
-            run_op(
-                ports,
-                "gog_move_install",
-                vec![json!(app_name), json!(path), removal],
-            )
+        Runner::Legendary => run_op(
+            ports,
+            "legendary_move_install",
+            vec![json!({ "appName": app_name, "newInstallPath": path })],
+        ),
+        Runner::Gog => guarded("gog_move_install"),
+        Runner::Nile => guarded("nile_move_install"),
+        Runner::Sideload => {
+            ports.log(&MoveLine {
+                level: MoveLevel::Warning,
+                message: format!(
+                    "moveInstall not implemented on Sideload Game Manager. called for ID = {app_name}"
+                ),
+            });
+            MoveEnd::Failed(None)
         }
-        _ => MoveEnd::Failed(Some(NOT_PORTED.to_string())),
+        Runner::Steam => MoveEnd::Failed(Some(NOT_PORTED.to_string())),
     }
 }
 
