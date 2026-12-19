@@ -1,0 +1,70 @@
+{
+  "description": "the store moved the game",
+  "input": {
+    "runner": "nile",
+    "appName": "own-app",
+    "path": "/gamelib-golden/new-place",
+    "title": "Test Game",
+    "platform": "darwin",
+    "installPath": "/gamelib-golden/games/own",
+    "userHome": "<HOME>/home",
+    "steamRoot": "<HOME>/Steam"
+  },
+  "tree": [],
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "nile",
+        "status": "moving"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moving"
+      }
+    },
+    {
+      "rust": "nile_move_install",
+      "args": [
+        "own-app",
+        "/gamelib-golden/new-place",
+        {
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "status": "done"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moved"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "Finished moving own-app to /gamelib-golden/new-place."
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "nile",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null,
+  "texts": {
+    "notify.moving": "Moving Game",
+    "notify.moved": null
+  }
+}

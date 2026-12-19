@@ -1,0 +1,70 @@
+{
+  "description": "a folder name that begins with two dots passes",
+  "input": {
+    "runner": "nile",
+    "appName": "own-app",
+    "path": "/gamelib-golden/..hidden/games",
+    "title": "Test Game",
+    "platform": "darwin",
+    "installPath": "/gamelib-golden/games/own",
+    "userHome": "<HOME>/home",
+    "steamRoot": "<HOME>/Steam"
+  },
+  "tree": [],
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "nile",
+        "status": "moving"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moving"
+      }
+    },
+    {
+      "rust": "nile_move_install",
+      "args": [
+        "own-app",
+        "/gamelib-golden/..hidden/games",
+        {
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "status": "done"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moved"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "Finished moving own-app to /gamelib-golden/..hidden/games."
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "nile",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null,
+  "texts": {
+    "notify.moving": "Moving Game",
+    "notify.moved": null
+  }
+}

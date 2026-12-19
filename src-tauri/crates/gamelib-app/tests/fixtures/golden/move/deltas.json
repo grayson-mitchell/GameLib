@@ -1,0 +1,123 @@
+{
+  "a-move-that-never-answered-still-ends": {
+    "reason": "A move op that never answered, or answered something unreadable, rejected the TypeScript handler before it sent its terminal status: the user was told nothing and the game stayed on Moving until a restart. Here it is a move that failed: the notification, the log line, the error dialog with the fixed code, then done, and the channel resolves.",
+    "cases": {
+      "gog--call-rejected": {
+        "effects": [
+          {
+            "frontend": "gameStatusUpdate",
+            "payload": {
+              "appName": "own-app",
+              "runner": "gog",
+              "status": "moving"
+            }
+          },
+          {
+            "notify": {
+              "title": "Test Game",
+              "body": "notify.moving"
+            }
+          },
+          {
+            "rust": "gog_move_install",
+            "args": [
+              "own-app",
+              "/gamelib-golden/new-place",
+              {
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ]
+              }
+            ],
+            "reject": "gog_move_install:failed"
+          },
+          {
+            "notify": {
+              "title": "Test Game",
+              "body": "notify.error.move"
+            }
+          },
+          {
+            "log": {
+              "level": "error",
+              "message": "Error while moving own-app to /gamelib-golden/new-place: gog_move_install:failed "
+            }
+          },
+          {
+            "frontend": "showDialog",
+            "title": "box.error.title",
+            "message": "box.error.moving {\"error\":\"gog_move_install:failed\"}",
+            "type": "ERROR"
+          },
+          {
+            "frontend": "gameStatusUpdate",
+            "payload": {
+              "appName": "own-app",
+              "runner": "gog",
+              "status": "done"
+            }
+          }
+        ],
+        "answer": null
+      },
+      "gog--unreadable-reply": {
+        "effects": [
+          {
+            "frontend": "gameStatusUpdate",
+            "payload": {
+              "appName": "own-app",
+              "runner": "gog",
+              "status": "moving"
+            }
+          },
+          {
+            "notify": {
+              "title": "Test Game",
+              "body": "notify.moving"
+            }
+          },
+          {
+            "rust": "gog_move_install",
+            "args": [
+              "own-app",
+              "/gamelib-golden/new-place",
+              {
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ]
+              }
+            ],
+            "reply": null
+          },
+          {
+            "notify": {
+              "title": "Test Game",
+              "body": "notify.error.move"
+            }
+          },
+          {
+            "log": {
+              "level": "error",
+              "message": "Error while moving own-app to /gamelib-golden/new-place: gog_move_install:bad-reply "
+            }
+          },
+          {
+            "frontend": "showDialog",
+            "title": "box.error.title",
+            "message": "box.error.moving {\"error\":\"gog_move_install:bad-reply\"}",
+            "type": "ERROR"
+          },
+          {
+            "frontend": "gameStatusUpdate",
+            "payload": {
+              "appName": "own-app",
+              "runner": "gog",
+              "status": "done"
+            }
+          }
+        ],
+        "answer": null
+      }
+    }
+  }
+}

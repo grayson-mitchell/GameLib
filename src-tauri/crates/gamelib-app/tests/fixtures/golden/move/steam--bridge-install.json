@@ -1,0 +1,79 @@
+{
+  "description": "a bridge game is not moved",
+  "input": {
+    "runner": "steam",
+    "appName": "999000111",
+    "path": "<HOME>/LibB",
+    "title": "Test Game",
+    "platform": "darwin",
+    "installPath": "<HOME>/Steam/steamapps/common/Alpha",
+    "userHome": "<HOME>/home",
+    "steamRoot": "<HOME>/Steam"
+  },
+  "tree": [
+    {
+      "dir": "<HOME>/Steam/steamapps/common/Alpha"
+    },
+    {
+      "file": "<HOME>/Steam/steamapps/appmanifest_999000111.acf"
+    },
+    {
+      "dir": "<HOME>/LibB/steamapps/common"
+    },
+    {
+      "file": "<HOME>/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-999000111/cxbottle.conf"
+    },
+    {
+      "file": "<HOME>/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-999000111/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_999000111.acf"
+    }
+  ],
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "moving"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moving"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.error.move"
+      }
+    },
+    {
+      "log": {
+        "level": "error",
+        "message": "Error while moving 999000111 to <HOME>/LibB: Move isn't available for bridge games yet "
+      }
+    },
+    {
+      "frontend": "showDialog",
+      "title": "box.error.title",
+      "message": "box.error.moving {\"error\":\"Move isn't available for bridge games yet\"}",
+      "type": "ERROR"
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null,
+  "texts": {
+    "notify.moving": "Moving Game",
+    "notify.error.move": "Error Moving Game",
+    "box.error.title": "Error",
+    "box.error.moving": "Error Moving Game {{error}}"
+  }
+}

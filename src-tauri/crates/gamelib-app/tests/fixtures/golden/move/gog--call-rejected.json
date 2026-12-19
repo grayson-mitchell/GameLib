@@ -1,0 +1,49 @@
+{
+  "description": "the move op never answered",
+  "input": {
+    "runner": "gog",
+    "appName": "own-app",
+    "path": "/gamelib-golden/new-place",
+    "title": "Test Game",
+    "platform": "darwin",
+    "installPath": "/gamelib-golden/games/own",
+    "userHome": "<HOME>/home",
+    "steamRoot": "<HOME>/Steam"
+  },
+  "tree": [],
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "gog",
+        "status": "moving"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moving"
+      }
+    },
+    {
+      "rust": "gog_move_install",
+      "args": [
+        "own-app",
+        "/gamelib-golden/new-place",
+        {
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reject": "gog_move_install:failed"
+    }
+  ],
+  "answer": {
+    "rejected": "gog_move_install:failed"
+  },
+  "texts": {
+    "notify.moving": "Moving Game"
+  }
+}

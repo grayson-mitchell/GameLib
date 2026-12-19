@@ -14,6 +14,7 @@
 //! - [`install_reconcile`]: the focus reconcile and its macOS 32-bit check over ports (98.2-17); the shell adapts it in
 //!   `steam_reconcile.rs`.
 //! - [`import`]: the import orchestration over ports (98.2-12); the shell adapts it in `import_native.rs`.
+//! - [`move_game`]: the move orchestration over ports (98.2-18); no caller yet.
 //! - [`refresh`]: the library refresh orchestration over a per-runner port (98.2-15); the shell adapts it in `refresh_native.rs`.
 //! - [`steam_actions`]: the appId guard and reply shaping of the game page's three Steam actions (98.2-04), called by the shell's native handlers.
 //! - [`uninstall`]: the uninstall orchestration over ports and its guard order (98.2-08); the shell adapts it in 98.2-10.
@@ -25,6 +26,7 @@ pub mod game;
 pub mod import;
 pub mod install_reconcile;
 pub mod launch;
+pub mod move_game;
 pub mod refresh;
 pub mod steam_actions;
 pub mod store_embed;

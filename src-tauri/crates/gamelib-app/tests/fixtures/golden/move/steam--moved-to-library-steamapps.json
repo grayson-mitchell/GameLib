@@ -1,0 +1,145 @@
+{
+  "description": "its steamapps folder is picked",
+  "input": {
+    "runner": "steam",
+    "appName": "999000111",
+    "path": "<HOME>/LibB/steamapps",
+    "title": "Test Game",
+    "platform": "darwin",
+    "installPath": "<HOME>/Steam/steamapps/common/Alpha",
+    "userHome": "<HOME>/home",
+    "steamRoot": "<HOME>/Steam"
+  },
+  "tree": [
+    {
+      "dir": "<HOME>/Steam/steamapps/common/Alpha"
+    },
+    {
+      "file": "<HOME>/Steam/steamapps/appmanifest_999000111.acf"
+    },
+    {
+      "dir": "<HOME>/LibB/steamapps/common"
+    }
+  ],
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "moving"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moving"
+      }
+    },
+    {
+      "rust": "steampoll_acf_read_update",
+      "args": [
+        {
+          "roots": "<pollRoots:native>",
+          "appId": "999000111",
+          "source": "native"
+        }
+      ],
+      "reply": {
+        "steamappsDir": "<HOME>/Steam/steamapps",
+        "buildid": "100",
+        "targetBuildId": null,
+        "stateFlags": 4,
+        "bytesToDownload": 0,
+        "bytesDownloaded": 0,
+        "scheduledAutoUpdate": 0,
+        "betaKey": null
+      }
+    },
+    {
+      "rust": "steampoll_read_running_app_id",
+      "args": [
+        {
+          "strict": false
+        }
+      ],
+      "reply": 0
+    },
+    {
+      "rust": "steaminstall_library_targets",
+      "args": [],
+      "reply": [
+        {
+          "path": "<HOME>/Steam",
+          "steamappsDir": "<HOME>/Steam/steamapps",
+          "isPrimary": true
+        },
+        {
+          "path": "<HOME>/LibB",
+          "steamappsDir": "<HOME>/LibB/steamapps",
+          "isPrimary": false
+        }
+      ]
+    },
+    {
+      "rust": "steaminstall_helper_request",
+      "args": [
+        {
+          "kind": "move",
+          "appId": "999000111",
+          "libraryPath": "<HOME>/LibB",
+          "wait": true
+        }
+      ],
+      "reply": {
+        "kind": "ok",
+        "tracked": true,
+        "finished": true,
+        "installState": 4,
+        "folderIndex": 1
+      }
+    },
+    {
+      "rust": "steamlib_reconcile",
+      "args": [
+        {
+          "mode": "focus"
+        }
+      ],
+      "reply": {
+        "installPath": "<HOME>/LibB/steamapps/common/Alpha"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "SteamGame: Steam moved appId 999000111 into <HOME>/LibB (installState 4)"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moved"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "Finished moving 999000111 to <HOME>/LibB/steamapps."
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null,
+  "texts": {
+    "notify.moving": "Moving Game",
+    "notify.moved": null
+  }
+}

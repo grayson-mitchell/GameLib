@@ -1,0 +1,67 @@
+{
+  "description": "a folder name that begins with two dots passes",
+  "input": {
+    "runner": "legendary",
+    "appName": "own-app",
+    "path": "/gamelib-golden/..hidden/games",
+    "title": "Test Game",
+    "platform": "darwin",
+    "installPath": "/gamelib-golden/games/own",
+    "userHome": "<HOME>/home",
+    "steamRoot": "<HOME>/Steam"
+  },
+  "tree": [],
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "legendary",
+        "status": "moving"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moving"
+      }
+    },
+    {
+      "rust": "legendary_move_install",
+      "args": [
+        {
+          "appName": "own-app",
+          "newInstallPath": "/gamelib-golden/..hidden/games"
+        }
+      ],
+      "reply": {
+        "status": "done"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moved"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "Finished moving own-app to /gamelib-golden/..hidden/games."
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "legendary",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null,
+  "texts": {
+    "notify.moving": "Moving Game",
+    "notify.moved": null
+  }
+}

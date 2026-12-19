@@ -1,0 +1,118 @@
+{
+  "description": "the folder does not exist",
+  "input": {
+    "runner": "steam",
+    "appName": "999000111",
+    "path": "<HOME>/Nowhere",
+    "title": "Test Game",
+    "platform": "darwin",
+    "installPath": "<HOME>/Steam/steamapps/common/Alpha",
+    "userHome": "<HOME>/home",
+    "steamRoot": "<HOME>/Steam"
+  },
+  "tree": [
+    {
+      "dir": "<HOME>/Steam/steamapps/common/Alpha"
+    },
+    {
+      "file": "<HOME>/Steam/steamapps/appmanifest_999000111.acf"
+    },
+    {
+      "dir": "<HOME>/LibB/steamapps/common"
+    }
+  ],
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "moving"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moving"
+      }
+    },
+    {
+      "rust": "steampoll_acf_read_update",
+      "args": [
+        {
+          "roots": "<pollRoots:native>",
+          "appId": "999000111",
+          "source": "native"
+        }
+      ],
+      "reply": {
+        "steamappsDir": "<HOME>/Steam/steamapps",
+        "buildid": "100",
+        "targetBuildId": null,
+        "stateFlags": 4,
+        "bytesToDownload": 0,
+        "bytesDownloaded": 0,
+        "scheduledAutoUpdate": 0,
+        "betaKey": null
+      }
+    },
+    {
+      "rust": "steampoll_read_running_app_id",
+      "args": [
+        {
+          "strict": false
+        }
+      ],
+      "reply": 0
+    },
+    {
+      "rust": "steaminstall_library_targets",
+      "args": [],
+      "reply": [
+        {
+          "path": "<HOME>/Steam",
+          "steamappsDir": "<HOME>/Steam/steamapps",
+          "isPrimary": true
+        },
+        {
+          "path": "<HOME>/LibB",
+          "steamappsDir": "<HOME>/LibB/steamapps",
+          "isPrimary": false
+        }
+      ]
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.error.move"
+      }
+    },
+    {
+      "log": {
+        "level": "error",
+        "message": "Error while moving 999000111 to <HOME>/Nowhere: <HOME>/Nowhere isn't an existing folder. Pick a folder that exists (create it first if needed). "
+      }
+    },
+    {
+      "frontend": "showDialog",
+      "title": "box.error.title",
+      "message": "box.error.moving {\"error\":\"<HOME>/Nowhere isn't an existing folder. Pick a folder that exists (create it first if needed).\"}",
+      "type": "ERROR"
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null,
+  "texts": {
+    "notify.moving": "Moving Game",
+    "notify.error.move": "Error Moving Game",
+    "box.error.title": "Error",
+    "box.error.moving": "Error Moving Game {{error}}"
+  }
+}

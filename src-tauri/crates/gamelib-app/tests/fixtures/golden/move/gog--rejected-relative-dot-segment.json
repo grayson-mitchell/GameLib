@@ -1,0 +1,43 @@
+{
+  "description": "relative is said before the .. segment",
+  "input": {
+    "runner": "gog",
+    "appName": "own-app",
+    "path": "../games",
+    "title": "Test Game",
+    "platform": "darwin",
+    "installPath": "/gamelib-golden/games/own",
+    "userHome": "<HOME>/home",
+    "steamRoot": "<HOME>/Steam"
+  },
+  "tree": [],
+  "effects": [
+    {
+      "log": {
+        "level": "error",
+        "message": "moveInstall: rejected a renderer-supplied path that is not a plausible absolute filesystem path"
+      }
+    },
+    {
+      "frontend": "showDialog",
+      "title": "gamelib:installFlows.pathRejectedTitle",
+      "message": "gamelib:installFlows.pathRejectedBodyMove",
+      "type": "ERROR"
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "gog",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": {
+    "rejected": "moveInstall: rejected path (not absolute)"
+  },
+  "texts": {
+    "gamelib:installFlows.pathRejectedTitle": "Can't use that location",
+    "gamelib:installFlows.pathRejectedBodyMove": "GameLib couldn't move this game there. The destination has to be a full folder path with no \"..\" steps in it. Pick the destination folder again."
+  }
+}
