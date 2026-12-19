@@ -345,5 +345,127 @@
         "answer": null
       }
     }
+  },
+  "the-reconcile-logs-its-own-refusal": {
+    "reason": "The reconcile is the shell's one in-process body (98.2-17), which never fails to its caller and writes its own refusal to the Steam log. The move therefore has no warning line of its own for it; what the move answers is unchanged.",
+    "cases": {
+      "steam--reconcile-rejected": {
+        "effects": [
+          {
+            "frontend": "gameStatusUpdate",
+            "payload": {
+              "appName": "999000111",
+              "runner": "steam",
+              "status": "moving"
+            }
+          },
+          {
+            "notify": {
+              "title": "Test Game",
+              "body": "notify.moving"
+            }
+          },
+          {
+            "rust": "steampoll_acf_read_update",
+            "args": [
+              {
+                "roots": "<pollRoots:native>",
+                "appId": "999000111",
+                "source": "native"
+              }
+            ],
+            "reply": {
+              "steamappsDir": "<HOME>/Steam/steamapps",
+              "buildid": "100",
+              "targetBuildId": null,
+              "stateFlags": 4,
+              "bytesToDownload": 0,
+              "bytesDownloaded": 0,
+              "scheduledAutoUpdate": 0,
+              "betaKey": null
+            }
+          },
+          {
+            "rust": "steampoll_read_running_app_id",
+            "args": [
+              {
+                "strict": false
+              }
+            ],
+            "reply": 0
+          },
+          {
+            "rust": "steaminstall_library_targets",
+            "args": [],
+            "reply": [
+              {
+                "path": "<HOME>/Steam",
+                "steamappsDir": "<HOME>/Steam/steamapps",
+                "isPrimary": true
+              },
+              {
+                "path": "<HOME>/LibB",
+                "steamappsDir": "<HOME>/LibB/steamapps",
+                "isPrimary": false
+              }
+            ]
+          },
+          {
+            "rust": "steaminstall_helper_request",
+            "args": [
+              {
+                "kind": "move",
+                "appId": "999000111",
+                "libraryPath": "<HOME>/LibB",
+                "wait": true
+              }
+            ],
+            "reply": {
+              "kind": "ok",
+              "tracked": true,
+              "finished": true,
+              "installState": 4,
+              "folderIndex": 1
+            }
+          },
+          {
+            "rust": "steamlib_reconcile",
+            "args": [
+              {
+                "mode": "focus"
+              }
+            ],
+            "reject": "steamlib_reconcile:failed"
+          },
+          {
+            "notify": {
+              "title": "Test Game",
+              "body": "notify.error.move"
+            }
+          },
+          {
+            "log": {
+              "level": "error",
+              "message": "Error while moving 999000111 to <HOME>/LibB: Steam moved Test Game, but GameLib couldn't read its new location. Refresh the Steam library to pick it up. "
+            }
+          },
+          {
+            "frontend": "showDialog",
+            "title": "box.error.title",
+            "message": "box.error.moving {\"error\":\"Steam moved Test Game, but GameLib couldn't read its new location. Refresh the Steam library to pick it up.\"}",
+            "type": "ERROR"
+          },
+          {
+            "frontend": "gameStatusUpdate",
+            "payload": {
+              "appName": "999000111",
+              "runner": "steam",
+              "status": "done"
+            }
+          }
+        ],
+        "answer": null
+      }
+    }
   }
 }

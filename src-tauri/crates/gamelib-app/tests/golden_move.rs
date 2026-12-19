@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 
 use gamelib_app::files::Flavour;
 use gamelib_app::import::{DialogText, Text};
+use gamelib_app::move_game::steam::{MoveAnswer, MoveAppRequest, SteamMovePorts};
 use gamelib_app::move_game::{move_game, MoveLevel, MoveLine, MovePorts, MoveRequest};
 use gamelib_app::uninstall::{Runner, StatusUpdate};
 use serde_json::{json, Value};
@@ -187,6 +188,8 @@ struct Scripted<'a> {
     name: &'a str,
     golden: &'a Value,
     remaining: RefCell<VecDeque<Value>>,
+    /// The library's recorded install folder, which a reconcile rewrites.
+    install_path: RefCell<Option<String>>,
 }
 
 impl Scripted<'_> {
@@ -201,8 +204,21 @@ impl Scripted<'_> {
         let map = expected.as_object_mut().unwrap();
         map.remove("reply");
         map.remove("reject");
+        map.remove("cancelled");
         assert_eq!(call, expected, "{}", self.name);
         effect
+    }
+
+    /// A Rust request's recorded answer: its reply, or the rejection.
+    fn answered(effect: &Value) -> Result<Value, String> {
+        match effect.get("reject") {
+            Some(message) => Err(text(message)),
+            None => Ok(effect["reply"].clone()),
+        }
+    }
+
+    fn app_id(&self) -> &str {
+        self.golden["input"]["appName"].as_str().unwrap()
     }
 
     /// The inline default the TypeScript asked a key with, when it gave one, is the port's default.
@@ -279,9 +295,87 @@ impl MovePorts for Scripted<'_> {
             self.name
         );
         let effect = self.next(json!({ "rust": op, "args": args }));
-        match effect.get("reject") {
-            Some(message) => Err(text(message)),
-            None => Ok(effect["reply"].clone()),
+        Self::answered(&effect)
+    }
+}
+
+/// The Steam arm's ports, answered from the case: its recorded replies and, for the bridge lookup, its tree.
+impl SteamMovePorts for Scripted<'_> {
+    fn is_mac(&self) -> bool {
+        self.golden["input"]["platform"] == "darwin"
+    }
+
+    fn bridge_install(&self) -> bool {
+        let home = text(&self.golden["input"]["userHome"]);
+        let app_id = self.app_id();
+        let bottle = Path::new(&home).join(format!(
+            "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-{app_id}"
+        ));
+        let manifest =
+            format!("drive_c/Program Files (x86)/Steam/steamapps/appmanifest_{app_id}.acf");
+        bottle.join("cxbottle.conf").exists() && bottle.join(manifest).exists()
+    }
+
+    fn acf_listed(&self) -> bool {
+        let effect = self.next(json!({
+            "rust": "steampoll_acf_read_update",
+            "args": [{ "roots": "<pollRoots:native>", "appId": self.app_id(), "source": "native" }]
+        }));
+        Self::answered(&effect).is_ok_and(|reply| !reply.is_null())
+    }
+
+    fn running_app_id(&self) -> u64 {
+        let effect = self.next(json!({
+            "rust": "steampoll_read_running_app_id",
+            "args": [{ "strict": false }]
+        }));
+        Self::answered(&effect).map_or(0, |reply| reply.as_u64().unwrap())
+    }
+
+    fn library_targets(&self) -> Result<Value, String> {
+        let effect = self.next(json!({ "rust": "steaminstall_library_targets", "args": [] }));
+        Self::answered(&effect)
+    }
+
+    fn install_path(&self) -> Option<String> {
+        self.install_path.borrow().clone()
+    }
+
+    /// Fails where the recorded move failed before Steam was asked: the next effect is then that failure's line.
+    fn begin_request(&self) -> Result<(), String> {
+        let prefix = format!("SteamGame.moveInstall failed for appId {}: ", self.app_id());
+        let remaining = self.remaining.borrow();
+        let failure = remaining
+            .front()
+            .and_then(|effect| effect["log"]["message"].as_str())
+            .and_then(|message| message.strip_prefix(&prefix));
+        match failure {
+            Some(message) => Err(message.to_string()),
+            None => Ok(()),
+        }
+    }
+
+    /// A recorded cancel is followed by the cancel op, which the shell's port sends while the request runs.
+    fn request_move(&self, request: &MoveAppRequest) -> MoveAnswer {
+        let effect = self.next(json!({ "rust": "steaminstall_helper_request", "args": [request] }));
+        let cancelled = effect["cancelled"] == true;
+        if cancelled {
+            self.next(json!({
+                "rust": "steaminstall_cancel",
+                "args": [{ "appId": self.app_id() }]
+            }));
+        }
+        MoveAnswer {
+            reply: Self::answered(&effect),
+            cancelled,
+        }
+    }
+
+    fn reconcile(&self) {
+        let effect =
+            self.next(json!({ "rust": "steamlib_reconcile", "args": [{ "mode": "focus" }] }));
+        if let Some(path) = effect["reply"]["installPath"].as_str() {
+            *self.install_path.borrow_mut() = Some(path.to_string());
         }
     }
 }
@@ -334,6 +428,7 @@ fn every_golden_move_is_reproduced() {
         let ports = Scripted {
             name,
             golden,
+            install_path: RefCell::new(input["installPath"].as_str().map(str::to_string)),
             remaining: RefCell::new(
                 expected["effects"]
                     .as_array()

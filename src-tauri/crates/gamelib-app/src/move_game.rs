@@ -1,15 +1,20 @@
-//! Move install (98.2-18): what the `moveInstall` handler and the routers' `moveInstall` did, over ports. Pinned to
-//! `tests/fixtures/golden/move/`, recorded from the real TypeScript.
+//! Move install (98.2-18, 98.2-19): what the `moveInstall` handler and the routers' `moveInstall` did, over ports. Pinned
+//! to `tests/fixtures/golden/move/`, recorded from the real TypeScript. The Steam arm is [`steam`].
 //!
-//! A move deletes the old folder after the copy, in the store's own crate. This module touches no file: it asks a port for
-//! the store's move op with the arguments that op takes. The protected roots in them come from the app's settings and paths,
-//! never from the folder being moved to, and the census of the other installs is the shell's to put into them.
+//! A move deletes the old folder after the copy, in the store's own crate (Steam: in the Steam client). This module writes
+//! and deletes nothing: it asks a port for the store's move op with the arguments that op takes, and only the Steam arm's
+//! folder checks read the disk. The protected roots in the args come from the app's settings and paths, never from the
+//! folder being moved to, and the census of the other installs is the shell's to put into them.
 
 use serde_json::{json, Value};
 
 use crate::files::{is_plausible_absolute_path, Flavour};
 use crate::import::{DialogText, Text};
 use crate::uninstall::{Runner, StatusUpdate};
+
+pub mod steam;
+
+use steam::SteamMovePorts;
 
 /// One Move press, as the renderer sends it.
 #[derive(Debug, Clone)]
@@ -76,7 +81,7 @@ pub struct MoveLine {
 }
 
 /// Everything a move reads and does outside this module, for the one game being moved.
-pub trait MovePorts {
+pub trait MovePorts: SteamMovePorts {
     /// The path rules of the host.
     fn flavour(&self) -> Flavour;
     /// The game's display title, never empty (`resolveGameTitle`).
@@ -96,14 +101,13 @@ pub trait MovePorts {
 /// The line a rejected path logs: never the path (T-34.6-32).
 const REJECTED_LINE: &str =
     "moveInstall: rejected a renderer-supplied path that is not a plausible absolute filesystem path";
-/// What the Steam arm answers until 98.2-19 ports it. Nothing calls this module before then.
-const NOT_PORTED: &str = "This game's move is not ported yet";
-
 /// How a store's move ended.
 enum MoveEnd {
     Done,
     /// The store's error text, when it gave one.
     Failed(Option<String>),
+    /// A cancelled Steam move: only the terminal status is sent.
+    Aborted,
 }
 
 /// Why the shape guard refuses `path`, in the words the TypeScript threw, `None` when it passes.
@@ -170,6 +174,7 @@ pub fn move_game<P: MovePorts>(request: &MoveRequest, ports: &P) -> Result<(), S
             );
             ports.show_dialog(&MOVE_ERROR, error.as_deref());
         }
+        MoveEnd::Aborted => {}
     }
     status("done");
     Ok(())
@@ -200,7 +205,7 @@ fn run_store<P: MovePorts>(request: &MoveRequest, ports: &P) -> MoveEnd {
             });
             MoveEnd::Failed(None)
         }
-        Runner::Steam => MoveEnd::Failed(Some(NOT_PORTED.to_string())),
+        Runner::Steam => steam::move_registered(request, ports),
     }
 }
 
