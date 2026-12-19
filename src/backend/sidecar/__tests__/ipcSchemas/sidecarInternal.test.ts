@@ -128,11 +128,6 @@ function withOver(
 const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   // terminate_veto.rs sends an empty arg list
   health: noArgs,
-  // tray.rs: vec![Value::String(app_name)]
-  trayResolveRunner: {
-    valid: [['Fortnite']],
-    invalid: [[], [''], [1], ['a', 'b']]
-  },
   // main.rs / single_instance.rs: [Value::String(url)]
   handleProtocolUrl: {
     valid: [['gamelib://launch/steam/220']],
@@ -629,10 +624,10 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
   // 98.2-01 (2026-12-19): 20 -> 19, the manager-hook channel is retired.
-  it('registers the nineteen channels with the right kind and caller', () => {
+  // 98.2-07 (2026-12-19): 19 -> 18, the tray's runner lookup channel is retired.
+  it('registers the eighteen channels with the right kind and caller', () => {
     const shell = [
       'health',
-      'trayResolveRunner',
       'handleProtocolUrl',
       'shellWindowFocused',
       'storeMirrorEvent',
@@ -687,7 +682,7 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(19) // 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
+    ).toBe(18) // 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
   })
 
   it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {

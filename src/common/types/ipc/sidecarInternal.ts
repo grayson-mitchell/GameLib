@@ -1,7 +1,7 @@
 /**
  * Schemas for channels no `<Domain>` file declares (Phase 67, plan 18; RESEARCH open question 2).
  *
- * These are shell-originated (`health`, `trayResolveRunner`, `shellWindowFocused`,
+ * These are shell-originated (`health`, `shellWindowFocused`,
  * `handleProtocolUrl`, the steam-poll callbacks, `storeMirrorEvent`). They are NOT part of the `ipc/index.ts` umbrella types, so
  * they never appear on `window.api`. The map names carry no Sync/Async suffix so the census
  * parser (`ipcDomainParse`) does not treat them as a declared domain part.
@@ -400,7 +400,6 @@ const noArgs = z.tuple([])
 
 export const sidecarInternalInvokeArgs = {
   health: noArgs,
-  trayResolveRunner: z.tuple([nonEmptyString(256)]),
   // The `gamelib://` prefix check stays in bootstrap.ts (D-05).
   handleProtocolUrl: z.tuple([nonEmptyString(8192)])
 }
@@ -445,7 +444,6 @@ export const sidecarInternalSendArgs = {
 /** Channels only the Rust shell invokes; the 67-19 relay allow-list excludes them. */
 export const sidecarInternalCallers = {
   health: 'shell',
-  trayResolveRunner: 'shell',
   handleProtocolUrl: 'shell',
   shellWindowFocused: 'shell',
   storeMirrorEvent: 'shell',

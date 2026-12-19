@@ -90,7 +90,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98 Plan 06 (2026-12-18): send 7 -> 6 -- `dialogDisplayed` is a native `app-shell` send of the Rust router.
   // Phase 98.1 Plan 09 (2026-12-19): send 6 -> 4 -- `changeTrayColor` and `changeLanguage` are native `settings` sends.
   // Phase 98.2 Plan 04 (2026-12-19): send 4 -> 3 -- `abort` is a native `app-shell` send of the Rust router.
-  'appShellFlowRegistration.ts': { invoke: 4, send: 3 },
+  // Phase 98.2 Plan 07 / 98.2-07 (2026-12-19): invoke 4 -> 3 -- `trayResolveRunner` is deleted, the tray names the runner itself.
+  'appShellFlowRegistration.ts': { invoke: 3, send: 3 },
   // Phase 88.1 Plan 10 (D-19): send 2 -> 1 -- `copySystemInfoToClipboard` is a native `info` send.
   // `clipboardFlowRegistration.ts` is deleted (Phase 98 Plan 01, 2026-12-18): its last two channels, `clipboardReadText` and
   // `clipboardWriteText`, are native `app-shell` channels of the Rust router.
@@ -471,8 +472,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  * is the measured count.
  *
  * Lowered 22 -> 21 by Phase 98.2 Plan 06 / 98.2-06 (2026-12-19): `launch` went native. The floor is the measured count.
+ *
+ * Lowered 21 -> 20 by Phase 98.2 Plan 07 / 98.2-07 (2026-12-19): `trayResolveRunner` is deleted. The floor is the measured
+ * count.
  */
-const REGISTRATIONS_FLOOR = 21
+const REGISTRATIONS_FLOOR = 20
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {

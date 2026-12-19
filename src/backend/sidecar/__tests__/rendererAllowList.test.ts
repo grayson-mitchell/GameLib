@@ -121,7 +121,6 @@ describe('renderer channel allow-list', () => {
     const l = new Set(rustList())
     for (const n of [
       'health',
-      'trayResolveRunner',
       'shellWindowFocused',
       'handleProtocolUrl',
       'minimizeWindow',

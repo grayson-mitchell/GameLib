@@ -148,7 +148,6 @@ export function registerHandlers(deps: {
     appRuntime: deps.services.appRuntime,
     requestRustInvoke: deps.services.host.requestRustInvoke,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
-    managers: deps.services.managers,
     quit: deps.services.quit,
     stores: deps.services.stores,
     config: deps.services.config,

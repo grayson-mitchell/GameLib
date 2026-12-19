@@ -2,13 +2,13 @@
  * Curated app-shell channel registration (Phase 34.1 Plan 04,
  * D-03/D-08/D-09/D-13, REQ-34.1-05/REQ-34.1-09/REQ-34.1-12).
  *
- * Registers the sidecar-routed app-shell channels (4 invoke + 6 send; the others are native in the Rust router) onto platformApi's
+ * Registers the sidecar-routed app-shell channels (3 invoke + 3 send; the others are native in the Rust router) onto platformApi's
  * `ipcMain` recorder, importing the REAL `backend/appshell/*` functions
  * extracted by Plan 34.1-02 unchanged (mirrors `installFlowRegistration.ts`'s
  * / `settingsFlowRegistration.ts`'s own objective — prove the real logic runs
  * behind the new transport, not a reimplementation):
  *
- *   invoke (4, `deps.ipc.handle`):
+ *   invoke (3, `deps.ipc.handle`):
  *     - `getLoginBackground` -> `appshell/themes.ts` (the custom-theme and
  *       Custom CSS reads beside it were removed in quick 261031-bst)
  *     - `getAppManagementStatus` is NOT registered here: since Phase 98 (98-01) the Rust native router
@@ -19,17 +19,8 @@
  *     - `getLatestReleases`/`getCurrentChangelog` -> `appshell/releases.ts`
  *       (`main.ts:765/767`)
  *     - `getWebviewPreloadPath` is deleted (Phase 98, 98-05, D-10): a declared-empty `''` with no caller
- *     - `trayResolveRunner` (Phase 35 Plan 06, D-06) -> resolves a bare
- *       appName to its `Runner` for the Tauri tray's recent-game launch.
- *       Called by the RUST SHELL, not the renderer — the same
- *       IPC-registry `handle` direction as `bootstrap.ts`'s `handleProtocolUrl`.
- *       Since Phase 35 Plan 06 persisted `runner` onto `RecentGame`, this is
- *       a LEGACY FALLBACK only: entries written after that change carry their
- *       runner and skip this channel entirely. It is kept because every
- *       pre-existing install's `games.recent` is full of entries that do not
- *       carry one, and stranding those is worse than a probe
  *
- *   send (4, `deps.ipc.on`):
+ *   send (2, `deps.ipc.on`; `processShortcut` is the third, see `registerProcessShortcut`):
  *     - `relaunchApp`, `notify`, `lock`, `unlock` and `openWebviewPage` are NOT registered here: since Phase 98 (98-05) the Rust
  *       native router serves them (`src-tauri/src/app_shell_native.rs`), with `openLoginPage`, `openKofiPage`,
  *       `openWinePrefixFAQ` and `openSidInfoPage`
@@ -134,12 +125,7 @@ import type { MirrorRegistry } from '../stores/mirrorCell'
 // Phase 35 plan 11: boot-time download-queue auto-resume, ported from
 // `main.ts:613` before that file is deleted at plan 35-14. See the
 // `frontendReady` handler below for the full contingency analysis.
-import type {
-  BootServices,
-  Stores,
-  StoreManagers,
-  QuitHandler
-} from '../services/types'
+import type { BootServices, Stores, QuitHandler } from '../services/types'
 import type { IpcRegistry } from './ipcRegistry'
 import type { AppState } from '../host/appState'
 import type { AppPaths } from '../process/context'
@@ -188,7 +174,6 @@ const STORE_FLUSH_AT_QUIT_MS = 2000
 /** Narrow dependency slice for `registerAppShellFlows` (66.1, D-01). */
 export interface AppShellFlowDeps
   extends DialogBoxDeps, AppRuntimeSlice<'events' | 'protocol'> {
-  managers: Pick<StoreManagers, 'library'>
   dialogs: Pick<Dialogs, 'showErrorBox' | 'showMessageBox'>
   /** The boot's store mirrors: `quit` waits for the shell to have applied their writes (85-11). */
   storeMirrors: Pick<MirrorRegistry, 'flushStores'>
@@ -207,14 +192,14 @@ export interface AppShellFlowDeps
 }
 
 /**
- * Registers the app-shell channels, 4 invoke and 3 send (7; the census total of this file is one higher
- * since Phase 94 plan 22 moved the `processShortcut` hotkey here, see `registerProcessShortcut`). Called once from
+ * Registers the app-shell channels, 3 invoke and 2 send (5; the census total of this file is one send
+ * higher since Phase 94 plan 22 moved the `processShortcut` hotkey here, see `registerProcessShortcut`). Called once from
  * `handlers.ts` — this
  * module owns no side effects at import time beyond the imports above; the
  * caller decides when registration onto the handler registry happens.
  */
 export function registerAppShellFlows(deps: AppShellFlowDeps): void {
-  // ── invoke (4) ─────────────────────────────────────────────────────────
+  // ── invoke (3) ─────────────────────────────────────────────────────────
   // Was 8 under the original Phase 34.1 D-01 set; `getLoginBackground` is a
   // later addition (user-selectable Manage Accounts background artwork), and
   // `getHeroicVersion` moved to the Rust native router in Phase 83 (83-03).
@@ -234,7 +219,7 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
 
   // Phase 98 (98-05, D-10): `getWebviewPreloadPath` (a declared-empty `''` with no caller) is deleted.
 
-  // ── send (4) ─────────────────────────────────────────────────────────
+  // ── send (2) ─────────────────────────────────────────────────────────
 
   // Phase 98 (98-05): `notify` is a native `app-shell` send of the Rust router (nativeChannels.json).
 
@@ -386,78 +371,6 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
       logSendFailure('frontendReady', error)
     }
   })
-
-  // ── Phase 35 Plan 06 (D-06, REQ-35-04): tray recent-game runner resolution ──
-  //
-  // `trayResolveRunner` is INVOKE-kind and is called by the RUST SHELL, not by the renderer --
-  // the same direction and the same IPC-registry `handle` path `bootstrap.ts`'s `handleProtocolUrl`
-  // already uses for the single-instance deep-link delivery. It is therefore NOT a
-  // `RUST_INVOKE_CHANNELS` member (that list is the opposite, sidecar->Rust, direction).
-  //
-  // Why it exists at all: a tray recent-games entry is a `RecentGame`, which carries only
-  // `{ appName, title }` (`common/types.ts:623`). The `launch` channel requires a `runner` and
-  // deliberately refuses to guess one -- `steamFlowRegistration.ts`'s `handleLaunch` returns
-  // `{ status: 'error' }` for an absent/unrecognised runner rather than falling through to
-  // Steam (T-34.5-46-03's confused-deputy guard). Under Electron the tray dodged this by
-  // handing a deep-link URL to `handleProtocol`, whose `findGame` did the resolution; Phase 35
-  // forbids routing an internal tray click out through a URL scheme (T-35-21), so the
-  // resolution is exposed here as a plain in-process lookup and the shell then calls the
-  // ordinary, already-hardened `launch` handler with the resolved runner.
-  //
-  // MUST be registered with `deps.ipc.handle`, never `deps.ipc.on` -- this channel has a return
-  // value the shell blocks on, and a send-kind registration would fail 100% silently
-  // (Phase 31 Pitfall 2).
-  //
-  // Resolution order mirrors `protocol.ts`'s own `RUNNERS` enum exactly
-  // (legendary, gog, nile, sideload) so a cross-store appName collision resolves the SAME way
-  // the Electron tray resolved it, with `steam` appended -- it is absent from
-  // that enum, which is why the Electron tray could never launch a Steam recent game at all.
-  // Appending rather than prepending keeps the existing order authoritative and makes this
-  // strictly more capable than what it replaces.
-  deps.ipc.handle(
-    'trayResolveRunner',
-    (_event: unknown, ...args: unknown[]) => {
-      const appName = args[0]
-      if (typeof appName !== 'string' || appName.length === 0) {
-        // Never echoes the rejected value, mirroring `handleProtocolUrl`'s own T-34.5-G6-25
-        // discipline -- the shell logs a reason, never a payload.
-        throw new Error('trayResolveRunner: rejected a non-string appName')
-      }
-
-      const searchOrder = [
-        'legendary',
-        'gog',
-        'nile',
-        'sideload',
-        'steam'
-      ] as const
-
-      for (const runner of searchOrder) {
-        try {
-          // Own-property form, never a bare index: the manager record is a plain object
-          // literal, so a bare lookup resolves through `Object.prototype` (the same
-          // T-34.5-46-01 reasoning `handleLaunch`'s own guard carries).
-          if (
-            !Object.prototype.hasOwnProperty.call(deps.managers.library, runner)
-          )
-            continue
-          const info = deps.managers.library[runner]
-            .getGame(appName)
-            .getGameInfo()
-          if (info?.app_name) return runner
-        } catch (error) {
-          // A manager that throws for an unknown appName must not abort the search -- the next
-          // runner may still own this game.
-          logSendFailure(`trayResolveRunner:${runner}`, error)
-        }
-      }
-
-      // A `null` return is a normal outcome, not an error: the game may have been uninstalled
-      // and removed from its library since it entered the recent list. The shell logs and does
-      // NOT launch anything.
-      return null
-    }
-  )
 }
 
 /** Narrow dependency slice for `registerProcessShortcut`: the registry, the quit handler and the frontend push. */

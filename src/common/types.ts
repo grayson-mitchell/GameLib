@@ -647,12 +647,9 @@ export type RecentGame = {
   appName: string
   title: string
   /**
-   * The runner that owns this game. OPTIONAL, and optional for a specific
-   * reason rather than out of caution: entries written before Phase 35 plan 06
-   * do not carry it, and every existing user's `games.recent` is full of them.
-   * A consumer that needs a runner must therefore handle its absence — see
-   * `main.rs`'s `dispatch_tray_launch`, which falls back to the
-   * `trayResolveRunner` probe rather than dropping a legacy entry on the floor.
+   * The runner that owns this game. OPTIONAL because a stored entry may lack
+   * it. A consumer that needs a runner must therefore handle its absence; the
+   * shell's tray does not read such an entry at all (D-982-02).
    *
    * `recent::add` in the Rust `gamelib-info` crate (reached through the
    * `addRecentGame` shim, `backend/info/recentGames.ts`) is the ONLY writer that populates this. It always had the value: its argument is a `GameInfo`,

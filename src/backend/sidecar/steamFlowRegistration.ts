@@ -270,9 +270,9 @@ export function registerSteamFlows(deps: SteamFlowDeps): void {
   //
   // The PRODUCER is the Rust shell, not the renderer: there is no preload
   // export for this channel and no `IPC-PORT-INVENTORY.md` line — the
-  // `trayResolveRunner` precedent (a channel with no renderer call site),
-  // but `send`-kind rather than `rustInvoke`-kind, and the first channel on
-  // this transport to originate from the shell in that direction.
+  // `handleProtocolUrl` precedent (a channel with no renderer call site),
+  // but `send`-kind, and the first of that kind on this transport to
+  // originate from the shell.
   //
   // Both optional chains are preserved from the Electron original:
   // `refreshInstallState` is declared optional on the shared

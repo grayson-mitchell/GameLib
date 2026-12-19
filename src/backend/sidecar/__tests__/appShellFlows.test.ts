@@ -335,7 +335,6 @@ function directDeps(stores: unknown = {}, sendFrontendMessage = jest.fn()) {
       setSetting: (...args: unknown[]) =>
         scopedConfigFactory().setSetting(...args)
     },
-    managers: { library: {} } as never,
     quit: { handleExit: jest.fn().mockResolvedValue(undefined) },
     stores: stores as never,
     // A fresh instance per direct registration, as a fresh module registry gave before 66.4-16.
