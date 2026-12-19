@@ -1,0 +1,33 @@
+{
+  "kind": "focus",
+  "id": "linux--flips",
+  "description": "off macOS the pass is the reconcile alone, whatever it flips",
+  "platform": "linux",
+  "flipped": [
+    {
+      "appId": "440",
+      "installPath": "/steam/steamapps/common/Alpha",
+      "check": {
+        "reply": {
+          "needed": true
+        }
+      },
+      "verdict": {
+        "reply": "32"
+      },
+      "apply": {
+        "reply": null
+      }
+    }
+  ],
+  "calls": [
+    [
+      "steamlib_reconcile",
+      {
+        "mode": "focus"
+      }
+    ]
+  ],
+  "appCalls": {},
+  "logs": []
+}

@@ -17,9 +17,10 @@ import { verifyMacArchGroundTruth } from './macArch'
  */
 export async function verifyFlippedNative(
   deps: ManagerDeps,
-  appIds: readonly string[]
+  appIds: readonly string[],
+  onMac: boolean
 ): Promise<void> {
-  if (!isMac || appIds.length === 0) return
+  if (!onMac || appIds.length === 0) return
   let activeInstallPolls: Set<string>
   try {
     const status = (await invokeSteamPoll(
@@ -50,11 +51,12 @@ export async function verifyFlippedNative(
  */
 async function reconcileInstallState(
   deps: ManagerDeps,
-  mode: 'focus' | 'restoreLocal'
+  mode: 'focus' | 'restoreLocal',
+  onMac: boolean
 ): Promise<void> {
   try {
     const outcome = await steamlibReconcile(deps, { mode })
-    await verifyFlippedNative(deps, outcome.flippedNative)
+    await verifyFlippedNative(deps, outcome.flippedNative, onMac)
   } catch (err) {
     logWarning(
       [`Steam: install-state reconcile (${mode}) failed:`, err],
@@ -64,13 +66,17 @@ async function reconcileInstallState(
 }
 
 /**
- * The install-badge reconciliation (D-01/D-02): triggered by the shell's window-focus frame, not by polling, and
+ * The install-badge reconciliation (D-01/D-02): run after a finished Steam move (the window-focus pass is Rust's,
+ * `gamelib_app::install_reconcile`, recorded from this function by `testUtils/installReconcileOracle`), and
  * flipped only after confirmed ACF data, never optimistically from a click. Since Phase 89 the diff is the owner's
  * (`steamlib_reconcile`, mode `focus`): it reads the native libraries, the Phase 17 bottle and the bridge bottles
  * (native wins, then the bottle, then a bridge copy; a bridge-eligible title consults the bridge alone), changes only
  * the entries whose installed flag, version or install path differ, and pushes those. Here the focus pass is the one
  * call, then the arch check for each native install it flipped (quick 261024-exo).
  */
-export async function refreshInstallState(deps: ManagerDeps): Promise<void> {
-  await reconcileInstallState(deps, 'focus')
+export async function refreshInstallState(
+  deps: ManagerDeps,
+  onMac: boolean = isMac
+): Promise<void> {
+  await reconcileInstallState(deps, 'focus', onMac)
 }

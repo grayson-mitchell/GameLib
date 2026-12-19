@@ -1,0 +1,109 @@
+{
+  "kind": "focus",
+  "id": "mac--polled-pathless-and-two-checked",
+  "description": "an app with an install poll and one with no install path are skipped; the two others are checked",
+  "platform": "darwin",
+  "flipped": [
+    {
+      "appId": "10",
+      "installPath": "/steam/polled",
+      "polling": true
+    },
+    {
+      "appId": "20",
+      "installPath": null
+    },
+    {
+      "appId": "440",
+      "installPath": "/steam/steamapps/common/Alpha",
+      "check": {
+        "reply": {
+          "needed": true
+        }
+      },
+      "verdict": {
+        "reply": "32"
+      },
+      "apply": {
+        "reply": null
+      }
+    },
+    {
+      "appId": "620",
+      "installPath": "/steam/steamapps/common/Beta",
+      "check": {
+        "reply": {
+          "needed": true
+        }
+      },
+      "verdict": {
+        "reply": "64"
+      },
+      "apply": {
+        "reply": null
+      }
+    }
+  ],
+  "calls": [
+    [
+      "steamlib_reconcile",
+      {
+        "mode": "focus"
+      }
+    ],
+    [
+      "steampoll_status"
+    ]
+  ],
+  "appCalls": {
+    "440": [
+      [
+        "steamlib_mac_arch",
+        {
+          "appId": "440",
+          "op": "check",
+          "source": "native"
+        }
+      ],
+      [
+        "steampoll_mac_arch_verdict",
+        {
+          "installPath": "/steam/steamapps/common/Alpha"
+        }
+      ],
+      [
+        "steamlib_mac_arch",
+        {
+          "appId": "440",
+          "op": "verdict",
+          "verdict": "32"
+        }
+      ]
+    ],
+    "620": [
+      [
+        "steamlib_mac_arch",
+        {
+          "appId": "620",
+          "op": "check",
+          "source": "native"
+        }
+      ],
+      [
+        "steampoll_mac_arch_verdict",
+        {
+          "installPath": "/steam/steamapps/common/Beta"
+        }
+      ],
+      [
+        "steamlib_mac_arch",
+        {
+          "appId": "620",
+          "op": "verdict",
+          "verdict": "64"
+        }
+      ]
+    ]
+  },
+  "logs": []
+}

@@ -1,0 +1,17 @@
+{
+  "kind": "focus",
+  "id": "mac--no-flips",
+  "description": "nothing flipped: no poll status read and no arch check",
+  "platform": "darwin",
+  "flipped": [],
+  "calls": [
+    [
+      "steamlib_reconcile",
+      {
+        "mode": "focus"
+      }
+    ]
+  ],
+  "appCalls": {},
+  "logs": []
+}

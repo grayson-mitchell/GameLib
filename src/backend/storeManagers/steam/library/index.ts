@@ -1,4 +1,5 @@
 import type { SteamGameInfo } from 'common/types/steam'
+import { isMac } from 'backend/constants/environment'
 import type { ManagerDeps } from 'backend/services/types'
 import { InstallPlatform, InstallInfo } from 'common/types'
 import { LibraryManager } from 'common/types/game_manager'
@@ -34,7 +35,7 @@ export default class SteamLibraryManager implements LibraryManager {
     // a watched pending-adoption record (adoptionWatch.migrateRestartHolds) and no hold survives.
     try {
       const outcome = await steamlibReconcile(this.deps, { mode: 'boot' })
-      await verifyFlippedNative(this.deps, outcome.flippedNative)
+      await verifyFlippedNative(this.deps, outcome.flippedNative, isMac)
     } catch (err) {
       logWarning(
         [

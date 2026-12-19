@@ -226,7 +226,7 @@ fn arch_targets(
 }
 
 /// The appIds with an install poll running, out of a `steampoll_status` answer.
-fn active_install_ids(status: &Value) -> HashSet<String> {
+pub(crate) fn active_install_ids(status: &Value) -> HashSet<String> {
     status["installs"]
         .as_array()
         .map(|installs| {

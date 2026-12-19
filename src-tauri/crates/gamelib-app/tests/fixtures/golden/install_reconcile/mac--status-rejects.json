@@ -1,0 +1,45 @@
+{
+  "kind": "focus",
+  "id": "mac--status-rejects",
+  "description": "an unreadable poll status skips the whole arch check",
+  "platform": "darwin",
+  "status": {
+    "error": "steampoll_status:failed"
+  },
+  "flipped": [
+    {
+      "appId": "440",
+      "installPath": "/steam/steamapps/common/Alpha",
+      "check": {
+        "reply": {
+          "needed": true
+        }
+      },
+      "verdict": {
+        "reply": "32"
+      },
+      "apply": {
+        "reply": null
+      }
+    }
+  ],
+  "calls": [
+    [
+      "steamlib_reconcile",
+      {
+        "mode": "focus"
+      }
+    ],
+    [
+      "steampoll_status"
+    ]
+  ],
+  "appCalls": {},
+  "logs": [
+    {
+      "level": "warning",
+      "message": "Steam: install poll status read failed; skipping the arch check:",
+      "error": "steampoll_status:failed"
+    }
+  ]
+}

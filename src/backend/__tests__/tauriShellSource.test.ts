@@ -2635,7 +2635,7 @@ describe('Phase 34.4.2 Plan 02 — AppKit sheet presentation (superseded from ch
     expect(code).not.toMatch(/\.parent\([^)]/)
   })
 
-  test("Test 8 (NEGATIVE, narrowed 2026-09-08 by quick-260908-ci2): no window-focus-gained re-raise of the LOGIN window exists -- a focus-driven re-raise would steal key focus back to the login window every time the user clicks the main window. Narrowed to exclude quick-260908-ci2's own, unrelated WindowEvent::Focused(true) match in `.setup()`: that block reacts to the MAIN window regaining focus by writing a sidecar refresh frame for install-badge reconciliation (SHELL_WINDOW_FOCUSED) and never touches the login window -- the two mechanisms share only the enum variant name. A blanket file-wide ban became a false positive the moment that unrelated, legitimate feature landed; everywhere ELSE in the file, WindowEvent::Focused must still never appear.", () => {
+  test("Test 8 (NEGATIVE, narrowed 2026-09-08 by quick-260908-ci2): no window-focus-gained re-raise of the LOGIN window exists -- a focus-driven re-raise would steal key focus back to the login window every time the user clicks the main window. Narrowed to exclude quick-260908-ci2's own, unrelated WindowEvent::Focused(true) match in `.setup()`: that block reacts to the MAIN window regaining focus by running the Rust install-badge reconcile (98.2-17) and never touches the login window -- the two mechanisms share only the enum variant name. A blanket file-wide ban became a false positive the moment that unrelated, legitimate feature landed; everywhere ELSE in the file, WindowEvent::Focused must still never appear.", () => {
     const code = loadMainRsCode()
     // Pinned by COUNT, not by excluding a region. The first form of this narrowing sliced out
     // everything between quick-260908-ci2's own block and an unrelated
@@ -2649,6 +2649,7 @@ describe('Phase 34.4.2 Plan 02 — AppKit sheet presentation (superseded from ch
     // ...and the one permitted occurrence is quick-260908-ci2's MAIN-window badge-refresh
     // handler, which reacts to focus GAINED and never touches the login window.
     expect(code).toContain('tauri::WindowEvent::Focused(true) = event')
+    expect(code).toContain('thread::spawn(steam_reconcile::on_window_focused);')
     expect(code).not.toContain('WindowEvent::Focused(false)')
   })
 

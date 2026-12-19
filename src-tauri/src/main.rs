@@ -181,6 +181,7 @@ mod sidecar_served_ledger;
 mod sideload_dispatch;
 mod signin_dispatch;
 mod single_instance;
+mod steam_reconcile;
 mod steam_refresh_facts;
 // Wired by the services assembly (`steamsvc_dispatch`, 90-14). The dev-vault and keyring constructors the
 // production path does not name are reached by tests only.
@@ -1566,11 +1567,8 @@ fn route_macos_quit_paths(app: &tauri::App) {
 }
 
 fn attach_main_window_focus_refresh(app: &tauri::App) {
-    // Restores the install-badge reconciliation trigger dropped in the Electron to
-    // Tauri cutover (D-01/D-02): Electron's `mainWindow.on('focus', ...)`
-    // (`src/backend/main.ts:272-274`, deleted in `5643c7583`) drove a store manager's
-    // install-state refresh so badges reconcile after the window regains focus following
-    // an install/uninstall performed outside this app.
+    // The install-badge reconciliation trigger (D-01/D-02): a refocus reconciles the badges after an
+    // install or uninstall made outside this app. The pass is Rust's (98.2-17, `steam_reconcile`).
     //
     // Attached as a SECOND `on_window_event` listener on the SAME window as the
     // `exitToTray` handler above. That is safe because the runtime dispatcher's
@@ -1590,36 +1588,10 @@ fn attach_main_window_focus_refresh(app: &tauri::App) {
     // reconciliation for every user who has disabled the tray icon.
     match app.get_webview_window(MAIN_WINDOW_LABEL) {
         Some(focus_window) => {
-            let focus_app_handle = app.handle().clone();
             focus_window.on_window_event(move |event| {
                 if let tauri::WindowEvent::Focused(true) = event {
-                    let Some(state) = focus_app_handle.try_state::<Arc<SidecarState>>()
-                    else {
-                        shell_eprintln!(
-                            "[shell] WARN: window focus refresh: no sidecar state -- skipping"
-                        );
-                        return;
-                    };
-                    let state = state.inner().clone();
-                    thread::spawn(move || {
-                        let req = SidecarRpcRequest {
-                            id: state.next_id(),
-                            kind: "send",
-                            channel: SHELL_WINDOW_FOCUSED.to_string(),
-                            args: Vec::new(),
-                        };
-                        if send_trace_enabled() {
-                            shell_eprintln!(
-                                "[shell] send-trace: window focus refresh entered for '{}'",
-                                req.channel
-                            );
-                        }
-                        if let Err(e) = state.write_frame(&req) {
-                            shell_eprintln!(
-                                "[shell] WARN: window focus refresh: write_frame failed: {e}"
-                            );
-                        }
-                    });
+                    // The pass blocks on the library owner's runtime: never on the event thread.
+                    thread::spawn(steam_reconcile::on_window_focused);
                 }
             });
             shell_eprintln!(
@@ -2646,6 +2618,7 @@ mod tests {
         "steaminstall_dispatch.rs",
         "steamlaunch_dispatch.rs",
         "steamlib_dispatch.rs",
+        "steam_reconcile.rs",
         "steam_refresh_facts.rs",
         "steam_secrets.rs",
         "steampoll_dispatch.rs",
@@ -2761,6 +2734,7 @@ mod tests {
         include_str!("steaminstall_dispatch.rs"),
         include_str!("steamlaunch_dispatch.rs"),
         include_str!("steamlib_dispatch.rs"),
+        include_str!("steam_reconcile.rs"),
         include_str!("steam_refresh_facts.rs"),
         include_str!("steam_secrets.rs"),
         include_str!("steampoll_dispatch.rs"),
