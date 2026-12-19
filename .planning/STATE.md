@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
 status: executing
-stopped_at: Completed 98.2-01-PLAN.md
-last_updated: "2026-12-19T01:17:05.479Z"
+stopped_at: Completed 98.2-02-PLAN.md
+last_updated: "2026-12-19T02:14:11.628Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: 319415f9959c7e4f61a19905d4c623ebea9cee31
+state_head: "0b95b89cd6bba182687e232cad6fec540b1d2e1c"
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 942
+  completed_plans: 943
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
-Plan: 2 of 25
+Plan: 3 of 25
 Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
@@ -1050,6 +1050,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.1 P15 | 32min | 2 tasks | 57 files |
 | Phase 98.1 P16 | 56 min | 2 tasks | 15 files |
 | Phase 98.2 P01 | 37min | 2 tasks | 51 files |
+| Phase 98.2 P02 | 52min | 2 tasks | 31 files |
 
 ## Accumulated Context
 
@@ -2544,6 +2545,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.1]: settings_write_config and apply_write_config retire in 98.2 with importGame, the one TS caller left; the native launch awaits settings_barrier
 - [Phase 98.2]: 98.2-01: the launch_run arm answers launch_run:steam-not-in-funnel for a Steam game before any hook; Steam Play is steamlaunch_play only
 - [Phase 98.2]: 98.2-01: RoutedHooks has no sidecar side; presence outside GOG and persist_bottle_wine_version answer unavailable in the router, and launchManagerCall is deleted on both sides
+- [Phase 98.2]: 98.2-02: the Wine check before a launch keeps its Rust body for the Steam bridge; its argument type lives in inprocess_args.rs
+- [Phase 98.2]: 98.2-02: the runner-call path is deleted; the runner output listener stays for wine commands and spawnAsync (runnerKill row, 98.3)
+- [Phase 98.2]: 98.2-02: legendary games_list, apply_mac_arch and library_init crate ops stay, listed in-process only; no orphaned channel has a 98.2 owner
 
 ### Pending Todos
 
@@ -3009,8 +3013,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T01:16:36.208Z
-Stopped at: Completed 98.2-01-PLAN.md
+Last session: 2026-12-19T02:13:43.298Z
+Stopped at: Completed 98.2-02-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

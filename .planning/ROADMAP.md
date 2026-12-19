@@ -3009,13 +3009,13 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 1/25 plans executed
+**Plans:** 2/25 plans executed
 
 Plans:
 **Wave 1**
 - [x] 98.2-01-PLAN.md — The funnel asks no sidecar hook; launchManagerCall, SidecarManagerHooks and the presence hooks retired
 **Wave 2**
-- [ ] 98.2-02-PLAN.md — Eighteen orphaned sidecar-to-Rust wires and the runner-call transport retired
+- [x] 98.2-02-PLAN.md — Eighteen orphaned sidecar-to-Rust wires and the runner-call transport retired
 **Wave 3**
 - [ ] 98.2-03-PLAN.md — Protected roots goldened from the TS and built once by the shell for every Rust removal
 **Wave 4**
