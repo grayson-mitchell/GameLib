@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 15/25 plans executed
+**Plans:** 16/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3043,7 +3043,7 @@ Plans:
 **Wave 15**
 - [x] 98.2-15-PLAN.md — Refresh body for every runner; GOG call preparation in process; boot refresh settled
 **Wave 16**
-- [ ] 98.2-16-PLAN.md — Native `refreshLibrary`; the TS refresh deleted in the same commit; refresh wires retired
+- [x] 98.2-16-PLAN.md — Native `refreshLibrary`; the TS refresh deleted in the same commit; refresh wires retired
 **Wave 17**
 - [ ] 98.2-17-PLAN.md — Focus reconcile run by Rust; the focus frame deleted
 **Wave 18**
