@@ -204,7 +204,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 37/37 plans executed; live gate passed 6/6 on signed v0.15.5; gap round 33-37 closed CR-30; verified 2026-12-12 (runs the 91 live gate)
 - [x] **Phase 92: GOG runner (Rust side)** — completed 2026-12-15, 36/36 plans (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
 - [x] **Phase 92.1: GOG cut-over and TS deletion** — completed 2026-12-15, 18/18 plans (D-20; two pre-92 CI reds carved out, STO-02 stays Pending until the 92.2 gate)
-- [ ] **Phase 92.2: Amazon, sideload and sign-in probe, Rust side** — planned, 22 plans over 10 waves (was 92.1 before D-20)
+- [x] **Phase 92.2: Amazon, sideload and sign-in probe, Rust side** — completed 2026-12-20, 37/37 plans (was 92.1 before D-20)
 - [ ] **Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate** — planned 2026-12-16: 21 plans in 11 waves (unattended run; live checks left pending for the operator)
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
@@ -1919,7 +1919,7 @@ Plans:
   3. The probe pass is a Rust leaf crate (`gamelib-signin`) with every TS vector ported, and the Rust cross-store census exists
   4. Every flagged schedule row (F-L, F-S, F-D, F-U) and every GOG router row is retargeted to its surviving caller's phase (cross-runner channels to 98), each with its reason
 
-**Plans:** 37/37 plans executed
+**Plans:** 37/37 plans complete
 
 Plans:
 **Wave 1**

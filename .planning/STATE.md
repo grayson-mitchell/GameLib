@@ -2,13 +2,13 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "92.2"
-current_phase_name: Amazon, sideload and sign-in probe, Rust side
-status: executing
-stopped_at: Completed 92.2-37-PLAN.md
+current_phase: "92.3"
+current_phase_name: Amazon and sideload cut-over, ManagerHooks deletion and the gate
+status: verifying
+stopped_at: Phase 92.2 complete; 92.3 awaits verification
 last_updated: "2026-12-19T18:18:33.624Z"
 last_activity: 2026-12-20
-last_activity_desc: Phase 92.2 execution resumed (wave continue)
+last_activity_desc: Phase 92.2 complete
 state_head: c72be27fa2d31f749ab59893b97a2fdf8ed5043f
 progress:
   total_phases: 47
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 92.2 — Amazon, sideload and sign-in probe, Rust side
+**Current focus:** Phase 92.3 — Amazon and sideload cut-over, ManagerHooks deletion and the gate
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 92.2 (Amazon, sideload and sign-in probe, Rust side) — EXECUTING
-Plan: 37 of 37
-Status: Executing Phase 92.2
-Last activity: 2026-12-20 — Phase 92.2 execution resumed (wave continue)
+Phase: 92.3 (Amazon and sideload cut-over, ManagerHooks deletion and the gate) — VERIFYING
+Plan: 21 of 21
+Status: 92.3 executed, verification human_needed
+Last activity: 2026-12-20 — Phase 92.2 complete
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 66%)
@@ -2936,7 +2936,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-19T18:17:59.133Z
-Stopped at: Completed 92.2-37-PLAN.md
+Stopped at: Phase 92.2 complete; 92.3 awaits verification
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

@@ -89,3 +89,12 @@ None of them is diagnosed. Whether each one is new or older than that run was no
 ## Done when
 
 The Rust test run is green on Linux, macOS and Windows.
+
+## Also: the Windows test step times out (run 50524640000, `ff261fa9dd`)
+
+The multi-crate `cargo test` step hit its 60 minute limit. In `gamelib-steambridge`'s
+`golden_drm_setup`, `setups_for_two_apps_run_their_own_sub_steps` and
+`the_drm_setup_goldens_replay_through_the_rust_setup` failed, then
+`concurrent_setups_for_one_app_share_one_flight` hung until the timeout. Test targets ordered
+after it did not run on Windows. The same leg reported 37 failures in `gamelib-steambridge --lib`.
+The hang's cause is not diagnosed.
