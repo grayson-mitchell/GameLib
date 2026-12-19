@@ -1360,6 +1360,118 @@ mod tests {
         assert_eq!(*applied.lock().unwrap(), vec![ConnectivityStatus::Online]);
     }
 
+    /// The bound the tests of the wait hand in.
+    const WAIT: Duration = Duration::from_secs(3600);
+
+    /// Registers a wait whose work sends once. `Disconnected` on the receiver means the work was dropped without running.
+    fn wait_for_online(rig: &Rig, name: &'static str) -> mpsc::Receiver<bool> {
+        let (tx, rx) = mpsc::channel();
+        rig.owner.run_once_when_online(name, WAIT, move || {
+            // The work drives crate ports, which refuse to run under a runtime context.
+            let _ = tx.send(tokio::runtime::Handle::try_current().is_err());
+        });
+        rx
+    }
+
+    /// The work ran, once, with no runtime context.
+    fn assert_ran_once(rx: &mpsc::Receiver<bool>) {
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(true));
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+    }
+
+    fn assert_dropped_unrun(rx: &mpsc::Receiver<bool>) {
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_run_once_when_online_runs_at_once_when_online() {
+        let rig = rig(Script::Answer(200));
+        rig.owner.start();
+        settle().await;
+        let rx = wait_for_online(&rig, "test-wait");
+        settle().await;
+        assert_ran_once(&rx);
+        assert!(rig.shutdown.drain(Duration::from_secs(5)).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_run_once_when_online_runs_at_the_change_to_online_and_only_once() {
+        let rig = rig(Script::Hang);
+        rig.owner.start();
+        settle().await;
+        let rx = wait_for_online(&rig, "test-wait");
+        rig.owner
+            .set_status_from_renderer(ConnectivityStatus::Offline);
+        settle().await;
+        assert_eq!(rx.try_recv(), Err(mpsc::TryRecvError::Empty));
+
+        run_send_on(&rig.owner, ConnectivitySend::SetOnline);
+        settle().await;
+        assert_ran_once(&rx);
+        // A later edge to online has nothing left to run.
+        rig.owner
+            .set_status_from_renderer(ConnectivityStatus::Offline);
+        run_send_on(&rig.owner, ConnectivitySend::SetOnline);
+        settle().await;
+        assert_eq!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_run_once_when_online_gives_up_at_the_bound_and_logs_one_line() {
+        let rig = rig(Script::Hang);
+        let rx = wait_for_online(&rig, "test-wait");
+        settle().await;
+        advance(3_599_999).await;
+        assert_eq!(rx.try_recv(), Err(mpsc::TryRecvError::Empty));
+        assert!(rig.rec.logs().is_empty());
+        advance(1).await;
+        assert_dropped_unrun(&rx);
+        assert_eq!(
+            rig.rec.logs(),
+            vec!["Connectivity: still not online after 3600 s, test-wait was not run".to_string()]
+        );
+        assert!(rig.shutdown.drain(Duration::from_millis(1)).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_run_once_when_online_ends_on_shutdown_and_releases_its_registrant()
+    {
+        let rig = rig(Script::Hang);
+        let rx = wait_for_online(&rig, "test-wait");
+        settle().await;
+        // The drain cancels the token; this thread is blocked meanwhile, so the wait cannot have let go yet.
+        assert_eq!(
+            rig.shutdown.drain(Duration::from_millis(1)),
+            vec!["test-wait"]
+        );
+        settle().await;
+        assert!(rig.shutdown.drain(Duration::from_millis(1)).is_empty());
+        run_send_on(&rig.owner, ConnectivitySend::SetOnline);
+        settle().await;
+        assert_dropped_unrun(&rx);
+        assert!(!rig.rec.logs().iter().any(|l| l.contains("was not run")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_run_once_when_online_runs_each_of_two_waits_once() {
+        let rig = rig(Script::Hang);
+        rig.owner.start();
+        settle().await;
+        let first = wait_for_online(&rig, "test-first");
+        let second = wait_for_online(&rig, "test-second");
+        settle().await;
+        run_send_on(&rig.owner, ConnectivitySend::SetOnline);
+        settle().await;
+        assert_ran_once(&first);
+        assert_ran_once(&second);
+    }
+
     struct NoHost;
     impl NativeHost for NoHost {
         fn open_url(&self, _url: String) {}
