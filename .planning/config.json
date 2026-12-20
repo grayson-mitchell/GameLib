@@ -33,7 +33,7 @@
     "tdd_mode": false,
     "ui_review": false,
     "ai_integration_phase": true,
-    "use_worktrees": false,
+    "use_worktrees": true,
     "_auto_chain_active": false
   },
   "ship": {
