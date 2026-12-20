@@ -103,7 +103,7 @@ export const ENGINE_PINS: Readonly<{
 }> = enginePinsTable
 
 /** The pin with this id (current, then previous), or null. */
-export function pinById(id: string): EnginePin | null {
+function pinById(id: string): EnginePin | null {
   if (typeof id !== 'string') return null
   if (id === ENGINE_PINS.current.id) return ENGINE_PINS.current
   if (ENGINE_PINS.previous && id === ENGINE_PINS.previous.id)

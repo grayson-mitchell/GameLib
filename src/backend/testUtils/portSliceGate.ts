@@ -86,7 +86,8 @@ export const RUST_FILES_FLOOR = 40
 // `gameDetailsFlowRegistration.ts`, `bridge/bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`,
 // `sideloadrust/libraryShims.ts`, `enginewine/launch.ts` and `library/installPolling.ts`; measured 215.
 // 98.3-12 (2026-12-21): 215 -> 208, the TS 32-bit recovery is deleted with its tests; measured 208.
-export const BACKEND_FILES_FLOOR = 208
+// 98.3-13 (2026-12-21): 208 -> 196, the TS bridge install route is deleted with its tests; measured 196.
+export const BACKEND_FILES_FLOOR = 196
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

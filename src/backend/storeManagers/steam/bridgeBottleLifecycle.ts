@@ -1,54 +1,19 @@
 /**
- * Per-game bridge bottle lifecycle (provision, stop, end-of-session kill,
- * remove, discard). Split out of bottle.ts (Phase 65-09). The DRM runner
+ * Per-game bridge bottle removal. Split out of bottle.ts (Phase 65-09); the create and the discard went with the
+ * TS bridge install (98.3-13, both are Rust's). The DRM runner
  * registry stays owned by ./bridgeBottle and is read only through its
  * accessors.
  */
-import { randomUUID } from 'node:crypto'
-import type { WineInstallation } from 'common/types'
 import type { GlobalConfigSlice } from 'backend/config'
 import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
-import type {
-  CROSSOVER_CREATE_FAILED,
-  CROSSOVER_CREATE_TIMEOUT,
-  CROSSOVER_MISSING,
-  PROVISION_ABORTED,
-  SteamBottle
-} from './bottle'
+import type { SteamBottle } from './bottle'
 import type { AppPaths } from 'backend/process/context'
 import type { ProcessRunner } from 'backend/process/types'
 import type { SpawnAsync } from 'backend/spawnAsync'
-import type { NonCrossoverEngine } from 'common/types/engine'
 import { removeBridgeBottle } from 'backend/enginewine/bottles'
 import type { RemovalReason, SafetyRequest } from 'common/types/safety'
 import { steamSafetyRequest, type SteamSafetyDeps } from './safeSteamRemove'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import { crossoverHintWineBins } from './engine/crossoverBinDir'
-import {
-  steambridgeBottleDiscard,
-  steambridgeBottleProvision,
-  steambridgeBottleProvisionCancel
-} from './session/bridgeShims'
-import {
-  parseBottleDiscardReply,
-  parseBottleProvisionReply
-} from './session/bridgeReplies'
-
-/** What the Rust bottle create answers: the shape the install driver reads (see `parseBottleProvisionReply`). */
-export type ProvisionBottleResult = {
-  status: 'done' | 'error'
-  error?: string
-  errorCode?:
-    | typeof CROSSOVER_MISSING
-    | typeof CROSSOVER_CREATE_TIMEOUT
-    | typeof CROSSOVER_CREATE_FAILED
-    | typeof PROVISION_ABORTED
-  /**
-   * True only when this call created the bottle dir (absent at entry). False on the ready
-   * short-circuit or when the dir pre-existed.
-   */
-  createdHere?: boolean
-}
 
 /** The slice every spawning bottle helper receives (66.1 R5). */
 type SpawnDeps = {
@@ -232,109 +197,5 @@ function mapRemoveBridgeReply(
     }
     default:
       return unexpected(typeof outcome === 'string' ? 'outcome' : 'shape')
-  }
-}
-
-/**
- * Discards a bottle the caller created in this install (see ProvisionBottleResult.createdHere), already stopped by the
- * post-create kill, as one `steambridge_bottle_discard` request (96.1-09, D-03). Rust removes only a bottle one of its
- * provisions made and never one that pre-existed (T-59-25). Best effort: a rejection or an unreadable answer is a warn line
- * holding the category word, never a path, and the caller carries on. Its one caller is `bridgeInstallDriver.ts` (96.4).
- */
-export async function discardNewBridgeBottle(
-  deps: RustInvokeDeps,
-  bottleName: string
-): Promise<void> {
-  logInfo(
-    `provisionBridgeBottle: discarding newly created bottle "${bottleName}"`,
-    LogPrefix.Steam
-  )
-  try {
-    parseBottleDiscardReply(
-      await steambridgeBottleDiscard(deps, { bottleName })
-    )
-  } catch (error) {
-    logWarning(
-      `provisionBridgeBottle: the discard call rejected (${rejectionWord(error)})`,
-      LogPrefix.Steam
-    )
-  }
-}
-
-/**
- * Creates a title's own per-game bridge bottle (`bottleName`, D-03) in Rust as one `steambridge_bottle_provision` request
- * (96.1-09, D-03): the name rule, the CrossOver-only rule, the idempotent short-circuit, the create under its cap, the
- * post-create kill, the engine marker and the cleanup of what a cancelled or failed create made are all the crate's
- * (`bottle::provision`). What stays here is the facts the crate cannot read itself, as data: the settings a fallback engine
- * is created with and the CrossOver hint bins (the `wineVersion` bin first, D-04), and the `AbortSignal`, which becomes a
- * cancel id and one `steambridge_bottle_provision_cancel` when it aborts mid-call. A signal already aborted is sent as
- * `aborted: true` and no cancel. Never rejects: a rejection or an unreadable answer is an error result the install driver
- * already handles. Its one caller is `bridgeInstallDriver.ts` (96.4).
- *
- * `bottleName` is required, with no default (quick/261016-u1w D-E): the only caller provisions a per-game bottle on
- * install. `fallbackEngine` and `fallbackPinId` come together (76 CR-01: the pin is recorded as the bottle's engine marker).
- */
-export async function provisionBridgeBottle(
-  deps: RustInvokeDeps & {
-    config: Pick<GlobalConfigSlice, 'getSettings'>
-    steamBottle: Pick<SteamBottle, 'persistedWineBins'>
-  },
-  opts: {
-    bottleName: string
-    wineVersion?: WineInstallation
-    /** D-12: hard cap for `cxbottle --create`, in ms. */
-    createTimeoutMs?: number
-    /** 59-REVIEW CR-01: aborts bottle creation and removes what this call created. */
-    signal?: AbortSignal
-  } & (
-    | { fallbackEngine?: undefined; fallbackPinId?: undefined }
-    | {
-        /** Phase 59: create with this engine instead of CrossOver (D-01). */
-        fallbackEngine: NonCrossoverEngine
-        /** 76 gap (CR-01): the pin `fallbackEngine` came from. */
-        fallbackPinId: string
-      }
-  )
-): Promise<ProvisionBottleResult> {
-  const cancelId = randomUUID()
-  const onAbort = () => {
-    void steambridgeBottleProvisionCancel(deps, { cancelId }).catch(
-      () => undefined
-    )
-  }
-  const { signal } = opts
-  signal?.addEventListener('abort', onAbort, { once: true })
-  try {
-    return parseBottleProvisionReply(
-      await steambridgeBottleProvision(deps, {
-        bottleName: opts.bottleName,
-        ...(opts.wineVersion ? { wineVersionType: opts.wineVersion.type } : {}),
-        ...(opts.fallbackEngine
-          ? {
-              fallbackEngine: opts.fallbackEngine,
-              fallbackPinId: opts.fallbackPinId,
-              // Only the built-in arm reads the settings (96.1 IN-04): the CrossOver arm sends none.
-              fallbackSettings: deps.config.getSettings()
-            }
-          : {}),
-        ...(opts.createTimeoutMs !== undefined
-          ? { createTimeoutMs: opts.createTimeoutMs }
-          : {}),
-        hintWineBins: crossoverHintWineBins({
-          wineVersion: opts.wineVersion,
-          hintWineBins: deps.steamBottle.persistedWineBins()
-        }),
-        cancelId,
-        ...(signal?.aborted ? { aborted: true } : {})
-      })
-    )
-  } catch (error) {
-    logWarning(
-      `provisionBridgeBottle: the provision call rejected (${rejectionWord(error)})`,
-      LogPrefix.Steam
-    )
-    return parseBottleProvisionReply(undefined)
-  } finally {
-    signal?.removeEventListener('abort', onAbort)
   }
 }

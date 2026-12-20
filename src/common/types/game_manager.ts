@@ -14,7 +14,7 @@ import type LogWriter from 'backend/logger/targetWriter'
 // common/ must not import from backend/. depotErrors.ts's own
 // `DepotErrorAction` is declared as an alias of this same union so the two
 // can never drift apart.
-export type InstallErrorAction = 'retry' | 'signIn' | 'none'
+type InstallErrorAction = 'retry' | 'signIn' | 'none'
 
 export interface InstallResult {
   status: 'done' | 'error' | 'abort'
@@ -44,9 +44,8 @@ export interface InstallResult {
 
 /**
  * A game of any store as TypeScript still reaches it. There is no `install` or `update` here (93-21, D-12): the Rust download
- * queue runs both, and only the Steam router keeps the two members, for the queue's bridge hand-off (D-17, until 98). There is
- * no `uninstall` either (98.2-11): Rust runs it, and only the Steam router keeps `forceUninstall`, for the 32-bit reinstall.
- * Nor `importGame` or `addShortcuts` (98.2-13): Rust imports, and adds the shortcuts an import or an install asks for.
+ * queue runs both, Steam bridge titles included (98.3). There is no `uninstall` either (98.2-11): Rust runs it. Nor
+ * `importGame` or `addShortcuts` (98.2-13): Rust imports, and adds the shortcuts an import or an install asks for.
  */
 export interface Game {
   getSettings: () => Promise<GameSettings>

@@ -109,7 +109,8 @@ import { dirname, join } from 'path'
 // 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native): `gamedetails/dispatch.ts`, `gameDetailsFlowRegistration.ts`,
 // `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
 // 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
-const BACKEND_FILES_FLOOR = 279
+// 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
+const BACKEND_FILES_FLOOR = 266
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -171,9 +172,8 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   // 98.3-10 (2026-12-21): the GOG and Epic routers left with their stop().
   'src/backend/storeManagers/steam/bottle.ts',
   'src/backend/storeManagers/steam/bridgeBottle.ts',
-  'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
-  'src/backend/storeManagers/steam/engine/prepareBottle.ts',
-  'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
+  // 98.3-13 (2026-12-21): `steam/engine/pinnedEngine.ts`, `steam/engine/prepareBottle.ts` and `steam/bridgeInstallDriver.ts`
+  // are deleted with the TS bridge install route.
   'src/backend/testUtils/testEngineTransport.ts'
 ]
 /**
@@ -190,9 +190,9 @@ const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
 ]
 /** Every non-test importer of `enginewine/bottles.ts` (the check is per file, so every row of that file lists them all). */
 const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
+  'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts'
   // 98.3-10 (2026-12-21): `utils.ts` left with `shutdownWine` (Stop's wine shutdown is Rust's).
-  'src/backend/storeManagers/steam/engine/prepareBottle.ts'
+  // 98.3-13 (2026-12-21): `steam/engine/prepareBottle.ts` left (deleted).
 ]
 /**
  * Every non-test importer of `enginewine/decision.ts` (the check is per file, so every row of that file lists them all):
@@ -202,24 +202,9 @@ const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
 const DECISION_SHIM_IMPORTERS: readonly string[] = [
   // 90.2-25: bridge/bridgeLaunchRoute.ts left the list with launchBridgeRoute (its bottled-Steam CrossOver pre-flight);
   // Rust's steamlaunch_play answers crossover-required itself.
-  'src/backend/storeManagers/steam/engine/crossoverBinDir.ts',
-  'src/backend/storeManagers/steam/engine/engineDecisionReply.ts',
-  'src/backend/storeManagers/steam/engine/steamEngineDeps.ts',
-  'src/backend/storeManagers/steam/bridgeInstallDriver.ts'
-]
-/**
- * Every non-test importer of `enginewine/runTool.ts` (the check is per file, so both rows list them): the one `RunTool`
- * factory over the two shims (87-55) and the pinned-engine download's cancel (87-56a, one cancel registry).
- */
-const RUN_TOOL_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/storeManagers/steam/engine/pinnedEngine.ts'
-]
-/**
- * Every non-test importer of `enginewine/fallback.ts` (the check is per file): the Steam first-need download wrapper
- * (87-56a).
- */
-const FALLBACK_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/storeManagers/steam/engine/pinnedEngine.ts'
+  // 98.3-13 (2026-12-21): `engine/engineDecisionReply.ts` and `bridgeInstallDriver.ts` are deleted, and
+  // `engine/steamEngineDeps.ts` keeps only the stored-override read, so the bin-dir lookup is the one importer.
+  'src/backend/storeManagers/steam/engine/crossoverBinDir.ts'
 ]
 // 88.3-12: the importers of `launchrust/funnel.ts`, every one counted per file. The Launcher's `launchEventCallback` (in
 // `launchrust/launcher.ts` since 88.3-16) calls `launchRun`; the sidecar's `frontendReady` handler calls `announceReadoptedGames`.
@@ -283,26 +268,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98.1-14 (2026-12-19): the listener moved to `sidecar/wineReleasesListener.ts` with `callTool` native.
     deletedBy: 98.4
   },
-  // 87-24 (D-15, D-22): the wine core. `validWine` was its one async TS reach; its last caller was the TS command runner's
-  // binding, so 88.2-24 deleted the shim (`enginewine/wineCore.ts`) with the runner. The renderer's `wine.isValidVersion` is native.
-  // 98.1-06 (2026-12-19): the `discoverAlternativeWine` row (enginewine/wineDiscovery.ts) is deleted with its last caller,
-  // `config.ts`'s `getAlternativeWine`, and its rustInvoke wire. The Rust discovery stays for its Rust callers.
-  // 98-09 (2026-12-18): the `setEngineOnline` row (enginewine/engineOnline.ts) is deleted: the Rust connectivity owner sets
-  // `EngineCtx.online` itself, in process, on every change, so the sidecar writes nothing through `engine_set_online` any more.
-  // 87-42 (D-03, D-15): the bottle shims. The engine switch is one typed call into Rust; the TS callbacks became values
-  // and the pin download, the status update and the selection view are `steam/engine/prepareBottle.ts`'s work around it.
-  // The Steam launch, the DRM launch, the install's redist step and the still-TS launch step call it through
-  // `prepareBottle`; Phase 96 moves the last Steam callers into Rust and deletes the shim.
-  {
-    name: 'prepareBottleForEngine',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_BOTTLE_PREPARE',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds steam/engine/prepareBottle.ts, whose prepareBottle bridgeInstallDriver.ts (98) calls beside the launch head's bridge/bridgeLaunchNotices.ts and gameEngineDialogs.ts (97); the driver decides.
-    // 98-02 (2026-12-17): 98 -> 98.3. Only caller `steam/engine/prepareBottle.ts`, reached from `bridgeInstallDriver.ts` (bridge install, 98.3).
-    deletedBy: 98.3
-  },
+  // 98.3-13 (2026-12-21): the `prepareBottleForEngine` row is gone with the shim and `steam/engine/prepareBottle.ts`; the bridge
+  // install prepares its bottle in Rust.
   // 87-42 (D-03, D-15): the rest of the bottle shims. Each is one typed call; the callers are the bridge's bottle
   // lifecycle, the launch and the still-TS engine files that reach Rust through `engine/engineSync.ts` and the files
   // listed. `callers` is every importer of the file (the check is per file). 96.1-09 (OD-2) deleted the five that existed
@@ -319,35 +286,12 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: BOTTLES_SHIM_IMPORTERS,
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds steam/bridgeBottleLifecycle.ts, the bottle lifecycle adapter under the install driver.
     // 98-02 (2026-12-17): 98 -> 98.3. Last caller `steam/bridgeBottleLifecycle.ts` (bridge bottle lifecycle, 98.3).
+    // 98.3-13 (2026-12-21): survives. Caller: `steam/bridgeBottleLifecycle.removePerGameBridgeBottle`, which
+    // `steam/library/acfState.ts` (`removeSteamInstallCopy`) calls; `acfState.ts` itself has no production importer now.
     deletedBy: 98.3
   },
-  // 98.3-10 (2026-12-21): the last launch shim, `getLaunchSettings`, is deleted with `enginewine/launch.ts`: its one reader was
-  // the Epic and GOG router stop(), and the native `kill` channel reads the effective settings in process.
-  // 87-53 (D-02) `engineDialogDisplayed` is deleted (Phase 98 plan 98-06): the Rust router routes the renderer's `dialogDisplayed` ack
-  // of an `engine:` id to the engine's handler in process, so no TS shim forwards it.
-  // 87-54 (D-03, D-15): the Steam bridge's engine decisions. The bridge gathers the stored override, the monitor's phase
-  // and the wine-binary hints as values (`steamEngineFacts`), makes one call, and narrows the reply
-  // (`engineDecisionReply.ts`); Phase 96 moves the bridge's launch into Rust and deletes the shims.
-  {
-    name: 'decideLaunchEngine',
-    file: 'src/backend/enginewine/decision.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_DECIDE_LAUNCH',
-    callers: DECISION_SHIM_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridge/bridgeLaunchNotices.ts (97) and bridgeInstallDriver.ts (98); the install driver decides.
-    // 98-02 (2026-12-17): 98 -> 98.3. Last caller `bridgeInstallDriver.ts` (bridge install, 98.3).
-    deletedBy: 98.3
-  },
-  {
-    name: 'decideCreationEngine',
-    file: 'src/backend/enginewine/decision.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_DECIDE_CREATION',
-    callers: DECISION_SHIM_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeInstallDriver.ts, the install driver, as its only caller.
-    // 98-02 (2026-12-17): 98 -> 98.3. Only caller `bridgeInstallDriver.ts` (bridge install, 98.3).
-    deletedBy: 98.3
-  },
+  // 98.3-13 (2026-12-21): the `decideLaunchEngine` and `decideCreationEngine` rows are gone with the shims and
+  // `steam/engine/engineDecisionReply.ts`; the run decides its engine in process (`orchestrate`).
   // 87-55 (D-04, D-15): where CrossOver's bin directory is. The bridge's call sites (`steam/engine/crossoverBinDir.ts`, which
   // folds a rejection into "not installed" as the TS locator did) and the app shell's App Management probe ask Rust; the
   // sync fast path `bottle.ts` reads inline is the twin `crossoverBinDirSync` (87-56b). Phase 98 moves the lookup's last
@@ -361,31 +305,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.3. Callers are the Steam bridge: `steam/bottle.ts` and `steam/engine/crossoverBinDir.ts` (bridge install and maintenance, 98.3).
     deletedBy: 98.3
   },
-  {
-    name: 'cancelRunTool',
-    file: 'src/backend/enginewine/runTool.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_CANCEL',
-    callers: RUN_TOOL_SHIM_IMPORTERS,
-    // 97.3-16 (D-03): 97 -> 98, last caller `steam/engine/pinnedEngine.ts` (the engine pin download's cancel, reached from the 98 router and install driver).
-    // 98-02 (2026-12-17): 98 -> 98.3. Last caller `steam/engine/pinnedEngine.ts`, reached from `bridgeInstallDriver.ts` (98.3).
-    deletedBy: 98.3
-  },
-  // 98.1-14 (2026-12-19): the two `enginewine/toolSettings.ts` rows are deleted with the file. `resolveEngineToolSettings`
-  // (98.1) lost its callers with the wine fact assembly; `resolveNonCrossoverEngine` (dated 98.3) left early with
-  // `steam/bridgeWineTools.ts`, its one caller.
-  // 87-56a (D-01, D-10): the Steam first-need pinned-engine download. `steam/engine/pinnedEngine.ts` names each run with a
-  // cancel id and sends `engine_cancel` for it when the signal aborts; Rust sends the `engine-download` statuses itself.
-  {
-    name: 'ensureFallbackEngine',
-    file: 'src/backend/enginewine/fallback.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_FALLBACK_ENSURE',
-    callers: FALLBACK_SHIM_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds steam/engine/pinnedEngine.ts (ensurePinnedEngineThroughRust), reached through ensureBuiltInEngineForInstall, which steamRouter.ts and bridgeInstallDriver.ts (98) call; the router decides.
-    // 98-02 (2026-12-17): 98 -> 98.3. Only caller `steam/engine/pinnedEngine.ts`, reached from `bridgeInstallDriver.ts` (98.3).
-    deletedBy: 98.3
-  },
+  // 98.3-13 (2026-12-21): the `cancelRunTool` and `ensureFallbackEngine` rows are gone with `runTool.ts`, `fallback.ts` and
+  // `steam/engine/pinnedEngine.ts`, their one caller.
   // 87-42 (D-24): the engine selection view, the write-through mirror of Rust's registry. The sync bridge reads
   // (`getBridgeBottleSettings` and the launch settings) stay sync; `registerEngineSelectionView` installs the one
   // `engineSelectionChanged` listener Rust's own registry changes reach it through.
@@ -422,6 +343,10 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // launch code, the launch-log line in the deadline handler). Rust owns them as `EngineSelection::engine` and
   // `log_label`; `selection_twin.json` pins the two sides (`twinVectors.test.ts` and `twin_vectors.rs`). They go with the
   // bridge's launch in Phase 96.
+  // 98.3-13 (2026-12-21): the bridge driver, `pinnedEngine.ts` and `prepareBottle.ts`, named below as callers, are deleted.
+  // The twins survive in `twin.ts`: `getBottleDir` and `isBottleProvisioned` are called by `steam/bottle.ts` and
+  // `steam/bridgeBottle.ts`, `crossoverBinDirSync` by `sidecar/bootstrap.ts`; the others are read only inside `twin.ts` or by
+  // `twinVectors.test.ts`. `pinById` is no longer exported (`parseEngineOverride` reads it in the file), so its row is gone.
   {
     name: 'isNonCrossover',
     file: 'src/backend/enginewine/twin.ts',
@@ -520,16 +445,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: ENGINE_TWIN_IMPORTERS,
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeInstallDriver.ts and steam/engine/prepareBottle.ts (98), beside the launch head's bridgeLaunchNotices.ts and gameEngineDialogs.ts (97); the install driver decides.
     // 98-02 (2026-12-17): 98 -> 98.3. Callers `bridgeInstallDriver.ts` and `steam/engine/prepareBottle.ts` (98.3).
-    deletedBy: 98.3
-  },
-  {
-    name: 'pinById',
-    file: 'src/backend/enginewine/twin.ts',
-    shape: 'twin',
-    vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
-    callers: ENGINE_TWIN_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds steam/engine/prepareBottle.ts, whose prepareBottle bridgeInstallDriver.ts (98) calls; the install driver decides.
-    // 98-02 (2026-12-17): 98 -> 98.3. Only caller `steam/engine/prepareBottle.ts` (98.3).
     deletedBy: 98.3
   },
   // 87-56b (D-24): the Steam bottle's synchronous CrossOver read and the override grammar. Rust owns them as

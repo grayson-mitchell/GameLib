@@ -83,7 +83,12 @@ const DELETED_MODULES = [
   // 96.3-15: the bottled setup's installer download, kept as a scheduled straggler by 90.1-26; Rust's setup downloads it.
   `${STEAM}/setupDownloads.ts`,
   // 98.2-22: the per-boot auto-update attempt record is the shell's.
-  `${STEAM}/autoUpdateAttempts.ts`
+  `${STEAM}/autoUpdateAttempts.ts`,
+  // 98.3-13 (2026-12-21): the TS bridge install route is deleted: the flight and the steaminstall cancel and reply layer
+  // that the shim layer and the route shells' survivors had become.
+  `${STEAM}/installFlight.ts`,
+  `${STEAM}/session/installShims.ts`,
+  `${STEAM}/session/installReplies.ts`
 ]
 
 /** The oracle world files that drove the deleted TS (90.1-26); the runners are retired, the goldens kept. */
@@ -173,13 +178,11 @@ const KEPT = [
   ].map((family) => `${GOLDEN}/${family}/MANIFEST.json`),
   // The depot crate stays for the CLI and the in-process host.
   'src-tauri/crates/gamelib-depot/Cargo.toml',
-  // The shim layer over the steaminstall channels.
-  `${STEAM}/session/installShims.ts`,
-  `${STEAM}/session/installReplies.ts`,
+  // 98.3-13 (2026-12-21): the shim layer over the steaminstall channels moved to DELETED_MODULES.
   // 93-22: session/installProgressFrames.ts is deleted (downloadPortComplete.test.ts owns that gate).
   // The route shells' survivors (90.1-22, -24, -25). 90.2-25 deleted the shells themselves (installRouteShell.ts,
   // uninstallRouteShell.ts): the router's members call Rust's route (steamLaunchPortComplete.test.ts owns that gate).
-  `${STEAM}/installFlight.ts`,
+  // 98.3-13 (2026-12-21): installFlight.ts moved to DELETED_MODULES.
   // 95.3-15: uninstallBridge.ts is deleted (steamBridgeInstallPortComplete.test.ts owns that gate).
   // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall is Rust's `uninstall_bottle_directly`).
   // 93-19: bridge/bridgeLaunchUpdateGate.ts is deleted (the gate is the shell's downloads_launch_gate.rs).
@@ -219,7 +222,8 @@ const SELF = join(__dirname, 'steamInstallPortComplete.test.ts')
 // 98.3-07 (2026-12-21): 1172 -> 1171, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 1171.
 // 98.3-10 (2026-12-21): 1171 -> 1163, the TS Stop surface and its recorder are deleted with their tests (`kill` is native); measured 1163.
 // 98.3-12 (2026-12-21): 1163 -> 1156, the TS 32-bit recovery is deleted with its tests; measured 1156.
-const SCANNED_FILES_FLOOR = 1156
+// 98.3-13 (2026-12-21): 1156 -> 1143, the TS bridge install route is deleted with its tests; measured 1143.
+const SCANNED_FILES_FLOOR = 1143
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

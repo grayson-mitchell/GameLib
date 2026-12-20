@@ -1,6 +1,5 @@
 import { InstallResult } from 'common/types/game_manager'
-import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import type { SteamStoresDeps } from './library/installRoot'
+import { logWarning, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
 import { RUST_STEAMLIB_SESSION_NATIVE } from 'common/types/sidecarTransport'
@@ -209,52 +208,4 @@ export function createSteamGameSessionState(
     loggedEmptyGameInfoMisses: new Set<string>(),
     isNativeInstallInFlight: (appId) => nativeInstallsInFlight.has(appId)
   }
-}
-
-/**
- * D-17 (34.13-14) durability writer pair — the write and the erase of
- * `steamMetadataStore`'s `forcedWindowsViaBottle` field, kept next to each
- * other so they read as one contract. Both use a read-modify-write spread
- * (the GAP-B idiom, games.ts's `is_delisted` branch above) rather than a
- * bare `steamMetadataStore.set` with a fresh object literal: `.set()`
- * REPLACES the whole entry (T-18-02-04), so a bare write here would wipe the
- * game's art/extra/platformsCaptured/mac_arch in one call.
- *
- * Called ONLY from install()'s bottle-committing terminal, on a proven
- * success — never on a deferral, a rejected dispatch, or a failed depot
- * download (see install()'s own JSDoc for the exact call site).
- *
- * 34.13 review A-09 / A-14: the fabrication fallback
- * `?? { art_cover: '', art_square: '', extra: { reqs: [] } }` is REMOVED and
- * replaced by an early return. It was unreachable — the only caller is
- * install()'s bottle terminal, reached through
- * `routeThroughBottle = forceWindowsViaBottle || steamGame.isBottleEligible()`,
- * every arm of which requires a `steamMetadataStore` entry to already exist —
- * and it was also WRONG: the entry it fabricated would carry no
- * `platformsCaptured`, i.e. a strictly worse state than the missing read it
- * was compensating for, which `getGameInfo`'s self-heal would then have to
- * undo. Refusing loudly is the correct behaviour for a precondition that
- * cannot legitimately fail.
- */
-export function markForcedWindowsViaBottle(
-  deps: SteamStoresDeps,
-  appId: string
-): void {
-  const { steamMetadataStore } = deps.stores.steam
-  const existing = steamMetadataStore.get(appId)
-  if (!existing) {
-    logWarning(
-      `SteamGame: appId ${appId} — refusing to fabricate a metadata entry to record the forced Windows-via-bottle verdict (no entry exists; this call site cannot be reached without one)`,
-      LogPrefix.Steam
-    )
-    return
-  }
-  steamMetadataStore.set(appId, {
-    ...existing,
-    forcedWindowsViaBottle: true
-  })
-  logInfo(
-    `SteamGame: appId ${appId} — persisted forced Windows-via-bottle verdict after a committed install`,
-    LogPrefix.Steam
-  )
 }

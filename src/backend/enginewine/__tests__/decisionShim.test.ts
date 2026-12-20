@@ -1,19 +1,11 @@
 /**
- * The engine decision shims (Phase 87, 87-54, D-03, D-15): each is one typed call carrying exactly what the caller
- * resolved. The shape of every shim is pinned by `engineWineShimSchedule.test.ts`; this file pins what crosses and what
- * comes back untouched.
+ * The CrossOver bin-dir lookup shim (87-55), the last shim of `enginewine/decision.ts` (98.3-13 deleted the two engine
+ * decision shims). Its shape is pinned by `engineWineShimSchedule.test.ts`; this file pins what crosses and what comes
+ * back untouched.
  */
-import {
-  RUST_ENGINE_CX_RESOLVE_BIN_DIR,
-  RUST_ENGINE_DECIDE_CREATION,
-  RUST_ENGINE_DECIDE_LAUNCH
-} from 'common/types/sidecarTransport'
+import { RUST_ENGINE_CX_RESOLVE_BIN_DIR } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import {
-  decideCreationEngine,
-  decideLaunchEngine,
-  resolveCrossoverBinDir
-} from '../decision'
+import { resolveCrossoverBinDir } from '../decision'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -27,50 +19,6 @@ function fakeTransport(answer: unknown): RustInvokeDeps & {
     }) as unknown as RustInvokeDeps['requestRustInvoke']
   }
 }
-
-describe('decideLaunchEngine', () => {
-  it('sends the override, the monitor phase and the wine-binary hints as values and resolves the reply untouched', async () => {
-    const reply = { kind: 'unavailable', override: 'crossover', detail: 'x' }
-    const deps = fakeTransport(reply)
-    const request = {
-      key: '620',
-      bottleName: 'GameLib-Bridge-620',
-      override: 'wine-manager:Wine-9',
-      monitorPhase: 'running' as const,
-      hintWineBins: ['/cx/bin/wine']
-    }
-    await expect(decideLaunchEngine(deps, request)).resolves.toBe(reply)
-    expect(deps.calls).toEqual([[RUST_ENGINE_DECIDE_LAUNCH, [request]]])
-  })
-
-  it('rejects with the transport failure rather than answering a decision', async () => {
-    const deps: RustInvokeDeps = {
-      requestRustInvoke: (() =>
-        Promise.reject(
-          new Error('engine_decide_launch:bad-args')
-        )) as unknown as RustInvokeDeps['requestRustInvoke']
-    }
-    await expect(
-      decideLaunchEngine(deps, { key: '620', bottleName: 'b' })
-    ).rejects.toThrow('engine_decide_launch:bad-args')
-  })
-})
-
-describe('decideCreationEngine', () => {
-  it('sends the key and resolves the wrapped decision untouched', async () => {
-    const reply = {
-      decision: { kind: 'crossover', createTimeoutMs: 120000 },
-      createCapMs: 120000
-    }
-    const deps = fakeTransport(reply)
-    await expect(decideCreationEngine(deps, { key: '620' })).resolves.toBe(
-      reply
-    )
-    expect(deps.calls).toEqual([
-      [RUST_ENGINE_DECIDE_CREATION, [{ key: '620' }]]
-    ])
-  })
-})
 
 describe('resolveCrossoverBinDir', () => {
   it('sends the hinted wine binaries as one object and resolves the reply untouched', async () => {

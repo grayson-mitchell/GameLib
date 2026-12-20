@@ -126,6 +126,32 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
     'TS 32-bit recovery deleted 98.3-12; the shell runs the offer: retired by 98.3-15',
     ['RUST_STEAMPOLL_MAC_ARCH_VERDICT', 'RUST_STEAMLIB_MAC_ARCH']
   ),
+  // 98.3-13 (2026-12-21): the TS bridge install route is deleted (the router's install and forceUninstall, the install
+  // route, the bridge driver, the flight and what only they reached), so none of these seventeen wires has a TypeScript
+  // sender.
+  ...owned(
+    '98.3',
+    'TS bridge install route deleted 98.3-13; the shell orchestrates the run in process: retired by 98.3-15',
+    [
+      'RUST_STEAMLAUNCH_INSTALL',
+      'RUST_STEAMINSTALL_CANCEL',
+      'RUST_STEAMBRIDGE_INSTALL',
+      'RUST_STEAMBRIDGE_INSTALL_FINISH',
+      'RUST_STEAMBRIDGE_BOTTLE_PROVISION',
+      'RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL',
+      'RUST_STEAMBRIDGE_BOTTLE_DISCARD',
+      'RUST_STEAMBRIDGE_DRM_PREFETCH',
+      'RUST_STEAMBRIDGE_SESSION_PHASE',
+      'RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS',
+      'RUST_ENGINE_BOTTLE_PREPARE',
+      'RUST_ENGINE_DECIDE_LAUNCH',
+      'RUST_ENGINE_DECIDE_CREATION',
+      'RUST_ENGINE_FALLBACK_ENSURE',
+      'RUST_ENGINE_CANCEL',
+      'RUST_STEAMLIB_INSTALL_CLEAR',
+      'RUST_STEAMLIB_UNINSTALL_OBSERVE'
+    ]
+  ),
   // No sender before Phase 98 and no owner's TypeScript left to wait for: 98.5 removes the sidecar, which ends the wire.
   ...owned(
     '98.5',

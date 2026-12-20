@@ -134,7 +134,7 @@ export type EnginePin = {
  * Phase 87 (87-55, D-24): the engine types the Steam bridge and the Rust-backed shims share. They moved here from
  * `backend/engine/engineTypes.ts` so the bridge does not import the TS engine (the directory was deleted in 87-56c). The Rust `gamelib-engine` `types` module owns the same shapes.
  */
-export type FallbackReason = 'cx-missing' | 'cx-expired' | 'cx-broken'
+type FallbackReason = 'cx-missing' | 'cx-expired' | 'cx-broken'
 
 export interface NonCrossoverEngine {
   wineBin: string

@@ -215,22 +215,6 @@ describe('bottle.ts', () => {
   })
 
   describe('bridge bottle (24-04)', () => {
-    test('provisionBridgeBottle source contains NO SteamSetup.exe / STEAM_SETUP_EXE_URL reference (R6 grep guard)', () => {
-      const source = readRealFile(
-        joinPath(__dirname, '../bridgeBottleLifecycle.ts'),
-        'utf8'
-      )
-      const fnStart = source.indexOf(
-        'export async function provisionBridgeBottle'
-      )
-      expect(fnStart).toBeGreaterThan(-1)
-      // provisionBridgeBottle is the last export of bridgeBottleLifecycle.ts (96.2-17 deleted the redist adapter that
-      // followed it), so its own source text, docstring and body, is the rest of the file.
-      const fnSource = source.slice(fnStart)
-      expect(fnSource).not.toContain('SteamSetup.exe')
-      expect(fnSource).not.toContain('STEAM_SETUP_EXE_URL')
-    })
-
     // quick/261016-u1w (D-D), 95.1-15: the removal runs in Rust (`engine_bottle_remove_bridge`; its behaviour is held
     // by the bottle_remove goldens and the engine's real-tree tests). What is tested here is the adapter: what it
     // sends, how each answer maps, and that it deletes, spawns and guards nothing itself.
@@ -471,11 +455,10 @@ describe('bottle.ts', () => {
         const fnStart = source.indexOf(
           'export async function removePerGameBridgeBottle'
         )
-        // The next doc comment after it (the discard of a bottle this install created; the stop adapters left in 97.3-14).
-        const fnEnd = source.indexOf('Discards a bottle the caller created')
         expect(fnStart).toBeGreaterThan(-1)
-        expect(fnEnd).toBeGreaterThan(fnStart)
-        const fnSource = source.slice(fnStart, fnEnd)
+        // 98.3-13 (2026-12-21): the adapter and its two helpers are the rest of the file (the provision and discard adapters
+        // that followed it are deleted with the TS bridge install route).
+        const fnSource = source.slice(fnStart)
         for (const token of [
           '--delete',
           'spawnAsync',

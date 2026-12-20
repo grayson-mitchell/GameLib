@@ -51,8 +51,8 @@ const ROUTER = `${S}router/steamRouter.ts`
 const MEMBER_READS = `${S}router/memberReads.ts`
 // 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts. 90.1-22 deleted
 // gameInstall.ts and gameInstallDepot.ts: the native install's lease is Rust's (steaminstall_install).
-// 95.2-14: gameInstallBridge.ts renamed to bridgeInstallDriver.ts (no game*.ts match, so it is named in every set).
-const INSTALL_DRIVER = `${S}bridgeInstallDriver.ts`
+// 95.2-14: gameInstallBridge.ts renamed to bridgeInstallDriver.ts. 98.3-13 (2026-12-21): the driver, the last TS caller of
+// acquireAuthenticated, is deleted (the bridge install's lease is Rust's).
 // 90.1-22: the install route shell kept the bridge prescreen's own `prescreen` lease (user ruling 1); 90.2-19 moved
 // the prescreen, its lease with it, unchanged into bridge/bridgeInstallPrescreen.ts, and 90.2-25 deleted it with the
 // install route shell, its last caller (Rust's route.rs prescreens).
@@ -69,11 +69,10 @@ const GAME_MODULES = readdirSync(join(REPO_ROOT, S))
 const SESSION_SHIM = `${S}session/sessionShim.ts`
 
 const ACQUIRE_AUTH_ALLOW = [
-  SESSION_SHIM,
+  SESSION_SHIM
   // 90.1-26 (2026-12-04): depot/plan.ts, depot/sharedRedist.ts and the depotRust/ entry points (install,
   // secondary, updateEstimate, verify) left this list with depot/ and depotRust/: the depot lease is Rust's
-  // (gamelib-steaminstall).
-  INSTALL_DRIVER
+  // (gamelib-steaminstall). 98.3-13 (2026-12-21): the bridge install driver left the list with its file.
 ]
 // 97.3-16: acquireOpenAuthenticated is deleted (no production caller since 95-13); Rule F now says it appears nowhere.
 // 90.1-26 (2026-12-04): installLocation.ts left this list when it was deleted (the install target is Rust's).
@@ -145,16 +144,11 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect(GAME_MODULES.length).toBeGreaterThanOrEqual(3)
   })
 
-  it('floor: the install driver (outside game*.ts) is in the scanned set (95.2-14)', () => {
-    expect(scannedRelPaths).toContain(INSTALL_DRIVER)
-  })
-
   it('must-scan: every allow-listed and launch-path file is in the scanned set', () => {
     const must = new Set([
       ROUTER,
       MEMBER_READS,
       ...GAME_MODULES,
-      INSTALL_DRIVER,
       ...ACQUIRE_AUTH_ALLOW,
       ...LAUNCH_PATH
     ])

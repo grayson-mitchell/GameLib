@@ -119,15 +119,14 @@ const CONVERTED_FILES = [
   // the resume are Rust's); their survivors, installRouteShell.ts and installFlight.ts, write no library either.
   // 90.2-25 (2026-12-05): installRouteShell.ts, uninstallRouteShell.ts, gameMetadata.ts and games.ts are deleted (the
   // install and uninstall routes, the enrichment and the Steam Game are Rust's and the router's).
-  'src/backend/storeManagers/steam/installFlight.ts',
-  'src/backend/storeManagers/steam/library/uninstallPolling.ts',
-  'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
+  // 98.3-13 (2026-12-21): installFlight.ts, library/uninstallPolling.ts and bridgeInstallDriver.ts are deleted with the TS
+  // bridge install route.
   // 90.1-24 (2026-12-04): gameUninstall.ts and removeAllCopies.ts are deleted (the native uninstall terminals are Rust's);
   // their survivors, the route shell and the bridge and bottle halves (the remove-all sweep is in the bottle half), write
   // no library either.
   // 98.3-08 (2026-12-21): bridgeMaintenanceDriver.ts (the bridge uninstall's TS driver since 95.3-15) is deleted.
   // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall and the remove-all sweep are Rust's).
-  'src/backend/storeManagers/steam/mirror/libraryShims.ts',
+  // 98.3-13 (2026-12-21): mirror/libraryShims.ts is deleted with the router's install and forceUninstall members.
   // 89-17: the enrichment, the focus and boot reconcile, restore-local and the map fill (the Refresh apply left in 90-18).
   'src/backend/storeManagers/steam/library/index.ts',
   'src/backend/storeManagers/steam/router/steamRouter.ts'
@@ -537,13 +536,9 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
   // 98.3-10 (2026-12-21): `installPolling.ts` is deleted; its one export, `isDelegatedInstallPolling`, lost its last caller with
   // the TS Stop.
   [`${LIB}/installPolling.ts`]: { disposition: 'deleted' },
-  // 90.1-24 (2026-12-04): `startUninstallPolling` is deleted with its last caller (`gameUninstall.ts`); what is left is
-  // `pollUninstallOnce`, one tick through the owner's `steamlibUninstallObserve` shim (its row, 96, is the shim's).
-  [`${LIB}/uninstallPolling.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      "pollUninstallOnce: one uninstall tick through the owner's steamlib_uninstall_observe shim; no TS poll state"
-  },
+  // 98.3-13 (2026-12-21): `uninstallPolling.ts` is deleted; `pollUninstallOnce` lost its last caller with the TS bridge
+  // install route's demoted-orphan removal.
+  [`${LIB}/uninstallPolling.ts`]: { disposition: 'deleted' },
   // 98.2-20 (2026-12-20): `readRunningAppId` is deleted with moveNative.ts, its last caller.
   [`${LIB}/runningPoll.ts`]: {
     disposition: 'phase90-helper',
@@ -912,7 +907,8 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     // 11 -> 10 at 98.2-22 (2026-12-20): the `getLastKnownSteamUpdateState` row left with the TS auto-update marker.
     // 10 -> 9 at 98.3-10 (2026-12-21): the `isDelegatedInstallPolling` row left with the TS Stop.
     // 98.3-12 (2026-12-21): 9 -> 7, the TS 32-bit recovery is deleted with its tests; measured 7.
-    expect(facts.length).toBeGreaterThanOrEqual(7)
+    // 98.3-13 (2026-12-21): 7 -> 5, the install-clear and uninstall-observe rows left with `mirror/libraryShims.ts`.
+    expect(facts.length).toBeGreaterThanOrEqual(5)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {
