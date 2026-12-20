@@ -2,7 +2,11 @@ import './index.css'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { faCopy, faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons'
+import {
+  faCopy,
+  faExternalLinkAlt,
+  faSyncAlt
+} from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 
 import { HumbleKey, RevealOutcome } from 'common/types/humble'
@@ -387,7 +391,8 @@ export default function HumbleClaimWizard({
 
   // 260823-op3: the in-flight one-click panel. Deliberately actionless — the
   // reveal half is irreversible, so there is nothing safe to offer here but
-  // the wizard's own close button.
+  // the wizard's own close button. 261220-gsw: the spinner covers both the
+  // reveal and the redeem, so the wait does not read as hung.
   if (step === 'activating') {
     return (
       <div className="humbleClaimWizard">
@@ -397,12 +402,18 @@ export default function HumbleClaimWizard({
             'Activating on Steam…'
           )}
         </h3>
-        <p className="humbleClaimWizardBody">
-          {tGamelib(
-            'gamelib:humbleKeys.activatingBody',
-            'Revealing your key and redeeming it on Steam — this only takes a moment.'
-          )}
-        </p>
+        <div className="humbleClaimWizardProgress" role="status">
+          <FontAwesomeIcon
+            icon={faSyncAlt}
+            className="fa-spin humbleClaimWizardSpinner"
+          />
+          <p className="humbleClaimWizardBody">
+            {tGamelib(
+              'gamelib:humbleKeys.activatingBody',
+              'Revealing your key and redeeming it on Steam — this only takes a moment.'
+            )}
+          </p>
+        </div>
       </div>
     )
   }
