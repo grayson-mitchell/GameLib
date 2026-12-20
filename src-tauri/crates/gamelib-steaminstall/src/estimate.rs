@@ -428,6 +428,13 @@ fn wait_for_summary(
     loop {
         let remaining = deadline.saturating_sub(ctx.clock.now_ms());
         if remaining == 0 {
+            if let Some(job_id) = request.get("jobId").and_then(Value::as_str) {
+                ctx.jobs.cancel(job_id);
+                log::info!(
+                    "estimateBridgeUpdate: appId {}: the summary outlasted its bound; cancelled",
+                    request.get("appId").and_then(Value::as_str).unwrap_or("?")
+                );
+            }
             return Err(Stop::TimedOut);
         }
         match rx.recv_timeout(WAIT_SLICE.min(Duration::from_millis(remaining))) {

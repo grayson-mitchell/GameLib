@@ -359,9 +359,13 @@ async fn summarize_skips_a_blocked_depot_and_reports_it() {
     blocked.request_code = None;
     let dir = tempfile::tempdir().unwrap();
     let s = blocked_store(&cdn, dir.path(), &["11"]);
-    let res = summarize(summarize_req(vec![depot("99"), blocked], &cdn), &s)
-        .await
-        .unwrap();
+    let res = summarize(
+        summarize_req(vec![depot("99"), blocked], &cdn),
+        &s,
+        CancellationToken::new(),
+    )
+    .await
+    .unwrap();
     assert_eq!(res.depots.len(), 1);
     assert_eq!(res.depots[0].depot_id, "10");
     assert_eq!(res.skipped_depots, vec!["11".to_string()]);
@@ -374,7 +378,7 @@ async fn summarize_with_every_depot_blocked_fails_with_eresult_40() {
     a.request_code = None;
     let dir = tempfile::tempdir().unwrap();
     let s = blocked_store(&cdn, dir.path(), &["10"]);
-    let err = summarize(summarize_req(vec![a], &cdn), &s)
+    let err = summarize(summarize_req(vec![a], &cdn), &s, CancellationToken::new())
         .await
         .unwrap_err();
     assert_eq!(err.kind, ErrorKind::ManifestUnavailable);
@@ -396,9 +400,13 @@ async fn summarize_reports_installscript_flagged_files_in_manifest_form() {
     );
     let dir = tempfile::tempdir().unwrap();
     let s = store(&cdn, dir.path());
-    let res = summarize(summarize_req(vec![depot("99")], &cdn), &s)
-        .await
-        .unwrap();
+    let res = summarize(
+        summarize_req(vec![depot("99")], &cdn),
+        &s,
+        CancellationToken::new(),
+    )
+    .await
+    .unwrap();
     assert_eq!(res.depots[0].file_count, 2);
     assert_eq!(res.depots[0].installscripts, vec![script.to_string()]);
 }

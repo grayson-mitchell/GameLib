@@ -118,6 +118,7 @@ async fn run_summary(
     req: job::SummarizeRequest,
     ctx: &JobContext,
     host: Arc<dyn JobHost>,
+    cancel: tokio_util::sync::CancellationToken,
 ) -> Result<job::SummarizeResult, outcome::Failure> {
     let fail = |m: String| outcome::Failure {
         file: None,
@@ -139,7 +140,7 @@ async fn run_summary(
         Arc::new(stall::StallTracker::default()),
     ));
     let store = manifest::ManifestStore::new(ctx.cache_dir.clone(), fetcher);
-    manifest::summarize(req, &store).await
+    manifest::summarize(req, &store, cancel).await
 }
 
 #[derive(Deserialize)]
@@ -233,7 +234,13 @@ fn run_op(
                 retired_depots: Vec::new(),
             };
             probe.validate().map_err(|_| format!("{op}:bad-args"))?;
-            let r = runtime().block_on(run_summary(req, ctx, Arc::clone(host)));
+            // Registered under its host job id for exactly as long as it runs, so `depot_job_cancel`
+            // and quit's `cancel_all` reach it. Summary ids are `summary-<appId>-<id>`, never an
+            // install job's id, so this cannot overwrite an install job's token.
+            let guard = registry::register(&req.host_job_id());
+            let token = guard.token.clone();
+            let r = runtime().block_on(run_summary(req, ctx, Arc::clone(host), token));
+            drop(guard);
             Ok(match r {
                 Ok(v) => serde_json::to_value(v).map_err(|_| format!("{op}:encode"))?,
                 Err(f) => json!({ "error": f }),
