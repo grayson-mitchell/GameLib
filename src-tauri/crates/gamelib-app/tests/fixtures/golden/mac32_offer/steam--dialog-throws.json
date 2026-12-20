@@ -1,0 +1,48 @@
+{
+  "case": "steam--dialog-throws",
+  "input": {
+    "runner": "steam",
+    "appName": "220",
+    "title": "Half-Life 2"
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Steam",
+        "message": "Steam: Mach-O ground truth says appId 220 is 32-bit. Add to 220-steam.json in the grayson-mitchell/known-fixes repo: {\"title\":\"Half-Life 2\",\"macArch\":\"32\"}"
+      }
+    },
+    {
+      "dialog": {
+        "title": {
+          "key": "gamelib:box.steam.mac32Detected.title",
+          "default": "32-bit macOS build detected"
+        },
+        "message": {
+          "key": "gamelib:box.steam.mac32Detected.message",
+          "default": "This game's macOS build is 32-bit only and cannot run on this version of macOS. GameLib can reinstall it through CrossOver instead, which will redownload the Windows version."
+        },
+        "buttons": [
+          {
+            "key": "gamelib:box.steam.mac32Detected.confirm",
+            "default": "Reinstall via CrossOver"
+          },
+          {
+            "key": "gamelib:box.cancel",
+            "default": "Cancel"
+          }
+        ],
+        "cancelId": 1
+      },
+      "reject": "Error: gone"
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Steam",
+        "message": "Steam: user declined i386 recovery for appId 220 — native install left in place (unrunnable)"
+      }
+    }
+  ]
+}
