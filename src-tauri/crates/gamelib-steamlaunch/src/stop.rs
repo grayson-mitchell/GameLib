@@ -592,7 +592,7 @@ fn push_not_permitted(ctx: &LaunchCtx, notices: &NoticeSeq, app_id: &str) {
         STEAM_REQUEST_NOTICE,
         json!([{ "appId": app_id, "title": title, "kind": NOTICE_NOT_PERMITTED, "seq": seq }]),
     );
-    log::info!("stop-not-permitted notice pushed for appId {app_id} (surface=in-app)");
+    log::info!("{NOTICE_NOT_PERMITTED} notice pushed for appId {app_id} (surface=in-app)");
 }
 
 fn after_bridge(
