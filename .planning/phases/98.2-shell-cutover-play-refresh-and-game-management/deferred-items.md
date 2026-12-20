@@ -83,3 +83,12 @@ test build `target/debug/deps` held 214,715 entries, 207,099 of them `*.rcgu.o` 
 info). `gamelib-depot` is unchanged from `main`. Not fixed here. Two follow-ups: warm the HTTP client before the clock
 starts in those tests, and stop keeping the objects (`split-debuginfo` or `debug` in the dev profile; neither was
 tried).
+
+## From the 98.2 review fix (2026-12-20)
+
+WR-03, not fixed here (unchanged behaviour): quitting GameLib during a move or an uninstall ends it without asking.
+`src/backend/quitHandler.ts` asks about the lock file, the download queue, bridge hosting and running games only. On quit
+the shutdown token cancels the rsync or robocopy run, so the install is split between two folders while the library
+records the old one. Since CR-01 GameLib holds a record of the unfinished move and the same move can be run again into
+what it left (rsync and robocopy; not the `mv` fallback), but nothing tells the user. Todo:
+`.planning/todos/pending/2026-12-20-quit-during-a-move-or-uninstall-does-not-ask.md`.
