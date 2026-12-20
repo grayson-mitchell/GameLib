@@ -32,10 +32,10 @@
 //! [`STEAM_DIRECT_TRACK_RUNNER`].
 //!
 //! Recorded TS behaviours kept (D-18): a cached `steam-drm` verdict is honoured and every other cached "no"
-//! is recomputed; an `unknown` warning and an empty buildid are never cached. A cached record's members
-//! other than the verdict's own are dropped when it is answered. A relative PICS `workingdir` is joined
-//! onto the install folder and used when it exists inside it (90.5-07; the TS resolved it against the
-//! sidecar's cwd and always ran in the binary's folder).
+//! is recomputed (so is a cached applies verdict whose binary is gone, 90.5-07); an `unknown` warning and an
+//! empty buildid are never cached. A cached record's members other than the verdict's own are dropped when
+//! it is answered. A relative PICS `workingdir` is joined onto the install folder and used when it exists
+//! inside it (90.5-07; the TS resolved it against the sidecar's cwd and always ran in the binary's folder).
 //!
 //! Nothing here writes, copies or emulates a steam_api file (DRM boundary). The launch sends no free
 //! text to the frontend: the notice is a closed kind.
@@ -862,7 +862,8 @@ fn verdict_from_cache(v: &Value, kind: DirectLaunchKind) -> Option<Verdict> {
 
 /// `readCached`: the record for this appId when it is version 4 and was computed for this kind, install
 /// folder and buildid. One reader for both arms (T-97-12): a record is answered only for the same kind,
-/// install path and buildid, and only a `steam-drm` "no" is honoured.
+/// install path and buildid, and only a `steam-drm` "no" is honoured. It does not look at the disk: the
+/// Mac-native caller recomputes a hit whose binary is gone ([`cached_binary_is_gone`]).
 fn read_cached(
     ctx: &LaunchCtx,
     app_id: &str,
@@ -936,6 +937,18 @@ fn log_and_store(
     }
 }
 
+/// Whether a cached Mac-native applies verdict names a launch binary that no longer stats (90.5-07). A
+/// verdict without a binary path, and every "no", has nothing to check.
+fn cached_binary_is_gone(ctx: &LaunchCtx, cached: &Verdict) -> bool {
+    let Verdict::Applies { launch, .. } = cached else {
+        return false;
+    };
+    launch
+        .binary_path
+        .as_deref()
+        .is_some_and(|binary| ctx.files.stat(Path::new(binary)).is_none())
+}
+
 /// The verdict and the input it was computed from.
 ///
 /// The host check is first because it needs no install read: off macOS the answer is `host-unsupported`
@@ -984,7 +997,15 @@ fn verdict_and_input(
         return (input, DirectLaunchVerdict::Answered(verdict));
     }
     if let Some(cached) = read_cached(ctx, &input.app_id, &input.buildid, &install_path, kind) {
-        return (input, DirectLaunchVerdict::Answered(cached));
+        if cached_binary_is_gone(ctx, &cached) {
+            // 90.5-07 (todo 19): an applies verdict whose binary no longer exists would only fail at the
+            // launch, so it is recomputed. The path is never logged.
+            log::info!(
+                "cached direct-launch verdict for appId {app_id} names a binary that is gone; recomputing"
+            );
+        } else {
+            return (input, DirectLaunchVerdict::Answered(cached));
+        }
     }
 
     let verdict = compute_mac_native(ctx, host, app_id, &install_path);
@@ -1798,7 +1819,7 @@ mod tests {
     fn relative_workingdir_inside_is_used() {
         let (root, binary, _) = run_install();
         let resources = format!("{}/Game.app/Contents/Resources", root.display());
-        let is_dir = dir_set(&[resources.clone()]);
+        let is_dir = dir_set(std::slice::from_ref(&resources));
         assert_eq!(
             run_folder(&root, &binary, Some("Game.app/Contents/Resources"), &is_dir),
             PathBuf::from(&resources)
