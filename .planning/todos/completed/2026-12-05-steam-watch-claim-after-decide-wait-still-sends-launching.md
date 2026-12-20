@@ -18,3 +18,7 @@ Source: 90.2-02 quirk 8; case `watch--win32-claim-lands-after-decide-wait`. File
 ## Fix
 
 Drop a `launching` decided after the wait has answered, or make the renderer tolerate it explicitly; re-record the case.
+
+## Resolution 2026-12-21: fixed in 90.5-07
+
+`decide_launching` in `watch.rs` now sends nothing once the clock is at or past `origin + decide_wait`, so a claim that lands after Play's wait has answered no longer sends a late `launching` frame. The golden `watch--win32-claim-lands-after-decide-wait` was re-recorded (second tick emits nothing, the cancel answers `shown: false`) with a delta line in `launch_watch/deltas.json`, and the unit test `a_claim_landing_after_the_decide_wait_sends_no_launching` pins both sides of the deadline.

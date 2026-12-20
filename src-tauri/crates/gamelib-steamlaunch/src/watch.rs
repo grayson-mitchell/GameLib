@@ -888,13 +888,20 @@ impl Watch {
 
     /// `decideLaunching`: send `launching` unless the poller reports the game (it was running before
     /// this Play), or the watch was cancelled, has sent `playing` or `done`, or has finished.
+    ///
+    /// A decision made at or after `origin + decide_wait` sends nothing (90.5-07, todo 16): Play's wait
+    /// for the decision has answered by then, so a `launching` frame would arrive after Play returned.
+    /// The recorded TypeScript sent it anyway.
     fn decide_launching(&self) {
         let reports = self.poller_reports();
         let stopped = self.stopped();
+        let now = self.ctx.clock.now_ms();
+        let decide_wait = self.opts.decide_wait.as_millis() as u64;
         let shown = &self.handle;
         self.transition(|st| {
             st.decided = true;
-            if reports || stopped || st.done_sent || st.playing_sent || st.finished {
+            let late = now >= st.origin_ms.saturating_add(decide_wait);
+            if reports || stopped || late || st.done_sent || st.playing_sent || st.finished {
                 return None;
             }
             st.launching_sent = true;
@@ -1459,6 +1466,8 @@ mod tests {
     struct Fake {
         statuses: Mutex<Vec<String>>,
         pending_claim: bool,
+        /// The pending ticket the last `hold` answered, so a test can land it late.
+        held: Mutex<Option<ClaimTicket>>,
     }
 
     impl LaunchOwner for Fake {
@@ -1647,7 +1656,9 @@ mod tests {
     impl RunningClaims for Fake {
         fn hold(&self, ctx: &LaunchCtx, app_id: &str) -> ClaimTicket {
             if self.pending_claim {
-                ClaimTicket::pending()
+                let ticket = ClaimTicket::pending();
+                *locked(&self.held) = Some(ticket.clone());
+                ticket
             } else {
                 PollRunningClaims.hold(ctx, app_id)
             }
@@ -1796,6 +1807,51 @@ mod tests {
         assert!(locked(&fake.statuses).is_empty());
         cancel_watch(&host.stop.watches, "900300");
         wait_until("the watch to settle", || started.settled());
+    }
+
+    /// A claim that lands after the decide wait has answered sends no `launching` (90.5-07, todo 16),
+    /// and one that lands inside it still does.
+    #[test]
+    fn a_claim_landing_after_the_decide_wait_sends_no_launching() {
+        let late = Arc::new(Fake {
+            pending_claim: true,
+            ..Fake::default()
+        });
+        let opts = WatchOptions {
+            decide_wait: Duration::from_millis(200),
+            ..WatchOptions::default()
+        };
+        let (ctx_late, host_late) = (ctx(&late, "win32"), host(&late));
+        let started = start_watch(&ctx_late, &host_late, "900300", opts);
+        started.wait_decided();
+        std::thread::sleep(Duration::from_millis(50));
+        locked(&late.held)
+            .as_ref()
+            .expect("a held claim")
+            .land(Some(7));
+        cancel_watch(&host_late.stop.watches, "900300");
+        wait_until("the watch to settle", || started.settled());
+        assert!(
+            locked(&late.statuses).is_empty(),
+            "a late claim sent {:?}",
+            locked(&late.statuses)
+        );
+
+        let early = Arc::new(Fake {
+            pending_claim: true,
+            ..Fake::default()
+        });
+        let (ctx_early, host_early) = (ctx(&early, "win32"), host(&early));
+        let started = start_watch(&ctx_early, &host_early, "900300", opts);
+        wait_until("the hold to be taken", || locked(&early.held).is_some());
+        locked(&early.held)
+            .as_ref()
+            .expect("a held claim")
+            .land(Some(7));
+        started.wait_decided();
+        cancel_watch(&host_early.stop.watches, "900300");
+        wait_until("the watch to settle", || started.settled());
+        assert_eq!(*locked(&early.statuses), vec!["launching"]);
     }
 
     /// A second Play while a watch runs joins it and is decided at once.
