@@ -18,3 +18,9 @@ Source: 90.2-01 quirk 5; case `route--bottle-eligible-forced-windows`. Filed by 
 ## Fix
 
 Compute the nested bridge verdict with the forced-Windows input, and re-record the case.
+
+## Resolution 2026-12-21: closed in 90.5-09, no code (stale)
+
+Already fixed by 97-04 D-10(c): `bottle_eligible` now passes `windows_build_chosen` into the nested bridge verdict
+(`route.rs`), so a forced-Windows copy never nests a `not-eligible` bridge. The golden
+`route--bottle-eligible-forced-windows` is a documented delta that names this todo (`route/deltas.json`).

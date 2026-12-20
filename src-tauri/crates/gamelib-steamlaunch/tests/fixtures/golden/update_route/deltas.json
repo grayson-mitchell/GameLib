@@ -1,0 +1,4 @@
+{
+  "update--opt-in-dlc-bridge-id-past-u32-dropped": "90.5-09 (todo steam-update-opt-in-dlc-ids-parsed-to-u32-unrecorded). No TypeScript recording: this case pins the Rust behaviour (Claude's discretion, fail closed). Steam app ids are u32, so an opt-in DLC id written as digits but past u32 (4294967296) is dropped from the bridge-update's optInDlc, in order and once, as a non-digit id is; the TypeScript kept it as a number. The rest of the list (900301, 900305) reaches the terminal unchanged.",
+  "update--opt-in-dlc-not-a-list": "90.5-09 (todo steam-update-opt-in-dlc-ids-parsed-to-u32-unrecorded). No TypeScript recording: this case pins the Rust behaviour (Claude's discretion, fail closed). A steamOptInDlc that is not a list (here the string 900301) answers the generic install error with errorAction retry and runs no terminal; the TypeScript threw on it. The auth trigger note still happens first, as for any user update."
+}
