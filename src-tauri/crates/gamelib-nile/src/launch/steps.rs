@@ -113,8 +113,8 @@ pub struct WineHelperRun<'a> {
     pub proton_verb: &'static str,
 }
 
-/// The time `wineserver -k` is given (`WINESERVER_KILL_TIMEOUT_MS`).
-pub const WINESERVER_KILL_TIMEOUT_MS: u64 = 15_000;
+/// The time `wineserver -k` is given, the shared shutdown's.
+pub use gamelib_launch::wine_shutdown::WINESERVER_KILL_TIMEOUT_MS;
 
 /// The launcher steps one launch goes through. Every method is one TS `deps.launcher`, `deps.commandRunner` or
 /// `deps.spawnAsync` call; an `Err` is a throw out of it.

@@ -45,7 +45,37 @@ pub trait WineShutdownSteps: Send + Sync {
 }
 
 /// Ends the wine server of a game with these launch `settings`. Best effort: a command that fails is at most a warning.
-pub async fn shutdown_wine(_steps: &dyn WineShutdownSteps, _settings: &Value) {}
+pub async fn shutdown_wine(steps: &dyn WineShutdownSteps, settings: &Value) {
+    let version = &settings["wineVersion"];
+    let bottle = settings["wineCrossoverBottle"].as_str().unwrap_or_default();
+    let wineserver = version["wineserver"].as_str().filter(|w| !w.is_empty());
+    if version["type"] == "crossover" && !bottle.is_empty() {
+        if let Some(wineserver) = wineserver {
+            // 87-65 (F3): the CrossOver overlay keeps the stored prefix and names its own bottle only here, so the guarded
+            // kill ends that bottle's wineserver, not the shared prefix's. Fixed text, no path and no bottle name (84-17).
+            if !steps.kill_bottle_wineserver(bottle, wineserver).await {
+                steps.warn("The CrossOver bottle wineserver kill did not run to an exit");
+            }
+            return;
+        }
+    }
+    if let Some(wineserver) = wineserver {
+        let prefix = settings["winePrefix"].as_str().unwrap_or_default();
+        if steps.spawn_wineserver(wineserver, prefix).await {
+            steps.warn(&format!(
+                "wineserver -k did not finish within {WINESERVER_KILL_TIMEOUT_MS}ms"
+            ));
+        }
+        return;
+    }
+    steps
+        .run_wine_helper(
+            settings,
+            vec!["wineboot".to_string(), "-k".to_string()],
+            "run",
+        )
+        .await;
+}
 
 #[cfg(test)]
 mod tests {
