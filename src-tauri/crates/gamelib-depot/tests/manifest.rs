@@ -593,3 +593,69 @@ fn prune_after_install_noop_without_finalize_or_non_install() {
     assert_eq!(prune_after_install(&cache, &j).unwrap(), 0);
     assert_eq!(cached(&cache), vec!["1", "2", "3", "4"]);
 }
+
+/// 90.5-04 (todo 10): the `depot_manifest_summary` op registers under the request's host job id for as
+/// long as it runs, so `depot_job_cancel` reaches it and it answers a failure, not a result.
+#[test]
+fn cancel_reaches_a_registered_summary() {
+    use gamelib_depot::{dispatch, JobContext, JobHost};
+    use serde_json::json;
+    use std::time::{Duration, Instant};
+
+    // `dispatch` blocks on the crate's own runtime, so the fake CDN lives on one of the test's own.
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let cdn = rt.block_on(FakeCdn::start());
+    let target = "/depot/10/manifest/99/5/C";
+    cdn.script(target, vec![Reply::Hang]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut req = summarize_req(vec![depot("99")], &cdn);
+    req.job_id = Some("summary-570-cancel-reaches".to_string());
+    let args = serde_json::to_value(&req).unwrap();
+    let ctx = JobContext {
+        cache_dir: dir.path().to_path_buf(),
+    };
+    let host: Arc<dyn JobHost> = Arc::new(FakeHost::new());
+    let runner = std::thread::spawn(move || dispatch("depot_manifest_summary", &args, &ctx, host));
+
+    // The summary is running once its manifest fetch has reached the CDN.
+    let start = Instant::now();
+    while cdn.hit_count(target) == 0 {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the summary never fetched its manifest"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let cancel_ctx = JobContext {
+        cache_dir: dir.path().to_path_buf(),
+    };
+    let cancel = |id: &str| {
+        dispatch(
+            "depot_job_cancel",
+            &json!({ "jobId": id }),
+            &cancel_ctx,
+            Arc::new(FakeHost::new()),
+        )
+    };
+    assert_eq!(
+        cancel("summary-570-cancel-reaches"),
+        Ok(json!({ "cancelled": true }))
+    );
+
+    let answer = runner.join().unwrap().unwrap();
+    assert!(
+        answer.get("error").is_some_and(|e| !e.is_null()),
+        "a cancelled summary answers a failure, got {answer}"
+    );
+    assert!(answer.get("depots").is_none(), "no result: {answer}");
+    // The guard went with the run: the id is free again.
+    assert_eq!(
+        cancel("summary-570-cancel-reaches"),
+        Ok(json!({ "cancelled": false }))
+    );
+}

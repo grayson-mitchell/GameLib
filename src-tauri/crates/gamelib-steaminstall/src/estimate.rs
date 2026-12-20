@@ -10,9 +10,10 @@
 //!
 //! The summary runs through [`JobRunner`] op `depot_manifest_summary` with an [`InProcessJobHost`]
 //! (job id `summary-<appId>-<id>`) on a thread of its own, and the op waits for it at most until
-//! [`ESTIMATE_TIMEOUT_MS`] after it started (T-90.1-48). A summary that overruns is abandoned, not
-//! cancelled: no summary cancel exists (the TS did the same; its later request-code asks find the
-//! lease released and fail). A quit cancels the wait through `ctx.shutdown`. The estimate is recorded
+//! [`ESTIMATE_TIMEOUT_MS`] after it started (T-90.1-48). A summary that overruns is cancelled
+//! through `depot_job_cancel` (it is registered under its job id), as is one whose caller cancelled or
+//! whose app is quitting (`ctx.shutdown`); the TS abandoned it. A cancel that lands before the depot
+//! thread registers is a no-op, and the summary's own 45 s deadline still bounds it. The estimate is recorded
 //! through the owner (`steamlib_update_set_estimate`, D-17).
 //!
 //! [`JobRunner`]: crate::ports::JobRunner
@@ -400,9 +401,25 @@ fn run(
     Ok(estimate)
 }
 
+/// Cancels the summary job a wait is giving up on, through `depot_job_cancel`, which finds it
+/// registered under the request's `jobId`. It only flips a token, so it adds no wait to any exit
+/// path. A cancel that lands before the depot thread has registered the job is a no-op; the
+/// summary's own 45 s deadline still bounds it.
+fn cancel_summary(ctx: &InstallCtx, request: &Value) {
+    let Some(job_id) = request.get("jobId").and_then(Value::as_str) else {
+        return;
+    };
+    let app_id = request.get("appId").and_then(Value::as_str).unwrap_or("?");
+    let running = ctx.jobs.cancel(job_id);
+    log::info!(
+        "estimateBridgeUpdate: appId {app_id}: stopped waiting; summary cancel sent (running: {running})"
+    );
+}
+
 /// The summary job's answer (`Ok(Err)` is the run's own failure), or why the wait stopped first: the
 /// bound passed, the caller cancelled or the app is quitting. The job runs on its own thread so the
-/// wait can be bounded; one that overruns keeps running unobserved (no summary cancel exists).
+/// wait can be bounded. Each early exit cancels the summary job ([`cancel_summary`]) so it stops
+/// instead of running on unobserved (the TypeScript abandoned it).
 fn wait_for_summary(
     ctx: &InstallCtx,
     request: &Value,
@@ -428,13 +445,7 @@ fn wait_for_summary(
     loop {
         let remaining = deadline.saturating_sub(ctx.clock.now_ms());
         if remaining == 0 {
-            if let Some(job_id) = request.get("jobId").and_then(Value::as_str) {
-                ctx.jobs.cancel(job_id);
-                log::info!(
-                    "estimateBridgeUpdate: appId {}: the summary outlasted its bound; cancelled",
-                    request.get("appId").and_then(Value::as_str).unwrap_or("?")
-                );
-            }
+            cancel_summary(ctx, request);
             return Err(Stop::TimedOut);
         }
         match rx.recv_timeout(WAIT_SLICE.min(Duration::from_millis(remaining))) {
@@ -446,6 +457,7 @@ fn wait_for_summary(
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 if cancel.is_cancelled() || shutdown.is_cancelled() {
+                    cancel_summary(ctx, request);
                     return Err(Stop::from(PlanError::aborted()));
                 }
             }
