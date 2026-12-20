@@ -1503,3 +1503,46 @@ fn windows_separators_after_a_placeholder_read_as_the_goldens_slashes() {
         "reg add HKEY_CLASSES_ROOT\\com"
     );
 }
+
+/// The wine half of Stop over the launch steps (98.3-10): the settings are read under the game's engine key, then the
+/// shared shutdown runs the command those settings name.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stop_ends_wine_with_the_command_the_launch_settings_name() {
+    let shutdowns = [
+        (
+            json!({ "wineCrossoverBottle": "Bottle",
+                    "wineVersion": { "type": "crossover", "wineserver": "/cx/bin/wineserver" } }),
+            json!(["engine_bottle_kill_wineserver",
+                   [{ "bottleName": "Bottle", "wineserverBin": "/cx/bin/wineserver" }]]),
+        ),
+        (
+            json!({ "winePrefix": "/prefix",
+                    "wineVersion": { "type": "wine", "wineserver": "/w/wineserver" } }),
+            json!(["spawn_wineserver", [{ "bin": "/w/wineserver", "winePrefix": "/prefix" }]]),
+        ),
+        (
+            json!({ "wineVersion": { "type": "proton" } }),
+            json!(["run_shutdown_helper",
+                   [{ "commandParts": ["wineboot", "-k"], "protonVerb": "run" }]]),
+        ),
+    ];
+    for (settings, command) in shutdowns {
+        let (id, mut golden) = cases()
+            .into_iter()
+            .find(|(id, _)| id == TRACER)
+            .expect("the tracer case");
+        golden["input"]["gameSettings"] = settings.clone();
+        golden["input"]["engineOverlay"] = json!({});
+        let (rig, _places, steps, real_case) = build_rig(&id, &golden);
+        let app = real_case["input"]["call"]["appName"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        gamelib_legendary::launch::shutdown_game_wine(&rig.ctx, &steps, &app).await;
+        let ran = steps.rust_invocations();
+        assert_eq!(ran.len(), 2, "{ran:?}");
+        assert_eq!(ran[0][0], "engine_launch_settings_get");
+        assert_eq!(ran[0][1][0]["key"], format!("legendary:{app}"));
+        assert_eq!(ran[1], command);
+    }
+}

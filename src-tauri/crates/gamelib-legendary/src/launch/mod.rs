@@ -32,6 +32,7 @@ use gamelib_launch::builders::wine_flags::{WineFlags, WineFlagsError};
 use gamelib_launch::builders::wrappers::join as shlex_join;
 use gamelib_launch::runner::call_runner::{RunnerHost, SpawnClassArg};
 use gamelib_launch::runner::stream::{LogHandOff, OutputSink};
+use gamelib_launch::wine_shutdown::{self, ShutdownFuture, WineShutdownSteps};
 use gamelib_log::{Level, Prefix};
 use gamelib_store::table::row_for_key;
 use serde::Deserialize;
@@ -194,6 +195,24 @@ pub trait LaunchSteps: Send + Sync {
 
     /// The runner's own EOS overlay check (`launchHooks.legendary.isOverlayEnabled`).
     fn is_overlay_enabled<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, bool>;
+
+    /// `shutdownWine`'s `wineboot -k`: a wine command of the game's settings, waited for. Its result is not read.
+    fn run_shutdown_helper<'a>(
+        &'a self,
+        settings: &'a Value,
+        command_parts: Vec<String>,
+        proton_verb: &'static str,
+    ) -> SeamFuture<'a, ()>;
+
+    /// `wineserver -k` over the prefix, within its time limit. `true` when the limit ended it.
+    fn spawn_wineserver<'a>(&'a self, bin: &'a str, wine_prefix: &'a str) -> SeamFuture<'a, bool>;
+
+    /// Ends the wineserver of a CrossOver bottle. `false` when the kill did not run to an exit.
+    fn kill_bottle_wineserver<'a>(
+        &'a self,
+        bottle: &'a str,
+        wineserver: &'a str,
+    ) -> SeamFuture<'a, bool>;
 
     /// `commandRunner.runWineCommand(...)`.
     fn run_wine_command<'a>(
@@ -816,6 +835,60 @@ async fn launch_inner(
 
 /// The runner a launch's known-fix and umu calls name.
 pub const RUNNER: Runner = Runner::Legendary;
+
+// ---------------------------------------------------------------------------------------------------------
+// Stop
+// ---------------------------------------------------------------------------------------------------------
+
+/// The shared shutdown ([`wine_shutdown`]) over this launch's steps.
+struct StepsShutdown<'a> {
+    ctx: &'a LegendaryCtx,
+    steps: &'a dyn LaunchSteps,
+}
+
+impl WineShutdownSteps for StepsShutdown<'_> {
+    fn kill_bottle_wineserver<'a>(
+        &'a self,
+        bottle: &'a str,
+        wineserver: &'a str,
+    ) -> ShutdownFuture<'a, bool> {
+        self.steps.kill_bottle_wineserver(bottle, wineserver)
+    }
+
+    fn spawn_wineserver<'a>(
+        &'a self,
+        wineserver: &'a str,
+        wine_prefix: &'a str,
+    ) -> ShutdownFuture<'a, bool> {
+        self.steps.spawn_wineserver(wineserver, wine_prefix)
+    }
+
+    fn run_wine_helper<'a>(
+        &'a self,
+        settings: &'a Value,
+        command_parts: Vec<String>,
+        proton_verb: &'static str,
+    ) -> ShutdownFuture<'a, ()> {
+        self.steps
+            .run_shutdown_helper(settings, command_parts, proton_verb)
+    }
+
+    fn warn(&self, message: &str) {
+        self.ctx
+            .launch
+            .log_sink
+            .general(Prefix::Backend, Level::Warning, message);
+    }
+}
+
+/// The wine half of `LegendaryGame.stop`: the shared shutdown over the game's launch settings (the stored settings with the
+/// running launch's engine overlaid). The caller asks it only for a game that is not native.
+pub async fn shutdown_game_wine(ctx: &LegendaryCtx, steps: &dyn LaunchSteps, app_name: &str) {
+    let stored = steps.game_settings(app_name);
+    let key = engine_key_for("legendary", app_name);
+    let settings = steps.launch_settings(key.as_deref(), &stored);
+    wine_shutdown::shutdown_wine(&StepsShutdown { ctx, steps }, &settings).await;
+}
 
 #[cfg(test)]
 mod copy_error_tests {

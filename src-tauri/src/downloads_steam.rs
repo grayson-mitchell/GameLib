@@ -1332,6 +1332,84 @@ mod tests {
         assert!(rig.runner.shutdown.drain(Duration::from_secs(2)).is_empty());
     }
 
+    /// The Stop button's side of a queued bridge run: the bridge run cancel and the Steam Stop over the rig's own
+    /// `Steam`. It reaches nothing else.
+    struct StopPress(Arc<Scripted>);
+
+    impl crate::game_control_native::KillShell for StopPress {
+        fn abort(&self, _id: &str) -> Result<bool, String> {
+            Ok(false)
+        }
+
+        fn cancel_bridge_run(&self, app_id: &str) {
+            runs_cancel::cancel_app(app_id);
+        }
+
+        fn steam_stop(&self, app_id: &str) -> Result<(), String> {
+            tauri::async_runtime::block_on(self.0.stop(app_id.to_owned()))
+        }
+
+        fn tracked_kill(&self, _runner: &'static str, _app_name: &str) -> Result<(), String> {
+            unreachable!("a Steam Stop")
+        }
+
+        fn is_native(&self, _runner: &'static str, _app_name: &str) -> Result<bool, String> {
+            unreachable!("a Steam Stop")
+        }
+
+        fn shutdown_wine(
+            &self,
+            _runner: gamelib_app::uninstall::Runner,
+            _app_name: &str,
+        ) -> Result<(), String> {
+            unreachable!("a Steam Stop")
+        }
+
+        fn run_store_op(&self, _op: &'static str, _args: &[Value]) -> Result<Value, String> {
+            unreachable!("a Steam Stop")
+        }
+
+        fn log(&self, _prefix: gamelib_log::Prefix, _level: gamelib_log::Level, _message: &str) {}
+    }
+
+    /// The `kill` channel's Stop cancels the run through the orchestrator's registry, not the queue's token. The run
+    /// settles as an abort and still runs the Stop it owes, so the game is stopped twice: once by the press and once by
+    /// the run that unwound.
+    #[test]
+    fn a_stop_press_ends_a_queued_bridge_install_as_an_abort_and_the_run_stops_too() {
+        let rig = bridged("631");
+        *rig.bridge.held.lock().unwrap() = Some(Held::RunCancel);
+        *rig.bridge.answer.lock().unwrap() = Some(Ok(json!({ "status": "abort" })));
+        let element = element("install", json!({ "appName": "631" }));
+        let press = Arc::new(StopPress(Arc::clone(&rig.steam)));
+        let outcome = block_paused(async {
+            let running = tokio::spawn(
+                rig.runner
+                    .steam_install(element.clone(), CancellationToken::new()),
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            crate::game_control_native::kill_with(
+                crate::game_control_native::KillEnv {
+                    shell: press,
+                    native: None,
+                    shutdown: Shutdown::new(),
+                },
+                gamelib_app::kill::KillRequest {
+                    app_name: "631".to_owned(),
+                    runner: gamelib_app::uninstall::Runner::Steam,
+                },
+            )
+            .await
+            .expect("the press");
+            running.await.unwrap()
+        });
+        assert_eq!(outcome, RunOutcome::of(DmStatus::Abort));
+        assert!(rig.bridge.tokens.lock().unwrap()[0].is_cancelled());
+        assert_eq!(*rig.steam.stops.lock().unwrap(), ["631", "631"]);
+        assert!(!rig.runner.steam_abortable(&element));
+        assert!(rig.runner.shutdown.drain(Duration::from_secs(2)).is_empty());
+    }
+
     #[test]
     fn an_exit_ends_the_wait_for_a_bridge_run_as_an_abort_with_no_stop() {
         let rig = bridged("630");
