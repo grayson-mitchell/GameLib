@@ -205,7 +205,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 92: GOG runner (Rust side)** — completed 2026-12-15, 36/36 plans (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
 - [x] **Phase 92.1: GOG cut-over and TS deletion** — completed 2026-12-15, 18/18 plans (D-20; two pre-92 CI reds carved out, STO-02 stays Pending until the 92.2 gate)
 - [x] **Phase 92.2: Amazon, sideload and sign-in probe, Rust side** — completed 2026-12-20, 37/37 plans (was 92.1 before D-20)
-- [ ] **Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate** — planned 2026-12-16: 21 plans in 11 waves (unattended run; live checks left pending for the operator)
+- [x] **Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate** — completed 2026-12-20; planned 2026-12-16: 21 plans in 11 waves (unattended run; live checks left pending for the operator)
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [x] **Phase 95: Steam bridge install** — complete 2026-12-09: 22 plans (15 in 8 waves, plus 7 UAT gap-closure plans); no live gate (D-05)
@@ -1995,7 +1995,7 @@ Gap closure (92.2-UAT, 2026-12-20):
   3. Schedules, `82-STATE-OWNERSHIP` and knip follow the deletion, and three-OS CI is green
   4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, kept at that path; only `run_by:` and the CONDITIONAL literals change) passes on a signed build installed over the previous signed build (D-02)
 
-**Plans:** 21/21 plans executed
+**Plans:** 21/21 plans complete
 
 Plans:
 **Wave 1**
