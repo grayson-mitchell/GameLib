@@ -371,6 +371,10 @@ impl RunEvents for Fake {
         }
         lock(&self.emits).push(json!({ "channel": "gameStatusUpdate", "args": [frame] }));
     }
+
+    fn setup_required(&self, payload: Value) {
+        lock(&self.emits).push(json!({ "channel": "steamBridgeSetupRequired", "args": [payload] }));
+    }
 }
 
 impl FanOut for Fake {

@@ -4,7 +4,7 @@
 //! finish.
 //!
 //! A missing per-game bottle is created first ([`super::provision`]), and the redists then run on the engine that
-//! owns it.
+//! owns it. A run cancelled once the bottle is made discards it, only if this run made it, and answers abort.
 //!
 //! **Cancel and join.** The caller holds the title's [`Run`] ([`super::cancel::begin`]) before the call, so a
 //! cancel reaches the run however early it lands. A second run of a title that has one live follows its flight
@@ -28,7 +28,7 @@ use gamelib_engine::engines::NonCrossoverEngine;
 use super::cancel::Run;
 use super::joined::{joined, Joined};
 use super::ports::{EngineDownload, LeaseAnswer, RemovalRead};
-use super::provision::{provision_for_install, InstallEngine, Provisioned, Stop};
+use super::provision::{provision_for_install, setup_required, InstallEngine, Provisioned, Stop};
 use super::OrchestrateCtx;
 use crate::head::engine::{decision_from, prepare_bottle, Decision, Prepared};
 use crate::install::{FinishArgs, InstallArgs, RemovalFacts, REDIST_SKIPPED_MAX};
@@ -141,7 +141,23 @@ async fn run_held(terminal: &mut Terminal<'_>, run: &Run, bottle: &str, args: Ru
     let mut install_engine = None;
     if !ctx.bottles.is_ready(bottle) {
         match provision_for_install(ctx, run, bottle).await {
-            Provisioned::Ready { engine } => install_engine = Some(engine),
+            Provisioned::Ready {
+                engine,
+                created_here,
+            } => {
+                if cancelled(ctx, run) {
+                    if created_here {
+                        discard(ctx, app_id, bottle).await;
+                    }
+                    terminal.done();
+                    return abort();
+                }
+                install_engine = Some(engine);
+            }
+            Provisioned::SetupRequired => {
+                terminal.done();
+                return setup_required(ctx, app_id, args.force_windows_via_bottle);
+            }
             Provisioned::Stop(Stop { answer, done }) => {
                 if done {
                     terminal.done();
@@ -191,6 +207,13 @@ async fn run_held(terminal: &mut Terminal<'_>, run: &Run, bottle: &str, args: Ru
 
 pub(super) fn cancelled(ctx: &OrchestrateCtx, run: &Run) -> bool {
     run.token().is_cancelled() || ctx.shutdown.token().is_cancelled()
+}
+
+/// Discards the bottle this run created and no longer wants. Best effort: the run answers abort either way.
+async fn discard(ctx: &OrchestrateCtx, app_id: &str, bottle: &str) {
+    if !matches!(ctx.bottles.discard(bottle).await, Ok(true)) {
+        log::warn!("SteamGame: appId {app_id} the new bridge bottle was not discarded");
+    }
 }
 
 /// The leading run's flight: the op, the DRM tail and the owed finish, with a cancel fanned out to the depot run
@@ -445,6 +468,7 @@ pub(super) fn next_cancel_id() -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
     use std::sync::Arc;
 
     use gamelib_core::shutdown::Shutdown;
@@ -560,6 +584,56 @@ mod tests {
         let (first, second) = (next_cancel_id(), next_cancel_id());
         assert_ne!(first, second);
         assert!(gamelib_engine::ctx::Cancels::is_valid_id(&first), "{first}");
+    }
+
+    /// A title with no bottle whose CrossOver creation answers `answer`.
+    fn missing_bottle(app_id: &str, answer: Value) -> Arc<Fake> {
+        let script = script(app_id);
+        let fake = Fake::new(vec![
+            script[0].clone(),
+            json!({ "channel": "engine_decide_creation", "args": [{ "key": app_id }],
+                    "reply": { "decision": { "kind": "crossover", "createTimeoutMs": 1 } } }),
+            json!({ "channel": "steambridge_bottle_provision", "args": [{
+                    "bottleName": format!("GameLibSteamBridge-{app_id}"), "createTimeoutMs": 1,
+                    "hintWineBins": [], "cancelId": "<id-1>" }], "reply": answer }),
+            json!({ "channel": "steambridge_bottle_provision_cancel", "args": [{ "cancelId": "<id-1>" }],
+                    "reply": { "cancelled": true } }),
+            script[5].clone(),
+        ]);
+        fake.bottle_missing.store(true, Ordering::SeqCst);
+        fake
+    }
+
+    #[tokio::test]
+    async fn a_cancel_wins_over_a_failed_creation_and_marks_nothing() {
+        let fake = missing_bottle("736", json!({ "status": "error", "error": "disk full" }));
+        fake.during("steambridge_bottle_provision", || {
+            cancel::cancel_app("736");
+        });
+        let answer = run(&fake, "736", Shutdown::new()).await.expect("answers");
+        assert_eq!(answer, abort());
+        assert_eq!(*fake.dones.lock().unwrap(), 1);
+        assert!(
+            fake.problems.lock().unwrap().is_empty() && fake.remaining().is_empty(),
+            "{:?}",
+            fake.problems.lock().unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_provision_cancel_id_is_unregistered_once_the_creation_ended() {
+        let fake = missing_bottle("737", json!({ "status": "error", "error": "disk full" }));
+        // The cancel lands on the lease release, after the creation: nothing is left to fan out to.
+        fake.during("lease_release", || {
+            cancel::cancel_app("737");
+        });
+        let answer = run(&fake, "737", Shutdown::new()).await.expect("answers");
+        assert_eq!(answer["deferredToSetup"], true);
+        assert!(!fake
+            .calls
+            .lock()
+            .unwrap()
+            .contains(&"steambridge_bottle_provision_cancel".to_string()));
     }
 
     #[tokio::test]

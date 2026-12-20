@@ -4,16 +4,25 @@
 //!
 //! The statuses are the TypeScript's: `engine-download` with `creating-bottle` before each creation, and `installing`
 //! once the bottle is there.
+//!
+//! **One fallback.** A CrossOver creation that timed out, failed or found no CrossOver is retried with the current
+//! pinned engine. Any other failure marks the bridge failed for the session and asks the user to set up. Nothing here
+//! names the bottled Steam bottle or a route to it.
+//!
+//! **A cancel wins** over a failure of the same step: a cancelled run answers abort and marks nothing.
 
 use serde_json::{json, Value};
 
+use gamelib_engine::bottles::lifecycle::{CROSSOVER_CREATE_FAILED, CROSSOVER_CREATE_TIMEOUT};
 use gamelib_engine::engines::NonCrossoverEngine;
 
 use super::cancel::Run;
 use super::install::{abort, cancelled, ensure_engine, next_cancel_id};
 use super::ports::EngineDownload;
 use super::OrchestrateCtx;
-use crate::bottle::provision::{Fallback, ProvisionAnswer, ProvisionRequest};
+use crate::bottle::provision::{
+    Fallback, ProvisionAnswer, ProvisionRequest, CROSSOVER_MISSING, PROVISION_ABORTED,
+};
 
 /// The engine that owns a bottle this run provisioned.
 pub(super) enum InstallEngine {
@@ -23,10 +32,29 @@ pub(super) enum InstallEngine {
 
 /// How the provisioning ended.
 pub(super) enum Provisioned {
-    /// The bottle is there.
-    Ready { engine: InstallEngine },
+    /// The bottle is there; `created_here` when this run made it, and only then may it discard it.
+    Ready {
+        engine: InstallEngine,
+        created_here: bool,
+    },
+    /// The bottle could not be made: the run sends its `done`, then asks the user to set up.
+    SetupRequired,
     /// The run ends here.
     Stop(Stop),
+}
+
+/// The push and the answer of a title whose bottle could not be made.
+pub(super) fn setup_required(ctx: &OrchestrateCtx, app_id: &str, force_windows: bool) -> Value {
+    let mut payload = json!({
+        "appName": app_id,
+        "reason": "bridge-bottle-provision-failed",
+        "fallbackAvailable": true,
+    });
+    if force_windows {
+        payload["forceWindowsViaBottle"] = json!(true);
+    }
+    ctx.events.setup_required(payload);
+    json!({ "status": "done", "deferredToSetup": true })
 }
 
 /// A run that ends in provisioning: it answers `answer`, and sends the terminal `done` when `done` says it is still
@@ -88,24 +116,73 @@ pub(super) async fn provision_for_install(
         }
     };
     let (engine, answer) = match creation {
-        Creation::Pinned { pin_id } => {
-            let built_in = match built_in_engine(ctx, run, &pin_id).await {
-                Ok(built_in) => built_in,
-                Err(stop) => return Provisioned::Stop(stop),
-            };
-            let answer = create(ctx, run, bottle, Some((&built_in, pin_id)), None).await;
-            (InstallEngine::BuiltIn(built_in), answer)
-        }
+        Creation::Pinned { pin_id } => match with_pin(ctx, run, bottle, pin_id).await {
+            Ok((built_in, answer)) => (InstallEngine::BuiltIn(built_in), answer),
+            Err(stop) => return Provisioned::Stop(stop),
+        },
         Creation::CrossOver { create_timeout_ms } => {
             let answer = create(ctx, run, bottle, None, create_timeout_ms).await;
-            (InstallEngine::CrossOver, answer)
+            match retried_code(&answer) {
+                Some(code) => {
+                    log::warn!(
+                        "SteamGame: CrossOver bottle creation for appId {app_id} returned {code}, creating with \
+                         the built-in engine"
+                    );
+                    match with_pin(ctx, run, bottle, ctx.creation.current_pin_id()).await {
+                        Ok((built_in, answer)) => (InstallEngine::BuiltIn(built_in), answer),
+                        Err(stop) => return Provisioned::Stop(stop),
+                    }
+                }
+                None => (InstallEngine::CrossOver, answer),
+            }
         }
     };
-    if !answer.is_ok_and(|answer| answer.is_done()) {
+    // A creation that was never answered is a failure with no code.
+    let answer = answer.ok();
+    let code = answer
+        .as_ref()
+        .and_then(|answer| answer.error_code.as_deref());
+    if code == Some(PROVISION_ABORTED) {
         return Provisioned::Stop(stop_abort());
     }
+    let Some(answer) = answer.filter(ProvisionAnswer::is_done) else {
+        if cancelled(ctx, run) {
+            return Provisioned::Stop(stop_abort());
+        }
+        // The answer's error text can carry a path, so the line does not (T-28-04).
+        log::warn!("SteamGame: bridge bottle provisioning failed for appId {app_id}");
+        ctx.verdicts.mark_bridge_failed(app_id).await;
+        return Provisioned::SetupRequired;
+    };
     ctx.events.status(app_id, "installing", None);
-    Provisioned::Ready { engine }
+    Provisioned::Ready {
+        engine,
+        created_here: answer.created_here == Some(true),
+    }
+}
+
+/// The code of a CrossOver creation that the built-in engine retries (D-12, 59-REVIEW WR-02).
+fn retried_code(answer: &Result<ProvisionAnswer, String>) -> Option<&str> {
+    let code = answer.as_ref().ok()?.error_code.as_deref()?;
+    [
+        CROSSOVER_CREATE_TIMEOUT,
+        CROSSOVER_MISSING,
+        CROSSOVER_CREATE_FAILED,
+    ]
+    .contains(&code)
+    .then_some(code)
+}
+
+/// Downloads the pinned engine `pin_id` when it is missing and creates the bottle with it.
+async fn with_pin(
+    ctx: &OrchestrateCtx,
+    run: &Run,
+    bottle: &str,
+    pin_id: String,
+) -> Result<(NonCrossoverEngine, Result<ProvisionAnswer, String>), Stop> {
+    let built_in = built_in_engine(ctx, run, &pin_id).await?;
+    let answer = create(ctx, run, bottle, Some((&built_in, pin_id)), None).await;
+    Ok((built_in, answer))
 }
 
 /// The pinned engine a creation needs, or how the run stops without it.

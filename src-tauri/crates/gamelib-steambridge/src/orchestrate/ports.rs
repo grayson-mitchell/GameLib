@@ -109,6 +109,8 @@ pub trait RunEvents: Send + Sync + 'static {
     fn done(&self, app_id: &str) {
         self.status(app_id, "done", None);
     }
+    /// The `steamBridgeSetupRequired` push, with its payload as it goes to the frontend.
+    fn setup_required(&self, payload: Value);
 }
 
 /// Where a cancel of a run reaches (`cancel::cancel_app`). Every call is fire and forget, and a call for work
