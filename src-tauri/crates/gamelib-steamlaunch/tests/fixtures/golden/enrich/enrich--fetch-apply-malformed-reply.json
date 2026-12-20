@@ -43,22 +43,7 @@
       },
       "result": {
         "answer": null,
-        "metadata": {
-          "900300": {
-            "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
-            "art_square": "https://oracle.invalid/900300/header.jpg",
-            "extra": {
-              "reqs": [],
-              "about": {
-                "description": "About 900300"
-              }
-            },
-            "platformsCaptured": true,
-            "is_mac_native": true,
-            "is_windows_native": true,
-            "is_linux_native": false
-          }
-        },
+        "metadata": {},
         "pendingFetches": []
       },
       "rust": [

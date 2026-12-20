@@ -1,3 +1,4 @@
 {
-  "enrich--fetch-sequential-same-appid-fetches-twice": "90.4-04 (todo steam-enrich-sequential-fetch-calls-the-store-again). The second fetch of the same app now finds the entry complete (the first fetch captured the art and the depot signal) and makes no store call, no enrichment apply and no syncing frames; it still answers settled. The recorded TypeScript fetched again."
+  "enrich--fetch-sequential-same-appid-fetches-twice": "90.4-04 (todo steam-enrich-sequential-fetch-calls-the-store-again). The second fetch of the same app now finds the entry complete (the first fetch captured the art and the depot signal) and makes no store call, no enrichment apply and no syncing frames; it still answers settled. The recorded TypeScript fetched again.",
+  "enrich--fetch-apply-malformed-reply": "90.5-08 (todo steam-enrich-malformed-apply-reply-leaves-metadata-written). The metadata entry written before a malformed apply reply is now rolled back by compare-and-set (removed when there was none, the prior entry restored otherwise), so the metadata and library entries agree; the case ends with no 900300 metadata. The recorded TypeScript left it written."
 }
