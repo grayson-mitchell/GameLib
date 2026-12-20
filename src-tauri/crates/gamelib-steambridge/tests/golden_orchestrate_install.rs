@@ -23,10 +23,14 @@ use gamelib_steambridge::orchestrate::joined::joined;
 use serde_json::{json, Value};
 use test_fakes::{ctx, Fake};
 
-/// The cases this replay holds: a run whose per-game bottle is already there. 98.3-04 adds provisioning and
-/// removes this selector.
+/// The cases this replay holds: a run whose per-game bottle is already there, and the two first installs that go
+/// well. The rest of the provisioning cases follow, and the selector goes with them.
 fn bottle_ready_case(case: &Case) -> bool {
     case.seed_config().is_some_and(|c| c["bottle"] == "ready")
+        || matches!(
+            case.id.as_str(),
+            "creates-a-crossover-bottle" | "creates-a-built-in-engine-bottle"
+        )
 }
 
 /// A catalogue whose entries are their own keys, as the recorder's `t` answered.
