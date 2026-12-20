@@ -26,7 +26,7 @@ import type {
 } from 'common/types/sidecarTransport'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
-import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
+import { logError, logWarning, LogPrefix } from 'backend/logger'
 import {
   addShortcuts as addShortcutsUtil,
   removeNonSteamGame,
@@ -116,13 +116,13 @@ export class LegendaryRouterGame implements Game {
 
   /**
    * `legendary import` in Rust; the desktop shortcuts are added only when the import answered no error (the TS added them for a
-   * failed import too).
+   * failed import too). The start and failure log lines are written by the Rust `legendary_import` op (gamelib-legendary
+   * `game/import.rs`, which also scrubs the folder path), so the router writes neither.
    */
   async importGame(
     folderPath: string,
     platform: InstallPlatform
   ): Promise<ExecResult> {
-    logInfo(`Importing ${this.appName}.`, LogPrefix.Legendary)
     const answer = execAnswer.parse(
       await legendaryImport(this.deps, {
         appName: this.appName,
@@ -131,12 +131,7 @@ export class LegendaryRouterGame implements Game {
         platform: platform as ImportRequest['platform']
       })
     )
-    if (answer.error) {
-      logError(
-        ['Failed to import', `${this.appName}:`, answer.error],
-        LogPrefix.Legendary
-      )
-    } else {
+    if (!answer.error) {
       void this.addShortcuts().catch((error: unknown) =>
         logWarning(
           ['Could not add shortcuts for', this.appName, error],
