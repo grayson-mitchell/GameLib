@@ -212,8 +212,6 @@
             "unrevealed": "Nieujawniony",
             "redeemed": "Zrealizowany"
         },
-        "activateConfirmBody": "To ujawni klucz — usuwając go z Kluczy do podarowania na stałe — i zrealizuje go na Twoim koncie Steam. Nie ma cofnięcia.",
-        "activateConfirmBodyRevealed": "To zrealizuje już ujawniony klucz na Twoim koncie Steam. Nie ma cofnięcia.",
         "activateDismiss": "Anuluj",
         "activatingBody": "Ujawnianie klucza i realizowanie go na Steam — to zajmie tylko chwilę.",
         "c2Action": "Przejdź do Kluczy do podarowania",

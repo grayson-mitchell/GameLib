@@ -211,8 +211,6 @@
             "unrevealed": "Nedezvăluită",
             "redeemed": "Activată"
         },
-        "activateConfirmBody": "Aceasta dezvăluie cheia — eliminând-o definitiv din Rezerve de dăruit — și o activează pe contul tău Steam. Nu există anulare.",
-        "activateConfirmBodyRevealed": "Aceasta activează cheia deja dezvăluită pe contul tău Steam. Nu există anulare.",
         "activateDismiss": "Anulare",
         "activatingBody": "Se dezvăluie cheia și se activează pe Steam — durează doar o clipă.",
         "c2Action": "Mergi la Rezerve de dăruit",

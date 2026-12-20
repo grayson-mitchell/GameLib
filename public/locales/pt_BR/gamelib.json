@@ -211,8 +211,6 @@
             "unrevealed": "Não revelado",
             "redeemed": "Resgatada"
         },
-        "activateConfirmBody": "Isso revela a chave — removendo-a permanentemente das Reservas para presente — e a resgata na sua conta Steam. Não há como desfazer.",
-        "activateConfirmBodyRevealed": "Isso resgata sua chave já revelada na sua conta Steam. Não há como desfazer.",
         "activateDismiss": "Cancelar",
         "activatingBody": "Revelando sua chave e resgatando-a na Steam — isso leva só um momento.",
         "c2Action": "Ir para Reservas para presente",

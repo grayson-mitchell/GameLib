@@ -212,8 +212,6 @@
             "unrevealed": "Neraskrito",
             "redeemed": "Unovčeno"
         },
-        "activateConfirmBody": "S tem se ključ razkrije — za vedno se odstrani iz razdelka Ključi za podarjanje — in se unovči na vašem računu Steam. Tega ni mogoče razveljaviti.",
-        "activateConfirmBodyRevealed": "S tem se vaš že razkriti ključ unovči na vašem računu Steam. Tega ni mogoče razveljaviti.",
         "activateDismiss": "Prekliči",
         "activatingBody": "Razkrivanje vašega ključa in unovčenje na Steamu — to traja le trenutek.",
         "c2Action": "Pojdi na Ključe za podarjanje",

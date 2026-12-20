@@ -1,0 +1,87 @@
+{
+  "comment": "Verdicts on launch-argument quoting. Read by src/frontend/helpers/__tests__/launchOptionsQuoting.test.ts and src-tauri/crates/gamelib-launch/tests/split_validity.rs. The Rust `split` is the source of truth.",
+  "cases": [
+    { "name": "empty", "input": "", "problem": null },
+    { "name": "plain words", "input": "-a -b", "problem": null },
+    { "name": "balanced single quotes", "input": "a 'b c' d", "problem": null },
+    {
+      "name": "balanced double quotes",
+      "input": "-a \"b c\"",
+      "problem": null
+    },
+    {
+      "name": "open single quote",
+      "input": "a 'b c",
+      "problem": "unterminatedQuote"
+    },
+    {
+      "name": "open double quote",
+      "input": "a \"b c",
+      "problem": "unterminatedQuote"
+    },
+    {
+      "name": "trailing backslash",
+      "input": "a b\\",
+      "problem": "loneBackslash"
+    },
+    {
+      "name": "escaped space inside a word",
+      "input": "a\\ b",
+      "problem": null
+    },
+    {
+      "name": "backslash inside single quotes",
+      "input": "'a\\b'",
+      "problem": null
+    },
+    {
+      "name": "backslash before the closing single quote is literal",
+      "input": "'a\\'",
+      "problem": null
+    },
+    {
+      "name": "escaped quote inside double quotes",
+      "input": "\"a\\\"",
+      "problem": "unterminatedQuote"
+    },
+    {
+      "name": "open quote wins over a pending escape",
+      "input": "\"a\\",
+      "problem": "unterminatedQuote"
+    },
+    {
+      "name": "escape works in a dollar quote",
+      "input": "$'a\\'b'",
+      "problem": null
+    },
+    {
+      "name": "open dollar quote",
+      "input": "$'a\\'",
+      "problem": "unterminatedQuote"
+    },
+    {
+      "name": "a space breaks the dollar adjacency",
+      "input": "$ 'a\\'",
+      "problem": null
+    },
+    {
+      "name": "an escaped dollar makes no dollar quote",
+      "input": "\\$'a\\'",
+      "problem": null
+    },
+    { "name": "adjacent empty quotes", "input": "a''b", "problem": null },
+    { "name": "escaped quote outside quotes", "input": "\\'", "problem": null },
+    {
+      "name": "quoted %command%",
+      "input": "-x \"%command%\"",
+      "problem": null
+    },
+    { "name": "escaped newline", "input": "a\\\n", "problem": null },
+    { "name": "escaped trailing space", "input": "a\\ ", "problem": null },
+    {
+      "name": "dollar quote after a two-byte character",
+      "input": "é$'a\\'",
+      "problem": "unterminatedQuote"
+    }
+  ]
+}

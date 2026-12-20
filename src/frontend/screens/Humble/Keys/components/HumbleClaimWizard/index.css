@@ -18,6 +18,18 @@
   margin: 0;
 }
 
+/* 261220-gsw: spinner beside the body text while a Steam activation runs. */
+.humbleClaimWizardProgress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.humbleClaimWizardProgress .humbleClaimWizardSpinner {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
 .humbleClaimWizardActions {
   display: flex;
   align-items: center;

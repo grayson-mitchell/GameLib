@@ -213,8 +213,6 @@
             "unrevealed": "Gan nochtadh",
             "redeemed": "Fuascailte"
         },
-        "activateConfirmBody": "Nochtann sé seo an eochair — á baint go buan as Spártha Inbhronnta — agus fuascailtear í ar do chuntas Steam. Níl aon chealú ann.",
-        "activateConfirmBodyRevealed": "Fuascailtear leis seo d'eochair atá nochta cheana féin ar do chuntas Steam. Níl aon chealú ann.",
         "activateDismiss": "Cealaigh",
         "activatingBody": "Ag nochtadh d'eochair agus á fuascailt ar Steam — ní thógann sé seo ach nóiméad.",
         "c2Action": "Téigh go Spártha Inbhronnta",

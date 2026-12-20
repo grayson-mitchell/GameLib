@@ -210,8 +210,6 @@
             "unrevealed": "Niet onthuld",
             "redeemed": "Geactiveerd"
         },
-        "activateConfirmBody": "Dit onthult de key — waardoor deze definitief uit Cadeaureserve wordt verwijderd — en activeert hem op je Steam-account. Dit kan niet ongedaan worden gemaakt.",
-        "activateConfirmBodyRevealed": "Dit activeert je reeds onthulde key op je Steam-account. Dit kan niet ongedaan worden gemaakt.",
         "activateDismiss": "Annuleren",
         "activatingBody": "Je key wordt onthuld en geactiveerd op Steam — dit duurt maar even.",
         "c2Action": "Ga naar Cadeaureserve",

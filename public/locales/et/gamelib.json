@@ -210,8 +210,6 @@
             "unrevealed": "Avamata",
             "redeemed": "Aktiveeritud"
         },
-        "activateConfirmBody": "See paljastab võtme — eemaldades selle jäädavalt kingitavate varude hulgast — ja aktiveerib selle sinu Steam kontol. Seda ei saa tagasi võtta.",
-        "activateConfirmBodyRevealed": "See aktiveerib sinu juba paljastatud võtme sinu Steam kontol. Seda ei saa tagasi võtta.",
         "activateDismiss": "Tühista",
         "activatingBody": "Võtme paljastamine ja aktiveerimine Steamis — see võtab vaid hetke.",
         "c2Action": "Ava kingitavad varud",

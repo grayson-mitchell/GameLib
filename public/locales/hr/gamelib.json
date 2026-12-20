@@ -211,8 +211,6 @@
             "unrevealed": "Neotkriveno",
             "redeemed": "Iskorišteno"
         },
-        "activateConfirmBody": "Ovo otkriva ključ — trajno ga uklanjajući iz Poklonjivih rezervi — i iskorištava ga na vašem Steam računu. Nema poništavanja.",
-        "activateConfirmBodyRevealed": "Ovo iskorištava vaš već otkriveni ključ na vašem Steam računu. Nema poništavanja.",
         "activateDismiss": "Odustani",
         "activatingBody": "Otkrivanje vašeg ključa i njegovo iskorištavanje na Steamu — to traje samo trenutak.",
         "c2Action": "Idi na Poklonjive rezerve",

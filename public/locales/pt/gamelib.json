@@ -211,8 +211,6 @@
             "unrevealed": "Não revelado",
             "redeemed": "Resgatada"
         },
-        "activateConfirmBody": "Isto revela a chave — removendo-a permanentemente de Sobressalentes para oferta — e resgata-a na sua conta Steam. Não há como desfazer.",
-        "activateConfirmBodyRevealed": "Isto resgata a sua chave já revelada na sua conta Steam. Não há como desfazer.",
         "activateDismiss": "Cancelar",
         "activatingBody": "A revelar a sua chave e a resgatá-la na Steam — isto leva apenas um instante.",
         "c2Action": "Ir para Sobressalentes para oferta",

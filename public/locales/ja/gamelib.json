@@ -210,8 +210,6 @@
             "unrevealed": "未公開",
             "redeemed": "引き換え済み"
         },
-        "activateConfirmBody": "これによりキーが明らかになり、ギフト用予備からは完全に削除され、Steam アカウントで引き換えられます。元に戻すことはできません。",
-        "activateConfirmBodyRevealed": "これにより、すでに表示済みのキーを Steam アカウントで引き換えます。元に戻すことはできません。",
         "activateDismiss": "キャンセル",
         "activatingBody": "キーを表示して Steam で引き換えています — すぐに完了します。",
         "c2Action": "ギフト用予備を見る",

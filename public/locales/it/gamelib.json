@@ -211,8 +211,6 @@
             "unrevealed": "Non rivelata",
             "redeemed": "Riscattata"
         },
-        "activateConfirmBody": "Questo rivela la chiave — rimuovendola definitivamente dalle Riserve regalabili — e la riscatta sul tuo account Steam. Non si può annullare.",
-        "activateConfirmBodyRevealed": "Questo riscatta la tua chiave già rivelata sul tuo account Steam. Non si può annullare.",
         "activateDismiss": "Annulla",
         "activatingBody": "Rivelazione della chiave e riscatto su Steam in corso — richiede solo un momento.",
         "c2Action": "Vai a Riserve regalabili",

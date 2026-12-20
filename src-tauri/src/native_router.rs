@@ -614,6 +614,12 @@ impl NativeRouter {
         // Phase 92.3 (92.3-11): the save-sync dialog's default save location, answered for every runner by the `app-shell` slice: legendary and
         // GOG over their crates' ops (the Documents folder the shell reads itself), every other runner `''`. The sidecar no longer registers it.
         invoke.insert("getDefaultSavePath", native_handlers::get_default_save_path);
+        // Quick 261220-gt0: the install dialog's "Installed" figure, the on-disk size of the folder Delete Files would remove,
+        // answered by the `app-shell` slice. The sidecar never registered it.
+        invoke.insert(
+            "getInstallFolderSize",
+            native_handlers::get_install_folder_size,
+        );
         let mut send: HashMap<&'static str, SendRoute> = HashMap::new();
         send.insert(
             "openExternalUrl",

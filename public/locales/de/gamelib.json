@@ -157,8 +157,6 @@
             "unrevealed": "Nicht aufgedeckt",
             "redeemed": "Eingelöst"
         },
-        "activateConfirmBody": "Dadurch wird der Key aufgedeckt — er wird endgültig aus den Verschenkbaren Reserven entfernt — und auf deinem Steam-Konto eingelöst. Das kann nicht rückgängig gemacht werden.",
-        "activateConfirmBodyRevealed": "Dadurch wird dein bereits aufgedeckter Key auf deinem Steam-Konto eingelöst. Das kann nicht rückgängig gemacht werden.",
         "activateDismiss": "Abbrechen",
         "activatingBody": "Dein Key wird aufgedeckt und auf Steam eingelöst — das dauert nur einen Moment.",
         "c2Action": "Zu Verschenkbare Reserven",

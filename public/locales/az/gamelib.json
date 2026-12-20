@@ -210,8 +210,6 @@
             "unrevealed": "Açılmayıb",
             "redeemed": "Aktivləşdirilib"
         },
-        "activateConfirmBody": "Bu, açarı göstərir — onu Hədiyyə ediləbilən ehtiyatlardan həmişəlik çıxarır — və Steam hesabınızda aktivləşdirir. Geri qaytarmaq mümkün deyil.",
-        "activateConfirmBodyRevealed": "Bu, artıq göstərilmiş açarınızı Steam hesabınızda aktivləşdirir. Geri qaytarmaq mümkün deyil.",
         "activateDismiss": "Ləğv et",
         "activatingBody": "Açarınız göstərilir və Steam-də aktivləşdirilir — bu bir neçə an çəkir.",
         "c2Action": "Hədiyyə ediləbilən ehtiyatlara keç",

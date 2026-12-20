@@ -105,6 +105,7 @@ export const showConfigFileInFolder = makeListenerCaller('showConfigFileInFolder
 export const openFolder = makeListenerCaller('openFolder')
 export const syncGOGSaves = makeHandlerInvoker('syncGOGSaves')
 export const checkDiskSpace = makeHandlerInvoker('checkDiskSpace')
+export const getInstallFolderSize = makeHandlerInvoker('getInstallFolderSize')
 export const getGOGLinuxInstallersLangs = makeHandlerInvoker('getGOGLinuxInstallersLangs')
 export const getAlternativeWine = makeHandlerInvoker('getAlternativeWine')
 export const getShellPath = makeHandlerInvoker('getShellPath')

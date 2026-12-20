@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { InfoBox, TextInputField } from 'frontend/components/UI'
 import useSetting from 'frontend/hooks/useSetting'
+import { launchOptionsQuotingProblem } from 'frontend/helpers/launchOptionsQuoting'
 import SettingsContext from '../SettingsContext'
 
 const LauncherArgs = () => {
@@ -13,7 +14,25 @@ const LauncherArgs = () => {
   const handleLauncherArgs = (newValue: string) => setLauncherArgs(newValue)
 
   useEffect(() => {
-    if (launcherArgs.match(/%command/)) {
+    // First: the only problem here that makes Play refuse the launch.
+    const quoting = launchOptionsQuotingProblem(launcherArgs)
+
+    // The messages never include the typed text, which may hold a password.
+    if (quoting === 'unterminatedQuote') {
+      setError(
+        t(
+          'gamelib:settings.fields.launchArguments.error.unterminatedQuote',
+          'A quote here is never closed. Add the closing quote.'
+        )
+      )
+    } else if (quoting === 'loneBackslash') {
+      setError(
+        t(
+          'gamelib:settings.fields.launchArguments.error.loneBackslash',
+          'This ends in a lone backslash. Remove it, or put a character after it.'
+        )
+      )
+    } else if (launcherArgs.match(/%command/)) {
       setError(
         t(
           'options.gameargs.error.command',

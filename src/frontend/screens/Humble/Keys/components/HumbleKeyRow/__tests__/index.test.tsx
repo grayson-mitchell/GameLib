@@ -758,7 +758,7 @@ describe('HumbleKeyRow KEY-column scenario resolution (D-43-17, Phase 43 plan 06
       (el) => el.type === 'button'
     )
     expect(connectedButtons).toHaveLength(1)
-    expect(textContent(connectedButtons[0])).toBe('Activate')
+    expect(textContent(connectedButtons[0])).toBe('Activate on Steam')
   })
 
   // 'claim-and-gift' (REQ-43-11/D-43-13). MUTATION PROOF 1 TARGET — see
@@ -790,7 +790,7 @@ describe('HumbleKeyRow KEY-column scenario resolution (D-43-17, Phase 43 plan 06
     }
   )
 
-  it("a Steam claim-and-gift row still says 'Activate'; a non-Steam claim-and-gift row says 'Claim on {{store}}' (REQ-43-11)", () => {
+  it("a Steam claim-and-gift row still says 'Activate on Steam'; a non-Steam claim-and-gift row says 'Claim on {{store}}' (REQ-43-11)", () => {
     const claimAction = makeClaimAction()
     const steamTree = HumbleKeyRow({
       humbleKey: makeHumbleKey({ platform: 'steam' }),
@@ -807,7 +807,7 @@ describe('HumbleKeyRow KEY-column scenario resolution (D-43-17, Phase 43 plan 06
     const gogButton = collectElements(gogTree).find(
       (el) => el.type === 'button'
     )
-    expect(textContent(steamButton)).toBe('Activate')
+    expect(textContent(steamButton)).toBe('Activate on Steam')
     expect(textContent(gogButton)).toBe('Claim on GOG')
   })
 
@@ -873,7 +873,7 @@ describe('HumbleKeyRow KEY-column scenario resolution (D-43-17, Phase 43 plan 06
 
   // REGRESSION GUARD (260823-op3): a REVEALED Steam key still activates in
   // one click and keeps its own verb.
-  it("a REVEALED 'steam' row still renders an 'Activate' button (260823-op3 unregressed, 260925-j58)", () => {
+  it("a REVEALED 'steam' row still renders an 'Activate on Steam' button (260823-op3 unregressed, 260925-j58)", () => {
     const tree = HumbleKeyRow({
       humbleKey: makeHumbleKey({ state: 'REVEALED', platform: 'steam' }),
       claimAction: makeClaimAction()
@@ -881,7 +881,7 @@ describe('HumbleKeyRow KEY-column scenario resolution (D-43-17, Phase 43 plan 06
 
     const buttons = collectElements(tree).filter((el) => el.type === 'button')
     expect(buttons).toHaveLength(1)
-    expect(textContent(buttons[0])).toBe('Activate')
+    expect(textContent(buttons[0])).toBe('Activate on Steam')
   })
 
   // MUTATION PROOF 2 TARGET — see 43-06-SUMMARY.md "Mutation Proofs" for
@@ -991,7 +991,7 @@ describe('HumbleKeyRow KEY-column scenario resolution (D-43-17, Phase 43 plan 06
     )
     expect(steamButtons).toHaveLength(1)
     expect(genericButtons).toHaveLength(1)
-    expect(textContent(steamButtons[0])).toBe('Activate')
+    expect(textContent(steamButtons[0])).toBe('Activate on Steam')
     expect(textContent(genericButtons[0])).toBe('Claim on Other')
   })
 

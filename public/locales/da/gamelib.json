@@ -210,8 +210,6 @@
             "unrevealed": "Ikke afsløret",
             "redeemed": "Indløst"
         },
-        "activateConfirmBody": "Dette afslører nøglen — og fjerner den permanent fra Nøgler til foræring — og indløser den på din Steam-konto. Der er ingen fortryd.",
-        "activateConfirmBodyRevealed": "Dette indløser din allerede afslørede nøgle på din Steam-konto. Der er ingen fortryd.",
         "activateDismiss": "Afbryd",
         "activatingBody": "Afslører din nøgle og indløser den på Steam — dette tager kun et øjeblik.",
         "c2Action": "Gå til Nøgler til foræring",
