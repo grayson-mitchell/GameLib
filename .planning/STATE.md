@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 93
-current_phase_name: Download manager
+current_phase: "90.5"
+current_phase_name: Steam quirk fixes
 status: planning
 stopped_at: Phase 90.5 context gathered
-last_updated: "2026-12-20T17:17:43.586Z"
+last_updated: "2026-12-20T20:24:18.140Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 92.3 complete
-state_head: 9aecfb6560cd750f1437207961e55ecaec24c84c
+state_head: 3994e38c341f88bf9623f740d1bb5612c87009c1
 progress:
   total_phases: 48
   completed_phases: 32
-  total_plans: 946
+  total_plans: 959
   completed_plans: 926
   percent: 67
 ---
@@ -76,7 +76,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 93 (Download manager) — NOT PLANNED
+Phase: 90.5 (Steam quirk fixes) — READY TO EXECUTE
 Plan: Not started
 Status: 92.3 complete (verification passed 2026-12-20, STO-03 Complete)
 Last activity: 2026-12-20 — Phase 92.3 complete

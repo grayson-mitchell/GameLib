@@ -1568,7 +1568,7 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 **Goal:** Fix the Steam behaviour quirks that the Rust ports carried over from the old TypeScript, and settle the two that need a behaviour decision. Fix each in the Rust code with its golden case re-recorded; first check it is still real, and close the ones that are not.
 **Requirements**: TBD
 **Depends on:** Phase 90
-**Plans:** 0 plans
+**Plans:** 13 plans
 
 Source todos (`.planning/todos/pending/`):
 
@@ -1576,7 +1576,26 @@ Source todos (`.planning/todos/pending/`):
 - Needs a decision (2): `2026-12-05-steam-adoption-gate-consulted-on-linux-launch`, `2026-12-05-steam-install-tail-no-manifest-still-starts-the-native-handoff-poll`
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 90.5 to break down)
+**Wave 1**
+- [ ] 90.5-01-PLAN.md — Plan-time quirks: DLC ids as u32, an unreadable licence list not retried, the stage event branches on the job kind, validate checks the app id first
+- [ ] 90.5-02-PLAN.md — Install: a non-numeric app id refused before any op with one spelling; a cancel during the target read ends it at once
+- [ ] 90.5-03-PLAN.md — Update and resume: the app id checked first, no ACF refuses with its own copy, an unsafe installdir skips the finalize
+- [ ] 90.5-04-PLAN.md — Update estimate: an overrunning or aborted summary is cancelled through the depot job registry
+- [ ] 90.5-05-PLAN.md — Adoption: a malformed record cleared, stateFlags and buildid kept, steam-starting on signed-out Play, failed probes counted; D-01 and D-02 closed
+- [ ] 90.5-06-PLAN.md — Play: no empty recent entry, a joiner fails with its leader's message, a failed macOS background open answers false
+- [ ] 90.5-07-PLAN.md — Watch and direct launch: no late launching, a relative PICS workingdir used, a stale cached verdict recomputed; the stale library-entry todo closed
+- [ ] 90.5-08-PLAN.md — Enrich: the metadata write rolled back by compare-and-set when the library apply does not land
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 90.5-09-PLAN.md — Route: the scan-miss answer names only uncovered symbols, a missing install_path gets its own refusal, the opt-in DLC edges pinned; two stale route todos closed (D-03)
+- [ ] 90.5-10-PLAN.md — D-07 Rust, part 1: the early-exit follow pushes offer-play at the grace, or at the window end for a declared launcher (D-10), for Mac-native games only (D-08)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 90.5-11-PLAN.md — D-07 frontend: the early-exit dialog store, routing and dialog (D-09) with its copy (after 90.5-10 and 90.5-09)
+- [ ] 90.5-12-PLAN.md — D-07 Rust, part 2: a Steam claim offers turning the setting off, a takeover retracts a shown offer (after 90.5-10)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 90.5-13-PLAN.md — D-07 close-out: the dev preview, the toast-exclusion test, the phase gate and the D-07 todo closed (after 90.5-11 and 90.5-12)
 
 ### Phase 91: Epic (legendary) runner
 

@@ -611,7 +611,7 @@
     {
       "number": "90.5",
       "name": "Steam quirk fixes",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "91",
@@ -651,7 +651,7 @@
     {
       "number": "93",
       "name": "Download manager",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "94",
@@ -771,8 +771,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (plan phase 93)",
-    "reason": "Phase 50 of 73 — needs a plan"
+    "label": "Advance to the next step (plan phase 90.5)",
+    "reason": "Phase 42 of 73 — needs a plan"
   },
-  "updated_at": "2026-12-20T17:15:33.370Z"
+  "updated_at": "2026-12-20T20:24:18.176Z"
 }
