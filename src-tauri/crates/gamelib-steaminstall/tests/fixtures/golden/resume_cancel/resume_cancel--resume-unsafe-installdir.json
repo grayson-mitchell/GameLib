@@ -125,31 +125,6 @@
           }
         },
         {
-          "channel": "depot_finalize",
-          "args": [
-            {
-              "appId": "100",
-              "finalize": {
-                "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
-                "installdir": "app_100",
-                "name": "Oracle Game",
-                "buildid": null,
-                "lastOwner": null,
-                "allowFullOwnership": false
-              },
-              "depots": [],
-              "outcome": null
-            }
-          ],
-          "reply": {
-            "acf": {
-              "path": "<HOME>/Library/Application Support/Steam/steamapps/appmanifest_100.acf",
-              "stateFlags": 1026,
-              "sizeOnDisk": "0"
-            }
-          }
-        },
-        {
           "channel": "steampoll_install_start",
           "args": [
             {

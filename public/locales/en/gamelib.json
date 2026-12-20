@@ -1316,6 +1316,7 @@
             "finished": "Update finished",
             "handoff": "Steam opened {{title}}. Update it from Steam.",
             "installAppRefused": "Steam refused the update (EAppUpdateError {{code}}).",
+            "noManifest": "Steam has no install record for {{title}}, so it can't be updated. Verify or reinstall the game.",
             "notBridgeOrNative": "Steam updates this game inside its bottle.",
             "notEnoughDisk": "Not enough free space to update {{title}}: needs {{needed}} free, {{available}} available.",
             "prompt": {

@@ -4,7 +4,8 @@
 //!
 //! [`resume_interrupted_install`] runs, in the TS order: the owner's `clearPending` (a refusal is
 //! logged, never fatal), the target located from the app's ACF in a registered library, the installdir
-//! sanitised (a hostile one degrades to the honest-empty finalize), one `verify_only` depot job that
+//! sanitised (a hostile one is left untouched for Steam or the user to resolve: no verify job, no
+//! finalize, so no manifest ever names a folder that does not exist), one `verify_only` depot job that
 //! reconciles the files and writes the honest ACF itself (it never fetches a chunk: Pitfall 4, a resume
 //! never re-downloads), the honest-empty `depot_finalize` only when that job could not write the ACF,
 //! and the install poll. It never fails: the TS contract is that SteamGame.install() continues into
@@ -26,8 +27,7 @@ use crate::job::{
     FinalizeSpec, JobArgs,
 };
 use crate::location::{
-    fallback_installdir_for, normalize_lexical, read_acf_installdir, sanitize_installdir,
-    steam_libraries,
+    normalize_lexical, read_acf_installdir, sanitize_installdir, steam_libraries,
 };
 use crate::plan::{
     build_depot_refs, get_content_server_hosts, CancelToken, PlanError, PlanLease, PlanOpts,
@@ -241,7 +241,9 @@ fn verify_on_lease(
 
 /// `buildResumeFinalizeOpts`: the sanitised installdir, the verify, and the honest-empty finalize's
 /// installdir when the verify did not write the ACF (`None` when it did). A hostile on-disk installdir
-/// never reaches the job: it degrades to the `app_<id>` fallback, which fails closed to 1026.
+/// never reaches the job, and (90.5-03) nothing is finalized for it either: `None` also means a refused
+/// installdir, so the ACF is left as it is and no manifest names the `app_<id>` fallback folder, which
+/// was never created.
 fn verify_or_finalize_target(
     ctx: &InstallCtx,
     settings: &UpdateSettings,
@@ -258,9 +260,9 @@ fn verify_or_finalize_target(
         Ok(installdir) => installdir,
         Err(_) => {
             log::error!(
-                "Steam: startup resume rejected a hostile on-disk installdir for appId {app_id}, falling back to the honest-empty 1026 finalize"
+                "Steam: startup resume rejected a hostile on-disk installdir for appId {app_id}; leaving the manifest untouched"
             );
-            return Some(fallback_installdir_for(app_id));
+            return None;
         }
     };
     match resume_verify(ctx, settings, app_id, target, &installdir, cancel, new_id) {
