@@ -789,10 +789,8 @@ impl Watch {
         }
         let folder = stop::resolve_install_folder(&self.ctx, &self.host.stop, &self.app_id);
         if let Some(ticket) = ticket {
-            if folder.is_none() {
-                // The run is over before the claim's decision: it may send nothing (quirk 7).
-                self.handle.state().finished = true;
-            }
+            // win32 decides as soon as the claim lands, folder or not; a claim that lands after the
+            // run has ended sends nothing.
             let me = self.clone();
             ticket.when_landed(Box::new(move |_| me.decide_launching()));
         }
