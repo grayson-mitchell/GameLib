@@ -179,8 +179,10 @@ fn on_frontend_ready_in<F>(
 }
 
 /// The relay saw the renderer's `frontendReady` (which still goes on to the sidecar). The first one in this process starts
-/// the startup wait on the shell's runtime and returns at once; a later one does nothing.
+/// the startup wait on the shell's runtime and returns at once; a later one does nothing. The first one also releases the
+/// 32-bit offers held for the window (98.3-11).
 pub(crate) fn on_frontend_ready() {
+    crate::mac32_offers::on_frontend_ready();
     drop(on_frontend_ready_in(
         &STARTUP_LATCH,
         &HANDLE,

@@ -160,6 +160,7 @@ mod legendary_native;
 mod log_dispatch;
 mod log_upload;
 mod login_window;
+mod mac32_offers;
 // 98.2-19: the Rust move body over `gamelib_app::move_game`.
 mod move_native;
 mod native_handlers;
@@ -1977,6 +1978,9 @@ fn run_setup(
         // forward to `launch_runner_abort` ends a Rust legendary run through that shared context). Building it reads
         // nothing and spawns nothing; 91.1-15 then starts one bounded boot task (library init, Mac arch sweep, the
         // `installed.json` watcher) and returns at once. A legendary channel before this answers not ready.
+        // Phase 98.3 (98.3-11): the app handle the 32-bit offers run over, before either store's boot sweep can find a
+        // 32-bit title. Starts nothing: an offer is held until the frontend is ready.
+        mac32_offers::install(app.handle());
         legendary_dispatch::install(app.handle());
         // Phase 92.1 (92.1-01, D-17): the GOG context, over the same launch context. Building it reads nothing and spawns
         // nothing; 92.1-08 then starts one bounded boot task (library init, then the Mac arch sweep after 20 s) and returns
@@ -2589,6 +2593,7 @@ mod tests {
         "move_native.rs",
         "game_control_native.rs",
         "login_window.rs",
+        "mac32_offers.rs",
         "login_window/devtools.rs",
         "login_window/humble_cookies.rs",
         "login_window/humble_helpers.rs",
@@ -2711,6 +2716,7 @@ mod tests {
         include_str!("move_native.rs"),
         include_str!("game_control_native.rs"),
         include_str!("login_window.rs"),
+        include_str!("mac32_offers.rs"),
         include_str!("login_window/devtools.rs"),
         include_str!("login_window/humble_cookies.rs"),
         include_str!("login_window/humble_helpers.rs"),
