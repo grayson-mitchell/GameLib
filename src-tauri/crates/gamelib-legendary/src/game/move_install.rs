@@ -143,6 +143,8 @@ pub async fn move_install(
         install_path: game.install_path.as_deref(),
         new_install_path,
         guard: &guard,
+        app_folder: &ctx.launch.engine.paths.app_folder,
+        putting_back: false,
     };
     let sink: Arc<dyn MoveSink> = Arc::new(CtxMoveSink { ctx: ctx.clone() });
     let outcome = run_mover(ctx, &sink, &input).await?;
@@ -200,6 +202,8 @@ async fn undo_move(
         install_path: Some(new),
         new_install_path: &back_parent,
         guard,
+        app_folder: &ctx.launch.engine.paths.app_folder,
+        putting_back: true,
     };
     let back = run_mover(ctx, sink, &input).await;
     // Legendary's own record never moved (its `--skip-move` failed), so ours goes back to the old folder too.

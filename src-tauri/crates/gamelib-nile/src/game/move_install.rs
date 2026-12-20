@@ -206,6 +206,8 @@ async fn move_claimed(
         install_path: old_install_path.as_deref(),
         new_install_path,
         guard: &guard,
+        app_folder: &ctx.launch.engine.paths.app_folder,
+        putting_back: false,
     };
     let sink: Arc<dyn MoveSink> = Arc::new(CtxMoveSink { ctx: ctx.clone() });
     match run_mover(ctx, mover, &sink, &input).await? {
