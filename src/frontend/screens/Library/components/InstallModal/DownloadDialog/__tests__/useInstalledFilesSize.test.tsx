@@ -29,6 +29,13 @@ function deferred() {
   return { promise, resolve }
 }
 
+function answer(call: ReturnType<typeof deferred>, bytes: number) {
+  return act(() => {
+    call.resolve(bytes)
+    return call.promise.then(() => undefined)
+  })
+}
+
 function render(installPath: string, folderName: string | undefined) {
   return renderHook(
     (props: { installPath: string; folderName: string | undefined }) =>
@@ -89,15 +96,15 @@ describe('useInstalledFilesSize', () => {
       .mockReturnValueOnce(third.promise)
 
     const { result, rerender } = render('/first', 'Game')
-    await act(async () => first.resolve(100))
+    await answer(first, 100)
     expect(result.current).toBe(100)
 
     rerender({ installPath: '/second', folderName: 'Game' })
     expect(result.current).toBeNull()
 
     rerender({ installPath: '/third', folderName: 'Game' })
-    await act(async () => third.resolve(300))
-    await act(async () => second.resolve(200))
+    await answer(third, 300)
+    await answer(second, 200)
 
     expect(result.current).toBe(300)
   })
