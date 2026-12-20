@@ -3104,11 +3104,11 @@ Plans:
   3. Steam Verify and Stop behave as they do today (the bridge-DLL-only Verify is ported unchanged, D-13; Phase 101 replaces it). Steam Move is ported in 98.2 (D-982-01)
   4. The 32-bit reinstall offers, including `gogMacArchVerdict`, are served from Rust
 
-**Plans:** 16 plans
+**Plans:** 1/16 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 98.3-01-PLAN.md — Bridge driver goldens recorded from the real TS (install, maintenance, queue hand-off, native orphan)
+- [x] 98.3-01-PLAN.md — Bridge driver goldens recorded from the real TS (install, maintenance, queue hand-off, native orphan)
 
 **Wave 2** *(parallel: disjoint files)*
 - [ ] 98.3-02-PLAN.md — Orchestrator core in gamelib-steambridge: ports, cancel registry (token before first op), run_install
