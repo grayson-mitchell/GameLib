@@ -28,10 +28,14 @@
 //!
 //! Not ported: `{{name, format}}` formatters, `$t()` nesting, plural contexts and ordinals; nothing
 //! rendered in Rust uses them. [`Catalog::t`] never applies a plural suffix.
+//!
+//! A [`Catalog`] is one language, loaded once. A long-lived context holds a [`LiveCatalog`] instead,
+//! which asks for the language at each text, so a language change applies to the next one.
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Map, Value};
 
@@ -201,6 +205,85 @@ impl Catalog {
     }
 }
 
+/// Where a [`LiveCatalog`] gets the catalog of the moment.
+type CatalogOfTheMoment = Box<dyn Fn() -> Arc<Catalog> + Send + Sync>;
+
+/// A catalog asked for at each text, so a holder that outlives a language change renders the next
+/// text in the new language. [`Default`] is the empty catalog: every text is its inline default.
+pub struct LiveCatalog {
+    source: CatalogOfTheMoment,
+}
+
+impl Default for LiveCatalog {
+    fn default() -> Self {
+        LiveCatalog::fixed(Arc::new(Catalog::default()))
+    }
+}
+
+impl LiveCatalog {
+    /// Always `catalog`.
+    pub fn fixed(catalog: Arc<Catalog>) -> LiveCatalog {
+        LiveCatalog {
+            source: Box::new(move || Arc::clone(&catalog)),
+        }
+    }
+
+    /// The catalog in the language `language` answers at each call (`en` for none), loaded from
+    /// `locales_dir` and reloaded only when that language has changed. Nothing is read until the
+    /// first call.
+    pub fn following(
+        locales_dir: PathBuf,
+        language: impl Fn() -> Option<String> + Send + Sync + 'static,
+    ) -> LiveCatalog {
+        let cache: Mutex<Option<(String, Arc<Catalog>)>> = Mutex::new(None);
+        LiveCatalog {
+            source: Box::new(move || {
+                let language = language().unwrap_or_else(|| FALLBACK.to_owned());
+                let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some((cached, catalog)) = cache.as_ref() {
+                    if *cached == language {
+                        return Arc::clone(catalog);
+                    }
+                }
+                let catalog = Arc::new(Catalog::load(&locales_dir, &language));
+                *cache = Some((language, Arc::clone(&catalog)));
+                catalog
+            }),
+        }
+    }
+
+    /// The catalog of the moment, for a caller that needs several texts in one language.
+    pub fn current(&self) -> Arc<Catalog> {
+        (self.source)()
+    }
+
+    /// [`Catalog::t`] on the current catalog.
+    pub fn t(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
+        self.current().t(key, default, params)
+    }
+
+    /// [`Catalog::t_unescaped`] on the current catalog.
+    pub fn t_unescaped(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
+        self.current().t_unescaped(key, default, params)
+    }
+
+    /// [`Catalog::t_count`] on the current catalog.
+    pub fn t_count(
+        &self,
+        key: &str,
+        default: &str,
+        count: u64,
+        params: &Map<String, Value>,
+    ) -> String {
+        self.current().t_count(key, default, count, params)
+    }
+
+    /// [`Catalog::language`] of the current catalog.
+    pub fn language(&self) -> &'static str {
+        self.current().language()
+    }
+}
+
 fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for ch in value.chars() {
@@ -325,5 +408,112 @@ mod tests {
     #[test]
     fn unterminated_token_is_left_alone() {
         assert_eq!(interpolate("a {{b", &Map::new(), true), "a {{b");
+    }
+
+    const DID_NOT_START: &str = "gamelib:box.error.launch.didNotStart";
+    const DID_NOT_START_EN: &str =
+        "{{title}} didn't start. Check the launch log (Settings > Logs).";
+
+    fn shipped_locales() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales")
+    }
+
+    /// A live catalog over the shipped locales and the language setting the test writes.
+    fn scripted() -> (Arc<Mutex<Option<String>>>, LiveCatalog) {
+        let language: Arc<Mutex<Option<String>>> = Arc::default();
+        let setting = Arc::clone(&language);
+        let live =
+            LiveCatalog::following(shipped_locales(), move || setting.lock().unwrap().clone());
+        (language, live)
+    }
+
+    /// The template the shipped `gamelib.json` of `language` holds, with the title in place.
+    fn did_not_start_in(language: &str, title: &str) -> String {
+        let file = shipped_locales().join(language).join("gamelib.json");
+        let catalog: Value = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+        catalog["box"]["error"]["launch"]["didNotStart"]
+            .as_str()
+            .unwrap()
+            .replace("{{title}}", title)
+    }
+
+    #[test]
+    fn the_default_live_catalog_answers_the_inline_default() {
+        let live = LiveCatalog::default();
+        let p = params(&[("title", "Hades")]);
+        assert_eq!(
+            live.t(DID_NOT_START, DID_NOT_START_EN, &p),
+            "Hades didn't start. Check the launch log (Settings > Logs)."
+        );
+        assert_eq!(live.language(), "en");
+        assert_eq!(
+            live.t_count("no.such.key", "{{count}} games", 2, &Map::new()),
+            "2 games"
+        );
+    }
+
+    #[test]
+    fn a_fixed_live_catalog_answers_its_catalog() {
+        let french = Arc::new(Catalog::load(&shipped_locales(), "fr"));
+        let live = LiveCatalog::fixed(Arc::clone(&french));
+        assert!(Arc::ptr_eq(&live.current(), &french));
+        assert_eq!(live.language(), "fr");
+        let p = params(&[("title", "Hades")]);
+        assert_eq!(
+            live.t(DID_NOT_START, DID_NOT_START_EN, &p),
+            did_not_start_in("fr", "Hades")
+        );
+    }
+
+    /// G-92.2-2: a long-lived context renders each text in the language of the moment.
+    #[test]
+    fn a_following_catalog_renders_in_the_language_of_the_moment() {
+        let (language, live) = scripted();
+        let p = params(&[("title", "Hades")]);
+        let rendered = || live.t(DID_NOT_START, DID_NOT_START_EN, &p);
+        let english = did_not_start_in("en", "Hades");
+
+        assert_eq!(rendered(), english, "no language set");
+        for code in ["fr", "de", "en"] {
+            *language.lock().unwrap() = Some(code.to_owned());
+            assert_eq!(rendered(), did_not_start_in(code, "Hades"), "{code}");
+            assert_eq!(live.language(), code);
+        }
+        assert_ne!(did_not_start_in("fr", "Hades"), english);
+        assert_ne!(did_not_start_in("de", "Hades"), english);
+        *language.lock().unwrap() = Some("nb-NO".to_owned());
+        assert_eq!(live.language(), "nb_NO");
+
+        let first = live.current();
+        assert!(
+            Arc::ptr_eq(&first, &live.current()),
+            "loaded again for no change"
+        );
+    }
+
+    /// The queue's notices are in the language of the moment, as the TypeScript's were (93 review WR-06).
+    #[test]
+    fn the_queues_catalog_follows_a_language_changed_while_running() {
+        let german: Value = serde_json::from_str(
+            &fs::read_to_string(shipped_locales().join("de/translation.json")).unwrap(),
+        )
+        .unwrap();
+        let german = german["notify"]["install"]["paused"].as_str().unwrap();
+        assert_ne!(german, "Installation Paused");
+
+        let (language, live) = scripted();
+        let finished = || live.t_unescaped("notify.install.paused", "the default", &Map::new());
+
+        assert_eq!(finished(), "Installation Paused");
+        let first = live.current();
+        assert!(
+            Arc::ptr_eq(&first, &live.current()),
+            "loaded again for no change"
+        );
+
+        *language.lock().unwrap() = Some("de".to_owned());
+        assert_eq!(finished(), german);
+        *language.lock().unwrap() = Some("en".to_owned());
+        assert_eq!(finished(), "Installation Paused");
     }
 }

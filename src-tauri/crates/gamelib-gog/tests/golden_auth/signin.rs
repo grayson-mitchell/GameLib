@@ -20,7 +20,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::Poll;
 
 use gamelib_core::login_window::{
-    CookieRead, LoginFuture, LoginWindow, LoginWindowError, NavEvent, StorageClearReport,
+    CookieRead, LoginCookie, LoginFuture, LoginWindow, LoginWindowError, NavEvent,
+    StorageClearReport,
 };
 use gamelib_engine::sinks::EngineUi;
 use gamelib_gog::auth::logout::{logout, LogoutError};
@@ -142,7 +143,8 @@ impl EngineUi for SamplingUi {
 // The login window: the oracle's `cookieSeam(census, cleared)`
 // ---------------------------------------------------------------------------------------------------------
 
-/// One scripted answer: a count, or the seam rejecting the call.
+/// One scripted answer: a count, or the seam rejecting the call. A census count is a jar of that many cookies, all gog.com's
+/// (no recording holds another domain's).
 #[derive(Debug, Clone, Copy)]
 enum Answer {
     Count(u64),
@@ -254,7 +256,13 @@ impl LoginWindow for Window {
         settle(match nth(&self.script.census, at) {
             Answer::Count(total) => Ok(CookieRead {
                 total,
-                matched: Vec::new(),
+                matched: (0..total)
+                    .map(|i| LoginCookie {
+                        name: format!("c{i}"),
+                        domain: Some(domain.clone()),
+                        value: String::new(),
+                    })
+                    .collect(),
             }),
             Answer::Fails => Err(LoginWindowError(SEAM_FIXED_WORD)),
         })

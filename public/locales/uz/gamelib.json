@@ -20,6 +20,7 @@
                 "stalled_other": "{{count}} daqiqadan beri yuklab olish jarayoni yo‘q — o‘rnatish to‘xtatildi"
             },
             "launch": {
+                "didNotStart": "{{title}} ishga tushmadi. Ishga tushirish jurnalini tekshiring (Sozlamalar > Jurnal).",
                 "epic": {
                     "credentials": "Epic Games'ga kirish muddati tugadi, shuning uchun {{title}} ishga tushmadi. Epic Games'dan chiqing, qayta kiring va keyin O'ynash tugmasini bosing.",
                     "loginFailed": "GameLib Epic Games'ga kira olmadi, shuning uchun {{title}} ishga tushmadi. Internet aloqangizni tekshiring yoki Epic Games'dan chiqib, qayta kiring. Agar bu o'yin oflayn ishlay olsa, uning sozlamalarida «O'yinni oflayn rejimda ishga tushiring» ni yoqing.",
@@ -209,8 +210,6 @@
             "unrevealed": "Ochilmagan",
             "redeemed": "Faollashtirilgan"
         },
-        "activateConfirmBody": "Bu kalitni ochib beradi — uni Sovg'a qilinadigan zaxiralardan butunlay olib tashlaydi — va uni Steam hisobingizda faollashtiradi. Buni ortga qaytarib bo'lmaydi.",
-        "activateConfirmBodyRevealed": "Bu allaqachon ochilgan kalitingizni Steam hisobingizda faollashtiradi. Buni ortga qaytarib bo'lmaydi.",
         "activateDismiss": "Bekor qilish",
         "activatingBody": "Kalitingiz ochilmoqda va Steam'da faollashtirilmoqda — bu bir zumda amalga oshadi.",
         "c2Action": "Sovg'a qilinadigan zaxiralarga o'tish",

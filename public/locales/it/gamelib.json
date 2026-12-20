@@ -21,6 +21,7 @@
                 "stalled_other": "Nessun progresso nel download da {{count}} minuti — l'installazione è stata interrotta"
             },
             "launch": {
+                "didNotStart": "{{title}} non si è avviato. Controlla il log di avvio (Impostazioni > Log).",
                 "epic": {
                     "credentials": "L'accesso a Epic Games è scaduto, quindi {{title}} non si è avviato. Esci da Epic Games, accedi di nuovo e poi premi Gioca.",
                     "loginFailed": "GameLib non è riuscito ad accedere a Epic Games, quindi {{title}} non si è avviato. Controlla la connessione a internet, oppure esci da Epic Games e accedi di nuovo. Se questo gioco può essere eseguito offline, attiva «Avvia il gioco in modalità offline» nelle sue impostazioni.",
@@ -210,8 +211,6 @@
             "unrevealed": "Non rivelata",
             "redeemed": "Riscattata"
         },
-        "activateConfirmBody": "Questo rivela la chiave — rimuovendola definitivamente dalle Riserve regalabili — e la riscatta sul tuo account Steam. Non si può annullare.",
-        "activateConfirmBodyRevealed": "Questo riscatta la tua chiave già rivelata sul tuo account Steam. Non si può annullare.",
         "activateDismiss": "Annulla",
         "activatingBody": "Rivelazione della chiave e riscatto su Steam in corso — richiede solo un momento.",
         "c2Action": "Vai a Riserve regalabili",

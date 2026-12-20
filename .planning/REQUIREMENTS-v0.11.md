@@ -40,7 +40,7 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 
 - [x] **STO-01**: Epic (legendary): sign-in, library, install/update/repair/move/uninstall, launch and the EOS overlay work as before
 - [ ] **STO-02**: GOG (gogdl/comet): sign-in, library, install/update/repair/move/uninstall, launch and cloud saves work as before
-- [ ] **STO-03**: Amazon (nile) and sideloaded apps work as before
+- [x] **STO-03**: Amazon (nile) and sideloaded apps work as before
 - [ ] **STO-04**: The download queue keeps pause/resume, resume after quit and stall recovery
 
 ### Retirement
@@ -81,7 +81,7 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 | STM-02 | Phase 90 | Pending |
 | STO-01 | Phase 91 | Complete |
 | STO-02 | Phase 92 | Pending |
-| STO-03 | Phase 92.2 | Pending |
+| STO-03 | Phase 92.2 | Complete |
 | STO-04 | Phase 93 | Pending |
 | SVC-04 | Phase 94 | Complete |
 | SVC-05 | Phase 94 | Complete |

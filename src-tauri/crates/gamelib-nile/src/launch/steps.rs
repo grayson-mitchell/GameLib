@@ -18,10 +18,12 @@
 //! [`NileRunner`]: crate::runner::NileRunner
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_core::paths::LogTarget;
+use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::{game_settings, global_settings, SettingsFacts};
 use gamelib_engine::jsutil::js_truthy;
 use gamelib_info::umu::UmuArgs;
@@ -33,6 +35,7 @@ use gamelib_launch::builders::wine_flags::{get_wine_flags_array, WineFlagsError}
 use gamelib_launch::builders::wrappers::{setup_wrapper_env_vars, setup_wrappers, WrapperVariable};
 use gamelib_launch::funnel::log::stringify_log_value;
 use gamelib_launch::prepare::deps::CtxPrepareDeps;
+use gamelib_launch::prepare::installed_games::{FailedSetups, PendingMark};
 use gamelib_launch::prepare::launch::{prepare_launch, LogEntry, PrepareHost, PrepareLaunchArgs};
 use gamelib_launch::prepare::wine_begin::{prepare_wine_begin, BeginEntry, PrepareWineBeginArgs};
 use gamelib_launch::prepare::wine_finish::{prepare_wine_finish, PrepareWineFinishArgs};
@@ -399,8 +402,85 @@ pub fn log_prefix_updated(ctx: &NileCtx, crossover_bottle: bool) {
 /// gained this game. nile's setup (the redistributables and the Windows post-install programs) is ported by 92.2-18, so this
 /// crate holds the seam and the shell fills it ([`GamelibLaunchSteps::with_prefix_hook`]); a launch with none runs nothing
 /// there, as a launch whose prefix did not change.
+///
+/// `launch_settings` are the settings of the engine this launch selected: the hook's setup runs on them and asks for no engine
+/// of its own (G-92.2-2).
+///
+/// An `Err` is a setup that did not finish, whatever the reason, off Windows a PostInstall program that failed among them
+/// (WR-27): the next Play runs it again, once per session, and a second failure launches the game without it. A quit takes
+/// the mark back whether it drops the launch or the hook returns after shutdown began ([`run_prefix_hook`]).
 pub trait PrefixHook: Send + Sync {
-    fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), LaunchError>>;
+    fn run<'a>(
+        &'a self,
+        app_name: &'a str,
+        launch_settings: &'a Value,
+    ) -> SeamFuture<'a, Result<(), LaunchError>>;
+}
+
+/// Runs the store's prepare hook and settles the mark `prepare_wine_begin` wrote into the folder's `installed_games` before
+/// the hook ran. A mark that outlives a setup that failed or was cut short makes every later Play skip that setup (G-92.2-2,
+/// WR-27).
+///
+/// - The setup succeeded: the mark is kept, an earlier failure is forgotten and the launch continues.
+/// - It failed, the first time this session for this game and folder: the mark is taken back and the answer is the hook's
+///   error. Every nile failure is taken as one a retry can cure, a PostInstall program that fails off Windows among them
+///   (the hook's error says no more).
+/// - It failed, and that game and folder already failed this session: the mark is kept, the failure is forgotten, one
+///   warning names the app and the launch continues to the game.
+/// - This future was dropped mid-setup (GameLib quits): the mark is taken back on drop.
+/// - The hook returned after shutdown began, whatever it answered: the mark is taken back, `failed` is neither read nor
+///   written and the answer passes through. A quit reaches this function this way too, because `gamelib_nile::guarded`,
+///   under which the shell runs the setup, answers `Err` on shutdown.
+async fn run_prefix_hook(
+    log_sink: &dyn LaunchLogSink,
+    hook: &dyn PrefixHook,
+    failed: &FailedSetups,
+    shutdown: &Shutdown,
+    app_name: &str,
+    launch_settings: &Value,
+    updated_folder: Option<&Path>,
+) -> Result<(), LaunchError> {
+    let mark = PendingMark::new(updated_folder, app_name);
+    let ran = hook.run(app_name, launch_settings).await;
+    if shutdown.token().is_cancelled() {
+        take_the_mark_back(log_sink, mark, app_name);
+        return ran;
+    }
+    let Err(error) = ran else {
+        mark.keep();
+        if let Some(folder) = updated_folder {
+            failed.forget(folder, app_name);
+        }
+        return Ok(());
+    };
+    match updated_folder {
+        Some(folder) if failed.failed_before(folder, app_name) => {
+            failed.forget(folder, app_name);
+            mark.keep();
+            log_sink.general(
+                Prefix::Nile,
+                Level::Warning,
+                &format!("Setup for {app_name} failed again; launching without it"),
+            );
+            Ok(())
+        }
+        _ => {
+            take_the_mark_back(log_sink, mark, app_name);
+            Err(error)
+        }
+    }
+}
+
+/// Takes the game back out of the bottle after its setup failed. A file that cannot be rewritten is one line with no
+/// path.
+fn take_the_mark_back(log_sink: &dyn LaunchLogSink, mark: PendingMark<'_>, app_name: &str) {
+    if mark.take_back().is_err() {
+        log_sink.general(
+            Prefix::Nile,
+            Level::Warning,
+            &format!("Could not take {app_name} back out of the bottle after its setup failed"),
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -641,7 +721,16 @@ impl LaunchSteps for GamelibLaunchSteps {
                         .is_some_and(|f| f.crossover_bottle.is_some()),
                 );
                 if let Some(hook) = &self.prefix_hook {
-                    hook.run(app_name).await?;
+                    run_prefix_hook(
+                        ctx.launch.log_sink.as_ref(),
+                        hook.as_ref(),
+                        ctx.failed_setups(),
+                        ctx.shutdown(),
+                        app_name,
+                        &settings,
+                        begin.updated_folder.as_ref().map(|f| Path::new(&f.path)),
+                    )
+                    .await?;
                 }
             }
 
@@ -817,5 +906,251 @@ impl LaunchSteps for GamelibLaunchSteps {
             )
             .await
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const APP: &str = "amzn1.adg.product.0001";
+    const HOOK_ERROR: &str = "Error: the nile setup did not finish";
+    const MARKED: &str = r#"["amzn1.adg.product.0001","amzn1.adg.product.0002"]"#;
+
+    /// A hook that answers what it was built with.
+    struct Answering(Result<(), &'static str>);
+
+    impl PrefixHook for Answering {
+        fn run<'a>(
+            &'a self,
+            _app_name: &'a str,
+            _launch_settings: &'a Value,
+        ) -> SeamFuture<'a, Result<(), LaunchError>> {
+            Box::pin(async move { self.0.map_err(LaunchError::new) })
+        }
+    }
+
+    /// A sink that keeps the general log's lines.
+    #[derive(Default)]
+    struct Lines(Mutex<Vec<String>>);
+
+    impl LaunchLogSink for Lines {
+        fn stamp(&self) -> (u64, i32) {
+            (0, 0)
+        }
+        fn submit(&self, _batches: Vec<TargetBatch>) {}
+        fn general(&self, _prefix: Prefix, _level: Level, msg: &str) {
+            self.0.lock().unwrap().push(msg.to_string());
+        }
+    }
+
+    impl Lines {
+        fn all(&self) -> Vec<String> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    fn marked_folder() -> tempfile::TempDir {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("installed_games"), MARKED).unwrap();
+        folder
+    }
+
+    fn listed(folder: &tempfile::TempDir) -> String {
+        std::fs::read_to_string(folder.path().join("installed_games")).unwrap()
+    }
+
+    /// A hook whose setup never ends.
+    struct Hanging;
+
+    impl PrefixHook for Hanging {
+        fn run<'a>(
+            &'a self,
+            _app_name: &'a str,
+            _launch_settings: &'a Value,
+        ) -> SeamFuture<'a, Result<(), LaunchError>> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    /// The mark `prepare_wine_begin` writes again on the next Play.
+    fn mark_again(folder: &tempfile::TempDir) {
+        std::fs::write(folder.path().join("installed_games"), MARKED).unwrap();
+    }
+
+    /// One launch of a session: `failed` and `shutdown` are the session's.
+    async fn launch(
+        lines: &Lines,
+        failed: &FailedSetups,
+        shutdown: &Shutdown,
+        answer: Result<(), &'static str>,
+        folder: Option<&Path>,
+    ) -> Result<(), LaunchError> {
+        let hook = Answering(answer);
+        run_prefix_hook(lines, &hook, failed, shutdown, APP, &json!({}), folder).await
+    }
+
+    /// The first launch of a session that is not quitting.
+    async fn run(
+        lines: &Lines,
+        answer: Result<(), &'static str>,
+        folder: Option<&Path>,
+    ) -> Result<(), LaunchError> {
+        let failed = FailedSetups::default();
+        launch(lines, &failed, &Shutdown::new(), answer, folder).await
+    }
+
+    #[tokio::test]
+    async fn a_hook_that_fails_takes_the_game_back_out_of_the_marked_folder() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let error = run(&lines, Err(HOOK_ERROR), Some(folder.path()))
+            .await
+            .unwrap_err();
+        assert_eq!(error.general, HOOK_ERROR);
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+        assert!(lines.all().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_hook_that_succeeds_leaves_the_mark() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        assert!(run(&lines, Ok(()), Some(folder.path())).await.is_ok());
+        assert_eq!(listed(&folder), MARKED);
+    }
+
+    #[tokio::test]
+    async fn a_launch_with_no_updated_folder_writes_nothing() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let error = run(&lines, Err(HOOK_ERROR), None).await.unwrap_err();
+        assert_eq!(error.general, HOOK_ERROR);
+        assert_eq!(listed(&folder), MARKED);
+        assert!(lines.all().is_empty());
+    }
+
+    /// The mark cannot be taken back (a directory stands where the file does): the answer is still the hook's error, and the
+    /// one line logged names the app and no path.
+    #[tokio::test]
+    async fn a_mark_that_cannot_be_taken_back_still_answers_the_hooks_error() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir(folder.path().join("installed_games")).unwrap();
+        let lines = Lines::default();
+        let error = run(&lines, Err(HOOK_ERROR), Some(folder.path()))
+            .await
+            .unwrap_err();
+        assert_eq!(error.general, HOOK_ERROR);
+        assert_eq!(
+            lines.all(),
+            [format!(
+                "Could not take {APP} back out of the bottle after its setup failed"
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_second_failure_keeps_the_mark_and_launches_without_the_setup() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let failed = FailedSetups::default();
+        let shutdown = Shutdown::new();
+        let path = Some(folder.path());
+        let error = launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .unwrap_err();
+        assert_eq!(error.general, HOOK_ERROR);
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+
+        mark_again(&folder);
+        assert!(launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .is_ok());
+        assert_eq!(listed(&folder), MARKED);
+        assert_eq!(
+            lines.all(),
+            [format!(
+                "Setup for {APP} failed again; launching without it"
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_success_makes_the_next_failure_a_first_failure_again() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let failed = FailedSetups::default();
+        let shutdown = Shutdown::new();
+        let path = Some(folder.path());
+        assert!(launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .is_err());
+        mark_again(&folder);
+        assert!(launch(&lines, &failed, &shutdown, Ok(()), path)
+            .await
+            .is_ok());
+        assert_eq!(listed(&folder), MARKED);
+        assert!(launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .is_err());
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+        assert!(lines.all().is_empty());
+    }
+
+    /// The funnel drops the launch future when GameLib quits.
+    #[tokio::test]
+    async fn a_launch_dropped_during_the_setup_takes_the_mark_back() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let failed = FailedSetups::default();
+        let shutdown = Shutdown::new();
+        let settings = json!({});
+        let running = run_prefix_hook(
+            &lines,
+            &Hanging,
+            &failed,
+            &shutdown,
+            APP,
+            &settings,
+            Some(folder.path()),
+        );
+        assert!(tokio::time::timeout(Duration::from_millis(10), running)
+            .await
+            .is_err());
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+    }
+
+    /// A quit also reaches the hook as an answer (`gamelib_nile::guarded` answers `Err` on shutdown): the mark is taken back
+    /// even where the bound would keep it, and the session's record is neither read nor written.
+    #[tokio::test]
+    async fn a_hook_that_returns_after_shutdown_began_takes_the_mark_back_and_skips_the_bound() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let failed = FailedSetups::default();
+        let shutdown = Shutdown::new();
+        let path = Some(folder.path());
+        assert!(launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .is_err());
+        mark_again(&folder);
+        shutdown.token().cancel();
+
+        let error = launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .unwrap_err();
+        assert_eq!(error.general, HOOK_ERROR);
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+
+        mark_again(&folder);
+        assert!(launch(&lines, &failed, &shutdown, Ok(()), path)
+            .await
+            .is_ok());
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+
+        assert!(lines.all().is_empty());
+        assert!(
+            failed.failed_before(folder.path(), APP),
+            "the earlier failure is still the only record"
+        );
     }
 }

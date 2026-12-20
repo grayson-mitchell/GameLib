@@ -585,6 +585,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(crate::engine_dispatch::ShellEngineUi::silent(emitter)),
             gamelib_core::shutdown::Shutdown::new(),
+            gamelib_i18n::LiveCatalog::default(),
         )
     }
 

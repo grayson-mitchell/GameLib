@@ -740,11 +740,14 @@ impl EpicStatus for ScriptedEpicStatus {
 }
 
 /// The EA and Ubisoft installer seam (91-14) answered by a script: a download that succeeds (it writes a stand-in
-/// file, so the installer exists afterwards) or fails with a category, and one installer run per scripted exit
-/// code. Every download and run is recorded; a run with no matching step is answered with an error and noted in
-/// [`ScriptedInstaller::misses`], because a default answer would hide a missing script.
+/// file, so the installer exists afterwards) or fails with a category, one signer answer for every check, and one
+/// installer run per scripted exit code. Every download, check and run is recorded; a run with no matching step is
+/// answered with an error and noted in [`ScriptedInstaller::misses`], because a default answer would hide a missing
+/// script. A check with no scripted signer fails the same way (`unscripted`).
 pub struct ScriptedInstaller {
     download_failure: Option<String>,
+    signer_answer: Result<String, String>,
+    signature_checks: Mutex<Vec<PathBuf>>,
     runs_script: Mutex<VecDeque<(Vec<String>, Option<i32>)>>,
     downloads: Mutex<Vec<(String, PathBuf)>>,
     runs: Mutex<Vec<(PathBuf, Vec<String>)>>,
@@ -756,6 +759,8 @@ impl ScriptedInstaller {
     pub fn new() -> ScriptedInstaller {
         ScriptedInstaller {
             download_failure: None,
+            signer_answer: Err("unscripted".to_string()),
+            signature_checks: Mutex::new(Vec::new()),
             runs_script: Mutex::new(VecDeque::new()),
             downloads: Mutex::new(Vec::new()),
             runs: Mutex::new(Vec::new()),
@@ -767,6 +772,23 @@ impl ScriptedInstaller {
     pub fn failing_download(mut self, category: &str) -> ScriptedInstaller {
         self.download_failure = Some(category.to_string());
         self
+    }
+
+    /// Every signer check answers that `name` signed the file.
+    pub fn signed_by(mut self, name: &str) -> ScriptedInstaller {
+        self.signer_answer = Ok(name.to_string());
+        self
+    }
+
+    /// Every signer check fails with `category` (`unsigned`, `unchecked`).
+    pub fn failing_signature(mut self, category: &str) -> ScriptedInstaller {
+        self.signer_answer = Err(category.to_string());
+        self
+    }
+
+    /// Every file whose signer was asked for, in order.
+    pub fn signature_checks(&self) -> Vec<PathBuf> {
+        locked(&self.signature_checks).clone()
     }
 
     /// The next installer run, with exactly `argv`, exits with `code` (`None`: a run no exit code ended).
@@ -811,6 +833,12 @@ impl ThirdPartyInstaller for ScriptedInstaller {
             None => std::fs::write(dest, "a stand-in for a downloaded installer\n")
                 .map_err(|_| "io".to_string()),
         };
+        Box::pin(async move { answer })
+    }
+
+    fn signer<'a>(&'a self, program: &'a Path) -> SeamFuture<'a, Result<String, String>> {
+        locked(&self.signature_checks).push(program.to_path_buf());
+        let answer = self.signer_answer.clone();
         Box::pin(async move { answer })
     }
 

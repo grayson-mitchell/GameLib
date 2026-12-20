@@ -9,7 +9,7 @@
 //!
 //! | here | TS |
 //! |---|---|
-//! | [`setup`] | `setup` (default export) |
+//! | [`setup`], [`setup_in_launch`] | `setup` (default export) |
 //! | [`ask_nile_setup_retry`] | `askNileSetupRetry` |
 //! | [`run_nile_windows_post_install`] | `runNileWindowsPostInstall` |
 //! | `run_nile_setup` | `runNileSetup` |
@@ -19,7 +19,12 @@
 //! exit code, and a failure asks Try again / Install anyway / Cancel through the dialogs port; the install stall watchdog is
 //! paused for the whole run. On macOS and Linux the engine step decides: a refused step skips the setup, a used engine runs it
 //! through Wine in the game's own bottle and releases the engine afterwards, and a skipped or legacy step checks Wine first
-//! (`Purpose::Setup`). `install` runs the setup on Windows only; the other hosts reach it from the launch hook (92.2-19).
+//! (`Purpose::Setup`). There each program is judged by its exit too, without the question: by the low 8 bits of each valid
+//! return, because that is all of the exit that crosses from Wine, and a failed one fails the setup after every program has
+//! run (delta `nile-setup-off-windows-judges-each-program`, WR-27). `install` runs the setup on Windows only; the other hosts
+//! reach it from the launch hook (92.2-19).
+//! Inside a launch ([`setup_in_launch`]) it runs on the engine the launch selected: a second engine step there probes the
+//! bottle again and its release drops the launch's selection (G-92.2-2, debug gog-crossover-first-launch-fails-silently).
 //!
 //! **Bus events.** `installAwaitingUser-<app>` (the install stall watchdog's pause) is an install observer call here
 //! (`gamelib_engine::install_observer::awaiting_user`), true before and false after the wait on every path, from a drop guard
@@ -56,8 +61,8 @@ use crate::library::log;
 use crate::runner::SeamFuture;
 use crate::{decode, OpSlice, RouteFuture};
 use post_install::{
-    is_file_on_disk, run_post_install_actions_with_retry, PostInstallAction, PostInstallError,
-    PostInstallSpawn, RetryAnswer, SpawnAsyncPostInstall,
+    is_file_on_disk, posix_exit_worked, run_post_install_actions_with_retry, PostInstallAction,
+    PostInstallError, PostInstallSpawn, RetryAnswer, SpawnAsyncPostInstall,
 };
 
 pub const SLICE: OpSlice = OpSlice {
@@ -75,6 +80,8 @@ pub enum SetupError {
     Spawn,
     /// A step of the Wine or engine side could not be done (the TS rejected out of `verifyWinePrefix`).
     Wine,
+    /// A PostInstall program off Windows did not run or exited outside its `ValidReturns`, compared by the low 8 bits.
+    Program,
 }
 
 impl SetupError {
@@ -83,6 +90,7 @@ impl SetupError {
         match self {
             SetupError::Spawn => "post-install-spawn-failed",
             SetupError::Wine => "wine-step-failed",
+            SetupError::Program => "post-install-program-failed",
         }
     }
 }
@@ -146,11 +154,12 @@ pub trait SetupSteps: Send + Sync {
         &'a self,
         settings: &'a Value,
     ) -> SeamFuture<'a, Result<(), StepFailed>>;
-    /// `commandRunner.runWineCommand`.
+    /// `commandRunner.runWineCommand`: the program's exit code. `Err` is a program that did not run, was cancelled, timed out
+    /// or ended with no code.
     fn run_wine_command<'a>(
         &'a self,
         command: WineCommand,
-    ) -> SeamFuture<'a, Result<(), StepFailed>>;
+    ) -> SeamFuture<'a, Result<i32, StepFailed>>;
 }
 
 /// The production steps: the real engine, Wine and launch functions over the context.
@@ -245,7 +254,7 @@ impl SetupSteps for GamelibSetupSteps {
     fn run_wine_command<'a>(
         &'a self,
         command: WineCommand,
-    ) -> SeamFuture<'a, Result<(), StepFailed>> {
+    ) -> SeamFuture<'a, Result<i32, StepFailed>> {
         Box::pin(async move {
             let view = Self::view(&command.game_settings)?;
             let args = WineCommandArgs {
@@ -258,9 +267,12 @@ impl SetupSteps for GamelibSetupSteps {
                 skip_prefix_check: command.skip_prefix_check,
                 ..WineCommandArgs::default()
             };
-            // The TS dropped the result: a refusal is an empty answer, never a throw.
-            run_wine_command(&self.ctx.launch.wine, args, &self.wine_host).await;
-            Ok(())
+            // The TS dropped the result; the setup judges it (WR-27). A refusal is a result that did not run.
+            let result = run_wine_command(&self.ctx.launch.wine, args, &self.wine_host).await;
+            match result.code {
+                Some(code) if result.ran && !result.cancelled && !result.timed_out => Ok(code),
+                _ => Err(StepFailed),
+            }
         })
     }
 }
@@ -464,6 +476,7 @@ async fn run_nile_setup(
         return run_nile_windows_post_install(ctx, ports, app_name, title, base_path, &actions)
             .await;
     }
+    let mut failed = false;
     for action in &actions {
         log(
             ctx,
@@ -472,7 +485,7 @@ async fn run_nile_setup(
         );
         let mut parts = vec![action.command.clone()];
         parts.extend(action.args.iter().cloned());
-        let _ = ports
+        let exit = ports
             .steps
             .run_wine_command(WineCommand {
                 command_parts: parts,
@@ -484,6 +497,19 @@ async fn run_nile_setup(
                 start_folder: Some(base_path.to_string()),
             })
             .await;
+        if !exit.is_ok_and(|code| posix_exit_worked(code, action.valid_returns.as_ref())) {
+            failed = true;
+            // The exit only: the action's text can carry a path.
+            let code = exit.map_or_else(|_| "none".to_string(), |code| code.to_string());
+            log(
+                ctx,
+                Level::Warning,
+                &format!("Setup: a PostInstall program did not finish (exit {code})"),
+            );
+        }
+    }
+    if failed {
+        return Err(SetupError::Program);
     }
     Ok(NO_FAILURES)
 }
@@ -496,12 +522,37 @@ fn text_of(value: Option<&Json>) -> Option<String> {
 }
 
 /// `setup`: handles installing dependencies for games that include PostInstall scripts. Answers how many Windows programs
-/// failed and were not accepted.
+/// failed and were not accepted. Off Windows it runs its own engine step; inside a launch use [`setup_in_launch`].
 pub async fn setup(
     ctx: &NileCtx,
     ports: &SetupPorts,
     app_name: &str,
     installed_path: Option<&str>,
+) -> Result<SetupOutcome, SetupError> {
+    setup_on(ctx, ports, app_name, installed_path, None).await
+}
+
+/// [`setup`] for the launch hook: the PostInstall programs run on `launch_settings`, the settings of the engine the launch
+/// already selected. There is no engine step, no Wine check and no engine end: the selection is the launch's to release. A
+/// second engine step for the same key probes the bottle again and its release drops the launch's selection (G-92.2-2, debug
+/// gog-crossover-first-launch-fails-silently).
+pub async fn setup_in_launch(
+    ctx: &NileCtx,
+    ports: &SetupPorts,
+    app_name: &str,
+    installed_path: Option<&str>,
+    launch_settings: &Value,
+) -> Result<SetupOutcome, SetupError> {
+    setup_on(ctx, ports, app_name, installed_path, Some(launch_settings)).await
+}
+
+/// Both setups. `launch_settings` is the launch's selection when the setup runs inside a launch.
+async fn setup_on(
+    ctx: &NileCtx,
+    ports: &SetupPorts,
+    app_name: &str,
+    installed_path: Option<&str>,
+    launch_settings: Option<&Value>,
 ) -> Result<SetupOutcome, SetupError> {
     let Some(game) = get_game_info(ctx, app_name, false) else {
         // `logError([...])` with no prefix.
@@ -564,6 +615,19 @@ pub async fn setup(
             &base_path,
             &post_install,
             &stored,
+        )
+        .await;
+    }
+
+    if let Some(launch_settings) = launch_settings {
+        return run_nile_setup(
+            ctx,
+            ports,
+            app_name,
+            &title,
+            &base_path,
+            &post_install,
+            launch_settings,
         )
         .await;
     }

@@ -20,6 +20,7 @@
                 "stalled_other": "Nincs letöltési folyamat {{count}} perce — a telepítés leállt"
             },
             "launch": {
+                "didNotStart": "A(z) {{title}} nem indult el. Ellenőrizd az indítási naplót (Beállítások > Napló).",
                 "epic": {
                     "credentials": "Az Epic Games-bejelentkezésed lejárt, ezért a(z) {{title}} nem indult el. Jelentkezz ki az Epic Gamesből, jelentkezz be újra, majd nyomd meg a Játék gombot.",
                     "loginFailed": "A GameLib nem tudott bejelentkezni az Epic Gamesbe, ezért a(z) {{title}} nem indult el. Ellenőrizd az internetkapcsolatot, vagy jelentkezz ki az Epic Gamesből, és jelentkezz be újra. Ha ez a játék offline is futhat, kapcsold be a beállításaiban a „Játék futtatása offline” opciót.",
@@ -209,8 +210,6 @@
             "unrevealed": "Nem felfedett",
             "redeemed": "Beváltva"
         },
-        "activateConfirmBody": "Ez felfedi a kulcsot — véglegesen eltávolítva az Ajándékozható tartalékok közül — és beváltja a Steam-fiókodon. Nincs visszavonás.",
-        "activateConfirmBodyRevealed": "Ez beváltja a már felfedett kulcsodat a Steam-fiókodon. Nincs visszavonás.",
         "activateDismiss": "Mégse",
         "activatingBody": "Kulcs felfedése és beváltása a Steamen — ez csak egy pillanat.",
         "c2Action": "Ugrás az Ajándékozható tartalékokhoz",

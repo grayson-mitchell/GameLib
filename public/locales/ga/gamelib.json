@@ -23,6 +23,7 @@
                 "stalled_other": "Gan dul chun cinn íoslódála le {{count}} nóiméad — stopadh an tsuiteáil"
             },
             "launch": {
+                "didNotStart": "Níor tosaigh {{title}}. Seiceáil an logáil lainseála (Socruithe > Logáil).",
                 "epic": {
                     "credentials": "Tá do logáil isteach Epic Games imithe in éag, mar sin níor tosaigh {{title}}. Logáil amach as Epic Games, logáil isteach arís, ansin brúigh Imir.",
                     "loginFailed": "Ní raibh GameLib in ann logáil isteach in Epic Games, mar sin níor tosaigh {{title}}. Seiceáil do cheangal idirlín, nó logáil amach as Epic Games agus logáil isteach arís. Más féidir leis an gcluiche seo rith as líne, cuir «Rith Cluiche As Líne» air ina shocruithe.",
@@ -212,8 +213,6 @@
             "unrevealed": "Gan nochtadh",
             "redeemed": "Fuascailte"
         },
-        "activateConfirmBody": "Nochtann sé seo an eochair — á baint go buan as Spártha Inbhronnta — agus fuascailtear í ar do chuntas Steam. Níl aon chealú ann.",
-        "activateConfirmBodyRevealed": "Fuascailtear leis seo d'eochair atá nochta cheana féin ar do chuntas Steam. Níl aon chealú ann.",
         "activateDismiss": "Cealaigh",
         "activatingBody": "Ag nochtadh d'eochair agus á fuascailt ar Steam — ní thógann sé seo ach nóiméad.",
         "c2Action": "Téigh go Spártha Inbhronnta",

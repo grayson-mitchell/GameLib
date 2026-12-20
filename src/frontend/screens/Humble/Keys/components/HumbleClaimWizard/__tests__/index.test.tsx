@@ -302,6 +302,16 @@ describe('HumbleClaimWizard', () => {
     expect(confirmBody).toContain('Activate this key on Steam?')
     expect(confirmBody).toContain('reveals the key')
     expect(confirmBody).toContain("There's no undo")
+    // 261220-gsx: where the reveal happens, which account, and that the key
+    // is not shown when Steam accepts it.
+    expect(confirmBody).toContain('reveals the key on Humble')
+    expect(confirmBody).toContain('the Steam account GameLib is signed in to')
+    expect(confirmBody).toContain("shown only if Steam doesn't accept it")
+    expect(
+      textContent(
+        findByClassNamePart(initial, 'humbleClaimWizardActivateButton')
+      )
+    ).toBe('Activate')
     expect(mockApi.humbleRevealKey).not.toHaveBeenCalled()
 
     findByClassNamePart(
@@ -626,9 +636,19 @@ describe('HumbleClaimWizard', () => {
       outcome: 'success'
     })
 
-    clickActivate(mount({ humbleKey, entryMode: 'finish', onDone }))
+    const initial = mount({ humbleKey, entryMode: 'finish', onDone })
+    // 261220-gsx: only the Steam half is new, so no reveal is promised.
+    const confirmBody = textContent(initial)
+    expect(confirmBody).toContain('using the key you already revealed')
+    expect(confirmBody).toContain('the Steam account GameLib is signed in to')
+    expect(confirmBody).toContain("There's no undo")
+    expect(confirmBody).not.toContain('reveals the key')
+
+    clickActivate(initial)
     await flushPromises()
 
+    // The copy says the key is copied either way: pin it for this mode too.
+    expect(mockApi.clipboardWriteText).toHaveBeenCalledWith('ALREADY-REVEALED')
     expect(mockApi.humbleGetRevealedKeyValue).toHaveBeenCalledWith({
       gamekey: humbleKey.gamekey,
       machineName: humbleKey.machineName
@@ -864,6 +884,81 @@ describe('HumbleClaimWizard', () => {
       const note = findByClassNamePart(tree, 'humbleClaimWizardRejectedNote')
       expect(note).toBeDefined()
       expect(textContent(note)).toBe(REJECTED_BODY)
+    })
+  })
+
+  // The reveal alone was measured at 11 s in the 94-32 live gate and the Steam
+  // redeem runs after it, so a static 'activating' panel reads as hung.
+  describe('progress indicator (261220-gsw)', () => {
+    function deferred<T>() {
+      let resolve!: (value: T) => void
+      const promise = new Promise<T>((settle) => {
+        resolve = settle
+      })
+      return { promise, resolve }
+    }
+
+    function expectSpinner(tree: ReactElement): void {
+      const spinner = findByClassNamePart(tree, 'humbleClaimWizardSpinner')
+      expect(spinner).toBeDefined()
+      expect(spinner?.props.className?.split(' ')).toContain('fa-spin')
+      const content = textContent(tree)
+      expect(content).toContain('Activating on Steam…')
+      expect(content).toContain('Revealing your key and redeeming it on Steam')
+    }
+
+    it('spins through both the reveal and the redeem, and stops on Activated', async () => {
+      const onDone = jest.fn()
+      const humbleKey = makeHumbleKey({ platform: 'steam' })
+      const props: Props = { humbleKey, entryMode: 'claim', onDone }
+      const reveal = deferred<RevealOutcome>()
+      const redeem = deferred<{ store: 'steam'; outcome: 'success' }>()
+      mockApi.humbleRevealKey.mockReturnValue(reveal.promise)
+      mockApi.redeemSteamKey.mockReturnValue(redeem.promise)
+      mockApi.humbleMarkRedeemed.mockResolvedValue({
+        status: 'ok'
+      } satisfies RedeemOutcome)
+
+      clickActivate(mount(props))
+      expectSpinner(rerender(props))
+
+      reveal.resolve({ status: 'revealed', key: 'SPIN-0001' })
+      await flushPromises()
+      expect(mockApi.redeemSteamKey).toHaveBeenCalled()
+      expectSpinner(rerender(props))
+
+      redeem.resolve({ store: 'steam', outcome: 'success' })
+      await flushPromises()
+
+      const done = rerender(props)
+      expect(textContent(done)).toContain('Activated')
+      expect(
+        findByClassNamePart(done, 'humbleClaimWizardSpinner')
+      ).toBeUndefined()
+    })
+
+    it('stops spinning on the key hand-off when Steam declines the redeem', async () => {
+      const onDone = jest.fn()
+      const humbleKey = makeHumbleKey({ platform: 'steam' })
+      const props: Props = { humbleKey, entryMode: 'claim', onDone }
+      const reveal = deferred<RevealOutcome>()
+      const redeem = deferred<{ store: 'steam'; outcome: 'invalid' }>()
+      mockApi.humbleRevealKey.mockReturnValue(reveal.promise)
+      mockApi.redeemSteamKey.mockReturnValue(redeem.promise)
+
+      clickActivate(mount(props))
+      expectSpinner(rerender(props))
+
+      reveal.resolve({ status: 'revealed', key: 'SPIN-0001' })
+      await flushPromises()
+      redeem.resolve({ store: 'steam', outcome: 'invalid' })
+      await flushPromises()
+
+      const handOff = rerender(props)
+      expect(textContent(handOff)).toContain('SPIN-0001')
+      expect(
+        findByClassNamePart(handOff, 'humbleClaimWizardSpinner')
+      ).toBeUndefined()
     })
   })
 })

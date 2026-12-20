@@ -20,6 +20,7 @@
                 "stalled_other": "{{count}} 分鐘內下載沒有進度 — 安裝已停止"
             },
             "launch": {
+                "didNotStart": "{{title}} 未能啟動。請查看啟動日誌（設定 > 日誌）。",
                 "epic": {
                     "credentials": "你的 Epic Games 登入已過期，因此 {{title}} 未能啟動。請登出 Epic Games，重新登入，然後按下「開始遊戲」。",
                     "loginFailed": "GameLib 無法登入 Epic Games，因此 {{title}} 未能啟動。請檢查你的網路連線，或登出 Epic Games 後重新登入。如果這款遊戲可以離線執行，請在其設定中開啟「離線執行遊戲」。",
@@ -209,8 +210,6 @@
             "unrevealed": "未顯示",
             "redeemed": "已兌換"
         },
-        "activateConfirmBody": "這會顯示金鑰 — 並將其永久從「可贈送備用」中移除 — 並在你的 Steam 帳號上兌換。此操作無法復原。",
-        "activateConfirmBodyRevealed": "這會將你已顯示的金鑰在你的 Steam 帳號上兌換。此操作無法復原。",
         "activateDismiss": "取消",
         "activatingBody": "正在顯示你的金鑰並在 Steam 上兌換 — 只需片刻。",
         "c2Action": "前往「可贈送備用」",

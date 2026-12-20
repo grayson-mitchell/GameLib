@@ -49,6 +49,7 @@ describe('SteamRequestNotice store', () => {
     ['adopt-restart-quit-timeout', undefined],
     ['direct-launch-failed', undefined],
     ['direct-launch-needs-steam', undefined],
+    ['stop-not-permitted', undefined],
     ['bridge-wait-steam-not-running', undefined],
     ['bridge-wait-steam-not-signed-in', undefined],
     ['bridge-wait-end', undefined],

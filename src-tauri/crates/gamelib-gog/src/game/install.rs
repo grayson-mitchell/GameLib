@@ -3,7 +3,7 @@
 //! The run goes under the app name's abort id, observed (the progress parser sees every chunk and the run is never joined to
 //! an identical one), with the per-game `install` log writer, through [`crate::runner::run_gogdl`]. The result is `abort` for
 //! an aborted run (the resume baseline stays, so a resumed download counts the bytes finished before the pause), `error`
-//! (logged, baseline cleared) for a failed one, and, for a finished one, the install record written to `installed.json`
+//! (logged, baseline cleared but its saved total kept for a retry) for a failed one, and, for a finished one, the install record written to `installed.json`
 //! (the TS key order) and the in-memory installed map refreshed (`library::overlay::refresh_installed`, the frame the
 //! renderer's library mirror reads).
 //!
@@ -31,7 +31,7 @@ use crate::library::overlay::refresh_installed;
 use crate::library::reads::{game_info_or_stub, object_of};
 use crate::library::write_installed;
 use crate::parse::progress::Action;
-use crate::progress_sink::{clear_baseline, ProgressSink};
+use crate::progress_sink::{clear_baseline, end_failed_run, ProgressSink};
 use crate::runner::{run_gogdl, RunOptions};
 use crate::setup::{
     setup, withdraw_install_after_setup_failure, SetupGameInfo, SetupInstall, SetupRequest,
@@ -153,7 +153,7 @@ async fn install_claimed(
             Level::Error,
             &format!("Failed to install GOG game  {app}: {error}"),
         );
-        clear_baseline(ctx, app);
+        end_failed_run(ctx, app);
         return Ok(Status::error(Some(error)));
     }
     clear_baseline(ctx, app);

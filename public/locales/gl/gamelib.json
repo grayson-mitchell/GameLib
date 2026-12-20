@@ -20,6 +20,7 @@
                 "stalled_other": "Sen progreso de descarga durante {{count}} minutos — a instalación detívose"
             },
             "launch": {
+                "didNotStart": "{{title}} non se iniciou. Comproba o rexistro de inicio (Preferencias > Rexistro).",
                 "epic": {
                     "credentials": "O teu inicio de sesión en Epic Games caducou, así que {{title}} non se iniciou. Pecha sesión en Epic Games, volve iniciala e preme Xogar.",
                     "loginFailed": "GameLib non puido iniciar sesión en Epic Games, así que {{title}} non se iniciou. Comproba a túa conexión a internet, ou pecha sesión en Epic Games e volve iniciala. Se este xogo se pode executar sen conexión, activa «Executar xogo sen conexión» nos seus axustes.",
@@ -209,8 +210,6 @@
             "unrevealed": "Non revelada",
             "redeemed": "Canxeada"
         },
-        "activateConfirmBody": "Isto revela a clave — eliminándoa dos Repostos agasallables para sempre — e canxéaa na túa conta de Steam. Non hai marcha atrás.",
-        "activateConfirmBodyRevealed": "Isto canxea a túa clave xa revelada na túa conta de Steam. Non hai marcha atrás.",
         "activateDismiss": "Cancelar",
         "activatingBody": "Revelando a túa clave e canxeándoa en Steam — isto só leva un momento.",
         "c2Action": "Ir a Repostos agasallables",

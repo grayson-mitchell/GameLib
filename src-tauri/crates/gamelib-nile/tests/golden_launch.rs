@@ -17,10 +17,16 @@
 
 mod launch_golden;
 
+use gamelib_engine::testing::FixedClock;
 use gamelib_launch::funnel::log::{LogHandOffWire, LogTargetWire};
+use gamelib_launch::runner::call_runner::note_handler_verdict;
+use gamelib_launch::runner::error_handler::HandlerVerdict;
 use gamelib_nile::launch::{nile_launch, nile_stop_game, LaunchArguments, LaunchRequest};
 use gamelib_nile::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
-use launch_golden::{build_world, compare_effects, same_on_host, World};
+use launch_golden::{
+    build_world, build_world_on_clock, compare_effects, did_not_start, expect_did_not_start_dialog,
+    same_on_host, World,
+};
 use serde_json::{json, Value};
 
 const FAMILY: &str = "launch";
@@ -31,9 +37,10 @@ const TRACER: &str = "wine--darwin";
 const LAUNCH_FLOOR: usize = 51;
 
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 2] = [
+const DELTAS: [&str; 3] = [
     "nile-proton-wrapper-has-no-leading-space",
     "nile-launch-aborted-names-no-undefined",
+    "nile-launch-failure-says-the-game-did-not-start",
 ];
 
 /// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`. A case can be
@@ -41,6 +48,27 @@ const DELTAS: [&str; 2] = [
 fn apply_deltas(id: &str, expected: &mut Value) {
     delta_proton_wrapper(id, expected);
     delta_aborted_without_reason(id, expected);
+    delta_did_not_start(id, expected);
+}
+
+/// `nile-launch-failure-says-the-game-did-not-start` (G-92.2-2): a launch that failed before the game ran, or right as
+/// it started, says so in one dialog. The TS only logged it. The `launch-real` cases replay a run that ended on a
+/// signal, so their run ended with an error too.
+fn delta_did_not_start(id: &str, expected: &mut Value) {
+    if !matches!(
+        id,
+        "runner-error--darwin"
+            | "runner-error--linux"
+            | "runner-error--win32"
+            | "launcher-throws--darwin"
+            | "settings-reject--darwin"
+            | "launch-real--darwin"
+            | "launch-real--linux"
+            | "launch-real--win32"
+    ) {
+        return;
+    }
+    expect_did_not_start_dialog(expected);
 }
 
 /// `nile-launch-aborted-names-no-undefined`: a wine prepare that failed with no reason wrote `Launch aborted: undefined` to the
@@ -345,7 +373,15 @@ async fn the_game_is_a_game_class_child() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 4] = [
+    const DELTA_CASES: [&str; 12] = [
+        "runner-error--darwin",
+        "runner-error--linux",
+        "runner-error--win32",
+        "launcher-throws--darwin",
+        "settings-reject--darwin",
+        "launch-real--darwin",
+        "launch-real--linux",
+        "launch-real--win32",
         "wine-prepare-fails-silent--linux",
         "wine-proton--linux",
         "umu-not-installed--linux",
@@ -384,5 +420,78 @@ fn deltas_json_names_exactly_the_differences_this_replay_knows() {
             reason.as_str().is_some_and(|r| r.len() > 40),
             "{key} has no reason"
         );
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The "didn't start" dialog (G-92.2-2)
+// ---------------------------------------------------------------------------------------------------------
+
+const RUNNER_ERROR: &str = "runner-error--darwin";
+
+/// Runs the case with the runner noting `verdict` for the game's run, answering the dialogs shown.
+async fn dialogs_of(world: &World, verdict: Option<HandlerVerdict>) -> Value {
+    *world.runner.verdict.lock().unwrap() = verdict;
+    let outcome = nile_launch(&world.ctx, world.steps.as_ref(), request_of(world)).await;
+    assert!(!outcome.launched);
+    Value::Array(world.recorded.dialogs.lock().unwrap().clone())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_run_says_the_game_did_not_start_unless_its_handler_already_spoke() {
+    let (id, golden) = case_named(RUNNER_ERROR);
+    for (verdict, want) in [
+        (HandlerVerdict::Shown, json!([])),
+        (HandlerVerdict::Ignored, json!([])),
+        (HandlerVerdict::Nothing, json!([did_not_start()])),
+    ] {
+        let world = build_world(&id, &golden).unwrap();
+        assert_eq!(dialogs_of(&world, Some(verdict)).await, want, "{verdict:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_that_ran_past_the_bound_and_then_failed_gets_no_dialog() {
+    let (id, golden) = case_named(RUNNER_ERROR);
+    let world = build_world_on_clock(
+        &id,
+        &golden,
+        std::sync::Arc::new(FixedClock::stepping(1_700_000_000_000, 20_000)),
+    )
+    .unwrap();
+    assert_eq!(dialogs_of(&world, None).await, json!([]));
+}
+
+/// An install or update under the same abort id may have left a verdict: the launch forgets it before anything can
+/// fail.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_left_over_verdict_does_not_silence_a_launch_that_fails_before_its_run() {
+    let (id, golden) = case_named("launcher-throws--darwin");
+    let world = build_world(&id, &golden).unwrap();
+    note_handler_verdict(&world.ctx.launch, launch_golden::APP, HandlerVerdict::Shown);
+    assert_eq!(dialogs_of(&world, None).await, json!([did_not_start()]));
+}
+
+/// Known-fix or caller arguments end the argv in `--` and a tail: the verdict is read under the abort id the run
+/// names (the app), not under the argv's last part.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_launch_with_a_tail_reads_the_verdict_under_its_abort_id() {
+    let (id, mut golden) = case_named(RUNNER_ERROR);
+    golden["input"]["launch"]["args"] = json!(["-tail-argument"]);
+    for (verdict, want) in [(HandlerVerdict::Shown, 0), (HandlerVerdict::Nothing, 1)] {
+        let world = build_world(&id, &golden).unwrap();
+        let dialogs = dialogs_of(&world, Some(verdict)).await;
+        assert_eq!(
+            dialogs.as_array().map(Vec::len),
+            Some(want),
+            "{verdict:?}: {dialogs}"
+        );
+        let calls = world.records.runner_calls.lock().unwrap();
+        let parts = &calls[0]["commandParts"];
+        assert_eq!(
+            parts.as_array().and_then(|p| p.last()),
+            Some(&json!("-tail-argument"))
+        );
+        assert_eq!(calls[0]["abortId"], json!(launch_golden::APP));
     }
 }

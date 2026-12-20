@@ -2,8 +2,9 @@
 //!
 //! A `legendary info` or `legendary list` child that prints nothing for the idle bound is ended through the runner's
 //! abort seam and the op answers a fixed text ending `:idle-timeout`; a child that keeps printing is never cut off (the
-//! bound measures silence, not total time); two identical unobserved runs joined into one spawn share one watch;
-//! and `extra_info` ends a request, or the whole op, with `legendary_extra_info:timeout`.
+//! bound measures silence, not total time); two identical unobserved runs joined into one spawn share one watch, as do
+//! two install-info callers in one single flight above the runner (quick 261220-gss); and `extra_info` ends a request,
+//! or the whole op, with `legendary_extra_info:timeout`.
 //!
 //! The bounds the tests pass are short (the production ones are [`ReadBounds::DEFAULT`]); every test is wrapped in a
 //! generous outer limit so a regression fails instead of hanging the run.
@@ -141,8 +142,9 @@ async fn get_install_info_ends_a_silent_child_with_an_idle_timeout() {
     wait_gone(pids[0]).await;
 }
 
-/// The probe edge (concurrency): two identical unobserved runs joined into one spawn share one watch, so ending the
-/// shared child answers both callers with the same text.
+/// Two concurrent `get_install_info` callers share one single flight (quick 261220-gss), so a silent child is spawned
+/// once and both callers get the same `legendary_info:idle-timeout`. The second caller never reaches the runner; the
+/// runner's own join is proved by the test below.
 #[tokio::test]
 async fn joined_callers_share_one_idle_watch() {
     let rig = Rig::new();
@@ -161,6 +163,35 @@ async fn joined_callers_share_one_idle_watch() {
 
     assert_eq!(first, Err("legendary_info:idle-timeout".to_string()));
     assert_eq!(second, first);
+    assert_eq!(rig.spawn_count(), 1, "the identical runs spawned twice");
+    wait_gone(rig.spawned_pids()[0]).await;
+}
+
+/// The probe edge (concurrency): two identical unobserved runs joined into one spawn share one watch, so ending the
+/// shared child answers both callers with the same text. The update check has no coalescing of its own, so both
+/// callers reach the runner.
+#[tokio::test]
+async fn joined_runs_below_the_single_flight_share_one_idle_watch() {
+    let rig = Rig::new();
+    warm_up_the_stub(rig.tmp.path());
+    rig.sign_in();
+    let case = silent_case(rig.tmp.path());
+    let host = runner_host(&rig, &case);
+    let bounds = bounds(500);
+
+    let (first, second) = within("the joined runs", async {
+        tokio::join!(
+            library::list_updateable_bounded(&rig.ctx, &host, &bounds),
+            library::list_updateable_bounded(&rig.ctx, &host, &bounds),
+        )
+    })
+    .await;
+
+    let timed_out = Err(UpdateCheckError::Run(RunError::IdleTimeout(
+        "legendary_list:idle-timeout".to_string(),
+    )));
+    assert_eq!(first, timed_out);
+    assert_eq!(second, timed_out);
     assert_eq!(rig.spawn_count(), 1, "the identical runs spawned twice");
     wait_gone(rig.spawned_pids()[0]).await;
 }

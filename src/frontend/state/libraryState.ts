@@ -713,6 +713,10 @@ const useLibraryStateRaw = create<LibraryState>()(
         let gogLibrary = startGog
         if (includesGog) {
           gogLibrary = loadGOGLibrary(overrides)
+          // Diagnostic for the intermittent empty library after sign-in (G-92.2-5, G-92.2-6b), booleans and counts only.
+          window.api.logInfo(
+            `[refreshLibrary:read] runner=gog origin=${origin} signedIn=${Boolean(auth.gogUsername)} cached=${gogLibrary.length}`
+          )
           if (auth.gogUsername && !gogLibrary.length) {
             window.api.logInfo(
               'GOG cache is empty after the library refresh; the library shows it when the store write lands'
@@ -723,6 +727,10 @@ const useLibraryStateRaw = create<LibraryState>()(
         let amazonLibrary = startAmazon
         if (includesAmazon) {
           amazonLibrary = nileLibraryStore.get('library', [])
+          // Diagnostic for the intermittent empty library after sign-in (G-92.2-5, G-92.2-6b), booleans and counts only.
+          window.api.logInfo(
+            `[refreshLibrary:read] runner=nile origin=${origin} signedIn=${Boolean(auth.amazonUserId)} cached=${amazonLibrary.length}`
+          )
           if (auth.amazonUserId && !amazonLibrary.length) {
             window.api.logInfo(
               'Amazon cache is empty after the library refresh; the library shows it when the store write lands'
@@ -996,6 +1004,8 @@ interface LibraryFollower {
   ) => Partial<LibraryState>
   /** Runs before this follower applies a snapshot (Steam: the buffered per-game pushes). */
   flushFirst?: boolean
+  /** Diagnostic for the intermittent empty library after sign-in (G-92.2-5, G-92.2-6b): log each commit's count. */
+  trace?: 'gog' | 'nile'
 }
 
 /** One Steam entry as the snapshot holds it; unchanged entries compare equal however they were parsed. */
@@ -1053,12 +1063,14 @@ const LIBRARY_FOLLOWERS: readonly LibraryFollower[] = [
       gogLibraryStore.get('games'),
       gogInstalledGamesStore.get_nodefault('installed')
     ],
-    derive: () => ({ gogLibrary: loadGOGLibrary() })
+    derive: () => ({ gogLibrary: loadGOGLibrary() }),
+    trace: 'gog'
   },
   {
     subscribe: [(cb) => nileLibraryStore.onChange(cb)],
     raw: () => [nileLibraryStore.get('library')],
-    derive: () => ({ amazonLibrary: loadAmazonLibrary() })
+    derive: () => ({ amazonLibrary: loadAmazonLibrary() }),
+    trace: 'nile'
   },
   {
     subscribe: [(cb) => steamLibraryStore.onChange(cb)],
@@ -1109,6 +1121,13 @@ export function registerLibraryStoreFollowers(
       if (follower.flushFirst) flushPendingGamePushes()
       const next = follower.derive(useLibraryStateRaw.getState(), previous, raw)
       if (Object.keys(next).length) useLibraryStateRaw.setState(next)
+      if (follower.trace) {
+        const list =
+          follower.trace === 'gog' ? next.gogLibrary : next.amazonLibrary
+        window.api.logInfo(
+          `[libraryFollow] runner=${follower.trace} count=${list?.length ?? 0}`
+        )
+      }
     }
     for (const subscribe of follower.subscribe) {
       disposers.push(subscribe(onChange))

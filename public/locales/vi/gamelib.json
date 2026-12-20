@@ -20,6 +20,7 @@
                 "stalled_other": "Không có tiến trình tải xuống trong {{count}} phút — quá trình cài đặt đã dừng"
             },
             "launch": {
+                "didNotStart": "{{title}} không khởi động. Hãy kiểm tra nhật ký khởi động (Cài Đặt > Nhật Ký).",
                 "epic": {
                     "credentials": "Phiên đăng nhập Epic Games của bạn đã hết hạn nên {{title}} không khởi động. Hãy đăng xuất khỏi Epic Games, đăng nhập lại rồi nhấn Chơi.",
                     "loginFailed": "GameLib không đăng nhập được vào Epic Games nên {{title}} không khởi động. Hãy kiểm tra kết nối internet, hoặc đăng xuất khỏi Epic Games rồi đăng nhập lại. Nếu trò chơi này có thể chạy ngoại tuyến, hãy bật Chạy Trò Chơi Ngoại Tuyến trong phần cài đặt của trò chơi.",
@@ -209,8 +210,6 @@
             "unrevealed": "Chưa hiển thị",
             "redeemed": "Đã kích hoạt"
         },
-        "activateConfirmBody": "Thao tác này sẽ tiết lộ mã khóa — xóa vĩnh viễn khỏi Phần dự phòng có thể tặng — và kích hoạt mã trên tài khoản Steam của bạn. Không thể hoàn tác.",
-        "activateConfirmBodyRevealed": "Thao tác này sẽ kích hoạt mã khóa đã được tiết lộ trên tài khoản Steam của bạn. Không thể hoàn tác.",
         "activateDismiss": "Hủy",
         "activatingBody": "Đang tiết lộ mã khóa của bạn và kích hoạt trên Steam — chỉ mất một chút thời gian.",
         "c2Action": "Đi tới Phần dự phòng có thể tặng",

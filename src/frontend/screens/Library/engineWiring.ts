@@ -46,6 +46,7 @@ interface LibraryGridPipeline {
   /** The grid's games: every stage applied, nothing skipped. */
   games: GameInfo[]
   countForStore: (value: StoreFacetValue) => number
+  totalForStore: (value: StoreFacetValue) => number
   countForRunnability: (value: RunnabilityTier) => number
 }
 
@@ -79,6 +80,14 @@ export function buildGridPipeline(
     games: filterEngine.filterLibrary(libraryUnion, state, deps),
     countForStore: (value: StoreFacetValue) =>
       filterEngine.countFor(libraryUnion, state, deps, 'store', value),
+    totalForStore: (value: StoreFacetValue) =>
+      filterEngine.countFor(
+        libraryUnion,
+        filterEngine.DEFAULT_FILTER_ENGINE_STATE,
+        deps,
+        'store',
+        value
+      ),
     countForRunnability: (value: RunnabilityTier) =>
       filterEngine.countFor(libraryUnion, state, deps, 'runnability', value)
   }

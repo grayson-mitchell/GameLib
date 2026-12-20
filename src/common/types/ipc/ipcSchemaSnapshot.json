@@ -1,6 +1,6 @@
 {
   "generatedBy": "meta/genIpcContract.ts",
-  "channelCount": 232,
+  "channelCount": 233,
   "channels": [
     {
       "channel": "abort",
@@ -824,6 +824,30 @@
       "owner": "native",
       "args": [],
       "returns": "string"
+    },
+    {
+      "channel": "getInstallFolderSize",
+      "kind": "invoke",
+      "owner": "native",
+      "args": [
+        {
+          "name": "installPath",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "the install dialog's install base folder; the answer is null unless it is absolute, NUL-free and has no `..` segment"
+        },
+        {
+          "name": "folderName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "the game's `folder_name`; the answer is null for an absolute name or one with `..`"
+        }
+      ],
+      "returns": "number | null"
     },
     {
       "channel": "getInstallInfo",

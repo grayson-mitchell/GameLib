@@ -14,7 +14,8 @@ use std::sync::{Arc, Mutex};
 use common::*;
 use gamelib_core::clock::SystemClock;
 use gamelib_core::login_window::{
-    CookieRead, LoginFuture, LoginWindow, LoginWindowError, NavEvent, StorageClearReport,
+    CookieRead, LoginCookie, LoginFuture, LoginWindow, LoginWindowError, NavEvent,
+    StorageClearReport,
 };
 use gamelib_core::shutdown::{ExitBudget, Shutdown};
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
@@ -37,21 +38,21 @@ use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
 use tokio::sync::Notify;
 
-/// A window whose calls are recorded and whose census is held for ever or answers as scripted: a count, or the seam's
-/// rejection (`None`).
+/// A window whose calls are recorded and whose census is held for ever or answers as scripted: `(total, matched)`, every
+/// cookie of the jar and the gog.com ones among them, or the seam's rejection (`None`).
 struct Window {
     hold_census: Option<Arc<Notify>>,
-    census: Option<u64>,
+    census: Option<(u64, u64)>,
     clear: Option<u64>,
     calls: Mutex<Vec<String>>,
 }
 
 impl Window {
     fn full_jar() -> Arc<Window> {
-        Window::scripted(Some(3), Some(3))
+        Window::scripted(Some((3, 3)), Some(3))
     }
 
-    fn scripted(census: Option<u64>, clear: Option<u64>) -> Arc<Window> {
+    fn scripted(census: Option<(u64, u64)>, clear: Option<u64>) -> Arc<Window> {
         Arc::new(Window {
             hold_census: None,
             census,
@@ -63,7 +64,7 @@ impl Window {
     fn held(reached: Arc<Notify>) -> Arc<Window> {
         Arc::new(Window {
             hold_census: Some(reached),
-            census: Some(3),
+            census: Some((3, 3)),
             clear: Some(3),
             calls: Mutex::new(Vec::new()),
         })
@@ -101,7 +102,7 @@ impl LoginWindow for Window {
     fn cookies_for_domain(
         &self,
         label: String,
-        _domain: String,
+        domain: String,
         _names: Vec<String>,
     ) -> LoginFuture<CookieRead> {
         assert_eq!(label, COOKIE_CLEAR_NO_WINDOW_LABEL);
@@ -115,9 +116,15 @@ impl LoginWindow for Window {
                 let census = self.census;
                 Box::pin(async move {
                     census
-                        .map(|total| CookieRead {
+                        .map(|(total, matched)| CookieRead {
                             total,
-                            matched: Vec::new(),
+                            matched: (0..matched)
+                                .map(|i| LoginCookie {
+                                    name: format!("c{i}"),
+                                    domain: Some(domain.clone()),
+                                    value: String::new(),
+                                })
+                                .collect(),
                         })
                         .ok_or(LoginWindowError("failed"))
                 })
@@ -353,15 +360,17 @@ async fn the_op_answers_null_and_takes_no_arguments() {
 }
 
 /// Delta `gog-logout-cookie-failure-answers-error` (T-92-85): a wipe that failed, or removed nothing from a jar that held
-/// cookies, is answered after the credential side ran; a failed census alone, and a clean jar, are not failures.
+/// gog.com cookies, is answered after the credential side ran; a failed census alone, a clean jar, and a jar of other sites'
+/// cookies only (G-92.2-6) are not failures.
 #[tokio::test]
 async fn a_cookie_wipe_that_did_not_hold_is_answered_after_the_cleanup() {
     for (census, clear, want) in [
-        (Some(3), None, Err("gog_logout:cookies-remain")),
-        (Some(3), Some(0), Err("gog_logout:cookies-remain")),
+        (Some((3, 3)), None, Err("gog_logout:cookies-remain")),
+        (Some((3, 3)), Some(0), Err("gog_logout:cookies-remain")),
         (None, Some(3), Ok(())),
-        (Some(0), Some(0), Ok(())),
-        (Some(3), Some(3), Ok(())),
+        (Some((0, 0)), Some(0), Ok(())),
+        (Some((62, 0)), Some(0), Ok(())),
+        (Some((3, 3)), Some(3), Ok(())),
     ] {
         let window = Window::scripted(census, clear);
         let env = env(true, Some(window.clone()));

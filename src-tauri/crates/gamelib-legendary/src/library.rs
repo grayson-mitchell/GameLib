@@ -27,9 +27,10 @@ use gamelib_store::json::{Json, Num, Obj};
 use gamelib_store::ops::Op;
 use gamelib_store::table::row_for_key;
 use indexmap::IndexMap;
+use tokio::sync::watch;
 
 use crate::command::LegendaryCommand;
-use crate::ctx::{LegendaryCtx, LibraryState, MacArchVerdict, Platform};
+use crate::ctx::{InstallInfoFlight, LegendaryCtx, LibraryState, MacArchVerdict, Platform};
 use crate::disk::{self, is_truthy, member, non_nullish, opt_member, Thrown};
 use crate::mirror::{self, Change};
 use crate::runner::{run_legendary, RunError, RunOptions, SeamFuture};
@@ -1168,6 +1169,11 @@ pub fn get_install_info<'a>(
 
 /// [`get_install_info`] with the long read's bounds given: every one of its runs has its own idle window (D-51), and a
 /// run that is silent for it ends the call with the run's `legendary_info:idle-timeout`.
+///
+/// Single flight (quick 261220-gss): callers for one (`app_name`, `install_platform`) that overlap share one cache
+/// check, one Epic status check, one set of runs and one answer. The first caller leads and runs inline in its own
+/// future; no task, thread or timer is started. The bounds are not part of the key, so a caller that joins takes the
+/// leader's. If the leader's future is dropped, a waiter goes back to the table and may lead its own run.
 pub fn get_install_info_bounded<'a>(
     ctx: &'a LegendaryCtx,
     host: &'a RunnerHost,
@@ -1176,31 +1182,122 @@ pub fn get_install_info_bounded<'a>(
     bounds: &'a ReadBounds,
 ) -> SeamFuture<'a, Result<Json, String>> {
     Box::pin(async move {
-        let mut retries_left = INFO_RETRIES;
+        let key = (app_name.to_string(), install_platform.to_string());
         loop {
-            match install_info_pass(ctx, host, app_name, install_platform, bounds).await {
-                InfoPass::Done(answer) => return answer,
-                InfoPass::NoManifest if retries_left > 0 => {
-                    retries_left -= 1;
-                    ctx.log_as(
-                        Prefix::General,
-                        Level::Warning,
+            // The table is locked only inside this block, never across an await.
+            let turn = {
+                let mut flights = ctx.install_info_flights();
+                match flights.by_key.get(&key) {
+                    Some(flight) => Turn::Follow(flight.result.clone()),
+                    None => {
+                        let serial = flights.next_serial;
+                        flights.next_serial += 1;
+                        let (answer, result) = watch::channel(None);
+                        flights
+                            .by_key
+                            .insert(key.clone(), InstallInfoFlight { serial, result });
+                        Turn::Lead(serial, answer)
+                    }
+                }
+            };
+            match turn {
+                Turn::Follow(mut result) => {
+                    ctx.log(
+                        Level::Debug,
                         &format!(
-                            "Install info for {app_name} does not include manifest data. Retrying."
+                            "Waiting for the 'legendary info' run already in flight for {app_name}"
                         ),
                     );
+                    let arrived = result
+                        .wait_for(Option::is_some)
+                        .await
+                        .map(|value| value.clone());
+                    // Closed with no value: the leader was dropped, so take another turn.
+                    if let Ok(Some(answer)) = arrived {
+                        return answer;
+                    }
                 }
-                InfoPass::NoManifest => {
-                    return Err(install_info_failure(
-                        app_name,
-                        &format!(
-                            "Error: Install info for {app_name} does not include manifest data after {INFO_RETRIES} retries."
-                        ),
-                    ));
+                Turn::Lead(serial, sender) => {
+                    // Declared after `sender`, so it drops first: the entry is gone before a waiter sees the
+                    // channel close.
+                    let entry = FlightEntry {
+                        ctx,
+                        key: &key,
+                        serial,
+                    };
+                    let answer =
+                        install_info_with_retries(ctx, host, app_name, install_platform, bounds)
+                            .await;
+                    // The entry goes before the answer is sent: a call made from here on is a new flight.
+                    drop(entry);
+                    sender.send_replace(Some(answer.clone()));
+                    return answer;
                 }
             }
         }
     })
+}
+
+/// What a call of [`get_install_info_bounded`] is in its single flight.
+enum Turn {
+    /// Waits for the leader's answer.
+    Follow(watch::Receiver<Option<Result<Json, String>>>),
+    /// Leads the flight with this serial and sends its answer.
+    Lead(u64, watch::Sender<Option<Result<Json, String>>>),
+}
+
+/// The leader's hold on its table entry: dropped with the answer in hand, or with the leader's future.
+struct FlightEntry<'a> {
+    ctx: &'a LegendaryCtx,
+    key: &'a (String, String),
+    serial: u64,
+}
+
+impl Drop for FlightEntry<'_> {
+    fn drop(&mut self) {
+        let mut flights = self.ctx.install_info_flights();
+        if flights
+            .by_key
+            .get(self.key)
+            .is_some_and(|flight| flight.serial == self.serial)
+        {
+            flights.by_key.remove(self.key);
+        }
+    }
+}
+
+/// The retry loop of `getInstallInfo`: passes until one has an answer, or up to three more when one has no manifest.
+async fn install_info_with_retries(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+    install_platform: &str,
+    bounds: &ReadBounds,
+) -> Result<Json, String> {
+    let mut retries_left = INFO_RETRIES;
+    loop {
+        match install_info_pass(ctx, host, app_name, install_platform, bounds).await {
+            InfoPass::Done(answer) => return answer,
+            InfoPass::NoManifest if retries_left > 0 => {
+                retries_left -= 1;
+                ctx.log_as(
+                    Prefix::General,
+                    Level::Warning,
+                    &format!(
+                        "Install info for {app_name} does not include manifest data. Retrying."
+                    ),
+                );
+            }
+            InfoPass::NoManifest => {
+                return Err(install_info_failure(
+                    app_name,
+                    &format!(
+                        "Error: Install info for {app_name} does not include manifest data after {INFO_RETRIES} retries."
+                    ),
+                ));
+            }
+        }
+    }
 }
 
 /// One pass of `getInstallInfo`: the cache check, then one `legendary info` run.

@@ -21,6 +21,7 @@
                 "stalled_other": "Sem progresso de download há {{count}} minutos — a instalação foi interrompida"
             },
             "launch": {
+                "didNotStart": "{{title}} não arrancou. Consulte o registo de arranque (Definições > Registo de Eventos).",
                 "epic": {
                     "credentials": "O seu início de sessão na Epic Games expirou, por isso {{title}} não arrancou. Termine a sessão na Epic Games, inicie-a novamente e prima Jogar.",
                     "loginFailed": "O GameLib não conseguiu iniciar sessão na Epic Games, por isso {{title}} não arrancou. Verifique a sua ligação à internet, ou termine a sessão na Epic Games e inicie-a novamente. Se este jogo puder ser executado offline, ative «Executar o Jogo em Modo Offline» nas suas definições.",
@@ -210,8 +211,6 @@
             "unrevealed": "Não revelado",
             "redeemed": "Resgatada"
         },
-        "activateConfirmBody": "Isto revela a chave — removendo-a permanentemente de Sobressalentes para oferta — e resgata-a na sua conta Steam. Não há como desfazer.",
-        "activateConfirmBodyRevealed": "Isto resgata a sua chave já revelada na sua conta Steam. Não há como desfazer.",
         "activateDismiss": "Cancelar",
         "activatingBody": "A revelar a sua chave e a resgatá-la na Steam — isto leva apenas um instante.",
         "c2Action": "Ir para Sobressalentes para oferta",

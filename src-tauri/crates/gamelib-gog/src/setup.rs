@@ -24,7 +24,8 @@
 //! shutdown token, D-17), and a declined prompt asks whether to try again (only the first button retries; a dismissal
 //! or a shutdown is Cancel). Elsewhere the engine step decides: a refused step skips the setup, a used engine runs it
 //! through Wine in the game's own bottle and releases the engine afterwards, and a skipped or legacy step checks Wine
-//! first (`Purpose::Setup`).
+//! first (`Purpose::Setup`). A setup inside a launch ([`setup_in_launch`]) does none of that: it runs on the engine the
+//! launch already selected.
 //!
 //! **Bus events.** `installAwaitingUser-<app>` (the install stall watchdog's pause) is an install observer call here
 //! (`gamelib_engine::install_observer::awaiting_user`), true before and false after the wait on every path, from a drop
@@ -54,7 +55,7 @@ use gamelib_launch::runner::call_runner::{join_path, RunnerHost};
 use gamelib_launch::runner::wine_path::{wine_path, VariantArg, WinePathArgs};
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
-use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
+use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs, WineCommandResult};
 use gamelib_wine::wine_cmd::env::{EnvSnapshot, GameSettingsView};
 use gamelib_wine::wine_cmd::WineHost;
 use serde::Deserialize;
@@ -124,6 +125,27 @@ impl SetupError {
             SetupError::Redist => "redist-arguments",
             SetupError::Elevation(_) => "elevation",
             SetupError::Step => "step",
+        }
+    }
+
+    /// Whether a later Play of the same install could get past this error. A launch fails only for an error it could
+    /// (CR-02).
+    pub fn retry_can_cure(self) -> bool {
+        match self {
+            // A Wine or engine step (an empty `winepath` answer) can work next time.
+            SetupError::Step => true,
+            // The manifest file could not be read this time.
+            SetupError::Read => true,
+            // The permission prompt was declined or did not start (Windows only, where no mark is written).
+            SetupError::Elevation(_) => true,
+            // The install record holds the same language next time.
+            SetupError::Language => false,
+            // The manifest on disk has the same shape next time.
+            SetupError::Manifest => false,
+            // The redistributable's arguments are the same next time.
+            SetupError::Redist => false,
+            // The manifest queues the same empty command next time.
+            SetupError::EmptyCommand => false,
         }
     }
 }
@@ -254,6 +276,36 @@ fn darwin_release() -> Option<String> {
     None
 }
 
+/// What one setup Wine command came to, as a setup step (IN-03 of 92-REVIEW, delta
+/// `gog-setup-wine-step-not-run-is-a-failed-step`). A command that did not run, or that has no exit code (it could not
+/// be spawned, it was timed out or cancelled, or a signal ended it), is a failed step.
+///
+/// A non-zero exit is one warning and the setup goes on, because redistributable installers exit non-zero on success
+/// (3010 reboot required, 1641, 1638 a newer version present) and failing them would fail the first Play under the
+/// launch hook's retry policy. No line holds the command's output, its parts or a path.
+pub fn wine_step_answer(ctx: &GogCtx, result: &WineCommandResult) -> Result<(), StepFailed> {
+    if !result.ran {
+        log(ctx, Level::Warning, "Setup: a Wine step did not run");
+        return Err(StepFailed);
+    }
+    match result.code {
+        Some(code) if !result.cancelled && !result.timed_out => {
+            if code != 0 {
+                log(
+                    ctx,
+                    Level::Warning,
+                    &format!("Setup: a Wine step exited with code {code}"),
+                );
+            }
+            Ok(())
+        }
+        _ => {
+            log(ctx, Level::Warning, "Setup: a Wine step did not finish");
+            Err(StepFailed)
+        }
+    }
+}
+
 /// The production steps: the real engine, Wine and launch functions over the context.
 pub struct GamelibSetupSteps {
     ctx: GogCtx,
@@ -371,9 +423,9 @@ impl SetupSteps for GamelibSetupSteps {
                 skip_prefix_check: command.skip_prefix_check,
                 ..WineCommandArgs::default()
             };
-            // The TS dropped the result: a refusal is an empty answer, never a throw.
-            run_wine_command(&self.ctx.launch.wine, args, &self.wine_host).await;
-            Ok(())
+            // A refusal is a result, never a throw: `wine_step_answer` decides what counts as a failed step.
+            let result = run_wine_command(&self.ctx.launch.wine, args, &self.wine_host).await;
+            wine_step_answer(&self.ctx, &result)
         })
     }
 }
@@ -827,6 +879,31 @@ pub async fn setup(
     spawn: &dyn ElevatedSpawn,
     request: SetupRequest,
 ) -> Result<SetupOutcome, SetupError> {
+    run_setup(ctx, steps, spawn, request, None).await
+}
+
+/// [`setup`] inside a launch: `launch_settings` is the engine overlay the launch already selected, so there is no engine
+/// step, no Wine check (the launch ran `check_wine_before_launch`) and no release. A second engine step here probed the
+/// bottle again, left a wineserver without WINEMSYNC that the RF1 stop could not end (the launch had already marked the
+/// game running), and its release dropped the launch's selection (G-92.2-2).
+pub async fn setup_in_launch(
+    ctx: &GogCtx,
+    steps: &dyn SetupSteps,
+    spawn: &dyn ElevatedSpawn,
+    request: SetupRequest,
+    launch_settings: &Value,
+) -> Result<SetupOutcome, SetupError> {
+    run_setup(ctx, steps, spawn, request, Some(launch_settings)).await
+}
+
+/// The setup of [`setup`] (`launch_settings` `None`) and [`setup_in_launch`] (`Some`).
+async fn run_setup(
+    ctx: &GogCtx,
+    steps: &dyn SetupSteps,
+    spawn: &dyn ElevatedSpawn,
+    request: SetupRequest,
+    launch_settings: Option<&Value>,
+) -> Result<SetupOutcome, SetupError> {
     let SetupRequest {
         app_name,
         game_info,
@@ -856,6 +933,9 @@ pub async fn setup(
     let stored = steps.game_settings(&app_name);
     if ctx.platform == Platform::Windows {
         return run.run_gog_setup(&stored).await;
+    }
+    if let Some(settings) = launch_settings {
+        return run.run_gog_setup(settings).await;
     }
 
     // On macOS and Linux the setup runs on the engine the step selects, in the game's own bottle. An engine-controlled
@@ -960,6 +1040,16 @@ fn str_of<'a>(value: &'a JsValue, key: &str) -> Option<&'a str> {
 impl Run<'_> {
     fn join(&self, dir: &str, name: &str) -> String {
         join_path(self.windows_paths, dir, name)
+    }
+
+    /// `path` as wine names it. An empty answer is winepath having failed (`wine_path` answers `""` and logs `Couldn't
+    /// get wine path`); a step run with it would write to the wrong place and then count as done, so it fails the setup
+    /// (G-92.2-2; D-13 fix as you go, the TS carried on).
+    async fn windows_path(&self, path: &str, settings: &Value) -> Result<String, SetupError> {
+        match self.steps.wine_path_win(path, settings).await {
+            Ok(answer) if !answer.is_empty() => Ok(answer),
+            _ => Err(SetupError::Step),
+        }
     }
 
     /// `runGogSetup`: collects the steps, then flushes the queued elevated ones once (the flush is in a `finally`, so
@@ -1107,18 +1197,9 @@ impl Run<'_> {
 
         // When there is no scummvm in dependencies, proceed with windows paths.
         if off_windows && !dependencies.iter().any(|d| d.to_lowercase() == "scummvm") {
-            game_support_dir = self
-                .steps
-                .wine_path_win(&game_support_dir, settings)
-                .await
-                .map_err(|_| SetupError::Step)?;
+            game_support_dir = self.windows_path(&game_support_dir, settings).await?;
             if let Some(path) = &game_directory_path {
-                game_directory_path = Some(
-                    self.steps
-                        .wine_path_win(path, settings)
-                        .await
-                        .map_err(|_| SetupError::Step)?,
-                );
+                game_directory_path = Some(self.windows_path(path, settings).await?);
             }
         }
         let directory = text_or_undefined(game_directory_path.as_deref()).to_string();

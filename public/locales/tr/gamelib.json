@@ -20,6 +20,7 @@
                 "stalled_other": "{{count}} dakika boyunca indirme ilerlemesi olmadı — kurulum durduruldu"
             },
             "launch": {
+                "didNotStart": "{{title}} başlamadı. Başlatma günlüğünü kontrol edin (Ayarlar > Günlük).",
                 "epic": {
                     "credentials": "Epic Games oturumunuzun süresi doldu, bu yüzden {{title}} başlamadı. Epic Games'ten çıkış yapın, yeniden giriş yapın ve ardından Oyna'ya basın.",
                     "loginFailed": "GameLib Epic Games'e giriş yapamadı, bu yüzden {{title}} başlamadı. İnternet bağlantınızı kontrol edin veya Epic Games'ten çıkış yapıp yeniden giriş yapın. Bu oyun çevrim dışı çalışabiliyorsa, oyunun ayarlarında Oyunu Çevrim Dışı Çalıştır seçeneğini açın.",
@@ -209,8 +210,6 @@
             "unrevealed": "Açığa çıkarılmadı",
             "redeemed": "Kullanıldı"
         },
-        "activateConfirmBody": "Bu, anahtarı gösterir — Hediyelik yedekler'den kalıcı olarak kaldırır — ve Steam hesabınızda kullanır. Geri alma yoktur.",
-        "activateConfirmBodyRevealed": "Bu, zaten gösterilmiş anahtarınızı Steam hesabınızda kullanır. Geri alma yoktur.",
         "activateDismiss": "İptal",
         "activatingBody": "Anahtarınız gösteriliyor ve Steam'de kullanılıyor — bu sadece bir an sürer.",
         "c2Action": "Hediyelik yedekler'e git",

@@ -23,6 +23,7 @@ export default function FilterStoreFacet() {
     storeFacet,
     setStoreFacet,
     countForStore,
+    totalForStore,
     activeFilterDescriptors
   } = useContext(LibraryContext)
 
@@ -75,6 +76,7 @@ export default function FilterStoreFacet() {
               : (RunnerToStore[value] ?? value)
           }
           count={countForStore(value)}
+          total={totalForStore(value)}
           checked={storeFacet.includes(value)}
           onToggle={() =>
             storeFacet.includes(value)

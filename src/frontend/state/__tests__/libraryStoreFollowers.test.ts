@@ -344,3 +344,111 @@ describe('the push-origin refresh after a version-change clear fetches each sign
     }
   )
 })
+
+// Debug library-empty-after-sign-in (G-92.2-5, G-92.2-6b): the log must say what a library refresh
+// read for GOG and Amazon and what their followers committed, with no account name, id or title.
+describe('the GOG and Amazon library trace lines (G-92.2-5, G-92.2-6b)', () => {
+  const PLANTED_NAME = 'PlantedName-7f3a'
+  const PLANTED_TITLE = 'Planted Game Title'
+
+  let logInfo: jest.SpyInstance
+
+  beforeEach(() => {
+    useAuthState.setState({
+      gogUsername: PLANTED_NAME,
+      amazonUserId: PLANTED_NAME
+    })
+    logInfo = jest
+      .spyOn(window.api, 'logInfo')
+      .mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    logInfo.mockRestore()
+  })
+
+  const lines = (prefix: string): string[] =>
+    logInfo.mock.calls
+      .map(([message]) => String(message))
+      .filter((message) => message.startsWith(prefix))
+
+  const titled = (count: number, runner: GameInfo['runner']): GameInfo[] =>
+    Array.from({ length: count }, (_, i) => ({
+      ...game(`${runner}-${i}`, runner),
+      title: PLANTED_TITLE
+    }))
+
+  it.each([
+    ['gog', 'gog_library', 'games'],
+    ['nile', 'nile_library', 'library']
+  ] as const)(
+    '%s: a scoped refresh logs what it read for that runner only',
+    async (runner, store, key) => {
+      pushCacheWrite(store, key, titled(3, runner))
+
+      await useLibraryState
+        .getState()
+        .refresh(runner, false, undefined, 'store-login')
+
+      expect(lines('[refreshLibrary:read]')).toEqual([
+        `[refreshLibrary:read] runner=${runner} origin=store-login signedIn=true cached=3`
+      ])
+    }
+  )
+
+  it('an all-runner refresh logs both, with the signed-out state as false', async () => {
+    useAuthState.setState({ amazonUserId: undefined })
+
+    await useLibraryState
+      .getState()
+      .refresh(undefined, false, undefined, 'mount')
+
+    expect(lines('[refreshLibrary:read]')).toEqual([
+      '[refreshLibrary:read] runner=gog origin=mount signedIn=true cached=1',
+      '[refreshLibrary:read] runner=nile origin=mount signedIn=false cached=1'
+    ])
+  })
+
+  it.each([
+    ['gog', 'gog_library', 'games'],
+    ['nile', 'nile_library', 'library']
+  ] as const)(
+    '%s: the follower logs one commit, and nothing when the values are unchanged',
+    (runner, store, key) => {
+      disposeFollowers = registerLibraryStoreFollowers()
+
+      pushCacheWrite(store, key, titled(4, runner))
+      // Only the timestamp moves: the follower returns early.
+      pushFromShell({ store, key: `__timestamp.${key}`, value: 'later' })
+
+      expect(lines('[libraryFollow]')).toEqual([
+        `[libraryFollow] runner=${runner} count=4`
+      ])
+    }
+  )
+
+  it('the Epic and Steam followers log no follow line', () => {
+    disposeFollowers = registerLibraryStoreFollowers()
+
+    pushCacheWrite('legendary_library', 'library', titled(2, 'legendary'))
+    pushCacheWrite('steam_library', 'games', titled(2, 'steam'))
+
+    expect(lines('[libraryFollow]')).toEqual([])
+  })
+
+  it('no line carries an account name or a game title', async () => {
+    disposeFollowers = registerLibraryStoreFollowers()
+
+    pushCacheWrite('gog_library', 'games', titled(2, 'gog'))
+    pushCacheWrite('nile_library', 'library', titled(2, 'nile'))
+    await useLibraryState
+      .getState()
+      .refresh(undefined, false, undefined, 'mount')
+
+    expect(lines('[libraryFollow]')).toHaveLength(2)
+    expect(lines('[refreshLibrary:read]')).toHaveLength(2)
+    const logged = JSON.stringify(logInfo.mock.calls)
+    expect(logged).not.toContain(PLANTED_NAME)
+    expect(logged).not.toContain(PLANTED_TITLE)
+  })
+})

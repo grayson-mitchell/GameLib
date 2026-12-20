@@ -22,6 +22,7 @@
                 "stalled_other": "Žádný postup stahování po dobu {{count}} minut — instalace byla zastavena"
             },
             "launch": {
+                "didNotStart": "{{title}} se nespustila. Zkontrolujte protokol spuštění (Nastavení > Protokol).",
                 "epic": {
                     "credentials": "Platnost vašeho přihlášení k Epic Games vypršela, proto se {{title}} nespustila. Odhlaste se z Epic Games, znovu se přihlaste a pak stiskněte Hrát.",
                     "loginFailed": "GameLib se nemohl přihlásit k Epic Games, proto se {{title}} nespustila. Zkontrolujte připojení k internetu nebo se odhlaste z Epic Games a znovu přihlaste. Pokud tato hra umí běžet offline, zapněte v jejím nastavení „Spustit hru offline“.",
@@ -211,8 +212,6 @@
             "unrevealed": "Neodhaleno",
             "redeemed": "Uplatněno"
         },
-        "activateConfirmBody": "Tímto se klíč odhalí — natrvalo se odebere z Darovatelných náhradních klíčů — a uplatní se na vašem účtu Steam. Tuto akci nelze vzít zpět.",
-        "activateConfirmBodyRevealed": "Tímto se uplatní váš již odhalený klíč na vašem účtu Steam. Tuto akci nelze vzít zpět.",
         "activateDismiss": "Zrušit",
         "activatingBody": "Odhalování vašeho klíče a jeho uplatnění na Steam — chvilku to potrvá.",
         "c2Action": "Přejít na Darovatelné náhradní klíče",

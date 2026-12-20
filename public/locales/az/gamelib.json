@@ -20,6 +20,7 @@
                 "stalled_other": "{{count}} dəqiqədir endirmə irəliləmir — quraşdırma dayandırıldı"
             },
             "launch": {
+                "didNotStart": "{{title}} başlamadı. İşəsalma jurnalını yoxlayın (Parametrlər > Giriş).",
                 "epic": {
                     "credentials": "Epic Games hesabına girişinizin müddəti bitib, ona görə {{title}} başlamadı. Epic Games hesabından çıxın, yenidən daxil olun və sonra Oyna düyməsinə basın.",
                     "loginFailed": "GameLib Epic Games hesabına daxil ola bilmədi, ona görə {{title}} başlamadı. İnternet bağlantınızı yoxlayın və ya Epic Games hesabından çıxıb yenidən daxil olun. Bu oyun oflayn işləyə bilirsə, onun parametrlərində «Oyunu Oflayn Çalışın» seçimini aktiv edin.",
@@ -209,8 +210,6 @@
             "unrevealed": "Açılmayıb",
             "redeemed": "Aktivləşdirilib"
         },
-        "activateConfirmBody": "Bu, açarı göstərir — onu Hədiyyə ediləbilən ehtiyatlardan həmişəlik çıxarır — və Steam hesabınızda aktivləşdirir. Geri qaytarmaq mümkün deyil.",
-        "activateConfirmBodyRevealed": "Bu, artıq göstərilmiş açarınızı Steam hesabınızda aktivləşdirir. Geri qaytarmaq mümkün deyil.",
         "activateDismiss": "Ləğv et",
         "activatingBody": "Açarınız göstərilir və Steam-də aktivləşdirilir — bu bir neçə an çəkir.",
         "c2Action": "Hədiyyə ediləbilən ehtiyatlara keç",

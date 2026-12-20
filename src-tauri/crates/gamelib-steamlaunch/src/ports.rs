@@ -392,7 +392,8 @@ impl Signal {
 pub enum Signalled {
     /// The pid's start stamp matched and the signal was sent to that one pid.
     Sent,
-    /// The pid is alive but its start stamp differs: a recycled pid, left alone.
+    /// The pid was left alone: it is alive with another start stamp (a recycled pid), or the OS refused
+    /// the signal (EPERM, access denied).
     NotOurs,
     /// The pid is gone.
     Gone,

@@ -39,6 +39,7 @@ use gamelib_engine::dxvk::{DxvkInstaller, DxvkRequest};
 use gamelib_engine::fallback::prune::{spawn_engine_sweep, ENGINE_SWEEP_BOUND};
 use gamelib_engine::fetch::ReqwestFetch;
 use gamelib_engine::sinks::EngineUi;
+use gamelib_i18n::LiveCatalog;
 use gamelib_proc::spec::SpecProcRunner;
 use gamelib_store::host::StoreHost;
 use gamelib_wine::ctx::WineCtx;
@@ -294,6 +295,10 @@ impl FrontendEmitter for AfterStoreChanges {
 
 /// Builds the context from its parts. Split from [`install`] so a unit test can build one without an
 /// `AppHandle`. Nothing here spawns, connects or waits.
+///
+/// `i18n` is the catalog every notice and dialog of the context resolves through. Without it the app
+/// showed the English default of each one, although the 49 locale files carry the translations
+/// (G-92.2-2).
 pub(crate) fn build_ctx(
     host: Arc<StoreHost>,
     user_data: &Path,
@@ -302,6 +307,7 @@ pub(crate) fn build_ctx(
     emitter: Arc<dyn FrontendEmitter>,
     ui: Arc<dyn EngineUi>,
     shutdown: Shutdown,
+    i18n: LiveCatalog,
 ) -> EngineCtx {
     let clock = Arc::new(SystemClock);
     let emitter: Arc<dyn FrontendEmitter> = Arc::new(AfterStoreChanges {
@@ -331,6 +337,7 @@ pub(crate) fn build_ctx(
     .with_emitter(emitter)
     .with_ui(ui)
     .with_log(Arc::new(engine_log))
+    .with_i18n_source(i18n)
     .with_app_version(native_handlers::app_version())
     .with_dxvk(Arc::new(ShellDxvk::new()))
     .with_default_wine(default_wine_hook(Arc::new(|| std::env::var("PATH").ok())))
@@ -458,6 +465,11 @@ pub(crate) fn install(app: &AppHandle, user_data: &Path) {
     let emitter: Arc<dyn FrontendEmitter> =
         Arc::new(steampoll_dispatch::TauriFrontendEmitter(app.clone()));
     let ui = Arc::new(ShellEngineUi::for_app(app, Arc::clone(&emitter)));
+    // The download queue's catalogue source: the shipped locales, in the profile's language.
+    let (app_root, asset_dir) = steampoll_dispatch::app_root_and_asset_dir(app);
+    let i18n = LiveCatalog::following(app_root.join(asset_dir).join("locales"), || {
+        gamelib_steampoll::profile::SidecarProfile::current().and_then(|profile| profile.language())
+    });
     let ctx = build_ctx(
         Arc::clone(store_boot::host()),
         user_data,
@@ -466,6 +478,7 @@ pub(crate) fn install(app: &AppHandle, user_data: &Path) {
         emitter,
         ui,
         gamelib_core::shutdown::global().clone(),
+        i18n,
     );
     // Shared, so the launch deadline and the process watch can reach the context when they fire (87-51).
     let ctx = ctx.share();
@@ -783,6 +796,7 @@ engine_op_arms! {
 mod tests {
     use super::*;
     use gamelib_engine::dxvk::{DxvkAction, DxvkSource, DxvkTool};
+    use gamelib_i18n::Catalog;
     use gamelib_wine::tools::{WineCall, WineFuture};
 
     /// Keeps the channels pushed through it.
@@ -852,6 +866,10 @@ mod tests {
     }
 
     fn built(emitter: Arc<dyn FrontendEmitter>) -> EngineCtx {
+        built_with(emitter, LiveCatalog::default())
+    }
+
+    fn built_with(emitter: Arc<dyn FrontendEmitter>, i18n: LiveCatalog) -> EngineCtx {
         build_ctx(
             Arc::new(StoreHost::new()),
             Path::new("/fake/userData"),
@@ -860,7 +878,88 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
+            i18n,
         )
+    }
+
+    #[test]
+    fn a_built_context_renders_the_launch_dialog_in_the_users_language() {
+        // G-92.2-2: `build_ctx` chained no catalog, so every Rust dialog answered its English default.
+        let ctx = built_with(
+            Arc::new(Pushes::default()),
+            LiveCatalog::following(shipped_locales(), || Some("fr".to_owned())),
+        );
+        let key = "gamelib:box.error.launch.didNotStart";
+        let default = "{{title}} didn't start. Check the launch log (Settings > Logs).";
+        let mut params = serde_json::Map::new();
+        params.insert("title".to_owned(), Value::String("Hades".to_owned()));
+
+        let text = ctx.i18n.t(key, default, &params);
+
+        let french = Catalog::load(&shipped_locales(), "fr").t(key, default, &params);
+        assert_eq!(text, french);
+        assert!(text.starts_with("Hades ne s'est pas lancé"), "{text}");
+        assert_ne!(text, Catalog::default().t(key, default, &params));
+    }
+
+    fn shipped_locales() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/locales")
+    }
+
+    #[test]
+    fn a_language_change_reaches_the_next_dialog_of_the_same_context() {
+        let language: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some("fr".to_owned())));
+        let setting = Arc::clone(&language);
+        let ctx = built_with(
+            Arc::new(Pushes::default()),
+            LiveCatalog::following(shipped_locales(), move || setting.lock().unwrap().clone()),
+        );
+        let none = serde_json::Map::new();
+        let mut title = serde_json::Map::new();
+        title.insert("title".to_owned(), Value::String("Hades".to_owned()));
+        let did_not_start = || {
+            ctx.i18n.t(
+                "gamelib:box.error.launch.didNotStart",
+                "{{title}} didn't start. Check the launch log (Settings > Logs).",
+                &title,
+            )
+        };
+
+        assert!(
+            did_not_start().starts_with("Hades ne s'est pas lancé"),
+            "{}",
+            did_not_start()
+        );
+
+        *language.lock().unwrap() = Some("de".to_owned());
+
+        assert!(
+            did_not_start().starts_with("Hades wurde nicht gestartet"),
+            "{}",
+            did_not_start()
+        );
+        let german: Value = serde_json::from_str(
+            &std::fs::read_to_string(shipped_locales().join("de/translation.json")).unwrap(),
+        )
+        .unwrap();
+        for (key, default, pointer) in [
+            (
+                "box.error.launchAborted",
+                "Launch aborted",
+                "/box/error/launchAborted",
+            ),
+            (
+                "box.error.cx-bottle-not-found.title",
+                "CrossOver bottle not found",
+                "/box/error/cx-bottle-not-found/title",
+            ),
+        ] {
+            let expected = german.pointer(pointer).and_then(Value::as_str).unwrap();
+            assert_ne!(expected, default, "{key}");
+            assert_eq!(ctx.i18n.t(key, default, &none), expected, "{key}");
+        }
+        // What the GOG product API and install-info reads send.
+        assert_eq!(ctx.i18n.language(), "de");
     }
 
     #[test]
@@ -887,6 +986,7 @@ mod tests {
             Arc::new(Pushes::default()),
             Arc::new(ShellEngineUi::silent(Arc::new(Pushes::default()))),
             Shutdown::new(),
+            LiveCatalog::default(),
         );
         let stale = home
             .root()
@@ -1165,6 +1265,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(recording_ui(emitter, &seen)),
             Shutdown::new(),
+            LiveCatalog::default(),
         );
         let ui = ctx.ui.as_ref().expect("the context has a ui");
         ui.notify("t", "b");
@@ -1194,6 +1295,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(recording_ui(emitter, &seen)),
             Shutdown::new(),
+            LiveCatalog::default(),
         );
         let notice = Notice {
             key: "gog:1",
@@ -1271,6 +1373,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
+            LiveCatalog::default(),
         )
         .with_log(Arc::new(log));
 
@@ -1474,6 +1577,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
+            LiveCatalog::default(),
         ))
     }
 
@@ -1603,6 +1707,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
+            LiveCatalog::default(),
         )
         .with_default_wine(default_wine_hook(Arc::new(move || path.clone())))
         .with_crossover_bin_dir(Arc::new(|| Box::pin(async { None })));
@@ -2127,6 +2232,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             gamelib_core::shutdown::Shutdown::new(),
+            LiveCatalog::default(),
         )
         .with_log(Arc::new(log));
         // The machine running the test may have CrossOver in /Applications: look nowhere.

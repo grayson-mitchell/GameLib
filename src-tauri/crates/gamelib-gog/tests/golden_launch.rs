@@ -19,17 +19,32 @@
 #[allow(dead_code)]
 mod launch_golden;
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use gamelib_engine::launch::step::{SelectArgs, SelectReply};
+use gamelib_engine::testing::FixedClock;
+use gamelib_gog::elevation::{ElevatedFuture, ElevatedSpawn, ElevationError};
 use gamelib_gog::launch::{
     self,
     redmod::{cyberpunk_mods, set_cyberpunk_mod_config},
+    steps::{prefix_updated_hook, LaunchError},
     LaunchArguments, LaunchRequest,
 };
+use gamelib_gog::library::overlay::refresh_installed;
+use gamelib_gog::runner::SeamFuture;
+use gamelib_gog::setup::{SetupSteps, StepFailed, WineCommand};
+use gamelib_gog::stores::{store, GogStore};
 use gamelib_gog::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
+use gamelib_launch::prepare::installed_games;
+use gamelib_launch::runner::call_runner::note_handler_verdict;
+use gamelib_launch::runner::error_handler::HandlerVerdict;
 use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_log::frame::FrameTarget;
-use launch_golden::{build_world, call_value, same_on_host, Sentinels, World};
+use launch_golden::{
+    build_world, build_world_on_clock, call_value, same_on_host, Sentinels, World,
+};
 use serde_json::{json, Value};
 
 /// The text a run that cannot start answers with.
@@ -40,7 +55,7 @@ const LAUNCH_FLOOR: usize = 56;
 /// The tracer case: the native mac launch.
 const TRACER: &str = "launch--darwin--native";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 7] = [
+const DELTAS: [&str; 10] = [
     "gog-redmod-logs-to-the-game-log-under-gog",
     "gog-comet-stopped-on-every-launch-outcome",
     "gog-comet-redacts-tokens-across-chunks",
@@ -48,6 +63,9 @@ const DELTAS: [&str; 7] = [
     "gog-launch-prefix-log-names-no-path",
     "gog-comet-disabled-log-is-not-observed",
     "gog-launch-runner-rejection-text-is-fixed",
+    "gog-launch-setup-runs-on-the-launch-engine",
+    "gog-launch-failure-says-the-game-did-not-start",
+    "gog-launch-setup-failure-launches-or-retries-once",
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -58,12 +76,52 @@ const DELTAS: [&str; 7] = [
 /// named by more than one difference; each one is its own function.
 fn apply_deltas(id: &str, expected: &mut Value) {
     delta_prefix_log(id, expected);
+    delta_setup_on_the_launch_engine(id, expected);
     delta_comet_disabled_log(id, expected);
     delta_run_error_text(id, expected);
     delta_redmod_success(id, expected);
     delta_comet_split_token(id, expected);
     delta_comet_stopped(id, expected);
     delta_redmod_log(id, expected);
+    delta_did_not_start(id, expected);
+}
+
+/// G-92.2-2: a launch that failed before the game ran, or right as it started, says so in one dialog. The TS only
+/// logged it.
+fn delta_did_not_start(id: &str, expected: &mut Value) {
+    if !matches!(
+        id,
+        "launch--darwin--runner-error"
+            | "launch--darwin--comet-killed-after-runner-error"
+            | "launch--darwin--comet-runner-throws"
+    ) {
+        return;
+    }
+    expected["dialogs"] = json!([did_not_start()]);
+    let timeline = expected["timeline"].as_array_mut().expect("timeline");
+    let at = timeline
+        .iter()
+        .rposition(|entry| entry.as_str() == Some("flushLogForwarder"))
+        .expect("the launch's last step");
+    timeline.splice(
+        at..at,
+        [
+            json!("appState.raiseMainWindowForInAppDialog"),
+            json!("frontend showDialog Launch aborted"),
+        ],
+    );
+}
+
+/// The one dialog of a launch that did not start.
+fn did_not_start() -> Value {
+    json!({
+        "title": "Launch aborted",
+        "message": format!(
+            "{} didn't start. Check the launch log (Settings > Logs).",
+            launch_golden::TITLE
+        ),
+        "type": "ERROR",
+    })
 }
 
 /// The general log names no path (Prohibition 1): the line says what happened to the prefix, not where.
@@ -74,6 +132,65 @@ fn delta_prefix_log(id: &str, expected: &mut Value) {
     ) {
         expected["logs"][0]["text"] = json!("Created/Updated Wineprefix");
     }
+}
+
+/// G-92.2-2: the setup inside a launch runs on the engine the launch selected, so neither case asks the engine step or the
+/// Wine check again, and a step that would have refused no longer skips the setup: that case runs it, as the other does.
+fn delta_setup_on_the_launch_engine(id: &str, expected: &mut Value) {
+    let refused = match id {
+        "setup--darwin--prefix-updated" => false,
+        "setup--darwin--engine-refused" => true,
+        _ => return,
+    };
+    const CHANNELS: [&str; 2] = ["engine_launch_select", "launch_check_wine_before_launch"];
+    let rust = expected["rust"].as_array_mut().expect("rust");
+    rust.retain(|call| !CHANNELS.iter().any(|channel| call[0] == json!(channel)));
+    let timeline = expected["timeline"].as_array_mut().expect("timeline");
+    let gone: Vec<usize> = (0..timeline.len())
+        .filter(|at| {
+            CHANNELS
+                .iter()
+                .any(|channel| timeline[*at] == json!(format!("rust {channel}")))
+        })
+        .collect();
+    timeline.retain(|entry| {
+        !CHANNELS
+            .iter()
+            .any(|channel| *entry == json!(format!("rust {channel}")))
+    });
+    for log in expected["logs"].as_array_mut().expect("logs") {
+        let step = log["step"].as_u64().unwrap_or(0) as usize;
+        let before = gone.iter().filter(|at| **at < step).count();
+        log["step"] = json!(step - before);
+    }
+    if !refused {
+        return;
+    }
+    // What running the setup records, read from the recording of the case that ran it.
+    let (_, ran) = case_named("setup--darwin--prefix-updated");
+    let verify = ran["launcherCalls"]
+        .as_array()
+        .and_then(|calls| {
+            calls
+                .iter()
+                .find(|c| c["step"] == json!("verifyWinePrefix"))
+        })
+        .expect("the setup that ran verified its prefix")
+        .clone();
+    expected["launcherCalls"]
+        .as_array_mut()
+        .expect("launcherCalls")
+        .push(verify);
+    let timeline = expected["timeline"].as_array_mut().expect("timeline");
+    let at = timeline
+        .iter()
+        .position(|entry| entry.as_str() == Some("frontend gameStatusUpdate launching"))
+        .expect("the hook's status is on the timeline");
+    timeline.insert(at, json!("launcher.verifyWinePrefix"));
+    // The `no usable engine` line gives way to what the setup says, one step later (after the prefix check).
+    let mut no_manifest = ran["logs"][1].clone();
+    no_manifest["step"] = json!(at + 1);
+    expected["logs"][1] = no_manifest;
 }
 
 /// A disabled comet log sends nothing, so nothing observes the lines the TS writer was handed and dropped.
@@ -614,6 +731,409 @@ async fn every_launch_golden_replays() {
     assert_floor("launch", all.len(), floor);
 }
 
+/// G-92.2-2: a setup inside a launch runs on the engine the launch selected. It asks no engine step of its own and releases
+/// none, whatever a second step would have answered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setup_inside_a_launch_asks_no_engine_step_and_releases_no_engine() {
+    for name in [
+        "setup--darwin--prefix-updated",
+        "setup--darwin--engine-refused",
+    ] {
+        let (id, golden) = case_named(name);
+        let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+        run_entry(&world, &golden).await.unwrap();
+        assert_eq!(
+            (
+                world.records.engine_steps.load(Ordering::SeqCst),
+                world.records.engine_releases.load(Ordering::SeqCst),
+            ),
+            (0, 0),
+            "{id}: (engine steps, engine releases)"
+        );
+    }
+}
+
+/// A setup that only checks its prefix: it runs on the launch's settings, so the engine side is never asked. A setup checks
+/// its prefix once, so `runs` counts the setups. With `hangs`, that check never answers.
+#[derive(Default)]
+struct HookSetup {
+    runs: AtomicUsize,
+    hangs: bool,
+}
+
+impl SetupSteps for HookSetup {
+    fn game_settings(&self, _app_name: &str) -> Value {
+        json!({})
+    }
+
+    fn engine_step<'a>(&'a self, _args: SelectArgs) -> SeamFuture<'a, SelectReply> {
+        unreachable!("a setup inside a launch asks no engine step")
+    }
+
+    fn launch_settings(&self, _key: &str, _stored: &Value) -> Value {
+        unreachable!("the launch settings are handed in")
+    }
+
+    fn end_engine_launch(&self, _key: &str) {
+        unreachable!("a setup inside a launch releases no engine")
+    }
+
+    fn check_wine<'a>(&'a self, _app: &'a str, _settings: &'a Value) -> SeamFuture<'a, bool> {
+        unreachable!("the launch checked its Wine")
+    }
+
+    fn verify_wine_prefix<'a>(
+        &'a self,
+        _settings: &'a Value,
+    ) -> SeamFuture<'a, Result<(), StepFailed>> {
+        self.runs.fetch_add(1, Ordering::SeqCst);
+        if self.hangs {
+            return Box::pin(std::future::pending());
+        }
+        Box::pin(async { Ok(()) })
+    }
+
+    fn wine_path_win<'a>(
+        &'a self,
+        path: &'a str,
+        _settings: &'a Value,
+    ) -> SeamFuture<'a, Result<String, StepFailed>> {
+        Box::pin(async move { Ok(path.to_string()) })
+    }
+
+    fn run_wine_command<'a>(
+        &'a self,
+        _command: WineCommand,
+    ) -> SeamFuture<'a, Result<(), StepFailed>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+struct NoSpawn;
+
+impl ElevatedSpawn for NoSpawn {
+    fn spawn<'a>(&'a self, _args: Vec<String>, _cwd: Option<String>) -> ElevatedFuture<'a> {
+        Box::pin(async { Err(ElevationError::Spawn) })
+    }
+}
+
+/// Runs the launch's prefix hook for the setup case's game, with `installed_games` holding `listed` in a marked folder.
+/// `broken` makes the game's manifest unreadable, so the setup fails. Answers the hook's answer, the file afterwards and
+/// the general log.
+async fn run_hook(broken: bool, listed: &str) -> (Result<(), LaunchError>, String, Vec<Value>) {
+    let (id, golden) = case_named("setup--darwin--prefix-updated");
+    let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+    if broken {
+        // A manifest that is there and cannot be read.
+        std::fs::create_dir_all(world.ctx.paths.manifests_dir.join(&world.app)).unwrap();
+    }
+    let folder = world.roots.root.join("bottle");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(installed_games::FILE_NAME), listed).unwrap();
+
+    let answer = prefix_updated_hook(
+        &world.ctx,
+        &HookSetup::default(),
+        &NoSpawn,
+        false,
+        &world.app,
+        &json!({}),
+        Some(&folder),
+    )
+    .await;
+
+    let file = std::fs::read_to_string(folder.join(installed_games::FILE_NAME)).unwrap();
+    let logs = world.recorded.logs.lock().unwrap().clone();
+    (answer, file, logs)
+}
+
+/// G-92.2-2: the folder was marked before the setup ran. A setup that fails takes the game back out, so the next launch
+/// runs it again; a setup that succeeds leaves the mark.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setup_that_fails_inside_a_launch_takes_the_game_back_out_of_the_folder() {
+    let listed = format!("[\"other\",\"{}\"]", launch_golden::APP);
+
+    let (answer, file, _) = run_hook(true, &listed).await;
+    assert!(answer.is_err(), "the setup was to fail");
+    assert_eq!(file, "[\"other\"]");
+
+    let (answer, file, _) = run_hook(false, &listed).await;
+    assert_eq!(answer, Ok(()));
+    assert_eq!(file, listed);
+}
+
+/// A mark that cannot be taken back is one fixed line with no path, and the setup's own error is still the answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_mark_that_cannot_be_taken_back_is_logged_and_the_setup_error_is_answered() {
+    let (removed, _, _) = run_hook(true, "[]").await;
+    let (answer, file, logs) = run_hook(true, "not json").await;
+
+    assert_eq!(answer, removed);
+    assert_eq!(file, "not json");
+    let line = format!(
+        "Could not take {} back out of the bottle after its setup failed",
+        launch_golden::APP
+    );
+    assert!(
+        logs.iter()
+            .any(|log| log["prefix"] == "Gog" && log["text"] == json!(line)),
+        "{logs:?}"
+    );
+}
+
+/// One world of the setup case and its bottle folder, for a test that plays the game more than once.
+struct HookWorld {
+    world: World,
+    folder: PathBuf,
+}
+
+/// A v2 manifest with nothing to run: its setup succeeds. A test of a success also checks that no line says the game
+/// launched without it, which is what a refused manifest would answer `Ok` with.
+const EMPTY_MANIFEST: &str = r#"{"version":2,"products":[],"dependencies":[]}"#;
+
+impl HookWorld {
+    fn new(manifest: &str) -> HookWorld {
+        let (id, golden) = case_named("setup--darwin--prefix-updated");
+        let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+        let folder = world.roots.root.join("bottle");
+        let this = HookWorld { world, folder };
+        this.set_manifest(manifest);
+        this
+    }
+
+    fn set_manifest(&self, manifest: &str) {
+        let path = self.world.ctx.paths.manifests_dir.join(&self.world.app);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if path.is_dir() {
+            std::fs::remove_dir(&path).unwrap();
+        }
+        std::fs::write(path, manifest).unwrap();
+    }
+
+    /// A manifest that is there and cannot be read: a failure a retry can cure.
+    fn make_the_manifest_unreadable(&self) {
+        let path = self.world.ctx.paths.manifests_dir.join(&self.world.app);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(path).unwrap();
+    }
+
+    /// The record `gogdl import` leaves when it answers no `installedLanguage`.
+    fn remove_the_install_language(&self) {
+        let installed = store(&self.world.ctx, GogStore::Installed).unwrap();
+        let mut list = installed.get("installed").unwrap().to_value();
+        list[0].as_object_mut().unwrap().remove("language").unwrap();
+        installed.set("installed", list.into()).unwrap();
+        refresh_installed(&self.world.ctx);
+    }
+
+    /// The mark the wine prepare writes before it runs the hook: `true` when the game is new to the folder.
+    fn mark(&self) -> bool {
+        installed_games::update(&self.folder, &self.world.app).unwrap()
+    }
+
+    async fn hook(&self, steps: &HookSetup) -> Result<(), LaunchError> {
+        prefix_updated_hook(
+            &self.world.ctx,
+            steps,
+            &NoSpawn,
+            false,
+            &self.world.app,
+            &json!({}),
+            Some(&self.folder),
+        )
+        .await
+    }
+
+    /// One Play, as the wine prepare does it: mark, then the hook only when the mark was new. `None` when no setup ran
+    /// and the launch went straight to the game.
+    async fn play(&self, steps: &HookSetup) -> Option<Result<(), LaunchError>> {
+        if !self.mark() {
+            return None;
+        }
+        Some(self.hook(steps).await)
+    }
+
+    /// Whether the session's table holds a failure for this game and folder. Asking records one, so this is a test's last
+    /// question.
+    fn failed_before(&self) -> bool {
+        self.world
+            .ctx
+            .failed_setups()
+            .failed_before(&self.folder, &self.world.app)
+    }
+
+    fn listed(&self) -> bool {
+        std::fs::read_to_string(self.folder.join(installed_games::FILE_NAME))
+            .unwrap()
+            .contains(&self.world.app)
+    }
+
+    /// The general log's warnings that say the game launches without its setup.
+    fn launched_without_setup(&self) -> Vec<String> {
+        self.world
+            .recorded
+            .logs
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|log| log["level"] == "warning" && log["prefix"] == "Gog")
+            .filter_map(|log| log["text"].as_str().map(str::to_string))
+            .filter(|text| text.contains("launching without it"))
+            .collect()
+    }
+}
+
+/// Two Plays of a game whose setup cannot finish: both reach the game, and the setup runs on the first only.
+async fn plays_twice_and_sets_up_once(game: &HookWorld, category: &str) {
+    let steps = HookSetup::default();
+
+    assert_eq!(game.play(&steps).await, Some(Ok(())), "Play 1");
+    assert!(game.listed(), "the mark is kept");
+    assert_eq!(
+        game.launched_without_setup(),
+        [format!(
+            "Setup for {} cannot finish ({category}); launching without it",
+            game.world.app
+        )]
+    );
+
+    assert_eq!(game.play(&steps).await, None, "Play 2 runs no setup");
+    assert_eq!(steps.runs.load(Ordering::SeqCst), 1);
+}
+
+/// G-92.2-2, CR-02: an install record with no language fails the setup the same way on every Play, so the game launches
+/// without it, on the first Play.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_with_no_install_language_launches_on_the_first_play() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    game.remove_the_install_language();
+    plays_twice_and_sets_up_once(&game, "language").await;
+}
+
+/// The same for a manifest of a shape the walk refuses.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_with_a_refused_manifest_launches_on_the_first_play() {
+    let game = HookWorld::new(r#"{"version":1}"#);
+    plays_twice_and_sets_up_once(&game, "manifest").await;
+}
+
+/// The category line of the launch a Play failed with.
+fn failure(answer: Option<Result<(), LaunchError>>) -> String {
+    answer
+        .expect("a setup ran")
+        .expect_err("the launch was to fail")
+        .general
+}
+
+/// CR-02: a failure a retry can cure fails the launch once. The next one keeps the mark and launches without the setup.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_curable_setup_failure_fails_one_play_then_launches_without_the_setup() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    game.make_the_manifest_unreadable();
+    let steps = HookSetup::default();
+
+    assert_eq!(failure(game.play(&steps).await), "Error: read", "Play 1");
+    assert!(!game.listed(), "the mark is taken back");
+
+    assert_eq!(game.play(&steps).await, Some(Ok(())), "Play 2");
+    assert!(game.listed(), "the mark is kept");
+    assert_eq!(
+        game.launched_without_setup(),
+        [format!(
+            "Setup for {} failed again (read); launching without it",
+            game.world.app
+        )]
+    );
+
+    assert_eq!(game.play(&steps).await, None, "Play 3 runs no setup");
+    assert_eq!(steps.runs.load(Ordering::SeqCst), 2);
+}
+
+/// A setup that succeeds forgets the earlier failure: a later one is a first failure again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_success_forgets_the_earlier_failure() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    game.make_the_manifest_unreadable();
+    let steps = HookSetup::default();
+    assert_eq!(failure(game.play(&steps).await), "Error: read");
+
+    game.set_manifest(EMPTY_MANIFEST);
+    assert_eq!(game.play(&steps).await, Some(Ok(())));
+    assert!(game.listed());
+    assert_eq!(game.launched_without_setup(), Vec::<String>::new());
+
+    // The bottle forgot the game (it was made again), and the setup fails once more.
+    installed_games::remove(&game.folder, &game.world.app).unwrap();
+    game.make_the_manifest_unreadable();
+    assert_eq!(failure(game.play(&steps).await), "Error: read");
+    assert!(!game.listed());
+}
+
+/// WR-27: the funnel drops the launch future when GameLib quits. A setup cut short that way leaves no mark.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_launch_dropped_during_its_setup_takes_the_game_back_out() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    let steps = HookSetup {
+        hangs: true,
+        ..HookSetup::default()
+    };
+    assert!(game.mark());
+
+    let waited = tokio::time::timeout(Duration::from_millis(50), game.hook(&steps)).await;
+
+    assert!(waited.is_err(), "the setup was to hang");
+    assert_eq!(steps.runs.load(Ordering::SeqCst), 1);
+    assert!(!game.listed());
+}
+
+/// WR-27: a setup that returns once shutdown has begun may have been cut short, so the mark is taken back even when this
+/// game already failed once, and the setup's answer passes through.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setup_that_fails_after_shutdown_began_takes_the_mark_back_without_the_bound() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    game.make_the_manifest_unreadable();
+    let steps = HookSetup::default();
+    assert_eq!(failure(game.play(&steps).await), "Error: read");
+
+    game.world.ctx.shutdown().token().cancel();
+
+    assert_eq!(failure(game.play(&steps).await), "Error: read", "Play 2");
+    assert!(!game.listed());
+    assert_eq!(game.launched_without_setup(), Vec::<String>::new());
+    // The table was not written: Play 1's failure is still there.
+    assert!(game.failed_before());
+}
+
+/// A failure that arrives during shutdown is not recorded either.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failure_during_shutdown_is_not_recorded() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    game.make_the_manifest_unreadable();
+    game.world.ctx.shutdown().token().cancel();
+
+    assert_eq!(
+        failure(game.play(&HookSetup::default()).await),
+        "Error: read"
+    );
+
+    assert!(!game.failed_before());
+}
+
+/// The same for a setup that answers Ok: GOG's `run_wine_command` drops the command's result, so a step the quit cut
+/// short can look like it worked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setup_that_succeeds_after_shutdown_began_leaves_no_mark() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    let steps = HookSetup::default();
+    game.world.ctx.shutdown().token().cancel();
+
+    assert_eq!(game.play(&steps).await, Some(Ok(())));
+
+    assert_eq!(steps.runs.load(Ordering::SeqCst), 1);
+    assert!(!game.listed());
+    assert_eq!(game.launched_without_setup(), Vec::<String>::new());
+}
+
 /// The vacuous-pass guard: the manifest counts the files on disk and the floor is the one 92-10 recorded.
 #[test]
 fn the_manifest_counts_the_case_files_and_the_floor_holds() {
@@ -681,7 +1201,7 @@ async fn an_edited_case_fails_each_comparison() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 9] = [
+    const DELTA_CASES: [&str; 11] = [
         "cyberpunk--darwin--redmod-deploy",
         "cyberpunk--win32--redmod-deploy",
         "cyberpunk--darwin--redmod-none-selected-loads-all",
@@ -691,6 +1211,8 @@ fn every_delta_changes_the_case_it_names_and_only_that_one() {
         "setup--darwin--engine-refused",
         "launch--darwin--comet-disable-logs",
         "launch--darwin--comet-runner-throws",
+        "launch--darwin--runner-error",
+        "launch--darwin--comet-killed-after-runner-error",
     ];
     for (id, golden) in cases() {
         let mut expected = golden.clone();
@@ -866,4 +1388,83 @@ async fn redmod_output_is_in_the_game_log_and_not_in_the_general_log() {
     assert!(!general.contains("REDMOD-ERR-MARKER"), "{general}");
     let game_log = values(&world.recorded.writer_lines).to_string();
     assert!(game_log.contains("REDMOD-OUT-MARKER") && game_log.contains("REDMOD-ERR-MARKER"));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The "didn't start" dialog (G-92.2-2)
+// ---------------------------------------------------------------------------------------------------------
+
+const RUNNER_ERROR: &str = "launch--darwin--runner-error";
+
+/// Runs the case with the runner noting `verdict` for the game's run, answering the dialogs shown.
+async fn dialogs_of(world: &World, golden: &Value, verdict: Option<HandlerVerdict>) -> Value {
+    *world.runner.verdict.lock().unwrap() = verdict;
+    let answer = run_entry(world, golden).await.unwrap();
+    assert_eq!(answer["launched"], json!(false));
+    values(&world.recorded.dialogs)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_run_says_the_game_did_not_start_unless_its_handler_already_spoke() {
+    let (id, golden) = case_named(RUNNER_ERROR);
+    for (verdict, want) in [
+        (HandlerVerdict::Shown, json!([])),
+        (HandlerVerdict::Ignored, json!([])),
+        (HandlerVerdict::Nothing, json!([did_not_start()])),
+    ] {
+        let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+        assert_eq!(
+            dialogs_of(&world, &golden, Some(verdict)).await,
+            want,
+            "{verdict:?}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_that_ran_past_the_bound_and_then_failed_gets_no_dialog() {
+    let (id, golden) = case_named(RUNNER_ERROR);
+    let world = build_world_on_clock(
+        &id,
+        &golden,
+        Sentinels::default(),
+        None,
+        std::sync::Arc::new(FixedClock::stepping(1_700_000_000_000, 20_000)),
+    )
+    .unwrap();
+    assert_eq!(dialogs_of(&world, &golden, None).await, json!([]));
+}
+
+/// An install or update under the same abort id may have left a verdict: the launch forgets it before anything can
+/// fail.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_left_over_verdict_does_not_silence_a_launch_that_fails_before_its_run() {
+    let (id, golden) = case_named("launch--darwin--comet-runner-throws");
+    let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+    note_handler_verdict(&world.ctx.launch, &world.app, HandlerVerdict::Shown);
+    assert_eq!(
+        dialogs_of(&world, &golden, None).await,
+        json!([did_not_start()])
+    );
+}
+
+/// Cyberpunk with mods launches as another app id than the app: the verdict is read under the abort id the run names.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_modded_cyberpunk_launch_reads_the_verdict_under_its_abort_id() {
+    let (id, mut golden) = case_named("cyberpunk--darwin--redmod-deploy");
+    golden["reply"][0]["exit"]["code"] = json!(1);
+    for (verdict, want) in [(HandlerVerdict::Shown, 0), (HandlerVerdict::Nothing, 1)] {
+        let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+        let dialogs = dialogs_of(&world, &golden, Some(verdict)).await;
+        assert_eq!(
+            dialogs.as_array().map(Vec::len),
+            Some(want),
+            "{verdict:?}: {dialogs}"
+        );
+        let calls = world.runner.calls.lock().unwrap();
+        let launch = calls.last().expect("the game ran");
+        assert!(launch.command_parts.contains(&"1597316373".to_string()));
+        assert_eq!(launch.abort_id.as_deref(), Some(world.app.as_str()));
+        assert_ne!(world.app, "1597316373");
+    }
 }

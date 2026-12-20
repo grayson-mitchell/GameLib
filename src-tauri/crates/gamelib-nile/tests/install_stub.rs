@@ -4,11 +4,11 @@
 //! a failed one that records nothing, and a cancel that ends a held run and leaves no process.
 //!
 //! The stub is the user's alternative binary (`altNileBin`), as in `runner_stub.rs`; the real 92.2-06 install transcript
-//! (`golden/install/install-real--darwin`'s `delivered`) reaches it as its script. **A pipe may coalesce chunks**, so the frames
-//! are compared with the recorded ones only when the child's run was cut as the recording was (the same count): `golden_install.rs`
-//! pins the recorded cut deterministically, and this test pins that a real child's output reaches the same frames when it is cut
-//! the same way, and always reaches well-formed ones, in order, on both sinks. The log lines of the install and the state it
-//! leaves are asserted either way.
+//! (`golden/install/install-real--darwin`'s `delivered`) reaches it as its script. **A pipe may coalesce chunks**: the stub's
+//! paced writes can reach the runner merged, and a merge can add or change updates, so the frames are not compared here.
+//! `golden_install.rs` pins the recorded cut's exact frames deterministically; this test pins that a real child's whole output
+//! reaches the sink, that its updates are well-formed on both sinks, in order, with percent never going down, and the log
+//! lines and state the install leaves.
 #![cfg(feature = "harness")]
 
 mod replay;
@@ -16,18 +16,117 @@ mod replay;
 use std::time::{Duration, Instant};
 
 use gamelib_core::process::Pipe;
+use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::stream::OutputSink;
 use gamelib_nile::ctx::NileCtx;
 use gamelib_nile::dispatch;
 use gamelib_nile::game::install::stop;
 use gamelib_nile::library;
-use gamelib_nile::runner::CallRunnerSeam;
+use gamelib_nile::parse::progress::{Action, ProgressParser};
+use gamelib_nile::runner::{CallRunnerSeam, NileRunner, SeamFuture};
 use gamelib_nile::testing::golden_cases;
 use serde_json::{json, Value};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use replay::*;
 
 const STUB: &str = env!("CARGO_BIN_EXE_gamelib-nile-stub");
+
+/// The golden whose recorded output the stub replays.
+fn real_install_golden() -> Value {
+    golden_cases("install")
+        .into_iter()
+        .find(|(name, _)| name == "install-real--darwin")
+        .expect("the tracer golden is on disk")
+        .1
+}
+
+fn is_clock(text: &str) -> bool {
+    text.len() == 8
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            2 | 5 => byte == b':',
+            _ => byte.is_ascii_digit(),
+        })
+}
+
+/// The checks on a run's progress updates that hold on every cut the merge test below runs. The parser reads whatever piece
+/// a pipe read returns (TS parity, parse/progress.rs). A real child's reads can merge the stub's writes, and a merge can add
+/// or change updates. So this checks only what the merges keep, and `golden_install.rs` pins the recorded cut's exact frames
+/// (G-92.2-CI-2, run 50469773343).
+fn assert_cut_independent(updates: &[Value]) {
+    assert!(!updates.is_empty(), "no progress update");
+    for update in updates {
+        assert_eq!(update["appName"], APP);
+        assert_eq!(update["runner"], "nile");
+        assert_eq!(update["status"], "installing");
+        let progress = &update["progress"];
+        for field in ["bytes", "eta", "percent", "diskSpeed", "downSpeed"] {
+            assert!(!progress[field].is_null(), "{update}");
+        }
+        assert!(
+            progress["bytes"]
+                .as_str()
+                .is_some_and(|b| b.ends_with("MB")),
+            "{update}"
+        );
+        assert!(progress["eta"].as_str().is_some_and(is_clock), "{update}");
+    }
+    for pair in updates.windows(2) {
+        let percent = |at: usize| pair[at]["progress"]["percent"].as_f64();
+        assert!(
+            percent(0).is_some() && percent(0) <= percent(1),
+            "percent went down: {} then {}",
+            pair[0],
+            pair[1]
+        );
+    }
+}
+
+/// The pipe and text of each piece the runner handed the sink.
+type Pieces = Arc<Mutex<Vec<(Pipe, String)>>>;
+
+/// Records each piece, then passes it on.
+struct RecordingSink {
+    inner: Arc<dyn OutputSink>,
+    pieces: Pieces,
+}
+
+impl OutputSink for RecordingSink {
+    fn chunk(&self, pipe: Pipe, text: &str) {
+        self.pieces.lock().unwrap().push((pipe, text.to_string()));
+        self.inner.chunk(pipe, text);
+    }
+
+    fn spawned(&self, pid: u32) {
+        self.inner.spawned(pid);
+    }
+
+    fn helper_spawned(&self, pid: u32) {
+        self.inner.helper_spawned(pid);
+    }
+}
+
+/// The production seam, with a [`RecordingSink`] around whatever sink a run is handed. It keeps the pieces only, never the
+/// sink, so the run's own sink is still dropped when the run ends.
+struct DrainProbe {
+    real: CallRunnerSeam,
+    pieces: Pieces,
+}
+
+impl NileRunner for DrainProbe {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        host: &'a RunnerHost,
+        sink: Arc<dyn OutputSink>,
+    ) -> SeamFuture<'a, ExecResult> {
+        let sink = Arc::new(RecordingSink {
+            inner: sink,
+            pieces: Arc::clone(&self.pieces),
+        });
+        self.real.run(args, host, sink)
+    }
+}
 
 struct Stub {
     world: World,
@@ -38,11 +137,7 @@ struct Stub {
 impl Stub {
     /// A world over the golden's seed on linux, whose runner is the production seam over the stub.
     fn new(maxed: bool) -> Stub {
-        let cases = golden_cases("install");
-        let (_, golden) = cases
-            .iter()
-            .find(|(name, _)| name == "install-real--darwin")
-            .expect("the tracer golden is on disk");
+        let golden = real_install_golden();
         let mut case = json!({
             "platform": "linux",
             "input": { "seed": golden["input"]["seed"].clone() },
@@ -161,7 +256,6 @@ impl Stub {
 
     /// What nile leaves behind when an install ends: its record of the game. The stub writes it at the end of its run, so the
     /// run, not a seed, is what records the install (WR-14).
-    #[cfg(unix)]
     fn nile_record(&self) -> Value {
         let path = self.world.roots.home.join("Games").join(TITLE);
         json!([{ "id": APP, "version": "1.0.0", "path": path.to_string_lossy(), "size": 3268445776u64 }])
@@ -177,13 +271,17 @@ async fn wait_for(what: &str, bound: Duration, condition: impl Fn() -> bool) {
 }
 
 /// The tracer: a real child prints the real install transcript and the install streams its progress to the renderer and the
-/// install observer, answers done and records the game as installed. A current-thread runtime: the observer recording is
-/// the test thread's own.
-// Unix only: a Windows pipe merges the stub's first paced writes into one read, an all-zero update the recording lacks.
-#[cfg(unix)]
+/// install observer, answers done and records the game as installed. It checks only what pipe merges keep
+/// ([`assert_cut_independent`]) and that the child's whole output reached the sink; it compares no frames with the recording.
+/// A current-thread runtime: the observer recording is the test thread's own.
 #[tokio::test]
 async fn the_real_install_transcript_streams_the_progress_golden_install_pins() {
-    let stub = Stub::new(true);
+    let mut stub = Stub::new(true);
+    let pieces = Pieces::default();
+    stub.world.ctx = stub.world.ctx.clone().with_runner(Arc::new(DrainProbe {
+        real: CallRunnerSeam::new(stub.world.ctx.launch.clone()),
+        pieces: Arc::clone(&pieces),
+    }));
     let host = stub.host(&stub.script_with(0, true, Some(stub.nile_record())), false);
     // Nothing records the game before the run: the child has to write it.
     let _ = std::fs::remove_file(&stub.ctx().paths.installed_json);
@@ -191,6 +289,22 @@ async fn the_real_install_transcript_streams_the_progress_golden_install_pins() 
 
     let answer = dispatch("nile_install", &stub.args(&host), stub.ctx()).await;
     assert_eq!(answer, Ok(json!({ "status": "done" })));
+
+    // The drain: every piece is on stderr and they join back to the whole transcript. A merge never changes the joined text,
+    // so this holds for any cut, and it fails if delivery stops part way.
+    let pieces = pieces.lock().unwrap().clone();
+    assert!(pieces.iter().all(|(pipe, _)| *pipe == Pipe::Stderr));
+    let heard: String = pieces.iter().map(|(_, text)| text.as_str()).collect();
+    let printed: String = delivered_chunks(&stub.case, 0)
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect();
+    assert!(
+        heard == printed,
+        "the runner stopped delivering the child's output, or changed it: {} of {} bytes",
+        heard.len(),
+        printed.len()
+    );
 
     // The argv nile got: the base path, the global worker count, the app.
     let record: Value = serde_json::from_str(
@@ -225,39 +339,11 @@ async fn the_real_install_transcript_streams_the_progress_golden_install_pins() 
         "the observer's payloads follow the renderer's"
     );
     assert!(stub.world.recorder.sidecar_on("nileProgress").is_empty());
-    for update in &sent {
-        assert_eq!(update["appName"], APP);
-        assert_eq!(update["runner"], "nile");
-        assert_eq!(update["status"], "installing");
-        for field in ["bytes", "eta", "percent", "diskSpeed", "downSpeed"] {
-            assert!(!update["progress"][field].is_null(), "{update}");
-        }
-    }
-    let recorded = golden_cases("install")
-        .into_iter()
-        .find(|(name, _)| name == "install-real--darwin")
-        .unwrap()
-        .1["progress"]
-        .clone();
+    assert_cut_independent(&sent);
     println!(
-        "install_stub: {} updates from a real child, {} recorded",
+        "install_stub: {} updates from a real child, in {} pipe pieces",
         sent.len(),
-        recorded.as_array().map_or(0, Vec::len)
-    );
-    // Unconditional (WR-14): a pipe may coalesce chunks, so a real child can send fewer updates than the recording, but every
-    // update it sends is one of the recorded ones, in the recorded order, and the run ends on the recorded last one.
-    let recorded = recorded.as_array().expect("the recorded progress").clone();
-    let mut rest = recorded.iter();
-    for update in &sent {
-        assert!(
-            rest.any(|r| r == update),
-            "an update the recording does not have, or out of its order: {update}"
-        );
-    }
-    assert_eq!(
-        sent.last(),
-        recorded.last(),
-        "the run ends on the recorded last update"
+        pieces.len()
     );
 
     // The log and the state: the record the child wrote is what the install read.
@@ -279,6 +365,43 @@ async fn the_real_install_transcript_streams_the_progress_golden_install_pins() 
         .collect();
     assert_eq!(entries[0]["is_installed"], true);
     assert_eq!(stub.spawned().len(), 1);
+}
+
+/// On any host: the stub test's checks hold on the recorded cut, on every single adjacent merge and on the whole transcript
+/// as one piece, and the frame comparisons it no longer makes did not.
+#[test]
+fn the_stub_checks_hold_for_every_merge_of_the_transcript() {
+    let chunks = delivered_chunks(&real_install_golden(), 0);
+    assert!(chunks.iter().all(|(pipe, _)| *pipe == Pipe::Stderr));
+    let texts: Vec<String> = chunks.into_iter().map(|(_, text)| text).collect();
+    let updates = |pieces: &[String]| -> Vec<Value> {
+        let mut parser = ProgressParser::new();
+        pieces
+            .iter()
+            .filter_map(|piece| parser.on_chunk(piece))
+            .map(|update| update.payload(APP, Action::Installing))
+            .collect()
+    };
+    // The cut with pieces `at` and `at + 1` read as one.
+    let merged = |at: usize| {
+        let mut pieces = texts.clone();
+        let next = pieces.remove(at + 1);
+        pieces[at].push_str(&next);
+        pieces
+    };
+
+    let recorded = updates(&texts);
+    assert_cut_independent(&recorded);
+    for at in 0..texts.len() - 1 {
+        assert_cut_independent(&updates(&merged(at)));
+    }
+    assert_cut_independent(&updates(&[texts.concat()]));
+
+    // The CI case (run 50469773343): chunks 2 and 3 in one read give an extra all-zero first update.
+    let ci = updates(&merged(2));
+    assert_eq!(ci.len(), 167);
+    assert_eq!(ci[0]["progress"]["percent"].as_f64(), Some(0.0));
+    assert!(!recorded.contains(&ci[0]), "{}", ci[0]);
 }
 
 /// A child that exits 1 is the install's error, logged, and nothing is recorded as installed.

@@ -34,6 +34,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+use super::error_handler::HandlerVerdict;
 use super::redact::{
     changed_env_names, file_name_of, get_runner_call_without_credentials, quote_if_necessary,
     redact_parts, reduce_in_text, reduce_part,
@@ -202,10 +203,15 @@ fn app_name_index(parts: &[String], runner: RunnerName) -> Option<usize> {
         }
         // For legendary, the app name comes right after the command.
         RunnerName::Legendary => find(&["launch", "install", "repair", "update"]).map(|i| i + 1),
-        // For nile, the app name is the last command part.
-        RunnerName::Nile => {
-            find(&["launch", "install", "update", "verify"]).map(|_| parts.len().saturating_sub(1))
-        }
+        // For nile, the app name is the last command part before nile's `--` separator; the known-fix
+        // and caller arguments follow it (WR-29).
+        RunnerName::Nile => find(&["launch", "install", "update", "verify"]).map(|word| {
+            let end = parts[word + 1..]
+                .iter()
+                .position(|part| part == "--")
+                .map_or(parts.len(), |i| word + 1 + i);
+            end.saturating_sub(1)
+        }),
         RunnerName::Sideload | RunnerName::Steam => None,
     }
 }
@@ -216,12 +222,24 @@ fn app_name_index(parts: &[String], runner: RunnerName) -> Option<usize> {
 /// runner drops them before the spawn, so a trailing empty part no longer names the empty string for nile, and an
 /// empty part between the command word and the name no longer hides it (quick 261204-9n9,
 /// `app-name-from-filtered-parts` in `golden/runner/deltas.json`).
+///
+/// For nile the name ends at the first `--` after the command word: the arguments past it are the game's, not
+/// the app id (WR-29, `nile-app-name-ends-at-the-separator`).
 pub fn app_name_from_command_parts(parts: &[String], runner: RunnerName) -> String {
     let parts: Vec<String> = parts.iter().filter(|p| !p.is_empty()).cloned().collect();
     app_name_index(&parts, runner)
         .and_then(|i| parts.get(i))
         .cloned()
         .unwrap_or_default()
+}
+
+/// The capture file is named for the app, or for the tracked key when the command names no app.
+fn capture_name_of(app_name: &str, track_key: &str) -> String {
+    if app_name.is_empty() {
+        track_key.to_string()
+    } else {
+        app_name.to_string()
+    }
 }
 
 /// Node's `path.join(dir, bin)` for the plain paths a runner uses: the separator of the platform, empty
@@ -527,6 +545,48 @@ pub fn signal_name(number: i32) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The handler's verdict
+// ---------------------------------------------------------------------------------------------
+
+/// Keeps the strongest verdict of the texts noted under `key`. An empty key notes nothing.
+fn note_verdict_in(tables: &RunnerTables, key: &str, verdict: HandlerVerdict) {
+    if key.is_empty() {
+        return;
+    }
+    let mut verdicts = lock(&tables.handler_verdicts);
+    let kept = verdicts
+        .entry(key.to_string())
+        .or_insert(HandlerVerdict::Nothing);
+    *kept = (*kept).max(verdict);
+}
+
+fn take_verdict_in(tables: &RunnerTables, key: &str) -> HandlerVerdict {
+    lock(&tables.handler_verdicts)
+        .remove(key)
+        .unwrap_or(HandlerVerdict::Nothing)
+}
+
+fn clear_verdict_in(tables: &RunnerTables, key: &str) {
+    lock(&tables.handler_verdicts).remove(key);
+}
+
+/// Notes what the error handler does with a text of the run whose abort id is `key`, as a run does itself; a
+/// test double that answers a result without running the runner calls it in the run's place.
+pub fn note_handler_verdict(ctx: &LaunchCtx, key: &str, verdict: HandlerVerdict) {
+    note_verdict_in(&ctx.runner, key, verdict);
+}
+
+/// The verdict of the runs made under the abort id `key` since it was last taken or cleared, and forgets it.
+pub fn take_handler_verdict(ctx: &LaunchCtx, key: &str) -> HandlerVerdict {
+    take_verdict_in(&ctx.runner, key)
+}
+
+/// Forgets what an earlier run under the abort id `key` left.
+pub fn clear_handler_verdict(ctx: &LaunchCtx, key: &str) {
+    clear_verdict_in(&ctx.runner, key);
+}
+
+// ---------------------------------------------------------------------------------------------
 // The run
 // ---------------------------------------------------------------------------------------------
 
@@ -544,6 +604,8 @@ struct Run {
     runner: RunnerName,
     log_prefix: Prefix,
     skip_error_handler: bool,
+    /// The abort id the call asked for, which its handler verdicts are kept under.
+    verdict_key: String,
     abort: CancellationToken,
     targets: Arc<Mutex<LogTargets>>,
     log_sanitizer: Option<LogSanitizer>,
@@ -645,10 +707,21 @@ fn chunk_callback(
 }
 
 impl Run {
+    /// Hands `error` to the error handler, and keeps what the handler does with it under `verdict_key`.
+    ///
+    /// The result a failed run answers carries none of the output the handler judged (empty stdout, the classified
+    /// message as stderr), so the verdict is kept here for the launch that started the run, under the abort id the
+    /// launch named: the app name parsed from an argv is not always the launch's app (a nile `--` tail, Cyberpunk
+    /// with mods) (G-92.2-2, the 92.2-28 plan check).
     fn error_handler(&self, error: &str) {
         if self.skip_error_handler {
             return;
         }
+        note_verdict_in(
+            &self.ctx.runner,
+            &self.verdict_key,
+            HandlerVerdict::of(error, &self.app_name),
+        );
         match &self.ctx.errors {
             Some(handler) => handler.handle(error, &self.app_name, self.runner),
             // No recorder: the production handler, which tells the user (88.2-09).
@@ -1133,12 +1206,7 @@ pub async fn call_runner(
     for (key, value) in &args.env.0 {
         env.insert(key.clone(), value.clone());
     }
-    // The capture file is named for the app, or for the tracked key when the command names no app.
-    let capture_name = if app_name.is_empty() {
-        track_key.clone()
-    } else {
-        app_name.clone()
-    };
+    let capture_name = capture_name_of(&app_name, &track_key);
 
     let run = Run {
         ctx: ctx.clone(),
@@ -1156,6 +1224,7 @@ pub async fn call_runner(
         runner,
         log_prefix,
         skip_error_handler: args.skip_error_handler,
+        verdict_key: abort_id.clone(),
         abort: abort.clone(),
         targets,
         log_sanitizer: args.log_sanitizer,
@@ -1481,6 +1550,25 @@ mod tests {
     }
 
     #[test]
+    fn the_strongest_handler_verdict_of_a_key_is_kept_until_it_is_taken() {
+        let tables = RunnerTables::new();
+        note_verdict_in(&tables, "a", HandlerVerdict::Ignored);
+        note_verdict_in(&tables, "a", HandlerVerdict::Nothing);
+        assert_eq!(take_verdict_in(&tables, "a"), HandlerVerdict::Ignored);
+        assert_eq!(take_verdict_in(&tables, "a"), HandlerVerdict::Nothing);
+        note_verdict_in(&tables, "a", HandlerVerdict::Nothing);
+        note_verdict_in(&tables, "a", HandlerVerdict::Shown);
+        note_verdict_in(&tables, "a", HandlerVerdict::Ignored);
+        assert_eq!(take_verdict_in(&tables, "a"), HandlerVerdict::Shown);
+        note_verdict_in(&tables, "a", HandlerVerdict::Shown);
+        clear_verdict_in(&tables, "a");
+        assert_eq!(take_verdict_in(&tables, "a"), HandlerVerdict::Nothing);
+        note_verdict_in(&tables, "", HandlerVerdict::Shown);
+        assert_eq!(take_verdict_in(&tables, ""), HandlerVerdict::Nothing);
+        assert_eq!(take_verdict_in(&tables, "never"), HandlerVerdict::Nothing);
+    }
+
+    #[test]
     fn a_claimed_abort_id_is_refused_until_the_claim_drops() {
         let tables = Arc::new(RunnerTables::new());
         let a = claim_in(&tables, "a").expect("a free id is claimed");
@@ -1725,6 +1813,36 @@ mod tests {
             app_name_from_command_parts(&parts(&["", "launch", "app-legendary"]), Legendary),
             "app-legendary"
         );
+    }
+
+    /// Nile's argv builder puts the app id directly before the `--` it adds for the known-fix and caller
+    /// arguments, so the name ends there (WR-29).
+    #[test]
+    fn a_nile_tail_after_the_separator_is_not_the_app_name() {
+        let named = |words: &[&str]| app_name_from_command_parts(&parts(words), RunnerName::Nile);
+        assert_eq!(
+            named(&["launch", "amzn1.app", "--", "-windowed"]),
+            "amzn1.app"
+        );
+        // The tail can hold its own `--`: the first one ends the search.
+        assert_eq!(
+            named(&["launch", "--flag", "amzn1.app", "--", "a", "--", "b"]),
+            "amzn1.app"
+        );
+        // No separator: the last part, as before.
+        assert_eq!(named(&["launch", "amzn1.app"]), "amzn1.app");
+        assert_eq!(named(&["install", "amzn1.app", ""]), "amzn1.app");
+        // Only the command word precedes the separator (the filtered-parts behaviour).
+        assert_eq!(named(&["launch", "--", "x"]), "launch");
+    }
+
+    #[test]
+    fn a_nile_run_with_a_tail_is_captured_under_its_app_id() {
+        let words = parts(&["launch", "amzn1.app", "--", "-windowed"]);
+        let app_name = app_name_from_command_parts(&words, RunnerName::Nile);
+        assert_eq!(capture_name_of(&app_name, "track"), "amzn1.app");
+        // A command that names no app is captured under the tracked key.
+        assert_eq!(capture_name_of("", "track"), "track");
     }
 
     #[test]

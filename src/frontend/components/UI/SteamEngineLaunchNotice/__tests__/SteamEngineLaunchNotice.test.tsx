@@ -728,6 +728,10 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
       'Avernum 6 Avernum 6 closed right after starting without Steam, so it probably needs the Steam app. If Launch without Steam is on for this game, turn it off in its settings: Run > Launch without Steam.'
     ],
     [
+      { kind: 'stop-not-permitted', title: 'Avernum 6' },
+      "Avernum 6 Avernum 6 is still running. GameLib isn't allowed to stop it, so quit it from the game itself."
+    ],
+    [
       { kind: 'uninstall-failed', title: '' },
       "Steam Couldn't finish uninstalling Steam. Some files may remain; try uninstalling again."
     ],

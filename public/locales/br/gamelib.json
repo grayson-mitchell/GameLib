@@ -23,6 +23,7 @@
                 "stalled_other": "Nann kenendigezh pellgargañ abaoe {{count}} munutenn — paouezet eo bet an staliadur"
             },
             "launch": {
+                "didNotStart": "N'eo ket deuet {{title}} da gregiñ. Gwiriit marilh al lañsañ (Arventennoù > Marilhoù).",
                 "epic": {
                     "credentials": "Echu eo ho kennask gant Epic Games, setu n'eo ket deuet {{title}} da gregiñ. Digennaskit diouzh Epic Games, kennaskit en-dro, ha goude-se pouezit war C'hoari.",
                     "loginFailed": "N'eo ket deuet a-benn GameLib da gennaskañ ouzh Epic Games, setu n'eo ket deuet {{title}} da gregiñ. Gwiriekait ho kenstrollad internet, pe digennaskit diouzh Epic Games ha kennaskit en-dro. M'hall ar C'hoari-mañ mont en-dro hep kenstrollad, gweredekait « Rediñ ar c'hoari hep kenstrollad » en e arventennoù.",
@@ -212,8 +213,6 @@
             "unrevealed": "N'eo ket diskuliet",
             "redeemed": "Adprennet"
         },
-        "activateConfirmBody": "Diskouezet e vo an alc'hwez — o vezañ lamet da vat eus ar Rezervoù da reiñ — hag adprennet e vo war ho kont Steam. N'eus disober ebet.",
-        "activateConfirmBodyRevealed": "Adprennañ a ra hoc'h alc'hwez dija diskouezet war ho kont Steam. N'eus disober ebet.",
         "activateDismiss": "Nullañ",
         "activatingBody": "O tiskouez hoc'h alc'hwez hag oc'h adprennañ anezhañ war Steam — un tammig amzer hepken a gemer.",
         "c2Action": "Mont d'ar Rezervoù da reiñ",

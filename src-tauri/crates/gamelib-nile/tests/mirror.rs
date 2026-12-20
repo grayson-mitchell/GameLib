@@ -14,8 +14,8 @@ use gamelib_engine::sinks::EngineUi;
 use gamelib_nile::dispatch;
 use gamelib_nile::library::{install_info, load};
 use gamelib_nile::mirror::{
-    full_pending, overflows, queued, resend_full, snapshot, wait_idle, NILE_LIBRARY_FRAME_CHANNEL,
-    NILE_MIRROR_QUEUE_CAP,
+    fail_next_writer_spawn, full_pending, overflows, queued, resend_full, snapshot, wait_idle,
+    NILE_LIBRARY_FRAME_CHANNEL, NILE_MIRROR_QUEUE_CAP,
 };
 use serde_json::{json, Value};
 
@@ -318,4 +318,38 @@ fn a_stalled_reader_collapses_the_queue_to_one_full_frame() {
         rising.windows(2).all(|w| w[0] < w[1]),
         "revs rise: {rising:?}"
     );
+}
+
+#[test]
+fn a_failed_writer_spawn_owes_one_full_frame_and_the_next_write_sends_it() {
+    let (rig, wire) = observed();
+    seed(&rig, &[("app-1", "One")], &["app-1"]);
+    let ctx = &rig.ctx;
+
+    fail_next_writer_spawn(ctx);
+    load::refresh_installed(ctx);
+    assert!(wire.frames().is_empty(), "no writer, no frame");
+    assert_eq!(queued(ctx), 0);
+    assert!(full_pending(ctx), "one full frame is owed");
+    assert!(!wait_idle(ctx, Duration::from_millis(100)));
+
+    install_info::change_install_path(ctx, "app-1", "/moved/after");
+    settle(&rig);
+    let frames = wire.frames();
+    assert_eq!(frames.len(), 1, "{frames:?}");
+    assert_eq!(frames[0]["kind"], "full");
+    assert_eq!(frames[0]["rev"], snapshot(ctx).rev);
+    assert_eq!(frames[0]["installed"][0]["info"]["path"], "/moved/after");
+    assert!(!full_pending(ctx));
+}
+
+#[test]
+fn a_failed_writer_spawn_holds_no_registrant() {
+    let (rig, _wire) = observed();
+    seed(&rig, &[("app-1", "One")], &["app-1"]);
+    fail_next_writer_spawn(&rig.ctx);
+    load::refresh_installed(&rig.ctx);
+    assert!(full_pending(&rig.ctx), "the forced failure happened");
+    let held = rig.ctx.shutdown().drain(Duration::from_millis(200));
+    assert!(held.is_empty(), "{held:?}");
 }

@@ -14,3 +14,9 @@
   status: fixed in c7deada120 (libraryRig.ts and installRig.ts moved beside the nile oracles, as sideloadRig did in ba07813629; the ratchet passes)
 - `pnpm backend-di-ceilings` fails with new `jestMock` violations in `src/backend/__tests__/settingsParityReport.test.ts`, `src/backend/storeManagers/steam/__tests__/bridgeBottleAdapters.test.ts` and `.../sweepInstallCopies.test.ts`. None is a nile oracle file. Owner: whoever added those mocks.
   status: fixed in the commit after c7deada120 (the seven jest.mock calls are now jest.spyOn on the module namespace; the gate passes). Correction: the gate does not pass vacuously without node_modules. It crashes with exit 1, which an earlier FAIL-line count misread as 0.
+
+## From 92.2-29 (found by reading, not reproduced, not caused by it)
+
+- For a nile launch with known-fix or caller arguments the argv ends in `-- <tail>`, and `call_runner` takes the last part as the run's app name (`app_name_from_command_parts`). The error handler is handed that name, so a handler branch that acts on the app (the "appears to be deleted" force-uninstall question) would act on the tail argument. The did-not-start verdict is unaffected: it is kept under the abort id. Owner: whoever next touches `gamelib-launch/src/runner/call_runner.rs`.
+  status: fixed in f99c16dee6
+  **Fixed in 92.2-33 (WR-29):** nile's app name now ends at the first `--` after the command word, which corrects the three consumers of the name at once: the capture file name (and so the restart re-adoption and cleanup of that file), the error handler's app name, and the abort id a call falls back to when it passes none.

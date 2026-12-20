@@ -1786,6 +1786,7 @@ dependencies = [
  "gamelib-core",
  "gamelib-engine",
  "gamelib-gog",
+ "gamelib-i18n",
  "gamelib-info",
  "gamelib-knownfix",
  "gamelib-launch",
@@ -1992,6 +1993,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

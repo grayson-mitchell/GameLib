@@ -1040,6 +1040,8 @@ pub struct Steps {
     pub rust: Mutex<Vec<Value>>,
     pub prefix_checks: Mutex<Vec<Value>>,
     pub wine_commands: Mutex<Vec<Value>>,
+    /// What the Wine seam answers for a program (keyed by the first command part); a program not named exits 0.
+    wine_answers: BTreeMap<String, Result<i32, StepFailed>>,
     /// The recording's timeline, when a case compares it (`launcher.verifyWinePrefix`, `wine <command>`).
     pub timeline: Mutex<Option<Arc<Recorder>>>,
 }
@@ -1053,8 +1055,16 @@ impl Steps {
             rust: Mutex::new(Vec::new()),
             prefix_checks: Mutex::new(Vec::new()),
             wine_commands: Mutex::new(Vec::new()),
+            wine_answers: BTreeMap::new(),
             timeline: Mutex::new(None),
         }
+    }
+
+    /// The same steps, with `program` answering `answer`: an exit code as it crosses from Wine (0 to 255), or a program
+    /// that did not run.
+    pub fn answering(mut self, program: &str, answer: Result<i32, StepFailed>) -> Steps {
+        self.wine_answers.insert(program.to_string(), answer);
+        self
     }
 
     /// The same steps, noting the prefix check and every wine command on `recorder`'s timeline.
@@ -1167,8 +1177,14 @@ impl SetupSteps for Steps {
     fn run_wine_command<'a>(
         &'a self,
         command: WineCommand,
-    ) -> SeamFuture<'a, Result<(), StepFailed>> {
+    ) -> SeamFuture<'a, Result<i32, StepFailed>> {
         self.event(format!("wine {}", command.command_parts.join(" ")));
+        let answer = command
+            .command_parts
+            .first()
+            .and_then(|program| self.wine_answers.get(program))
+            .copied()
+            .unwrap_or(Ok(0));
         self.wine_commands.lock().unwrap().push(json!({
             "gameSettings": command.game_settings,
             "gameInstallPath": command.game_install_path,
@@ -1177,7 +1193,7 @@ impl SetupSteps for Steps {
             "protonVerb": command.proton_verb,
             "startFolder": command.start_folder,
         }));
-        Box::pin(async { Ok(()) })
+        Box::pin(async move { answer })
     }
 }
 

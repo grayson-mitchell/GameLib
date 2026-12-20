@@ -22,6 +22,7 @@
                 "stalled_other": "Nėra atsisiuntimo pažangos {{count}} minučių — diegimas sustabdytas"
             },
             "launch": {
+                "didNotStart": "{{title}} nebuvo paleistas. Patikrinkite paleidimo žurnalą (Nustatymai > Žurnalas).",
                 "epic": {
                     "credentials": "Jūsų prisijungimo prie Epic Games galiojimas baigėsi, todėl {{title}} nebuvo paleistas. Atsijunkite nuo Epic Games, prisijunkite iš naujo ir paspauskite Žaisti.",
                     "loginFailed": "GameLib nepavyko prisijungti prie Epic Games, todėl {{title}} nebuvo paleistas. Patikrinkite interneto ryšį arba atsijunkite nuo Epic Games ir prisijunkite iš naujo. Jei šis žaidimas gali veikti neprisijungus, jo nustatymuose įjunkite „Paleisti žaidimą kaip neprisijungus“.",
@@ -211,8 +212,6 @@
             "unrevealed": "Neatskleista",
             "redeemed": "Panaudotas"
         },
-        "activateConfirmBody": "Tai atskleidžia raktą — jis visam laikui pašalinamas iš Dovanojamų atsarginių kopijų — ir jį panaudoja jūsų Steam paskyroje. Šio veiksmo atšaukti negalima.",
-        "activateConfirmBodyRevealed": "Tai panaudoja jau atskleistą raktą jūsų Steam paskyroje. Šio veiksmo atšaukti negalima.",
         "activateDismiss": "Atšaukti",
         "activatingBody": "Atskleidžiamas jūsų raktas ir panaudojamas Steam — tai užtruks tik akimirką.",
         "c2Action": "Eiti į Dovanojamas atsargines kopijas",

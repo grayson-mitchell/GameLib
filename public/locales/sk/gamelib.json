@@ -21,6 +21,7 @@
                 "stalled_other": "Žiadny priebeh sťahovania už {{count}} minút — instalácia bola zastavená"
             },
             "launch": {
+                "didNotStart": "{{title}} sa nespustila. Skontrolujte záznam spustenia (Nastavenie > Log).",
                 "epic": {
                     "credentials": "Platnosť vášho prihlásenia do Epic Games vypršala, preto sa {{title}} nespustila. Odhláste sa z Epic Games, znova sa prihláste a potom stlačte Hrať.",
                     "loginFailed": "GameLib sa nemohol prihlásiť do Epic Games, preto sa {{title}} nespustila. Skontrolujte pripojenie k internetu alebo sa odhláste z Epic Games a znova prihláste. Ak táto hra vie bežať offline, zapnite v jej nastaveniach „Spustite hru offline“.",
@@ -211,8 +212,6 @@
             "unrevealed": "Skryté",
             "redeemed": "Uplatnené"
         },
-        "activateConfirmBody": "Týmto sa kľúč odhalí — natrvalo sa odstráni z Darovateľných rezerv — a uplatní sa na vašom účte Steam. Toto sa nedá vrátiť.",
-        "activateConfirmBodyRevealed": "Týmto sa váš už odhalený kľúč uplatní na vašom účte Steam. Toto sa nedá vrátiť.",
         "activateDismiss": "Zrušiť",
         "activatingBody": "Odhaľuje sa váš kľúč a uplatňuje sa na Steam — chvíľku to potrvá.",
         "c2Action": "Prejsť na Darovateľné rezervy",

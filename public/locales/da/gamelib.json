@@ -20,6 +20,7 @@
                 "stalled_other": "Ingen downloadfremgang i {{count}} minutter — installationen blev stoppet"
             },
             "launch": {
+                "didNotStart": "{{title}} startede ikke. Tjek startloggen (Indstillinger > Log).",
                 "epic": {
                     "credentials": "Din Epic Games-login er udløbet, så {{title}} startede ikke. Log ud af Epic Games, log ind igen, og tryk derefter på Spil.",
                     "loginFailed": "GameLib kunne ikke logge ind på Epic Games, så {{title}} startede ikke. Tjek din internetforbindelse, eller log ud af Epic Games og log ind igen. Hvis dette spil kan køre offline, så slå Kør spil offline til i spillets indstillinger.",
@@ -209,8 +210,6 @@
             "unrevealed": "Ikke afsløret",
             "redeemed": "Indløst"
         },
-        "activateConfirmBody": "Dette afslører nøglen — og fjerner den permanent fra Nøgler til foræring — og indløser den på din Steam-konto. Der er ingen fortryd.",
-        "activateConfirmBodyRevealed": "Dette indløser din allerede afslørede nøgle på din Steam-konto. Der er ingen fortryd.",
         "activateDismiss": "Afbryd",
         "activatingBody": "Afslører din nøgle og indløser den på Steam — dette tager kun et øjeblik.",
         "c2Action": "Gå til Nøgler til foræring",

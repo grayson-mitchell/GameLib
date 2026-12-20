@@ -50,6 +50,11 @@ function countFor(state, kind, value) {
 }
 ```
 
+**Store rows show `count / total` (2026-12-19, operator decision).** The first number follows the
+rule above. The second is every game on that store, ignoring the search and all filters, so a
+search left applied reads `0 / 10` rather than `0`. Store rows are never greyed out. Other facet
+rows are unchanged.
+
 ### 3. Filter chips make the state legible
 
 Every active filter renders as a removable chip above the grid, plus **Clear all** when more than

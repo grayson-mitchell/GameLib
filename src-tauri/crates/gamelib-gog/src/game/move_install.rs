@@ -4,8 +4,10 @@
 //! The title's recorded install path and the parent folder the caller chose go to the mover (rsync with `mv -f` as the
 //! fallback, or robocopy). A move that failed answers `{ status: 'error', error }` and logs `Error moving <title> to <path>
 //! <error>`; one that worked records the new path ([`record_install_path`]: the installed record and the library entry) and,
-//! for a Windows build on a host that can run it, runs `setup` again without the redistributables (games.ts:1052-1057). The
-//! renderer is sent `progressUpdate` messages with status `moving` while rsync or robocopy runs.
+//! for a Windows build on a host that can run it, runs `setup` again without the redistributables (games.ts:1052-1057). A setup
+//! that fails then is a warning and the move still answers done (`gog-move-setup-failure-is-a-warning`); one a retry can cure
+//! also takes the game out of the bottle's `installed_games` ([`super::setup_retry`]). The renderer is sent
+//! `progressUpdate` messages with status `moving` while rsync or robocopy runs.
 //!
 //! **The old folder is removed through `gamelib-safety`**, not `rm -rf` (`gog-move-old-folder-delete-through-safety`): what the
 //! request sees is the caller's census joined with the GOG installs this crate holds ([`super::uninstall::joined_known`]), the
@@ -30,16 +32,14 @@ use gamelib_store::json::Json;
 use serde_json::Value;
 
 use super::install::log;
+use super::setup_retry::settle_setup_mark;
 use super::uninstall::{installed_list, is_app, joined_known, protected_roots, RemovalInputs};
 use super::{InstallPorts, Status};
 use crate::ctx::{GogCtx, Platform};
 use crate::library::overlay::{game_info, refresh_installed};
 use crate::library::reads::game_info_or_stub;
 use crate::library::write_installed;
-use crate::setup::{setup, SetupGameInfo, SetupInstall, SetupRequest};
-
-/// The fixed text of a move the TS would have thrown out of: a `setup` that could not run after the files moved.
-pub const FAILED: &str = "gog_move_install:failed";
+use crate::setup::{setup, SetupError, SetupGameInfo, SetupInstall, SetupRequest};
 
 /// The fixed text of an rsync, mv or robocopy that could not be started (the TS rejected with the OS's text).
 pub const COULD_NOT_START: &str = "gog_move_install:could-not-start";
@@ -247,14 +247,28 @@ async fn move_claimed(
         .get("winePrefix")
         .and_then(Value::as_str)
         .is_some_and(|prefix| !prefix.is_empty() && Path::new(prefix).exists());
+    // The move is done once the files are moved and the path recorded: a setup failure after that is reported, not the
+    // move's answer (WR-28, as install does).
     if was_windows_build && (ctx.platform == Platform::Windows || prefix_exists) {
-        run_setup(ctx, app, ports).await?;
+        let result = run_setup(ctx, app, ports).await;
+        if let Err(error) = &result {
+            log(
+                ctx,
+                Level::Warning,
+                &format!(
+                    "Failed to run setup instructions on move for {title} Error: {}",
+                    error.category()
+                ),
+            );
+        }
+        // A setup owed another run gives up its mark, so the next Play runs it (WR-30).
+        settle_setup_mark(ctx, app, &settings, result.err());
     }
     Ok(Status::done())
 }
 
 /// `setup(deps, id, undefined, false)`: the setup of the moved install, without the redistributables.
-async fn run_setup(ctx: &GogCtx, app: &str, ports: &InstallPorts) -> Result<(), String> {
+async fn run_setup(ctx: &GogCtx, app: &str, ports: &InstallPorts) -> Result<(), SetupError> {
     let game_value = game_info_or_stub(ctx, app).to_value();
     let request = SetupRequest {
         app_name: app.to_string(),
@@ -266,7 +280,6 @@ async fn run_setup(ctx: &GogCtx, app: &str, ports: &InstallPorts) -> Result<(), 
     setup(ctx, &*ports.steps, &*ports.elevated, request)
         .await
         .map(|_| ())
-        .map_err(|_| FAILED.to_string())
 }
 
 /// The folder `path` lies in, as the platform writes it (Node's `dirname`): the last separator and what follows are cut, a

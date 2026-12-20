@@ -21,6 +21,7 @@
                 "stalled_other": "Nema napretka preuzimanja {{count}} minuta — instalacija je zaustavljena"
             },
             "launch": {
+                "didNotStart": "{{title}} se nije pokrenula. Provjerite zapisnik pokretanja (Postavke > Log).",
                 "epic": {
                     "credentials": "Vaša prijava na Epic Games je istekla, pa se {{title}} nije pokrenula. Odjavite se s Epic Games, prijavite se ponovno, a zatim pritisnite Igraj.",
                     "loginFailed": "GameLib se nije mogao prijaviti na Epic Games, pa se {{title}} nije pokrenula. Provjerite internetsku vezu ili se odjavite s Epic Games i ponovno prijavite. Ako ova igra može raditi bez internetske veze, uključite „Pokreni igre bez internetske veze“ u njezinim postavkama.",
@@ -210,8 +211,6 @@
             "unrevealed": "Neotkriveno",
             "redeemed": "Iskorišteno"
         },
-        "activateConfirmBody": "Ovo otkriva ključ — trajno ga uklanjajući iz Poklonjivih rezervi — i iskorištava ga na vašem Steam računu. Nema poništavanja.",
-        "activateConfirmBodyRevealed": "Ovo iskorištava vaš već otkriveni ključ na vašem Steam računu. Nema poništavanja.",
         "activateDismiss": "Odustani",
         "activatingBody": "Otkrivanje vašeg ključa i njegovo iskorištavanje na Steamu — to traje samo trenutak.",
         "c2Action": "Idi na Poklonjive rezerve",

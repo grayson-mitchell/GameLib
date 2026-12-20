@@ -20,6 +20,7 @@
                 "stalled_other": "No download progress for {{count}} minutes — the install was stopped"
             },
             "launch": {
+                "didNotStart": "{{title}} didn't start. Check the launch log (Settings > Logs).",
                 "epic": {
                     "credentials": "Your Epic Games sign-in has expired, so {{title}} didn't start. Log out of Epic Games, log in again, then press Play.",
                     "loginFailed": "GameLib couldn't sign in to Epic Games, so {{title}} didn't start. Check your internet connection, or log out of Epic Games and log in again. If this game can run offline, turn on Run offline on the Run tab of its settings.",
@@ -460,12 +461,13 @@
     },
     "humbleKeys": {
         "activate": "Activate",
-        "activateConfirmBody": "This reveals the key — removing it from Giftable spares for good — and redeems it on your Steam account. There's no undo.",
-        "activateConfirmBodyRevealed": "This redeems your already-revealed key on your Steam account. There's no undo.",
+        "activateConfirmClaimBody": "This reveals the key on Humble and adds the game to the Steam account GameLib is signed in to, in one step. A revealed key can no longer be gifted. The key is shown only if Steam doesn't accept it, and it's copied to your clipboard either way. There's no undo.",
+        "activateConfirmFinishBody": "This adds the game to the Steam account GameLib is signed in to, using the key you already revealed. The key is shown only if Steam doesn't accept it, and it's copied to your clipboard either way. There's no undo.",
         "activateConfirmTitle": "Activate this key on Steam?",
         "activatedDone": "Done",
         "activateDismiss": "Cancel",
         "activatedTitle": "Activated",
+        "activateOnSteam": "Activate on Steam",
         "activateWizardTitle": "Activate this key",
         "activatingBody": "Revealing your key and redeeming it on Steam — this only takes a moment.",
         "activatingTitle": "Activating on Steam…",
@@ -578,6 +580,7 @@
         "importDoorLabel": "Locate existing installation…",
         "importExplainer": "Already have this game on disk — from another launcher, or another drive? Point to those files instead of downloading it again.",
         "importSettingsSaveFailedMessage": "GameLib imported {{title}}, but couldn't save the engine or Wine choice you made for it. Check the game's settings before you play. The log has the details.",
+        "installedSize": "Installed",
         "installOptionsLabel": "Install options",
         "pathRejectedBodyImport": "GameLib couldn't import from that location. The source has to be a full folder path with no \"..\" steps in it. Pick the game's folder again.",
         "pathRejectedBodyMove": "GameLib couldn't move this game there. The destination has to be a full folder path with no \"..\" steps in it. Pick the destination folder again.",
@@ -888,6 +891,10 @@
                 "label": "Game language"
             },
             "launchArguments": {
+                "error": {
+                    "loneBackslash": "This ends in a lone backslash. Remove it, or put a character after it.",
+                    "unterminatedQuote": "A quote here is never closed. Add the closing quote."
+                },
                 "help": "Passed to the game executable after its own arguments, for example -nolauncher to skip the launcher in some games.",
                 "label": "Launch arguments"
             },
@@ -1279,6 +1286,9 @@
         "status": {
             "resumeInstall": "Resume Install",
             "resumeInstallHint": "Install incomplete — resume the download in GameLib"
+        },
+        "stop": {
+            "notPermitted": "{{game}} is still running. GameLib isn't allowed to stop it, so quit it from the game itself."
         },
         "uninstall": {
             "checkFailed": "Couldn't check whether {{game}} is running, so it was not uninstalled. Try again.",

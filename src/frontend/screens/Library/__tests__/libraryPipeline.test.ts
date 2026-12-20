@@ -129,25 +129,25 @@ describe('engineWiring passes the UNFILTERED union to every engine call (CR-01)'
   const engineWiringTs = read(ENGINE_WIRING_TS)
 
   // The behavioural proof lives in `__tests__/engineWiring.test.ts`. This is
-  // the structural half: all three engine calls must take the SAME
+  // the structural half: all four engine calls must take the SAME
   // identifier as their first argument, and that identifier must be the
   // untouched parameter -- not a local derived from it. CR-01 was one of
-  // those identifiers being different from the others; asserting all three
+  // those identifiers being different from the others; asserting all four
   // are literally `libraryUnion` is what makes that unrepresentable here.
-  it('filterLibrary and both countFor calls all take `libraryUnion` as their first argument', () => {
+  it('filterLibrary and every countFor call take `libraryUnion` as their first argument', () => {
     expect(engineWiringTs).toMatch(/filterLibrary\(\s*libraryUnion,/)
     const countForCalls =
       engineWiringTs.match(/countFor\(\s*libraryUnion,/g) ?? []
-    expect(countForCalls).toHaveLength(2)
+    expect(countForCalls).toHaveLength(3)
   })
 
-  it('makes exactly those three engine calls and no others', () => {
+  it('makes exactly those four engine calls and no others', () => {
     expect(
       engineWiringTs.match(/filterEngine\.filterLibrary\(/g) ?? []
     ).toHaveLength(1)
     expect(
       engineWiringTs.match(/filterEngine\.countFor\(/g) ?? []
-    ).toHaveLength(2)
+    ).toHaveLength(3)
   })
 
   it('never reassigns libraryUnion -- the list reaching every call is the one the caller passed', () => {

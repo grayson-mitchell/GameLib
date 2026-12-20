@@ -1,6 +1,8 @@
 //! `GOGGame.update` (games.ts 1420-1730) and `getCommandParameters`: an update of an installed GOG title through
 //! `gogdl update`, the install record refreshed from the new install info, the DLC the caller dropped removed through their
-//! uninstallers, and `setup` (without the redistributables) or the Linux post-install script after it.
+//! uninstallers, and `setup` (without the redistributables) or the Linux post-install script after it. A setup that fails then
+//! is a warning and the update still answers done (`gog-update-setup-failure-is-a-warning`); one a retry can cure also takes
+//! the game out of the bottle's `installed_games` ([`super::setup_retry`]).
 //!
 //! The run goes under the app name's abort id, observed, with the per-game `update` log writer. A run that failed answers
 //! `error` after a `done` status update; an aborted run answers `abort` (quirk (a) of 92-11, delta
@@ -23,6 +25,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::install::{failed_run, log};
+use super::setup_retry::settle_setup_mark;
 use super::{
     disk_size, file_size_text, log_writer, run_settings, send_game_status, InstallPorts, Status,
     UpdateOverwrites,
@@ -38,7 +41,7 @@ use crate::library::reads::{game_info_or_stub, installers_of, product_api};
 use crate::library::updates::meta_response;
 use crate::library::write_installed;
 use crate::parse::progress::Action;
-use crate::progress_sink::{clear_baseline, ProgressSink};
+use crate::progress_sink::{clear_baseline, end_failed_run, ProgressSink};
 use crate::redist::{required_redist_list, update_redist, RedistStatus};
 use crate::runner::{run_gogdl, RunOptions};
 use crate::setup::{
@@ -338,10 +341,11 @@ async fn update_claimed(
             &format!("Failed to update {app}: {error}"),
         );
         send_game_status(ctx, app, "done");
-        clear_baseline(ctx, app);
+        // Its baseline is dropped and the saved total kept: a retry may continue the download.
+        end_failed_run(ctx, app);
         return Ok(Status::error(None));
     }
-    // A run that ended is no pause: its baseline is spent (`gog-update-clears-the-resume-baseline`).
+    // A run that finished is no pause: its baseline is spent (`gog-update-clears-the-resume-baseline`).
     clear_baseline(ctx, app);
 
     let mut list = match store(ctx, GogStore::Installed)
@@ -436,7 +440,8 @@ async fn update_claimed(
     write_installed(ctx, list);
     refresh_installed(ctx);
 
-    // A prefix that exists, or a Windows host: the setup an update may owe (without the redistributables).
+    // A prefix that exists, or a Windows host: the setup an update may owe (without the redistributables). The update is done
+    // once the files and record are written: a setup failure after that is reported, not the update's answer (WR-28).
     let game_settings = ports.steps.game_settings(app);
     let prefix_exists = game_settings
         .get("winePrefix")
@@ -454,7 +459,8 @@ async fn update_claimed(
             install_redist: false,
             windows_paths: ports.windows_paths,
         };
-        if let Err(error) = setup(ctx, &*ports.steps, &*ports.elevated, request).await {
+        let result = setup(ctx, &*ports.steps, &*ports.elevated, request).await;
+        if let Err(error) = &result {
             log(
                 ctx,
                 Level::Warning,
@@ -463,8 +469,9 @@ async fn update_claimed(
                     error.category()
                 ),
             );
-            return Err(FAILED.to_string());
         }
+        // A setup owed another run gives up its mark, so the next Play runs it (WR-30).
+        settle_setup_mark(ctx, app, &game_settings, result.err());
     } else if record_platform.as_deref() == Some("linux") {
         super::install::run_post_install(ctx, ports, &record_path).await;
     }

@@ -399,7 +399,9 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // deleted) moved to native.ts, net 0.
     // Phase 98.2 Plan 24 / 98.2-24 (2026-12-20): resetHeroic (shellFiles.ts, the last ShellFilesSync member; the file is
     // deleted) moved to native.ts, net 0.
-    expect(total).toBe(290)
+
+    // Quick 261220-gt0 (2026-12-20): +1 NativeAsync (getInstallFolderSize, a new native `app-shell` channel).
+    expect(total).toBe(291)
     // Floor (Phase 67): originally measured - 6. Re-measured at 290 after quick 261115-tk8's deliberate
     // six-channel deletion and quick 261117-p38's two added channels (288 + 2), so the floor moves
     // 290 -> 284 and the parse-miss margin stays the same 6.

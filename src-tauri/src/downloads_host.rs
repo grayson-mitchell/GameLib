@@ -7,7 +7,8 @@
 //!
 //! **The cancel-delete** removes a folder named by a persisted queue element and a library entry, so neither is trusted:
 //! [`resolve_cancel_folder`] holds the folder strictly inside its root, and the removal itself is `gamelib-safety`'s guarded
-//! one, under the known-installs census and the home folders.
+//! one, under the known-installs census and the home folders. For a legendary install whose folder was removed, it also
+//! deletes legendary's `tmp/<app>.resume`.
 //!
 //! **Steam** is answered by its own crates, in process: the size by the store appdetails read, the head check by
 //! `steaminstall_queue_head_installed` and the cancel-delete by `steaminstall_delete_cancelled`. A Steam install folder can
@@ -113,6 +114,9 @@ pub(crate) trait HostStores: Send + Sync + 'static {
 
     /// Runs one `steaminstall_*` op to its answer. Blocks, so it is called from a plain thread.
     fn steam_install_op(&self, op: &'static str, args: Value) -> Result<Value, String>;
+
+    /// Legendary's on-disk layout, `None` before the legendary context exists.
+    fn legendary_paths(&self) -> Option<gamelib_legendary::ctx::LegendaryPaths>;
 }
 
 /// [`HostStores`] over the process's installed contexts.
@@ -238,6 +242,10 @@ impl HostStores for InstalledStores {
         let ctx = steaminstall_dispatch::op_ctx();
         let settings = steaminstall_dispatch::op_settings().unwrap_or_default();
         gamelib_steaminstall::ops::dispatch(op, ctx.as_ref(), &settings, &[args])
+    }
+
+    fn legendary_paths(&self) -> Option<gamelib_legendary::ctx::LegendaryPaths> {
+        legendary_dispatch::legendary_ctx().map(|ctx| ctx.paths.clone())
     }
 }
 
@@ -523,7 +531,12 @@ impl ShellHost {
                 reasons.join(", ")
             };
             match reply.outcome {
-                Outcome::Removed => return CancelDelete::Done,
+                Outcome::Removed => {
+                    if runner == "legendary" {
+                        self.remove_legendary_resume(app);
+                    }
+                    return CancelDelete::Done;
+                }
                 Outcome::Refused => {
                     self.line(
                         Level::Warning,
@@ -543,6 +556,30 @@ impl ShellHost {
                     return CancelDelete::Refused;
                 }
             }
+        }
+    }
+
+    /// Removes the resume file of a legendary install whose folder was just deleted: its files are gone.
+    fn remove_legendary_resume(&self, app: &str) {
+        let Some(paths) = self.stores.legendary_paths() else {
+            self.line(
+                Level::Warning,
+                &format!(
+                    "Not removing legendary's resume file for {app}: the legendary context is not ready"
+                ),
+            );
+            return;
+        };
+        match gamelib_legendary::disk::resume::remove_resume_file(&paths, app) {
+            Ok(true) => self.line(
+                Level::Info,
+                &format!("Removed legendary's resume file for {app}"),
+            ),
+            Ok(false) => {}
+            Err(category) => self.line(
+                Level::Warning,
+                &format!("Could not remove legendary's resume file for {app} ({category})"),
+            ),
         }
     }
 }
@@ -862,6 +899,7 @@ mod tests {
         /// What a `steaminstall_*` op answers; unset is an error.
         steam_answer: Option<Value>,
         steam_ops: Mutex<Vec<(&'static str, Value)>>,
+        legendary_paths: Option<gamelib_legendary::ctx::LegendaryPaths>,
     }
 
     impl HostStores for FakeStores {
@@ -904,6 +942,9 @@ mod tests {
             self.steam_answer
                 .clone()
                 .ok_or_else(|| "steaminstall:not-ready".to_owned())
+        }
+        fn legendary_paths(&self) -> Option<gamelib_legendary::ctx::LegendaryPaths> {
+            self.legendary_paths.clone()
         }
     }
 
@@ -1212,6 +1253,97 @@ mod tests {
             CancelDelete::Done
         );
         assert!(rig.stores.steam_ops.lock().unwrap().is_empty());
+    }
+
+    /// `rig`'s host with a legendary library entry for `folder_name`, a readable or unreadable census and legendary paths
+    /// under the home, where `tmp/app.resume` is written. Answers the host and that file's path.
+    fn legendary_resume_host(
+        rig: &Rig,
+        folder_name: &str,
+        known: Option<Vec<Known>>,
+    ) -> (ShellHost, PathBuf) {
+        let paths = gamelib_legendary::ctx::LegendaryPaths::derive(
+            rig.home.root(),
+            &rig.home.root().join("tools"),
+            None,
+        );
+        let resume = paths.config_dir.join("tmp").join("app.resume");
+        std::fs::create_dir_all(paths.config_dir.join("tmp")).unwrap();
+        std::fs::write(&resume, b"x").unwrap();
+        let host = ShellHost {
+            stores: Arc::new(FakeStores {
+                game_info: Some(json!({ "folder_name": folder_name })),
+                known,
+                legendary_paths: Some(paths),
+                ..FakeStores::default()
+            }),
+            ..rig.host.clone()
+        };
+        (host, resume)
+    }
+
+    #[test]
+    fn a_legendary_cancel_delete_also_removes_its_resume_file() {
+        let (rig, games) = delete_rig("Game", Some(Vec::new()));
+        let (host, resume) = legendary_resume_host(&rig, "Game", Some(Vec::new()));
+        let other = resume.with_file_name("other.resume");
+        std::fs::write(&other, b"x").unwrap();
+        let element = element("legendary", &games.to_string_lossy(), "Windows");
+        assert_eq!(block(host.cancel_delete(element)), CancelDelete::Done);
+        assert!(!games.join("Game").exists());
+        assert!(!resume.exists());
+        assert!(other.exists());
+    }
+
+    #[test]
+    fn a_refused_legendary_cancel_delete_keeps_the_resume_file() {
+        let (rig, games) = delete_rig("Game", None);
+        let (host, resume) = legendary_resume_host(&rig, "Game", None);
+        let element = element("legendary", &games.to_string_lossy(), "Windows");
+        assert_eq!(block(host.cancel_delete(element)), CancelDelete::Refused);
+        assert!(games.join("Game").join("data.bin").exists());
+        assert!(resume.exists());
+    }
+
+    #[test]
+    fn a_cancel_delete_that_deletes_nothing_keeps_legendarys_resume_file() {
+        for (case, runner, kind, folder_name) in [
+            ("a gog install", "gog", "install", "Game"),
+            ("a legendary update", "legendary", "update", "Game"),
+            ("no folder name", "legendary", "install", ""),
+        ] {
+            let (rig, games) = delete_rig(folder_name, Some(Vec::new()));
+            let (host, resume) = legendary_resume_host(&rig, folder_name, Some(Vec::new()));
+            let mut element = element(runner, &games.to_string_lossy(), "Windows").to_value();
+            element["type"] = json!(kind);
+            assert_eq!(
+                block(host.cancel_delete(Json::from(element))),
+                CancelDelete::Done,
+                "{case}"
+            );
+            assert!(resume.exists(), "{case}");
+        }
+    }
+
+    #[test]
+    fn a_resume_file_that_cannot_be_removed_is_logged_without_a_path() {
+        let (rig, games) = delete_rig("Game", Some(Vec::new()));
+        let (host, resume) = legendary_resume_host(&rig, "Game", Some(Vec::new()));
+        // A directory where the file would be: `remove_file` fails on it.
+        std::fs::remove_file(&resume).unwrap();
+        std::fs::create_dir(&resume).unwrap();
+        let element = element("legendary", &games.to_string_lossy(), "Windows");
+        assert_eq!(block(host.cancel_delete(element)), CancelDelete::Done);
+        let lines = rig.seen.lines();
+        let warnings = lines
+            .iter()
+            .filter(|line| {
+                line.starts_with("Warning Could not remove legendary's resume file for app (")
+            })
+            .count();
+        assert_eq!(warnings, 1, "{lines:?}");
+        let home = rig.home.root().to_string_lossy().into_owned();
+        assert!(!lines.iter().any(|line| line.contains(&home)), "{lines:?}");
     }
 
     #[test]

@@ -12,10 +12,10 @@ last_activity_desc: Phase 98.2 execution started
 state_head: c6619f22fd546e0d350c724e5674c1ee3f67358a
 progress:
   total_phases: 47
-  completed_phases: 31
-  total_plans: 973
-  completed_plans: 966
-  percent: 66
+  completed_phases: 32
+  total_plans: 988
+  completed_plans: 981
+  percent: 68
 ---
 
 # Project State
@@ -82,7 +82,9 @@ Status: Phase complete — ready for verification
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
-Progress: [███████████████████░] 334/344 plans ([███████░░░] 66%)
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
+
+Phase 92.3 (Amazon and sideload cut-over, ManagerHooks deletion and the gate): COMPLETE 2026-12-20, verification passed (STO-03 Complete), merged from main
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -1025,6 +1027,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.2 P20 | one session | 3 tasks | 13 files |
 | Phase 97.3 P18 | 38 min | 3 tasks | 26 files |
 | Phase 97.3 P19 | 61min | 2 tasks | 22 files |
+| Phase 92.2 P37 | 6min | 3 tasks | 3 files |
 | Phase 98 P02 | 55 min | 3 tasks | 9 files |
 | Phase 98 P03 | 20 min | 3 tasks | 8 files |
 | Phase 98 P04 | 7 min | 2 tasks | 36 files |
@@ -2517,6 +2520,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.3]: 97.3-18: lint errors and 11 darwin clippy warnings inherited from main (92.3) left unfixed and no ceiling raised; logged in the phase deferred-items.md
 - [Phase 97.3]: battery_head for the live gate is 6fa711666e; only the named known-noise tests failed on it
 - [Phase 97.3]: 97.3-19 ran pnpm test with a scratch lsof wrapper: an unscoped lsof never returns on this machine while processes are wedged (deferred-items.md)
+- [Phase 92.2]: Plan 37: G-92.2-CI-2 fixed in the tests only (gog rig plain root, nile install_stub cut-independent); three-OS CI proof is owed to a human-gated push of main
 - [Phase 98]: 98-02: schedule rows are dated by the function that reaches them; the router stop() (kill channel) is 98.3, quit-handler wiring 98.4, generic boot wiring and mirrors 98.5; three rows stay 98 (98-05, 98-06, 98-09)
 - [Phase 98]: 98-03: router Game classes are 98.4 (protocol.ts and the quit handler read getGame().getGameInfo()), Epic and GOG library routers 98.5 (mirror frames), stop/repair and the bridge, bottle and lease rows 98.3; the Steam session shim object waits for the quit handler's releaseForShutdown (98.4); 11 rows stay 98 for 98-06, 98-10, 98-11, 98-12
 - [Phase 98]: 98-04: connectivity lives in gamelib-app as a pure Event/Effect machine; the shell arms the 15 s watch and one-second countdown itself, and the machine issues the round and timer ids that events echo back
@@ -2878,6 +2882,26 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261217-uns | Fix open 95.1 review findings (IN-06 skipped) | 2026-12-17 | d62e5b73ff | — | [261217-uns-fix-open-95-1-review-findings](./quick/261217-uns-fix-open-95-1-review-findings/) |
 | 261217-vml | Retire expired D-13 DRM gate test; drop unreachable bottle-guard comparison | 2026-12-17 | f84e33a06d | — | [261217-vml-retire-stale-drm-gate-and-drop-unreachab](./quick/261217-vml-retire-stale-drm-gate-and-drop-unreachab/) |
 | 261218-a7h | T-93-12: reject install and update requests whose two runner fields differ | 2026-12-18 | e6fca1750c | — | [261218-a7h-t-93-12-reject-install-and-update-reques](./quick/261218-a7h-t-93-12-reject-install-and-update-reques/) |
+| 261218-mkn | G-93-2: fix four Windows clippy warnings in phase-93 files | 2026-12-18 | d5491ce872 | — | [261218-mkn-g-93-2-fix-four-windows-clippy-warnings-](./quick/261218-mkn-g-93-2-fix-four-windows-clippy-warnings-/) |
+| 261220-gsl | A failing Wine setup step counts as a finished GOG setup | 2026-12-20 | 2f50c8bb74 | — | .planning/quick/261220-gsl-a-failing-wine-setup-step-counts-as-a-finished-gog-setup-tod |
+| 261220-gsm | GOG setup that fails after a move or update is never run again | 2026-12-20 | 2ad4f932ec | — | .planning/quick/261220-gsm-gog-setup-that-fails-after-a-move-or-update-is-never-run-aga |
+| 261220-gsn | GOG product API is sent pt_BR, zh_Hans and nb_NO as its locale | 2026-12-20 | 3f78a03bce | — | .planning/quick/261220-gsn-gog-product-api-is-sent-pt-br-zh-hans-and-nb-no-as-its-local |
+| 261220-gso | Some GOG request builders interpolate identifiers into URLs without encoding | 2026-12-20 | 97d25d1b57 | — | .planning/quick/261220-gso-some-gog-request-builders-interpolate-identifiers-into-urls |
+| 261220-gsp | A failed GOG mirror-writer thread spawn silently drops frames with no resend | 2026-12-20 | 789e394129 | — | .planning/quick/261220-gsp-a-failed-gog-mirror-writer-thread-spawn-silently-drops-frame |
+| 261220-gsq | Cancelling an Epic install with delete leaves legendary's tmp/<appName>.resume until a later cleanup | 2026-12-20 | 1c769c6d1d | — | .planning/quick/261220-gsq-cancelling-an-epic-install-with-delete-leaves-legendary-s-tm |
+| 261220-gsr | An Epic import logs `Importing <appName>.` twice for one `legendary import` run | 2026-12-20 | 3a2b93819c | — | .planning/quick/261220-gsr-an-epic-import-logs-importing-appname-twice-for-one-legendar |
+| 261220-gss | One game page runs `legendary info` for the same title two to four times at once | 2026-12-20 | c8d9b33a9e | — | .planning/quick/261220-gss-one-game-page-runs-legendary-info-for-the-same-title-two-to |
+| 261220-gst | The EA and Ubisoft installers are downloaded from a fixed URL and run on Windows with no hash or signature check | 2026-12-20 | 1de3062bba | — | .planning/quick/261220-gst-the-ea-and-ubisoft-installers-are-downloaded-from-a-fixed-ur |
+| 261220-gsu | The EOS overlay panel offers Update right after a fresh install, so Check for updates is not reachable | 2026-12-20 | 9c1e0e41f0 | — | .planning/quick/261220-gsu-the-eos-overlay-panel-offers-update-right-after-a-fresh-inst |
+| 261220-gsw | The Steam-key activation modal says 'this will only take a moment' with no progress indicator (the reveal alone took 11 s) | 2026-12-20 | 424c0a4894 | — | .planning/quick/261220-gsw-the-steam-key-activation-modal-says-this-will-only-take-a-mo |
+| 261220-gsx | A Steam key's one-click Activate reveals the key and redeems it into Steam, and the label does not say so | 2026-12-20 | c066cdd782 | — | .planning/quick/261220-gsx-a-steam-key-s-one-click-activate-reveals-the-key-and-redeems |
+| 261220-gsy | Remove the global Humble Bundle session-expired toast: the per-screen banners and the Login tile already cover every Humble surface | 2026-12-20 | 928b3220cc | — | .planning/quick/261220-gsy-remove-the-global-humble-bundle-session-expired-toast-the-pe |
+| 261220-gsz | The game page's Stop button turns back into Play at once, so a double-click on Stop relaunches the game | 2026-12-20 | dc29289ad4 | — | .planning/quick/261220-gsz-the-game-page-s-stop-button-turns-back-into-play-at-once-so |
+| 261220-gt0 | Show "Installed" size on the install screen when install files already exist | 2026-12-20 | fa3f45fe9e | — | .planning/quick/261220-gt0-show-installed-size-on-the-install-screen-when-install-files |
+| 261220-gt1 | Validate launch-option quoting in the game settings dialog, so an unterminated quote is caught where it is typed | 2026-12-20 | 1f615d5168 | — | .planning/quick/261220-gt1-validate-launch-option-quoting-in-the-game-settings-dialog-s |
+| 261220-kck | Steam Stop treats a pid that refuses SIGTERM with EPERM as no process | 2026-12-20 | ba78abce15 | — | .planning/quick/261220-kck-steam-stop-treats-a-pid-that-refuses-sigterm-with-eperm-as-n |
+| 261220-kcl | Steam launch watch on win32 with no install folder sends no status frame at all | 2026-12-20 | fdab531f47 | — | .planning/quick/261220-kcl-steam-launch-watch-on-win32-with-no-install-folder-sends-no |
+| 261220-kcm | Steam direct launch sends done with no playing when the spawn never started | 2026-12-20 | 137fac7727 | — | .planning/quick/261220-kcm-steam-direct-launch-sends-done-with-no-playing-when-the-spaw |
 
 ## Deferred Items
 

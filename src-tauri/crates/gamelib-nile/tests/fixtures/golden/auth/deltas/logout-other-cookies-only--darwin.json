@@ -1,0 +1,75 @@
+{
+  "family": "auth",
+  "case": "logout-other-cookies-only--darwin",
+  "platform": "darwin",
+  "delta": "nile-logout-cookie-failure-answers-error",
+  "note": "Rust delta golden: the jar holds 62 cookies of other sites and none for amazon.com (the 2026-12-18 gate run). The census counted only the whole jar, so removing 0 cookies was answered as cookies-remain. There is nothing of Amazon's to remove, so the sign-out is clean.",
+  "entry": "NileUser.logout",
+  "input": {
+    "cookieJar": 62,
+    "cookieMatched": 0,
+    "verifiedDeleted": 0
+  },
+  "reply": [
+    {
+      "label": "synthetic: the sign-out succeeds",
+      "argv": [
+        "auth",
+        "--logout"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "auth",
+        "--logout"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-logout"
+    }
+  ],
+  "result": {
+    "returned": null
+  },
+  "state": {},
+  "frames": [
+    [
+      "nileSignInChanged",
+      {
+        "kind": "signedOut"
+      }
+    ]
+  ],
+  "epoch": 1,
+  "seamCalls": [
+    {
+      "op": "cookiesForDomain",
+      "label": "amazon-cookie-clear-no-window",
+      "domain": "amazon.com"
+    },
+    {
+      "op": "clearCookies",
+      "label": "amazon-cookie-clear-no-window",
+      "domain": "amazon.com"
+    }
+  ],
+  "log": [
+    "INFO Nile: Amazon logout: cleared 0 cookie(s) for amazon.com"
+  ]
+}

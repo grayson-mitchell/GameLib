@@ -1,7 +1,7 @@
 {
   "locale": "hr",
   "model": "claude-sonnet-5",
-  "filledAt": "2026-12-09T13:26:17.988Z",
+  "filledAt": "2026-12-18T18:04:32.334Z",
   "keys": [
     "about.license",
     "about.navLabel",
@@ -16,6 +16,7 @@
     "box.error.install.stalled_few",
     "box.error.install.stalled_one",
     "box.error.install.stalled_other",
+    "box.error.launch.didNotStart",
     "box.error.launch.epic.credentials",
     "box.error.launch.epic.loginFailed",
     "box.error.launch.epic.network",
@@ -100,8 +101,6 @@
     "gamepage.wineLabel",
     "humble.lessThanAMinute",
     "humbleKeys.activate",
-    "humbleKeys.activateConfirmBody",
-    "humbleKeys.activateConfirmBodyRevealed",
     "humbleKeys.activateConfirmTitle",
     "humbleKeys.activateDismiss",
     "humbleKeys.activateWizardTitle",

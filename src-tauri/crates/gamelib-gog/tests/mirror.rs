@@ -13,8 +13,8 @@ use gamelib_engine::sinks::EngineUi;
 use gamelib_gog::dispatch;
 use gamelib_gog::library::overlay;
 use gamelib_gog::mirror::{
-    full_pending, overflows, queued, resend_full, snapshot, wait_idle, FULL_FRAME_LOG,
-    GOG_MIRROR_FRAME_CHANNEL, GOG_MIRROR_QUEUE_CAP,
+    fail_next_writer_spawn, full_pending, overflows, queued, resend_full, snapshot, wait_idle,
+    FULL_FRAME_LOG, GOG_MIRROR_FRAME_CHANNEL, GOG_MIRROR_QUEUE_CAP,
 };
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_store::json::Json;
@@ -544,4 +544,52 @@ async fn the_snapshot_op_answers_what_the_frames_carry() {
         dispatch("gog_library_snapshot", &[json!(1)], &q.ctx).await,
         Err("gog_library_snapshot:bad-args".to_string())
     );
+}
+
+#[test]
+fn a_failed_writer_spawn_owes_one_full_frame_and_the_next_write_sends_it() {
+    let (q, ui) = with_ui();
+    q.ctx
+        .library()
+        .lock()
+        .library
+        .insert("1000000001".to_string(), library_entry("1000000001"));
+    fail_next_writer_spawn(&q.ctx);
+    set_installed(&q, vec![installed_entry("1000000001", "1.0")]);
+    overlay::refresh_installed(&q.ctx);
+    assert!(ui.library_frames().is_empty(), "no writer, no frame");
+    assert_eq!(queued(&q.ctx), 0);
+    assert!(full_pending(&q.ctx), "one full frame is owed");
+    assert!(!wait_idle(&q.ctx, Duration::from_millis(100)));
+
+    set_installed(&q, vec![installed_entry("1000000001", "2.0")]);
+    overlay::refresh_installed(&q.ctx);
+    assert!(wait_idle(&q.ctx, BOUND));
+    let frames = ui.library_frames();
+    assert_eq!(frames.len(), 1, "{frames:?}");
+    assert_eq!(frames[0]["full"], true);
+    assert_eq!(frames[0]["installed"][0]["info"]["version"], "2.0");
+    assert_eq!(frames[0]["games"][0]["is_installed"], true);
+    assert_eq!(frames[0]["rev"], snapshot(&q.ctx).rev);
+    assert!(!full_pending(&q.ctx));
+    let full_lines = q
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|l| l.text.starts_with(FULL_FRAME_LOG))
+        .count();
+    assert_eq!(full_lines, 1);
+}
+
+#[test]
+fn a_failed_writer_spawn_holds_no_registrant() {
+    let (q, _ui) = with_ui();
+    fail_next_writer_spawn(&q.ctx);
+    set_installed(&q, vec![installed_entry("1000000001", "1.0")]);
+    overlay::refresh_installed(&q.ctx);
+    assert!(full_pending(&q.ctx), "the forced failure happened");
+    let held = q.ctx.shutdown().drain(Duration::from_millis(200));
+    assert!(held.is_empty(), "{held:?}");
 }

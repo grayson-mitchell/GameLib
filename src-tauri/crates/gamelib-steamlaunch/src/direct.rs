@@ -1112,7 +1112,8 @@ pub fn direct_launch_verdict(
 pub enum DirectLaunchOutcome {
     /// The game started (the launch answers `true`); its exit is reported when it comes.
     Started,
-    /// The game never started; the `direct-launch-failed` notice was pushed (the launch answers `false`).
+    /// The game never started; the `direct-launch-failed` notice was pushed and no status frame was sent
+    /// (the launch answers `false`).
     NotStarted,
     /// Nothing to launch without Steam: the router runs the normal Steam launch (`viaSteam(reason)`).
     ViaSteam { reason: String },
@@ -1231,8 +1232,9 @@ pub fn report_early_exit(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, elaps
 /// `launchMacNativeWithoutSteam`: starts the plan's binary when it is inside the install folder and
 /// exists, in the plan's working folder when that is inside the install folder too, else the binary's
 /// own. `true` once it started: `playing` is sent then, and `done` when it ends, with the needs-Steam
-/// notice when it ended on its own inside [`DIRECT_LAUNCH_EARLY_EXIT_MS`]. `false` when it never did
-/// (`done` is still sent for a failed spawn).
+/// notice when it ended on its own inside [`DIRECT_LAUNCH_EARLY_EXIT_MS`]. `false` when it never did (a
+/// refusal or a failed spawn): no status frame is sent. The caller pushes the `direct-launch-failed`
+/// notice, and on a Play the funnel's own terminal `done` closes the `launching` status.
 ///
 /// A game whose install folder declares a launcher ([`KNOWN_LAUNCHERS`]) hands the follow that launcher and
 /// the leader's start stamp, so processes the launcher starts after the launch are followed too; its early
@@ -1375,7 +1377,6 @@ pub fn launch_mac_native_without_steam(
         Err(e) => {
             drop(announced);
             log::warn!("direct launch of appId {app_id} failed: {e}");
-            send_status(ctx, app_id, "done");
             false
         }
     }

@@ -53,7 +53,7 @@ now provably the real one, not merely the originally-transcribed one.
 
 | | Count |
 |---|---:|
-| Unique channels | 254 |
+| Unique channels | 255 |
 | Ported to sidecar | 99 |
 | **Unported** | **159** |
 
@@ -792,3 +792,13 @@ is no Electron leg.
 
 **Unique channels raised 253 → 254, Ported to sidecar raised 98 → 99 (debug play-here-other-device, 2026-11-30):**
 both numbers moved together by +1 and `Unported` (159) is unchanged.
+
+## Quick 261220-gt0 — installed size on the install dialog (1 channel) — **NATIVE**
+
+`getInstallFolderSize` is BRAND NEW, invoke-kind (`makeHandlerInvoker`, `src/preload/api/misc.ts`),
+served natively by the Rust shell (`src-tauri/src/native_handlers.rs`), never by the sidecar. There is
+no Electron leg.
+
+`getInstallFolderSize`
+
+**Unique channels raised 254 → 255 (quick 261220-gt0, 2026-12-20):** `Ported to sidecar` is unchanged.

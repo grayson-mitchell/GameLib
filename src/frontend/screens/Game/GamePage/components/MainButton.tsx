@@ -33,15 +33,23 @@ interface Props {
   handleInstall: (
     is_installed: boolean
   ) => Promise<void | { status: 'done' | 'error' | 'abort' }>
+  stopping?: boolean
 }
 
-const MainButton = ({ gameInfo, handlePlay, handleInstall }: Props) => {
+const MainButton = ({
+  gameInfo,
+  handlePlay,
+  handleInstall,
+  stopping = false
+}: Props) => {
   const { t } = useTranslation('gamepage')
   const { is, statusContext } = useContext(GameContext)
   const [verboseLogs, setVerboseLogs] = useSetting('verboseLogs', true)
 
   const is_installed = gameInfo.is_installed
   const disabledPlayButtons =
+    // quick 261220-gsz: held from a Stop click, so Play cannot take its place
+    stopping ||
     is.reparing ||
     is.moving ||
     is.updating ||

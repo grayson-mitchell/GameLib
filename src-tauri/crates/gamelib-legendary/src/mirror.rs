@@ -33,7 +33,8 @@
 //! that frame will say it. The writer holds a `legendary-mirror` shutdown registrant only while frames are queued
 //! or being written, drops what is queued when the shutdown token is cancelled, and ends when the queue is empty
 //! (the next frame starts it again), so an idle context owns no thread and building one spawns nothing (D-17).
-//! A context with no UI (a CLI run) bumps `rev` and queues nothing: nobody is listening.
+//! A context with no UI (a CLI run) bumps `rev` and queues nothing: nobody is listening. If the writer thread cannot
+//! be spawned, what was queued collapses to the resend-full flag, nothing is held, and the next write retries the spawn.
 //!
 //! Each time the writer hands a FULL frame to the UI it logs one Info line under the `Legendary` prefix,
 //! `legendary library mirror: full frame sent rev=<n> games=<n>` ([`FULL_FRAME_LOG`], 91.2-05, D-53): counts only, so
@@ -274,6 +275,9 @@ struct Queue {
     registrant: Option<Registrant>,
     /// How many times the queue collapsed to the resend-full flag (diagnostics and tests).
     overflows: u64,
+    /// Set by [`fail_next_writer_spawn`], taken by the next spawn.
+    #[cfg(feature = "testing")]
+    fail_next_spawn: bool,
 }
 
 /// The queue every clone of one context shares, with the library it builds full frames from.
@@ -296,6 +300,8 @@ impl MirrorShared {
                 closed: false,
                 registrant: None,
                 overflows: 0,
+                #[cfg(feature = "testing")]
+                fail_next_spawn: false,
             }),
             idle: Condvar::new(),
         }
@@ -319,8 +325,13 @@ impl MirrorShared {
             return;
         }
         match frame {
-            // A pending full frame says everything this one would.
-            Some(_) if q.full_pending => return,
+            // A pending full frame says everything this one would. With no writer alive (its spawn failed), fall through and
+            // retry it.
+            Some(_) if q.full_pending => {
+                if q.running {
+                    return;
+                }
+            }
             Some(frame) if q.frames.len() < LEGENDARY_MIRROR_QUEUE_CAP => q.frames.push_back(frame),
             Some(_) => {
                 q.frames.clear();
@@ -339,14 +350,23 @@ impl MirrorShared {
             q.running = true;
             let shared = Arc::clone(self);
             let token = shutdown.token();
-            let spawned = std::thread::Builder::new()
-                .name("legendary-mirror".to_string())
-                .spawn(move || run_writer(shared, ui, log, token));
+            #[cfg(feature = "testing")]
+            let forced_failure = std::mem::take(&mut q.fail_next_spawn);
+            #[cfg(not(feature = "testing"))]
+            let forced_failure = false;
+            let spawned = if forced_failure {
+                Err(std::io::Error::other("forced writer spawn failure"))
+            } else {
+                std::thread::Builder::new()
+                    .name("legendary-mirror".to_string())
+                    .spawn(move || run_writer(shared, ui, log, token))
+            };
             if spawned.is_err() {
-                // No writer: nothing is sent and nothing is held (the next write tries again).
+                // No writer: nothing is sent and nothing is held. One full frame is owed, and the next write or
+                // `resend_full` retries the spawn and sends it.
                 q.running = false;
                 q.frames.clear();
-                q.full_pending = false;
+                q.full_pending = true;
                 q.registrant = None;
             }
         }
@@ -485,6 +505,13 @@ pub fn resend_full(ctx: &LegendaryCtx) {
             None,
         );
     }
+}
+
+/// test seam, 92-REVIEW IN-04: the next writer spawn fails
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub fn fail_next_writer_spawn(ctx: &LegendaryCtx) {
+    ctx.mirror().lock().fail_next_spawn = true;
 }
 
 /// Waits until every queued frame has been handed to the UI, or `bound` passes. Returns whether the queue emptied.

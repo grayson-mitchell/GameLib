@@ -917,7 +917,13 @@ fn stop_during_a_launcher_follow_ends_it_and_signals_only_the_install_folder() {
         );
         std::thread::sleep(Duration::from_millis(2));
     }
-    let phase = stop::stop_native(&rig.ctx, &rig.watch.stop, "910023", StopPhase::AfterBridge);
+    let phase = stop::stop_native(
+        &rig.ctx,
+        &rig.watch.stop,
+        &NoticeSeq::new(),
+        "910023",
+        StopPhase::AfterBridge,
+    );
     let PhaseResult::Finished { done_sent, .. } = phase else {
         panic!("the stop did not finish");
     };
@@ -1041,7 +1047,13 @@ fn stop_during_a_follow_kills_the_successor_and_sends_one_done() {
         rig.watch.stop.watches.get("910008").is_some(),
         "the follow is in the per-appId registry"
     );
-    let phase = stop::stop_native(&rig.ctx, &rig.watch.stop, "910008", StopPhase::AfterBridge);
+    let phase = stop::stop_native(
+        &rig.ctx,
+        &rig.watch.stop,
+        &NoticeSeq::new(),
+        "910008",
+        StopPhase::AfterBridge,
+    );
     let PhaseResult::Finished { done_sent, .. } = phase else {
         panic!("the stop did not finish");
     };

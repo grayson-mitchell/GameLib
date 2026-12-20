@@ -16,6 +16,7 @@ use gamelib_launch::runner::stream::NullSink;
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 use indexmap::{IndexMap, IndexSet};
+use tokio::sync::watch;
 
 use crate::game::save_path::{LaunchSavePathWine, SavePathWine};
 use crate::mirror::MirrorShared;
@@ -109,7 +110,8 @@ pub struct LibraryState {
     pub rev: u64,
 }
 
-/// What installing an EA or Ubisoft title needs from outside: fetching the launcher's installer and running it.
+/// What installing an EA or Ubisoft title needs from outside: fetching the launcher's installer, checking who signed
+/// it and running it.
 /// The production seam is [`LaunchInstaller`] (the engine's one `Fetch` download and `gamelib-launch`'s spawn-async
 /// port, a `Helper` child); a test replaces it with a scripted one. A failure is a fixed category, never an OS text,
 /// a URL or a path.
@@ -117,6 +119,11 @@ pub trait ThirdPartyInstaller: Send + Sync {
     /// Downloads `url` to `dest` (its folder exists). The engine's `Fetch::download` writes `<dest>.part` and
     /// renames it over `dest` only when complete, so `dest` never holds a half file.
     fn download<'a>(&'a self, url: &'a str, dest: &'a Path) -> SeamFuture<'a, Result<(), String>>;
+
+    /// The Authenticode signer of `program` once Windows has verified its signature and chain, as the leaf
+    /// certificate's simple display name. `Err` is a fixed category: `unsigned` (no signature, a broken one, or a
+    /// chain Windows does not trust) or `unchecked` (the check could not run, which is every host but Windows).
+    fn signer<'a>(&'a self, program: &'a Path) -> SeamFuture<'a, Result<String, String>>;
 
     /// Runs the installer to its end and answers its exit code (`None` for a run a signal, a timeout or a
     /// cancellation ended). `Err` when the program could not be started.
@@ -151,6 +158,28 @@ impl ThirdPartyInstaller for LaunchInstaller {
                 .map(|_| ())
                 .map_err(|e| e.to_string())
         })
+    }
+
+    #[cfg(windows)]
+    fn signer<'a>(&'a self, program: &'a Path) -> SeamFuture<'a, Result<String, String>> {
+        let program = program.to_path_buf();
+        Box::pin(async move {
+            // It hashes the whole file (Ubisoft's is about 263 MB). No `Registrant`, on purpose: bounded work the op
+            // awaits, with no child process (Rust shutdown contract, rule 2).
+            let checked = tokio::task::spawn_blocking(move || {
+                crate::game::signature::authenticode_signer(&program)
+            });
+            match checked.await {
+                Ok(signer) => signer.map_err(str::to_string),
+                Err(_) => Err("unchecked".to_string()),
+            }
+        })
+    }
+
+    #[cfg(not(windows))]
+    fn signer<'a>(&'a self, _program: &'a Path) -> SeamFuture<'a, Result<String, String>> {
+        // Fails closed: nothing is verified here, so nothing is run on the strength of it.
+        Box::pin(async { Err("unchecked".to_string()) })
     }
 
     fn run<'a>(
@@ -278,6 +307,23 @@ impl MacArchProbe for NoMacArchProbe {
 /// outlives a run (the quirks 91-07 filed: a run that stopped part way leaves its pending fields for the next).
 pub type ProgressStates = Arc<Mutex<HashMap<String, ProgressState>>>;
 
+/// The `legendary info` reads in flight (quick 261220-gss): the single flight of
+/// [`crate::library::get_install_info_bounded`].
+#[derive(Default)]
+pub(crate) struct InstallInfoFlights {
+    /// The serial of the next flight, so a leader removes only its own entry.
+    pub(crate) next_serial: u64,
+    /// By (app name, install platform).
+    pub(crate) by_key: HashMap<(String, String), InstallInfoFlight>,
+}
+
+/// One flight: who leads it and where its answer arrives. A channel that closes with no value means the leader was
+/// dropped.
+pub(crate) struct InstallInfoFlight {
+    pub(crate) serial: u64,
+    pub(crate) result: watch::Receiver<Option<Result<Json, String>>>,
+}
+
 /// The shell (or the CLI) builds one `LegendaryCtx` and every op takes `&LegendaryCtx`.
 #[derive(Clone)]
 pub struct LegendaryCtx {
@@ -326,6 +372,9 @@ pub struct LegendaryCtx {
     /// `Some(list)` is the shell's boot-to-READY window, in which [`LegendaryCtx::with_sidecar_frames_held`] has the frames
     /// wait for [`crate::library::release_held_sidecar_frames`].
     held_sidecar_frames: Arc<Mutex<Option<Vec<String>>>>,
+    /// The install-info reads in flight, shared by every clone like the library: callers for one (app name,
+    /// install platform) share one run, and a waiter whose leader was dropped runs itself (quick 261220-gss).
+    install_info_flights: Arc<Mutex<InstallInfoFlights>>,
     /// The runtime's own user agent string (`appInfo.userAgentFallback`), from which the plain Chrome user agent a
     /// login window is given is derived.
     user_agent_fallback: String,
@@ -377,6 +426,7 @@ impl LegendaryCtx {
             mac_arch_probe: Arc::new(NoMacArchProbe),
             mac_arch_probe_installed: false,
             held_sidecar_frames: Arc::new(Mutex::new(None)),
+            install_info_flights: Arc::default(),
             user_agent_fallback: default_user_agent_fallback(platform),
         }
     }
@@ -463,6 +513,13 @@ impl LegendaryCtx {
     /// The held-frames list (see [`LegendaryCtx::with_sidecar_frames_held`]); a poisoned lock is read through.
     pub(crate) fn held_sidecar_frames(&self) -> MutexGuard<'_, Option<Vec<String>>> {
         self.held_sidecar_frames
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The install-info flight table; a poisoned lock is read through. Never hold the guard across an await.
+    pub(crate) fn install_info_flights(&self) -> MutexGuard<'_, InstallInfoFlights> {
+        self.install_info_flights
             .lock()
             .unwrap_or_else(|e| e.into_inner())
     }

@@ -982,3 +982,46 @@ async fn the_library_init_op_answers_inside_its_bound_when_a_probe_never_answers
         "the init half ran before the cut"
     );
 }
+
+#[test]
+fn a_failed_writer_spawn_owes_one_full_frame_and_the_next_write_sends_it() {
+    let rig = rig();
+    write_metadata(&rig, "Alpha");
+    write_installed(&rig, &[("Alpha", "/G/v0")]);
+
+    mirror::fail_next_writer_spawn(&rig.ctx);
+    library::refresh_installed(&rig.ctx);
+    assert!(rig.ui.frames().is_empty(), "no writer, no frame");
+    assert_eq!(mirror::queued(&rig.ctx), 0);
+    assert!(mirror::full_pending(&rig.ctx), "one full frame is owed");
+    assert!(!mirror::wait_idle(&rig.ctx, Duration::from_millis(100)));
+
+    write_installed(&rig, &[("Alpha", "/G/after")]);
+    library::refresh_installed(&rig.ctx);
+    settle(&rig);
+    let frames = rig.ui.frames();
+    assert_eq!(frames.len(), 1, "{frames:?}");
+    assert_eq!(frames[0]["full"], true);
+    assert_eq!(frames[0]["rev"], mirror::snapshot(&rig.ctx).rev);
+    assert_eq!(
+        frames[0]["installed"][0]["info"]["install_path"],
+        "/G/after"
+    );
+    assert!(!mirror::full_pending(&rig.ctx));
+    let lines = rig.log.full_frame_lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+}
+
+#[test]
+fn a_failed_writer_spawn_holds_no_registrant() {
+    let rig = rig();
+    write_installed(&rig, &[("Alpha", "/G/v0")]);
+    mirror::fail_next_writer_spawn(&rig.ctx);
+    library::refresh_installed(&rig.ctx);
+    assert!(
+        mirror::full_pending(&rig.ctx),
+        "the forced failure happened"
+    );
+    let held = rig.shutdown.drain(Duration::from_millis(200));
+    assert!(held.is_empty(), "{held:?}");
+}

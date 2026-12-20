@@ -1682,6 +1682,7 @@ mod tests {
                 gamelib_engine::sinks::NullEmitter,
             ))),
             gamelib_core::shutdown::Shutdown::new(),
+            gamelib_i18n::LiveCatalog::default(),
         );
         Arc::new(WineCtx::new(Arc::new(engine), missing))
     }
@@ -1743,6 +1744,7 @@ mod tests {
                 gamelib_engine::sinks::NullEmitter,
             ))),
             gamelib_core::shutdown::Shutdown::new(),
+            gamelib_i18n::LiveCatalog::default(),
         );
         let wine = Arc::new(WineCtx::new(Arc::new(engine), missing));
         assert_eq!(
@@ -1781,6 +1783,7 @@ mod tests {
                 gamelib_engine::sinks::NullEmitter,
             ))),
             gamelib_core::shutdown::Shutdown::new(),
+            gamelib_i18n::LiveCatalog::default(),
         );
         let wine = Arc::new(WineCtx::new(Arc::new(engine), missing));
         let answer = tauri::async_runtime::block_on(run_wine_op(
@@ -2319,6 +2322,7 @@ mod tests {
                 gamelib_engine::sinks::NullEmitter,
             ))),
             gamelib_core::shutdown::Shutdown::new(),
+            gamelib_i18n::LiveCatalog::default(),
         )
         .with_fetch(Arc::new(ServesGolden));
         let wine = Arc::new(WineCtx::new(

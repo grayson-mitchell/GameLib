@@ -532,7 +532,8 @@ fn run(ctx: &LaunchCtx, installed: &Installed, request: Request) -> Result<Value
                 .map(|launched| json!(launched))
         }
         Request::Stop { app_id, phase } => {
-            Ok(stop::stop_native(ctx, &hosts.stop, &app_id, phase).to_json())
+            let notices = &hosts.direct.notice_seq;
+            Ok(stop::stop_native(ctx, &hosts.stop, notices, &app_id, phase).to_json())
         }
         Request::Install { app_id, args } => {
             Ok(install_route::install(ctx, &hosts.install, &app_id, &args).to_json())

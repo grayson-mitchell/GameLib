@@ -82,6 +82,9 @@
     max-width: 1200px;
     align-items: flex-start;
     justify-self: start;
+    /* An fr track's minimum is its item's min-content, so without this one
+       oversized left-card element squeezes the right panel to nothing. */
+    min-width: 0;
   }
 
   .mainInfoWrapper {
@@ -546,6 +549,13 @@
       & > svg {
         width: 28px;
         height: 28px;
+      }
+
+      /* The sideload badge is a PNG StoreLogos does not size (G-92.2-7, G-100-9). */
+      & > img {
+        width: 28px;
+        height: 28px;
+        object-fit: contain;
       }
     }
   }

@@ -75,6 +75,19 @@ tokio = { version = "1", features = ["test-util"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2.186"
 
+# The Authenticode check of the EA and Ubisoft installers (`src/game/signature.rs`, D-54 a). windows-sys 0.61.2 is
+# already locked (gamelib-proc, gamelib-steampoll, gamelib-depot), so no new crate enters the tree. The `Catalog` and
+# `Sip` features are what 0.61.2 gates `CRYPT_PROVIDER_DATA` and the two `WTHelper` readers of the signer on.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+] }
+
 [lints.clippy]
 dbg_macro = "deny"
 todo = "deny"

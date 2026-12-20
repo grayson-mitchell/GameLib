@@ -204,8 +204,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 37/37 plans executed; live gate passed 6/6 on signed v0.15.5; gap round 33-37 closed CR-30; verified 2026-12-12 (runs the 91 live gate)
 - [x] **Phase 92: GOG runner (Rust side)** — completed 2026-12-15, 36/36 plans (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
 - [x] **Phase 92.1: GOG cut-over and TS deletion** — completed 2026-12-15, 18/18 plans (D-20; two pre-92 CI reds carved out, STO-02 stays Pending until the 92.2 gate)
-- [ ] **Phase 92.2: Amazon, sideload and sign-in probe, Rust side** — planned, 22 plans over 10 waves (was 92.1 before D-20)
-- [ ] **Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate** — planned 2026-12-16: 21 plans in 11 waves (unattended run; live checks left pending for the operator)
+- [x] **Phase 92.2: Amazon, sideload and sign-in probe, Rust side** — completed 2026-12-20, 37/37 plans (was 92.1 before D-20)
+- [x] **Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate** — completed 2026-12-20; planned 2026-12-16: 21 plans in 11 waves (unattended run; live checks left pending for the operator)
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [x] **Phase 95: Steam bridge install** — complete 2026-12-09: 22 plans (15 in 8 waves, plus 7 UAT gap-closure plans); no live gate (D-05)
@@ -1919,7 +1919,7 @@ Plans:
   3. The probe pass is a Rust leaf crate (`gamelib-signin`) with every TS vector ported, and the Rust cross-store census exists
   4. Every flagged schedule row (F-L, F-S, F-D, F-U) and every GOG router row is retargeted to its surviving caller's phase (cross-runner channels to 98), each with its reason
 
-**Plans:** 21/22 plans executed
+**Plans:** 37/37 plans complete
 
 Plans:
 **Wave 1**
@@ -1953,7 +1953,36 @@ Plans:
 **Wave 9**
 - [x] 92.2-20-PLAN.md — golden/lifecycle; nile uninstall, import, move (gamelib-safety), force-uninstall
 **Wave 10**
-- [ ] 92.2-22-PLAN.md — Pre-push scan, push to phase branch, three-OS CI proof, 92.2-HANDOFF ## 92.3 checklist, Closed in 92.2
+- [x] 92.2-22-PLAN.md — Pre-push scan, push to phase branch, three-OS CI proof, 92.2-HANDOFF ## 92.3 checklist, Closed in 92.2
+
+Gap closure (92.2-HUMAN-UAT, 2026-12-18):
+**Wave 1**
+- [x] 92.2-23-PLAN.md — Sign-out census counts the store's own cookies, Amazon and GOG (G-92.2-6)
+- [x] 92.2-24-PLAN.md — GOG setup inside a launch runs on the launch's engine; failed setup undoes the bottle mark; empty winepath fails setup (G-92.2-2)
+- [x] 92.2-25-PLAN.md — Sideload game page badge and grid floor, 100-15 Task 1 carried out here (G-92.2-7, G-100-9)
+- [x] 92.2-26-PLAN.md — Library-after-sign-in instrumentation only; gaps stay open (G-92.2-5, G-92.2-6b)
+**Wave 2**
+- [x] 92.2-27-PLAN.md — nile setup inside a launch on the launch's engine, with the undo (G-92.2-2)
+- [x] 92.2-28-PLAN.md — Run records its error-handler verdict; GOG "didn't start" launch dialog; key in 49 locales (G-92.2-2)
+**Wave 3**
+- [x] 92.2-29-PLAN.md — Amazon "didn't start" launch dialog; combined launch-path test run (G-92.2-2)
+
+Gap closure (92.2-VERIFICATION, 2026-12-19):
+**Wave 1**
+- [x] 92.2-30-PLAN.md — GOG setup in a launch: only a curable failure takes the bottle mark back, once per session; a quit takes it back (CR-02, WR-27)
+- [x] 92.2-32-PLAN.md — GOG move and update answer done when only the trailing setup failed, with a warning (WR-28)
+- [x] 92.2-33-PLAN.md — nile app name ends at the `--` separator, so the capture file and error handler get the app id (WR-29)
+- [x] 92.2-34-PLAN.md — Engine context reads a catalog that follows the UI language; launch dialogs translated (G-92.2-2, 49 locales)
+**Wave 2**
+- [x] 92.2-31-PLAN.md — nile setup off Windows judges each PostInstall exit; launch undo bounded like GOG's (WR-27, CR-02)
+**Wave 3**
+- [x] 92.2-35-PLAN.md — Reproduce library-after-sign-in with the trace on a dev build; record one outcome: fix-ready for 92.2-36, or out of scope / not reproduced with a triaged todo (G-92.2-5, G-92.2-6b; operator)
+**Wave 4**
+- [x] 92.2-36-PLAN.md — On a fix-ready reproduction: regression test and fix at the recorded layer, remove the 92.2-26 trace, resolve the debug note; otherwise a recorded no-op (G-92.2-5, G-92.2-6b)
+
+Gap closure (92.2-UAT, 2026-12-20):
+**Wave 1**
+- [x] 92.2-37-PLAN.md — Test-only: gog launch rig roots at the plain path (Windows); nile install_stub checks only what pipe merges keep, plus a drain check, on every OS (Linux); three-OS CI proof is a human-gated push (G-92.2-CI-2)
 
 ### Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate (INSERTED)
 
@@ -1966,7 +1995,7 @@ Plans:
   3. Schedules, `82-STATE-OWNERSHIP` and knip follow the deletion, and three-OS CI is green
   4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, kept at that path; only `run_by:` and the CONDITIONAL literals change) passes on a signed build installed over the previous signed build (D-02)
 
-**Plans:** 21/21 plans executed
+**Plans:** 21/21 plans complete
 
 Plans:
 **Wave 1**

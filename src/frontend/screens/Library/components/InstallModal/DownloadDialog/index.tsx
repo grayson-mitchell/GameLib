@@ -1,6 +1,7 @@
 import { hasCapability, isStore } from 'common/storeCapabilities'
 import {
   faDownload,
+  faFolderOpen,
   faHardDrive,
   faSpinner
 } from '@fortawesome/free-solid-svg-icons'
@@ -49,6 +50,7 @@ import { Trans, useTranslation } from 'react-i18next'
 import { AvailablePlatforms } from '../index'
 import { configStore } from 'frontend/helpers/stores'
 import DLCDownloadListing from './DLCDownloadListing'
+import { useInstalledFilesSize } from './useInstalledFilesSize'
 import BuildSelector from './BuildSelector'
 import GameLanguageSelector from './GameLanguageSelector'
 import { hasAnticheatInfo } from 'frontend/hooks/hasAnticheatInfo'
@@ -158,6 +160,10 @@ export default function DownloadDialog({
   const [gettingInstallInfo, setGettingInstallInfo] = useState(false)
 
   const installFolder = gameStatus?.folder || installPath
+  const installedBytes = useInstalledFilesSize(
+    installPath,
+    gameInfo.folder_name
+  )
 
   const [spaceLeft, setSpaceLeft] = useState<DiskSpaceInfo>({
     freeLabel: '',
@@ -721,6 +727,20 @@ export default function DownloadDialog({
               `${t('game.getting-install-size', 'Getting install size')}...`
             )}
           </div>
+          {installedBytes !== null && (
+            <div className="InstallModal__size">
+              <FontAwesomeIcon
+                className="InstallModal__sizeIcon"
+                icon={faFolderOpen}
+              />
+              <div className="InstallModal__sizeLabel">
+                {tGamelib('gamelib:installFlows.installedSize', 'Installed')}:
+              </div>
+              <div className="InstallModal__sizeValue">
+                {size(installedBytes)}
+              </div>
+            </div>
+          )}
           {previousProgress.folder === installPath && (
             <div className="InstallModal__size">
               <FontAwesomeIcon

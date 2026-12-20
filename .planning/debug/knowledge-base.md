@@ -472,3 +472,16 @@ Resolved debug sessions. Used by `gsd-debugger` to surface known-pattern hypothe
 - **Why not caught:** the 87-59 note inferred a UI state from the cache file, and the test profile had been hand-manipulated (Hide, folder rename/moves) across rerun cycles.
 - **Recurrence guard:** `libraryState.test.ts` "merges installed GOG games" and the gog `library.test.ts` overlay tests; 92-18's `overlay--*` goldens. **Pattern:** never infer UI install state from `gog_library.json`; read `installed.json` plus disk. Before debugging "game missing from library", check `games.hidden` in `store/config.json` and the `nonAvailableGames` filter on a hand-manipulated test profile. **Diagnostic:** `python3 -c` over `store/config.json` for the appName under `games.hidden`; `installed.json` install_path vs `ls ~/Games/GameLib`.
 - **Open:** missing-folder mark → 92-18 Task 3.
+
+---
+
+## g93-1-gog-resume-zero-percent — A GOG download resumed after quitting GameLib displayed 0% instead of near where it stopped
+
+- **Date:** 2026-12-18
+- **Error patterns:** GOG download shows 0% after relaunch, resumed download starts at 0, percent resets after quit, Attempting to continue the download, Progress 0.00, GogProgress baselines, resume_adjusted_percent, .gogdl-resume
+- **Root cause:** The resume fold divides by the size of the whole download, held only in process memory (`GogProgress.inner.baselines`, gamelib-gog). gogdl prints that size only on the run that starts a download; a resumed run reports against the files not yet listed in `.gogdl-resume`. After a relaunch the new process took the remaining bytes as the baseline, so the offset was 0.
+- **Fix:** the baseline is also saved per app under `<appFolder>/gogdlConfig/heroic_gogdl/gamelib-resume-totals/<app>`, offered to each run at its start, taken up only at gogdl's "Attempting to continue the download" line, removed on a finished install or update, kept on a failed one. No clamp. Commit 398a840c16.
+- **Files changed:** src-tauri/crates/gamelib-gog/src/progress_sink.rs, parse/progress.rs, game/install.rs, game/update.rs, tests/golden_install.rs, tests/install_stub.rs, tests/fixtures/golden/install/deltas.json
+- **Why not caught:** unit tests drove both runs through one in-memory context; no test dropped the context between runs, and the 93 oracle was a one-process recording.
+- **Recurrence guard:** `progress_sink.rs` tests `a_download_resumed_after_a_relaunch_reports_against_the_whole_game` (Alan Wake totals, 19.63) and the recorded-transcript test (18.96), plus a fresh-download-does-not-take-up-a-stale-total test. **Pattern:** any state the resume math needs must outlive the process, like `.gogdl-resume` does. A few points of dip after resume is accepted (partly written files are not credited by gogdl).
+

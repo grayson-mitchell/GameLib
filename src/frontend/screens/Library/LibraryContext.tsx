@@ -59,6 +59,7 @@ const initialContext: LibraryContextType = {
   runnabilityRows: [],
   connectedStores: [],
   countForStore: () => 0,
+  totalForStore: () => 0,
   countForRunnability: () => 0,
   // The sentinel: only `initialContext` sets this. The real provider value
   // in `Library/index.tsx` must never set it -- its absence there is the

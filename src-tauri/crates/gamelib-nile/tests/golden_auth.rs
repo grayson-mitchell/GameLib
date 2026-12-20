@@ -28,7 +28,8 @@ use std::sync::{Arc, Mutex};
 
 use gamelib_core::clock::SystemClock;
 use gamelib_core::login_window::{
-    CookieRead, LoginFuture, LoginWindow, LoginWindowError, NavEvent, StorageClearReport,
+    CookieRead, LoginCookie, LoginFuture, LoginWindow, LoginWindowError, NavEvent,
+    StorageClearReport,
 };
 use gamelib_core::process::Pipe;
 use gamelib_core::shutdown::Shutdown;
@@ -133,7 +134,10 @@ impl EngineUi for Frames {
 
 /// A login window that answers what a case says and records each call as the goldens spell it.
 struct Window {
+    /// Every cookie of the jar, whatever its domain.
     jar: u64,
+    /// The cookies the domain filter keeps: the store's own.
+    matched: u64,
     verified_deleted: u64,
     clear_rejects: bool,
     calls: Mutex<Vec<Value>>,
@@ -163,12 +167,16 @@ impl LoginWindow for Window {
             .lock()
             .unwrap()
             .push(json!({ "op": "cookiesForDomain", "label": label, "domain": domain }));
-        let total = self.jar;
+        let (total, matched) = (self.jar, self.matched);
         Box::pin(async move {
-            Ok(CookieRead {
-                total,
-                matched: Vec::new(),
-            })
+            let matched = (0..matched)
+                .map(|i| LoginCookie {
+                    name: format!("c{i}"),
+                    domain: Some(domain.clone()),
+                    value: String::new(),
+                })
+                .collect();
+            Ok(CookieRead { total, matched })
         })
     }
 
@@ -540,6 +548,12 @@ fn replay_ctx(name: &str, case: &Value) -> Result<Replay, String> {
     let input = &case["input"];
     let window = Arc::new(Window {
         jar: input["cookieJar"].as_u64().unwrap_or(0),
+        // A recording's jar is the store's own cookies (the TS harness never modelled another domain's), so every one
+        // matches unless a delta golden says otherwise.
+        matched: input["cookieMatched"]
+            .as_u64()
+            .or_else(|| input["cookieJar"].as_u64())
+            .unwrap_or(0),
         verified_deleted: input["verifiedDeleted"]
             .as_u64()
             .or_else(|| input["cookieJar"].as_u64())

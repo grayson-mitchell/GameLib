@@ -17,9 +17,10 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use gamelib_core::clock::SystemClock;
+use gamelib_core::clock::{Clock, SystemClock};
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::paths::{LogRunner, LogTarget};
 use gamelib_core::process::Pipe as CorePipe;
@@ -41,15 +42,20 @@ use gamelib_gog::runner::{GogRunner, SeamFuture};
 use gamelib_gog::setup::{SetupSteps, StepFailed, WineCommand};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_gog::testing::{
-    golden_dir, host_form_value, OrderedObject, HOST_WINDOWS, PATH_PLACEHOLDERS,
+    golden_dir, host_form_value, plain_root, OrderedObject, HOST_WINDOWS, PATH_PLACEHOLDERS,
 };
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
-use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost, SpawnClassArg};
+use gamelib_launch::runner::call_runner::{
+    app_name_from_command_parts, note_handler_verdict, ExecResult, RunnerCallArgs, RunnerHost,
+    SpawnClassArg,
+};
+use gamelib_launch::runner::error_handler::HandlerVerdict;
 use gamelib_launch::runner::sanitize::LogSanitizer;
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
+use gamelib_launch::runner::RunnerName;
 use gamelib_log::{Entry, Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::Json;
@@ -452,6 +458,11 @@ fn replies_of(case: &Value, tokens: &Sentinels) -> Vec<Reply> {
 pub struct ScriptedRunner {
     replies: Mutex<VecDeque<Reply>>,
     recorded: Arc<Recorded>,
+    /// The launch context `call_runner` would note a run's handler verdict on.
+    launch: Arc<LaunchCtx>,
+    /// What the error handler "did" with the game's run: noted before the run answers, under the abort id the call
+    /// names, as `call_runner` notes it. `None` notes nothing.
+    pub verdict: Mutex<Option<HandlerVerdict>>,
     /// gogdl's calls, in order (comet's is kept apart).
     pub calls: Mutex<Vec<RunnerCallArgs>>,
     /// What each gogdl call settled with, in the golden's shape, and what each observer was delivered.
@@ -513,6 +524,18 @@ impl GogRunner for ScriptedRunner {
                 })
                 .flatten();
             self.recorded.event(format!("runner {subcommand}"));
+            if let Some(verdict) = *self.verdict.lock().unwrap() {
+                if subcommand == "launch" {
+                    let key = args
+                        .abort_id
+                        .clone()
+                        .filter(|id| !id.is_empty())
+                        .unwrap_or_else(|| {
+                            app_name_from_command_parts(&args.command_parts, RunnerName::Gog)
+                        });
+                    note_handler_verdict(&self.launch, &key, verdict);
+                }
+            }
             self.calls.lock().unwrap().push(args);
             // A launch no recording scripted (a difference's launch, which the TS never reached) exits cleanly, as the oracle's
             // `GAME_EXITED` reply does.
@@ -635,6 +658,9 @@ pub struct StepRecords {
     pub wine_commands: Mutex<Vec<Value>>,
     pub spawn_async: Mutex<Vec<Value>>,
     pub rust: Mutex<Vec<Value>>,
+    /// How often the setup asked the engine step, and how often it released an engine.
+    pub engine_steps: AtomicUsize,
+    pub engine_releases: AtomicUsize,
 }
 
 /// No elevated launch is ever asked for (a case is a Mac or Linux game, or a Windows one with no setup).
@@ -662,6 +688,7 @@ impl SetupSteps for RigSetup {
 
     fn engine_step<'a>(&'a self, args: SelectArgs) -> SeamFuture<'a, SelectReply> {
         Box::pin(async move {
+            self.records.engine_steps.fetch_add(1, Ordering::SeqCst);
             self.recorded.event("rust engine_launch_select");
             self.records.rust.lock().unwrap().push(json!([
                 "engine_launch_select",
@@ -696,7 +723,9 @@ impl SetupSteps for RigSetup {
         stored.clone()
     }
 
-    fn end_engine_launch(&self, _key: &str) {}
+    fn end_engine_launch(&self, _key: &str) {
+        self.records.engine_releases.fetch_add(1, Ordering::SeqCst);
+    }
 
     fn check_wine<'a>(&'a self, app_name: &'a str, settings: &'a Value) -> SeamFuture<'a, bool> {
         Box::pin(async move {
@@ -1024,6 +1053,9 @@ impl LaunchSteps for ScriptedLaunchSteps {
                 &NoElevation,
                 self.windows_paths,
                 app_name,
+                // The synthetic begin half answers the stored settings and marks no folder.
+                &stored,
+                None,
             )
             .await?;
             self.rust(
@@ -1248,10 +1280,31 @@ pub fn build_world(
     tokens: Sentinels,
     seed_comet_chunks: Option<Vec<(CorePipe, String)>>,
 ) -> Result<World, String> {
+    build_world_on_clock(
+        name,
+        golden,
+        tokens,
+        seed_comet_chunks,
+        Arc::new(SystemClock),
+    )
+}
+
+/// [`build_world`] with the engine reading `clock`, for a test that fixes how long a run took.
+pub fn build_world_on_clock(
+    name: &str,
+    golden: &Value,
+    tokens: Sentinels,
+    seed_comet_chunks: Option<Vec<(CorePipe, String)>>,
+    clock: Arc<dyn Clock>,
+) -> Result<World, String> {
     let input = golden["input"].clone();
     let platform = platform_of(golden).map_err(|e| format!("{name}: {e}"))?;
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let root = tmp.path().canonicalize().map_err(|e| e.to_string())?;
+    // Canonicalisation stays. On Windows `canonicalize` answers a verbatim `\\?\C:\...` path, under which a `/` join, as in
+    // the darwin-platform hook tests' manifest join (windows_paths=false), is not a separator, so the root is its plain form
+    // (the same text on macOS and Linux). G-92.2-CI-2.
+    let canonical = tmp.path().canonicalize().map_err(|e| e.to_string())?;
+    let root = PathBuf::from(plain_root(&canonical.to_string_lossy()));
     let home = root.join("home");
     let app_folder = root.join("app");
     let public = root.join("public");
@@ -1286,7 +1339,7 @@ pub fn build_world(
     let engine = Arc::new(
         EngineCtx::new(
             Arc::new(StoreHost::new()),
-            Arc::new(SystemClock),
+            clock,
             engine_platform(platform),
             EnginePaths {
                 app_folder: app_folder.clone(),
@@ -1330,6 +1383,8 @@ pub fn build_world(
         None => comet_chunks_of(name, &input, &tokens),
     };
     let runner = Arc::new(ScriptedRunner {
+        launch: launch.clone(),
+        verdict: Mutex::new(None),
         replies: Mutex::new(replies_of(golden, &tokens).into()),
         recorded: recorded.clone(),
         calls: Mutex::new(Vec::new()),

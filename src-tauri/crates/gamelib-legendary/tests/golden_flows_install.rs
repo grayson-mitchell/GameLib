@@ -21,7 +21,9 @@
 //!   `Progress for` log line is built by the parser, which now divides by the exact total and clamps it, so it moves by
 //!   0.01 at some reports; `golden_progress` holds it, and this replay leaves it out of both sides;
 //! - `legendary-bus-events-are-observer-calls`: each backend bus `progressUpdate-<app>` is one install observer call
-//!   frame to the sidecar, and the bus `gameStatusUpdate`, which only a test listens to, is not sent.
+//!   frame to the sidecar, and the bus `gameStatusUpdate`, which only a test listens to, is not sent;
+//! - `legendary-third-party-installer-is-checked-before-it-runs`: an EA or Ubisoft case whose installer was already on
+//!   disk also expects its download, and every installer run is preceded by one signer check.
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -266,9 +268,18 @@ fn rig(top: &Value, hold_first_piece: bool) -> Rig {
         )],
     );
     let epic = ScriptedEpicStatus::new(false);
-    let mut installer = ScriptedInstaller::new();
-    // The EA and Ubisoft download only ever fails in the recorded cases; a present installer is the other branch.
-    if top["requests"].is_array() {
+    // The goldens carry no signer (the TS checked none): every case's installer is signed by its own vendor.
+    let case = top["case"].as_str().expect("case");
+    let mut installer = ScriptedInstaller::new().signed_by(if case.contains("ubisoft") {
+        "UBISOFT ENTERTAINMENT INC."
+    } else {
+        "Electronic Arts, Inc."
+    });
+    // The EA and Ubisoft download only ever fails in the recorded cases that say so: the call answers the TS
+    // downloader's error, or the request it recorded stopped at the headers.
+    if top["calls"][0]["result"]["error"] == "Error: Failed to get headers"
+        || top["requests"][0]["method"] == "head"
+    {
         installer = installer.failing_download("failed-to-get-headers");
     }
     for spawn in input["spawnScript"].as_array().expect("spawnScript") {
@@ -576,12 +587,35 @@ fn with_update_deltas(id: &str, mut top: Value) -> Value {
     top
 }
 
+/// The two launchers' installer files and the URLs `game/install.rs` fetches them from.
+const LAUNCHER_INSTALLERS: [(&str, &str); 2] = [
+    ("<TOOLS>/redist/legendary/EAappInstaller.exe", EA_URL),
+    (
+        "<TOOLS>/redist/legendary/UbisoftConnectInstaller.exe",
+        "https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectInstaller.exe",
+    ),
+];
+const EA_URL: &str =
+    "https://origin-a.akamaihd.net/EA-Desktop-Client-Download/installer-releases/EAappInstaller.exe";
+
+/// The golden as the Rust op is held to it after `legendary-third-party-installer-is-checked-before-it-runs` (the
+/// goldens are not edited): a case whose installer was already on disk, where the TS fetched nothing, downloads it.
+fn with_stale_installer_deltas(mut top: Value) -> Value {
+    for (file, url) in LAUNCHER_INSTALLERS {
+        if top["input"]["setupFiles"].get(file).is_some() {
+            top["requests"] = json!([{ "url": url }]);
+        }
+    }
+    top
+}
+
 /// One golden case against the Rust ops.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     let top = with_update_deltas(
         id,
         with_installer_exit_deltas(id, with_retry_deltas(id, golden.to_value())),
     );
+    let top = with_stale_installer_deltas(top);
     check(top["case"] == id, || {
         "the case field is not its id".to_string()
     })?;
@@ -711,6 +745,17 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             rig.installer.runs()
         )
     })?;
+    // Each Windows run was checked first; a mac case runs nothing and checks nothing.
+    check(
+        rig.installer.signature_checks().len() == want_spawns.len(),
+        || {
+            format!(
+                "{} signer checks for {} installer runs",
+                rig.installer.signature_checks().len(),
+                want_spawns.len()
+            )
+        },
+    )?;
     let want_urls: Vec<String> = top
         .get("requests")
         .and_then(Value::as_array)
@@ -1350,6 +1395,7 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         "legendary-install-retry-carries-the-prefix",
         "legendary-repair-logs-its-end",
         "legendary-third-party-install-reads-the-exit-code",
+        "legendary-third-party-installer-is-checked-before-it-runs",
         "legendary-update-abort-answers-abort",
         "legendary-update-always-clears-updating",
         "legendary-update-logs-its-end",
@@ -1787,4 +1833,177 @@ fn an_installer_with_no_exit_code_records_nothing_and_exit_0_records() {
             assert_eq!(file, Value::Null, "a failed installer was recorded");
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The installer is removed, downloaded again and its signer checked before it runs
+// (`legendary-third-party-installer-is-checked-before-it-runs`)
+// ---------------------------------------------------------------------------------------------------------
+
+const EA_RUNS: &str = "flows--install--ea-windows-runs-the-installer-and-adds-the-game";
+const EA_FILE: &str = "<TOOLS>/redist/legendary/EAappInstaller.exe";
+
+/// Runs the case's one call and answers its result.
+fn result_of(rig: &Rig, golden: &Value) -> Value {
+    let call =
+        parse_label(rig, golden["calls"][0]["call"].as_str().expect("a label")).expect("the call");
+    let Outcome::Result(answer) = run_call(rig, &call) else {
+        panic!("the install threw")
+    };
+    answer
+}
+
+#[test]
+fn a_stale_installer_is_removed_and_downloaded_again() {
+    let mut golden = golden_of(EA_RUNS).to_value();
+    golden["input"]["setupFiles"][EA_FILE] = json!("left here by another program\n");
+    let rig = rig(&golden, false);
+    let path = PathBuf::from(rig.expand(EA_FILE));
+
+    assert_eq!(result_of(&rig, &golden), json!({ "status": "done" }));
+    assert_eq!(
+        rig.installer.downloads(),
+        vec![(EA_URL.to_string(), path.clone())]
+    );
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "a stand-in for a downloaded installer\n"
+    );
+    assert_eq!(rig.installer.signature_checks(), vec![path.clone()]);
+    assert_eq!(rig.installer.runs().len(), 1);
+    assert_eq!(rig.installer.runs()[0].0, path);
+}
+
+/// Runs the EA Windows case over `installer` and holds it to a refusal of `category`.
+fn a_refused_installer(installer: ScriptedInstaller, category: &str) {
+    let golden = golden_of(EA_RUNS).to_value();
+    let mut rig = rig(&golden, false);
+    let installer = Arc::new(installer);
+    rig.installer = installer.clone();
+    rig.ctx = rig
+        .ctx
+        .with_installer(installer as Arc<dyn ThirdPartyInstaller>);
+    let path = PathBuf::from(rig.expand(EA_FILE));
+    let error = format!("Installer signature check failed ({category})");
+
+    assert_eq!(
+        result_of(&rig, &golden),
+        json!({ "status": "error", "error": error })
+    );
+    assert_eq!(rig.installer.signature_checks(), vec![path.clone()]);
+    assert!(rig.installer.runs().is_empty(), "a refused installer ran");
+    assert_eq!(ctx_file(&rig, "third-party-installed.json"), Value::Null);
+    assert!(!path.exists(), "a refused installer was left on disk");
+    let errors: Vec<String> = rig
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(level, _, _)| *level == Level::Error)
+        .map(|(_, _, text)| text.clone())
+        .collect();
+    assert_eq!(errors, [format!("Failed to install {APP}: {error}")]);
+}
+
+#[test]
+fn an_installer_with_another_signer_runs_nothing_and_records_nothing() {
+    a_refused_installer(
+        ScriptedInstaller::new().signed_by("Somebody Else Ltd"),
+        "wrong-signer",
+    );
+}
+
+#[test]
+fn an_unsigned_installer_runs_nothing_and_records_nothing() {
+    a_refused_installer(
+        ScriptedInstaller::new().failing_signature("unsigned"),
+        "unsigned",
+    );
+}
+
+#[test]
+fn an_installer_nothing_could_check_runs_nothing_and_records_nothing() {
+    a_refused_installer(
+        ScriptedInstaller::new().failing_signature("unchecked"),
+        "unchecked",
+    );
+}
+
+#[test]
+fn an_installer_that_cannot_be_removed_fails_the_install() {
+    let golden = golden_of(EA_RUNS).to_value();
+    let rig = rig(&golden, false);
+    let path = PathBuf::from(rig.expand(EA_FILE));
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    std::fs::write(path.join("held"), "held").unwrap();
+
+    assert_eq!(
+        result_of(&rig, &golden),
+        json!({ "status": "error", "error": "Could not remove the previous installer" })
+    );
+    assert!(rig.installer.downloads().is_empty());
+    assert!(rig.installer.signature_checks().is_empty());
+    assert!(rig.installer.runs().is_empty());
+    assert_eq!(ctx_file(&rig, "third-party-installed.json"), Value::Null);
+}
+
+#[cfg(not(windows))]
+#[test]
+fn the_production_signer_check_is_unchecked_off_windows() {
+    use gamelib_legendary::ctx::LaunchInstaller;
+    let golden = golden_of(TRACER).to_value();
+    let rig = rig(&golden, false);
+    let installer = LaunchInstaller::new(rig.ctx.launch.clone());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let answer = runtime.block_on(installer.signer(&rig.root.join("any.exe")));
+    assert_eq!(answer, Err("unchecked".to_string()));
+}
+
+/// The production seam refuses a file Windows finds no signature on.
+#[cfg(windows)]
+#[test]
+fn the_production_signer_check_refuses_an_unsigned_file() {
+    use gamelib_legendary::ctx::LaunchInstaller;
+    let golden = golden_of(TRACER).to_value();
+    let rig = rig(&golden, false);
+    let file = rig.root.join("unsigned-installer.exe");
+    std::fs::write(&file, "MZ not a signed program").unwrap();
+    let installer = LaunchInstaller::new(rig.ctx.launch.clone());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    assert_eq!(
+        runtime.block_on(installer.signer(&file)),
+        Err("unsigned".to_string())
+    );
+}
+
+/// The production seam reads the signer of an embedded-signed program. Nothing here can say that the CI image's copy
+/// is one, so it is run by hand on a Windows host.
+#[cfg(windows)]
+#[test]
+#[ignore = "Windows host only: run with --ignored in Phase 99"]
+fn the_production_signer_check_reads_a_signed_program() {
+    use gamelib_legendary::ctx::LaunchInstaller;
+    let program = Path::new(r"C:\Program Files\PowerShell\7\pwsh.exe");
+    if !program.exists() {
+        return;
+    }
+    let golden = golden_of(TRACER).to_value();
+    let rig = rig(&golden, false);
+    let installer = LaunchInstaller::new(rig.ctx.launch.clone());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    assert_eq!(
+        runtime.block_on(installer.signer(program)),
+        Ok("Microsoft Corporation".to_string())
+    );
 }

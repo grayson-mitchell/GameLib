@@ -103,6 +103,17 @@ describe('buildGridPipeline: counts are computed over the UNFILTERED union (CR-0
     expect(pipeline.countForStore('steam')).toBe(3)
   })
 
+  it('a store total ignores the search and every applied filter', () => {
+    const pipeline = buildGridPipeline(
+      libraryUnion,
+      makeState({ stores: ['gog'], searchMatchedKeys: new Set() }),
+      makeDeps()
+    )
+
+    expect(pipeline.countForStore('steam')).toBe(0)
+    expect(pipeline.totalForStore('steam')).toBe(3)
+  })
+
   it('the selected store still reports its own count', () => {
     const pipeline = buildGridPipeline(
       libraryUnion,

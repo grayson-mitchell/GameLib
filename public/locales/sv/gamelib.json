@@ -20,6 +20,7 @@
                 "stalled_other": "Ingen nedladdningsförlopp på {{count}} minuter — installationen stoppades"
             },
             "launch": {
+                "didNotStart": "{{title}} startade inte. Kontrollera startloggen (Inställningar > Logg).",
                 "epic": {
                     "credentials": "Din Epic Games-inloggning har gått ut, så {{title}} startade inte. Logga ut från Epic Games, logga in igen och tryck sedan på Spela.",
                     "loginFailed": "GameLib kunde inte logga in på Epic Games, så {{title}} startade inte. Kontrollera din internetanslutning, eller logga ut från Epic Games och logga in igen. Om det här spelet kan köras offline, slå på Kör spelet offline i spelets inställningar.",
@@ -209,8 +210,6 @@
             "unrevealed": "Dold",
             "redeemed": "Inlöst"
         },
-        "activateConfirmBody": "Detta avslöjar nyckeln — och tar bort den från Presentreserver för gott — och löser in den på ditt Steam-konto. Det går inte att ångra.",
-        "activateConfirmBodyRevealed": "Detta löser in din redan avslöjade nyckel på ditt Steam-konto. Det går inte att ångra.",
         "activateDismiss": "Avbryt",
         "activatingBody": "Avslöjar din nyckel och löser in den på Steam — det tar bara ett ögonblick.",
         "c2Action": "Gå till Presentreserver",

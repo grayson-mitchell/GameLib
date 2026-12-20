@@ -275,6 +275,17 @@ const useAuthStateRaw = create<AuthState>()(
               }),
               ...(patch.steam && { steamUsername: patch.steam.username })
             }))
+            // Diagnostic for the intermittent empty library after sign-in (G-92.2-5, G-92.2-6b), booleans only.
+            const gogSignedIn = Boolean(get().gogUsername)
+            const amazonSignedIn = Boolean(get().amazonUserId)
+            if (
+              gogSignedIn !== Boolean(s.gogUsername) ||
+              amazonSignedIn !== Boolean(s.amazonUserId)
+            ) {
+              window.api.logInfo(
+                `[identityFollow] gogSignedIn=${gogSignedIn} amazonSignedIn=${amazonSignedIn}`
+              )
+            }
           }
         } catch (error) {
           window.api.logError(

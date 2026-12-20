@@ -20,6 +20,7 @@
                 "stalled_other": "Geen downloadvoortgang gedurende {{count}} minuten — de installatie is gestopt"
             },
             "launch": {
+                "didNotStart": "{{title}} is niet gestart. Controleer het opstartlogboek (Instellingen > Logboek).",
                 "epic": {
                     "credentials": "Je Epic Games-aanmelding is verlopen, daarom is {{title}} niet gestart. Meld je af bij Epic Games, meld je opnieuw aan en druk dan op Spelen.",
                     "loginFailed": "GameLib kon niet inloggen bij Epic Games, daarom is {{title}} niet gestart. Controleer je internetverbinding, of meld je af bij Epic Games en meld je opnieuw aan. Als deze game offline kan draaien, zet je in de instellingen van de game Spel Offline Draaien aan.",
@@ -209,8 +210,6 @@
             "unrevealed": "Niet onthuld",
             "redeemed": "Geactiveerd"
         },
-        "activateConfirmBody": "Dit onthult de key — waardoor deze definitief uit Cadeaureserve wordt verwijderd — en activeert hem op je Steam-account. Dit kan niet ongedaan worden gemaakt.",
-        "activateConfirmBodyRevealed": "Dit activeert je reeds onthulde key op je Steam-account. Dit kan niet ongedaan worden gemaakt.",
         "activateDismiss": "Annuleren",
         "activatingBody": "Je key wordt onthuld en geactiveerd op Steam — dit duurt maar even.",
         "c2Action": "Ga naar Cadeaureserve",

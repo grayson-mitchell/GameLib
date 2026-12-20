@@ -289,6 +289,7 @@ export interface LibraryContextType {
   connectedStores: StoreFacetValue[]
   // D-28: exclude-your-own-facet counts, built on filterEngine's `countFor`.
   countForStore: (value: StoreFacetValue) => number
+  totalForStore: (value: StoreFacetValue) => number
   countForRunnability: (value: RunnabilityTier) => number
   // Set ONLY in `LibraryContext.tsx`'s `initialContext`, never by the real
   // provider in `Library/index.tsx`. Lets a consumer distinguish "mounted,

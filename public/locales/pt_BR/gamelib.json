@@ -21,6 +21,7 @@
                 "stalled_other": "Sem progresso no download há {{count}} minutos — a instalação foi interrompida"
             },
             "launch": {
+                "didNotStart": "{{title}} não iniciou. Verifique o log de inicialização (Configurações > Log).",
                 "epic": {
                     "credentials": "Seu login na Epic Games expirou, por isso {{title}} não iniciou. Saia da Epic Games, entre novamente e depois pressione Jogar.",
                     "loginFailed": "O GameLib não conseguiu entrar na Epic Games, por isso {{title}} não iniciou. Verifique sua conexão com a internet, ou saia da Epic Games e entre novamente. Se este jogo puder rodar offline, ative «Iniciar o jogo offline» nas configurações dele.",
@@ -210,8 +211,6 @@
             "unrevealed": "Não revelado",
             "redeemed": "Resgatada"
         },
-        "activateConfirmBody": "Isso revela a chave — removendo-a permanentemente das Reservas para presente — e a resgata na sua conta Steam. Não há como desfazer.",
-        "activateConfirmBodyRevealed": "Isso resgata sua chave já revelada na sua conta Steam. Não há como desfazer.",
         "activateDismiss": "Cancelar",
         "activatingBody": "Revelando sua chave e resgatando-a na Steam — isso leva só um momento.",
         "c2Action": "Ir para Reservas para presente",

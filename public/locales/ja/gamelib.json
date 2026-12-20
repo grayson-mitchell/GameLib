@@ -20,6 +20,7 @@
                 "stalled_other": "{{count}} 分間ダウンロードの進行がなかったため、インストールを停止しました"
             },
             "launch": {
+                "didNotStart": "{{title}}を起動できませんでした。起動ログを確認してください（設定 > ログ）。",
                 "epic": {
                     "credentials": "Epic Gamesのサインインの有効期限が切れたため、{{title}}を起動できませんでした。Epic Gamesからログアウトし、もう一度ログインしてから「プレイ」を押してください。",
                     "loginFailed": "GameLibがEpic Gamesにサインインできなかったため、{{title}}を起動できませんでした。インターネット接続を確認するか、Epic Gamesからログアウトして再度ログインしてください。このゲームがオフラインで動作する場合は、ゲームの設定で「ゲームをオフラインで実行」をオンにしてください。",
@@ -209,8 +210,6 @@
             "unrevealed": "未公開",
             "redeemed": "引き換え済み"
         },
-        "activateConfirmBody": "これによりキーが明らかになり、ギフト用予備からは完全に削除され、Steam アカウントで引き換えられます。元に戻すことはできません。",
-        "activateConfirmBodyRevealed": "これにより、すでに表示済みのキーを Steam アカウントで引き換えます。元に戻すことはできません。",
         "activateDismiss": "キャンセル",
         "activatingBody": "キーを表示して Steam で引き換えています — すぐに完了します。",
         "c2Action": "ギフト用予備を見る",

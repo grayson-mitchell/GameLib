@@ -197,6 +197,50 @@ const lazyMissWarned = new Set<string>()
 let changeListenerAttached = false
 
 /**
+ * Diagnostic for the intermittent empty library after sign-in (debug
+ * library-empty-after-sign-in, G-92.2-5, G-92.2-6b): the four sign-in stores, each with its known
+ * top-level field names. The trace lines carry store names, field names, revs, counts and booleans
+ * only, never a value: these stores hold account names, tokens and game titles. A key that is not
+ * one of the listed names is logged as `other`.
+ */
+const SIGN_IN_TRACE_STORES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['gogConfigStore', new Set(['userData', 'isLoggedIn', 'expired'])],
+  ['nileConfigStore', new Set(['userData', 'expired'])],
+  ['gog_library', new Set(['games', '__timestamp'])],
+  ['nile_library', new Set(['library', '__timestamp'])]
+])
+
+/** Optional at every step: this module also loads with no `api`, and must not throw (SEAM Invariant B). */
+function logSignInTrace(line: string): void {
+  const w = globalThis as unknown as { api?: { logInfo?: (msg: string) => void } }
+  w.api?.logInfo?.(line)
+}
+
+/** One `[storeChanged]` line for a push to a traced store. Never reads `change.value`. */
+function traceStorePush(change: StoreChangedPayload, stale: boolean): void {
+  const fields = SIGN_IN_TRACE_STORES.get(change.store)
+  if (!fields) return
+  const segment = typeof change.key === 'string' ? change.key.split('.')[0] : undefined
+  const key = segment !== undefined && fields.has(segment) ? segment : 'other'
+  const rev = typeof change.rev === 'number' ? change.rev : 'none'
+  logSignInTrace(
+    `[storeChanged] store=${change.store} key=${key} rev=${rev} invalidated=${change.invalidated === true} ` +
+      `deleted=${change.deleted === true} stale=${stale}`
+  )
+}
+
+/** One `[storeRefetch]` line for a traced store: the rev read and how many top-level keys came back. */
+function traceStoreRefetch(
+  store: string,
+  readRev: number | undefined,
+  keys: number,
+  outcome: 'applied' | 'discarded' | 'failed'
+): void {
+  if (!SIGN_IN_TRACE_STORES.has(store)) return
+  logSignInTrace(`[storeRefetch] store=${store} rev=${readRev ?? 'none'} keys=${keys} outcome=${outcome}`)
+}
+
+/**
  * D-06: subscribes once to `STORE_CHANGED_CHANNEL` and patches the in-memory snapshot in
  * place on every push, so the renderer's copy cannot silently diverge from what the
  * sidecar actually persisted -- this closes the loop even for the optimistic writer
@@ -219,7 +263,9 @@ function ensureChangeListenerAttached(): void {
     const { store, invalidated } = payload
     // Phase 85 (85-17): a push the snapshot already reflects (or a newer state replaced) is dropped
     // before it can be applied, buffered or trigger a re-fetch.
-    if (isStalePush(payload)) return
+    const stale = isStalePush(payload)
+    traceStorePush(payload, stale)
+    if (stale) return
     noteRev(store, payload.rev)
     changesDuringSnapshot?.push(payload)
     if (!snapshot[store]) snapshot[store] = {}
@@ -442,16 +488,20 @@ async function hydrateStore(storeName: string): Promise<void> {
   changesDuringFetch.set(storeName, buffered)
 
   const task = (async () => {
+    let readRev: number | undefined
+    let replyKeys = 0
     try {
       // Phase 85 (85-16): the Rust shell answers `{ values, rev? }`; the values are wrapped
       // because a `'*'` store's top-level keys are arbitrary strings and a `rev` sibling could
       // collide with one. `rev` is read by the stale-push guard (85-17).
       const reply = await invoke<{ values?: Record<string, unknown>; rev?: number }>(STORE_FETCH_CHANNEL, [storeName])
       const result = reply?.values
-      const readRev = typeof reply?.rev === 'number' ? reply.rev : undefined
+      readRev = typeof reply?.rev === 'number' ? reply.rev : undefined
+      replyKeys = Object.keys(result ?? {}).length
       if ((invalidationEpoch.get(storeName) ?? 0) !== epoch) {
         // Invalidated while in flight: this result may predate the bulk change. The
         // invalidation handler has queued a fresh fetch behind this one.
+        traceStoreRefetch(storeName, readRev, replyKeys, 'discarded')
         return
       }
       // WR-07 (Phase 29 code review): REPLACE the store's snapshot wholesale rather
@@ -470,8 +520,10 @@ async function hydrateStore(storeName: string): Promise<void> {
       snapshot[storeName] = fresh
       noteRev(storeName, readRev)
       hydrated.add(storeName)
+      traceStoreRefetch(storeName, readRev, replyKeys, 'applied')
       notifyStoreListeners(storeName)
     } catch (error) {
+      traceStoreRefetch(storeName, readRev, replyKeys, 'failed')
       console.error(
         `hydrateStore: fetch of "${storeName}" failed; leaving the snapshot degraded ` + 'for this store',
         error
