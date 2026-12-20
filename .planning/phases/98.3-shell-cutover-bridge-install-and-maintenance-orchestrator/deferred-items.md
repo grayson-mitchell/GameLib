@@ -19,3 +19,12 @@ did not fetch every binary in the 98.3-01 worktree.
 
 A fresh worktree also needs `pnpm build:sidecar-sea`, `pnpm exec vite build` and `pnpm download-helper-binaries` before
 `gamelib-shell` compiles (exit 101 otherwise).
+
+## Found by 98.3-03
+
+- `cargo clippy --bin gamelib-shell --tests -- -D warnings` fails on `too_many_arguments` (8/7) at
+  `src-tauri/src/engine_dispatch.rs:302`. 98.3-03 did not touch the file; it passes with `-A clippy::too_many_arguments`.
+- Flaky once, passed on rerun:
+  `store_dispatch::tests::store_frame_queue_high_water_is_logged_once_per_crossing_and_never_drops_a_frame`.
+- `storeManagers/steam/bridge/bridgeVerdict.ts` and `bridge/bridgeRoute.ts` have no production importer after 98.3-03;
+  only their tests read them. No 98.3 plan names them for deletion.
