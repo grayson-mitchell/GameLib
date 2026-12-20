@@ -22,6 +22,7 @@
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -33,10 +34,11 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
-use gamelib_launch::runner::stream::LaunchLogSink;
+use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
-use gamelib_legendary::dispatch_sync;
-use gamelib_legendary::stores;
+use gamelib_legendary::runner::{LegendaryRunner, SeamFuture};
+use gamelib_legendary::{dispatch_sync, library, stores};
 use gamelib_legendary::testing::{
     golden_dir, load_transcript_named, manifest_of, state_snapshot, Chunk, Fragmentation, Pipe,
     RunnerScriptStep, ScriptedEpicStatus, ScriptedRunner, Transcript,
@@ -1314,4 +1316,169 @@ fn launch_options_that_do_not_split_are_refused_and_logged_before_a_run() {
         rig.recorder.lines.lock().unwrap().clear();
     }
     assert!(rig.runner.calls().is_empty(), "nothing was run");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The single flight of `getInstallInfo` (quick 261220-gss). These are not golden cases: the TS had no
+// coalescing, and the replays above are lone calls.
+// ---------------------------------------------------------------------------------------------------------
+
+/// A [`ScriptedRunner`] behind a gate: a run is counted, then waits until the gate is open. The scripted runner
+/// answers at once and joins nothing, so two callers only overlap with something in front of it.
+struct GatedRunner {
+    inner: Arc<ScriptedRunner>,
+    calls: AtomicUsize,
+    gate: tokio::sync::watch::Sender<bool>,
+}
+
+impl GatedRunner {
+    fn new(inner: Arc<ScriptedRunner>) -> Arc<GatedRunner> {
+        Arc::new(GatedRunner {
+            inner,
+            calls: AtomicUsize::new(0),
+            gate: tokio::sync::watch::Sender::new(false),
+        })
+    }
+
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+
+    /// Waits until `count` runs have started, then lets every other caller reach its own wait.
+    async fn parked(&self, count: usize) {
+        while self.calls() < count {
+            tokio::task::yield_now().await;
+        }
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// Opens the gate once `count` runs have started and every caller is parked.
+    async fn open_after(&self, count: usize) {
+        self.parked(count).await;
+        self.gate.send_replace(true);
+    }
+}
+
+impl LegendaryRunner for GatedRunner {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        host: &'a RunnerHost,
+        sink: Arc<dyn OutputSink>,
+    ) -> SeamFuture<'a, ExecResult> {
+        Box::pin(async move {
+            let mut open = self.gate.subscribe();
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            open.wait_for(|open| *open).await.expect("the gate is held");
+            self.inner.run(args, host, sink).await
+        })
+    }
+
+    fn abort_run(&self, launch: &LaunchCtx, abort_id: &str) -> bool {
+        self.inner.abort_run(launch, abort_id)
+    }
+}
+
+/// A rig over the capture title whose runs go through a [`GatedRunner`], with one `info` step for each platform
+/// given. The `FakeHome` is answered so it lives as long as the test.
+fn gated_rig(
+    platforms: &[&str],
+) -> (
+    FakeHome,
+    LegendaryCtx,
+    Arc<GatedRunner>,
+    Arc<Recorder>,
+    Arc<ScriptedEpicStatus>,
+) {
+    let script = platforms
+        .iter()
+        .map(|platform| info(CAPTURE_APP, platform, CAPTURE_INFO).repeating())
+        .collect();
+    let Rig {
+        _home,
+        ctx,
+        recorder,
+        runner,
+        epic,
+    } = rig(&plan("account", script, Some(false)));
+    let gated = GatedRunner::new(runner);
+    let ctx = ctx.with_runner(gated.clone());
+    (_home, ctx, gated, recorder, epic)
+}
+
+fn assert_has_manifest(answer: &Result<Json, String>) {
+    let info = answer.as_ref().expect("install info");
+    assert!(
+        matches!(info.get("manifest"), Some(manifest) if *manifest != Json::Null),
+        "{info:?}"
+    );
+}
+
+#[tokio::test]
+async fn single_flight_concurrent_calls_for_one_title_and_platform_make_one_run() {
+    let (_home, ctx, gated, recorder, epic) = gated_rig(&["Windows"]);
+    let host: RunnerHost = serde_json::from_value(host()).unwrap();
+    let call = || library::get_install_info(&ctx, &host, CAPTURE_APP, "Windows");
+
+    let (first, second, third, ()) = tokio::join!(call(), call(), call(), gated.open_after(1));
+
+    assert_eq!(gated.calls(), 1, "one runner call");
+    assert_eq!(epic.asks(), 1, "one Epic status check");
+    let asked = recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, _, line)| line == "Getting more details with 'legendary info'")
+        .count();
+    assert_eq!(asked, 1, "one `Getting more details` line");
+    assert_has_manifest(&first);
+    assert_eq!(first, second);
+    assert_eq!(first, third);
+}
+
+#[tokio::test]
+async fn single_flight_is_keyed_by_platform_too() {
+    let (_home, ctx, gated, _recorder, _epic) = gated_rig(&["Windows", "Mac"]);
+    let host: RunnerHost = serde_json::from_value(host()).unwrap();
+
+    let (windows, mac, ()) = tokio::join!(
+        library::get_install_info(&ctx, &host, CAPTURE_APP, "Windows"),
+        library::get_install_info(&ctx, &host, CAPTURE_APP, "Mac"),
+        gated.open_after(2),
+    );
+
+    assert_eq!(gated.calls(), 2, "one runner call per platform");
+    assert_has_manifest(&windows);
+    assert_has_manifest(&mac);
+}
+
+#[tokio::test]
+async fn single_flight_waiter_runs_itself_when_the_leader_is_dropped() {
+    let (_home, ctx, gated, _recorder, _epic) = gated_rig(&["Windows"]);
+    let host: RunnerHost = serde_json::from_value(host()).unwrap();
+
+    let cancelled = async {
+        tokio::select! {
+            biased;
+            _ = library::get_install_info(&ctx, &host, CAPTURE_APP, "Windows") => {
+                panic!("the first caller answered behind a closed gate")
+            }
+            () = gated.parked(1) => {
+                assert_eq!(gated.calls(), 1, "the second caller joined the first one's run");
+            }
+        }
+    };
+    let waiter = library::get_install_info(&ctx, &host, CAPTURE_APP, "Windows");
+
+    let ((), answer, ()) = tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::join!(cancelled, waiter, gated.open_after(2))
+    })
+    .await
+    .expect("the waiter is not left behind");
+
+    assert_eq!(gated.calls(), 2, "the waiter made its own run");
+    assert_has_manifest(&answer);
 }
