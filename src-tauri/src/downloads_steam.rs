@@ -17,7 +17,6 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::element::{self, DmStatus};
 use gamelib_downloads::ports::{BoxFuture, CancellationToken, RunError, RunOutcome};
 use gamelib_steamlaunch::install_route::{self, InstallAnswer, RouteAnswer};
-use gamelib_steamlaunch::stop::{stop_native, PhaseResult, StopPhase};
 use gamelib_steamlaunch::update_route::{self, UpdateAnswer};
 use gamelib_steamlaunch::{ops, route};
 use gamelib_store::json::Json;
@@ -92,7 +91,7 @@ pub(crate) trait Steam: Send + Sync + 'static {
     /// Runs the update route of `app` to its answer.
     fn update(&self, app: String, args: Value) -> BoxFuture<Result<UpdateAnswer, String>>;
 
-    /// Runs the Rust phases of a Stop of `app`: before the bridge's half and, when that stopped nothing, after it.
+    /// Runs the whole Stop of `app` (`bridge_orchestrator::steam_stop`): each step that stopped something ends it.
     fn stop(&self, app: String) -> BoxFuture<Result<(), String>>;
 
     /// Whether a native install run is registered for `app`.
@@ -137,19 +136,7 @@ impl Steam for InstalledSteam {
     }
 
     fn stop(&self, app: String) -> BoxFuture<Result<(), String>> {
-        Box::pin(run_in_process(
-            "downloads-steam-stop",
-            app,
-            |ctx, installed, app| {
-                let host = &installed.hosts.stop;
-                let notices = &installed.hosts.direct.notice_seq;
-                if let PhaseResult::Continue =
-                    stop_native(ctx, host, notices, app, StopPhase::BeforeBridge)
-                {
-                    stop_native(ctx, host, notices, app, StopPhase::AfterBridge);
-                }
-            },
-        ))
+        Box::pin(crate::bridge_orchestrator::steam_stop(app))
     }
 
     fn running(&self, app: &str) -> bool {
@@ -394,8 +381,7 @@ impl SteamRunner {
     }
 
     /// Stops the Steam element's game operation, off the caller: the Stop's last phase can wait out a grace for a
-    /// process to close. Nothing runs for a handed-off run: the TypeScript stops it, with the bridge session's own stop
-    /// this side does not have, so the Stop happens once.
+    /// process to close. Nothing runs for a handed-off run: the TypeScript stops it, so the Stop happens once.
     pub(crate) fn steam_stop(&self, element: &Json) {
         let Some(app) = SteamRunner::app(element) else {
             return;
