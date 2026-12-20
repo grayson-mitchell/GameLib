@@ -1,0 +1,15 @@
+{
+  "input": {
+    "appId": "730",
+    "userRoute": "bridge",
+    "acknowledgeReason": "seed"
+  },
+  "appId": "730",
+  "seed": null,
+  "result": {
+    "ok": false,
+    "error": "invalid-acknowledgeReason"
+  },
+  "writes": 0,
+  "after": null
+}

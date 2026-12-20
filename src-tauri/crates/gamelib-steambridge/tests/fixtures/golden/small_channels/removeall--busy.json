@@ -1,0 +1,67 @@
+{
+  "input": "730",
+  "facts": {
+    "roots": {
+      "steamRoot": "/steam",
+      "bottleSteamappsRoot": "/bottle/steamapps",
+      "bridgeSteamappsRoot": null
+    },
+    "bridgeAuthoritative": false,
+    "removal": {
+      "knownInstalls": [
+        {
+          "key": "gog:1",
+          "path": "/Games/One"
+        }
+      ],
+      "selfKey": "steam:730",
+      "protectedRoots": [
+        "/home/u"
+      ],
+      "protectedNames": [
+        "GameLib"
+      ]
+    }
+  },
+  "sweep": {
+    "reject": "steambridge_uninstall:busy"
+  },
+  "rust": [
+    {
+      "channel": "steambridge_remove_all_copies",
+      "args": [
+        {
+          "appName": "730",
+          "removal": {
+            "knownInstalls": [
+              {
+                "key": "gog:1",
+                "path": "/Games/One"
+              }
+            ],
+            "selfKey": "steam:730",
+            "protectedRoots": [
+              "/home/u"
+            ],
+            "protectedNames": [
+              "GameLib"
+            ]
+          },
+          "observe": {
+            "roots": {
+              "steamRoot": "/steam",
+              "bottleSteamappsRoot": "/bottle/steamapps",
+              "bridgeSteamappsRoot": null
+            },
+            "bridgeAuthoritative": false
+          }
+        }
+      ]
+    }
+  ],
+  "result": {
+    "removed": 0,
+    "refused": 0,
+    "error": "sweep failed"
+  }
+}

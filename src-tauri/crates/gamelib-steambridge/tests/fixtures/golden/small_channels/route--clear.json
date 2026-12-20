@@ -1,0 +1,34 @@
+{
+  "input": {
+    "appId": "730",
+    "userRoute": null
+  },
+  "appId": "730",
+  "seed": {
+    "art_cover": "cover",
+    "art_square": "square",
+    "extra": {
+      "reqs": []
+    },
+    "mac_arch": "32",
+    "bridge": {
+      "steamApi": "x86",
+      "userRoute": "bottle"
+    }
+  },
+  "result": {
+    "ok": true
+  },
+  "writes": 1,
+  "after": {
+    "art_cover": "cover",
+    "art_square": "square",
+    "extra": {
+      "reqs": []
+    },
+    "mac_arch": "32",
+    "bridge": {
+      "steamApi": "x86"
+    }
+  }
+}

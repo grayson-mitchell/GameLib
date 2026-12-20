@@ -1,0 +1,14 @@
+{
+  "input": {
+    "appId": "730",
+    "userRoute": "both"
+  },
+  "appId": "730",
+  "seed": null,
+  "result": {
+    "ok": false,
+    "error": "invalid-userRoute"
+  },
+  "writes": 0,
+  "after": null
+}

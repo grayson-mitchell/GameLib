@@ -1,0 +1,34 @@
+{
+  "input": "730",
+  "facts": {
+    "roots": "no steam root",
+    "bridgeAuthoritative": false,
+    "removal": {
+      "knownInstalls": [
+        {
+          "key": "gog:1",
+          "path": "/Games/One"
+        }
+      ],
+      "selfKey": "steam:730",
+      "protectedRoots": [
+        "/home/u"
+      ],
+      "protectedNames": [
+        "GameLib"
+      ]
+    }
+  },
+  "sweep": {
+    "reply": {
+      "removed": 0,
+      "refused": 0
+    }
+  },
+  "rust": [],
+  "result": {
+    "removed": 0,
+    "refused": 0,
+    "error": "sweep failed"
+  }
+}

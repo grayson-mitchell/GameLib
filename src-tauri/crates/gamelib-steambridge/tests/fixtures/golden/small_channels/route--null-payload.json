@@ -1,0 +1,11 @@
+{
+  "input": null,
+  "appId": "730",
+  "seed": null,
+  "result": {
+    "ok": false,
+    "error": "invalid-payload"
+  },
+  "writes": 0,
+  "after": null
+}

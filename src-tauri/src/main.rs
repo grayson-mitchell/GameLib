@@ -185,6 +185,7 @@ mod sidecar_served_ledger;
 mod sideload_dispatch;
 mod signin_dispatch;
 mod single_instance;
+mod steam_bridge_native;
 mod steam_reconcile;
 mod steam_refresh_facts;
 // Wired by the services assembly (`steamsvc_dispatch`, 90-14). The dev-vault and keyring constructors the
@@ -2620,6 +2621,7 @@ mod tests {
         "steaminstall_dispatch.rs",
         "steamlaunch_dispatch.rs",
         "steamlib_dispatch.rs",
+        "steam_bridge_native.rs",
         "steam_reconcile.rs",
         "steam_refresh_facts.rs",
         "steam_secrets.rs",
@@ -2740,6 +2742,7 @@ mod tests {
         include_str!("steaminstall_dispatch.rs"),
         include_str!("steamlaunch_dispatch.rs"),
         include_str!("steamlib_dispatch.rs"),
+        include_str!("steam_bridge_native.rs"),
         include_str!("steam_reconcile.rs"),
         include_str!("steam_refresh_facts.rs"),
         include_str!("steam_secrets.rs"),

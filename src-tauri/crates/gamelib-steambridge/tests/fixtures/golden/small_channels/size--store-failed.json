@@ -1,0 +1,21 @@
+{
+  "input": "730",
+  "store": {
+    "reply": {
+      "ok": false,
+      "kind": "Network",
+      "error": "offline"
+    }
+  },
+  "rust": [
+    {
+      "channel": "steamcm_store_appdetails",
+      "args": [
+        {
+          "appId": "730"
+        }
+      ]
+    }
+  ],
+  "result": "?? MB"
+}

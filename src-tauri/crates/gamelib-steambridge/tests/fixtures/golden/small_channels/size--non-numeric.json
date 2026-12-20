@@ -1,0 +1,13 @@
+{
+  "input": "abc",
+  "store": {
+    "reply": {
+      "ok": true,
+      "result": {
+        "storageBytes": 1
+      }
+    }
+  },
+  "rust": [],
+  "result": "?? MB"
+}

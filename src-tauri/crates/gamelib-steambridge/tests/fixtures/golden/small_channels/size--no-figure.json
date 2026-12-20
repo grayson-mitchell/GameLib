@@ -1,0 +1,22 @@
+{
+  "input": "730",
+  "store": {
+    "reply": {
+      "ok": true,
+      "result": {
+        "storageBytes": null
+      }
+    }
+  },
+  "rust": [
+    {
+      "channel": "steamcm_store_appdetails",
+      "args": [
+        {
+          "appId": "730"
+        }
+      ]
+    }
+  ],
+  "result": "?? MB"
+}

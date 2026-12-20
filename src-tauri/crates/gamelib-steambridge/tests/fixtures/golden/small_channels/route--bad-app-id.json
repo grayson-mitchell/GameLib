@@ -1,0 +1,14 @@
+{
+  "input": {
+    "appId": "7x",
+    "userRoute": "bridge"
+  },
+  "appId": "730",
+  "seed": null,
+  "result": {
+    "ok": false,
+    "error": "invalid-appId"
+  },
+  "writes": 0,
+  "after": null
+}

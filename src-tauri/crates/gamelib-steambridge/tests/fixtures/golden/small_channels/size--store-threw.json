@@ -1,0 +1,17 @@
+{
+  "input": "730",
+  "store": {
+    "reject": "steamcm_store_appdetails:panic"
+  },
+  "rust": [
+    {
+      "channel": "steamcm_store_appdetails",
+      "args": [
+        {
+          "appId": "730"
+        }
+      ]
+    }
+  ],
+  "result": "?? MB"
+}

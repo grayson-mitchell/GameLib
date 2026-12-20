@@ -1,0 +1,20 @@
+{
+  "input": {
+    "appId": "730",
+    "userRoute": null
+  },
+  "appId": "730",
+  "seed": null,
+  "result": {
+    "ok": true
+  },
+  "writes": 1,
+  "after": {
+    "art_cover": "",
+    "art_square": "",
+    "extra": {
+      "reqs": []
+    },
+    "bridge": {}
+  }
+}
