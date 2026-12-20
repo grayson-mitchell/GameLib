@@ -3104,7 +3104,7 @@ Plans:
   3. Steam Verify and Stop behave as they do today (the bridge-DLL-only Verify is ported unchanged, D-13; Phase 101 replaces it). Steam Move is ported in 98.2 (D-982-01)
   4. The 32-bit reinstall offers, including `gogMacArchVerdict`, are served from Rust
 
-**Plans:** 10/16 plans executed
+**Plans:** 11/16 plans executed
 
 Plans:
 **Wave 1**
@@ -3136,7 +3136,7 @@ Plans:
 - [x] 98.3-10-PLAN.md — Native `kill` for every runner; TS Stop surface deleted; no 98.3 ledger row left
 
 **Wave 10**
-- [ ] 98.3-11-PLAN.md — 32-bit reinstall offers in Rust (GOG, Legendary, Steam), held until the frontend is ready
+- [x] 98.3-11-PLAN.md — 32-bit reinstall offers in Rust (GOG, Legendary, Steam), held until the frontend is ready
 
 **Wave 11**
 - [ ] 98.3-12-PLAN.md — TS 32-bit recovery and the recovery uninstall wire deleted
