@@ -28,7 +28,8 @@
 //! write made while the flag is set queues nothing, because that frame will say it. The writer holds a `gog-mirror` shutdown
 //! registrant only while frames are queued or being written, drops what is queued when the shutdown token is cancelled, and ends
 //! when the queue is empty (the next frame starts it again), so an idle context owns no thread and building one spawns nothing
-//! (D-17). A context with no UI (a CLI run) bumps `rev` and queues nothing: nobody is listening.
+//! (D-17). A context with no UI (a CLI run) bumps `rev` and queues nothing: nobody is listening. If the writer thread cannot be
+//! spawned, what was queued collapses to the resend-full flag, nothing is held, and the next write retries the spawn.
 //!
 //! Each time the writer hands a FULL frame to the UI it logs one Info line under the `Gog` prefix,
 //! `gog library mirror: full frame sent rev=<n> games=<n>` ([`FULL_FRAME_LOG`]): counts only, so the live gate can check there is
@@ -308,8 +309,13 @@ fn push(ctx: &GogCtx, ui: std::sync::Arc<dyn EngineUi>, frame: Option<GogMirrorF
         return;
     }
     match frame {
-        // A pending full frame says everything this one would.
-        Some(_) if q.full_pending => return,
+        // A pending full frame says everything this one would. With no writer alive (its spawn failed), fall through and
+        // retry it.
+        Some(_) if q.full_pending => {
+            if q.running {
+                return;
+            }
+        }
         Some(frame) if q.frames.len() < GOG_MIRROR_QUEUE_CAP => q.frames.push_back(frame),
         Some(_) => {
             q.frames.clear();
@@ -341,10 +347,11 @@ fn push(ctx: &GogCtx, ui: std::sync::Arc<dyn EngineUi>, frame: Option<GogMirrorF
                 .spawn(move || run_writer(writer_ctx, ui, log, token))
         };
         if spawned.is_err() {
-            // No writer: nothing is sent and nothing is held (the next write tries again).
+            // No writer: nothing is sent and nothing is held. One full frame is owed, and the next write or `resend_full`
+            // retries the spawn and sends it.
             q.running = false;
             q.frames.clear();
-            q.full_pending = false;
+            q.full_pending = true;
             q.registrant = None;
         }
     }
