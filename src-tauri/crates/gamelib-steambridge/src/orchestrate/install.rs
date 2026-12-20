@@ -56,7 +56,7 @@ pub(super) fn generic(ctx: &OrchestrateCtx) -> Value {
 
 /// What the run still owes when it ends, however it ends.
 #[derive(Clone, Copy, PartialEq)]
-enum Owed {
+pub(super) enum Owed {
     /// No op was reached: the `done` is this run's.
     Done,
     /// The install op was called: its finish is owed.
@@ -65,16 +65,16 @@ enum Owed {
 }
 
 /// The run's drop guard: a return, a panic and a dropped future all send what is owed and give the lease back.
-struct Terminal<'a> {
-    ctx: &'a OrchestrateCtx,
-    app_id: &'a str,
-    lease: Option<u32>,
-    owed: Owed,
+pub(super) struct Terminal<'a> {
+    pub(super) ctx: &'a OrchestrateCtx,
+    pub(super) app_id: &'a str,
+    pub(super) lease: Option<u32>,
+    pub(super) owed: Owed,
 }
 
 impl Terminal<'_> {
     /// The run ends here with its own `done`.
-    fn done(&mut self) {
+    pub(super) fn done(&mut self) {
         self.ctx.events.done(self.app_id);
         self.owed = Owed::Nothing;
     }
