@@ -23,16 +23,6 @@ use gamelib_steambridge::orchestrate::joined::joined;
 use serde_json::{json, Value};
 use test_fakes::{ctx, Fake};
 
-/// The cases this replay holds: a run whose per-game bottle is already there, and the two first installs that go
-/// well. The rest of the provisioning cases follow, and the selector goes with them.
-fn bottle_ready_case(case: &Case) -> bool {
-    case.seed_config().is_some_and(|c| c["bottle"] == "ready")
-        || matches!(
-            case.id.as_str(),
-            "creates-a-crossover-bottle" | "creates-a-built-in-engine-bottle"
-        )
-}
-
 /// A catalogue whose entries are their own keys, as the recorder's `t` answered.
 fn key_catalog() -> Catalog {
     let dir = tempfile::tempdir().expect("locales dir");
@@ -45,7 +35,10 @@ fn key_catalog() -> Catalog {
             json!(format!("gamelib:steam.download.error.{name}")),
         );
     }
-    let file = json!({ "steam": { "download": { "error": errors } } });
+    let file = json!({ "steam": {
+        "download": { "error": errors },
+        "engine": { "downloadFailed": "gamelib:steam.engine.downloadFailed" },
+    } });
     fs::write(en.join("gamelib.json"), file.to_string()).expect("catalogue");
     Catalog::load(dir.path(), "en")
 }
@@ -158,7 +151,22 @@ async fn replay(case: &Case) -> Vec<String> {
             problems.push("the run did not leave the registry".to_string());
         }
 
-        let expected = step.result();
+        // T-98.3-10: the only bottle ever named is the title's own, never the bottled-Steam one. A run that is
+        // refused its lease reaches no bottle.
+        let own = format!("GameLibSteamBridge-{app}");
+        for bottle in fake.bottles_asked.lock().unwrap().iter() {
+            if *bottle != own {
+                problems.push(format!("asked about the bottle {bottle}"));
+            }
+        }
+
+        let mut expected = step.result().clone();
+        // The TypeScript threw the port's word; the driver answers it as the install's error.
+        for answer in expected["answers"].as_array_mut().into_iter().flatten() {
+            if let Some(word) = answer.get("threw").cloned() {
+                *answer = json!({ "status": "error", "error": word });
+            }
+        }
         if json!(answers) != expected["answers"] {
             problems.push(format!(
                 "answers {} != {}",
@@ -199,12 +207,11 @@ async fn replay(case: &Case) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn every_bottle_ready_install_golden_replays_exactly() {
-    let (cases, _) = load_family("bridge_install").expect("family loads");
-    let selected: Vec<&Case> = cases.iter().filter(|c| bottle_ready_case(c)).collect();
+async fn every_install_golden_replays_exactly() {
+    let (cases, manifest) = load_family("bridge_install").expect("family loads");
     let mut compared = 0;
     let mut failures = Vec::new();
-    for case in &selected {
+    for case in &cases {
         let problems = replay(case).await;
         compared += 1;
         if !problems.is_empty() {
@@ -212,6 +219,6 @@ async fn every_bottle_ready_install_golden_replays_exactly() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(compared, selected.len(), "every selected case is compared");
-    report("bridge_install", compared, 30);
+    assert_eq!(compared, manifest.count, "every case is compared");
+    report("bridge_install", compared, manifest.floor);
 }
