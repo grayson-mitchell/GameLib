@@ -1,83 +1,81 @@
-//! The download manager's Steam runner (Phase 93, STO-04, D-12, D-17).
+//! The download manager's Steam runner (Phase 93, STO-04, D-12, D-17; Phase 98.3).
 //!
 //! A native Steam install is `gamelib_steamlaunch::install_route::install` called in process and an update is
-//! `update_route::update`, over the same installed context and op registry the `steamlaunch_*` ops use. Nothing here talks to the sidecar: what only the TypeScript can
-//! still run (a bridge or bottle route, and the removal of a demoted native copy) leaves through [`BridgeHandOff`], the
-//! one port out of the shell for a Steam run.
+//! `update_route::update`, over the same installed context and op registry the `steamlaunch_*` ops use. What a route
+//! answers for the bridge runs in process too, through the orchestrator ([`BridgeRuns`]). Nothing here talks to the
+//! sidecar.
+//!
+//! **Bridge runs.** There are four ([`Mode`]): the router mode, for an app with a demoted native copy (the copy's
+//! removal, the route, then what it answered); the bridge install the route answered; the bridge update; and the
+//! settle of a finished install that flags a demoted copy. Each holds the title's orchestrator run
+//! (`orchestrate::cancel`) from before its first step, so the queue's cancel and the abort registry reach it. A
+//! cancelled run that is not done is an abort, and the Stop that is owed ([`owes_stop`]) runs once, before the queue
+//! learns how the run ended.
 //!
 //! **Cancel.** The install crate registers its run some time after the route began, so a cancel is signalled at once and
 //! then repeatedly until the route has answered (`cancel_until_settled`). A cancelled run that did not finish is an abort,
 //! whatever it answered: a signal that lands during the depot plan build must not be recorded as a failure.
 //!
-//! The hand-off is [`crate::downloads_handoff::FrameHandOff`].
+//! **Exit.** A bridge run stops being waited for on the shutdown token; its own task and ops hold their registrants.
 
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::future::Future;
+use std::sync::{Arc, Mutex};
 
 use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::element::{self, DmStatus};
 use gamelib_downloads::ports::{BoxFuture, CancellationToken, RunError, RunOutcome};
-use gamelib_steamlaunch::install_route::{self, InstallAnswer, RouteAnswer};
+use gamelib_steambridge::orchestrate::cancel::{self as runs_cancel, Run};
+use gamelib_steambridge::orchestrate::install::RunArgs;
+use gamelib_steambridge::orchestrate::maintenance::UpdateRunArgs;
+use gamelib_steamlaunch::install_route::{self, InstallAnswer};
 use gamelib_steamlaunch::update_route::{self, UpdateAnswer};
 use gamelib_steamlaunch::{ops, route};
 use gamelib_store::json::Json;
-use serde_json::Value;
+use serde_json::{json, Map, Value};
 
-use crate::downloads_runners::{cancel_until_settled, params_of, picked, AppRuns};
+use crate::downloads_runners::{cancel_until_settled, params_of, picked, AppRun, AppRuns};
 use crate::steamlaunch_dispatch::run_in_process;
 
 /// The shutdown registrant a Stop holds while it works.
 const STOP_REGISTRANT: &str = "downloads-steam-stop";
 
-/// What of a Steam install or update the TypeScript still runs (D-17). Production is
-/// [`crate::downloads_handoff::FrameHandOff`].
-///
-/// Every run is handed the queue's cancel token for it and answers how it ended. [`BridgeHandOff::live_run`] and
-/// [`BridgeHandOff::cancel_run`] are for the abort registry's questions, which name an app and no run.
-pub(crate) trait BridgeHandOff: Send + Sync + 'static {
-    /// The whole install in router mode, for an app with a demoted native copy: the router removes the copy, then
-    /// installs.
-    fn run_router(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome>;
+/// What of a queued Steam run goes to the bridge orchestrator. Production is
+/// [`crate::bridge_orchestrator::QueueRuns`]; a test records.
+pub(crate) trait BridgeRuns: Send + Sync + 'static {
+    /// `removeDemotedNativeOrphan`: behind its three gates the native copy is removed. A failure is only logged.
+    fn remove_orphan(&self, app: String) -> BoxFuture<()>;
 
-    /// The install the route answered for the bridge. Nothing has been installed yet.
-    fn install(
-        &self,
-        element: Json,
-        answer: RouteAnswer,
-        native_orphan: bool,
-        cancel: CancellationToken,
-    ) -> BoxFuture<RunOutcome>;
+    /// The bridge install of `run`'s title, to its `InstallResult`. `Err` is a run that could not answer.
+    fn install(&self, run: Arc<Run>, args: RunArgs) -> BoxFuture<Result<Value, String>>;
 
-    /// The update of a bridge copy. `unattended` is `false` for an update the user asked for, which is what re-arms
-    /// auto-update for the game.
-    fn update(
-        &self,
-        element: Json,
-        unattended: bool,
-        opt_in_dlc: Option<Vec<u32>>,
-        cancel: CancellationToken,
-    ) -> BoxFuture<RunOutcome>;
+    /// The update of `run`'s bridge copy, to its `InstallResult`.
+    fn update(&self, run: Arc<Run>, args: UpdateRunArgs) -> BoxFuture<Result<Value, String>>;
+}
 
-    /// An install that finished in Rust with a demoted native copy flagged: removes the copy, then answers `result`
-    /// (the TS `InstallResult`, read with [`outcome_of_result`]) as the run's outcome.
-    fn settle(
-        &self,
-        element: Json,
-        result: Value,
-        cancel: CancellationToken,
-    ) -> BoxFuture<RunOutcome>;
+/// Whether a bridge run was cancelled: by the queue, or through the orchestrator's registry.
+fn stopped(cancel: &CancellationToken, run: &Run) -> bool {
+    cancel.is_cancelled() || run.token().is_cancelled()
+}
 
-    /// Whether a handed-off run of `app` is in flight.
-    fn live_run(&self, app: &str) -> bool;
+/// Which bridge run a queued element took.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// An app with a demoted native copy: its removal, the install route, then what the route answered.
+    Router,
+    /// The install the route answered for the bridge.
+    Install,
+    /// The update of a bridge copy.
+    Update,
+    /// A finished install that flags a demoted native copy. Not cancellable: the copy is removed whatever it came to.
+    Settle,
+}
 
-    /// Cancels the handed-off run of `app`. `true` when there was one.
-    fn cancel_run(&self, app: &str) -> bool;
-
-    /// A new Steam run of `app` begins, handed off or not: what an earlier run left behind for it is over.
-    fn run_begins(&self, app: &str);
-
-    /// Whether the Stop of `app` belongs to the hand-off: a run of it is in flight, or its last one was answered by the
-    /// TypeScript, which runs the router's whole Stop before it answers.
-    fn owns_stop(&self, app: &str) -> bool;
+/// Whether the Stop follows a bridge run. It ends a running game as well as a download, so it does not follow an
+/// update nobody cancelled (the game may be being played) or a native install that finished (Steam may own the rest
+/// of it).
+fn owes_stop(mode: Mode, result: &Value, cancelled: bool) -> bool {
+    cancelled || mode == Mode::Install || (mode != Mode::Update && result["status"] != "done")
 }
 
 /// What the adapter asks of the Steam crates. Production is [`InstalledSteam`]; a test scripts it.
@@ -172,6 +170,25 @@ pub(crate) fn steam_install_args(element: &Json) -> Value {
     args
 }
 
+/// The args of a bridge run, and of the router mode's route: the TypeScript `installArgsOf`. `path` is always there
+/// and `sdlList` holds no empty entry.
+pub(crate) fn bridge_install_args(element: &Json) -> Map<String, Value> {
+    let mut args = steam_install_args(element);
+    if args.get("path").is_none() {
+        args["path"] = Value::from("");
+    }
+    let mut sdl = match args.get_mut("sdlList").map(Value::take) {
+        Some(Value::Array(entries)) => entries,
+        _ => Vec::new(),
+    };
+    sdl.retain(|entry| entry != "");
+    args["sdlList"] = Value::Array(sdl);
+    match args {
+        Value::Object(args) => args,
+        _ => Map::new(),
+    }
+}
+
 /// The overwrites of the update route, from a queue element.
 pub(crate) fn update_overwrites(element: &Json) -> Value {
     let mut args = picked(&params_of(element), &[("steamOptInDlc", "steamOptInDlc")]);
@@ -193,7 +210,7 @@ fn failed(message: String) -> RunOutcome {
     }
 }
 
-/// How a run whose TS `InstallResult` is `result` ended. A run that was cancelled and did not finish is an abort.
+/// How a run whose `InstallResult` is `result` ended. A run that was cancelled and did not finish is an abort.
 pub(crate) fn outcome_of_result(result: &Value, cancelled: bool) -> RunOutcome {
     let flag = |key: &str| result.get(key) == Some(&Value::Bool(true));
     let text = |key: &str| result.get(key).and_then(Value::as_str);
@@ -228,30 +245,38 @@ fn outcome_of_refusal(text: String, cancelled: bool) -> RunOutcome {
 #[derive(Clone)]
 pub(crate) struct SteamRunner {
     steam: Arc<dyn Steam>,
-    handoff: Arc<dyn BridgeHandOff>,
+    bridge: Arc<dyn BridgeRuns>,
     shutdown: Shutdown,
     /// The runs that have not answered: a cancel is signalled by app, so only an app's newest run sends it.
     runs: AppRuns,
+    /// The apps whose last Steam run was a bridge run. Such a run stops its game itself when a Stop is owed, so the
+    /// queue's own Stop of them is not run again ([`SteamRunner::steam_stop`]).
+    self_stopping: Arc<Mutex<HashSet<String>>>,
 }
 
 impl SteamRunner {
-    /// The runner over the process's installed Steam contexts and its one hand-off.
+    /// The runner over the process's installed Steam contexts and its orchestrator.
     pub(crate) fn new(shutdown: Shutdown) -> SteamRunner {
-        let handoff = Arc::new(crate::downloads_handoff::hand_off());
-        SteamRunner::over(Arc::new(InstalledSteam), handoff, shutdown)
+        let bridge = Arc::new(crate::bridge_orchestrator::QueueRuns::production());
+        SteamRunner::over(Arc::new(InstalledSteam), bridge, shutdown)
     }
 
     pub(crate) fn over(
         steam: Arc<dyn Steam>,
-        handoff: Arc<dyn BridgeHandOff>,
+        bridge: Arc<dyn BridgeRuns>,
         shutdown: Shutdown,
     ) -> SteamRunner {
         SteamRunner {
             steam,
-            handoff,
+            bridge,
             shutdown,
             runs: AppRuns::default(),
+            self_stopping: Arc::default(),
         }
+    }
+
+    fn self_stopping(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+        self.self_stopping.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The app of a Steam element. It reaches paths, so it is held to the launch ops' own rule.
@@ -278,14 +303,20 @@ impl SteamRunner {
                 return RunOutcome::of(DmStatus::Abort);
             }
             let turn = this.runs.begin(app.clone());
-            this.handoff.run_begins(&app);
+            this.self_stopping().remove(&app);
             match this.steam.orphan(app.clone()).await {
                 Err(text) => return outcome_of_refusal(text, cancel.is_cancelled()),
                 Ok(_) if cancel.is_cancelled() => return RunOutcome::of(DmStatus::Abort),
-                Ok(true) => return this.handoff.run_router(element, cancel).await,
+                Ok(true) => {
+                    let run = this.begin_bridge(&app);
+                    let work = this.router(&app, &turn, &element, cancel.clone(), Arc::clone(&run));
+                    return this
+                        .bridged(&app, &turn, cancel, Mode::Router, run, work)
+                        .await;
+                }
                 Ok(false) => {}
             }
-            let run = this
+            let route = this
                 .steam
                 .install(app.clone(), steam_install_args(&element));
             let signal = || {
@@ -293,7 +324,7 @@ impl SteamRunner {
                     this.steam.cancel(&app);
                 }
             };
-            let answer = cancel_until_settled(run, cancel.clone(), &this.shutdown, signal).await;
+            let answer = cancel_until_settled(route, cancel.clone(), &this.shutdown, signal).await;
             match answer {
                 Err(text) => outcome_of_refusal(text, cancel.is_cancelled()),
                 Ok(InstallAnswer::Route { .. }) if cancel.is_cancelled() => {
@@ -303,21 +334,153 @@ impl SteamRunner {
                     answer,
                     native_orphan,
                 }) => {
-                    this.handoff
-                        .install(element, answer, native_orphan, cancel)
+                    let run = this.begin_bridge(&app);
+                    let args = RunArgs {
+                        install_args: bridge_install_args(&element),
+                        force_windows_via_bottle: answer.force_windows_via_bottle,
+                    };
+                    let work = {
+                        let (bridge, run, app) =
+                            (Arc::clone(&this.bridge), Arc::clone(&run), app.clone());
+                        let cancel = cancel.clone();
+                        async move {
+                            if native_orphan {
+                                bridge.remove_orphan(app).await;
+                            }
+                            if stopped(&cancel, &run) {
+                                return Ok(json!({ "status": "abort" }));
+                            }
+                            bridge.install(run, args).await
+                        }
+                    };
+                    this.bridged(&app, &turn, cancel, Mode::Install, run, work)
                         .await
                 }
                 // The copy is removed whatever the install came to, as the router awaited it.
                 Ok(InstallAnswer::Done {
                     result,
                     native_orphan: true,
-                }) => this.handoff.settle(element, result, cancel).await,
+                }) => {
+                    let run = this.begin_bridge(&app);
+                    let removal = this.bridge.remove_orphan(app.clone());
+                    let work = async move {
+                        removal.await;
+                        Ok(result)
+                    };
+                    this.bridged(&app, &turn, cancel, Mode::Settle, run, work)
+                        .await
+                }
                 Ok(InstallAnswer::Done {
                     result,
                     native_orphan: false,
                 }) => outcome_of_result(&result, cancel.is_cancelled()),
             }
         })
+    }
+
+    /// The title's orchestrator run, for a bridge run of it. From here the run stops its game itself.
+    fn begin_bridge(&self, app: &str) -> Arc<Run> {
+        self.self_stopping().insert(app.to_owned());
+        Arc::new(runs_cancel::begin(app))
+    }
+
+    /// The router mode's work: the demoted copy's removal, the install route, then what it answered. The route is
+    /// signalled by `run`'s token, which the queue's cancel and the abort registry both reach.
+    fn router<'a>(
+        &'a self,
+        app: &'a str,
+        turn: &'a AppRun,
+        element: &Json,
+        cancel: CancellationToken,
+        run: Arc<Run>,
+    ) -> impl Future<Output = Result<Value, String>> + Send + 'a {
+        let args = bridge_install_args(element);
+        async move {
+            let abort = json!({ "status": "abort" });
+            self.bridge.remove_orphan(app.to_owned()).await;
+            if stopped(&cancel, &run) {
+                return Ok(abort);
+            }
+            let route = self
+                .steam
+                .install(app.to_owned(), Value::Object(args.clone()));
+            let signal = || {
+                if turn.is_newest() {
+                    self.steam.cancel(app);
+                }
+            };
+            let token = run.token().clone();
+            match cancel_until_settled(route, token, &self.shutdown, signal).await? {
+                InstallAnswer::Route { .. } if stopped(&cancel, &run) => Ok(abort),
+                InstallAnswer::Route { answer, .. } => {
+                    let args = RunArgs {
+                        install_args: args,
+                        force_windows_via_bottle: answer.force_windows_via_bottle,
+                    };
+                    self.bridge.install(run, args).await
+                }
+                InstallAnswer::Done {
+                    result,
+                    native_orphan,
+                } => {
+                    if native_orphan {
+                        self.bridge.remove_orphan(app.to_owned()).await;
+                    }
+                    Ok(result)
+                }
+            }
+        }
+    }
+
+    /// Drives a bridge run's `work` to its answer: the queue's cancel goes into the orchestrator's registry, a
+    /// cancelled run that is not done is an abort, and the Stop that is owed runs before the outcome is answered.
+    async fn bridged(
+        &self,
+        app: &str,
+        turn: &AppRun,
+        cancel: CancellationToken,
+        mode: Mode,
+        run: Arc<Run>,
+        work: impl Future<Output = Result<Value, String>>,
+    ) -> RunOutcome {
+        let fan_out = || {
+            if turn.is_newest() {
+                runs_cancel::cancel_app(app);
+            }
+        };
+        let mut fanned = cancel.is_cancelled();
+        if fanned {
+            fan_out();
+        }
+        let exit = self.shutdown.token();
+        let mut work = std::pin::pin!(work);
+        let result = loop {
+            tokio::select! {
+                biased;
+                // Ahead of the work, so the work reads a run the queue's cancel has already reached.
+                _ = cancel.cancelled(), if !fanned => {
+                    fanned = true;
+                    fan_out();
+                }
+                result = &mut work => break result,
+                _ = exit.cancelled() => return RunOutcome::of(DmStatus::Abort),
+            }
+        };
+        let cancelled = stopped(&cancel, &run);
+        // The run is over: the Stop below is not part of it.
+        drop(run);
+        let mut result = match result {
+            Err(text) if text == ops::SHUTTING_DOWN => return RunOutcome::of(DmStatus::Abort),
+            Err(text) => json!({ "status": "error", "error": text }),
+            Ok(result) => result,
+        };
+        if cancelled && result["status"] != "done" {
+            result = json!({ "status": "abort" });
+        }
+        if owes_stop(mode, &result, cancelled) {
+            self.stop_of(app).await;
+        }
+        outcome_of_result(&result, cancelled)
     }
 
     /// Updates a Steam element.
@@ -337,14 +500,14 @@ impl SteamRunner {
                 return RunOutcome::of(DmStatus::Abort);
             }
             let turn = this.runs.begin(app.clone());
-            this.handoff.run_begins(&app);
-            let run = this.steam.update(app.clone(), update_overwrites(&element));
+            this.self_stopping().remove(&app);
+            let route = this.steam.update(app.clone(), update_overwrites(&element));
             let signal = || {
                 if turn.is_newest() {
                     this.steam.cancel(&app);
                 }
             };
-            let answer = cancel_until_settled(run, cancel.clone(), &this.shutdown, signal).await;
+            let answer = cancel_until_settled(route, cancel.clone(), &this.shutdown, signal).await;
             match answer {
                 Err(text) => outcome_of_refusal(text, cancel.is_cancelled()),
                 Ok(UpdateAnswer::Done(result)) => outcome_of_result(&result, cancel.is_cancelled()),
@@ -355,44 +518,59 @@ impl SteamRunner {
                     unattended,
                     opt_in_dlc,
                 }) => {
-                    this.handoff
-                        .update(element, unattended, opt_in_dlc, cancel)
+                    let run = this.begin_bridge(&app);
+                    let args = UpdateRunArgs {
+                        unattended,
+                        opt_in_dlc: opt_in_dlc.map(|ids| ids.iter().map(u32::to_string).collect()),
+                    };
+                    let work = this.bridge.update(Arc::clone(&run), args);
+                    this.bridged(&app, &turn, cancel, Mode::Update, run, work)
                         .await
                 }
             }
         })
     }
 
-    /// The abort registry's question for a Steam element: a native install run of the app, or a handed-off one.
+    /// The abort registry's question for a Steam element: a native install run of the app, or a run the
+    /// orchestrator's cancel registry holds.
     pub(crate) fn steam_abortable(&self, element: &Json) -> bool {
-        SteamRunner::app(element)
-            .is_some_and(|app| self.steam.running(&app) || self.handoff.live_run(&app))
+        SteamRunner::app(element).is_some_and(|app| {
+            self.steam.running(&app) || runs_cancel::apps_in_flight().contains(&app)
+        })
     }
 
-    /// Signals the Steam element's run: a handed-off run's cancel, and the native install's when one is registered. A
-    /// handed-off run can have an install run of its own registered here, and its driver must hear the cancel either way.
+    /// Signals the Steam element's run: the orchestrator's, and the native install's when one is registered. A bridge
+    /// run can have an install run of its own registered here, and it must hear the cancel either way.
     pub(crate) fn steam_abort(&self, element: &Json) -> bool {
         let Some(app) = SteamRunner::app(element) else {
             return false;
         };
-        let handed_off = self.handoff.cancel_run(&app);
+        let bridged = runs_cancel::cancel_app(&app);
         let native = self.steam.running(&app) && self.steam.cancel(&app);
-        handed_off || native
+        bridged || native
     }
 
     /// Stops the Steam element's game operation, off the caller: the Stop's last phase can wait out a grace for a
-    /// process to close. Nothing runs for a handed-off run: the TypeScript stops it, so the Stop happens once.
+    /// process to close. Nothing runs after or during a bridge run, which stops its game itself, so the Stop happens
+    /// once.
     pub(crate) fn steam_stop(&self, element: &Json) {
         let Some(app) = SteamRunner::app(element) else {
             return;
         };
-        if self.handoff.owns_stop(&app) {
+        if self.self_stopping().contains(&app) {
             return;
         }
+        let this = self.clone();
+        tauri::async_runtime::spawn(this.stop_of(&app));
+    }
+
+    /// One Stop of `app`, under a registrant taken at the call and ended by the exit. A failure is logged.
+    fn stop_of(&self, app: &str) -> impl Future<Output = ()> + Send + 'static {
+        let app = app.to_owned();
         let stop = self.steam.stop(app.clone());
         let registrant = self.shutdown.register(STOP_REGISTRANT);
         let exit = self.shutdown.token();
-        tauri::async_runtime::spawn(async move {
+        async move {
             let ended = tokio::select! {
                 biased;
                 ended = stop => ended,
@@ -405,14 +583,14 @@ impl SteamRunner {
                 );
             }
             drop(registrant);
-        });
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use gamelib_steamlaunch::install_route::RouteAnswer;
     use std::sync::Mutex;
     use std::time::Duration;
 
@@ -435,6 +613,9 @@ mod tests {
         update: Mutex<Option<Script<Result<UpdateAnswer, String>>>>,
         updates: Mutex<Vec<(String, Value)>>,
         stops: Mutex<Vec<String>>,
+        stop_fails: bool,
+        /// What ran, in order: the bridge runs' calls and each Stop as it runs.
+        log: Arc<Mutex<Vec<String>>>,
         running: std::sync::atomic::AtomicBool,
         cancels: Mutex<Vec<String>>,
         cancelled: CancellationToken,
@@ -478,7 +659,16 @@ mod tests {
 
         fn stop(&self, app: String) -> BoxFuture<Result<(), String>> {
             self.stops.lock().unwrap().push(app);
-            Box::pin(std::future::ready(Ok(())))
+            let log = Arc::clone(&self.log);
+            let answer = if self.stop_fails {
+                Err("fake".to_owned())
+            } else {
+                Ok(())
+            };
+            Box::pin(async move {
+                log.lock().unwrap().push("stop".to_owned());
+                answer
+            })
         }
 
         fn running(&self, _app: &str) -> bool {
@@ -492,86 +682,88 @@ mod tests {
         }
     }
 
-    #[derive(Default)]
-    struct Port {
-        calls: Mutex<Vec<String>>,
-        owns_stop: std::sync::atomic::AtomicBool,
-        live: std::sync::atomic::AtomicBool,
+    /// What a scripted bridge run waits for before it answers.
+    #[derive(Clone)]
+    enum Held {
+        /// The orchestrator run's cancel.
+        RunCancel,
+        /// A token of the test's own.
+        Token(CancellationToken),
     }
 
-    impl Port {
-        fn answer(&self, call: String) -> BoxFuture<RunOutcome> {
-            self.calls.lock().unwrap().push(call);
-            ready(RunOutcome {
-                handed_off_to_steam: true,
-                ..RunOutcome::of(DmStatus::Done)
+    /// Records the bridge runs. Every run is done and handed off to Steam unless scripted.
+    #[derive(Default)]
+    struct Recorder {
+        log: Arc<Mutex<Vec<String>>>,
+        /// The `(install args, forced)` of each bridge install.
+        installs: Mutex<Vec<(Value, bool)>>,
+        updates: Mutex<Vec<(bool, Option<Vec<String>>)>>,
+        answer: Mutex<Option<Result<Value, String>>>,
+        held: Mutex<Option<Held>>,
+        removal_held: Mutex<Option<CancellationToken>>,
+        /// The run token of each bridge run.
+        tokens: Mutex<Vec<CancellationToken>>,
+    }
+
+    impl Recorder {
+        fn run(&self, run: Arc<Run>) -> BoxFuture<Result<Value, String>> {
+            let answer = self
+                .answer
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| Ok(json!({ "status": "done", "handedOffToSteam": true })));
+            let held = self.held.lock().unwrap().clone();
+            self.tokens.lock().unwrap().push(run.token().clone());
+            Box::pin(async move {
+                match held {
+                    Some(Held::RunCancel) => run.token().cancelled().await,
+                    Some(Held::Token(token)) => token.cancelled().await,
+                    None => {}
+                }
+                answer
             })
         }
 
         fn calls(&self) -> Vec<String> {
-            self.calls.lock().unwrap().clone()
+            self.log.lock().unwrap().clone()
         }
     }
 
-    impl BridgeHandOff for Port {
-        fn run_router(&self, element: Json, _cancel: CancellationToken) -> BoxFuture<RunOutcome> {
-            self.answer(format!(
-                "run_router {}",
-                element::app_name(&element).unwrap_or_default()
-            ))
+    impl BridgeRuns for Recorder {
+        fn remove_orphan(&self, app: String) -> BoxFuture<()> {
+            let held = self.removal_held.lock().unwrap().take();
+            let log = Arc::clone(&self.log);
+            Box::pin(async move {
+                log.lock().unwrap().push(format!("remove_orphan {app}"));
+                if let Some(held) = held {
+                    held.cancelled().await;
+                }
+            })
         }
 
-        fn install(
-            &self,
-            _element: Json,
-            answer: RouteAnswer,
-            native_orphan: bool,
-            _cancel: CancellationToken,
-        ) -> BoxFuture<RunOutcome> {
-            self.answer(format!(
-                "install force={} orphan={native_orphan}",
-                answer.force_windows_via_bottle
-            ))
+        fn install(&self, run: Arc<Run>, args: RunArgs) -> BoxFuture<Result<Value, String>> {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("install {}", run.app_id()));
+            self.installs.lock().unwrap().push((
+                Value::Object(args.install_args),
+                args.force_windows_via_bottle,
+            ));
+            self.run(run)
         }
 
-        fn update(
-            &self,
-            _element: Json,
-            unattended: bool,
-            opt_in_dlc: Option<Vec<u32>>,
-            _cancel: CancellationToken,
-        ) -> BoxFuture<RunOutcome> {
-            self.answer(format!("update unattended={unattended} dlc={opt_in_dlc:?}"))
-        }
-
-        fn settle(
-            &self,
-            _element: Json,
-            result: Value,
-            _cancel: CancellationToken,
-        ) -> BoxFuture<RunOutcome> {
-            self.answer(format!("settle {result}"))
-        }
-
-        fn live_run(&self, _app: &str) -> bool {
-            self.live.load(std::sync::atomic::Ordering::SeqCst)
-        }
-
-        fn cancel_run(&self, app: &str) -> bool {
-            let live = self.live_run(app);
-            if live {
-                self.calls.lock().unwrap().push(format!("cancel_run {app}"));
-            }
-            live
-        }
-
-        fn run_begins(&self, _app: &str) {
-            self.owns_stop
-                .store(false, std::sync::atomic::Ordering::SeqCst);
-        }
-
-        fn owns_stop(&self, _app: &str) -> bool {
-            self.owns_stop.load(std::sync::atomic::Ordering::SeqCst)
+        fn update(&self, run: Arc<Run>, args: UpdateRunArgs) -> BoxFuture<Result<Value, String>> {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("update {}", run.app_id()));
+            self.updates
+                .lock()
+                .unwrap()
+                .push((args.unattended, args.opt_in_dlc));
+            self.run(run)
         }
     }
 
@@ -592,21 +784,26 @@ mod tests {
 
     struct Rig {
         steam: Arc<Scripted>,
-        port: Arc<Port>,
+        bridge: Arc<Recorder>,
         runner: SteamRunner,
     }
 
+    /// The orchestrator's cancel registry is the process's, so a test whose app takes a bridge run or is aborted
+    /// uses an app id of its own.
     fn rig(steam: Scripted) -> Rig {
+        let bridge = Arc::new(Recorder {
+            log: Arc::clone(&steam.log),
+            ..Recorder::default()
+        });
         let steam = Arc::new(steam);
-        let port: Arc<Port> = Arc::default();
         Rig {
             runner: SteamRunner::over(
                 Arc::clone(&steam) as Arc<dyn Steam>,
-                Arc::clone(&port) as Arc<dyn BridgeHandOff>,
+                Arc::clone(&bridge) as Arc<dyn BridgeRuns>,
                 Shutdown::new(),
             ),
             steam,
-            port,
+            bridge,
         }
     }
 
@@ -634,10 +831,14 @@ mod tests {
     }
 
     fn install(rig: &Rig) -> RunOutcome {
-        block_paused(
-            rig.runner
-                .steam_install(element("install", json!({})), CancellationToken::new()),
-        )
+        install_of(rig, "620")
+    }
+
+    fn install_of(rig: &Rig, app: &str) -> RunOutcome {
+        block_paused(rig.runner.steam_install(
+            element("install", json!({ "appName": app })),
+            CancellationToken::new(),
+        ))
     }
 
     /// Runs `run` and cancels its token once it has been going for a while.
@@ -747,38 +948,55 @@ mod tests {
         assert_eq!(installs.len(), 1);
         assert_eq!(installs[0].0, "620");
         assert_eq!(installs[0].1["path"], "/games");
-        assert!(rig.port.calls().is_empty());
+        assert!(rig.bridge.calls().is_empty());
         assert!(rig.steam.cancels.lock().unwrap().is_empty());
     }
 
     #[test]
-    fn an_app_with_a_demoted_native_copy_is_run_whole_by_the_router() {
+    fn an_app_with_a_demoted_native_copy_is_removed_routed_and_run_in_router_mode() {
         let rig = rig(Scripted {
             orphan: true,
+            install: Mutex::new(Some(Script::Answer(Ok(InstallAnswer::Route {
+                answer: RouteAnswer {
+                    force_windows_via_bottle: true,
+                },
+                native_orphan: false,
+            })))),
             ..Scripted::default()
         });
-        assert!(install(&rig).handed_off_to_steam);
-        assert_eq!(rig.port.calls(), ["run_router 620"]);
-        assert!(rig.steam.installs.lock().unwrap().is_empty());
+        assert!(install_of(&rig, "621").handed_off_to_steam);
+        assert_eq!(rig.bridge.calls(), ["remove_orphan 621", "install 621"]);
+        assert_eq!(rig.steam.installs.lock().unwrap().len(), 1);
+        assert!(rig.bridge.installs.lock().unwrap()[0].1, "forced");
     }
 
     #[test]
-    fn a_bridge_route_goes_through_the_port_with_its_answer() {
+    fn a_bridge_route_runs_in_the_orchestrator_with_its_answer_and_is_followed_by_the_stop() {
         let rig = installing(Script::Answer(Ok(InstallAnswer::Route {
             answer: RouteAnswer {
                 force_windows_via_bottle: true,
             },
             native_orphan: true,
         })));
-        install(&rig);
-        assert_eq!(rig.port.calls(), ["install force=true orphan=true"]);
+        install_of(&rig, "622");
+        assert_eq!(
+            rig.bridge.calls(),
+            ["remove_orphan 622", "install 622", "stop"]
+        );
+        assert_eq!(
+            *rig.bridge.installs.lock().unwrap(),
+            [(
+                json!({ "path": "/games", "platformToInstall": "Mac", "sdlList": [] }),
+                true
+            )]
+        );
     }
 
     #[test]
-    fn a_finished_install_with_a_flagged_orphan_is_settled_once_and_answers_the_ports_outcome() {
+    fn a_finished_install_with_a_flagged_orphan_is_settled_once_and_answers_its_own_result() {
         let rig = installing(Script::Answer(done(json!({ "status": "done" }), true)));
-        assert!(install(&rig).handed_off_to_steam, "the port's outcome");
-        assert_eq!(rig.port.calls(), [r#"settle {"status":"done"}"#]);
+        assert_eq!(install_of(&rig, "623"), RunOutcome::of(DmStatus::Done));
+        assert_eq!(rig.bridge.calls(), ["remove_orphan 623"]);
     }
 
     #[test]
@@ -827,7 +1045,7 @@ mod tests {
             let outcome = block_paused(rig.runner.steam_install(element, CancellationToken::new()));
             assert_eq!(outcome.status, DmStatus::Error, "{app:?}");
             assert!(rig.steam.installs.lock().unwrap().is_empty(), "{app:?}");
-            assert!(rig.port.calls().is_empty(), "{app:?}");
+            assert!(rig.bridge.calls().is_empty(), "{app:?}");
         }
     }
 
@@ -865,27 +1083,32 @@ mod tests {
         ] {
             let rig = updating(Script::Answer(Ok(UpdateAnswer::Done(result))));
             assert_eq!(update(&rig, json!({})).status, status);
-            assert!(rig.port.calls().is_empty());
+            assert!(rig.bridge.calls().is_empty());
         }
     }
 
     #[test]
-    fn a_bridge_update_goes_through_the_port_with_its_unattended_and_dlc() {
-        for (unattended, dlc, call) in [
-            (true, None, "update unattended=true dlc=None"),
-            (false, None, "update unattended=false dlc=None"),
+    fn a_bridge_update_runs_in_the_orchestrator_with_its_unattended_and_dlc() {
+        for (app, unattended, dlc, expected) in [
+            ("6241", true, None, None),
+            ("6242", false, None, None),
             (
+                "6243",
                 false,
                 Some(vec![900301]),
-                "update unattended=false dlc=Some([900301])",
+                Some(vec!["900301".to_owned()]),
             ),
         ] {
             let rig = updating(Script::Answer(Ok(UpdateAnswer::Bridge {
                 unattended,
                 opt_in_dlc: dlc,
             })));
-            update(&rig, json!({}));
-            assert_eq!(rig.port.calls(), [call]);
+            update(&rig, json!({ "appName": app }));
+            assert_eq!(rig.bridge.calls(), [format!("update {app}")]);
+            assert_eq!(
+                *rig.bridge.updates.lock().unwrap(),
+                [(unattended, expected)]
+            );
         }
     }
 
@@ -961,7 +1184,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bridge_answer_that_arrives_after_a_cancel_is_not_handed_off() {
+    fn a_bridge_answer_that_arrives_after_a_cancel_starts_no_bridge_run() {
         let rig = installing(Script::OnCancel(Ok(InstallAnswer::Route {
             answer: RouteAnswer {
                 force_windows_via_bottle: false,
@@ -970,10 +1193,10 @@ mod tests {
         })));
         let runner = rig.runner.clone();
         let outcome = cancelled_midway(move |cancel| {
-            runner.steam_install(element("install", json!({})), cancel)
+            runner.steam_install(element("install", json!({ "appName": "625" })), cancel)
         });
         assert_eq!(outcome, RunOutcome::of(DmStatus::Abort));
-        assert!(rig.port.calls().is_empty());
+        assert!(rig.bridge.calls().is_empty());
 
         let rig = updating(Script::OnCancel(Ok(UpdateAnswer::Bridge {
             unattended: false,
@@ -981,31 +1204,63 @@ mod tests {
         })));
         let runner = rig.runner.clone();
         let outcome = cancelled_midway(move |cancel| {
-            runner.steam_update(element("update", json!({})), cancel)
+            runner.steam_update(element("update", json!({ "appName": "625" })), cancel)
         });
         assert_eq!(outcome, RunOutcome::of(DmStatus::Abort));
-        assert!(rig.port.calls().is_empty());
+        assert!(rig.bridge.calls().is_empty());
+    }
+
+    fn bridged(app: &str) -> Rig {
+        let rig = installing(Script::Answer(Ok(InstallAnswer::Route {
+            answer: RouteAnswer {
+                force_windows_via_bottle: false,
+            },
+            native_orphan: false,
+        })));
+        assert!(
+            !rig.runner
+                .steam_abortable(&element("install", json!({ "appName": app }))),
+            "nothing runs yet"
+        );
+        rig
     }
 
     #[test]
-    fn steam_abort_arms() {
+    fn steam_abort_reaches_a_native_run_and_answers_false_with_none() {
         use std::sync::atomic::Ordering::SeqCst;
         let rig = rig(Scripted::default());
-        let element = element("install", json!({}));
+        let element = element("install", json!({ "appName": "626" }));
         assert!(!rig.runner.steam_abortable(&element));
+        assert!(!rig.runner.steam_abort(&element), "no run of the app");
+        assert!(rig.steam.stops.lock().unwrap().is_empty());
 
         rig.steam.running.store(true, SeqCst);
         assert!(rig.runner.steam_abortable(&element));
         assert!(rig.runner.steam_abort(&element));
-        assert_eq!(*rig.steam.cancels.lock().unwrap(), ["620"]);
-        assert!(rig.port.calls().is_empty());
+        assert_eq!(*rig.steam.cancels.lock().unwrap(), ["626"]);
+        assert!(rig.bridge.calls().is_empty());
+    }
 
-        rig.steam.running.store(false, SeqCst);
-        rig.port.live.store(true, SeqCst);
-        assert!(rig.runner.steam_abortable(&element));
-        assert!(rig.runner.steam_abort(&element));
-        assert_eq!(rig.port.calls(), ["cancel_run 620"]);
-        assert_eq!(*rig.steam.cancels.lock().unwrap(), ["620"]);
+    #[test]
+    fn steam_abort_cancels_a_bridge_runs_token_and_the_run_is_abortable_while_it_runs() {
+        let rig = bridged("629");
+        *rig.bridge.held.lock().unwrap() = Some(Held::RunCancel);
+        *rig.bridge.answer.lock().unwrap() = Some(Ok(json!({ "status": "error", "error": "no" })));
+        let element = element("install", json!({ "appName": "629" }));
+        let outcome = block_paused(async {
+            let running = tokio::spawn(
+                rig.runner
+                    .steam_install(element.clone(), CancellationToken::new()),
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert!(rig.runner.steam_abortable(&element));
+            assert!(rig.runner.steam_abort(&element));
+            running.await.unwrap()
+        });
+        assert_eq!(outcome, RunOutcome::of(DmStatus::Abort));
+        assert!(rig.bridge.tokens.lock().unwrap()[0].is_cancelled());
+        assert!(!rig.runner.steam_abortable(&element));
+        assert_eq!(*rig.steam.stops.lock().unwrap(), ["629"]);
     }
 
     #[test]
@@ -1017,18 +1272,19 @@ mod tests {
             json!({ "status": "done" }),
         ))));
         let shell = ShellRunner::new().with_steam(rig.runner.clone());
-        let install = element("install", json!({}));
+        let install = element("install", json!({ "appName": "627" }));
         assert!(!shell.abortable(&install));
-        rig.port
-            .live
-            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let held = runs_cancel::begin("627");
         assert!(shell.abortable(&install));
         assert!(shell.abort(&install));
-        assert_eq!(rig.port.calls(), ["cancel_run 620"]);
+        assert!(held.token().is_cancelled());
+        drop(held);
         let done = block_paused(shell.install(install, CancellationToken::new()));
         assert_eq!(done, RunOutcome::of(DmStatus::Done));
-        let done =
-            block_paused(shell.update(element("update", json!({})), CancellationToken::new()));
+        let done = block_paused(shell.update(
+            element("update", json!({ "appName": "627" })),
+            CancellationToken::new(),
+        ));
         assert_eq!(done, RunOutcome::of(DmStatus::Done));
         assert_eq!(rig.steam.installs.lock().unwrap().len(), 1);
         assert_eq!(rig.steam.updates.lock().unwrap().len(), 1);
@@ -1040,7 +1296,7 @@ mod tests {
         rig.runner.steam_stop(&element("install", json!({})));
         assert_eq!(*rig.steam.stops.lock().unwrap(), ["620"]);
         assert!(rig.runner.shutdown.drain(Duration::from_secs(2)).is_empty());
-        assert!(rig.port.calls().is_empty());
+        assert!(rig.bridge.installs.lock().unwrap().is_empty());
 
         rig.runner
             .steam_stop(&element("install", json!({ "appName": "../620" })));
@@ -1048,21 +1304,209 @@ mod tests {
     }
 
     #[test]
-    fn a_stop_the_hand_off_owns_is_not_run_here_and_a_new_run_takes_it_back() {
-        use std::sync::atomic::Ordering::SeqCst;
-        let rig = installing(Script::Answer(done(json!({ "status": "done" }), false)));
-        let element = element("install", json!({}));
-        rig.port.owns_stop.store(true, SeqCst);
+    fn the_queues_stop_of_a_bridge_run_is_not_run_again_and_a_new_run_takes_it_back() {
+        let rig = bridged("628");
+        let element = element("install", json!({ "appName": "628" }));
+        let release = CancellationToken::new();
+        *rig.bridge.held.lock().unwrap() = Some(Held::Token(release.clone()));
+        block_paused(async {
+            let cancel = CancellationToken::new();
+            let running = tokio::spawn(rig.runner.steam_install(element.clone(), cancel.clone()));
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            // As a pause does: the abort, the Stop, then the token.
+            rig.runner.steam_abort(&element);
+            rig.runner.steam_stop(&element);
+            cancel.cancel();
+            release.cancel();
+            running.await.unwrap()
+        });
         rig.runner.steam_stop(&element);
-        assert!(rig.steam.stops.lock().unwrap().is_empty());
+        assert_eq!(*rig.steam.stops.lock().unwrap(), ["628"]);
 
-        block_paused(
-            rig.runner
-                .steam_install(element.clone(), CancellationToken::new()),
-        );
+        *rig.steam.install.lock().unwrap() =
+            Some(Script::Answer(done(json!({ "status": "done" }), false)));
+        *rig.bridge.held.lock().unwrap() = None;
+        install_of(&rig, "628");
         rig.runner.steam_stop(&element);
-        assert_eq!(*rig.steam.stops.lock().unwrap(), ["620"]);
+        assert_eq!(*rig.steam.stops.lock().unwrap(), ["628", "628"]);
         assert!(rig.runner.shutdown.drain(Duration::from_secs(2)).is_empty());
+    }
+
+    #[test]
+    fn an_exit_ends_the_wait_for_a_bridge_run_as_an_abort_with_no_stop() {
+        let rig = bridged("630");
+        *rig.bridge.held.lock().unwrap() = Some(Held::Token(CancellationToken::new()));
+        let element = element("install", json!({ "appName": "630" }));
+        let outcome = block_paused(async {
+            let running = tokio::spawn(
+                rig.runner
+                    .steam_install(element.clone(), CancellationToken::new()),
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            rig.runner.shutdown.token().cancel();
+            running.await.unwrap()
+        });
+        assert_eq!(outcome, RunOutcome::of(DmStatus::Abort));
+        assert!(rig.steam.stops.lock().unwrap().is_empty());
+    }
+
+    /// The recorded cases only the hand-off's transport could produce: a frame that failed its schema, a cancel for a
+    /// token nobody held (`steam_abort_reaches_a_native_run_and_answers_false_with_none` covers no run of an app) and a
+    /// game object that could not be constructed.
+    const TRANSPORT_ONLY: [&str; 4] = [
+        "bad-cancel-frame-is-dropped",
+        "bad-run-frame-is-dropped",
+        "cancel-of-an-unknown-run-is-ignored",
+        "game-constructor-throws",
+    ];
+
+    /// One recorded `queue_handoff` case through the runner: which runs ran, whether the Stop followed, the outcome.
+    fn replay(case: &Value) {
+        let name = case["case"].as_str().expect("a name");
+        let step = &case["steps"][0];
+        let frame = &step["input"]["frame"];
+        let mode = frame["mode"].as_str().expect("a mode");
+        let answer = &frame["answer"];
+        let stage = step["input"]["cancel"].as_str();
+        let calls = step["rust"].as_array().expect("the recorded calls");
+        let call = |channel: &str| calls.iter().find(|c| c["channel"] == channel);
+        let settled = &call("downloads_run_settled").expect("a settle")["args"][0]["result"];
+
+        let route = |force, native_orphan| {
+            Script::Answer(Ok(InstallAnswer::Route {
+                answer: RouteAnswer {
+                    force_windows_via_bottle: force,
+                },
+                native_orphan,
+            }))
+        };
+        let steam = Scripted {
+            orphan: mode == "router",
+            stop_fails: name == "stop-failure-is-logged",
+            install: Mutex::new(Some(match mode {
+                "install" => route(
+                    answer["forceWindowsViaBottle"] == true,
+                    answer["nativeOrphan"] == true,
+                ),
+                "settle" => Script::Answer(done(answer["result"].clone(), true)),
+                _ => route(false, false),
+            })),
+            update: Mutex::new(Some(Script::Answer(Ok(UpdateAnswer::Bridge {
+                unattended: answer["unattended"] == true,
+                opt_in_dlc: None,
+            })))),
+            ..Scripted::default()
+        };
+        let rig = rig(steam);
+        // The driver's own answer. A cancelled run that answered abort is replayed from an error, which the cancel
+        // turns into one.
+        *rig.bridge.answer.lock().unwrap() = Some(if name.ends_with("-throws") {
+            Err(settled["error"].as_str().expect("an error").to_owned())
+        } else if stage.is_some() && settled["status"] == "abort" {
+            Ok(json!({ "status": "error" }))
+        } else {
+            Ok(settled.clone())
+        });
+
+        let cancel = CancellationToken::new();
+        match (stage, mode) {
+            (Some("orphan-removal"), _) | (Some(_), "settle") => {
+                *rig.bridge.removal_held.lock().unwrap() = Some(cancel.clone())
+            }
+            (Some(_), _) => *rig.bridge.held.lock().unwrap() = Some(Held::RunCancel),
+            (None, _) => {}
+        }
+        let mut element = frame["element"].clone();
+        element["type"] = Value::from(if mode == "update" {
+            "update"
+        } else {
+            "install"
+        });
+        let element = Json::from(element);
+        let outcome = block_paused(async {
+            let running = tokio::spawn(if mode == "update" {
+                rig.runner.steam_update(element, cancel.clone())
+            } else {
+                rig.runner.steam_install(element, cancel.clone())
+            });
+            if stage.is_some() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                cancel.cancel();
+            }
+            tokio::time::timeout(Duration::from_secs(5), running)
+                .await
+                .unwrap_or_else(|_| panic!("{name}: the run did not settle"))
+                .unwrap()
+        });
+
+        let mut expected = Vec::new();
+        for recorded in calls {
+            match recorded["channel"].as_str().expect("a channel") {
+                "remove_demoted_native_orphan" | "settle_install_answer" => {
+                    expected.push("remove_orphan 730")
+                }
+                "router_install" => expected.extend(["remove_orphan 730", "install 730"]),
+                "install_bottle_or_bridge" => expected.push("install 730"),
+                "drive_bridge_update" => expected.push("update 730"),
+                "router_stop" => expected.push("stop"),
+                "abort_seen" | "downloads_run_settled" => {}
+                other => panic!("{name}: unknown channel {other}"),
+            }
+        }
+        assert_eq!(rig.bridge.calls(), expected, "{name}");
+
+        if let Some(recorded) = call("install_bottle_or_bridge") {
+            let forced = recorded["args"][1]["forceWindowsViaBottle"] == true;
+            assert_eq!(
+                *rig.bridge.installs.lock().unwrap(),
+                [(recorded["args"][0].clone(), forced)],
+                "{name}"
+            );
+        }
+        if let Some(recorded) = call("router_install") {
+            let routed = rig.steam.installs.lock().unwrap()[0].1.clone();
+            assert_eq!(routed, recorded["args"][0], "{name}");
+            let installed = rig.bridge.installs.lock().unwrap()[0].0.clone();
+            assert_eq!(installed, recorded["args"][0], "{name}");
+        }
+
+        let status = match settled["status"].as_str() {
+            Some("done") => DmStatus::Done,
+            Some("abort") => DmStatus::Abort,
+            _ => DmStatus::Error,
+        };
+        assert_eq!(outcome.status, status, "{name}");
+        if status == DmStatus::Error {
+            assert_eq!(
+                outcome.error.expect("an error").message,
+                settled["error"].as_str().unwrap_or_default(),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn each_recorded_hand_off_case_replays_through_the_runner() {
+        const DIR: &str = "crates/gamelib-steambridge/tests/fixtures/golden/queue_handoff";
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(DIR);
+        let mut replayed = 0;
+        let mut left = 0;
+        for file in std::fs::read_dir(dir).expect("the family") {
+            let path = file.expect("a file").path();
+            if path.ends_with("MANIFEST.json") {
+                continue;
+            }
+            let case: Value =
+                serde_json::from_slice(&std::fs::read(&path).expect("a case")).expect("json");
+            if TRANSPORT_ONLY.contains(&case["case"].as_str().expect("a name")) {
+                left += 1;
+                continue;
+            }
+            replay(&case);
+            replayed += 1;
+        }
+        assert_eq!(left, TRANSPORT_ONLY.len());
+        assert!(replayed >= 26, "{replayed}");
     }
 
     #[test]

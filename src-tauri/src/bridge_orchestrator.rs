@@ -1,5 +1,6 @@
-//! The bridge orchestrator's place in the shell (Phase 98.3): the Steam Stop as one function ([`steam_stop`]) and the
-//! production ports of `gamelib_steambridge::orchestrate`, installed at boot ([`install_orchestrator`]).
+//! The bridge orchestrator's place in the shell (Phase 98.3): the Steam Stop as one function ([`steam_stop`]), the
+//! production ports of `gamelib_steambridge::orchestrate`, installed at boot ([`install_orchestrator`]), and the
+//! download queue's bridge runs over them ([`QueueRuns`]).
 //!
 //! **Ports.** Every fill finds its context in the slot the shell's boot installed it in ([`Sources`]), at the call, so
 //! building them reads nothing and waits on nothing. A port call starts its work when it is made: a sync op runs on a
@@ -36,6 +37,8 @@ use gamelib_steambridge::install::{
 use gamelib_steambridge::maintenance::update::{update_op_with, UpdateArgs};
 use gamelib_steambridge::maintenance::verify::{verify_op_with, VerifyArgs};
 use gamelib_steambridge::maintenance::MaintenanceCtx;
+use gamelib_steambridge::orchestrate::install::{run_install, RunArgs};
+use gamelib_steambridge::orchestrate::maintenance::{run_update, UpdateRunArgs};
 use gamelib_steambridge::orchestrate::ports::{
     BottleSettings, Bottles, EngineCreation, EngineDownload, FanOut, InstallOps, LeaseAnswer,
     Leases, MaintenanceOps, RemovalRead, RemovalSource, RunEvents, RunVerdicts, SessionPhases,
@@ -45,14 +48,20 @@ use gamelib_steambridge::ports::BridgeCtx;
 use gamelib_steambridge::prod::OwnerBridgeStore;
 use gamelib_steambridge::session::stop::stop_session;
 use gamelib_steaminstall::bridge_facts::is_bridge_bottle_ready;
-use gamelib_steaminstall::ports::{Acquired, InstallCm};
+use gamelib_steaminstall::delete::{
+    remove_steam_install_copy, uninstall_observe, KnownInstall, PollRoots, RemovalInputs,
+    RemoveCopy,
+};
+use gamelib_steaminstall::ports::{Acquired, InstallCm, InstallCtx as DepotCtx};
 use gamelib_steaminstall::prod::{ServicesInstallCm, CLIENT_NOT_READY};
 use gamelib_steamlaunch::ctx::Installed;
 use gamelib_steamlaunch::ports::LaunchCtx;
+use gamelib_steamlaunch::route;
 use gamelib_steamlaunch::stop::{stop_native, PhaseResult, StopPhase};
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
+use crate::downloads_steam::BridgeRuns;
 use crate::safety_dispatch::census_over;
 use crate::safety_native::protected_roots_now;
 use crate::steambridge_dispatch::{bottled_settings_facts, bridge_protected_names};
@@ -751,14 +760,146 @@ pub(crate) fn install_orchestrator(user_home: &Path, user_data: &Path) -> bool {
 
 /// The installed context for one run, `None` before the boot: its copy is rendered from the profile language's
 /// catalogue of this moment, as every other Steam op reads it.
-// 2026-12-21: no caller yet. 98.3-07 starts the runs through this; remove the allowance there.
-#[allow(dead_code)]
 pub(crate) fn run_ctx() -> Option<OrchestrateCtx> {
     let mut ctx = (*orchestrate::current()?).clone();
     if let Some(install) = crate::steaminstall_dispatch::op_ctx() {
         ctx.catalog = install.catalog;
     }
     Some(ctx)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The download queue's runs
+// ---------------------------------------------------------------------------------------------
+
+/// The registrant a queued bridge run's task holds until it ends.
+const QUEUE_RUN: &str = "downloads-bridge-run";
+
+/// The op name the removal of a demoted native copy is tracked under.
+const ORPHAN_OP: &str = "downloads-steam-orphan";
+
+/// `removeDemotedNativeOrphan` past its three gates ([`route::demoted_native_orphan_gates`]): the guarded removal of
+/// the native copy, then the owner's observe, the only state change on this path, which follows whatever the removal
+/// came to. `ports` is asked only for a gated app. `Err` is a removal that could not be asked for or an observe that
+/// was not taken; the caller logs it and the install goes on.
+pub(crate) fn remove_orphan_over(
+    app_id: &str,
+    gated: bool,
+    ports: impl FnOnce() -> Result<(DepotCtx, RemovalInputs), String>,
+) -> Result<(), String> {
+    if !gated {
+        return Ok(());
+    }
+    let (ctx, inputs) = ports()?;
+    let status = match remove_steam_install_copy(&ctx, app_id, &inputs) {
+        RemoveCopy::Removed { .. } => "removed",
+        RemoveCopy::Absent => "absent",
+        RemoveCopy::Refused { .. } => "refused",
+    };
+    shell_eprintln!(
+        "SteamGame: removeDemotedNativeOrphan removed appId {app_id}'s native install (result: {status})"
+    );
+    uninstall_observe(&ctx, app_id, &inputs)
+}
+
+/// What the removal of `app_id`'s native copy runs over, from the installed contexts. The census is `None` when a
+/// store could not be read, which the guard refuses.
+fn orphan_ports(
+    ctx: &LaunchCtx,
+    installed: &Installed,
+    app_id: &str,
+) -> Result<(DepotCtx, RemovalInputs), String> {
+    let depot = crate::steaminstall_dispatch::op_ctx().ok_or("steaminstall:not-ready")?;
+    let engine = crate::engine_dispatch::engine_ctx().ok_or("engine:not-ready")?;
+    let roots = route::poll_roots(ctx, &installed.hosts.route, app_id)
+        .and_then(|roots| serde_json::from_value::<PollRoots>(roots).ok())
+        .ok_or("steam-roots:not-ready")?;
+    let bridge_authoritative = gamelib_steamlib::dispatch::facade::current().is_some_and(|owner| {
+        owner.is_bridge_authoritative(app_id, route::allowlist_is_seed(app_id))
+    });
+    let mut known = None;
+    InstalledStores.with_stores(&mut |stores| known = census_over(stores, "steam", app_id));
+    let known_installs = known.map(|known| {
+        known
+            .into_iter()
+            .map(|known| KnownInstall {
+                key: known.key,
+                path: known.path,
+                title: None,
+            })
+            .collect()
+    });
+    Ok((
+        depot,
+        RemovalInputs {
+            roots,
+            bridge_authoritative,
+            known_installs,
+            protected_roots: protected_roots_now(engine),
+        },
+    ))
+}
+
+/// The download queue's bridge runs, over the installed orchestrator context.
+pub(crate) struct QueueRuns {
+    /// The context of one run, asked at the run.
+    ctx: Arc<dyn Fn() -> Option<OrchestrateCtx> + Send + Sync>,
+}
+
+impl QueueRuns {
+    /// Every run takes [`run_ctx`]. Builds handles only.
+    pub(crate) fn production() -> QueueRuns {
+        QueueRuns {
+            ctx: Arc::new(run_ctx),
+        }
+    }
+
+    fn ctx(&self) -> Result<OrchestrateCtx, String> {
+        (self.ctx)().ok_or_else(|| gamelib_steambridge::ops::NOT_READY.to_string())
+    }
+}
+
+impl BridgeRuns for QueueRuns {
+    fn remove_orphan(&self, app_id: String) -> BoxFuture<()> {
+        Box::pin(async move {
+            let app = app_id.clone();
+            let ran = run_in_process(ORPHAN_OP, app_id, |ctx, installed, app_id| {
+                let gated = route::demoted_native_orphan_probe(ctx, &installed.hosts.route, app_id);
+                remove_orphan_over(app_id, gated, || orphan_ports(ctx, installed, app_id))
+            })
+            .await;
+            if let Err(error) = ran.and_then(|removed| removed) {
+                crate::shell_log_detail(
+                    &format!(
+                        "SteamGame: removeDemotedNativeOrphan failed for appId {app}, continuing with install"
+                    ),
+                    &error,
+                );
+            }
+        })
+    }
+
+    fn install(&self, run: Arc<cancel::Run>, args: RunArgs) -> BoxFuture<Result<Value, String>> {
+        match self.ctx() {
+            Ok(ctx) => spawned(QUEUE_RUN, &ctx.shutdown.clone(), async move {
+                run_install(&ctx, &run, args).await
+            }),
+            Err(word) => ready(Err(word)),
+        }
+    }
+
+    fn update(
+        &self,
+        run: Arc<cancel::Run>,
+        args: UpdateRunArgs,
+    ) -> BoxFuture<Result<Value, String>> {
+        match self.ctx() {
+            Ok(ctx) => spawned(QUEUE_RUN, &ctx.shutdown.clone(), async move {
+                run_update(&ctx, &run, args).await
+            }),
+            Err(word) => ready(Err(word)),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -774,9 +915,8 @@ mod tests {
     };
     use gamelib_steambridge::install::ports::Notifier;
     use gamelib_steambridge::install::RemovalFacts;
-    use gamelib_steambridge::orchestrate::install::{run_install, RunArgs};
     use gamelib_steambridge::ports::BridgeEngine;
-    use gamelib_steaminstall::ports::Frontend;
+    use gamelib_steaminstall::ports::{Frontend, LibOwner, PollOps, SafetyOps};
     use gamelib_store::host::StoreHost;
     use gamelib_testutil::FakeHome;
 
@@ -1546,6 +1686,235 @@ mod tests {
         assert_eq!(
             ctx.maintenance.update(update(), token()).await,
             Err("steambridge_update:not-macos".to_string())
+        );
+    }
+
+    /// Records the forced marks; every run event and failed mark is the driver's own business.
+    #[derive(Default)]
+    struct Marks {
+        forced: Mutex<Vec<String>>,
+    }
+
+    impl RunVerdicts for Marks {
+        fn mark_bridge_failed(&self, _app_id: &str) -> BoxFuture<()> {
+            ready(())
+        }
+        fn mark_forced_windows(&self, app_id: &str) -> BoxFuture<()> {
+            self.forced.lock().unwrap().push(app_id.to_string());
+            ready(())
+        }
+    }
+
+    /// Answers the install op with one scripted result.
+    struct Answering(Value);
+
+    impl InstallOps for Answering {
+        fn install(
+            &self,
+            _args: InstallArgs,
+            _cancel: CancellationToken,
+        ) -> BoxFuture<Result<Value, String>> {
+            ready(Ok(json!({ "result": self.0, "drmPrefetch": null })))
+        }
+        fn finish(&self, _args: FinishArgs) -> BoxFuture<Result<Value, String>> {
+            ready(Ok(json!({ "sent": true })))
+        }
+        fn drm_prefetch(
+            &self,
+            _app_id: &str,
+            _drm_wrapper: &str,
+            _ceg_markers: &[String],
+        ) -> BoxFuture<Result<Value, String>> {
+            ready(Ok(Value::Null))
+        }
+    }
+
+    #[test]
+    fn a_forced_install_is_marked_only_when_it_finished_and_was_not_deferred() {
+        let home = FakeHome::new("bridge-orchestrator");
+        for (app, forced, result, marked) in [
+            ("7620", true, json!({ "status": "done" }), true),
+            (
+                "7621",
+                true,
+                json!({ "status": "done", "deferredToSetup": true }),
+                false,
+            ),
+            (
+                "7622",
+                true,
+                json!({ "status": "error", "error": "no" }),
+                false,
+            ),
+            ("7623", true, json!({ "status": "abort" }), false),
+            ("7624", false, json!({ "status": "done" }), false),
+        ] {
+            let marks = Arc::new(Marks::default());
+            let mut ctx = ctx_over(sources(home.root(), Arc::new(FakeCm::default())));
+            ctx.ops = Arc::new(Answering(result.clone()));
+            ctx.bottles = Arc::new(ReadyBottles);
+            ctx.engine = Arc::new(ProdEnginePorts::new(|| None, Arc::new(OwnerBridgeStore)));
+            ctx.settings = Arc::new(ProdSettingsSource::new(|| None, bottled_settings_facts));
+            ctx.verdicts = marks.clone();
+            let runs = QueueRuns {
+                ctx: Arc::new(move || Some(ctx.clone())),
+            };
+            let args = RunArgs {
+                install_args: serde_json::Map::new(),
+                force_windows_via_bottle: forced,
+            };
+            let answered =
+                tauri::async_runtime::block_on(runs.install(Arc::new(cancel::begin(app)), args));
+            assert_eq!(
+                answered.map(|answer| answer["status"].clone()),
+                Ok(result["status"].clone())
+            );
+            let expected: &[&str] = if marked { &[app] } else { &[] };
+            assert_eq!(*marks.forced.lock().unwrap(), expected, "{app}");
+        }
+    }
+
+    #[test]
+    fn a_run_with_no_installed_context_answers_the_bridges_word() {
+        let runs = QueueRuns {
+            ctx: Arc::new(|| None),
+        };
+        let args = RunArgs {
+            install_args: serde_json::Map::new(),
+            force_windows_via_bottle: false,
+        };
+        assert_eq!(
+            tauri::async_runtime::block_on(runs.install(Arc::new(cancel::begin("7625")), args)),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+    }
+
+    /// The removal's ports, answering each channel from a recorded case and keeping the calls in order.
+    #[derive(Default)]
+    struct Recording {
+        replies: Mutex<std::collections::HashMap<String, std::collections::VecDeque<Value>>>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl Recording {
+        fn of(step: &Value) -> Arc<Recording> {
+            let recording = Recording::default();
+            for call in step["rust"].as_array().expect("the recorded calls") {
+                let channel = call["channel"].as_str().expect("a channel").to_string();
+                recording
+                    .replies
+                    .lock()
+                    .unwrap()
+                    .entry(channel)
+                    .or_default()
+                    .push_back(call.clone());
+            }
+            Arc::new(recording)
+        }
+
+        fn answer(&self, channel: &str) -> Result<Value, String> {
+            self.calls.lock().unwrap().push(channel.to_string());
+            let call = self
+                .replies
+                .lock()
+                .unwrap()
+                .get_mut(channel)
+                .and_then(std::collections::VecDeque::pop_front)
+                .unwrap_or_else(|| panic!("an unrecorded {channel}"));
+            match call.get("reject").and_then(Value::as_str) {
+                Some(word) => Err(word.to_string()),
+                None => Ok(call["reply"].clone()),
+            }
+        }
+    }
+
+    impl PollOps for Recording {
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            self.answer(op)
+        }
+    }
+
+    impl SafetyOps for Recording {
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            self.answer(op)
+        }
+    }
+
+    impl LibOwner for Recording {
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            self.answer(op)
+        }
+        fn entry(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+    }
+
+    /// Every recorded `removeDemotedNativeOrphan`, through the three gates and the removal.
+    #[test]
+    fn each_recorded_orphan_case_replays_through_the_removal() {
+        const DIR: &str = "crates/gamelib-steambridge/tests/fixtures/golden/native_orphan";
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(DIR);
+        let home = FakeHome::new("bridge-orchestrator");
+        let mut replayed = 0;
+        for file in std::fs::read_dir(dir).expect("the family") {
+            let path = file.expect("a file").path();
+            if path.ends_with("MANIFEST.json") {
+                continue;
+            }
+            let case: Value =
+                serde_json::from_slice(&std::fs::read(&path).expect("a case")).expect("json");
+            let name = case["case"].as_str().expect("a name");
+            let app = case["seed"]["config"]["appId"].as_str().expect("an app");
+            let mac_arch = case["seed"]["stores"]["steam_metadata"][app].get("mac_arch");
+            for step in case["steps"].as_array().expect("steps") {
+                let recording = Recording::of(step);
+                let apple_silicon = step["input"]["appleSilicon"] == true;
+                let inputs = RemovalInputs {
+                    roots: PollRoots {
+                        steam_root: home.root().join("Steam").display().to_string(),
+                        bottle_steamapps_root: None,
+                        bridge_steamapps_root: None,
+                    },
+                    bridge_authoritative: false,
+                    known_installs: Some(Vec::new()),
+                    protected_roots: Vec::new(),
+                };
+                let mut depot = crate::steaminstall_dispatch::tests::refusing_ctx(home.root());
+                depot.poll = recording.clone();
+                depot.safety = recording.clone();
+                depot.owner = recording.clone();
+                let gated = route::demoted_native_orphan_gates(apple_silicon, mac_arch, || {
+                    PollOps::op(&*recording, "steampoll_acf_read_state", Value::Null).ok()
+                });
+                let removed = remove_orphan_over(app, gated, || Ok((depot, inputs)));
+
+                let recorded: Vec<&str> = step["rust"]
+                    .as_array()
+                    .expect("calls")
+                    .iter()
+                    .map(|call| call["channel"].as_str().expect("a channel"))
+                    .collect();
+                assert_eq!(*recording.calls.lock().unwrap(), recorded, "{name}");
+                let failed = step["result"]["warnings"]
+                    .as_array()
+                    .expect("warnings")
+                    .iter()
+                    .any(|w| {
+                        w.as_str()
+                            .is_some_and(|w| w.contains("removeDemotedNativeOrphan failed"))
+                    });
+                assert_eq!(removed.is_err(), failed, "{name}: {removed:?}");
+                replayed += 1;
+            }
+        }
+        assert!(replayed >= 14, "{replayed}");
+    }
+
+    #[test]
+    fn an_app_past_no_gate_asks_for_no_port() {
+        assert_eq!(
+            remove_orphan_over("7626", false, || panic!("a port was asked for")),
+            Ok(())
         );
     }
 }

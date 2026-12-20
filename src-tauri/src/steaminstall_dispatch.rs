@@ -1198,6 +1198,14 @@ pub(crate) mod tests {
         }
     }
 
+    /// An install context over `home` whose every port refuses, for another module's test to replace what it reads.
+    pub(crate) fn refusing_ctx(home: &std::path::Path) -> InstallCtx {
+        let cm = Arc::new(FakeCm::answering(Value::Null));
+        let mut ctx = fake_ctx(cm, Shutdown::new());
+        ctx.paths.home = home.to_path_buf();
+        ctx
+    }
+
     fn fixed_env() -> Arc<OpEnv> {
         Arc::new(OpEnv {
             settings: Box::new(|| UpdateSettings {
