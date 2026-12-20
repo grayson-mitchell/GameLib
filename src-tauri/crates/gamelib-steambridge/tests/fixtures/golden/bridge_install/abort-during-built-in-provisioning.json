@@ -1,0 +1,214 @@
+{
+  "family": "bridge_install",
+  "case": "abort-during-built-in-provisioning",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "bottle": "missing",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "args": {
+          "path": "/Applications/Steam",
+          "platformToInstall": "Windows",
+          "installDlcs": [],
+          "sdlList": [],
+          "installLanguage": "en-US"
+        },
+        "forceWindowsViaBottle": false,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "abort"
+          }
+        ],
+        "metadataEntry": null,
+        "terminal": {
+          "driverDone": 1,
+          "rust": "none"
+        },
+        "warnings": [],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "lease_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "730"
+            }
+          ],
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "engine_decide_creation",
+          "args": [
+            {
+              "key": "730"
+            }
+          ],
+          "reply": {
+            "decision": {
+              "kind": "pinned",
+              "reason": "cx-missing",
+              "pin": {
+                "id": "wine-staging-fixture",
+                "label": "Wine-Staging fixture",
+                "wine": {
+                  "version": "11.0",
+                  "url": "https://example.invalid/wine.tar.xz",
+                  "size": 1,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "archiveName": "wine.tar.xz"
+                },
+                "dxvk": {
+                  "version": "1.0",
+                  "url": "https://example.invalid/dxvk.tar.gz",
+                  "size": 1,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "archiveName": "dxvk.tar.gz"
+                }
+              }
+            },
+            "createCapMs": 120000
+          }
+        },
+        {
+          "channel": "engine_fallback_ensure",
+          "args": [
+            {
+              "pinId": "wine-staging-fixture",
+              "appName": "730",
+              "runner": "steam",
+              "cancelId": "<id-1>"
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "engine": {
+              "wineBin": "/engine/bin/wine64",
+              "wineserverBin": "/engine/bin/wineserver",
+              "label": "Wine-Staging",
+              "version": "11.0",
+              "dxvk": null
+            }
+          }
+        },
+        {
+          "channel": "steambridge_bottle_provision",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-730",
+              "fallbackEngine": {
+                "wineBin": "/engine/bin/wine64",
+                "wineserverBin": "/engine/bin/wineserver",
+                "label": "Wine-Staging",
+                "version": "11.0",
+                "dxvk": null
+              },
+              "fallbackPinId": "wine-staging-fixture",
+              "fallbackSettings": {},
+              "hintWineBins": [],
+              "cancelId": "<id-2>"
+            }
+          ],
+          "reply": {
+            "status": "error",
+            "errorCode": "provision-aborted",
+            "error": "aborted"
+          }
+        },
+        {
+          "channel": "steambridge_bottle_provision_cancel",
+          "args": [
+            {
+              "cancelId": "<id-2>"
+            }
+          ],
+          "reply": {
+            "cancelled": true
+          }
+        },
+        {
+          "channel": "lease_release",
+          "args": []
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "engine-download",
+              "context": "creating-bottle"
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "engine-download",
+            "context": "creating-bottle"
+          }
+        },
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

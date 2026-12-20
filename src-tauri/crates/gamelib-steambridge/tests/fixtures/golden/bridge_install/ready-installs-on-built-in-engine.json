@@ -1,0 +1,251 @@
+{
+  "family": "bridge_install",
+  "case": "ready-installs-on-built-in-engine",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "bottle": "ready",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "args": {
+          "path": "/Applications/Steam",
+          "platformToInstall": "Windows",
+          "installDlcs": [],
+          "sdlList": [],
+          "installLanguage": "en-US"
+        },
+        "forceWindowsViaBottle": false,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "done"
+          }
+        ],
+        "metadataEntry": null,
+        "terminal": {
+          "driverDone": 0,
+          "rust": "finish"
+        },
+        "warnings": [],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "lease_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "730"
+            }
+          ],
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": false
+          }
+        },
+        {
+          "channel": "engine_decide_launch",
+          "args": [
+            {
+              "key": "730",
+              "bottleName": "GameLibSteamBridge-730",
+              "monitorPhase": null,
+              "hintWineBins": []
+            }
+          ],
+          "reply": {
+            "kind": "use",
+            "selection": {
+              "kind": "pinned",
+              "pinId": "wine-staging-fixture",
+              "reason": "cx-missing",
+              "wineBin": "/engine/bin/wine64",
+              "wineserverBin": "/engine/bin/wineserver",
+              "label": "Wine-Staging",
+              "version": "11.0",
+              "dxvk": null
+            },
+            "preflight": null,
+            "pin": null,
+            "needsDownload": false,
+            "override": "automatic",
+            "logLines": []
+          }
+        },
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": false
+          }
+        },
+        {
+          "channel": "engine_bottle_prepare",
+          "args": [
+            {
+              "key": "730",
+              "bottleName": "GameLibSteamBridge-730",
+              "next": {
+                "kind": "pinned",
+                "pinId": "wine-staging-fixture",
+                "reason": "cx-missing",
+                "wineBin": "/engine/bin/wine64",
+                "wineserverBin": "/engine/bin/wineserver",
+                "label": "Wine-Staging",
+                "version": "11.0",
+                "dxvk": null
+              },
+              "crossoverHealthy": false,
+              "monitorPhase": null,
+              "ownBottle": {
+                "name": "GameLibSteamBridge-730"
+              },
+              "fallbackSettings": {},
+              "registerSelection": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "changed": false
+          }
+        },
+        {
+          "channel": "steambridge_install",
+          "args": [
+            {
+              "appId": "730",
+              "installArgs": {
+                "path": "/Applications/Steam",
+                "platformToInstall": "Windows",
+                "installDlcs": [],
+                "sdlList": [],
+                "installLanguage": "en-US"
+              },
+              "removal": {
+                "knownInstalls": [
+                  {
+                    "key": "gog:other-title",
+                    "path": "<HOME>/Games/Other Title"
+                  }
+                ],
+                "selfKey": "steam:730",
+                "protectedRoots": [
+                  "<HOME>",
+                  "<HOME>/appData/GameLib",
+                  "<HOME>/Games/GameLib",
+                  "<HOME>/Games/GameLib/Prefixes",
+                  "<HOME>/Games/GameLib/Prefixes/default",
+                  "<HOME>/Games/GameLib/Prefixes/shared",
+                  "<HOME>/Desktop",
+                  "<HOME>/Documents",
+                  "<HOME>/Downloads",
+                  "<HOME>/Applications"
+                ],
+                "protectedNames": []
+              },
+              "bottleSettings": {
+                "wineCrossoverBottle": "GameLibSteamBridge-730",
+                "winePrefix": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730",
+                "wineVersion": {
+                  "type": "wine",
+                  "bin": "/engine/bin/wine64",
+                  "name": "Wine-Staging",
+                  "wineserver": "/engine/bin/wineserver"
+                },
+                "autoInstallDxvk": false,
+                "autoInstallDxvkNvapi": false,
+                "autoInstallVkd3d": false,
+                "enviromentOptions": [
+                  {
+                    "key": "USER",
+                    "value": "crossover"
+                  },
+                  {
+                    "key": "WINEDEBUG",
+                    "value": "-all"
+                  },
+                  {
+                    "key": "MVK_CONFIG_LOG_LEVEL",
+                    "value": "0"
+                  }
+                ]
+              }
+            }
+          ],
+          "reply": {
+            "result": {
+              "status": "done"
+            },
+            "drmPrefetch": null
+          }
+        },
+        {
+          "channel": "steambridge_install_finish",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "sent": true
+          }
+        },
+        {
+          "channel": "lease_release",
+          "args": []
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

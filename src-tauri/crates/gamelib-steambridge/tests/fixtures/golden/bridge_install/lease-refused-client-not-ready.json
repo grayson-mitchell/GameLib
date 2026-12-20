@@ -1,0 +1,88 @@
+{
+  "family": "bridge_install",
+  "case": "lease-refused-client-not-ready",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "bottle": "ready",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "args": {
+          "path": "/Applications/Steam",
+          "platformToInstall": "Windows",
+          "installDlcs": [],
+          "sdlList": [],
+          "installLanguage": "en-US"
+        },
+        "forceWindowsViaBottle": false,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "error",
+            "error": "gamelib:steam.download.error.connectionDroppedV2",
+            "errorAction": "retry"
+          }
+        ],
+        "metadataEntry": null,
+        "terminal": {
+          "driverDone": 0,
+          "rust": "none"
+        },
+        "warnings": [
+          "SteamGame: appId 730 install refused, no authenticated Steam session (client-not-ready)"
+        ],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "lease_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "730"
+            }
+          ],
+          "reply": {
+            "ok": false,
+            "reason": "client-not-ready"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "family": "bridge_install",
+  "case": "built-in-engine-download-fails",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "bottle": "missing",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "args": {
+          "path": "/Applications/Steam",
+          "platformToInstall": "Windows",
+          "installDlcs": [],
+          "sdlList": [],
+          "installLanguage": "en-US"
+        },
+        "forceWindowsViaBottle": false,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "error",
+            "error": "gamelib:steam.engine.downloadFailed"
+          }
+        ],
+        "metadataEntry": null,
+        "terminal": {
+          "driverDone": 0,
+          "rust": "none"
+        },
+        "warnings": [
+          "built-in engine unavailable for steam 730: offline"
+        ],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "lease_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "730"
+            }
+          ],
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "engine_decide_creation",
+          "args": [
+            {
+              "key": "730"
+            }
+          ],
+          "reply": {
+            "decision": {
+              "kind": "pinned",
+              "reason": "cx-missing",
+              "pin": {
+                "id": "wine-staging-fixture",
+                "label": "Wine-Staging fixture",
+                "wine": {
+                  "version": "11.0",
+                  "url": "https://example.invalid/wine.tar.xz",
+                  "size": 1,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "archiveName": "wine.tar.xz"
+                },
+                "dxvk": {
+                  "version": "1.0",
+                  "url": "https://example.invalid/dxvk.tar.gz",
+                  "size": 1,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "archiveName": "dxvk.tar.gz"
+                }
+              }
+            },
+            "createCapMs": 120000
+          }
+        },
+        {
+          "channel": "engine_fallback_ensure",
+          "args": [
+            {
+              "pinId": "wine-staging-fixture",
+              "appName": "730",
+              "runner": "steam",
+              "cancelId": "<id-1>"
+            }
+          ],
+          "reply": {
+            "ok": false,
+            "aborted": false,
+            "reason": "download-failed",
+            "error": "offline"
+          }
+        },
+        {
+          "channel": "lease_release",
+          "args": []
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "family": "bridge_install",
+  "case": "non-numeric-app-id-is-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "not-numeric",
+      "bottle": "ready",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "args": {
+          "path": "/Applications/Steam",
+          "platformToInstall": "Windows",
+          "installDlcs": [],
+          "sdlList": [],
+          "installLanguage": "en-US"
+        },
+        "forceWindowsViaBottle": false,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "error",
+            "error": "Invalid appId: \"not-numeric\""
+          }
+        ],
+        "metadataEntry": null,
+        "terminal": {
+          "driverDone": 0,
+          "rust": "none"
+        },
+        "warnings": [
+          "SteamGame: installBridgeGame rejected non-numeric appId not-numeric — no per-game bottle name",
+          "steam library shim: steamlib_bridge_failed answered a reply that is not { rev, inFlight, aborted, bridgeFailed }"
+        ],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "steamlib_bridge_failed",
+          "args": [
+            {
+              "appId": "not-numeric",
+              "op": "mark"
+            }
+          ],
+          "reply": {}
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

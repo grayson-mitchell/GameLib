@@ -1,0 +1,305 @@
+{
+  "family": "bridge_install",
+  "case": "crossover-create-timeout-falls-back-to-built-in",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "bottle": "missing",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "args": {
+          "path": "/Applications/Steam",
+          "platformToInstall": "Windows",
+          "installDlcs": [],
+          "sdlList": [],
+          "installLanguage": "en-US"
+        },
+        "forceWindowsViaBottle": false,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "done"
+          }
+        ],
+        "metadataEntry": null,
+        "terminal": {
+          "driverDone": 0,
+          "rust": "finish"
+        },
+        "warnings": [
+          "SteamGame: CrossOver bottle creation for appId 730 returned crossover-create-timeout — creating with the built-in engine"
+        ],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "lease_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "730"
+            }
+          ],
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "engine_decide_creation",
+          "args": [
+            {
+              "key": "730"
+            }
+          ],
+          "reply": {
+            "decision": {
+              "kind": "crossover",
+              "createTimeoutMs": 120000,
+              "probed": true,
+              "build": "26.0"
+            },
+            "createCapMs": 120000
+          }
+        },
+        {
+          "channel": "steambridge_bottle_provision",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-730",
+              "createTimeoutMs": 120000,
+              "hintWineBins": [],
+              "cancelId": "<id-1>"
+            }
+          ],
+          "reply": {
+            "status": "error",
+            "errorCode": "crossover-create-timeout",
+            "error": "CrossOver could not create it"
+          }
+        },
+        {
+          "channel": "engine_fallback_ensure",
+          "args": [
+            {
+              "pinId": "<CURRENT_PIN>",
+              "appName": "730",
+              "runner": "steam",
+              "cancelId": "<id-2>"
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "engine": {
+              "wineBin": "/engine/bin/wine64",
+              "wineserverBin": "/engine/bin/wineserver",
+              "label": "Wine-Staging",
+              "version": "11.0",
+              "dxvk": null
+            }
+          }
+        },
+        {
+          "channel": "steambridge_bottle_provision",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-730",
+              "fallbackEngine": {
+                "wineBin": "/engine/bin/wine64",
+                "wineserverBin": "/engine/bin/wineserver",
+                "label": "Wine-Staging",
+                "version": "11.0",
+                "dxvk": null
+              },
+              "fallbackPinId": "<CURRENT_PIN>",
+              "fallbackSettings": {},
+              "hintWineBins": [],
+              "cancelId": "<id-3>"
+            }
+          ],
+          "reply": {
+            "status": "done",
+            "createdHere": true
+          }
+        },
+        {
+          "channel": "steambridge_install",
+          "args": [
+            {
+              "appId": "730",
+              "installArgs": {
+                "path": "/Applications/Steam",
+                "platformToInstall": "Windows",
+                "installDlcs": [],
+                "sdlList": [],
+                "installLanguage": "en-US"
+              },
+              "removal": {
+                "knownInstalls": [
+                  {
+                    "key": "gog:other-title",
+                    "path": "<HOME>/Games/Other Title"
+                  }
+                ],
+                "selfKey": "steam:730",
+                "protectedRoots": [
+                  "<HOME>",
+                  "<HOME>/appData/GameLib",
+                  "<HOME>/Games/GameLib",
+                  "<HOME>/Games/GameLib/Prefixes",
+                  "<HOME>/Games/GameLib/Prefixes/default",
+                  "<HOME>/Games/GameLib/Prefixes/shared",
+                  "<HOME>/Desktop",
+                  "<HOME>/Documents",
+                  "<HOME>/Downloads",
+                  "<HOME>/Applications"
+                ],
+                "protectedNames": []
+              },
+              "bottleSettings": {
+                "wineCrossoverBottle": "GameLibSteamBridge-730",
+                "winePrefix": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730",
+                "wineVersion": {
+                  "type": "wine",
+                  "bin": "/engine/bin/wine64",
+                  "name": "Wine-Staging",
+                  "wineserver": "/engine/bin/wineserver"
+                },
+                "autoInstallDxvk": false,
+                "autoInstallDxvkNvapi": false,
+                "autoInstallVkd3d": false,
+                "enviromentOptions": [
+                  {
+                    "key": "USER",
+                    "value": "crossover"
+                  },
+                  {
+                    "key": "WINEDEBUG",
+                    "value": "-all"
+                  },
+                  {
+                    "key": "MVK_CONFIG_LOG_LEVEL",
+                    "value": "0"
+                  }
+                ]
+              }
+            }
+          ],
+          "reply": {
+            "result": {
+              "status": "done"
+            },
+            "drmPrefetch": null
+          }
+        },
+        {
+          "channel": "steambridge_install_finish",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "sent": true
+          }
+        },
+        {
+          "channel": "lease_release",
+          "args": []
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "engine-download",
+              "context": "creating-bottle"
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "engine-download",
+              "context": "creating-bottle"
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "installing"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "engine-download",
+            "context": "creating-bottle"
+          }
+        },
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "engine-download",
+            "context": "creating-bottle"
+          }
+        },
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "installing"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

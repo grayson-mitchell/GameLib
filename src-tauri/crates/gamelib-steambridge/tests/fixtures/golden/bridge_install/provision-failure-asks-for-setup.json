@@ -1,0 +1,181 @@
+{
+  "family": "bridge_install",
+  "case": "provision-failure-asks-for-setup",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "bottle": "missing",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "args": {
+          "path": "/Applications/Steam",
+          "platformToInstall": "Windows",
+          "installDlcs": [],
+          "sdlList": [],
+          "installLanguage": "en-US"
+        },
+        "forceWindowsViaBottle": false,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "done",
+            "deferredToSetup": true
+          }
+        ],
+        "metadataEntry": null,
+        "terminal": {
+          "driverDone": 1,
+          "rust": "none"
+        },
+        "warnings": [
+          "SteamGame: bridge bottle provisioning failed for appId 730: disk full",
+          "steam library shim: steamlib_bridge_failed answered a reply that is not { rev, inFlight, aborted, bridgeFailed }"
+        ],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "lease_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "730"
+            }
+          ],
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "engine_decide_creation",
+          "args": [
+            {
+              "key": "730"
+            }
+          ],
+          "reply": {
+            "decision": {
+              "kind": "crossover",
+              "createTimeoutMs": 120000,
+              "probed": true,
+              "build": "26.0"
+            },
+            "createCapMs": 120000
+          }
+        },
+        {
+          "channel": "steambridge_bottle_provision",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-730",
+              "createTimeoutMs": 120000,
+              "hintWineBins": [],
+              "cancelId": "<id-1>"
+            }
+          ],
+          "reply": {
+            "status": "error",
+            "error": "disk full"
+          }
+        },
+        {
+          "channel": "steamlib_bridge_failed",
+          "args": [
+            {
+              "appId": "730",
+              "op": "mark"
+            }
+          ],
+          "reply": {}
+        },
+        {
+          "channel": "lease_release",
+          "args": []
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "engine-download",
+              "context": "creating-bottle"
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "channel": "steamBridgeSetupRequired",
+          "args": [
+            {
+              "appName": "730",
+              "reason": "bridge-bottle-provision-failed",
+              "fallbackAvailable": true
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "engine-download",
+            "context": "creating-bottle"
+          }
+        },
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
