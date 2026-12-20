@@ -19,3 +19,7 @@ Source: 90.2-02 quirk 11; case `watch--posix-unexpected-error`. Filed by 90.2-27
 ## Fix
 
 Skip a malformed library entry inside the folder resolve instead of ending the watch; re-record the case.
+
+## Resolution 2026-12-21: closed in 90.5-07, no code (stale)
+
+The shape does not exist in production. `gamelib_steaminstall::location::steam_libraries` (`location.rs`) returns `Vec<String>` parsed from `libraryfolders.vdf`, and `prod.rs` wraps it as `Ok(Vec<String>)`; a non-string entry cannot be produced. It exists only in the replay's world in `tests/golden_launch_watch.rs` (`World::new`, a seeded non-string library entry answered as an unreadable list), and the install-folder resolve in `stop.rs` already takes the `Err` with `.ok()?` onto the no-folder path. There is nothing left to skip.
