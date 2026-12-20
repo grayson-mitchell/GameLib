@@ -70,6 +70,7 @@ type RequestKind =
   | 'adopt-restart-quit-timeout'
   | 'direct-launch-failed'
   | 'direct-launch-needs-steam'
+  | 'stop-not-permitted'
   | 'bridge-wait-steam-not-running'
   | 'bridge-wait-steam-not-signed-in'
 const REQUEST_KINDS: readonly string[] = [
@@ -87,6 +88,7 @@ const REQUEST_KINDS: readonly string[] = [
   'adopt-restart-quit-timeout',
   'direct-launch-failed',
   'direct-launch-needs-steam',
+  'stop-not-permitted',
   'bridge-wait-steam-not-running',
   'bridge-wait-steam-not-signed-in'
 ]
@@ -832,6 +834,12 @@ export default function SteamEngineLaunchNotice() {
         return t(
           'steam.directLaunch.needsSteam',
           '{{game}} closed right after starting without Steam, so it probably needs the Steam app. If Launch without Steam is on for this game, turn it off in its settings: Run > Launch without Steam.',
+          { game }
+        )
+      case 'stop-not-permitted':
+        return t(
+          'steam.stop.notPermitted',
+          "{{game}} is still running. GameLib isn't allowed to stop it, so quit it from the game itself.",
           { game }
         )
       case 'bridge-wait-steam-not-running':
