@@ -212,8 +212,6 @@
             "unrevealed": "Neatskleista",
             "redeemed": "Panaudotas"
         },
-        "activateConfirmBody": "Tai atskleidžia raktą — jis visam laikui pašalinamas iš Dovanojamų atsarginių kopijų — ir jį panaudoja jūsų Steam paskyroje. Šio veiksmo atšaukti negalima.",
-        "activateConfirmBodyRevealed": "Tai panaudoja jau atskleistą raktą jūsų Steam paskyroje. Šio veiksmo atšaukti negalima.",
         "activateDismiss": "Atšaukti",
         "activatingBody": "Atskleidžiamas jūsų raktas ir panaudojamas Steam — tai užtruks tik akimirką.",
         "c2Action": "Eiti į Dovanojamas atsargines kopijas",

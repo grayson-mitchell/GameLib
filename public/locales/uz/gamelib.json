@@ -210,8 +210,6 @@
             "unrevealed": "Ochilmagan",
             "redeemed": "Faollashtirilgan"
         },
-        "activateConfirmBody": "Bu kalitni ochib beradi — uni Sovg'a qilinadigan zaxiralardan butunlay olib tashlaydi — va uni Steam hisobingizda faollashtiradi. Buni ortga qaytarib bo'lmaydi.",
-        "activateConfirmBodyRevealed": "Bu allaqachon ochilgan kalitingizni Steam hisobingizda faollashtiradi. Buni ortga qaytarib bo'lmaydi.",
         "activateDismiss": "Bekor qilish",
         "activatingBody": "Kalitingiz ochilmoqda va Steam'da faollashtirilmoqda — bu bir zumda amalga oshadi.",
         "c2Action": "Sovg'a qilinadigan zaxiralarga o'tish",

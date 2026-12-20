@@ -210,8 +210,6 @@
             "unrevealed": "Açığa çıkarılmadı",
             "redeemed": "Kullanıldı"
         },
-        "activateConfirmBody": "Bu, anahtarı gösterir — Hediyelik yedekler'den kalıcı olarak kaldırır — ve Steam hesabınızda kullanır. Geri alma yoktur.",
-        "activateConfirmBodyRevealed": "Bu, zaten gösterilmiş anahtarınızı Steam hesabınızda kullanır. Geri alma yoktur.",
         "activateDismiss": "İptal",
         "activatingBody": "Anahtarınız gösteriliyor ve Steam'de kullanılıyor — bu sadece bir an sürer.",
         "c2Action": "Hediyelik yedekler'e git",

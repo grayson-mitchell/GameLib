@@ -210,8 +210,6 @@
             "unrevealed": "미공개",
             "redeemed": "등록됨"
         },
-        "activateConfirmBody": "이 작업은 키를 공개하여 선물 가능 보관함에서 영구히 제거하고, Steam 계정에 등록합니다. 되돌릴 수 없습니다.",
-        "activateConfirmBodyRevealed": "이미 공개된 키를 Steam 계정에 등록합니다. 되돌릴 수 없습니다.",
         "activateDismiss": "취소",
         "activatingBody": "키를 공개하고 Steam에 등록하는 중입니다 — 잠시만 기다려 주세요.",
         "c2Action": "선물 가능 보관함으로 이동",

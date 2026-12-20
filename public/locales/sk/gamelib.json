@@ -212,8 +212,6 @@
             "unrevealed": "Skryté",
             "redeemed": "Uplatnené"
         },
-        "activateConfirmBody": "Týmto sa kľúč odhalí — natrvalo sa odstráni z Darovateľných rezerv — a uplatní sa na vašom účte Steam. Toto sa nedá vrátiť.",
-        "activateConfirmBodyRevealed": "Týmto sa váš už odhalený kľúč uplatní na vašom účte Steam. Toto sa nedá vrátiť.",
         "activateDismiss": "Zrušiť",
         "activatingBody": "Odhaľuje sa váš kľúč a uplatňuje sa na Steam — chvíľku to potrvá.",
         "c2Action": "Prejsť na Darovateľné rezervy",

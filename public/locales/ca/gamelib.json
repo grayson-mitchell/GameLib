@@ -211,8 +211,6 @@
             "unrevealed": "No revelada",
             "redeemed": "Bescanviada"
         },
-        "activateConfirmBody": "Això revela la clau — eliminant-la per sempre de Reserves per regalar — i la bescanvia al teu compte de Steam. No es pot desfer.",
-        "activateConfirmBodyRevealed": "Això bescanvia la clau ja revelada al teu compte de Steam. No es pot desfer.",
         "activateDismiss": "Cancel·la",
         "activatingBody": "Revelant la teva clau i bescanviant-la a Steam — només trigarà un moment.",
         "c2Action": "Vés a Reserves per regalar",

@@ -210,8 +210,6 @@
             "unrevealed": "Nem felfedett",
             "redeemed": "Beváltva"
         },
-        "activateConfirmBody": "Ez felfedi a kulcsot — véglegesen eltávolítva az Ajándékozható tartalékok közül — és beváltja a Steam-fiókodon. Nincs visszavonás.",
-        "activateConfirmBodyRevealed": "Ez beváltja a már felfedett kulcsodat a Steam-fiókodon. Nincs visszavonás.",
         "activateDismiss": "Mégse",
         "activatingBody": "Kulcs felfedése és beváltása a Steamen — ez csak egy pillanat.",
         "c2Action": "Ugrás az Ajándékozható tartalékokhoz",

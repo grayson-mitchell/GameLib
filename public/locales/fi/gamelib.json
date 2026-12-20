@@ -210,8 +210,6 @@
             "unrevealed": "Paljastamaton",
             "redeemed": "Lunastettu"
         },
-        "activateConfirmBody": "Tämä paljastaa avaimen — poistaen sen pysyvästi Lahjoitettavista varakappaleista — ja lunastaa sen Steam-tilillesi. Toimintoa ei voi perua.",
-        "activateConfirmBodyRevealed": "Tämä lunastaa jo paljastetun avaimesi Steam-tilillesi. Toimintoa ei voi perua.",
         "activateDismiss": "Peruuta",
         "activatingBody": "Paljastetaan avaintasi ja lunastetaan sitä Steamissa — tämä vie vain hetken.",
         "c2Action": "Siirry Lahjoitettaviin varakappaleisiin",

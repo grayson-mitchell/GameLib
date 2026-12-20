@@ -157,8 +157,6 @@
             "unrevealed": "Non révélée",
             "redeemed": "Activée"
         },
-        "activateConfirmBody": "Cela révèle la clé — en la retirant définitivement des Réserves à offrir — et l'active sur votre compte Steam. Cette action est irréversible.",
-        "activateConfirmBodyRevealed": "Cela active votre clé déjà révélée sur votre compte Steam. Cette action est irréversible.",
         "activateDismiss": "Annuler",
         "activatingBody": "Révélation de votre clé et activation sur Steam — cela ne prend qu'un instant.",
         "c2Action": "Aller aux Réserves à offrir",

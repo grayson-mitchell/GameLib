@@ -212,8 +212,6 @@
             "unrevealed": "Neodhaleno",
             "redeemed": "Uplatněno"
         },
-        "activateConfirmBody": "Tímto se klíč odhalí — natrvalo se odebere z Darovatelných náhradních klíčů — a uplatní se na vašem účtu Steam. Tuto akci nelze vzít zpět.",
-        "activateConfirmBodyRevealed": "Tímto se uplatní váš již odhalený klíč na vašem účtu Steam. Tuto akci nelze vzít zpět.",
         "activateDismiss": "Zrušit",
         "activatingBody": "Odhalování vašeho klíče a jeho uplatnění na Steam — chvilku to potrvá.",
         "c2Action": "Přejít na Darovatelné náhradní klíče",

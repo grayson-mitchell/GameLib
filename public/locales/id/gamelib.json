@@ -210,8 +210,6 @@
             "unrevealed": "Belum terungkap",
             "redeemed": "Ditebus"
         },
-        "activateConfirmBody": "Ini akan mengungkap key — menghapusnya dari Cadangan hadiah untuk selamanya — dan menebusnya di akun Steam Anda. Tidak bisa dibatalkan kembali.",
-        "activateConfirmBodyRevealed": "Ini akan menebus key yang sudah diungkap di akun Steam Anda. Tidak bisa dibatalkan kembali.",
         "activateDismiss": "Batalkan",
         "activatingBody": "Mengungkap key Anda dan menebusnya di Steam — ini hanya perlu waktu sebentar.",
         "c2Action": "Buka Cadangan hadiah",

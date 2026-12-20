@@ -210,8 +210,6 @@
             "unrevealed": "未顯示",
             "redeemed": "已兌換"
         },
-        "activateConfirmBody": "這會顯示金鑰 — 並將其永久從「可贈送備用」中移除 — 並在你的 Steam 帳號上兌換。此操作無法復原。",
-        "activateConfirmBodyRevealed": "這會將你已顯示的金鑰在你的 Steam 帳號上兌換。此操作無法復原。",
         "activateDismiss": "取消",
         "activatingBody": "正在顯示你的金鑰並在 Steam 上兌換 — 只需片刻。",
         "c2Action": "前往「可贈送備用」",

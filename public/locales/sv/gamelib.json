@@ -210,8 +210,6 @@
             "unrevealed": "Dold",
             "redeemed": "Inlöst"
         },
-        "activateConfirmBody": "Detta avslöjar nyckeln — och tar bort den från Presentreserver för gott — och löser in den på ditt Steam-konto. Det går inte att ångra.",
-        "activateConfirmBodyRevealed": "Detta löser in din redan avslöjade nyckel på ditt Steam-konto. Det går inte att ångra.",
         "activateDismiss": "Avbryt",
         "activatingBody": "Avslöjar din nyckel och löser in den på Steam — det tar bara ett ögonblick.",
         "c2Action": "Gå till Presentreserver",

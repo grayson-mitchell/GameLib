@@ -210,8 +210,6 @@
             "unrevealed": "未显示",
             "redeemed": "已兑换"
         },
-        "activateConfirmBody": "这将显示密钥——使其从可赠送备份中永久移除——并在您的 Steam 账户上兑换。此操作无法撤销。",
-        "activateConfirmBodyRevealed": "这将在您的 Steam 账户上兑换已显示的密钥。此操作无法撤销。",
         "activateDismiss": "取消",
         "activatingBody": "正在显示您的密钥并在 Steam 上兑换 — 只需片刻。",
         "c2Action": "前往可赠送备份",

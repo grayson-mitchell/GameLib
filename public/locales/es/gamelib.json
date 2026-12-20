@@ -211,8 +211,6 @@
             "unrevealed": "No revelado",
             "redeemed": "Canjeada"
         },
-        "activateConfirmBody": "Esto revela la clave — eliminándola de Reservas para regalar para siempre — y la canjea en tu cuenta de Steam. No se puede deshacer.",
-        "activateConfirmBodyRevealed": "Esto canjea tu clave ya revelada en tu cuenta de Steam. No se puede deshacer.",
         "activateDismiss": "Cancelar",
         "activatingBody": "Revelando tu clave y canjeándola en Steam — esto solo tomará un momento.",
         "c2Action": "Ir a Reservas para regalar",
