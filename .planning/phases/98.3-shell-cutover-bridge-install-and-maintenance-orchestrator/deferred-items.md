@@ -53,3 +53,8 @@ A fresh worktree also needs `pnpm build:sidecar-sea`, `pnpm exec vite build` and
   and read nothing this plan changed.
 - `src-tauri/crates/gamelib-steampoll/src/lib.rs` still says the `steamMacArchVerdict` frame starts the i386 prompt without
   saying the shell takes it in process.
+
+## Found by 98.3-12
+
+- `cargo clippy --bin gamelib-shell --tests -- -D warnings` fails on `engine_dispatch.rs` `build_ctx` (too_many_arguments, 8/7).
+  98.3-12 did not touch the file; with that lint allowed the run is clean.
