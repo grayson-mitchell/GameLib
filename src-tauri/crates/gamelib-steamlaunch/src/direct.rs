@@ -31,12 +31,11 @@
 //! through the funnel's game spawner (`SpawnClass::Game`) and registers the run under
 //! [`STEAM_DIRECT_TRACK_RUNNER`].
 //!
-//! Recorded TS behaviours kept (D-18): the ACF read is made before the host check, so a Linux host still
-//! reads it; a relative PICS `workingdir` is never the run's folder (the TS resolved it against the
-//! sidecar's own cwd, never inside an install folder), so the binary's folder is used; a cached
-//! `steam-drm` verdict is honoured and every other cached "no" is recomputed; an `unknown` warning and an
-//! empty buildid are never cached. A cached record's members other than the verdict's own are dropped
-//! when it is answered.
+//! Recorded TS behaviours kept (D-18): a cached `steam-drm` verdict is honoured and every other cached "no"
+//! is recomputed; an `unknown` warning and an empty buildid are never cached. A cached record's members
+//! other than the verdict's own are dropped when it is answered. A relative PICS `workingdir` is joined
+//! onto the install folder and used when it exists inside it (90.5-07; the TS resolved it against the
+//! sidecar's cwd and always ran in the binary's folder).
 //!
 //! Nothing here writes, copies or emulates a steam_api file (DRM boundary). The launch sends no free
 //! text to the frontend: the notice is a closed kind.
@@ -1138,6 +1137,34 @@ fn is_inside(root: &Path, candidate: &str) -> bool {
         && macho::relative_inside(root, candidate).is_some_and(|rel| !rel.as_os_str().is_empty())
 }
 
+/// The folder a direct launch runs in (90.5-07, todo 18). An absolute `working_dir` strictly below `root`
+/// is used as it comes. A relative one (what a PICS launch entry carries) has its `\` separators read as
+/// `/`, is joined onto `root`, and is used only when it stays inside `root` (a lexical test with
+/// [`macho::relative_inside`], never a string prefix, so a `..` escape fails) and `is_dir` says it is an
+/// existing directory. Anything else runs in the binary's own folder. The recorded TypeScript resolved a
+/// relative folder against the sidecar's cwd, so it always fell back to the binary's folder.
+fn run_folder(
+    root: &Path,
+    binary: &str,
+    working_dir: Option<&str>,
+    is_dir: impl Fn(&Path) -> bool,
+) -> PathBuf {
+    let from_pics = working_dir.and_then(|w| {
+        if Path::new(w).is_absolute() {
+            return is_inside(root, w).then(|| PathBuf::from(w));
+        }
+        let joined = root.join(w.replace('\\', "/"));
+        macho::relative_inside(root, &joined)?;
+        is_dir(&joined).then_some(joined)
+    });
+    from_pics.unwrap_or_else(|| {
+        Path::new(binary)
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default()
+    })
+}
+
 /// `pushDirectLaunchNotice`: the in-app notice of a closed kind, with the library title. Never fails.
 pub fn push_notice(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, kind: &str) {
     let title = ctx
@@ -1258,13 +1285,9 @@ pub fn launch_mac_native_without_steam(
         log::warn!("direct launch refused for appId {app_id}: binary is missing");
         return false;
     }
-    let cwd = match launch.working_dir.as_deref().filter(|w| is_inside(root, w)) {
-        Some(dir) => PathBuf::from(dir),
-        None => Path::new(binary)
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_default(),
-    };
+    let cwd = run_folder(root, binary, launch.working_dir.as_deref(), |p| {
+        ctx.files.stat(p).is_some_and(|s| s.is_dir)
+    });
     let mut argv = vec![binary.to_string()];
     argv.extend(launch.args.iter().cloned());
     let run = DirectRun {
@@ -1744,6 +1767,96 @@ mod tests {
         assert!(!is_inside(root, &format!("{base}/Oracle Game")));
         assert!(!is_inside(root, &format!("{base}/Oracle Game/../Other/x")));
         assert!(!is_inside(root, "Oracle Game.app/Contents"));
+    }
+
+    /// The absolute games folder on this host: `/games` is not absolute on Windows.
+    fn games() -> &'static str {
+        if cfg!(windows) {
+            "C:/games"
+        } else {
+            "/games"
+        }
+    }
+
+    fn dir_set(dirs: &[String]) -> impl Fn(&Path) -> bool {
+        let dirs: Vec<PathBuf> = dirs.iter().map(PathBuf::from).collect();
+        move |p| dirs.iter().any(|d| d == p)
+    }
+
+    /// `(root, binary, binary's folder)` for one install.
+    fn run_install() -> (PathBuf, String, PathBuf) {
+        let root = format!("{}/Oracle Game", games());
+        let folder = format!("{root}/Game.app/Contents/MacOS");
+        (
+            PathBuf::from(root),
+            format!("{folder}/Game"),
+            PathBuf::from(folder),
+        )
+    }
+
+    #[test]
+    fn relative_workingdir_inside_is_used() {
+        let (root, binary, _) = run_install();
+        let resources = format!("{}/Game.app/Contents/Resources", root.display());
+        let is_dir = dir_set(&[resources.clone()]);
+        assert_eq!(
+            run_folder(&root, &binary, Some("Game.app/Contents/Resources"), &is_dir),
+            PathBuf::from(&resources)
+        );
+        assert_eq!(
+            run_folder(
+                &root,
+                &binary,
+                Some("Game.app\\Contents\\Resources"),
+                &is_dir
+            ),
+            PathBuf::from(&resources)
+        );
+    }
+
+    #[test]
+    fn relative_workingdir_escaping_falls_back() {
+        let (root, binary, folder) = run_install();
+        // Even where the escaped-to folder exists, it is never used.
+        let is_dir = dir_set(&[
+            format!("{}/Other", games()),
+            format!("{}/../Other", root.display()),
+            games().to_string(),
+        ]);
+        for escape in ["../Other", "..\\Other", "Game.app/../../Other", ".."] {
+            assert_eq!(
+                run_folder(&root, &binary, Some(escape), &is_dir),
+                folder,
+                "{escape}"
+            );
+        }
+    }
+
+    #[test]
+    fn missing_workingdir_falls_back() {
+        let (root, binary, folder) = run_install();
+        let none = dir_set(&[]);
+        assert_eq!(
+            run_folder(&root, &binary, Some("Game.app/Contents/Resources"), &none),
+            folder
+        );
+        assert_eq!(run_folder(&root, &binary, None, &none), folder);
+    }
+
+    #[test]
+    fn absolute_workingdir_inside_is_used() {
+        let (root, binary, folder) = run_install();
+        let none = dir_set(&[]);
+        let inside = format!("{}/Game.app/Contents", root.display());
+        assert_eq!(
+            run_folder(&root, &binary, Some(&inside), &none),
+            PathBuf::from(&inside)
+        );
+        // An absolute folder outside the root, or the root itself, still falls back.
+        let outside = format!("{}/Other", games());
+        assert_eq!(run_folder(&root, &binary, Some(&outside), &none), folder);
+        let root_str = root.display().to_string();
+        assert_eq!(run_folder(&root, &binary, Some(&root_str), &none), folder);
     }
 
     #[test]

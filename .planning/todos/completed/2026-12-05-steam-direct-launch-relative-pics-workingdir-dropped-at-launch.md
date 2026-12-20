@@ -18,3 +18,7 @@ Source: 90.2-03 quirk 9 (kept by 90.2-12); cases `dl--pics-macos-entry-args-spli
 ## Fix
 
 Resolve a relative `workingdir` against the install folder, check containment, and use it; re-record both cases.
+
+## Resolution 2026-12-21: fixed in 90.5-07
+
+`run_folder` in `direct.rs` joins a relative PICS `workingdir` onto the install folder (backslashes read as `/`) and uses it when `macho::relative_inside` keeps it inside the install and it is an existing directory; an escaping or missing folder falls back to the binary's folder, and an absolute folder inside the install is used as before. Four unit tests pin it. `dl--launch-pics-args-and-workingdir` was re-recorded (cwd is now the `Contents` folder, with a delta line); `dl--pics-macos-entry-args-split-and-workingdir` is a verdict-only case and did not change.
