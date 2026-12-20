@@ -475,16 +475,18 @@ export default function HumbleClaimWizard({
           <p className="humbleClaimWizardBody">
             {entryMode === 'claim'
               ? // The reveal has NOT happened yet: this click spends it AND
-                // redeems. Both halves are irreversible, so both are named.
+                // redeems. Both irreversible halves are named, with where the
+                // reveal happens, which account gets the game, and that the
+                // key is shown only if Steam refuses it.
                 tGamelib(
-                  'gamelib:humbleKeys.activateConfirmBody',
-                  "This reveals the key — removing it from Giftable spares for good — and redeems it on your Steam account. There's no undo."
+                  'gamelib:humbleKeys.activateConfirmClaimBody',
+                  "This reveals the key on Humble and adds the game to the Steam account GameLib is signed in to, in one step. A revealed key can no longer be gifted. The key is shown only if Steam doesn't accept it, and it's copied to your clipboard either way. There's no undo."
                 )
               : // D-66 resume: the key is already revealed, so only the Steam
-                // redemption is new. Promising a reveal here would be a lie.
+                // half is new. Promising a reveal here would be a lie.
                 tGamelib(
-                  'gamelib:humbleKeys.activateConfirmBodyRevealed',
-                  "This redeems your already-revealed key on your Steam account. There's no undo."
+                  'gamelib:humbleKeys.activateConfirmFinishBody',
+                  "This adds the game to the Steam account GameLib is signed in to, using the key you already revealed. The key is shown only if Steam doesn't accept it, and it's copied to your clipboard either way. There's no undo."
                 )}
           </p>
           <div className="humbleClaimWizardActions">

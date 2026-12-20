@@ -548,10 +548,14 @@ export default function HumbleKeyRow({
             onClick={claimAction.onFinish}
           >
             {/* 260823-op3: a REVEALED Steam key still activates in one
-              click (the wizard reads the stored value instead of
-              re-revealing), so it gets the same verb as a fresh one. */}
+              step (the wizard reads the stored value instead of
+              re-revealing), so it gets the same label as a fresh one:
+              it names Steam, where the click goes. */}
             {isSteam
-              ? tGamelib('gamelib:humbleKeys.activate', 'Activate')
+              ? tGamelib(
+                  'gamelib:humbleKeys.activateOnSteam',
+                  'Activate on Steam'
+                )
               : tGamelib(
                   'gamelib:humbleKeys.finishActivation',
                   'Finish activation'
@@ -565,8 +569,10 @@ export default function HumbleKeyRow({
         className="humbleKeyGiftButton"
         onClick={claimAction.onClaim}
       >
-        {/* Steam keeps its one-click "Activate" verb verbatim (existing
-            key, reused unchanged). Every keyless key_type names the
+        {/* Steam names its destination, "Activate on Steam", like "Claim on
+            {{store}}" (the D-43 honesty standard); the bare
+            humbleKeys.activate key now lives only on the wizard's confirm
+            button. Every keyless key_type names the
             destination the click actually reaches (D-43-11/D-43-12 honesty
             standard) -- "Claim on Humble" -- never namechecking the linked
             store here, because the embed opens Humble's site, not the
@@ -578,7 +584,7 @@ export default function HumbleKeyRow({
             here, not repurposed: a t() default-argument rename on the SAME
             key would be a silent no-op for existing translations. */}
         {isSteam
-          ? tGamelib('gamelib:humbleKeys.activate', 'Activate')
+          ? tGamelib('gamelib:humbleKeys.activateOnSteam', 'Activate on Steam')
           : isKeyless
             ? tGamelib('gamelib:humbleKeys.claimOnHumble', 'Claim on Humble')
             : tGamelib(
