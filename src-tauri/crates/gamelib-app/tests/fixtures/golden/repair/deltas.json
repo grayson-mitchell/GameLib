@@ -1,0 +1,17 @@
+{
+  "a-store-answer-with-an-error-is-a-failure": {
+    "reason": "The TypeScript notified Finished Repairing for a run that answered its own error. The port notifies Error Repairing and does not say the repair finished.",
+    "cases": [
+      "gog--error-answer",
+      "legendary--error-answer",
+      "nile--error-answer"
+    ]
+  },
+  "a-notification-that-fails-does-not-strand-the-tile": {
+    "reason": "The TypeScript's throwing notify rejected the call before the done status, leaving the tile on repairing. The port's notify cannot fail, so the run logs its end, sends done and resolves.",
+    "cases": [
+      "notify-throws--failure",
+      "notify-throws--success"
+    ]
+  }
+}
