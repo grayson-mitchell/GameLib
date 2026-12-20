@@ -124,7 +124,12 @@ impl ShellEngineUi {
             raise: Box::new(move || {
                 let _ = app_lifecycle::rpc_main_window_raise(&raise_app);
             }),
-            sidecar: Box::new(send_frame_to_sidecar),
+            // 98.3-11: the Epic 32-bit verdict is taken in process; every other frame goes to the sidecar.
+            sidecar: Box::new(|channel, args| {
+                if !legendary_dispatch::route_verdict_frame(channel, &args) {
+                    send_frame_to_sidecar(channel, args);
+                }
+            }),
         }
     }
 
