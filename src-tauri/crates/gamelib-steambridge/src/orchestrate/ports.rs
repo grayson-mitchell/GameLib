@@ -8,10 +8,11 @@
 //! Every error is a fixed word (T-28-04, T-98.3-05): no port answers an argument, a path or a record.
 
 use gamelib_core::process::BoxFuture;
+use gamelib_engine::engines::NonCrossoverEngine;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
-use crate::head::ports::EnsureOutcome;
+use crate::bottle::provision::{ProvisionAnswer, ProvisionRequest};
 use crate::install::{FinishArgs, InstallArgs};
 
 /// What a lease acquire answered.
@@ -53,9 +54,36 @@ pub trait BottleSettings: Send + Sync + 'static {
     fn read(&self, app_id: &str) -> BoxFuture<Result<Value, String>>;
 }
 
-/// The pinned built-in engine's download, under a cancel id the run can fan a cancel out to.
-pub trait PinnedEngines: Send + Sync + 'static {
-    fn ensure(&self, pin_id: &str, app_id: &str, cancel_id: &str) -> BoxFuture<EnsureOutcome>;
+/// How a pinned built-in engine's download ended.
+pub enum EngineDownload {
+    /// The engine is installed and verified.
+    Ready(NonCrossoverEngine),
+    /// A cancel or a quit ended it; the engine closed the status itself.
+    Aborted,
+    /// The download failed. `close_status` is `true` when the engine never sent its closing `done` (the request never
+    /// reached it, or its reply could not be read), so the run sends it.
+    Failed { reason: String, close_status: bool },
+}
+
+/// The engine a new bottle is created with: the creation decision, the current pin and the pinned download.
+pub trait EngineCreation: Send + Sync + 'static {
+    /// `engine_decide_creation`: `{ decision, createCapMs }`, the op's own wire value.
+    fn decide_creation(&self, app_id: &str) -> BoxFuture<Result<Value, String>>;
+    /// The current pin's id: what a failed CrossOver creation is retried with.
+    fn current_pin_id(&self) -> String;
+    /// `engine_fallback_ensure`, under a cancel id the run can fan a cancel out to.
+    fn ensure(&self, pin_id: &str, app_id: &str, cancel_id: &str) -> BoxFuture<EngineDownload>;
+}
+
+/// The per-game bridge bottles (`bottle::provision`). A provision in flight is cancelled through
+/// [`FanOut::cancel_provision`].
+pub trait Bottles: Send + Sync + 'static {
+    /// Whether the bottle is there with its `cxbottle.conf` (`isBridgeBottleReady`).
+    fn is_ready(&self, bottle: &str) -> bool;
+    /// `bottle::provision::provision`. `Err` when it did not answer.
+    fn provision(&self, request: ProvisionRequest) -> BoxFuture<Result<ProvisionAnswer, String>>;
+    /// `bottle::provision::discard`: removes a bottle a provision of this process made; `true` when it did.
+    fn discard(&self, bottle: &str) -> BoxFuture<Result<bool, String>>;
 }
 
 /// What the destructive-path guard needs to decide a dead-end bottle removal (OD-C). The orchestrator adds the
@@ -81,6 +109,8 @@ pub trait RunEvents: Send + Sync + 'static {
     fn done(&self, app_id: &str) {
         self.status(app_id, "done", None);
     }
+    /// The `steamBridgeSetupRequired` push, with its payload as it goes to the frontend.
+    fn setup_required(&self, payload: Value);
 }
 
 /// Where a cancel of a run reaches (`cancel::cancel_app`). Every call is fire and forget, and a call for work

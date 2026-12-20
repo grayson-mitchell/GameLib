@@ -11,7 +11,7 @@ mod test_fakes;
 use std::fs;
 use std::future::{poll_fn, Future};
 use std::pin::pin;
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::task::Poll;
 
 use common::{load_family, report, Case};
@@ -22,12 +22,6 @@ use gamelib_steambridge::orchestrate::install::{run_install, RunArgs};
 use gamelib_steambridge::orchestrate::joined::joined;
 use serde_json::{json, Value};
 use test_fakes::{ctx, Fake};
-
-/// The cases this replay holds: a run whose per-game bottle is already there. 98.3-04 adds provisioning and
-/// removes this selector.
-fn bottle_ready_case(case: &Case) -> bool {
-    case.seed_config().is_some_and(|c| c["bottle"] == "ready")
-}
 
 /// A catalogue whose entries are their own keys, as the recorder's `t` answered.
 fn key_catalog() -> Catalog {
@@ -41,7 +35,10 @@ fn key_catalog() -> Catalog {
             json!(format!("gamelib:steam.download.error.{name}")),
         );
     }
-    let file = json!({ "steam": { "download": { "error": errors } } });
+    let file = json!({ "steam": {
+        "download": { "error": errors },
+        "engine": { "downloadFailed": "gamelib:steam.engine.downloadFailed" },
+    } });
     fs::write(en.join("gamelib.json"), file.to_string()).expect("catalogue");
     Catalog::load(dir.path(), "en")
 }
@@ -88,6 +85,20 @@ async fn prior_run(fake: &Fake, app_id: &str) {
     joined(app_id, held.token(), settle).await;
 }
 
+/// The channel the recorder cancelled the run during. A cancel that reached an op, a download or a provision is
+/// recorded as a call of its own; the other two cases leave no trace of where it landed, so they are named.
+fn cancelled_during(case: &Case, channels: &[Value]) -> Option<&'static str> {
+    let records = |channel: &str| channels.contains(&json!(channel));
+    match case.id.as_str() {
+        "abort-before-provisioning" => Some("engine_decide_creation"),
+        "abort-while-reading-settings" => Some("steambridge_bridge_bottle_settings"),
+        _ if records("steaminstall_cancel") => Some("steambridge_install"),
+        _ if records("engine_cancel") => Some("engine_fallback_ensure"),
+        _ if records("steambridge_bottle_provision_cancel") => Some("steambridge_bottle_provision"),
+        _ => None,
+    }
+}
+
 async fn replay(case: &Case) -> Vec<String> {
     let app_id = case.seed_config().expect("config")["appId"]
         .as_str()
@@ -114,11 +125,13 @@ async fn replay(case: &Case) -> Vec<String> {
             app_id.as_str()
         };
         let channels: Vec<Value> = step.rust().iter().map(|e| e["channel"].clone()).collect();
-        if channels.contains(&json!("steaminstall_cancel")) {
+        let missing = case.seed_config().expect("config")["bottle"] == "missing";
+        fake.bottle_missing.store(missing, Ordering::SeqCst);
+        if let Some(channel) = cancelled_during(case, &channels) {
             let app = app.to_string();
-            *fake.on_install.lock().unwrap() = Some(Arc::new(move || {
+            fake.during(channel, move || {
                 cancel::cancel_app(&app);
-            }));
+            });
         }
         let run = |held: cancel::Run| {
             let (orchestrate, args) = (&orchestrate, args());
@@ -138,7 +151,22 @@ async fn replay(case: &Case) -> Vec<String> {
             problems.push("the run did not leave the registry".to_string());
         }
 
-        let expected = step.result();
+        // T-98.3-10: the only bottle ever named is the title's own, never the bottled-Steam one. A run that is
+        // refused its lease reaches no bottle.
+        let own = format!("GameLibSteamBridge-{app}");
+        for bottle in fake.bottles_asked.lock().unwrap().iter() {
+            if *bottle != own {
+                problems.push(format!("asked about the bottle {bottle}"));
+            }
+        }
+
+        let mut expected = step.result().clone();
+        // The TypeScript threw the port's word; the driver answers it as the install's error.
+        for answer in expected["answers"].as_array_mut().into_iter().flatten() {
+            if let Some(word) = answer.get("threw").cloned() {
+                *answer = json!({ "status": "error", "error": word });
+            }
+        }
         if json!(answers) != expected["answers"] {
             problems.push(format!(
                 "answers {} != {}",
@@ -163,6 +191,10 @@ async fn replay(case: &Case) -> Vec<String> {
         if entry != expected["metadataEntry"] {
             problems.push(format!("metadata {entry} != {}", expected["metadataEntry"]));
         }
+        let emits = fake.emits.lock().unwrap().clone();
+        if emits != step.emits() {
+            problems.push(format!("emits {} != {}", json!(emits), json!(step.emits())));
+        }
         problems.extend(fake.problems.lock().unwrap().iter().cloned());
         if !fake.remaining().is_empty() {
             problems.push(format!("never called: {:?}", fake.remaining()));
@@ -175,12 +207,11 @@ async fn replay(case: &Case) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn every_bottle_ready_install_golden_replays_exactly() {
-    let (cases, _) = load_family("bridge_install").expect("family loads");
-    let selected: Vec<&Case> = cases.iter().filter(|c| bottle_ready_case(c)).collect();
+async fn every_install_golden_replays_exactly() {
+    let (cases, manifest) = load_family("bridge_install").expect("family loads");
     let mut compared = 0;
     let mut failures = Vec::new();
-    for case in &selected {
+    for case in &cases {
         let problems = replay(case).await;
         compared += 1;
         if !problems.is_empty() {
@@ -188,6 +219,6 @@ async fn every_bottle_ready_install_golden_replays_exactly() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(compared, selected.len(), "every selected case is compared");
-    report("bridge_install", compared, 30);
+    assert_eq!(compared, manifest.count, "every case is compared");
+    report("bridge_install", compared, manifest.floor);
 }
