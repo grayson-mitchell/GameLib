@@ -1,0 +1,4 @@
+{
+  "progress--repair-wins-over-update": "90.5-01 (todo steam-progress-stage-event-reads-updating-on-a-repair-or-install). A stage event on a repair bridge now sends `repairing` with no context, so the card stays on repairing; the stage frame was `updating` with the steam-update-planning context. The recorded TypeScript sent `updating` on every stage, whatever the bridge's job kind.",
+  "progress--install-sequence": "90.5-01 (todo steam-progress-stage-event-reads-updating-on-a-repair-or-install). A stage event on a plain install bridge now sends `installing` with no context, so the card stays on installing; the stage frame was `updating` with the steam-update-committing context. The recorded TypeScript sent `updating` on every stage, whatever the bridge's job kind. Only an update bridge still shows `updating` (progress--update-sequence is unchanged)."
+}

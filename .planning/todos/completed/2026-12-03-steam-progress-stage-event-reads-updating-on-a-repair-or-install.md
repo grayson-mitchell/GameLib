@@ -24,3 +24,12 @@ recorded by 90.1-11 (D-18).
 
 Send `repairing` on a repair bridge (and skip the delta context on a non-update bridge), then change the two goldens
 in a separate, recorded step.
+
+## Resolution 2026-12-21: fixed in 90.5-01
+
+Re-checked first (D-06): the `Stage` arm of `ProgressMapper::on_event` still sent `updating` with a delta context
+whatever the bridge's `opts`. It now branches as the `Planned` arm does: repair sends `repairing` (no context), update
+sends `updating` with the planning or committing context, anything else sends `installing` (no context). All three are
+members of the frontend `Status` union, so no TypeScript changed. Goldens `progress--repair-wins-over-update` and
+`progress--install-sequence` were hand re-recorded (the stage frame's status, context dropped); `progress--update-sequence`
+replays unchanged. The first `progress/deltas.json` records both.

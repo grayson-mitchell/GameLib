@@ -24,3 +24,13 @@ Recorded by the 90.1-01 oracle (`plan_select--dlc-app-ids-non-numeric-token`) an
 
 Keep only digit-only tokens (after trimming) as `u32` app ids, in the Rust, and re-record the case. An incomplete list
 fails safe (nothing is retired), so this is polish, not a data-loss risk.
+
+## Resolution 2026-12-21: fixed in 90.5-01
+
+Re-checked first (D-06): `dlc_app_ids` still mapped each token through `js::string_to_number`. It now returns
+`Vec<u32>`: each comma-split token is trimmed and kept only when it is all ASCII digits and parses as `u32`; blank,
+non-numeric, signed, fractional and oversized tokens are dropped. Fixed where the value is made, so all three callers
+(`opt_in.rs`, `plan.rs` `fetch_dlc_infos`, `select.rs` `collect_branch_depot_list`) take `u32` ids and no longer filter or
+format `f64`. Unit tests `dlc_app_ids_drops_a_non_numeric_token` and `dlc_app_ids_drops_a_token_past_u32` pin it. The
+golden case `plan_select--dlc-app-ids-non-numeric-token` was hand re-recorded (`[10,null]` becomes `[10]`) with a
+`deltas.json` line.

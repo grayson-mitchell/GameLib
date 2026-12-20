@@ -154,8 +154,7 @@
             {
               "appName": "100",
               "runner": "steam",
-              "status": "updating",
-              "context": "steam-update-planning"
+              "status": "repairing"
             }
           ]
         }

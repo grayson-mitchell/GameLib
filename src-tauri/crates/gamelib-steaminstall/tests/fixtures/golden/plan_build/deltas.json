@@ -1,0 +1,3 @@
+{
+  "plan_build--licences-unreadable": "90.5-01 (todo steam-plan-build-retries-an-unreadable-licence-list-to-the-bound). The unreadable-licence-list refusal is no longer retried: one session lease, one release, then the same error, with no retry lease and no 1 s pause (atMs 1000 becomes 0). The result is unchanged. The recorded TypeScript retried it to the bound (three attempts, two extra plan-retry leases), though the lease's licence list cannot change between attempts."
+}

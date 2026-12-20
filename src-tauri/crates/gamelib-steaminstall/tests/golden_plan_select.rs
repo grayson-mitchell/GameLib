@@ -70,7 +70,7 @@ fn run_step(state: &mut CaseState, home: &FakeHome, step: &Step) -> Result<Value
         "dlcAppIds" => Ok(Value::Array(
             dlc_app_ids(optional(appinfo))
                 .into_iter()
-                .map(number_json)
+                .map(Value::from)
                 .collect(),
         )),
         "listOptInDlc" => to_json(list_opt_in_dlc(
@@ -134,21 +134,6 @@ fn run_step(state: &mut CaseState, home: &FakeHome, step: &Step) -> Result<Value
             serde_json::to_value(selected).map_err(|e| e.to_string())
         }
         other => Err(format!("an op this replay does not know: {other}")),
-    }
-}
-
-/// How `JSON.stringify` writes a number (`NaN` as `null`, an integral one as an integer).
-fn number_json(n: f64) -> Value {
-    if !n.is_finite() {
-        Value::Null
-    } else if n.fract() == 0.0 && n.abs() < 9.007_199_254_740_992e15 {
-        if n >= 0.0 {
-            json!(n as u64)
-        } else {
-            json!(n as i64)
-        }
-    } else {
-        json!(n)
     }
 }
 

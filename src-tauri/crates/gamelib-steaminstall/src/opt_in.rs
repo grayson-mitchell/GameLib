@@ -220,14 +220,10 @@ fn read_opt_in(
     let ids = dlc_app_ids(Some(&appinfo));
     let mut dlc_infos = Map::new();
     if !ids.is_empty() {
-        let wanted: Vec<u32> = ids
-            .iter()
-            .filter(|n| n.is_finite() && **n >= 0.0 && n.fract() == 0.0 && **n <= u32::MAX as f64)
-            .map(|n| *n as u32)
-            .collect();
+        let wanted: Vec<u32> = ids.clone();
         let apps = read_apps(ctx, reader, wanted, STEAM_PICS_BULK_TIMEOUT_MS)?;
         for id in ids {
-            let key = js::number_to_string(id);
+            let key = id.to_string();
             if let Some(info) = js::prop(js::prop(Some(&apps), &key), "appinfo") {
                 if js::truthy(Some(info)) {
                     dlc_infos.insert(key, info.clone());
