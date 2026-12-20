@@ -22,8 +22,6 @@ import {
   readBridgeVerdict,
   clearBridgeScanVerdict,
   setBridgeSteamApiPrescreen,
-  setBridgeUserRoute,
-  setBridgeNoticeAcknowledged,
   markBridgeLimitedNoticeShown,
   setBridgeIdentityFallback,
   setBridgeLaunchTarget,
@@ -86,29 +84,6 @@ function seedScan(
 beforeEach(() => {
   mockedStore.__resetForTests()
   jest.clearAllMocks()
-})
-
-describe('setBridgeUserRoute', () => {
-  it('persists the user override; readBridgeVerdict reflects it', () => {
-    setBridgeUserRoute(DEPS, APP_ID, 'bottle')
-
-    expect(readBridgeVerdict(DEPS, APP_ID)?.userRoute).toBe('bottle')
-  })
-
-  it('removes the key entirely when passed undefined', () => {
-    setBridgeUserRoute(DEPS, APP_ID, 'bottle')
-    setBridgeUserRoute(DEPS, APP_ID, undefined)
-
-    const verdict = readBridgeVerdict(DEPS, APP_ID)
-    expect(verdict?.userRoute).toBeUndefined()
-    expect(verdict ? 'userRoute' in verdict : false).toBe(false)
-  })
-
-  it('rejects a non-numeric appId without touching the store', () => {
-    setBridgeUserRoute(DEPS, NON_NUMERIC_APP_ID, 'bridge')
-
-    expect(mockedStore.get(NON_NUMERIC_APP_ID)).toBeUndefined()
-  })
 })
 
 describe('writers on an appId with no prior entry', () => {
@@ -180,7 +155,7 @@ describe('readBridgeVerdict: a scan stamped with a pre-D-20 export-set version',
 describe('clearBridgeScanVerdict', () => {
   it('removes scan but keeps the rest of the bridge verdict', () => {
     seedScan(DEPS, APP_ID, makeScanVerdict())
-    setBridgeUserRoute(DEPS, APP_ID, 'bridge')
+    seedBridge({ userRoute: 'bridge' })
 
     clearBridgeScanVerdict(DEPS, APP_ID)
 
@@ -262,7 +237,7 @@ describe('clearBridgeScanVerdict', () => {
   })
 
   it('is a no-op when an entry exists but has no scan to clear', () => {
-    setBridgeUserRoute(DEPS, APP_ID, 'bottle')
+    seedBridge({ userRoute: 'bottle' })
 
     clearBridgeScanVerdict(DEPS, APP_ID)
 
@@ -275,16 +250,6 @@ describe('setBridgeSteamApiPrescreen', () => {
     setBridgeSteamApiPrescreen(DEPS, APP_ID, 'x64')
 
     expect(readBridgeVerdict(DEPS, APP_ID)?.steamApi).toBe('x64')
-  })
-})
-
-describe('setBridgeNoticeAcknowledged', () => {
-  it('persists the acknowledged reason', () => {
-    setBridgeNoticeAcknowledged(DEPS, APP_ID, 'known-bad')
-
-    expect(readBridgeVerdict(DEPS, APP_ID)?.noticeAcknowledgedFor).toBe(
-      'known-bad'
-    )
   })
 })
 
@@ -382,14 +347,6 @@ describe('every writer rejects a non-numeric appId without touching the store', 
     [
       'setBridgeSteamApiPrescreen',
       () => setBridgeSteamApiPrescreen(DEPS, NON_NUMERIC_APP_ID, 'x86')
-    ],
-    [
-      'setBridgeUserRoute',
-      () => setBridgeUserRoute(DEPS, NON_NUMERIC_APP_ID, 'bottle')
-    ],
-    [
-      'setBridgeNoticeAcknowledged',
-      () => setBridgeNoticeAcknowledged(DEPS, NON_NUMERIC_APP_ID, 'known-bad')
     ],
     [
       'markBridgeLimitedNoticeShown',

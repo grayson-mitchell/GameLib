@@ -33,7 +33,7 @@
  * CI), and `backend/constants/environment` (pins a deterministic branch
  * regardless of host OS) — all four mirror `skeletonFlows.test.ts`'s own
  * mock set exactly. Every other module in the registration/transport/store
- * path (`steamAuthFlowRegistration.ts`, `handlers.ts`, `sidecarRpc.ts`,
+ * path (`handlers.ts`, `sidecarRpc.ts`,
  * `bootstrap.ts`, `platform/index.ts`, `store_backend.ts`, `keyringTokenStore.ts`,
  * `storeManagers/steam/tokenStore.ts`) runs for real, unmodified.
  *
@@ -111,22 +111,7 @@ jest.mock('../../storeManagers/steam/session/sessionShim', () => ({
   createSteamSessionShim: () => mockSteamUser
 }))
 
-// ── Plan 34.4-02 additions — clientSetup/games mocked at the module
-// boundary (their own logic is already covered by
-// storeManagers/steam/__tests__/). This suite proves registration and
-// transport, not client-setup logic ──────────────────────────────────────────
-jest.mock('../../storeManagers/steam/gameRequirements')
-
-// ── Phase 34.13 Plan 07 addition — the shared install-form seam mocked at
-// the module boundary (its own logic is covered by
-// storeManagers/steam/bridge/__tests__/bridgeInstallForm.test.ts). This suite proves
-// registration and transport only ─────────────────────────────────────────
-jest.mock('../../storeManagers/steam/bridge/bridgeInstallForm')
-
 // ── Imports (after mocks) ────────────────────────────────────────────────────
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { bootFresh, writeInvoke } from './helpers/sidecarHarness'
 import { UNPORTED_CHANNEL_MARKER } from 'common/types/sidecarTransport'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
@@ -142,7 +127,6 @@ let steamConfigStore: ReturnType<
 let steamBottleConfigStore: ReturnType<
   typeof import('../../storeManagers/steam/stores').createSteamStores
 >['steamBottleConfigStore']
-let getSteamInstallSize: typeof import('../../storeManagers/steam/gameRequirements').getSteamInstallSize
 
 function freshRegistry(): void {
   jest.resetModules()
@@ -155,9 +139,6 @@ function freshRegistry(): void {
       registry: createStoreRegistry(),
       root: testRoot
     }))
-  ;({
-    getSteamInstallSize
-  } = require('../../storeManagers/steam/gameRequirements'))
   /* eslint-enable @typescript-eslint/no-require-imports */
 }
 
@@ -244,29 +225,6 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
   // block proves each is an unported channel. Their round-trip cases moved to the Rust tests, which also hold what
   // the sidecar's inline status body and the TS seam answered. `isSteamBottleEligible` moved there in 90.2-22.
 
-  // ── getSteamInstallSize (Phase 34.4 Plan 02, REQ-34.4-05); redeemSteamKey is native since 90-15 ───
-  describe('install size', () => {
-    it('REQ-34.4-05 getSteamInstallSize invoke round-trips and delegates to getSteamInstallSize exactly once with the appId', async () => {
-      jest.mocked(getSteamInstallSize).mockResolvedValue('1.5 GB')
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'install-size-1', 'getSteamInstallSize', ['999001'])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'install-size-1')
-      expect(response).toMatchObject({
-        id: 'install-size-1',
-        ok: true,
-        result: '1.5 GB'
-      })
-      expect(getSteamInstallSize).toHaveBeenCalledTimes(1)
-      expect(getSteamInstallSize).toHaveBeenCalledWith(
-        expect.objectContaining({ requestRustInvoke: expect.any(Function) }),
-        '999001'
-      )
-    })
-  })
-
   // ── Phase 90 (90-15, SC1, D-06): the twelve native channels have no sidecar owner ──────────────────────────────
   describe('the native steamsvc channels are not registered in the sidecar', () => {
     it.each([
@@ -339,51 +297,28 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
       }
     )
   })
-})
 
-// ---------------------------------------------------------------------------
-// 34.13 review A-05 / A-18, closed by 96.3-09 — no sidecar handler casts a payload.
-//
-// The file's block comment once declared the handlers that still cast their
-// payload (`args[0] as ...`) and a gate held the declared list and the code in
-// agreement. 96.3-09 moved the last one, `steamBottleProvision`, to Rust, so the
-// declared list is empty and the block is gone. What stays pinned is the
-// property it was protecting: a handler that starts to cast `args[0]` is red.
-// ---------------------------------------------------------------------------
-describe('A-05: no sidecar handler in steamAuthFlowRegistration casts its payload', () => {
-  const source = stripSourceComments(
-    readFileSync(join(__dirname, '..', 'steamAuthFlowRegistration.ts'), 'utf8')
-  )
+  // ── Phase 98.3 (98.3-03): the last three of this suite's channels left the sidecar ─────────────────────────────────
+  // `steamAuthFlowRegistration.ts` registered nothing after that and is deleted, with the 34.13 A-05 source pins over
+  // it. The Rust handlers answer them (`cargo test --bin gamelib-shell steam_bridge_native`).
+  describe('the native steamlaunch bridge channels are not registered in the sidecar', () => {
+    it.each([
+      'getSteamInstallSize',
+      'setSteamBridgeUserRoute',
+      'steamRemoveAllCopies'
+    ])(
+      '%s driven as an invoke is an unported channel, never a handler',
+      async (channel) => {
+        const { input, frames } = boot()
+        writeInvoke(input, 'native-bridge-1', channel, ['570'])
+        await flush()
 
-  it('A-18: every payload-carrying handler passes args[0] on as unknown, never cast', () => {
-    expect(source).toMatch(/args\[0\]/)
-    expect(source).not.toMatch(/args\[0\] as /)
-  })
-
-  it('A-18 non-vacuity: the pattern does catch a cast', () => {
-    expect('return provisionBottle(deps, args[0] as Shape)').toMatch(
-      /args\[0\] as /
+        const response = frames.find(
+          (frame) => frame.id === 'native-bridge-1'
+        ) as { ok?: boolean; error?: string } | undefined
+        expect(response?.ok).toBe(false)
+        expect(response?.error ?? '').toContain(UNPORTED_CHANNEL_MARKER)
+      }
     )
-  })
-
-  it('A-05: the comment no longer declares a list of casting channels', () => {
-    const raw = readFileSync(
-      join(__dirname, '..', 'steamAuthFlowRegistration.ts'),
-      'utf8'
-    )
-    expect(raw).not.toContain('SCOPE OF THAT CLAIM')
-  })
-
-  it('96.3-09: the bottled setup left the sidecar (no handler, no import of its module or of the engine write)', () => {
-    for (const channel of [
-      'steamBottleProvision',
-      'steamBottleStatus',
-      'persistBottleWineVersion',
-      'isSteamBottleProvisioned'
-    ]) {
-      expect(source).not.toContain(`'${channel}'`)
-    }
-    expect(source).not.toMatch(/provisionBottle/)
-    expect(source).not.toMatch(/persistInstallFormWineVersion/)
   })
 })

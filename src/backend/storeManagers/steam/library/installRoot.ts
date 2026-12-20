@@ -2,7 +2,6 @@ import { InstallPlatform } from 'common/types'
 import { isMac, isLinux } from 'backend/constants/environment'
 import { getSteamLibraries, type SteamLibrariesDeps } from 'backend/utils'
 import { resolve, relative, isAbsolute, sep } from 'path'
-import i18next from 'i18next'
 import type { Stores } from 'backend/services/types'
 import { getBottleSteamappsDir, type BottleSettingsDeps } from '../bottle'
 import { getBridgeBottleSettings, type BridgeBottleDeps } from '../bridgeBottle'
@@ -21,46 +20,6 @@ import { bridgeAllowlist } from '../bridge/allowlist'
 export type SteamStoresDeps = { stores: Pick<Stores, 'steam'> }
 
 export type AcfSource = 'native' | 'bottle' | 'bridge'
-
-const COPY_SOURCE_FALLBACK: Record<AcfSource, string> = {
-  native: 'Mac Steam',
-  bottle: 'Windows Steam (CrossOver)',
-  bridge: 'Steam bridge'
-}
-
-// User-facing name for an install root, for the surviving-copy uninstall notice.
-export function copySourceLabel(source: AcfSource): string {
-  return i18next.t(
-    `gamelib:steam.uninstall.copySource.${source}`,
-    COPY_SOURCE_FALLBACK[source]
-  )
-}
-
-/** Shared options shape for both install/uninstall poller start functions.
- *  `isNativeHandoff` is install-poller-only (ignored by startUninstallPolling)
- *  — see activePolls' isNativeHandoff field docstring for its meaning.
- *  `skippedDepots` is likewise install-poller-only, ignored by
- *  startUninstallPolling — see activePolls' skippedDepots field docstring. */
-export type PollOptions = {
-  intervalMs?: number
-  source?: AcfSource
-  isNativeHandoff?: boolean
-  skippedDepots?: string[]
-  /** True only when Steam (native `steam://install`) owns the download, so
-   *  GameLib must wait for Steam to start/self-update/log in and for the
-   *  user to confirm Steam's dialog before any appmanifest exists. Install-
-   *  poller-only (quick 261024-exo). */
-  delegatedToSteamClient?: boolean
-  /** Phase 74 (D-11): this poll watches a Steam-owned UPDATE of an installed game, not an install.
-   *  `fromBuild` is the buildid the ACF had when the update was requested. Update polls are routed
-   *  to pollUpdateOnce and never revert is_installed. */
-  awaitingUpdate?: {
-    fromBuild: string
-    targetBuild?: string
-    /** 74-30: retry InstallApp on the poll tick once Steam is up (see pollState). */
-    installAppRetry?: { libraryPath?: string; attempts: number }
-  }
-}
 
 /**
  * Resolves the bottle's own steamapps dir from the dedicated Steam bottle's
@@ -109,18 +68,6 @@ export function hostInstallPlatform(): InstallPlatform {
   if (isMac) return 'Mac'
   if (isLinux) return 'linux'
   return 'Windows'
-}
-
-// Pitfall 3 fix: a bottle-installed game is a Windows depot running under
-// Wine/CrossOver — it must ALWAYS report 'Windows', regardless of host OS.
-// Only a native-sourced install object should ever consult hostInstallPlatform().
-// D-UAT-24-07 fold-in: a 'bridge' install is the SAME kind of Windows depot
-// (running under the dedicated GameLibSteamBridge CrossOver bottle) — it must
-// also report 'Windows', never fall through to hostInstallPlatform() (which
-// would mislabel it as the host 'Mac').
-export function installPlatformForSource(source: AcfSource): InstallPlatform {
-  if (source === 'bottle' || source === 'bridge') return 'Windows'
-  return hostInstallPlatform()
 }
 
 /** resolve()+relative() containment idiom shared by resolveInstallRoot(deps)

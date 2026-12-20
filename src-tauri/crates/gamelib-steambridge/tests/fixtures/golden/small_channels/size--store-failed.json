@@ -1,21 +1,47 @@
 {
-  "input": "730",
-  "store": {
-    "reply": {
-      "ok": false,
-      "kind": "Network",
-      "error": "offline"
-    }
+  "family": "small_channels",
+  "case": "size--store-failed",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
   },
-  "rust": [
+  "steps": [
     {
-      "channel": "steamcm_store_appdetails",
-      "args": [
-        {
-          "appId": "730"
+      "op": "size",
+      "input": {
+        "appId": "730",
+        "store": {
+          "reply": {
+            "ok": false,
+            "kind": "Network",
+            "error": "offline"
+          }
         }
-      ]
+      },
+      "result": "?? MB",
+      "rust": [
+        {
+          "channel": "steamcm_store_appdetails",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ]
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
     }
-  ],
-  "result": "?? MB"
+  ]
 }

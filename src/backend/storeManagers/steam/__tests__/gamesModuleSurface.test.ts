@@ -23,9 +23,9 @@ const exportedNames = (file: string): string[] => {
 // deleted (the protocol URL is Rust's launch).
 const MOVED_OWNERS = [
   'gameConstants.ts',
-  'gameSessionState.ts',
-  'gameRequirements.ts'
+  'gameSessionState.ts'
   // 97.3-14: gameDrmLaunch.ts (the TS DRM mode) is deleted.
+  // 98.3-03: gameRequirements.ts (the pre-install size) is deleted; the channel is the shell's.
 ]
 
 // Lifted method clusters (62-06..62-08): free functions taking the Steam game handle. 90.2-25 deleted gameEligibility.ts,

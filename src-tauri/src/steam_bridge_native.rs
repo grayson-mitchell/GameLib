@@ -6,6 +6,9 @@
 //! a recording fake. The bodies are held to the `small_channels` goldens, recorded from the TypeScript handlers they
 //! replaced (`gamelib-steambridge/tests/fixtures/golden/small_channels`).
 //!
+//! A call with no argument or a second one is refused as invalid arguments, as the sidecar's tuple schemas refused it.
+//! Everything inside the one argument is answered in the channel's own words.
+//!
 //! Two recorded differences from the TypeScript, both on the safe side:
 //!
 //! - an unreadable census of known installs refuses the whole sweep and calls nothing, where the TypeScript sent
@@ -32,7 +35,7 @@ use gamelib_steamlaunch::route::NOTICE_REASONS;
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
-use crate::native_router::{on_plain_thread, NativeCtx, NativeFuture};
+use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::settings_native::settings_barrier;
 
 /// The registrant one channel's body holds from before its thread starts until it returns.
@@ -77,18 +80,21 @@ pub(crate) trait SteamBridgeShell: Send + Sync {
 /// What one channel runs over.
 pub(crate) struct SteamBridgeEnv {
     pub(crate) shell: Arc<dyn SteamBridgeShell>,
+    /// The native context the settings barrier waits on; without one there is nothing to wait for.
+    pub(crate) native: Option<Arc<NativeCtx>>,
     /// Where the registrant is held: `global()` in the app.
     pub(crate) shutdown: Shutdown,
 }
 
 impl SteamBridgeEnv {
     /// The env over the running app.
-    fn production() -> SteamBridgeEnv {
+    fn production(native: Arc<NativeCtx>) -> SteamBridgeEnv {
         SteamBridgeEnv {
             shell: Arc::new(ProdShell {
                 engine: engine_dispatch::engine_ctx().cloned(),
                 records: OwnerBridgeStore,
             }),
+            native: Some(native),
             shutdown: gamelib_core::shutdown::global().clone(),
         }
     }
@@ -118,6 +124,15 @@ fn numeric_id(value: &Value, max: usize) -> Option<&str> {
     value
         .as_str()
         .filter(|id| !id.is_empty() && id.len() <= max && id.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The one positional argument of `channel`.
+fn one_argument<'a>(channel: &str, args: &'a [Value]) -> Result<&'a Value, String> {
+    match args {
+        [value] => Ok(value),
+        [] => Err(invalid_args(channel, &["0"], &["invalid_type"])),
+        _ => Err(invalid_args(channel, &["(args)"], &["too_big"])),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -154,11 +169,8 @@ fn install_size(shell: &dyn SteamBridgeShell, app_id: &str) -> String {
 
 /// `getSteamInstallSize` over `env`. Only the app id arrives over IPC, so there is no installed fast path (D-10).
 async fn install_size_channel(env: SteamBridgeEnv, args: &[Value]) -> Result<Value, String> {
-    let app_id = match args {
-        [value] => numeric_id(value, 10),
-        _ => None,
-    };
-    let Some(app_id) = app_id.map(str::to_string) else {
+    let value = one_argument(INSTALL_SIZE, args)?;
+    let Some(app_id) = numeric_id(value, 10).map(str::to_string) else {
         env.shell.log(
             Level::Warning,
             "getSteamInstallSize: rejected an appId that is not a numeric string (T-06-01)",
@@ -186,11 +198,11 @@ struct RouteRequest {
 }
 
 /// Decodes the route object; `Err` is the refusal word the renderer is answered with (T-98.3-06).
-fn route_request(args: &[Value]) -> Result<RouteRequest, &'static str> {
-    let object = match args {
-        [Value::Object(object)] => object,
+fn route_request(payload: &Value) -> Result<RouteRequest, &'static str> {
+    let object = match payload {
+        Value::Object(object) => object,
         // The TypeScript's `typeof` check took an array for an object, and then found no appId in it.
-        [Value::Array(_)] => return Err("invalid-appId"),
+        Value::Array(_) => return Err("invalid-appId"),
         _ => return Err("invalid-payload"),
     };
     if object
@@ -239,7 +251,7 @@ fn write_route(shell: &dyn SteamBridgeShell, request: &RouteRequest) -> Result<(
 
 /// `setSteamBridgeUserRoute` over `env`: every refusal is answered before anything is written.
 async fn user_route_channel(env: SteamBridgeEnv, args: &[Value]) -> Result<Value, String> {
-    let request = match route_request(args) {
+    let request = match route_request(one_argument(USER_ROUTE, args)?) {
         Ok(request) => request,
         Err(word) => {
             env.shell.log(
@@ -320,17 +332,18 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str) -> Value {
 
 /// `steamRemoveAllCopies` over `env`.
 async fn remove_all_channel(env: SteamBridgeEnv, args: &[Value]) -> Result<Value, String> {
-    let app_id = match args {
-        [value] => numeric_id(value, 64),
-        _ => None,
-    };
-    let Some(app_id) = app_id.map(str::to_string) else {
+    let value = one_argument(REMOVE_ALL, args)?;
+    let Some(app_id) = numeric_id(value, 64).map(str::to_string) else {
         env.shell.log(
             Level::Warning,
             "steamRemoveAllCopies: rejected non-string or non-numeric appName",
         );
         return Ok(tally(0, 0, Some(INVALID_APP_ID)));
     };
+    // The protected folders come from the settings, so the settings writes already sent are waited for.
+    if let Some(native) = &env.native {
+        settings_barrier(native).await?;
+    }
     env.run(REMOVE_ALL, move |shell| remove_all(shell, &app_id))
         .await
 }
@@ -340,25 +353,18 @@ async fn remove_all_channel(env: SteamBridgeEnv, args: &[Value]) -> Result<Value
 // ---------------------------------------------------------------------------------------------
 
 /// `getSteamInstallSize`: the size shown before an install.
-#[allow(dead_code)] // 98.3-03: routed by the plan's second task.
-pub(crate) fn get_steam_install_size(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(async move { install_size_channel(SteamBridgeEnv::production(), &args).await })
+pub(crate) fn get_steam_install_size(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { install_size_channel(SteamBridgeEnv::production(ctx), &args).await })
 }
 
 /// `setSteamBridgeUserRoute`: the user's own bridge or bottle override and notice acknowledgement.
-#[allow(dead_code)] // 98.3-03: routed by the plan's second task.
-pub(crate) fn set_steam_bridge_user_route(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(async move { user_route_channel(SteamBridgeEnv::production(), &args).await })
+pub(crate) fn set_steam_bridge_user_route(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { user_route_channel(SteamBridgeEnv::production(ctx), &args).await })
 }
 
-/// `steamRemoveAllCopies`: removes every install copy of one Steam title. The protected roots come from the settings, so
-/// pending settings writes are waited for first.
-#[allow(dead_code)] // 98.3-03: routed by the plan's second task.
+/// `steamRemoveAllCopies`: removes every install copy of one Steam title.
 pub(crate) fn steam_remove_all_copies(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(async move {
-        settings_barrier(&ctx).await?;
-        remove_all_channel(SteamBridgeEnv::production(), &args).await
-    })
+    Box::pin(async move { remove_all_channel(SteamBridgeEnv::production(ctx), &args).await })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -576,6 +582,7 @@ mod tests {
     fn env(shell: &Arc<Fake>, shutdown: &Shutdown) -> SteamBridgeEnv {
         SteamBridgeEnv {
             shell: shell.clone(),
+            native: None,
             shutdown: shutdown.clone(),
         }
     }
@@ -605,18 +612,19 @@ mod tests {
     #[tokio::test]
     async fn the_install_size_answers_as_recorded() {
         for (id, case) in cases("size--") {
+            let step = &case["steps"][0];
             let fake = Arc::new(Fake {
-                appdetails: Some(script(&case["store"])),
+                appdetails: Some(script(&step["input"]["store"])),
                 ..Fake::default()
             });
             let answer = install_size_channel(
                 env(&fake, &Shutdown::new()),
-                std::slice::from_ref(&case["input"]),
+                std::slice::from_ref(&step["input"]["appId"]),
             )
             .await;
-            assert_eq!(answer, Ok(case["result"].clone()), "{id}");
+            assert_eq!(answer, Ok(step["result"].clone()), "{id}");
             // A refused id reaches no store.
-            let asked = !case["rust"].as_array().expect("rust").is_empty();
+            let asked = !step["rust"].as_array().expect("rust").is_empty();
             assert_eq!(!fake.calls().is_empty(), asked, "{id}");
         }
     }
@@ -624,22 +632,27 @@ mod tests {
     #[tokio::test]
     async fn the_user_route_writes_and_refuses_as_recorded() {
         for (id, case) in cases("route--") {
+            let step = &case["steps"][0];
             let fake = Arc::new(Fake::default());
-            if !case["seed"].is_null() {
+            if let Some(entry) = case["seed"]["stores"]["steam_metadata"].get(APP) {
                 fake.entries
                     .lock()
                     .unwrap()
-                    .insert(APP.to_string(), case["seed"].clone());
+                    .insert(APP.to_string(), entry.clone());
             }
             let answer = user_route_channel(
                 env(&fake, &Shutdown::new()),
-                std::slice::from_ref(&case["input"]),
+                std::slice::from_ref(&step["input"]["args"]),
             )
             .await;
-            assert_eq!(answer, Ok(case["result"].clone()), "{id}");
+            assert_eq!(answer, Ok(step["result"]["answer"].clone()), "{id}");
             let after = fake.entries.lock().unwrap().get(APP).cloned();
-            assert_eq!(after.unwrap_or(Value::Null), case["after"], "{id}");
-            if case["result"]["ok"] == json!(false) {
+            assert_eq!(
+                after.unwrap_or(Value::Null),
+                step["result"]["entry"],
+                "{id}"
+            );
+            if step["result"]["answer"]["ok"] == json!(false) {
                 assert_eq!(fake.calls(), Vec::<String>::new(), "{id}");
             }
         }
@@ -648,7 +661,8 @@ mod tests {
     #[tokio::test]
     async fn the_sweep_answers_and_sends_what_was_recorded() {
         for (id, case) in cases("removeall--") {
-            let facts = &case["facts"];
+            let step = &case["steps"][0];
+            let facts = &step["input"]["facts"];
             let removal = &facts["removal"];
             // A string is the reader that threw in the recording: here, the census that could not be read.
             let known: Option<Vec<Known>> = removal
@@ -665,16 +679,16 @@ mod tests {
                     .get("protectedNames")
                     .map(strings)
                     .unwrap_or_default(),
-                sweep: Some(script(&case["sweep"])),
+                sweep: Some(script(&step["input"]["sweep"])),
                 ..Fake::default()
             });
             let answer = remove_all_channel(
                 env(&fake, &Shutdown::new()),
-                std::slice::from_ref(&case["input"]),
+                std::slice::from_ref(&step["input"]["appName"]),
             )
             .await;
             let swept = fake.swept.lock().unwrap().clone();
-            let recorded = case["rust"].as_array().expect("rust");
+            let recorded = step["rust"].as_array().expect("rust");
             if !census_read && !recorded.is_empty() {
                 // The one recorded difference: the TypeScript sent `knownInstalls: null`; Rust refuses the sweep.
                 assert_eq!(
@@ -685,7 +699,7 @@ mod tests {
                 assert!(swept.is_empty(), "{id}: nothing may be removed");
                 continue;
             }
-            assert_eq!(answer, Ok(case["result"].clone()), "{id}");
+            assert_eq!(answer, Ok(step["result"].clone()), "{id}");
             let sent: Vec<Value> = recorded
                 .iter()
                 .map(|call| call["args"][0].clone())
@@ -700,7 +714,7 @@ mod tests {
         let readable = || Fake {
             known: Some(Vec::new()),
             roots: Some(json!({ "steamRoot": "/steam" })),
-            protected_roots: Some(vec!["/home/u".to_string()]),
+            protected_roots: Some(vec!["/home/tester".to_string()]),
             sweep: Some(Ok(json!({ "removed": 1, "refused": 0 }))),
             ..Fake::default()
         };
@@ -721,20 +735,24 @@ mod tests {
         assert_eq!(answer, Ok(tally(1, 0, None)));
     }
 
-    /// The boundary the sidecar's schema held: no extra argument and no unknown member.
+    /// The boundary the sidecar's schemas held: exactly one argument, and no unknown member in the route object.
     #[tokio::test]
-    async fn extra_arguments_and_unknown_members_are_refused_unread() {
+    async fn a_wrong_argument_count_and_unknown_members_are_refused_unread() {
         let fake = Arc::new(Fake::default());
         let shutdown = Shutdown::new();
-        let two = [json!(APP), json!(APP)];
-        assert_eq!(
-            install_size_channel(env(&fake, &shutdown), &two).await,
-            Ok(json!(UNKNOWN_SIZE))
-        );
-        assert_eq!(
-            remove_all_channel(env(&fake, &shutdown), &two).await,
-            Ok(tally(0, 0, Some(INVALID_APP_ID)))
-        );
+        for args in [Vec::new(), vec![json!(APP), json!(APP)]] {
+            for refused in [
+                install_size_channel(env(&fake, &shutdown), &args).await,
+                user_route_channel(env(&fake, &shutdown), &args).await,
+                remove_all_channel(env(&fake, &shutdown), &args).await,
+            ] {
+                let error = refused.expect_err("a wrong argument count");
+                assert!(
+                    error.starts_with(crate::ipc_contract::IPC_INVALID_ARGS_MARKER),
+                    "{error}"
+                );
+            }
+        }
         let extra = [json!({ "appId": APP, "userRoute": "bridge", "path": "/x" })];
         assert_eq!(
             user_route_channel(env(&fake, &shutdown), &extra).await,

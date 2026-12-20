@@ -284,7 +284,7 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   it('(a) every channel a FlowRegistration registers is declared in its paired ipc/<domain>.ts', () => {
     const files = registrationFiles()
     assertAtOrAboveFloor('ipcDomainCensus files', files.length, FILES_FLOOR)
-    expect(files.length).toBe(4) // 5 before 98.2-24 deleted shellFilesFlowRegistration.ts, 6 before 98.2-22 deleted installFlowRegistration.ts, 7 before 98.2-17 deleted steamFlowRegistration.ts, 8 before 98.1-11 deleted runnerMiscFlowRegistration.ts, 9 before 98.1-10 deleted enrichmentFlowRegistration.ts, 10 before 98.1-17 deleted settingsFlowRegistration.ts, 11 before 98-07 deleted storeEmbedFlowRegistration.ts, 12 before 98-06 deleted dialogFlowRegistration.ts, 13 before 98-01 deleted clipboardFlowRegistration.ts, 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
+    expect(files.length).toBe(3) // 4 before 98.3-03 deleted steamAuthFlowRegistration.ts, 5 before 98.2-24 deleted shellFilesFlowRegistration.ts, 6 before 98.2-22 deleted installFlowRegistration.ts, 7 before 98.2-17 deleted steamFlowRegistration.ts, 8 before 98.1-11 deleted runnerMiscFlowRegistration.ts, 9 before 98.1-10 deleted enrichmentFlowRegistration.ts, 10 before 98.1-17 deleted settingsFlowRegistration.ts, 11 before 98-07 deleted storeEmbedFlowRegistration.ts, 12 before 98-06 deleted dialogFlowRegistration.ts, 13 before 98-01 deleted clipboardFlowRegistration.ts, 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
     for (const f of files) {
       const domain = f.replace('FlowRegistration.ts', '')
       const source = readFileSync(join(SIDECAR_DIR, f), 'utf-8')
@@ -401,6 +401,8 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // deleted) moved to native.ts, net 0.
 
     // Quick 261220-gt0 (2026-12-20): +1 NativeAsync (getInstallFolderSize, a new native `app-shell` channel).
+    // Phase 98.3 Plan 03 / 98.3-03 (2026-12-21): getSteamInstallSize, setSteamBridgeUserRoute and steamRemoveAllCopies
+    // (steamAuth.ts, its last three members; the file is deleted) moved to native.ts (NativeAsync), net 0.
     expect(total).toBe(291)
     // Floor (Phase 67): originally measured - 6. Re-measured at 290 after quick 261115-tk8's deliberate
     // six-channel deletion and quick 261117-p38's two added channels (288 + 2), so the floor moves

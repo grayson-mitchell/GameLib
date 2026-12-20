@@ -69,6 +69,7 @@ import type {
   SteamAdoptionRestartOutcome,
   SteamAdoptionStatus,
   SteamBottleEligibilityVerdict,
+  SteamBridgeRouteReason,
   SteamBridgeRouteVerdict,
   SteamDirectLaunchView,
   SteamOptInDlcInfo,
@@ -810,6 +811,18 @@ export interface NativeAsync {
     appId: string,
     windowsBuildChosen?: boolean | null
   ) => Promise<SteamBridgeRouteVerdict>
+  // Phase 98.3 (98.3-03): the three small Steam bridge channels, answered by the Rust shell (`steam_bridge_native`). A
+  // refusal is in the answer, never a rejection: an install size of `?? MB`, a route write's `error` word, a sweep's
+  // `invalid appId` or `sweep failed`.
+  getSteamInstallSize: (appId: string) => Promise<string>
+  setSteamBridgeUserRoute: (args: {
+    appId: string
+    userRoute: 'bottle' | 'bridge' | null
+    acknowledgeReason?: SteamBridgeRouteReason
+  }) => Promise<{ ok: boolean; error?: string }>
+  steamRemoveAllCopies: (
+    appName: string
+  ) => Promise<{ removed: number; refused: number; error?: string }>
   // Phase 98.2 (98.2-04): the game page's Steam actions, the same slice over `gamelib_app::steam_actions`. `appId` is
   // one string; anything but 1 to 10 digits makes no call and answers the closed value, as does any failure.
   steamDirectLaunchVerdict: (appId: string) => Promise<SteamDirectLaunchView>

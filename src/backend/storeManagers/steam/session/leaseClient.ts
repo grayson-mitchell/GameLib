@@ -66,7 +66,7 @@ export interface SteamCmClient {
  * The one typed rustInvoke call for the lease-bound and anonymous CM channels. A rejection
  * propagates; the adapters own the mapping of `{ok:false}` results to errors.
  */
-export function invokeSteamCm<C extends RustSteamCmClientChannel>(
+function invokeSteamCm<C extends RustSteamCmClientChannel>(
   deps: RustInvokeDeps,
   channel: C,
   args: SteamCmArgsFor<C>

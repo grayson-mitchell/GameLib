@@ -1,11 +1,38 @@
 {
-  "input": "bridge",
-  "appId": "730",
-  "seed": null,
-  "result": {
-    "ok": false,
-    "error": "invalid-payload"
+  "family": "small_channels",
+  "case": "route--string-payload",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
   },
-  "writes": 0,
-  "after": null
+  "steps": [
+    {
+      "op": "route",
+      "input": {
+        "args": "bridge"
+      },
+      "result": {
+        "answer": {
+          "ok": false,
+          "error": "invalid-payload"
+        },
+        "writes": 0,
+        "entry": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
 }

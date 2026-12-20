@@ -71,6 +71,13 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_STEAMINSTALL_UPDATE_NATIVE'
     ]
   ),
+  // 98.3-03 (2026-12-21): the pre-install size and the remove-all-copies sweep are native channels that call both in
+  // process, so neither wire has a TypeScript sender left.
+  ...owned(
+    '98.3',
+    'the Steam install-size and remove-all-copies channels went native (98.3-03): retired by 98.3-15',
+    ['RUST_STEAMBRIDGE_REMOVE_ALL_COPIES', 'RUST_STEAMCM_STORE_APPDETAILS']
+  ),
   // No sender before Phase 98 and no owner's TypeScript left to wait for: 98.5 removes the sidecar, which ends the wire.
   ...owned(
     '98.5',

@@ -1,22 +1,49 @@
 {
-  "input": {
-    "appId": "730",
-    "userRoute": "bottle"
+  "family": "small_channels",
+  "case": "route--set-bottle-no-entry",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
   },
-  "appId": "730",
-  "seed": null,
-  "result": {
-    "ok": true
-  },
-  "writes": 1,
-  "after": {
-    "art_cover": "",
-    "art_square": "",
-    "extra": {
-      "reqs": []
-    },
-    "bridge": {
-      "userRoute": "bottle"
+  "steps": [
+    {
+      "op": "route",
+      "input": {
+        "args": {
+          "appId": "730",
+          "userRoute": "bottle"
+        }
+      },
+      "result": {
+        "answer": {
+          "ok": true
+        },
+        "writes": 1,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "bridge": {
+            "userRoute": "bottle"
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
     }
-  }
+  ]
 }

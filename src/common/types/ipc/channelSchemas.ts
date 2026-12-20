@@ -3,7 +3,6 @@
  * its domain's `defineChannelEntries(...)` part to the `mergeChannelEntries` call below.
  */
 import { oauthLoginAsyncArgs } from './oauthLogin'
-import { steamAuthAsyncArgs } from './steamAuth'
 import { wineToolsAsyncArgs, wineToolsFrontendMessagesArgs } from './wineTools'
 import { defineChannelEntries, type ChannelEntry } from './schemaTypes'
 import { gameDetailsAsyncArgs, gameDetailsSyncArgs } from './gameDetails'
@@ -46,7 +45,6 @@ function mergeChannelEntries(
 const inboundEntries = mergeChannelEntries(
   defineChannelEntries('invoke', wineToolsAsyncArgs),
   defineChannelEntries('invoke', oauthLoginAsyncArgs),
-  defineChannelEntries('invoke', steamAuthAsyncArgs),
   defineChannelEntries('send', gameDetailsSyncArgs),
   defineChannelEntries('invoke', gameDetailsAsyncArgs),
   defineChannelEntries('invoke', runnerMiscAsyncArgs),

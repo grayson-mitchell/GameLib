@@ -11,7 +11,6 @@ import type {
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
   RUST_STEAMCM_PRODUCT_INFO,
-  RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -61,7 +60,6 @@ export type RustSteamCmClientChannel =
   | typeof RUST_STEAMCM_DEPOT_KEY
   | typeof RUST_STEAMCM_MANIFEST_REQUEST_CODE
   | typeof RUST_STEAMCM_PRODUCT_INFO
-  | typeof RUST_STEAMCM_STORE_APPDETAILS
   | typeof RUST_STEAMCM_STORE_ENRICH
 
 type SteamCmFailureKind =
@@ -123,15 +121,6 @@ interface StoreEnrichResult {
   game?: SteamGameInfo
 }
 
-/** `steamcm_store_appdetails` result (`StoreDetails` in the crate). */
-interface StoreDetails {
-  delisted: boolean
-  data: Record<string, unknown> | null
-  storageBytes: number | null
-  macMinOs: string | null
-  macArch: string | null
-}
-
 export type SteamCmArgsFor<C extends RustSteamCmClientChannel> =
   RustInvokeArgsOf<C> extends readonly [infer A] ? A : never
 
@@ -141,7 +130,6 @@ interface SteamCmResultMap {
   steamcm_depot_key: SteamCmDepotKeyResult
   steamcm_manifest_request_code: { requestCode: string }
   steamcm_product_info: SteamCmProductInfoResult
-  steamcm_store_appdetails: StoreDetails
   steamcm_store_enrich: StoreEnrichResult
 }
 

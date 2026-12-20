@@ -1,14 +1,41 @@
 {
-  "input": {
-    "appId": "730",
-    "userRoute": "both"
+  "family": "small_channels",
+  "case": "route--bad-route",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
   },
-  "appId": "730",
-  "seed": null,
-  "result": {
-    "ok": false,
-    "error": "invalid-userRoute"
-  },
-  "writes": 0,
-  "after": null
+  "steps": [
+    {
+      "op": "route",
+      "input": {
+        "args": {
+          "appId": "730",
+          "userRoute": "both"
+        }
+      },
+      "result": {
+        "answer": {
+          "ok": false,
+          "error": "invalid-userRoute"
+        },
+        "writes": 0,
+        "entry": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
 }

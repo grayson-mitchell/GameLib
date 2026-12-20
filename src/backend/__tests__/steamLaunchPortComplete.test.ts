@@ -722,7 +722,8 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
     // 93-19 (2026-12-17): 8 -> 6. The update gate's two rows (the schedule row and its ROUTER_BRANCHES row) are deleted with
     // bridgeLaunchUpdateGate.ts; the floor follows by exactly those two.
     // 98.2-04 (2026-12-19): 6 -> 5, the `toView` row is deleted with directLaunchVerdictCore.ts; measured 5.
-    assertAtOrAboveFloor('bridge rows', rows.bridge, 5)
+    // 98.3-03 (2026-12-21): 5 -> 4, the `handleSetSteamBridgeUserRoute` row is deleted with bridgeInstallForm.ts.
+    assertAtOrAboveFloor('bridge rows', rows.bridge, 4)
   })
 
   it('self-test: a planted 90.2 row literal is found, an inline self-test row is not, and an empty census is refused', () => {
@@ -1185,8 +1186,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 179 -> 178 at Phase 98.2 plan 98.2-23 (2026-12-20): the wiki cache clear shim row left the info schedule with the TS
  * Clear Cache; measured 178.
+ *
+ * 178 -> 174 at 98.3-03 (2026-12-21): the route-write row left the steam launch schedule and the `invokeSteamCm`, sweep shim and
+ * sweep narrower rows left the steam services schedule, all with the three small Steam bridge channels; measured 174.
  */
-const PHASE_97_ROWS_FLOOR = 178
+const PHASE_97_ROWS_FLOOR = 174
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

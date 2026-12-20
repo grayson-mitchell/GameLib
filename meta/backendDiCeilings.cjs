@@ -160,7 +160,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // suites; measured 224.
 // 224 -> 223 at 98.2-24 (2026-12-20): `sidecar/shellFilesFlowRegistration.ts` is deleted; measured 223. The same commit
 // drops the deleted `shellFilesFlows.test.ts`'s jestMock baseline.
-const DEFAULT_MIN_BACKEND_FILES = 223
+// 223 -> 219 at 98.3-03 (2026-12-21): `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native);
+// measured 219.
+const DEFAULT_MIN_BACKEND_FILES = 219
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

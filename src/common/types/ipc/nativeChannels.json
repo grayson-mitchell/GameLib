@@ -7221,6 +7221,54 @@
       "returns": "boolean",
       "valid": [["570"], ["abc"], [""], ["12345678901"]],
       "invalid": [[], [570], [null], ["570", null]]
+    },
+    "getSteamInstallSize": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; anything but a string of 1 to 10 digits answers '?? MB' and makes no call"
+        }
+      ],
+      "returns": "string",
+      "valid": [["abc"], [""], ["12345678901"], [570]],
+      "invalid": [[], ["570", null]]
+    },
+    "setSteamBridgeUserRoute": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "args",
+          "type": "{ appId: string (1 to 10 digits), userRoute: 'bottle' | 'bridge' | null, acknowledgeReason?: a notice reason }",
+          "strict": true,
+          "note": "a payload that is not exactly this answers { ok: false, error } and writes nothing"
+        }
+      ],
+      "returns": "{ ok: boolean, error?: string }",
+      "valid": [
+        [null],
+        ["bridge"],
+        [{ "appId": "abc", "userRoute": "bridge" }],
+        [{ "appId": "570", "userRoute": "both" }]
+      ],
+      "invalid": [[], [{ "appId": "570", "userRoute": null }, null]]
+    },
+    "steamRemoveAllCopies": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "note": "renderer input; anything but a string of 1 to 64 digits answers 'invalid appId' and removes nothing"
+        }
+      ],
+      "returns": "{ removed: number, refused: number, error?: string }",
+      "valid": [["abc"], [""], ["../570"], [570]],
+      "invalid": [[], ["570", null]]
     }
   }
 }

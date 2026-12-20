@@ -1,20 +1,47 @@
 {
-  "input": {
-    "appId": "730",
-    "userRoute": null
+  "family": "small_channels",
+  "case": "route--clear-no-entry",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
   },
-  "appId": "730",
-  "seed": null,
-  "result": {
-    "ok": true
-  },
-  "writes": 1,
-  "after": {
-    "art_cover": "",
-    "art_square": "",
-    "extra": {
-      "reqs": []
-    },
-    "bridge": {}
-  }
+  "steps": [
+    {
+      "op": "route",
+      "input": {
+        "args": {
+          "appId": "730",
+          "userRoute": null
+        }
+      },
+      "result": {
+        "answer": {
+          "ok": true
+        },
+        "writes": 1,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "bridge": {}
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
 }

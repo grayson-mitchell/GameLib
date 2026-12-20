@@ -4,9 +4,7 @@
  * path).
  *
  * Registers the `health` invoke handler (27-02's own dispatch-path proof,
- * kept for `bootstrap.test.ts`'s Behavior 3 assertion), the curated Steam
- * QR-login channels (`registerSteamAuthFlows()`,
- * `steamAuthFlowRegistration.ts` — Phase 30 Plan 01, D-01/D-02/D-08), the curated app-shell channels
+ * kept for `bootstrap.test.ts`'s Behavior 3 assertion), the curated app-shell channels
  * (`registerAppShellFlows()`, `appShellFlowRegistration.ts` — Phase 34.1 Plan
  * 04, D-03/D-08/D-09/D-13), the curated game-details/settings/override
  * channels (`registerGameDetailsFlows({ managers, stores })`,
@@ -14,6 +12,8 @@
  * in-app store-embed channels (answered by the Rust `app-shell` slice since Phase 98 plan 98-07). The renderer's
  * store reads (the boot snapshot and the lazy fetch) are answered by the Rust shell from its
  * `StoreHost` (85-16); since 85-21 (D-03) the sidecar keeps no fallback read handler.
+ * The Steam sign-in, install-size, bridge-route and remove-all-copies channels are all native: the last three went at
+ * 98.3-03 with `steamAuthFlowRegistration.ts`.
  * The settings channels are the Rust `settings` slice's (98.1-07, 98.1-17); the sidecar registers none.
  * The shell/files channels are all native: the last, `resetHeroic`, went at 98.2-24 with `shellFilesFlowRegistration.ts`.
  * The compatibility-mark channels are answered by Rust (98.1-10); `enrichmentFlowRegistration.ts`, which registered the last of
@@ -52,7 +52,6 @@
 import type { LogSink } from '../process/types'
 import type { BootServices, ShellState } from '../services/types'
 
-import { registerSteamAuthFlows } from './steamAuthFlowRegistration'
 import {
   registerAppShellFlows,
   registerProcessShortcut
@@ -103,7 +102,6 @@ export function registerHandlers(deps: {
     deps.services.appInfo
   )
 
-  registerSteamAuthFlows({ ...deps.services, ipc })
   // Phase 98 (98-05, D-10): the dev-only `devSweepEpicCookieDomain` channel and its registration are gone (unreachable from the
   // renderer, and the Rust cookie-clear arm it drove is still the logout path's).
   // Phase 98 (98-06): `openDialog` is answered by the Rust native router (the `app-shell` slice's `AppOp::DialogOpen`); the sidecar

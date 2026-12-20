@@ -1,22 +1,48 @@
 {
-  "input": "730",
-  "store": {
-    "reply": {
-      "ok": true,
-      "result": {
-        "storageBytes": 1048575
-      }
-    }
+  "family": "small_channels",
+  "case": "size--round-up-to-next-unit",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
   },
-  "rust": [
+  "steps": [
     {
-      "channel": "steamcm_store_appdetails",
-      "args": [
-        {
-          "appId": "730"
+      "op": "size",
+      "input": {
+        "appId": "730",
+        "store": {
+          "reply": {
+            "ok": true,
+            "result": {
+              "storageBytes": 1048575
+            }
+          }
         }
-      ]
+      },
+      "result": "1 MiB",
+      "rust": [
+        {
+          "channel": "steamcm_store_appdetails",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ]
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
     }
-  ],
-  "result": "1 MiB"
+  ]
 }

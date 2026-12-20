@@ -95,41 +95,6 @@ export function parseInstallFinishReply(raw: unknown): boolean {
 }
 
 /**
- * What `steambridge_remove_all_copies` answers (96.3-12): the sweep's tally, as the renderer's `steamRemoveAllCopies` reads
- * it. `error` is `invalid appId` (a non-numeric name, nothing was called) or `sweep failed` (the closing observation
- * failed, or the answer was unreadable); the counts are what was removed and refused before it.
- */
-export interface RemoveAllCopiesReply {
-  removed: number
-  refused: number
-  error?: 'invalid appId' | 'sweep failed'
-}
-
-const isCount = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
-
-/**
- * Narrows `steambridge_remove_all_copies` (96.3-12): non-negative whole `removed` and `refused` counts, and an `error`
- * that is absent or one of the two words the sweep answers. Every other shape, a rejection included, is
- * `{ removed: 0, refused: 0, error: 'sweep failed' }` with one warning: an unreadable answer is a sweep that did not
- * complete, never a clean one. A caller passes a rejection to this same narrower (`shim(...).then(parseX, parseX)`).
- */
-export function parseRemoveAllCopiesReply(raw: unknown): RemoveAllCopiesReply {
-  if (isObj(raw) && isCount(raw.removed) && isCount(raw.refused)) {
-    const { removed, refused } = raw
-    if (raw.error === undefined) return { removed, refused }
-    if (raw.error === 'invalid appId' || raw.error === 'sweep failed') {
-      return { removed, refused, error: raw.error }
-    }
-  }
-  logWarning(
-    'steambridge_remove_all_copies: the reply is not a sweep tally',
-    LogPrefix.Steam
-  )
-  return { removed: 0, refused: 0, error: 'sweep failed' }
-}
-
-/**
  * What `steambridge_verify` answers (95.3): a verified tree (whether anything was repaired, and the report text the
  * dispatcher shows), a verify the user stopped, or an error with its text. Each carries the follow-ups' prefetch decision
  * for the TS DRM tail, which runs whatever the outcome (the follow-ups run after any attempted job).

@@ -774,11 +774,13 @@ describe('steamRemoveAllCopies IPC seam census (Task 3)', () => {
   // four. The count is re-derived here rather than left stale: a census whose stated number
   // no longer matches its list is exactly how this repo has previously lost coverage in the
   // OTHER direction -- the list shrinks, the number does not, and nobody notices which seam
-  // stopped being checked. The three surviving seams are the type declaration, the sidecar
-  // registration and the preload invoker, which is the full path a channel now travels.
+  // stopped being checked. The three surviving seams are the type declaration, the Rust
+  // router entry and the preload invoker, which is the full path a channel now travels.
+  // 98.3-03 (2026-12-21): the channel is native -- `steamAuth.ts` -> `native.ts` and the
+  // sidecar registration -> `native_router.rs`.
   const SEAM_FILES = [
-    'src/common/types/ipc/steamAuth.ts',
-    'src/backend/sidecar/steamAuthFlowRegistration.ts',
+    'src/common/types/ipc/native.ts',
+    'src-tauri/src/native_router.rs',
     'src/preload/api/steam.ts'
   ]
 

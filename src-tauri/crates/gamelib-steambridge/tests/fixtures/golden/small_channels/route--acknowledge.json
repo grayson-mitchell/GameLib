@@ -1,36 +1,67 @@
 {
-  "input": {
-    "appId": "730",
-    "userRoute": null,
-    "acknowledgeReason": "known-bad"
-  },
-  "appId": "730",
+  "family": "small_channels",
+  "case": "route--acknowledge",
+  "tag": "none",
+  "platform": "darwin",
   "seed": {
-    "art_cover": "cover",
-    "art_square": "square",
-    "extra": {
-      "reqs": []
+    "config": null,
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "730": {
+          "art_cover": "cover",
+          "art_square": "square",
+          "extra": {
+            "reqs": []
+          },
+          "mac_arch": "32",
+          "bridge": {
+            "steamApi": "x86",
+            "userRoute": "bottle"
+          }
+        }
+      }
     },
-    "mac_arch": "32",
-    "bridge": {
-      "steamApi": "x86",
-      "userRoute": "bottle"
-    }
+    "files": {}
   },
-  "result": {
-    "ok": true
-  },
-  "writes": 2,
-  "after": {
-    "art_cover": "cover",
-    "art_square": "square",
-    "extra": {
-      "reqs": []
-    },
-    "mac_arch": "32",
-    "bridge": {
-      "steamApi": "x86",
-      "noticeAcknowledgedFor": "known-bad"
+  "steps": [
+    {
+      "op": "route",
+      "input": {
+        "args": {
+          "appId": "730",
+          "userRoute": null,
+          "acknowledgeReason": "known-bad"
+        }
+      },
+      "result": {
+        "answer": {
+          "ok": true
+        },
+        "writes": 2,
+        "entry": {
+          "art_cover": "cover",
+          "art_square": "square",
+          "extra": {
+            "reqs": []
+          },
+          "mac_arch": "32",
+          "bridge": {
+            "steamApi": "x86",
+            "noticeAcknowledgedFor": "known-bad"
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
     }
-  }
+  ]
 }
