@@ -203,17 +203,17 @@ pub fn engine_state_facts(app_id: &str, found_bottle: Option<&str>, drm_mode: bo
 
 /// What the launch decision answered, narrowed (`launchDecisionFrom`). The selection and the preflight also travel
 /// untouched, because the prepare and the record carry them as the engine answered.
-enum Decision {
+pub(crate) enum Decision {
     Unavailable { override_id: String, detail: String },
     Use(Box<Chosen>),
 }
 
-struct Chosen {
-    selection: EngineSelection,
-    selection_value: Value,
-    preflight: Value,
-    pin_id: Option<String>,
-    needs_download: bool,
+pub(crate) struct Chosen {
+    pub(crate) selection: EngineSelection,
+    pub(crate) selection_value: Value,
+    pub(crate) preflight: Value,
+    pub(crate) pin_id: Option<String>,
+    pub(crate) needs_download: bool,
     override_id: String,
     log_lines: Vec<String>,
 }
@@ -224,7 +224,7 @@ fn string_member(reply: &Value, key: &str) -> Option<String> {
 
 /// Rust encodes the TypeScript `LaunchDecision` exactly (pinned by the crate's own tests): a reply that is neither of
 /// its two shapes is a defect on the other side of the wire.
-fn decision_from(reply: &Value) -> Result<Decision, String> {
+pub(crate) fn decision_from(reply: &Value) -> Result<Decision, String> {
     let bad = || REPLY_NOT_UNDERSTOOD.to_string();
     let object = reply.as_object().ok_or_else(bad)?;
     match object.get("kind").and_then(Value::as_str) {

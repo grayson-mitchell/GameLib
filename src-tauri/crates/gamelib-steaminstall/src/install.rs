@@ -218,8 +218,9 @@ impl ClientReady {
 /// not-signed-in copy and offer Sign in; `client-not-ready` is a dropped connection, so it reads that copy and
 /// offers Retry; `shutting-down` is GameLib quitting, so the install ends quietly as an abort, with no dialog.
 /// A word outside the six answers the generic copy with no affordance. The TS twin is `installResultForRefusal`
-/// in `installFlight.ts`.
-fn result_for_refusal(ctx: &InstallCtx, app_id: &str, refusal: &str) -> Value {
+/// in `installFlight.ts`. The bridge orchestrator (`gamelib-steambridge`, `orchestrate`) answers its own lease
+/// refusals with it, so the two installs cannot drift.
+pub fn result_for_refusal(catalog: &Catalog, app_id: &str, refusal: &str) -> Value {
     log::warn!(
         "SteamGame: appId {app_id} install refused, no authenticated Steam session ({refusal})"
     );
@@ -228,11 +229,11 @@ fn result_for_refusal(ctx: &InstallCtx, app_id: &str, refusal: &str) -> Value {
         "not-signed-in" | "token-absent" | "token-unreadable" | "logon-rejected" => NOT_SIGNED_IN,
         "client-not-ready" => CONNECTION_DROPPED,
         _ => {
-            let classified = classify_copy(GENERIC, &ctx.catalog);
+            let classified = classify_copy(GENERIC, catalog);
             return error_result(classified.message);
         }
     };
-    let classified = classify_copy(copy, &ctx.catalog);
+    let classified = classify_copy(copy, catalog);
     let mut result = error_result(classified.message);
     result["errorAction"] = json!(classified.action);
     result
@@ -713,7 +714,7 @@ fn run_native(
     let lease_id = match ctx.cm.acquire(USER_INSTALL, Some(app_id)) {
         Acquired::Granted { lease_id, .. } => lease_id,
         Acquired::Refused { refusal } => {
-            return json!({ "result": result_for_refusal(ctx, app_id, &refusal) });
+            return json!({ "result": result_for_refusal(&ctx.catalog, app_id, &refusal) });
         }
     };
     let _lease = LeaseGuard::new(ctx.cm.clone(), lease_id);

@@ -59,6 +59,8 @@ pub struct Fake {
     ids: Mutex<Vec<String>>,
     /// Run when the install op is called, before it answers.
     pub on_install: Mutex<Option<Hook>>,
+    /// A channel whose call panics, standing for a port that does.
+    pub panic_on: Mutex<Option<&'static str>>,
 }
 
 impl Fake {
@@ -108,6 +110,8 @@ impl Fake {
     /// Takes the next entry: checks the channel and, unless `args` is `None`, the arguments.
     pub fn take(&self, channel: &str, args: Option<Value>) -> Result<Value, String> {
         lock(&self.calls).push(channel.to_string());
+        let panics = *lock(&self.panic_on) == Some(channel);
+        assert!(!panics, "the {channel} port panics");
         let entry = {
             let mut script = lock(&self.script);
             match script.front() {

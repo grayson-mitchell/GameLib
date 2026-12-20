@@ -10,6 +10,8 @@
 pub mod install;
 /// The seams (98.3-02).
 pub mod ports;
+#[cfg(test)]
+pub(crate) mod test_fakes;
 
 use std::sync::{Arc, RwLock};
 
