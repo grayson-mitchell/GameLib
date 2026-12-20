@@ -90,7 +90,8 @@ import { join } from 'path'
 // `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
 // 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
-const BACKEND_FILES_FLOOR = 266
+// 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
+const BACKEND_FILES_FLOOR = 261
 // 5 -> 4 at 98.2-11 (2026-12-19): the uninstall shim row is deleted; measured 4.
 // 98.3-10 (2026-12-21): 4 -> 3, the stop shim row is deleted; measured 3.
 const SCHEDULE_ROWS_FLOOR = 3

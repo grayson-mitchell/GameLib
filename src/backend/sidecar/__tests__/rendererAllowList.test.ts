@@ -132,7 +132,8 @@ describe('renderer channel allow-list', () => {
       'runnerSpawned',
       // 91.1-14 (T-91.1-31): Rust to sidecar only; the renderer cannot forge an Epic library change.
       'legendaryLibraryChanged',
-      // 92.3-14 (T-92.3-43): Rust to sidecar only; the renderer cannot forge Steam's `credentialsMissing` flag.
+      // 92.3-14 (T-92.3-43): the renderer cannot forge Steam's `credentialsMissing` flag. 98.3-14: the frame is deleted; the
+      // flag is written by the shell, and the name must stay unreachable.
       'steamCredentialsMissingChanged',
       // 92.1-06 (T-92.1-14): Rust to sidecar only; the renderer cannot forge a GOG library change.
       'gogLibraryChanged',
@@ -153,6 +154,17 @@ describe('renderer channel allow-list', () => {
     expect(channelSchemas['steamBridgeSessionEvent']).toBeUndefined()
     expect(allowed.has('steamBridgeSessionEvent')).toBe(false)
     expect(preloadChannels().has('steamBridgeSessionEvent')).toBe(false)
+  })
+
+  test('the two Steam sign-in frames are retired (98.3-14): no schema, and the renderer cannot reach them', () => {
+    for (const name of [
+      'steamSignInChanged',
+      'steamCredentialsMissingChanged'
+    ]) {
+      expect(channelSchemas[name]).toBeUndefined()
+      expect(allowed.has(name)).toBe(false)
+      expect(preloadChannels().has(name)).toBe(false)
+    }
   })
 
   test('the three Mac arch verdict frames are retired (98.3-12): no schema, and the renderer cannot reach them', () => {
@@ -188,7 +200,6 @@ describe('renderer channel allow-list', () => {
   test('the GOG and Amazon frames are shell-originated send channels the renderer cannot reach (T-92.1-14, T-92.3-04)', () => {
     for (const name of [
       'gogLibraryChanged',
-      'steamCredentialsMissingChanged',
       // 92.3-01 (T-92.3-04): the renderer cannot forge an Amazon library change.
       'nileLibraryChanged'
     ]) {

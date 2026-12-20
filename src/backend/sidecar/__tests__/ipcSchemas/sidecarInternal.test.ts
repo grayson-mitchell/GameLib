@@ -193,26 +193,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [libraryFrame({ removed: Array(20001).fill('1') })]
     ]
   },
-  // 90-14 (P-10): a Steam sign-in change from the Rust services, ack-less; a verdict carries its outcome, no other kind does
-  steamSignInChanged: {
-    valid: [
-      [{ kind: 'signedIn' }],
-      [{ kind: 'signedOut' }],
-      [{ kind: 'verdict', outcome: 'healthy' }],
-      [{ kind: 'verdict', outcome: 'expired' }],
-      [{ kind: 'verdict', outcome: 'unknown' }]
-    ],
-    invalid: [
-      [],
-      [{}],
-      [{ kind: 'verdict' }],
-      [{ kind: 'signedIn', outcome: 'healthy' }],
-      [{ kind: 'verdict', outcome: 'maybe' }],
-      [{ kind: 'logout' }],
-      [{ kind: 'signedIn', extra: 1 }],
-      [{ kind: 'signedIn', refreshToken: 'x' }]
-    ]
-  },
   // 98-09: one publish of the Rust connectivity owner, for the sidecar's read-only mirror
   connectivityMirror: {
     valid: [
@@ -233,21 +213,8 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ status: 'online', retryIn: 0, epoch: 'e', seq: 1 }, 1]
     ]
   },
-  // 92.3-14 (Decision D): the shell's sign-in owner sets or clears Steam's `credentialsMissing` flag by this frame: one boolean.
-  // (`humbleSignInChanged` and `gogSignInChanged` have no schema now: the shell's owner consumes both.)
-  steamCredentialsMissingChanged: {
-    valid: [[{ credentialsMissing: true }], [{ credentialsMissing: false }]],
-    invalid: [
-      [],
-      [{}],
-      [{ credentialsMissing: 'true' }],
-      [{ credentialsMissing: 1 }],
-      [{ credentialsMissing: null }],
-      [{ credentialsMissing: true, extra: 1 }],
-      [{ credentialsMissing: true, token: 'x' }],
-      [{ credentialsMissing: true }, { credentialsMissing: false }]
-    ]
-  },
+  // (`humbleSignInChanged` and `gogSignInChanged` have no schema now: the shell's owner consumes both. 98.3-14: nor do
+  // `steamSignInChanged` and `steamCredentialsMissingChanged`.)
   // 88.2-15: a runner call's output chunk and its child's spawn, sent by the shell ahead of the call's reply
   runnerOutput: {
     valid: [
@@ -524,14 +491,12 @@ describe('sidecarInternal schemas', () => {
   // 98.2-01 (2026-12-19): 20 -> 19, the manager-hook channel is retired.
   // 98.2-07 (2026-12-19): 19 -> 18, the tray's runner lookup channel is retired.
   // 98.2-17 (2026-12-20): 18 -> 17, the window-focus frame is retired (the reconcile is the shell's).
-  it('registers the twelve channels with the right kind and caller', () => {
+  it('registers the ten channels with the right kind and caller', () => {
     const shell = [
       'health',
       'handleProtocolUrl',
       'storeMirrorEvent',
       'steamLibraryChanged',
-      'steamSignInChanged',
-      'steamCredentialsMissingChanged',
       'connectivityMirror',
       'runnerOutput',
       'runnerSpawned',
@@ -574,17 +539,20 @@ describe('sidecarInternal schemas', () => {
     // watchdog is Rust and reads the in-process install observer).
     // 2026-12-21 (98.3-07): 17 -> 15, downloadsBridgeRun and downloadsBridgeCancel are deleted with the hand-off.
     // 2026-12-21 (98.3-12): 15 -> 12, the three Mac arch verdict frames are deleted (the 32-bit offer is the shell's).
+    // 2026-12-21 (98.3-14): 12 -> 10, `steamSignInChanged` and `steamCredentialsMissingChanged` are deleted (the shell's owner consumes the first and writes the second's flag itself).
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(12) // 15 -> 12, 98.3-12 (2026-12-21): the three Mac arch verdict frames are deleted; 17 -> 15, 98.3-07 (2026-12-21): the two hand-off frames are deleted; 18 -> 17, 98.2-17 (2026-12-20): `shellWindowFocused` is deleted; 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
+    ).toBe(10) // 12 -> 10, 98.3-14 (2026-12-21): the two Steam sign-in frames are deleted; 15 -> 12, 98.3-12 (2026-12-21): the three Mac arch verdict frames are deleted; 17 -> 15, 98.3-07 (2026-12-21): the two hand-off frames are deleted; 18 -> 17, 98.2-17 (2026-12-20): `shellWindowFocused` is deleted; 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
   })
 
-  it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {
+  it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged, humbleSignInChanged (92.3-14), steamSignInChanged or steamCredentialsMissingChanged (98.3-14): the shell consumes them, the sidecar never hears them', () => {
     for (const name of [
       'nileSignInChanged',
       'gogSignInChanged',
-      'humbleSignInChanged'
+      'humbleSignInChanged',
+      'steamSignInChanged',
+      'steamCredentialsMissingChanged'
     ]) {
       expect(channelSchemas[name]).toBeUndefined()
     }

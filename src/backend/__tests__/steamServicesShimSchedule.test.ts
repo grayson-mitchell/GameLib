@@ -123,7 +123,8 @@ import { join } from 'path'
 // `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
 // 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
-const BACKEND_FILES_FLOOR = 266
+// 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
+const BACKEND_FILES_FLOOR = 261
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -183,27 +184,8 @@ interface ScheduleRow {
  * name, shape and `deletedBy`; shims a channel; survivors a `why` and `usedBy`; relocated rows a `from`.
  */
 const SCHEDULE: readonly ScheduleRow[] = [
-  // 92.3-14: the shell's sign-in owner owns the probe pass, the outcome map and every verdict (the sign-in-probe-state row's flip), so
-  // `registerSteamSignInChangedListener` is replaced by two listeners over what stays TypeScript until the Steam session shim and
-  // its config store go: the lease drop on a sign-out and the `credentialsMissing` flag the owner writes by frame (Decision D). The
-  // plan scheduled both for 96; 96 is complete and the 96-26 census forbids a real `deletedBy: 96` row, and the lease table the
-  // lease-drop listener serves is deleted in 98 (the `dropLeases` row below), so both rows carry 98.
-  {
-    shape: 'listener',
-    name: 'registerSteamLeaseDropListener',
-    file: `${SESSION_DIR}/signInFrames.ts`,
-    why: "the shell's sign-in owner notes the `steamSignInChanged` frame and still forwards it; only the TS Steam session shim holds the leases, so this drops them on `signedOut`. Steam's session shim and config store stay TypeScript until 98",
-    // 98-03 (2026-12-18): 98 -> 98.3: the Steam session lease client and the `steamCredentialsMissingChanged` listener are 98.3
-    deletedBy: 98.3
-  },
-  {
-    shape: 'listener',
-    name: 'registerSteamCredentialsMissingListener',
-    file: `${SESSION_DIR}/signInFrames.ts`,
-    why: "the shell's sign-in owner writes Steam's `credentialsMissing` flag by the `steamCredentialsMissingChanged` frame (Decision D), because the Steam config store stays TypeScript until 98",
-    // 98-03 (2026-12-18): 98 -> 98.3: the Steam session lease client and the `steamCredentialsMissingChanged` listener are 98.3
-    deletedBy: 98.3
-  },
+  // 98.3-14 (2026-12-21): the `registerSteamLeaseDropListener` and `registerSteamCredentialsMissingListener` rows are gone with
+  // `signInFrames.ts`: no TypeScript takes a Steam lease, and the shell writes Steam's `credentialsMissing` flag itself.
   // 98.3-13 (2026-12-21): the TS bridge install route is deleted, and with it the steaminstall, installed-engine and
   // steambridge install/session-phase/bottle rows (shims, narrowers and their adapters). Their channels wait for 98.3-15.
   // 90.1-21 Task 2: the other 21 shims. 90.2 was the phase of the interim route shells (installRouteShell.ts,
@@ -239,29 +221,20 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // (bridgeMaintenanceDriver.ts:266); nothing imports it, so it carries its caller's rows' phase (the maintenance driver's,
   // 96.4 then, 98 since 96.4-04) and needs no row of its own.
   // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
-  {
-    shape: 'shim',
-    name: 'steamsvcSessionAcquire',
-    file: `${SESSION_DIR}/steamsvcShims.ts`,
-    channel: 'RUST_STEAMSVC_SESSION_ACQUIRE',
-    why: 'one lease acquire; the token never crosses (T-90-49). Its one caller is the `acquireAuthenticated` member, which 98.3-13 left without a caller (98.3-14 deletes both)',
-    usedBy: [`${SESSION_DIR}/sessionShim.ts`],
-    // 95.2-14 (D-95.2-A): 95.2 -> 96. The driver keeps the sign-in lease ahead of provisioning (59-UAT G2); its last caller is bridgeInstallDriver.ts (96).
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds session/sessionShim.ts, whose acquireAuthenticated is called by bridgeInstallDriver.ts and wired at sidecar/bootstrap.ts.
-    // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install and maintenance drivers, the install flight and the lease client (`bridgeInstallDriver.ts`, `bridgeMaintenanceDriver.ts`, `installFlight.ts`, `moveNative.ts`), 98.3
-    deletedBy: 98.3
-  },
+  // 98.3-14 (2026-12-21): the `steamsvcSessionAcquire` shim row is gone with the lease side of the session shim (its one caller,
+  // `acquireAuthenticated`, had none since 98.3-13).
   {
     shape: 'survivor',
     name: 'createSteamSessionShim',
     file: `${SESSION_DIR}/sessionShim.ts`,
-    why: 'builds the SteamSessionShim that ManagerDeps.steamUser holds (the sidecar boot builds it, 90-17); the bridge (95 to 97) is the last TS to hold a lease, and the shim object goes with the last of them',
+    why: "builds the SteamSessionShim that ManagerDeps.steamUser holds (the sidecar boot builds it, 90-17); it holds no lease since 98.3-14 (the bridge install is Rust's), and the shim object goes with the quit handler's `releaseForShutdown` call (98.4)",
     usedBy: [
       'src/backend/sidecar/bootstrap.ts',
       'src/backend/testUtils/testSteamUser.ts'
     ],
     // 97.3-16 (D-03): 97 -> 98, last caller `sidecar/bootstrap.ts`, the boot wiring.
     // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
+    // 98.3-14 (2026-12-21): the drivers and the lease side are deleted; the shim keeps `isLoggedIn` and `releaseForShutdown`.
     deletedBy: 98.4
   },
   {
@@ -276,17 +249,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
     deletedBy: 98.4
   },
-  {
-    shape: 'survivor',
-    name: 'acquireAuthenticated',
-    file: `${SESSION_DIR}/sessionShim.ts`,
-    member: true,
-    why: "one steamsvc_session_acquire, then the lease-bound client. 98.3-13 deleted the bridge install driver, its last caller; the member is dead TS until 98.3-14 deletes the session shim's lease side",
-    usedBy: [],
-    lastCallerDeletedIn: '98.3-13',
-    // 98-03 (2026-12-18): 98 -> 98.3, with the drivers and the lease client.
-    deletedBy: 98.3
-  },
+  // 98.3-14 (2026-12-21): the `acquireAuthenticated` member row is gone with the member.
   // 92.3-20 (2026-12-17): the `steamsvcProbeCredential` shim row and the `probeCredentialPresence` member row are deleted with their
   // shim, member and the RUST_STEAMSVC_PROBE_CREDENTIAL channel (no caller since the TypeScript boot sign-in probe pass went in 92.3-19).
   // 90-16 Task 3: the other shims and the rest of the SteamSessionShim members. `usedBy` on a shim row names the
@@ -345,113 +308,21 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/library/index.ts`],
     deletedBy: 94
   },
-  {
-    shape: 'survivor',
-    name: 'dropLeases',
-    file: `${SESSION_DIR}/sessionShim.ts`,
-    member: true,
-    why: 'forgets every TS-held lease without telling Rust, for a sign-out the Rust session has already fenced; the lease-drop listener calls it on signedOut (P-10); the lease table goes with the shim object (97), when the last TS that holds a lease does',
-    usedBy: [`${SESSION_DIR}/signInFrames.ts`],
-    // 97.3-16 (D-03): 97 -> 98, last caller `session/signInFrames.ts`, the sign-in frame handler (92.3-14: the lease-drop listener).
-    // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install and maintenance drivers, the install flight and the lease client (`bridgeInstallDriver.ts`, `bridgeMaintenanceDriver.ts`, `installFlight.ts`, `moveNative.ts`), 98.3
-    deletedBy: 98.3
-  },
+  // 98.3-14 (2026-12-21): the `dropLeases` member row is gone with the member and its one caller, the lease-drop listener.
   {
     shape: 'survivor',
     name: 'releaseForShutdown',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'stdin EOF: drops the leases with no IPC (the shell owns the teardown). The sidecar bootstrap calls it through stdinEofRelease; it goes with the shim object (97)',
+    why: 'stdin EOF: a no-op since 98.3-14 (no lease is held; the shell owns the teardown). The sidecar bootstrap calls it through stdinEofRelease; it goes with the shim object (98.4)',
     usedBy: ['src/backend/sidecar/bootstrap.ts'],
     // 97.3-16 (D-03): 97 -> 98, last caller `sidecar/bootstrap.ts`, the boot shutdown wiring.
     // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
     deletedBy: 98.4
   },
-  // 90-19 (D-08, SC3): the CM client the depot and bridge code use, relocated out of the deleted cm/ directory.
-  // Each deletedBy is the phase of the row's last caller, read at HEAD.
-  {
-    shape: 'relocated',
-    name: 'createRustCmClient',
-    file: `${SESSION_DIR}/leaseClient.ts`,
-    from: `${STEAM_DIR}/cm/RustCmClient.ts`,
-    why: 'the lease-bound SteamCmClient over one Rust CM lease; the session shim builds one per acquire, and the bridge install (97) is the last TS to hold a lease',
-    // 97.3-16 (D-03): 97 -> 98, last caller `session/sessionShim.ts` (`acquireAuthenticated`), the install driver's lease.
-    // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
-    deletedBy: 98.4
-  },
-  // 98.3-03 (2026-12-21): the `invokeSteamCm` row is gone -- `gameRequirements.ts`, its last outside caller (the store
-  // channel of the pre-install size, native now), is deleted, and the function is private to `leaseClient.ts`.
-  // 90-19 (D-08, SC3): types the deleted userTypes.ts, cm/steamCmTypes.ts and tokenStore.ts still supplied. A type is not an
-  // export value, so each row is a member row (the word must appear in the file). Each deletedBy is the phase of the row's
-  // last caller, read at HEAD.
-  {
-    shape: 'relocated',
-    name: 'SteamCmOpResult',
-    file: `${SESSION_DIR}/steamCmTypes.ts`,
-    from: `${STEAM_DIR}/cm/steamCmTypes.ts`,
-    member: true,
-    why: 'the wire envelope and result types of the lease-bound and anonymous CM channels; the lease client and the depot and metadata TS that read them (the bridge, 97, is last)',
-    // 97.3-16 (D-03): 97 -> 98, last caller `session/leaseClient.ts`, which `sessionShim.ts` builds the lease client from.
-    // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
-    deletedBy: 98.4
-  },
-  // 90.1-03 (Research Wave 0): the content-server shape the steamcm_content_servers result and the lease client type, moved
-  // out of depot/planModel.ts (90.1 deletes depot/) so nothing in session/ imports from a file this phase deletes.
-  {
-    shape: 'relocated',
-    name: 'RawContentServer',
-    file: `${SESSION_DIR}/steamCmTypes.ts`,
-    from: `${STEAM_DIR}/depot/planModel.ts`,
-    member: true,
-    why: 'the per-server shape of the steamcm_content_servers result; the lease client types its content-server callback with it, and goes with the session shim object and the other CM result types (97)',
-    // 97.3-16 (D-03): 97 -> 98, last caller `session/leaseClient.ts`, which `sessionShim.ts` builds the lease client from.
-    // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
-    deletedBy: 98.4
-  },
-  {
-    shape: 'relocated',
-    name: 'AuthSessionReason',
-    file: `${SESSION_DIR}/sessionTypes.ts`,
-    from: `${STEAM_DIR}/userTypes.ts`,
-    member: true,
-    why: 'the reason a lease is acquired for; the session shim and the depot plan model name it until the bridge install (97) ports',
-    // 97.3-16 (D-03): 97 -> 98. No longer exported (its last importer, steamsvcShims.ts, dropped it): it types AuthSessionRefusal's reason.
-    // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
-    deletedBy: 98.4
-  },
-  {
-    shape: 'relocated',
-    name: 'AuthSessionRefusal',
-    file: `${SESSION_DIR}/sessionTypes.ts`,
-    from: `${STEAM_DIR}/userTypes.ts`,
-    member: true,
-    why: 'why an acquire was refused; the session shim and installFlight.ts (95) name it, the bridge install (97) is last',
-    // 97.3-16 (D-03): 97 -> 98, last caller `session/sessionShim.ts` and `installFlight.ts`, the install driver's flight.
-    // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
-    deletedBy: 98.4
-  },
-  {
-    shape: 'relocated',
-    name: 'AcquireAuthenticatedOpts',
-    file: `${SESSION_DIR}/sessionTypes.ts`,
-    from: `${STEAM_DIR}/userTypes.ts`,
-    member: true,
-    why: 'the options of an acquire; the session shim and the shims type their parameters with it',
-    // 97.3-16 (D-03): 97 -> 98, last caller `session/sessionShim.ts` and `steamsvcShims.ts`, the acquire call.
-    // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
-    deletedBy: 98.4
-  },
-  {
-    shape: 'relocated',
-    name: 'AuthenticatedLease',
-    file: `${SESSION_DIR}/sessionTypes.ts`,
-    from: `${STEAM_DIR}/userTypes.ts`,
-    member: true,
-    why: 'the result of an acquire; the depot and bridge install files read it until the bridge install (97) ports',
-    // 97.3-16 (D-03): 97 -> 98, last caller `session/sessionShim.ts`, which hands the install driver its lease.
-    // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
-    deletedBy: 98.4
-  },
+  // 98.3-14 (2026-12-21): the relocated rows of `leaseClient.ts` (`createRustCmClient`), `steamCmTypes.ts` (`SteamCmOpResult`,
+  // `RawContentServer`) and `sessionTypes.ts` (`AuthSessionReason`, `AuthSessionRefusal`, `AcquireAuthenticatedOpts`,
+  // `AuthenticatedLease`) are gone with those files: the lease client's one builder was `acquireAuthenticated`.
   {
     shape: 'relocated',
     name: 'TokenStore',
@@ -849,24 +720,15 @@ describe('steamServicesShimSchedule', () => {
   })
 
   it("the rows a 90.1 deletion touches carry their last caller's phase (re-scheduled 90.1-03, D-07)", () => {
-    const touched = [
-      'steamsvcNoteAuthTrigger',
-      'noteSteamAuthTrigger',
-      'acquireAuthenticated',
-      'RawContentServer'
-    ]
+    const touched = ['steamsvcNoteAuthTrigger', 'noteSteamAuthTrigger']
     const rows = SCHEDULE.filter((r) => touched.includes(r.name))
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       // 97.3-16: `getClient` and `acquireOpenAuthenticated` are deleted (no production caller).
       // 90.2-26 (2026-12-05): steamsvcEnsureClientReady (90.1) is deleted with its shim and channel.
       // 98-03 (2026-12-18): 98 -> 98.4, the Steam library's boot `init` (a boot-time consumer) is the last caller.
       steamsvcNoteAuthTrigger: 98.4,
-      noteSteamAuthTrigger: 98.4,
-      // 95.2-14 (D-95.2-A): 95.2 -> 96, the driver keeps the lease.
-      // 96.4-05 (D-964-01): 96 -> 98; the importer pass finds bridgeInstallDriver.ts and the sessionShim.ts wiring at sidecar/bootstrap.ts.
-      // 98-03 (2026-12-18): 98 -> 98.3 (the bridge install driver) and 98.4 (the session shim lives to the quit handler's `releaseForShutdown`).
-      acquireAuthenticated: 98.3,
-      RawContentServer: 98.4
+      noteSteamAuthTrigger: 98.4
+      // 98.3-14 (2026-12-21): the `acquireAuthenticated` and `RawContentServer` rows are deleted with the lease side of the session shim.
     })
   })
 

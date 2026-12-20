@@ -180,15 +180,7 @@ export interface ManagerDeps {
 }
 
 /** The members of the boot-owned SteamSessionShim that production consumers call (D-66.3-16, P-01). */
-type SteamUserSlice = Pick<
-  SteamSessionShim,
-  'acquireAuthenticated' | 'isLoggedIn' | 'dropLeases'
->
-
-/** What a Steam function reads from the boot-owned session shim: exactly the members it calls. */
-export interface SteamUserSliceDeps<K extends keyof SteamUserSlice> {
-  steamUser: Pick<SteamUserSlice, K>
-}
+type SteamUserSlice = Pick<SteamSessionShim, 'isLoggedIn'>
 
 /**
  * The boot-owned Steam session cluster (D-66.3-13), built by the 'steam-session-state' boot step:

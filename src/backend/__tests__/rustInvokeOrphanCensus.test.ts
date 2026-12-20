@@ -152,6 +152,22 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_STEAMLIB_UNINSTALL_OBSERVE'
     ]
   ),
+  // 98.3-14 (2026-12-21): the lease side of the session shim is deleted (`acquireAuthenticated` had no caller after 98.3-13), and
+  // with it `leaseClient.ts` (the sender of the six lease-bound CM ops, which the `steamCmTypes.ts` type mirror had hidden) and
+  // the `steamsvcSessionAcquire` shim, so none of these seven wires has a TypeScript sender.
+  ...owned(
+    '98.3',
+    'TS Steam session lease deleted 98.3-14; no TypeScript takes a lease: retired by 98.3-15',
+    [
+      'RUST_STEAMSVC_SESSION_ACQUIRE',
+      'RUST_STEAMCM_PRODUCT_INFO',
+      'RUST_STEAMCM_DEPOT_KEY',
+      'RUST_STEAMCM_MANIFEST_REQUEST_CODE',
+      'RUST_STEAMCM_CONTENT_SERVERS',
+      'RUST_STEAMCM_SESSION_RELEASE',
+      'RUST_STEAMCM_STORE_ENRICH'
+    ]
+  ),
   // No sender before Phase 98 and no owner's TypeScript left to wait for: 98.5 removes the sidecar, which ends the wire.
   ...owned(
     '98.5',

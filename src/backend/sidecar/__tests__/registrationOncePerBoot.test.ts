@@ -7,11 +7,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 
 import { assertAtOrAboveFloor } from '../../testUtils/censusFloor'
-import {
-  findIdentifiers,
-  findTsRegistrations,
-  walkStripped
-} from '../../testUtils/infoPortGate'
+import { findIdentifiers, walkStripped } from '../../testUtils/infoPortGate'
 import type { StrippedFile } from '../../testUtils/infoPortGate'
 import { BACKEND_FILES_FLOOR } from '../../testUtils/portSliceGate'
 import { stripSourceComments } from '../../testUtils/stripSourceComments'
@@ -23,10 +19,8 @@ const REGISTRATIONS = [
   'registerProcessShortcut',
   'registerStoreWriteHandlers',
   // 92.3 WR-14: the Rust-frame listeners Phase 92.3 added (less the progress and awaiting-user ones, deleted in 93-22). A second call
-  // double-registers the listener, so a library frame would be applied twice and the Steam lease drop run twice.
-  'registerNileLibraryChangedListener',
-  'registerSteamLeaseDropListener',
-  'registerSteamCredentialsMissingListener'
+  // double-registers the listener, so a library frame would be applied twice. (98.3-14: the two Steam sign-in listeners are deleted.)
+  'registerNileLibraryChangedListener'
 ] as const
 
 /** Names whose call-expression count in `source` is not exactly one. */
@@ -71,18 +65,18 @@ describe('registrations are called once per boot (D-66.4-01)', () => {
 
 /**
  * 92.3 WR-14: one owner per sign-in frame, across the whole sidecar rather than file by file. The shell's sign-in owner consumes the GOG,
- * Amazon, Humble and Epic sign-in frames (92.3-14), so no non-test `src/backend` code may name those channels at all (a listener in any file,
- * literal or not, would be a second owner); the Steam frame's one TS listener, the lease drop, lives in `steam/session/signInFrames.ts`.
+ * Amazon, Humble, Epic and (98.3-14) Steam sign-in frames, and writes Steam's `credentialsMissing` flag itself, so no non-test
+ * `src/backend` code may name those channels at all (a listener in any file, literal or not, would be a second owner).
  */
 describe('the sign-in frames have one owner across the sidecar (92.3-14)', () => {
   const SHELL_OWNED = [
     'gogSignInChanged',
     'nileSignInChanged',
     'humbleSignInChanged',
-    'legendarySignInChanged'
+    'legendarySignInChanged',
+    'steamSignInChanged',
+    'steamCredentialsMissingChanged'
   ] as const
-  const STEAM_LISTENER =
-    'src/backend/storeManagers/steam/session/signInFrames.ts'
   const backend = walkStripped(['src/backend'])
 
   it('the walk read the backend (anti-vacuity)', () => {
@@ -91,17 +85,10 @@ describe('the sign-in frames have one owner across the sidecar (92.3-14)', () =>
       backend.count,
       BACKEND_FILES_FLOOR
     )
-    expect(backend.files.some((f) => f.path === STEAM_LISTENER)).toBe(true)
   })
 
   it('no non-test backend code names a shell-owned sign-in channel', () => {
     expect(findIdentifiers(backend.files, SHELL_OWNED)).toEqual([])
-  })
-
-  it('steamSignInChanged is registered in signInFrames.ts and nowhere else', () => {
-    expect(findTsRegistrations(backend.files, ['steamSignInChanged'])).toEqual([
-      `${STEAM_LISTENER}: steamSignInChanged`
-    ])
   })
 
   it('self-test: a planted listener in any file is found, literal or through a name', () => {
@@ -120,9 +107,7 @@ describe('the sign-in frames have one owner across the sidecar (92.3-14)', () =>
     ]
     expect(findIdentifiers(files, SHELL_OWNED)).toEqual([
       'src/backend/x/a.ts: gogSignInChanged',
-      'src/backend/x/b.ts: humbleSignInChanged'
-    ])
-    expect(findTsRegistrations(files, ['steamSignInChanged'])).toEqual([
+      'src/backend/x/b.ts: humbleSignInChanged',
       'src/backend/x/c.ts: steamSignInChanged'
     ])
   })

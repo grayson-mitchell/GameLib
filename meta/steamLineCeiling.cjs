@@ -38,7 +38,8 @@ const DEFAULT_BASELINE = path.join(__dirname, 'steamLineCeilingBaseline.json')
 // 72 -> 70 at 98.3-10 (2026-12-21): `bridge/bridgeStopProbe.ts` and `library/installPolling.ts` are deleted with the TS Stop; measured 70.
 // 98.3-12 (2026-12-21): 70 -> 67, the TS 32-bit recovery is deleted with its tests; measured 67.
 // 98.3-13 (2026-12-21): 67 -> 57, the TS bridge install route is deleted with its tests; measured 57.
-const DEFAULT_MIN_FILES = 57
+// 98.3-14 (2026-12-21): 57 -> 53, the session shim's lease side (`leaseClient.ts`, `sessionTypes.ts`, `steamCmTypes.ts`) and `signInFrames.ts` are deleted; measured 53.
+const DEFAULT_MIN_FILES = 53
 const CODE_EXT = new Set(['.ts', '.tsx', '.cjs', '.mjs', '.js'])
 const SKIP_DIRS = new Set(['__tests__', '__mocks__', 'node_modules'])
 // Paths relative to DEFAULT_ROOT (POSIX). Applies to the default scan only.

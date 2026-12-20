@@ -228,7 +228,8 @@ describe('IPC schema coverage (D-15)', () => {
     // 18 -> 17 at 98.2-24 (2026-12-20): `resetHeroic` went native; measured 17.
     // 17 -> 15 at 98.3-07 (2026-12-21): the two bridge hand-off frames are deleted; measured 16.
     // 98.3-12 (2026-12-21): 15 -> 12, the TS 32-bit recovery is deleted with its tests; measured 12.
-    expect(reg.send.size).toBeGreaterThan(12)
+    // 98.3-14 (2026-12-21): 12 -> 10, `steamSignInChanged` and `steamCredentialsMissingChanged` are deleted; measured 11.
+    expect(reg.send.size).toBeGreaterThan(10)
     expect(reg.push.size).toBeGreaterThan(30)
   })
 })

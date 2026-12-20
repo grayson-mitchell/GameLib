@@ -180,27 +180,6 @@ export const legendaryLibraryChanged = z.strictObject({
   removedInstalled: z.array(z.string().max(256)).max(legendaryLibraryMax),
   allGames: z.array(z.string().max(256)).max(legendaryLibraryMax).optional()
 })
-// Phase 90 (90-14, P-10): a Steam sign-in change, sent by the Rust Steam services (`gamelib-steamsvc`'s `SignInSink`, through
-// the shell's `ShellSignInSink`), ack-less, labels only: no token, account name or SteamID. Since 92.3-14 the shell's sign-in
-// owner notes and applies it and still forwards it, because the TypeScript Steam session holds one thing the owner cannot reach:
-// its leases, dropped on `signedOut`. A `verdict` carries its outcome and the others carry none. Keep in lockstep with
-// `steamsvc_dispatch.rs` (`SIGN_IN_FRAME`, `sign_in_payload`).
-const steamSignInChanged = z
-  .strictObject({
-    kind: z.enum(['signedIn', 'signedOut', 'verdict']),
-    outcome: z.enum(['healthy', 'expired', 'unknown']).optional()
-  })
-  .refine(
-    ({ kind, outcome }) => (kind === 'verdict') === (outcome !== undefined),
-    'a verdict carries an outcome, and no other kind does'
-  )
-// Phase 92.3 (92.3-14, Decision D): the shell's sign-in owner writes Steam's `credentialsMissing` flag by this one-way frame,
-// because the Steam config store stays TypeScript until Phase 98 and the owner never touches its file. One boolean, nothing
-// else: `true` sets the key in the Steam config store, `false` deletes it. Sent only by the owner's flag store
-// (`signin_dispatch.rs`, `STEAM_FLAG_FRAME`); keep the channel name in lockstep with it. Deleted in Phase 98.
-const steamCredentialsMissingChanged = z.strictObject({
-  credentialsMissing: z.boolean()
-})
 // Phase 98 (98-09): one publish of the Rust connectivity owner, for the sidecar's read-only mirror (`online_monitor.ts`). The same four fields
 // the renderer receives on `connectivity-changed`: `epoch` names the shell process and `seq` counts every publish, so the mirror applies a frame
 // only when it is newer than what it holds. Sent only by `connectivity_native.rs` (`MIRROR_FRAME`); keep the channel name and the fields in
@@ -340,11 +319,6 @@ export const sidecarInternalSendArgs = {
   storeMirrorEvent: z.tuple([storeMirrorEvent]),
   // Shell-originated: one rev of Rust's Steam library owner, for the sidecar's read-only mirror (89-15). Never renderer-reachable.
   steamLibraryChanged: z.tuple([steamLibraryChanged]),
-  // Shell-originated, ack-less (90-14, P-10): a Steam sign-in change from the Rust services. Never renderer-reachable.
-  steamSignInChanged: z.tuple([steamSignInChanged]),
-  // Shell-originated, ack-less (92.3-14, Decision D): the shell's sign-in owner set or cleared Steam's `credentialsMissing`
-  // flag. Never renderer-reachable. Deleted in Phase 98 with the TypeScript Steam config store.
-  steamCredentialsMissingChanged: z.tuple([steamCredentialsMissingChanged]),
   // Shell-originated (98-09): one publish of the Rust connectivity owner, for the sidecar's read-only mirror. Never renderer-reachable.
   connectivityMirror: z.tuple([connectivityMirror]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
@@ -367,8 +341,6 @@ export const sidecarInternalCallers = {
   handleProtocolUrl: 'shell',
   storeMirrorEvent: 'shell',
   steamLibraryChanged: 'shell',
-  steamSignInChanged: 'shell',
-  steamCredentialsMissingChanged: 'shell',
   connectivityMirror: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell',

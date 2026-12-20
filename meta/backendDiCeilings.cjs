@@ -168,7 +168,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 98.3-12 (2026-12-21): 209 -> 202, the TS 32-bit recovery is deleted with its tests; measured 202.
 // 98.3-13 (2026-12-21): 202 -> 190, the TS bridge install route is deleted with its tests; measured 190. The same commit
 // lowers `steamEngineDeps.test.ts`'s jestMock baseline (3 -> 1: the suite keeps the stored-override cases only).
-const DEFAULT_MIN_BACKEND_FILES = 190
+// 98.3-14 (2026-12-21): 190 -> 185, the session shim's lease side, the two Steam sign-in listeners and `services/managerDeps.ts` (no caller left) are deleted; measured 185.
+const DEFAULT_MIN_BACKEND_FILES = 185
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

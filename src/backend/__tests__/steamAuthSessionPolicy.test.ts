@@ -63,16 +63,13 @@ const GAME_MODULES = readdirSync(join(REPO_ROOT, S))
   .filter((f) => /^game.*\.ts$/.test(f))
   .map((f) => `${S}${f}`)
 
-// Phase 90 (90-16): session/sessionShim.ts is the scheduled TS face of the Rust-owned session. It DEFINES
-// acquireAuthenticated (one steamsvc call) and holds no policy. It is the only
-// definition now that user.ts is gone (90-17).
-const SESSION_SHIM = `${S}session/sessionShim.ts`
-
-const ACQUIRE_AUTH_ALLOW = [
-  SESSION_SHIM
+// Phase 90 (90-16): session/sessionShim.ts is the scheduled TS face of the Rust-owned session and holds no policy. It defined
+// acquireAuthenticated (one steamsvc call) until 98.3-14 deleted the lease side with its last caller, so the allow-list is empty.
+const ACQUIRE_AUTH_ALLOW: string[] = [
   // 90.1-26 (2026-12-04): depot/plan.ts, depot/sharedRedist.ts and the depotRust/ entry points (install,
   // secondary, updateEstimate, verify) left this list with depot/ and depotRust/: the depot lease is Rust's
-  // (gamelib-steaminstall). 98.3-13 (2026-12-21): the bridge install driver left the list with its file.
+  // (gamelib-steaminstall). 98.3-13 (2026-12-21): the bridge install driver left the list with its file. 98.3-14 (2026-12-21):
+  // sessionShim.ts, the last definition, left it with `acquireAuthenticated`.
 ]
 // 97.3-16: acquireOpenAuthenticated is deleted (no production caller since 95-13); Rule F now says it appears nowhere.
 // 90.1-26 (2026-12-04): installLocation.ts left this list when it was deleted (the install target is Rust's).
@@ -174,7 +171,7 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect([...filesMatching(/\bensureConnected\(/).keys()]).toEqual([])
   })
 
-  it('Rule E: acquireAuthenticated( appears only in its allow-list', () => {
+  it('Rule E: acquireAuthenticated( appears only in its allow-list (empty since 98.3-14: it appears nowhere)', () => {
     const re = /\bacquireAuthenticated\(/
     for (const f of ACQUIRE_AUTH_ALLOW) {
       expect({ f, n: countIn(f, re) > 0 }).toEqual({ f, n: true })
@@ -216,14 +213,8 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
   // Rule J (the router's getExtraInfo and the steamExtraInfo read it made call nothing on SteamUser) is retired with them at Phase 98 plan 98-12
   // (2026-12-18): `getExtraInfo` is a native `app-shell` channel and no TS reads a Steam game's extra info.
 
-  it('Rule M: the Rust lease client in session/leaseClient.ts never acquires a session itself (79-23, 90-19)', () => {
-    // The adapters wrap a lease handed to them (SteamCmClient); only callers lease.
-    const CLIENT = `${S}session/leaseClient.ts`
-    expect(scannedRelPaths).toContain(CLIENT)
-    const re =
-      /\b(?:acquireAuthenticated|acquireAuthenticatedWithToken|acquireOpenAuthenticated|ensureConnected)\(/
-    expect(countIn(CLIENT, re)).toBe(0)
-  })
+  // Rule M (the Rust lease client in session/leaseClient.ts never acquires a session itself) is retired with the client at 98.3-14:
+  // `leaseClient.ts` is deleted with the lease side of the session shim, and Rule E now says no file calls `acquireAuthenticated(`.
 
   it('Rule K: the steam-user CM logon log oracle lines are gone (79-39)', () => {
     expect([

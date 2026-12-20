@@ -550,7 +550,8 @@ function computeElectronReach(
 // 211 -> 203 at 98.3-10 (2026-12-21), the two game-details entry points are deleted; measured 203.
 // 98.3-12 (2026-12-21): 203 -> 199, the TS 32-bit recovery is deleted with its tests; measured 199.
 // 98.3-13 (2026-12-21): 199 -> 171, the TS bridge install route is deleted, with what only it reached; measured 171.
-const VISITED_FILES_FLOOR = 171
+// 98.3-14 (2026-12-21): 171 -> 166, the session shim's lease side and the sign-in listeners are deleted, with what only they reached; measured 166.
+const VISITED_FILES_FLOOR = 166
 
 describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-02)', () => {
   let reachResult: ElectronReachResult
@@ -721,7 +722,8 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
     // reached; measured 203.
     // 98.3-12 (2026-12-21): 202 -> 198, the TS 32-bit recovery is deleted; measured 199.
     // 98.3-13 (2026-12-21): 198 -> 170, with the floor above; measured 171.
-    expect(reachResult.visitedFiles.size).toBeGreaterThan(170)
+    // 98.3-14 (2026-12-21): 170 -> 165, with the floor above; measured 166.
+    expect(reachResult.visitedFiles.size).toBeGreaterThan(165)
   }, 30000)
 
   // 98.3-10 (2026-12-21): the gap-#3 case (`gamedetails/dispatch.ts` reaching `dialog.ts`, which imported electron) went with

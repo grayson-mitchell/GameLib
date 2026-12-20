@@ -1,14 +1,12 @@
 /**
- * The three steamsvc shims (Phase 90, 90-16, P-01; seven until 90.2-26 deleted the uncalled `steamsvcEnsureClientReady`, six until
- * 92.3-20 deleted `steamsvcProbeCredential` with its channel, five until 98.2-16 deleted the refresh pair):
+ * The steamsvc shim (Phase 90, 90-16, P-01; seven until 90.2-26 deleted the uncalled `steamsvcEnsureClientReady`, six until
+ * 92.3-20 deleted `steamsvcProbeCredential` with its channel, five until 98.2-16 deleted the refresh pair, and one since 98.3-14
+ * deleted `steamsvcSessionAcquire` with the lease side of the session shim):
  * each sends exactly one call on its `RUST_STEAMSVC_*` channel with the args its parameters build, and returns what Rust
  * answered, unchanged. The schedule test proves the one-call shape; this proves the call itself.
  */
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import {
-  steamsvcNoteAuthTrigger,
-  steamsvcSessionAcquire
-} from '../steamsvcShims'
+import { steamsvcNoteAuthTrigger } from '../steamsvcShims'
 
 function rustReturning(reply: unknown) {
   const calls: Array<{ channel: string; args: unknown[] }> = []
@@ -22,20 +20,6 @@ function rustReturning(reply: unknown) {
 }
 
 describe('steamsvc shims', () => {
-  it('steamsvcSessionAcquire sends the opts on steamsvc_session_acquire and returns the reply', async () => {
-    const reply = { ok: true, leaseId: 1, steamId: '1', licenses: null }
-    const { rust, calls } = rustReturning(reply)
-    await expect(
-      steamsvcSessionAcquire(rust, { reason: 'user-install', appName: 'a' })
-    ).resolves.toBe(reply)
-    expect(calls).toEqual([
-      {
-        channel: 'steamsvc_session_acquire',
-        args: [{ reason: 'user-install', appName: 'a' }]
-      }
-    ])
-  })
-
   it('steamsvcNoteAuthTrigger sends the trigger on steamsvc_note_auth_trigger', async () => {
     const { rust, calls } = rustReturning({})
     await expect(steamsvcNoteAuthTrigger(rust, 'user-play')).resolves.toEqual(
