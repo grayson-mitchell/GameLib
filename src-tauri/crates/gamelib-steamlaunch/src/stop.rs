@@ -43,6 +43,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use crate::direct::{NoticeSeq, STEAM_REQUEST_NOTICE};
 use crate::ports::{LaunchCtx, Signal, Signalled, SpawnRequest};
 use crate::procscan::{self, ProcFacts, StampedPid};
 use crate::watch::{self, WatchRegistry};
@@ -57,6 +58,8 @@ pub const TASKKILL_TIMEOUT: Duration = Duration::from_millis(5_000);
 pub const STEAM_DIRECT_TRACK_RUNNER: &str = "steam-direct";
 /// The status frame both the frontend and the app-runtime bus get (D-15).
 pub const GAME_STATUS_UPDATE: &str = "gameStatusUpdate";
+/// The closed notice kind of a not-permitted stop; the renderer maps it to `steam.stop.notPermitted`.
+pub const NOTICE_NOT_PERMITTED: &str = "stop-not-permitted";
 
 /// The Steam library roots (`getSteamLibraries`). An `Err` is "the libraries cannot be read", which
 /// the stop answers as no folder.
@@ -71,7 +74,8 @@ pub trait TrackedRuns: Send + Sync + 'static {
 }
 
 /// What a stop reads beyond the [`LaunchCtx`]. Build one per boot; the watch registry is shared with the
-/// launch watch (90.2-10).
+/// launch watch (90.2-10). The notice seq [`stop_native`] takes is not a field here on purpose: it is the
+/// direct host's, handed in by the caller.
 #[derive(Clone)]
 pub struct StopHost {
     pub libraries: Arc<dyn SteamLibraries>,
@@ -519,15 +523,19 @@ fn truthy(value: &Value) -> bool {
 /// The non-bridge half of `SteamGame.stop()`, one phase at a time, in the TS order (see
 /// [`StopPhase`]). The router (90.2-24) calls [`StopPhase::BeforeBridge`], returns if it stopped, runs
 /// the bridge half, returns if that stopped, then calls [`StopPhase::AfterBridge`].
+///
+/// `notices` is the direct host's notice seq (the one adoption shares). Only the after phase reads it, for
+/// the not-permitted notice.
 pub fn stop_native(
     ctx: &LaunchCtx,
     host: &StopHost,
+    notices: &NoticeSeq,
     app_id: &str,
     phase: StopPhase,
 ) -> PhaseResult {
     match phase {
         StopPhase::BeforeBridge => before_bridge(ctx, host, app_id),
-        StopPhase::AfterBridge => after_bridge(ctx, host, app_id),
+        StopPhase::AfterBridge => after_bridge(ctx, host, notices, app_id),
     }
 }
 
@@ -572,7 +580,27 @@ fn before_bridge(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> PhaseResult 
     PhaseResult::Continue
 }
 
-fn after_bridge(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> PhaseResult {
+/// The in-app notice that the game is still running, with the library title. Never fails the stop.
+fn push_not_permitted(ctx: &LaunchCtx, notices: &NoticeSeq, app_id: &str) {
+    let title = ctx
+        .owner
+        .entry(app_id)
+        .and_then(|e| e.get("title")?.as_str().map(str::to_string))
+        .unwrap_or_default();
+    let seq = notices.next(ctx, app_id);
+    ctx.frontend.emit(
+        STEAM_REQUEST_NOTICE,
+        json!([{ "appId": app_id, "title": title, "kind": NOTICE_NOT_PERMITTED, "seq": seq }]),
+    );
+    log::info!("stop-not-permitted notice pushed for appId {app_id} (surface=in-app)");
+}
+
+fn after_bridge(
+    ctx: &LaunchCtx,
+    host: &StopHost,
+    notices: &NoticeSeq,
+    app_id: &str,
+) -> PhaseResult {
     // Cancel the launch watch first, so exactly one `done` reaches the frontend whatever the outcome.
     let watch = watch::cancel_watch(&host.watches, app_id);
     let run = stop_steam_launched(ctx, host, app_id);
@@ -590,6 +618,9 @@ fn after_bridge(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> PhaseResult {
     if watch.shown {
         log::info!("SteamGame.stop: ending Playing state for appId {app_id} ({kind})");
         send_done(ctx, app_id);
+    }
+    if matches!(run.outcome, StopOutcome::NotPermitted { .. }) {
+        push_not_permitted(ctx, notices, app_id);
     }
     let detail = match &run.outcome {
         StopOutcome::Failed { error } => format!("{kind}: {error}"),

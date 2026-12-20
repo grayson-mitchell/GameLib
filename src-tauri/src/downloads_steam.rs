@@ -142,9 +142,11 @@ impl Steam for InstalledSteam {
             app,
             |ctx, installed, app| {
                 let host = &installed.hosts.stop;
-                if let PhaseResult::Continue = stop_native(ctx, host, app, StopPhase::BeforeBridge)
+                let notices = &installed.hosts.direct.notice_seq;
+                if let PhaseResult::Continue =
+                    stop_native(ctx, host, notices, app, StopPhase::BeforeBridge)
                 {
-                    stop_native(ctx, host, app, StopPhase::AfterBridge);
+                    stop_native(ctx, host, notices, app, StopPhase::AfterBridge);
                 }
             },
         ))
