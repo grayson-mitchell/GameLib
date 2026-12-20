@@ -46,3 +46,20 @@ single action that starts Steam, relaunches the game and turns off Launch withou
 decline. Needs a UX decision (wording, whether to relaunch automatically, whether the setting is per game or global)
 before code. Do not show it when a launcher hand-off was running (see
 `2026-12-06-steam-launch-watch-does-not-follow-a-handoff-and-logs-no-launch.md`).
+
+## Resolution 2026-12-21: fixed in 90.5-10, 90.5-12, 90.5-11 and 90.5-13
+
+- **90.5-10:** the offer-play kind and its in-follow timing. D-10: a declared launcher's offer is held for the follow
+  window, so case (c) (a launcher or other non-Steam successor) gets no prompt.
+- **90.5-12:** the claim and takeover kinds. Case (a) (Steam relaunches the game, claimed by Steam) offers only Turn
+  off, case (b) (nothing comes back) offers Play with Steam, and the retract kind closes a dialog a later successor
+  makes stale.
+- **90.5-11:** the early-exit dialog itself, with the Play with Steam and Turn off variants. D-09: Turn off only closes
+  the dialog after switching the setting off for this game; Play with Steam turns it off and relaunches through
+  `steam://rungameid/{appId}` only on the click.
+- **90.5-13:** the dev preview (`__gamelibNotices.steam('direct-launch-exit-offer-play')`) drives the dialog through
+  the real handler; a test pins D-08, that the three dialog kinds never reach the toast (Mac-native games only;
+  bridge games keep `direct-launch-needs-steam`'s toast); and the phase gate ran green.
+
+**Not done here:** the live check of WazHack (264160) and Stellaris on this Mac against a real Steam client
+(VALIDATION's manual row) is owed to verify-work.

@@ -17,6 +17,10 @@ import {
   useRemovalRefusedNotice
 } from 'frontend/state/RemovalRefusedNotice'
 import {
+  DIRECT_EXIT_KINDS,
+  useSteamDirectExitDialog
+} from 'frontend/state/SteamDirectExitDialog'
+import {
   handleSteamRequestNoticeSignal,
   useSteamRequestNotice
 } from 'frontend/state/SteamRequestNotice'
@@ -55,7 +59,8 @@ export function registerNoticePreview(
       previewSeq =
         Math.max(
           previewSeq,
-          useSteamRequestNotice.getState().latest?.seq ?? 0
+          useSteamRequestNotice.getState().latest?.seq ?? 0,
+          useSteamDirectExitDialog.getState().lastSeq
         ) + 1
       const payload: SteamRequestNoticePayload = {
         appId: '220',
@@ -66,6 +71,14 @@ export function registerNoticePreview(
       }
       // The real validator, so the preview cannot bypass T-pvk-01.
       handleSteamRequestNoticeSignal({} as IpcRendererEvent, payload)
+      // 90.5 D-07: the early-exit dialog's kinds never reach the toast (D-08); the answer is whether
+      // the dialog store took the push. A retract holds nothing open, so it answers by its seq.
+      if (DIRECT_EXIT_KINDS.has(kind)) {
+        const dialog = useSteamDirectExitDialog.getState()
+        return kind === 'direct-launch-exit-retract'
+          ? dialog.lastSeq === payload.seq
+          : dialog.open === payload
+      }
       return useSteamRequestNotice.getState().latest === payload
     },
     readOnly() {
@@ -121,6 +134,7 @@ export function registerNoticePreview(
      */
     clear() {
       useSteamRequestNotice.setState({ latest: null })
+      useSteamDirectExitDialog.getState().close()
       useReadOnlyStoresNotice.setState(READ_ONLY_INITIAL)
       // A removal toast already on screen leaves only through its X (no auto-hide), as a real one
       // does; this empties the queue for the next preview.
