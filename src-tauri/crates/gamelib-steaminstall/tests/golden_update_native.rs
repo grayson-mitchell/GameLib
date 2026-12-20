@@ -313,11 +313,17 @@ impl LibOwner for EntryOwner {
 /// The running refusal of `update_native--running-refusal`, rendered through the shipped en catalogue,
 /// with `entry` as the owner's library entry for the running game.
 fn refusal_through_en(entry: Option<Value>) -> String {
+    error_through_en(DELTAS[0], entry)
+}
+
+/// The error `case_id`'s step answers, rendered through the shipped en catalogue, with `entry` as the
+/// owner's library entry for the game.
+fn error_through_en(case_id: &str, entry: Option<Value>) -> String {
     let (cases, _) = load_family("update_native").expect("golden/update_native loads");
     let case = cases
         .iter()
-        .find(|c| c.id == DELTAS[0])
-        .expect("the running-refusal case is recorded");
+        .find(|c| c.id == case_id)
+        .expect("the case is recorded");
     let home = FakeHome::for_case(case);
     let scripted = Scripted::new(case, &home);
     let helper = HelperPort::new(scripted.clone(), &home, HELPER);
@@ -342,6 +348,19 @@ fn refusal_through_en(entry: Option<Value>) -> String {
         .as_str()
         .expect("a refusal carries its copy")
         .to_string()
+}
+
+/// 90.5-03: an update with no install record answers the keyed `noManifest` copy, named for the game.
+#[test]
+fn no_manifest_refusal_renders_through_en() {
+    let copy = error_through_en(
+        "update_native--no-acf-hands-off",
+        Some(json!({ "app_name": "730", "title": "Oracle Game 730" })),
+    );
+    assert_eq!(
+        copy,
+        "Steam has no install record for Oracle Game 730, so it can't be updated. Verify or reinstall the game."
+    );
 }
 
 #[test]
