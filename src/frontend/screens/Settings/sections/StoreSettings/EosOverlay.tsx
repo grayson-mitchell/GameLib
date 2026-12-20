@@ -164,8 +164,29 @@ export default function EosOverlay() {
     setEosOverlayInstalled(!result.value)
     // `eos-overlay install` enables the overlay by default on Windows
     setEosOverlayEnabledGlobally(isWindows)
+    // Without this re-read the version stays at the not-installed '' and the panel offered
+    // Update after every fresh install
+    // (todo 2026-12-11-eos-panel-offers-update-right-after-a-fresh-install).
+    if (!(await refreshEosOverlayVersion())) return
     // Update latest version info
     await checkForEosOverlayUpdates()
+  }
+
+  // Re-reads the installed version after an install or update run. Answers false when the
+  // status channel declines, after marking the panel unavailable.
+  async function refreshEosOverlayVersion(): Promise<boolean> {
+    const statusResult = await callOrDeclare({
+      channel: 'getEosOverlayStatus',
+      feature: EOS_FEATURE,
+      deferral: EOS_DEFERRAL,
+      call: () => window.api.getEosOverlayStatus()
+    })
+    if (!statusResult.ok) {
+      setEosOverlayUnavailable(true)
+      return false
+    }
+    setEosOverlayVersion(statusResult.value.version ?? '')
+    return true
   }
 
   // Phase 35 plan 26 remediation (Task 3 live gate FAILED): the Install button used to go
@@ -246,17 +267,7 @@ export default function EosOverlay() {
       setEosOverlayUnavailable(true)
       return
     }
-    const statusResult = await callOrDeclare({
-      channel: 'getEosOverlayStatus',
-      feature: EOS_FEATURE,
-      deferral: EOS_DEFERRAL,
-      call: () => window.api.getEosOverlayStatus()
-    })
-    if (!statusResult.ok) {
-      setEosOverlayUnavailable(true)
-      return
-    }
-    setEosOverlayVersion(statusResult.value.version ?? '')
+    await refreshEosOverlayVersion()
   }
 
   // Phase 35 plan 26 remediation (Task 3 live gate FAILED, "minimal + update" operator
