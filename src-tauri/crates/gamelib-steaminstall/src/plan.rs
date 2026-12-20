@@ -696,7 +696,7 @@ pub fn fetch_app_info(
 }
 
 /// `fetchDlcInfos`: the PICS entry of every DLC app `appinfo` lists, keyed by app id. No list, no
-/// read. A listed id the CM cannot take (not a `u32`, a D-18 `NaN` token) is not asked for.
+/// read. `dlc_app_ids` already keeps only `u32` ids, so every listed id is asked for.
 pub fn fetch_dlc_infos(
     ctx: &InstallCtx,
     lease_id: u32,
@@ -707,11 +707,7 @@ pub fn fetch_dlc_infos(
     if ids.is_empty() {
         return Ok(Value::Object(Map::new()));
     }
-    let apps: Vec<u32> = ids
-        .iter()
-        .filter(|n| n.is_finite() && **n >= 0.0 && n.fract() == 0.0 && **n <= u32::MAX as f64)
-        .map(|n| *n as u32)
-        .collect();
+    let apps: Vec<u32> = ids.clone();
     let result = cm_result(
         "steamcm_product_info",
         ctx.cm.product_info(
@@ -726,7 +722,7 @@ pub fn fetch_dlc_infos(
     order.record(&result);
     let mut out = Map::new();
     for id in ids {
-        let key = js::number_to_string(id);
+        let key = id.to_string();
         let entry = js::prop(js::prop(Some(&result), "apps"), &key);
         if js::truthy(entry) {
             let info = js::prop(entry, "appinfo").cloned().unwrap_or(Value::Null);
