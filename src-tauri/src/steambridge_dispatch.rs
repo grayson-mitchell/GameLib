@@ -249,7 +249,7 @@ pub(crate) fn maintenance_depot_port() -> SteaminstallMaintenance {
 /// does nothing until an op uses it, no file is touched and nothing is read. The depot ports and the copies read
 /// the shell's per-call `op_ctx` (the profile-language catalog), never the boot context, so a classified depot
 /// failure and every rendered copy are in the user's language wherever the op was started.
-fn maintenance_ctx() -> MaintenanceCtx {
+pub(crate) fn maintenance_ctx() -> MaintenanceCtx {
     MaintenanceCtx {
         depot: Arc::new(maintenance_depot_port()),
         library: Arc::new(OwnerMaintenanceLibrary),

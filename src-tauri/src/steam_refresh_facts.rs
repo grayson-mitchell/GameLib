@@ -435,6 +435,19 @@ mod tests {
     }
 
     #[test]
+    fn steam_refresh_facts_an_orchestrator_run_is_in_flight_once() {
+        use gamelib_steambridge::orchestrate::cancel;
+
+        // In no queue, install flight or bridge op: a verify that is only the orchestrator's.
+        let app = "987654321";
+        let run = cancel::begin(app);
+        let again = cancel::begin(app);
+        assert_eq!(in_flight_now().iter().filter(|id| *id == app).count(), 1);
+        drop((run, again));
+        assert!(!in_flight_now().iter().any(|id| id == app));
+    }
+
+    #[test]
     fn steam_refresh_facts_an_app_no_source_holds_is_not_in_flight() {
         assert!(in_flight(&[element("gog", "570")], vec![], vec![]).is_empty());
     }

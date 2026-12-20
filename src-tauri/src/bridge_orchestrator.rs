@@ -20,11 +20,13 @@ use gamelib_core::shutdown::{self, Shutdown};
 use gamelib_downloads::ports::CancellationToken;
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_i18n::Catalog;
+use gamelib_steambridge::bottle::BottleCtx;
 use gamelib_steambridge::drm::prefetch::prefetch_op;
 use gamelib_steambridge::head::prod::{ProdEnginePorts, ProdSettingsSource};
 use gamelib_steambridge::install::{
     finish_op_with, install_op_with, FinishArgs, InstallArgs, InstallCtx,
 };
+use gamelib_steambridge::maintenance::MaintenanceCtx;
 use gamelib_steambridge::orchestrate::ports::{
     BottleSettings, Bottles, EngineCreation, EngineDownload, FanOut, InstallOps, LeaseAnswer,
     Leases, MaintenanceOps, RemovalRead, RemovalSource, RunEvents, RunVerdicts, SessionPhases,
@@ -139,17 +141,22 @@ type Lookup<T> = Arc<dyn Fn() -> Option<Arc<T>> + Send + Sync>;
 /// How often a cancelled run fans its cancel out again while an op has not answered.
 const REISSUE_EVERY: Duration = Duration::from_millis(200);
 
+/// `steambridge_session_phase`'s read of one app.
+type PhaseRead = Arc<dyn Fn(&str) -> Result<Value, String> + Send + Sync>;
+
 /// What the production ports run over.
 pub(crate) struct Sources {
     /// The signed-in session's leases.
     cm: Arc<dyn InstallCm>,
     bridge: Lookup<BridgeCtx>,
     install: Lookup<InstallCtx>,
+    maintenance: Lookup<MaintenanceCtx>,
+    bottle: Lookup<BottleCtx>,
     engine: Lookup<EngineCtx>,
+    phase: PhaseRead,
     /// The removal census.
     census: Arc<dyn CensusProvider>,
-    // Read by the bottle fill, the next change.
-    #[allow(dead_code)]
+    /// Where the bottles are.
     user_home: PathBuf,
     user_data: PathBuf,
     /// The app-wide shutdown: the runs' and the ops' registrants, and the token that refuses work after a quit.
@@ -163,6 +170,9 @@ impl Sources {
             cm: Arc::new(ServicesInstallCm),
             bridge: Arc::new(gamelib_steambridge::current),
             install: Arc::new(gamelib_steambridge::install::current),
+            maintenance: Arc::new(gamelib_steambridge::maintenance::current),
+            bottle: Arc::new(gamelib_steambridge::bottle::current),
+            phase: Arc::new(gamelib_steambridge::session::ops::phase_read),
             engine: Arc::new(|| crate::engine_dispatch::engine_ctx().cloned()),
             census: Arc::new(InstalledStores),
             user_home: user_home.to_path_buf(),
@@ -462,6 +472,9 @@ fn ctx_over(sources: Sources) -> OrchestrateCtx {
         user_home: _,
         user_data,
         shutdown,
+        maintenance: _,
+        bottle: _,
+        phase: _,
     } = sources;
     let fan_out: Arc<dyn FanOut> = Arc::new(ProdFanOut);
     let unwired = Arc::new(Unwired);
@@ -603,11 +616,21 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
 
+    use gamelib_core::clock::SystemClock;
+    use gamelib_engine::ctx::{EnginePaths, Platform as EnginePlatform};
+    use gamelib_engine::fetch::{
+        DownloadOutcome, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse, Progress,
+    };
+    use gamelib_steambridge::bottle::provision::{ProvisionAnswer, ProvisionRequest};
     use gamelib_steambridge::install::ports::Notifier;
     use gamelib_steambridge::install::RemovalFacts;
+    use gamelib_steambridge::maintenance::update::UpdateArgs;
+    use gamelib_steambridge::maintenance::verify::VerifyArgs;
     use gamelib_steambridge::orchestrate::cancel;
     use gamelib_steambridge::orchestrate::install::{run_install, RunArgs};
+    use gamelib_steambridge::ports::BridgeEngine;
     use gamelib_steaminstall::ports::Frontend;
+    use gamelib_store::host::StoreHost;
     use gamelib_testutil::FakeHome;
 
     use crate::safety_dispatch::CensusStores;
@@ -878,7 +901,10 @@ mod tests {
             cm,
             bridge: never(),
             install: never(),
+            maintenance: never(),
+            bottle: never(),
             engine: never(),
+            phase: Arc::new(|_| Err(gamelib_steambridge::ops::NOT_READY.to_string())),
             census: Arc::new(NoStores),
             user_home: home.join("home"),
             user_data: home.join("userData"),
@@ -928,7 +954,10 @@ mod tests {
         let mut sources = sources(home.root(), Arc::new(FakeCm::default()));
         sources.bridge = unasked();
         sources.install = unasked();
+        sources.maintenance = unasked();
+        sources.bottle = unasked();
         sources.engine = unasked();
+        sources.phase = Arc::new(|_| panic!("the phase was read at construction"));
         sources.census = Arc::new(UnaskedStores);
         let _ctx = ctx_over(sources);
     }
@@ -1118,5 +1147,255 @@ mod tests {
         let answered = tokio::time::timeout(Duration::from_secs(5), reply).await;
         assert_eq!(answered.expect("answered"), Ok(Value::Null));
         assert!(fan_out.tracked.load(Ordering::SeqCst) >= 2);
+    }
+
+    #[tokio::test]
+    async fn the_session_phase_port_reads_the_sessions_answer_and_a_torn_down_run_is_running() {
+        let home = FakeHome::new("bridge-orchestrator");
+        let mut sources = sources(home.root(), Arc::new(FakeCm::default()));
+        sources.phase = Arc::new(|app| match app {
+            "7610" => Ok(json!({ "phase": "running", "launching": false })),
+            "7611" => Ok(json!({ "phase": null, "launching": false })),
+            _ => Err(gamelib_steambridge::ops::NOT_READY.to_string()),
+        });
+        let ctx = ctx_over(sources);
+        let idle = Ok(json!({ "phase": null, "launching": false }));
+        assert_eq!(
+            ctx.phases.read("7610").await,
+            Ok(json!({ "phase": "running", "launching": false }))
+        );
+        let run = cancel::begin("7611");
+        assert_eq!(ctx.phases.read("7611").await, idle, "a live run is no game");
+        assert!(cancel::cancel_app("7611"));
+        assert_eq!(
+            ctx.phases.read("7611").await,
+            Ok(json!({ "phase": "tearing-down", "launching": false }))
+        );
+        drop(run);
+        assert_eq!(ctx.phases.read("7611").await, idle);
+        // An unreadable session stays unknown, which the driver takes as running.
+        assert_eq!(
+            ctx.phases.read("7612").await,
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+
+        let src = include_str!("bridge_orchestrator.rs");
+        let from = src.find("fn production(").expect("production");
+        assert!(src[from..].contains("session::ops::phase_read"));
+    }
+
+    /// A download that lasts until it is cancelled.
+    struct HangingFetch {
+        started: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    }
+
+    impl Fetch for HangingFetch {
+        fn get(&self, _req: FetchRequest) -> FetchFuture<'_, Result<FetchResponse, FetchError>> {
+            Box::pin(async { Err(FetchError::Network) })
+        }
+        fn download<'a>(
+            &'a self,
+            _req: FetchRequest,
+            _dest: &'a Path,
+            _progress: &'a (dyn Fn(Progress) + Send + Sync),
+            cancel: CancellationToken,
+        ) -> FetchFuture<'a, Result<DownloadOutcome, FetchError>> {
+            if let Some(started) = self.started.lock().unwrap().take() {
+                let _ = started.send(());
+            }
+            Box::pin(async move {
+                cancel.cancelled().await;
+                Err(FetchError::Aborted)
+            })
+        }
+    }
+
+    /// Answers the built-in engine as the decision and leaves the download to the fill under test.
+    struct PinnedDecision(Arc<dyn EngineCreation>);
+
+    impl EngineCreation for PinnedDecision {
+        fn decide_creation(&self, _app_id: &str) -> BoxFuture<Result<Value, String>> {
+            let pin = self.0.current_pin_id();
+            ready(Ok(
+                json!({ "decision": { "kind": "pinned", "pin": { "id": pin } } }),
+            ))
+        }
+        fn current_pin_id(&self) -> String {
+            self.0.current_pin_id()
+        }
+        fn ensure(&self, pin: &str, app: &str, cancel_id: &str) -> BoxFuture<EngineDownload> {
+            self.0.ensure(pin, app, cancel_id)
+        }
+    }
+
+    /// No bottle is there, and the run ends before one is made.
+    struct MissingBottles;
+
+    impl Bottles for MissingBottles {
+        fn is_ready(&self, _bottle: &str) -> bool {
+            false
+        }
+        fn provision(
+            &self,
+            _request: ProvisionRequest,
+        ) -> BoxFuture<Result<ProvisionAnswer, String>> {
+            panic!("a cancelled download makes no bottle")
+        }
+        fn discard(&self, _bottle: &str) -> BoxFuture<Result<bool, String>> {
+            panic!("no bottle was made")
+        }
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_run_cancels_its_built_in_engine_download() {
+        let home = FakeHome::new("bridge-orchestrator");
+        let root = home.root();
+        let (started, on_start) = tokio::sync::oneshot::channel();
+        let engine = Arc::new(
+            EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                Arc::new(SystemClock),
+                EnginePlatform::Mac,
+                EnginePaths {
+                    app_folder: root.to_path_buf(),
+                    user_data: root.join("userData"),
+                    tools_path: root.join("tools"),
+                    user_home: root.join("home"),
+                    temp: root.join("temp"),
+                },
+                Shutdown::new(),
+            )
+            .with_online(true)
+            .with_fetch(Arc::new(HangingFetch {
+                started: Mutex::new(Some(started)),
+            })),
+        );
+        let mut sources = sources(root, Arc::new(FakeCm::default()));
+        sources.engine = Arc::new(move || Some(Arc::clone(&engine)));
+        let mut ctx = ctx_over(sources);
+        assert!(!ctx.creation.current_pin_id().is_empty());
+        ctx.creation = Arc::new(PinnedDecision(Arc::clone(&ctx.creation)));
+        ctx.bottles = Arc::new(MissingBottles);
+
+        let run = cancel::begin("7613");
+        let cancelled = async {
+            on_start.await.expect("the download started");
+            assert!(cancel::cancel_app("7613"));
+        };
+        let both = async { tokio::join!(run_install(&ctx, &run, run_args()), cancelled) };
+        let (answer, ()) = tokio::time::timeout(Duration::from_secs(20), both)
+            .await
+            .expect("the cancel ended the download");
+        assert_eq!(answer, json!({ "status": "abort" }));
+    }
+
+    /// Records the engine ops the bottle context asks for and answers each as failed.
+    #[derive(Default)]
+    struct RecordedEngine {
+        ops: Mutex<Vec<String>>,
+    }
+
+    impl BridgeEngine for RecordedEngine {
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            self.ops.lock().unwrap().push(op.to_string());
+            Err(format!("{op}:fake"))
+        }
+    }
+
+    #[tokio::test]
+    async fn the_bottle_port_runs_over_the_installed_bottle_context() {
+        let home = FakeHome::new("bridge-orchestrator");
+        let name = "GameLibSteamBridge-7614";
+        let request = || ProvisionRequest {
+            bottle_name: name.to_string(),
+            ..ProvisionRequest::default()
+        };
+        let not_ready = gamelib_steambridge::ops::NOT_READY.to_string();
+
+        let before = ctx_over(sources(home.root(), Arc::new(FakeCm::default())));
+        assert!(before
+            .bottles
+            .provision(request())
+            .await
+            .is_err_and(|e| e == not_ready));
+        assert_eq!(before.bottles.discard(name).await, Err(not_ready));
+
+        let engine = Arc::new(RecordedEngine::default());
+        let mut sources = sources(home.root(), Arc::new(FakeCm::default()));
+        let user_home = sources.user_home.clone();
+        sources.bottle = found(BottleCtx::new(
+            engine.clone(),
+            user_home.clone(),
+            Shutdown::new(),
+        ));
+        let ctx = ctx_over(sources);
+        assert!(!ctx.bottles.is_ready(name));
+        let dir = gamelib_steaminstall::bridge_facts::bottle_dir(&user_home, name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cxbottle.conf"), b"").unwrap();
+        assert!(ctx.bottles.is_ready(name));
+
+        assert!(ctx.bottles.provision(request()).await.is_ok());
+        assert_eq!(ctx.bottles.discard(name).await, Ok(false), "not made here");
+        ctx.fan_out.cancel_provision("provision-7614");
+        let asked = || {
+            let ops = engine.ops.lock().unwrap();
+            ops.iter().any(|op| op == "engine_bottle_cancel_create")
+        };
+        for _ in 0..500 {
+            if asked() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(asked(), "{:?}", engine.ops.lock().unwrap());
+    }
+
+    #[tokio::test]
+    async fn verify_and_update_run_over_the_installed_contexts() {
+        let home = FakeHome::new("bridge-orchestrator");
+        let verify = || VerifyArgs {
+            app_id: "7615".to_string(),
+            running: false,
+            busy: false,
+            bottle_settings: None,
+            redist_skipped: Some("none".to_string()),
+        };
+        let update = || -> UpdateArgs {
+            serde_json::from_value(
+                json!({ "appId": "7615", "running": false, "redistSkipped": "none" }),
+            )
+            .expect("update args")
+        };
+        let token = CancellationToken::new;
+        let not_ready = Err(gamelib_steambridge::ops::NOT_READY.to_string());
+
+        let before = ctx_over(sources(home.root(), Arc::new(FakeCm::default())));
+        assert_eq!(
+            before.maintenance.verify(verify(), token()).await,
+            not_ready
+        );
+        assert_eq!(
+            before.maintenance.update(update(), token()).await,
+            not_ready
+        );
+
+        let mut sources = sources(home.root(), Arc::new(FakeCm::default()));
+        sources.bridge = found(crate::steambridge_dispatch::bridge_ctx(
+            home.root(),
+            home.root().join("steam_api.dll"),
+            home.root().join("steam_api64.dll"),
+        ));
+        sources.install = found(linux_install_ctx(Arc::new(Frames::default()), home.root()));
+        sources.maintenance = found(crate::steambridge_dispatch::maintenance_ctx());
+        let ctx = ctx_over(sources);
+        assert_eq!(
+            ctx.maintenance.verify(verify(), token()).await,
+            Err("steambridge_verify:not-macos".to_string())
+        );
+        assert_eq!(
+            ctx.maintenance.update(update(), token()).await,
+            Err("steambridge_update:not-macos".to_string())
+        );
     }
 }
