@@ -316,9 +316,15 @@ pub(crate) fn get_default_save_path(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> N
     })
 }
 
+/// The native `getInstallFolderSize` handler (slice `app-shell`): not implemented yet.
+pub(crate) fn get_install_folder_size(_ctx: Arc<NativeCtx>, _args: Vec<Value>) -> NativeFuture {
+    Box::pin(std::future::ready(Err("unimplemented".to_string())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gamelib_testutil::FakeHome;
     use serde_json::json;
 
     /// The cases the sidecar's `assertOpenableExternalUrl` test also reads.
@@ -720,6 +726,135 @@ mod tests {
         assert_eq!(
             unix_documents_dir(true, home, None, None, no_file),
             PathBuf::from("/home/u/Documents")
+        );
+    }
+
+    /// Drive `getInstallFolderSize` over a host that does nothing.
+    fn install_size(args: &[Value]) -> Result<Value, String> {
+        struct NoHost;
+        impl NativeHost for NoHost {
+            fn open_url(&self, _url: String) {}
+            fn reveal_path(&self, _path: String) {}
+        }
+        let ctx = Arc::new(NativeCtx::for_tests(Arc::new(NoHost), None));
+        tauri::async_runtime::block_on(get_install_folder_size(ctx, args.to_vec()))
+    }
+
+    /// `<root>/Game` holding 1000 bytes at the top and 234 in a nested folder.
+    fn installed_game(root: &Path) {
+        let nested = root.join("Game").join("data");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(root.join("Game").join("a.bin"), vec![0u8; 1000]).unwrap();
+        std::fs::write(nested.join("b.bin"), vec![0u8; 234]).unwrap();
+    }
+
+    #[test]
+    fn install_folder_size_rejects_bad_args_without_echoing_them() {
+        let secret = "SENTINEL-path-9f3a";
+        let long = format!("/{}", "a".repeat(4096));
+        let cases: [(Vec<Value>, &str, &str); 8] = [
+            (vec![], "(args)", "invalid_type"),
+            (vec![json!(secret)], "(args)", "invalid_type"),
+            (
+                vec![json!(secret), json!("Game"), json!(secret)],
+                "(args)",
+                "too_big",
+            ),
+            (vec![json!(7), json!("Game")], "0", "invalid_type"),
+            (vec![json!(secret), Value::Null], "1", "invalid_type"),
+            (vec![json!(""), json!("Game")], "0", "too_small"),
+            (vec![json!(secret), json!("")], "1", "too_small"),
+            (vec![json!(long), json!("Game")], "0", "too_big"),
+        ];
+        for (args, path, code) in cases {
+            let err = install_size(&args).unwrap_err();
+            assert!(err.starts_with(IPC_INVALID_ARGS_MARKER), "{err}");
+            assert!(err.contains("getInstallFolderSize"), "{err}");
+            assert!(err.contains(&format!("\"{path}\"")), "{path}: {err}");
+            assert!(err.contains(code), "{code}: {err}");
+            assert!(!err.contains(secret), "a value leaked into {err}");
+        }
+        // The second argument is capped the same way, and 4096 units are still accepted.
+        let err = install_size(&[json!("/x"), json!("a".repeat(4097))]).unwrap_err();
+        assert!(err.contains("too_big"), "{err}");
+        let longest = format!("/{}", "a".repeat(4095));
+        assert_eq!(install_size(&[json!(longest), json!("Game")]), Ok(Value::Null));
+    }
+
+    #[test]
+    fn install_folder_size_sums_the_files_of_the_game_folder_and_its_subfolders() {
+        let home = FakeHome::new("installsize");
+        installed_game(home.root());
+        // A sibling of the game folder is not counted.
+        std::fs::write(home.root().join("other.bin"), vec![0u8; 50]).unwrap();
+        assert_eq!(
+            install_size(&[json!(home.root()), json!("Game")]),
+            Ok(json!(1234))
+        );
+    }
+
+    #[test]
+    fn install_folder_size_is_zero_for_an_empty_folder() {
+        let home = FakeHome::new("installsize");
+        std::fs::create_dir(home.root().join("Game")).unwrap();
+        assert_eq!(
+            install_size(&[json!(home.root()), json!("Game")]),
+            Ok(json!(0))
+        );
+    }
+
+    #[test]
+    fn install_folder_size_is_null_for_a_missing_folder_or_a_plain_file() {
+        let home = FakeHome::new("installsize");
+        assert_eq!(
+            install_size(&[json!(home.root()), json!("Game")]),
+            Ok(Value::Null)
+        );
+        std::fs::write(home.root().join("Game"), b"not a folder").unwrap();
+        assert_eq!(
+            install_size(&[json!(home.root()), json!("Game")]),
+            Ok(Value::Null)
+        );
+    }
+
+    #[test]
+    fn install_folder_size_is_null_for_a_refused_path() {
+        let home = FakeHome::new("installsize");
+        // Real files sit where each refused spelling would lead, so null means it was refused.
+        installed_game(home.root());
+        let sub = home.root().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        let root = home.root().to_str().unwrap();
+        let sub = sub.to_str().unwrap();
+        let game = home.root().join("Game");
+        let refused: [(String, String); 6] = [
+            ("relative/path".into(), "Game".into()),
+            ("default".into(), "Game".into()),
+            (sub.into(), "../Game".into()),
+            (sub.into(), game.to_str().unwrap().into()),
+            (format!("{root}\0"), "Game".into()),
+            (root.into(), "Game\0".into()),
+        ];
+        for (path, name) in refused {
+            assert_eq!(
+                install_size(&[json!(path), json!(name)]),
+                Ok(Value::Null),
+                "{path:?} {name:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn install_folder_size_does_not_follow_a_symlinked_game_folder() {
+        let home = FakeHome::new("installsize");
+        installed_game(home.root());
+        let linked = home.root().join("linked");
+        std::fs::create_dir(&linked).unwrap();
+        std::os::unix::fs::symlink(home.root().join("Game"), linked.join("Game")).unwrap();
+        assert_eq!(
+            install_size(&[json!(linked), json!("Game")]),
+            Ok(Value::Null)
         );
     }
 }
