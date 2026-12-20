@@ -5,12 +5,14 @@
 //! described, and its accept/reject vectors are pinned, in
 //! `src/common/types/ipc/nativeChannels.json`.
 
+use crate::downloads_host::resolve_cancel_folder;
 use crate::gog_native::{check_save_locations, check_text, SaveLocationPaths};
 use crate::launch_dispatch::{launch_ctx, runner_host};
 use crate::legendary_dispatch::{legendary_ctx, wait_for_mirror_frames};
 use crate::native_router::{invalid_args, NativeCtx, NativeFuture, NativeHost, SendPayload};
 use crate::relay_commands::open_external_scheme_check;
 use crate::{gog_dispatch, shortcuts_dispatch};
+use gamelib_launch::move_install::{walk_size, TREE_SIZE_ENTRY_CAP};
 use gamelib_log::{Level, Prefix};
 use serde_json::{json, Value};
 use std::future::Future;
@@ -316,9 +318,60 @@ pub(crate) fn get_default_save_path(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> N
     })
 }
 
-/// The native `getInstallFolderSize` handler (slice `app-shell`): not implemented yet.
-pub(crate) fn get_install_folder_size(_ctx: Arc<NativeCtx>, _args: Vec<Value>) -> NativeFuture {
-    Box::pin(std::future::ready(Err("unimplemented".to_string())))
+/// The longest `getInstallFolderSize` argument, in UTF-16 code units.
+const INSTALL_FOLDER_TEXT_MAX_UTF16: usize = 4096;
+
+/// The arguments of `getInstallFolderSize`, `[installPath, folderName]`: two non-empty strings of at most
+/// [`INSTALL_FOLDER_TEXT_MAX_UTF16`] units. A rejection is the fixed invalid-args marker, never the value.
+fn parse_install_folder_size(args: &[Value]) -> Result<(String, String), String> {
+    let channel = "getInstallFolderSize";
+    let [install_path, folder_name] = args else {
+        return Err(if args.len() > 2 {
+            invalid_args(channel, &["(args)"], &["too_big"])
+        } else {
+            invalid_args(channel, &["(args)"], &["invalid_type"])
+        });
+    };
+    let max = INSTALL_FOLDER_TEXT_MAX_UTF16;
+    let install_path = check_text(channel, "0", install_path, 1, max)?;
+    let folder_name = check_text(channel, "1", folder_name, 1, max)?;
+    Ok((install_path.to_string(), folder_name.to_string()))
+}
+
+/// Stops the folder walk when the invoke future that started it is dropped.
+struct CancelWalkOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelWalkOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The native `getInstallFolderSize` handler (slice `app-shell`): the install dialog's "Installed" figure, the bytes in the
+/// folder the cancel dialog's "Delete Files" removes. Null for a refused path, a folder that is missing or is not a real
+/// directory (a symlinked one is not followed), or one that cannot be walked; a refusal is not logged, as the warning names
+/// the path. The walk is read-only, bounded and nothing waits on it at exit, so it takes no shutdown `Registrant`.
+pub(crate) fn get_install_folder_size(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let (install_path, folder_name) = parse_install_folder_size(&args)?;
+        // An empty default install path makes the literal `default` refuse: the dialog sends a real path.
+        let Ok(target) = resolve_cancel_folder(&install_path, &folder_name, "") else {
+            return Ok(Value::Null);
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let _stop = CancelWalkOnDrop(Arc::clone(&cancel));
+        let bytes = tauri::async_runtime::spawn_blocking(move || {
+            let root = std::fs::symlink_metadata(&target.folder).ok()?;
+            if !root.is_dir() {
+                return None;
+            }
+            walk_size(&target.folder, TREE_SIZE_ENTRY_CAP, &cancel)
+        })
+        .await
+        .ok()
+        .flatten();
+        Ok(bytes.map_or(Value::Null, |bytes| json!(bytes)))
+    })
 }
 
 #[cfg(test)]
@@ -778,7 +831,10 @@ mod tests {
         let err = install_size(&[json!("/x"), json!("a".repeat(4097))]).unwrap_err();
         assert!(err.contains("too_big"), "{err}");
         let longest = format!("/{}", "a".repeat(4095));
-        assert_eq!(install_size(&[json!(longest), json!("Game")]), Ok(Value::Null));
+        assert_eq!(
+            install_size(&[json!(longest), json!("Game")]),
+            Ok(Value::Null)
+        );
     }
 
     #[test]
