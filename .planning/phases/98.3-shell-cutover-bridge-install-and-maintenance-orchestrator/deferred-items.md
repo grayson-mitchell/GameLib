@@ -28,3 +28,13 @@ A fresh worktree also needs `pnpm build:sidecar-sea`, `pnpm exec vite build` and
   `store_dispatch::tests::store_frame_queue_high_water_is_logged_once_per_crossing_and_never_drops_a_frame`.
 - `storeManagers/steam/bridge/bridgeVerdict.ts` and `bridge/bridgeRoute.ts` have no production importer after 98.3-03;
   only their tests read them. No 98.3 plan names them for deletion.
+
+## Found by 98.3-08
+
+- TS `kill` no longer reaches a running bridge Verify (it did through the TS abort registry, `cancelOnAbort` ->
+  `steaminstall_cancel`). No Stop control shows during `repairing`, and exit still cancels through the shutdown token. The
+  plan that ports `kill` should call `gamelib_steambridge::orchestrate::cancel::cancel_app`.
+- `bridgeBottle.findBridgeInstallBottle` and `library/acfUpdateState.readAcfUpdateState` have no production caller after
+  98.3-08; only tests read them. Neither is a shim, so they were left.
+- A GOG repair with no credentials, or of a game that is not installed, answers stderr only, so it still notifies
+  "Finished Repairing". The TypeScript did the same; the goldens pin it.
