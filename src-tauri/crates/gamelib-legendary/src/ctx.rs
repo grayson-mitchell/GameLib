@@ -110,7 +110,8 @@ pub struct LibraryState {
     pub rev: u64,
 }
 
-/// What installing an EA or Ubisoft title needs from outside: fetching the launcher's installer and running it.
+/// What installing an EA or Ubisoft title needs from outside: fetching the launcher's installer, checking who signed
+/// it and running it.
 /// The production seam is [`LaunchInstaller`] (the engine's one `Fetch` download and `gamelib-launch`'s spawn-async
 /// port, a `Helper` child); a test replaces it with a scripted one. A failure is a fixed category, never an OS text,
 /// a URL or a path.
@@ -118,6 +119,11 @@ pub trait ThirdPartyInstaller: Send + Sync {
     /// Downloads `url` to `dest` (its folder exists). The engine's `Fetch::download` writes `<dest>.part` and
     /// renames it over `dest` only when complete, so `dest` never holds a half file.
     fn download<'a>(&'a self, url: &'a str, dest: &'a Path) -> SeamFuture<'a, Result<(), String>>;
+
+    /// The Authenticode signer of `program` once Windows has verified its signature and chain, as the leaf
+    /// certificate's simple display name. `Err` is a fixed category: `unsigned` (no signature, a broken one, or a
+    /// chain Windows does not trust) or `unchecked` (the check could not run, which is every host but Windows).
+    fn signer<'a>(&'a self, program: &'a Path) -> SeamFuture<'a, Result<String, String>>;
 
     /// Runs the installer to its end and answers its exit code (`None` for a run a signal, a timeout or a
     /// cancellation ended). `Err` when the program could not be started.
@@ -152,6 +158,11 @@ impl ThirdPartyInstaller for LaunchInstaller {
                 .map(|_| ())
                 .map_err(|e| e.to_string())
         })
+    }
+
+    fn signer<'a>(&'a self, _program: &'a Path) -> SeamFuture<'a, Result<String, String>> {
+        // Fails closed: nothing is verified here, so nothing is run on the strength of it.
+        Box::pin(async { Err("unchecked".to_string()) })
     }
 
     fn run<'a>(
