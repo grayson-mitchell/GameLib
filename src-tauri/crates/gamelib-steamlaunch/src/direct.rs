@@ -97,6 +97,10 @@ pub const NOTICE_FAILED: &str = "direct-launch-failed";
 /// frontend offers to play the game with Steam. Only the Mac-native direct launch sends it; the bridge keeps
 /// its own `direct-launch-needs-steam` toast (D-08).
 pub const NOTICE_EXIT_OFFER_PLAY: &str = "direct-launch-exit-offer-play";
+/// The notice a Steam claim pushes after an early exit while Launch without Steam is still on (90.5-12,
+/// D-07 case (a)): the frontend's dialog switches to offering to turn the setting off. Mac-native only; the
+/// Rust sends nothing after it (D-09).
+pub const NOTICE_EXIT_OFFER_SETTING_OFF: &str = "direct-launch-exit-offer-setting-off";
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -1287,11 +1291,13 @@ pub fn report_early_exit(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, elaps
     push_notice(ctx, host, app_id, NOTICE_EXIT_OFFER_PLAY);
 }
 
-/// What an early exit hands the follow (90.5-10): the offer to play, called by the follow when nothing took
-/// the launch over. 90.5-12 adds the claim and takeover hooks beside it.
+/// What an early exit hands the follow (90.5-10, 90.5-12): the offer to play, called by the follow when
+/// nothing took the launch over, and the hooks for the two ways something did.
 pub struct EarlyExitHooks {
     /// Pushes [`NOTICE_EXIT_OFFER_PLAY`] for the game.
     pub offer_play: Box<dyn FnOnce() + Send + 'static>,
+    /// Steam claimed the game (RunningAppID): offers turning Launch without Steam off while it is on.
+    pub on_claim: Box<dyn FnOnce() + Send + 'static>,
 }
 
 /// The hooks an early exit gives the follow for `app_id`.
@@ -1301,11 +1307,25 @@ pub fn early_exit_hooks(
     app_id: &str,
     elapsed_ms: u64,
 ) -> EarlyExitHooks {
-    let ctx = ctx.clone();
-    let host = Arc::clone(host);
-    let app_id = app_id.to_string();
+    let offer_play = {
+        let (ctx, host, app_id) = (ctx.clone(), Arc::clone(host), app_id.to_string());
+        Box::new(move || report_early_exit(&ctx, &host, &app_id, elapsed_ms))
+    };
+    let on_claim = {
+        let (ctx, host, app_id) = (ctx.clone(), Arc::clone(host), app_id.to_string());
+        Box::new(move || {
+            // Read when the claim fires, so a turn-off the user already made is respected (T-90.5-27).
+            if ctx.store.launch_without_steam(&app_id) {
+                log::info!(
+                    "launch without Steam: appId {app_id}: Steam claimed the game with the setting still on; offering to turn it off"
+                );
+                push_notice(&ctx, &host, &app_id, NOTICE_EXIT_OFFER_SETTING_OFF);
+            }
+        })
+    };
     EarlyExitHooks {
-        offer_play: Box::new(move || report_early_exit(&ctx, &host, &app_id, elapsed_ms)),
+        offer_play,
+        on_claim,
     }
 }
 
@@ -1413,8 +1433,9 @@ pub fn launch_mac_native_without_steam(
                 log::info!(
                     "launch without Steam: appId {app_id}: the offer to play waits for the follow"
                 );
-                handoff.on_no_successor =
-                    Some(early_exit_hooks(&ctx, &host, &app_id, elapsed_ms).offer_play);
+                let hooks = early_exit_hooks(&ctx, &host, &app_id, elapsed_ms);
+                handoff.on_no_successor = Some(hooks.offer_play);
+                handoff.on_claim = Some(hooks.on_claim);
             }
             let kind = if early {
                 FollowKind::Early

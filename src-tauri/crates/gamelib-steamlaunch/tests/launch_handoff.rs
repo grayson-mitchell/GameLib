@@ -1050,6 +1050,48 @@ fn stop_during_the_follow_offers_nothing_more() {
     assert_eq!(rig.notice_kinds(), Vec::<String>::new());
 }
 
+/// D-07 case (a): Steam claims the game on the first pass after the early exit while Launch without Steam
+/// is still on: the dialog is offered turning the setting off, once, however long the claim lasts.
+#[test]
+fn claim_with_the_setting_on_offers_turning_it_off() {
+    let rig = rig_with(
+        "910040",
+        vec![vec![]],
+        vec![true, true, true, false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910040".to_string());
+    rig.launch("910040");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910040");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-offer-setting-off"],
+        "one turn-off offer, no offer to play"
+    );
+}
+
+/// D-07: the game's processes showed before the claim; the claim still offers turning the setting off.
+#[test]
+fn pids_then_claim_still_offers_turning_it_off() {
+    let rig = rig_with(
+        "910041",
+        vec![vec![77], vec![]],
+        vec![false, true, true, false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910041".to_string());
+    rig.launch("910041");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910041");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-offer-setting-off"]
+    );
+}
+
 /// A follow that cannot start (a watch for the appId already runs): the exit sends `done`, then the offer
 /// to play at once, as a game with no follow host would.
 #[test]
