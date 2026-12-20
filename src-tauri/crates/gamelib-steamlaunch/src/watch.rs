@@ -43,11 +43,11 @@
 //! `cancelSteamLaunchWatch`. The registry is the per-boot one in [`StopHost`], shared by Stop and the
 //! watch ([`WatchHost`] wraps that host).
 //!
-//! Recorded TS behaviours kept (D-18, 90.2-02's quirks 7 to 10): a win32 watch with no install folder
-//! sends no frame (the claim lands after the run has finished, so the late decision is dropped and the
-//! claim is released `false`); a claim that lands after the decide wait still sends `launching`; a posix
-//! relaunch while playing sends a second `playing`. (A game already running at Play on posix used to end
-//! the watch at its first look and send nothing; 90.3-09 follows it instead.)
+//! Recorded TS behaviours kept (D-18, 90.2-02's quirks 8 to 10): a claim that lands after the decide
+//! wait still sends `launching`; a posix relaunch while playing sends a second `playing`. (A game
+//! already running at Play on posix used to end the watch at its first look and send nothing; 90.3-09
+//! follows it instead.) (261220-kcl: a win32 watch whose install folder does not resolve now decides as
+//! the claim lands, so it sends `[launching, done]` like posix; it used to send nothing.)
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -789,10 +789,8 @@ impl Watch {
         }
         let folder = stop::resolve_install_folder(&self.ctx, &self.host.stop, &self.app_id);
         if let Some(ticket) = ticket {
-            if folder.is_none() {
-                // The run is over before the claim's decision: it may send nothing (quirk 7).
-                self.handle.state().finished = true;
-            }
+            // win32 decides as soon as the claim lands, folder or not; a claim that lands after the
+            // run has ended sends nothing.
             let me = self.clone();
             ticket.when_landed(Box::new(move |_| me.decide_launching()));
         }
