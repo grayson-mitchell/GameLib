@@ -1672,6 +1672,37 @@ fn another_stores_install_inside_the_old_folder_refuses_the_move() {
     assert!(rig.mover.calls().is_empty(), "{:?}", rig.mover.calls());
 }
 
+/// T-98.2-40: legendary records an installed DLC on its own, at the base game's folder. That record is part of the game
+/// being moved, not another one; a record there that is not a DLC is another game.
+#[test]
+fn the_games_own_dlc_record_does_not_refuse_the_move() {
+    let top = golden_of(TRACER).to_value();
+    let old = format!("/Games/Oracle/{APP}");
+    for is_dlc in [true, false] {
+        let rig = rig(&top);
+        rig.ctx.library().installed_games.insert(
+            "oracleExtra".to_string(),
+            Json::from(json!({ "install_path": old, "is_dlc": is_dlc })),
+        );
+        let new_base = rig.expand("<HOME>/Moved");
+        let got = dispatch_sync(
+            OP,
+            &[
+                json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
+                host(),
+            ],
+            &rig.ctx,
+        )
+        .unwrap();
+        if is_dlc {
+            assert_eq!(got, json!({ "status": "done" }));
+        } else {
+            assert_eq!(got["status"], json!("error"), "{got}");
+            assert!(rig.mover.calls().is_empty(), "{:?}", rig.mover.calls());
+        }
+    }
+}
+
 /// D-48 D: legendary could not record the new path, so the files are moved back, the record is put back, and the
 /// answer is an error (the replay compares the whole case; this reads the outcome).
 #[test]
