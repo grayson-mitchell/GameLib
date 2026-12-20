@@ -1120,6 +1120,21 @@
             "confirmMessage": "This starts the game directly, without the Steam client. For this session there is no Steam Cloud sync, no playtime tracking, no achievements and no Steam overlay.",
             "description": "Starts the game directly: no Steam Cloud sync, no playtime tracking, no achievements and no Steam overlay.",
             "drmBadge": "Not available: this game uses Steam DRM, which needs the Steam app.",
+            "exitDialog": {
+                "failed": "Couldn't turn off Launch without Steam for {{game}}. Try again from its settings.",
+                "offerPlay": {
+                    "body": "{{game}} closed right after it started without Steam, so it probably needs the Steam app. Play it with Steam? This turns off Launch without Steam for this game.",
+                    "confirm": "Play with Steam",
+                    "decline": "Not now",
+                    "title": "{{game}} closed right after starting"
+                },
+                "settingOff": {
+                    "body": "{{game}} needed the Steam app, so Steam started it. Turn off Launch without Steam for this game so it starts through Steam next time?",
+                    "confirm": "Turn off Launch without Steam",
+                    "decline": "Keep it on",
+                    "title": "Steam is running {{game}}"
+                }
+            },
             "failed": "Could not launch {{game}} without Steam.",
             "label": "Launch without Steam",
             "needsSteam": "{{game}} closed right after starting without Steam, so it probably needs the Steam app. If Launch without Steam is on for this game, turn it off in its settings: Run > Launch without Steam.",
