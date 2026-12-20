@@ -119,15 +119,12 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
     ]
   ),
   // 98.3-12 (2026-12-21): the TS 32-bit recovery is deleted (the offer is the shell's). It was the last sender of the
-  // recovery uninstall, of the Mach-O probe and, with the TS known-fix seed, of the library owner's Mac arch wire.
+  // recovery uninstall (retired here too), of the Mach-O probe and, with the TS known-fix seed, of the library owner's
+  // Mac arch wire.
   ...owned(
     '98.3',
-    'TS 32-bit recovery deleted 98.3-12; the shell runs the offer: retired by 98.3-12 (uninstall) and 98.3-15',
-    [
-      'RUST_APP_UNINSTALL',
-      'RUST_STEAMPOLL_MAC_ARCH_VERDICT',
-      'RUST_STEAMLIB_MAC_ARCH'
-    ]
+    'TS 32-bit recovery deleted 98.3-12; the shell runs the offer: retired by 98.3-15',
+    ['RUST_STEAMPOLL_MAC_ARCH_VERDICT', 'RUST_STEAMLIB_MAC_ARCH']
   ),
   // No sender before Phase 98 and no owner's TypeScript left to wait for: 98.5 removes the sidecar, which ends the wire.
   ...owned(
@@ -281,7 +278,8 @@ describe('rustInvoke orphan census (98-13)', () => {
     // 98.2-22 (2026-12-20): 190 -> 186, the four update-list channels retired; the census reads 187.
     // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache channels retired; the census reads 183.
     // 98.3-07 (2026-12-21): 182 -> 181, downloads_run_settled retired; the census reads 182.
-    expect(channels.length).toBeGreaterThan(181)
+    // 98.3-12 (2026-12-21): 181 -> 180, app_uninstall retired; the census reads 181.
+    expect(channels.length).toBeGreaterThan(180)
     expect(sources.length).toBeGreaterThan(500)
   })
 

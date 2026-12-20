@@ -182,7 +182,6 @@ import {
   RUST_WAKE_LOCK_START,
   RUST_WAKE_LOCK_STOP,
   RUST_WINDOWS_SHELL_FOLDER_READ,
-  RUST_APP_UNINSTALL,
   type RustInvokeChannel
 } from '../sidecarTransport'
 
@@ -505,20 +504,6 @@ const knownFixEnvMap = (title: string) =>
 const gogSaveLocation = z
   .object({ name: z.string(), location: z.string() })
   .strict()
-
-/**
- * 98.2-10: the one object `app_uninstall` is sent: what the renderer's `uninstall` carries, by name. Temporary: 98.3
- * retires it with the recovery flow that is its only sender.
- */
-const appUninstallRequest = z
-  .object({
-    appName: z.string(),
-    runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam']),
-    shouldRemovePrefix: z.boolean(),
-    shouldRemoveSetting: z.boolean()
-  })
-  .strict()
-  .meta({ title: 'request' })
 
 export const rustInvokeArgs = {
   // ---- Keychain
@@ -1542,8 +1527,7 @@ export const rustInvokeArgs = {
   [RUST_DOWNLOADS_ENQUEUE]: z.tuple([downloadsQueueElement]),
   [RUST_DOWNLOADS_INFO]: empty,
   [RUST_DOWNLOADS_IS_RUNNING]: empty,
-  [RUST_DOWNLOADS_MARK_QUITTING]: empty,
-  [RUST_APP_UNINSTALL]: z.tuple([appUninstallRequest])
+  [RUST_DOWNLOADS_MARK_QUITTING]: empty
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

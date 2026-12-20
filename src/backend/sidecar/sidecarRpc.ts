@@ -63,7 +63,6 @@ import {
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_REPAIR,
   RUST_NILE_UPDATE,
-  RUST_APP_UNINSTALL,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_DIALOG_MESSAGE,
   RUST_INVOKE_CHANNELS,
@@ -333,6 +332,8 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * Forty-seventh (98.2-10): `app_uninstall`, the recovery flow's whole uninstall (a store run, then the guarded removals).
  * The shell's body holds an `app-uninstall` registrant for exactly its run and each step bounds or ends on shutdown; a
  * store uninstall has no time bound of its own. Temporary, retired in 98.3.
+ *
+ * 98.3-12: `app_uninstall` is retired (the 32-bit recovery is the shell's and uninstalls in process).
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_MESSAGE,
@@ -374,8 +375,7 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_REPAIR,
-  RUST_NILE_UPDATE,
-  RUST_APP_UNINSTALL
+  RUST_NILE_UPDATE
 ]
 
 /**

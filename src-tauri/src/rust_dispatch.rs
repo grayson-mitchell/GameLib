@@ -301,7 +301,5 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::WindowsShellFolderRead => {
             shortcuts_dispatch::rpc_windows_shell_folder_read(args)
         }
-        // 98.2-10: the macOS 32-bit recovery flow's uninstall. Temporary, retired in 98.3.
-        RustInvokeChannel::AppUninstall => uninstall_native::rpc_app_uninstall(args),
     }
 }
