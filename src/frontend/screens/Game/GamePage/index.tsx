@@ -209,6 +209,12 @@ const GamePageContent = React.memo(function GamePageContent({
     !legendaryGame?.isUbisoftManaged
   const isOffline = connectivity.status !== 'online'
   const notPlayableOffline = isOffline && !gameInfo.canRunOffline
+  // The inputs of the install-info ask, as primitives for its effect.
+  const hasStatusValue = Boolean(status)
+  const { thirdPartyManagedApp } = gameInfo
+  const installInfoPlatform =
+    gameInfo.install?.platform ||
+    (gameInfo.is_mac_native && isMac ? 'Mac' : 'Windows')
 
   const backToLibraryLabel = tGamelib(
     'gamelib:gamepage.backToLibrary',
@@ -296,48 +302,59 @@ const GamePageContent = React.memo(function GamePageContent({
     isMoving
   ])
 
+  // quick 261220-gss: one ask per title and platform per page open. The
+  // dependencies are primitives, so a new gameInfo or library object asks nothing.
+  useEffect(() => {
+    let superseded = false
+    if (
+      hasStatusValue &&
+      hasCapability(runner, 'hasStoreCatalog') &&
+      !hasCapability(runner, 'installManagedExternally') &&
+      !notSupportedGame &&
+      !notInstallable &&
+      !thirdPartyManagedApp &&
+      !isOffline
+    ) {
+      getInstallInfo(appName, runner, installInfoPlatform)
+        .then((info) => {
+          if (superseded) return
+          if (!info) {
+            throw new Error('Cannot get game info')
+          }
+          if (
+            info.manifest &&
+            info.manifest.disk_size === 0 &&
+            info.manifest.download_size === 0
+          ) {
+            setNotInstallable(true)
+            return
+          }
+          setGameInstallInfo(info)
+        })
+        .catch((error) => {
+          if (superseded) return
+          console.error(error)
+          window.api.logError(`${`${error}`}`)
+          setHasError({ error: true, message: `${error}` })
+        })
+    }
+    return () => {
+      superseded = true
+    }
+  }, [
+    appName,
+    runner,
+    installInfoPlatform,
+    hasStatusValue,
+    thirdPartyManagedApp,
+    notSupportedGame,
+    notInstallable,
+    isOffline
+  ])
+
   useEffect(() => {
     const updateConfig = async () => {
       if (gameInfo && status) {
-        const {
-          install,
-          thirdPartyManagedApp,
-          is_mac_native = undefined
-        } = { ...gameInfo }
-
-        const installPlatform =
-          install.platform || (is_mac_native && isMac ? 'Mac' : 'Windows')
-
-        if (
-          hasCapability(runner, 'hasStoreCatalog') &&
-          !hasCapability(runner, 'installManagedExternally') &&
-          !notSupportedGame &&
-          !notInstallable &&
-          !thirdPartyManagedApp &&
-          !isOffline
-        ) {
-          getInstallInfo(appName, runner, installPlatform)
-            .then((info) => {
-              if (!info) {
-                throw new Error('Cannot get game info')
-              }
-              if (
-                info.manifest &&
-                info.manifest.disk_size === 0 &&
-                info.manifest.download_size === 0
-              ) {
-                setNotInstallable(true)
-                return
-              }
-              setGameInstallInfo(info)
-            })
-            .catch((error) => {
-              console.error(error)
-              window.api.logError(`${`${error}`}`)
-              setHasError({ error: true, message: `${error}` })
-            })
-        }
-
         try {
           const gameSettings = await window.api.requestGameSettings(appName)
           setGameSettings(gameSettings)

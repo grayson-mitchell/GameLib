@@ -125,7 +125,7 @@ describe('GamePage install info', () => {
     await pushEpicLibrary(game())
 
     expect(getInstallInfoCalls).toHaveLength(1)
-    expect(getInstallInfoCalls[0].slice(0, 3)).toEqual([
+    expect(getInstallInfoCalls[0]?.slice(0, 3)).toEqual([
       'kib',
       'legendary',
       'Windows'
@@ -146,9 +146,11 @@ describe('GamePage install info', () => {
     await pushEpicLibrary(installed)
 
     expect(getInstallInfoCalls.length).toBeGreaterThan(before)
-    expect(
-      getInstallInfoCalls[getInstallInfoCalls.length - 1].slice(0, 3)
-    ).toEqual(['kib', 'legendary', 'Mac'])
+    expect(getInstallInfoCalls.at(-1)?.slice(0, 3)).toEqual([
+      'kib',
+      'legendary',
+      'Mac'
+    ])
   })
 
   it('Test 3: offline asks nothing, going online asks once', async () => {
