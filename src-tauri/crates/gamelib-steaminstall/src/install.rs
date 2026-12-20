@@ -17,7 +17,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
 use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
@@ -34,7 +34,9 @@ use crate::errors::{
 use crate::helper::{request_install_app, InstallAppOutcome};
 use crate::host::guard_install_root;
 use crate::job::{download_steam_depots, random_job_id, DownloadOpts};
-use crate::location::{resolve_steam_install_target, resolve_steam_library_root, LocationError};
+use crate::location::{
+    resolve_steam_install_target, resolve_steam_library_root, InstallTarget, LocationError,
+};
 use crate::plan::{CancelToken, PlanOpts};
 use crate::ports::{Acquired, InstallCm, InstallCtx, LibOwner};
 use crate::update::{bridge_bottle_name, poll_roots, UpdateSettings};
@@ -679,6 +681,82 @@ pub fn install_with(
     answer
 }
 
+/// How the target resolve ended for [`resolve_target_or_cancel`].
+enum TargetWait {
+    Resolved(Result<InstallTarget, LocationError>),
+    /// The run's cancel landed first; the read, if one is still out, was abandoned.
+    Cancelled,
+}
+
+/// What the target-resolve waiter hears: the read's answer, or the run's cancel.
+enum TargetEvent {
+    Reply(Result<InstallTarget, LocationError>),
+    Cancelled,
+}
+
+/// `resolve_steam_install_target`, waited on for its reply or the run's cancel, whichever comes first
+/// (a reply wins when both are ready). The resolve runs on a thread named `steaminstall-target-<appId>`
+/// (the id is digits only, checked in `install_with`) and answers over a bounded channel. A cancel
+/// does not wait out the PICS read: the install ends as an abort at once, and the abandoned thread
+/// finishes on the read's own bound and its send fails silently. That thread holds no shutdown
+/// registrant (the run's registrant, held by `install_with`, covers the run; nothing the abandoned read
+/// does is durable), so exit never waits for it. A thread that cannot start falls back to the inline
+/// resolve. The cancel listener is registered before `is_cancelled` is read, so a cancel is never lost
+/// between the two.
+fn resolve_target_or_cancel(
+    ctx: &InstallCtx,
+    slot: &RunSlot,
+    default_steam_path: &str,
+    app_id: &str,
+    override_path: Option<&str>,
+) -> TargetWait {
+    let (tx, rx) = mpsc::sync_channel::<TargetEvent>(2);
+    let cancel_tx = tx.clone();
+    let _listener = slot.cancel.on_cancel(move || {
+        let _ = cancel_tx.send(TargetEvent::Cancelled);
+    });
+    if slot.cancel.is_cancelled() {
+        return TargetWait::Cancelled;
+    }
+    let worker = {
+        let ctx = ctx.clone();
+        let default_steam_path = default_steam_path.to_string();
+        let app_id = app_id.to_string();
+        let override_path = override_path.map(str::to_string);
+        std::thread::Builder::new()
+            .name(format!("steaminstall-target-{app_id}"))
+            .spawn(move || {
+                let _ = tx.send(TargetEvent::Reply(resolve_steam_install_target(
+                    &ctx,
+                    &default_steam_path,
+                    &app_id,
+                    override_path.as_deref(),
+                )));
+            })
+    };
+    if worker.is_err() {
+        log::warn!(
+            "SteamGame: the target-resolve thread for appId {app_id} did not start; resolving inline"
+        );
+        return TargetWait::Resolved(resolve_steam_install_target(
+            ctx,
+            default_steam_path,
+            app_id,
+            override_path,
+        ));
+    }
+    match rx.recv() {
+        Ok(TargetEvent::Reply(resolved)) => TargetWait::Resolved(resolved),
+        Ok(TargetEvent::Cancelled) => match rx.try_recv() {
+            Ok(TargetEvent::Reply(resolved)) => TargetWait::Resolved(resolved),
+            _ => TargetWait::Cancelled,
+        },
+        // The resolve panicked: surface it as the inline call would, so the op's panic guard and the
+        // lease guard see it as before.
+        Err(_) => panic!("the install target resolve panicked"),
+    }
+}
+
 /// `runNativeDepotDownload` after the in-flight registration: answers `{ result, handoff? }`.
 fn run_native(
     ctx: &InstallCtx,
@@ -710,16 +788,20 @@ fn run_native(
     };
     let _lease = LeaseGuard::new(ctx.cm.clone(), lease_id);
 
-    // No outer bound here: every CM read inside the target resolve is bounded on its own, and the TS
-    // outer bound (2 x the PICS bound) existed only for a non-CM await, of which there is none.
-    let resolved = match resolve_steam_install_target(
+    // The target resolve reads PICS, each read on its own bound, so a cancel is not left to wait them
+    // out: `resolve_target_or_cancel` answers on whichever of the reply or the cancel comes first.
+    let resolved = match resolve_target_or_cancel(
         ctx,
+        slot,
         &settings.default_steam_path,
         app_id,
         args.install_args.path.as_deref(),
     ) {
-        Ok(resolved) => resolved,
-        Err(e) => return json!({ "result": location_error_result(&ctx.catalog, app_id, &e) }),
+        TargetWait::Cancelled => return json!({ "result": status("abort") }),
+        TargetWait::Resolved(Ok(resolved)) => resolved,
+        TargetWait::Resolved(Err(e)) => {
+            return json!({ "result": location_error_result(&ctx.catalog, app_id, &e) })
+        }
     };
     if resolved.installdir_fallback_used {
         log::warn!(

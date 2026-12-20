@@ -25,3 +25,15 @@ the Rust drops the outer bound because each read is bounded on its own.
 Pass the run's `CancelToken` into the target resolve and race each PICS read against it (the CM port would need a
 cancellable read, or the read could run on a helper thread the resolve stops waiting for). Pin it with a
 `single_flight.rs` case whose target read never answers.
+
+## Resolution 2026-12-21: fixed in 90.5-02
+
+Re-checked first (D-06): `run_native` checked `slot.is_aborted()` only after `resolve_steam_install_target` returned,
+so a cancel waited out the PICS read bound.
+
+`install.rs` `resolve_target_or_cancel` runs the resolve on a thread named `steaminstall-target-<appId>` and waits for
+its reply or the slot's cancel (listener registered before `is_cancelled`; a reply wins a tie). A cancel answers
+`abort` at once; the abandoned read ends on its own bound and holds no shutdown registrant. A thread that cannot start
+falls back to the inline resolve. `tests/single_flight.rs` `cancel_during_a_target_read_that_never_answers` parks the
+read for good and asserts the install aborts well inside 2 s with no job and no breadcrumb. The golden
+`install_flow--abort-during-target-resolve` replays unchanged.

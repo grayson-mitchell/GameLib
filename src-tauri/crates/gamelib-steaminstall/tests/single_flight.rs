@@ -669,6 +669,41 @@ fn a_cancel_during_the_target_resolve_starts_no_job_and_releases_the_lease() {
     assert!(world.leases_released(), "{:?}", world.log());
 }
 
+/// 90.5-02 (todo steam-install-cancel-during-target-resolve-waits-out-the-pics-bound): the target read
+/// is parked and never answers until the test ends, as a silent PICS read would. The cancel ends the
+/// install at once as an abort, instead of after the read's own bound.
+#[test]
+fn cancel_during_a_target_read_that_never_answers() {
+    let _serial = serial();
+    let world = World::new(9133, JobCancel::Honour);
+    let ctx = world.ctx();
+    world.target.arm();
+    let run = world.spawn_install(&ctx);
+    world.target.wait_entered();
+    let cancelled_at = Instant::now();
+    assert!(cancel(&world.app));
+    // The read is still parked: the install must not be waiting on it.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !run.is_finished() {
+        assert!(
+            Instant::now() < deadline,
+            "the install is still waiting on a target read that never answers: {:?}",
+            world.log()
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let answer = run.join().expect("install");
+    assert!(cancelled_at.elapsed() < Duration::from_secs(2));
+    assert_eq!(status_of(&answer), "abort");
+    assert_eq!(world.count("depot_job_run"), 0);
+    assert_eq!(world.position("steamlib_resume:markStarted"), None);
+    assert_eq!(world.pushes(), ["begin", "aborted", "end"]);
+    assert!(world.leases_released(), "{:?}", world.log());
+    assert!(run_info(&world.app).is_none());
+    // Let the abandoned read finish so its thread does not outlive the test.
+    world.target.open();
+}
+
 #[test]
 fn a_cancel_raced_against_a_finished_job_reports_cancelled() {
     let _serial = serial();
