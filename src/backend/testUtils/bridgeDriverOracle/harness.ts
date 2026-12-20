@@ -54,7 +54,7 @@ import type { GameInfo, Runner } from 'common/types'
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
 
 /** The fixtures root of the crate that replays these families; `goldenIo` adds `golden/<family>`. */
-export const FIXTURES_ROOT = join(
+const FIXTURES_ROOT = join(
   REPO_ROOT,
   'src-tauri',
   'crates',
@@ -64,7 +64,7 @@ export const FIXTURES_ROOT = join(
 )
 
 /** `GAMELIB_WRITE_BRIDGE_DRIVER_GOLDEN=1` writes the goldens, anything else compares. */
-export function bridgeDriverGoldenMode(): GoldenMode {
+function bridgeDriverGoldenMode(): GoldenMode {
   return process.env.GAMELIB_WRITE_BRIDGE_DRIVER_GOLDEN === '1'
     ? 'write'
     : 'compare'
@@ -77,9 +77,9 @@ export function goldenOptions(): { root: string; mode: GoldenMode } {
 
 /** The synthetic app every driver case is about. */
 export const APP_ID = '730'
-export const TITLE = 'Oracle Game'
+const TITLE = 'Oracle Game'
 
-export interface RecordedRust {
+interface RecordedRust {
   channel: string
   args: unknown[]
   reply?: unknown
@@ -87,9 +87,9 @@ export interface RecordedRust {
 }
 
 /** A scripted reply: a value, or a function of the call's args (it may throw, or return a promise). */
-export type Reply = unknown
+type Reply = unknown
 
-export interface GoldenStep {
+interface GoldenStep {
   op: string
   input: unknown
   result: unknown
@@ -103,7 +103,7 @@ export interface GoldenStep {
   notifies?: { title: string; body: string }[]
 }
 
-export interface GoldenSeed {
+interface GoldenSeed {
   config: Record<string, unknown>
   library: Record<string, unknown> | null
   stores: Record<string, unknown>
@@ -124,7 +124,7 @@ export interface GoldenCase {
  * module the deletion schedules count: the product code (`installBridgeGame` through `installBottleOrBridge`, and the
  * rest) is imported by the recorder test alone.
  */
-export interface DriverHandle {
+interface DriverHandle {
   readonly appId: string
   readonly deps: ManagerDeps
   getGameInfo(): GameInfo
@@ -332,7 +332,9 @@ function createRig(
   }) as unknown as RequestRustInvoke
 
   const stores = createTestStores({}, createTestStoreRoot(userData))
-  const config = createTestGlobalConfig({})
+  const config = createTestGlobalConfig({
+    defaultSteamPath: join(home, 'Steam')
+  })
 
   const libraryGames: Partial<Record<Runner, GameInfo[]>> = {
     gog: [otherGame(home)]

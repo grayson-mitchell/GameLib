@@ -135,7 +135,9 @@
                 "dxvk": null
               },
               "fallbackPinId": "<CURRENT_PIN>",
-              "fallbackSettings": {},
+              "fallbackSettings": {
+                "defaultSteamPath": "<HOME>/Steam"
+              },
               "hintWineBins": [],
               "cancelId": "<id-3>"
             }
@@ -180,6 +182,7 @@
                 "protectedNames": []
               },
               "bottleSettings": {
+                "defaultSteamPath": "<HOME>/Steam",
                 "wineCrossoverBottle": "GameLibSteamBridge-730",
                 "winePrefix": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730",
                 "wineVersion": {

@@ -166,7 +166,9 @@
                 },
                 "wineCrossoverBottle": "GameLibSteamBridge-730"
               },
-              "fallbackSettings": {},
+              "fallbackSettings": {
+                "defaultSteamPath": "<HOME>/Steam"
+              },
               "registerSelection": true
             }
           ],
@@ -224,7 +226,9 @@
                 },
                 "wineCrossoverBottle": "GameLibSteamBridge-730"
               },
-              "fallbackSettings": {},
+              "fallbackSettings": {
+                "defaultSteamPath": "<HOME>/Steam"
+              },
               "registerSelection": true
             }
           ],

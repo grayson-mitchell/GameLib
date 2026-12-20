@@ -138,7 +138,9 @@
                 "dxvk": null
               },
               "fallbackPinId": "<CURRENT_PIN>",
-              "fallbackSettings": {},
+              "fallbackSettings": {
+                "defaultSteamPath": "<HOME>/Steam"
+              },
               "hintWineBins": [],
               "cancelId": "<id-3>"
             }

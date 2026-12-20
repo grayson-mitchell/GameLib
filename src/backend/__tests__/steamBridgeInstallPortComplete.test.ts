@@ -574,6 +574,9 @@ const KEPT = [
   `${GOLDEN}/bottle_remove/MANIFEST.json`,
   // 98.3-01: the driver-level families the bridge orchestrator replays (`golden_orchestrate_families.rs`).
   `${GOLDEN}/bridge_install/MANIFEST.json`,
+  `${GOLDEN}/bridge_maintenance/MANIFEST.json`,
+  `${GOLDEN}/native_orphan/MANIFEST.json`,
+  `${GOLDEN}/queue_handoff/MANIFEST.json`,
   // 96.3-01, 96.3-05, 96.3-07 and 96.3-08: the bottled Steam fallback goldens.
   `${GOLDEN}/bottled_facts/MANIFEST.json`,
   `${GOLDEN}/bottled_launch/MANIFEST.json`,

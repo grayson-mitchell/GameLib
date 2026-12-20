@@ -1,0 +1,117 @@
+{
+  "family": "native_orphan",
+  "case": "removal-refused-for-an-unplaceable-install-root",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {
+      "steam_metadata": {
+        "730": {
+          "title": "Oracle Game",
+          "mac_arch": "32"
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "remove_demoted_native_orphan",
+      "input": {
+        "appleSilicon": true
+      },
+      "result": {
+        "warnings": [
+          "SteamLibraryManager: removeSteamInstallCopy refused appId 730 source 'native': the installed copy's install root could not be placed (<HOME>/Steam/steamapps/HOARD)"
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "730",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "state": "installed",
+            "stateFlags": 4,
+            "installPath": "<HOME>/Steam/steamapps/HOARD",
+            "sizeOnDisk": "1024",
+            "buildid": "100"
+          }
+        },
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "730",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "state": "installed",
+            "stateFlags": 4,
+            "installPath": "<HOME>/Steam/steamapps/HOARD",
+            "sizeOnDisk": "1024",
+            "buildid": "100"
+          }
+        },
+        {
+          "channel": "steamlib_uninstall_observe",
+          "args": [
+            {
+              "appId": "730",
+              "source": "native",
+              "roots": {
+                "steamRoot": "<HOME>/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "bridgeAuthoritative": false
+            }
+          ],
+          "reply": {
+            "rev": 1,
+            "entry": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

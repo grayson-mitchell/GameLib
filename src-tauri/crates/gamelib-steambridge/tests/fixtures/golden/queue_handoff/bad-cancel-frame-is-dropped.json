@@ -1,0 +1,52 @@
+{
+  "family": "queue_handoff",
+  "case": "bad-cancel-frame-is-dropped",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "cancel",
+      "input": {
+        "frame": {
+          "runToken": "run-1",
+          "extra": true
+        }
+      },
+      "result": {
+        "settled": null,
+        "warnings": [
+          "downloadsBridgeCancel: dropped a frame that failed its schema"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

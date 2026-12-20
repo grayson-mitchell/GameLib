@@ -1,0 +1,102 @@
+{
+  "family": "queue_handoff",
+  "case": "install-cancelled-during-orphan-removal",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "frame": {
+          "runToken": "run-1",
+          "mode": "install",
+          "element": {
+            "params": {
+              "appName": "730",
+              "runner": "steam",
+              "path": "/Applications/Steam's",
+              "platformToInstall": "Windows",
+              "installLanguage": "en-US",
+              "sdlList": [
+                ""
+              ],
+              "installDlcs": []
+            }
+          },
+          "answer": {
+            "route": "bridge",
+            "forceWindowsViaBottle": false,
+            "nativeOrphan": true
+          }
+        },
+        "cancel": "orphan-removal"
+      },
+      "result": {
+        "settled": {
+          "status": "abort"
+        },
+        "warnings": []
+      },
+      "rust": [
+        {
+          "channel": "remove_demoted_native_orphan",
+          "args": [
+            "730"
+          ]
+        },
+        {
+          "channel": "abort_seen",
+          "args": [
+            true
+          ]
+        },
+        {
+          "channel": "router_stop",
+          "args": [
+            false
+          ]
+        },
+        {
+          "channel": "downloads_run_settled",
+          "args": [
+            {
+              "runToken": "run-1",
+              "result": {
+                "status": "abort"
+              }
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

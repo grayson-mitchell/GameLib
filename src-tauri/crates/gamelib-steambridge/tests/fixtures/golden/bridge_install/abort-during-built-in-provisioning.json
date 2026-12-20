@@ -133,7 +133,9 @@
                 "dxvk": null
               },
               "fallbackPinId": "wine-staging-fixture",
-              "fallbackSettings": {},
+              "fallbackSettings": {
+                "defaultSteamPath": "<HOME>/Steam"
+              },
               "hintWineBins": [],
               "cancelId": "<id-2>"
             }

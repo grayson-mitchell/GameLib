@@ -13,9 +13,20 @@ use common::{load_family_in, report, GOLDEN_ROOT};
 
 /// The cases `bridge_install` held when it was recorded.
 const BRIDGE_INSTALL_FLOOR: usize = 60;
+/// The cases `bridge_maintenance` held when it was recorded.
+const BRIDGE_MAINTENANCE_FLOOR: usize = 42;
+/// The cases `queue_handoff` held when it was recorded.
+const QUEUE_HANDOFF_FLOOR: usize = 30;
+/// The cases `native_orphan` held when it was recorded.
+const NATIVE_ORPHAN_FLOOR: usize = 14;
 
 /// Every driver family with its floor.
-const FAMILIES: &[(&str, usize)] = &[("bridge_install", BRIDGE_INSTALL_FLOOR)];
+const FAMILIES: &[(&str, usize)] = &[
+    ("bridge_install", BRIDGE_INSTALL_FLOOR),
+    ("bridge_maintenance", BRIDGE_MAINTENANCE_FLOOR),
+    ("queue_handoff", QUEUE_HANDOFF_FLOOR),
+    ("native_orphan", NATIVE_ORPHAN_FLOOR),
+];
 
 /// Loads `family` from `root` and holds it to `floor`. The loader already holds the manifest's `count` to the case
 /// files on disk and to the manifest's own floor; this adds the floor the manifest cannot lower. Answers the count.

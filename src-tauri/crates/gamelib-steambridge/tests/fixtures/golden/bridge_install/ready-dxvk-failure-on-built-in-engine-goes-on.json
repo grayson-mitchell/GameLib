@@ -142,7 +142,9 @@
               "ownBottle": {
                 "name": "GameLibSteamBridge-730"
               },
-              "fallbackSettings": {},
+              "fallbackSettings": {
+                "defaultSteamPath": "<HOME>/Steam"
+              },
               "registerSelection": true
             }
           ],
@@ -187,6 +189,7 @@
                 "protectedNames": []
               },
               "bottleSettings": {
+                "defaultSteamPath": "<HOME>/Steam",
                 "wineCrossoverBottle": "GameLibSteamBridge-730",
                 "winePrefix": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730",
                 "wineVersion": {

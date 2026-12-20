@@ -1,0 +1,89 @@
+{
+  "family": "bridge_maintenance",
+  "case": "verify--launch-head-in-flight",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "verify",
+      "input": {},
+      "result": {
+        "answers": [
+          {
+            "threw": "The game cannot be verified now."
+          }
+        ],
+        "terminal": {
+          "driverDone": 0,
+          "rust": "none"
+        },
+        "warnings": [
+          "SteamGame: the bridge verify of appId 730 failed"
+        ],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": true
+          }
+        },
+        {
+          "channel": "steambridge_verify",
+          "args": [
+            {
+              "appId": "730",
+              "running": true,
+              "busy": false,
+              "redistSkipped": "game running"
+            }
+          ],
+          "reply": {
+            "outcome": "error",
+            "error": "The game cannot be verified now.",
+            "drmPrefetch": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
