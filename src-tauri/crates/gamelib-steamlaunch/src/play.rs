@@ -628,19 +628,24 @@ fn open_in_background(ctx: &LaunchCtx, url: &str) {
 }
 
 /// `addRecentGame(deps, game.getGameInfo())`: `{appName, title, runner}` from the library entry, each
-/// member only when the entry has it (`{}` for a game the library does not hold). Bookkeeping: a
-/// failure is logged and never turns a launch into a failure.
+/// member only when the entry has it. A game the library does not hold gets no recent entry at all (the
+/// TypeScript wrote an empty one, 90.5-06 todo 22). Bookkeeping: a failure is logged and never turns a
+/// launch into a failure.
 fn add_recent(ctx: &LaunchCtx, app_id: &str) {
+    let Some(entry) = ctx.owner.entry(app_id) else {
+        log::debug!(
+            "dispatchSteamLaunch: appId {app_id} is not in the library; no recent game written"
+        );
+        return;
+    };
     let mut args = Map::new();
-    if let Some(entry) = ctx.owner.entry(app_id) {
-        for (key, member) in [
-            ("appName", "app_name"),
-            ("title", "title"),
-            ("runner", "runner"),
-        ] {
-            if let Some(value) = entry.get(member).filter(|v| !v.is_null()) {
-                args.insert(key.to_string(), value.clone());
-            }
+    for (key, member) in [
+        ("appName", "app_name"),
+        ("title", "title"),
+        ("runner", "runner"),
+    ] {
+        if let Some(value) = entry.get(member).filter(|v| !v.is_null()) {
+            args.insert(key.to_string(), value.clone());
         }
     }
     if let Err(reason) = ctx.recent.add(Value::Object(args)) {

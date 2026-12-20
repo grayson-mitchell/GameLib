@@ -19,3 +19,7 @@ Source: 90.2-02 quirk 1; case `launch--not-in-library-recent-add-empty`. Filed b
 ## Fix
 
 Skip the recent add when the library has no entry, and re-record the case.
+
+## Resolution 2026-12-21: fixed in 90.5-06
+
+Still real at the start of the plan (`add_recent` sent `{}` for an app with no library entry). `add_recent` now returns early with no entry when the library holds none; the case `launch--not-in-library-recent-add-empty` is re-recorded without its `info_recent_add` call, with a `launch/deltas.json` entry naming the change.
