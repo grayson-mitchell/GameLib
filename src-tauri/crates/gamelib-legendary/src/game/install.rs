@@ -124,6 +124,16 @@ struct Launcher {
     url: &'static str,
     /// The installer's arguments, run on Windows only.
     args: &'static [&'static str],
+    /// The Authenticode signer names its installer may carry (the leaf certificate's simple display name, compared
+    /// ASCII case-insensitively), read from the installers the vendor URLs served on 2026-12-20 (D-54 a).
+    signers: &'static [&'static str],
+}
+
+/// Whether `name` is exactly one of `signers`, ASCII case aside.
+fn signer_is_allowed(signers: &[&str], name: &str) -> bool {
+    signers
+        .iter()
+        .any(|signer| signer.eq_ignore_ascii_case(name))
 }
 
 const EA: Launcher = Launcher {
@@ -131,6 +141,7 @@ const EA: Launcher = Launcher {
     file: "EAappInstaller.exe",
     url: "https://origin-a.akamaihd.net/EA-Desktop-Client-Download/installer-releases/EAappInstaller.exe",
     args: &["EAX_LAUNCH_CLIENT=0", "IGNORE_INSTALLED=1"],
+    signers: &["Electronic Arts, Inc."],
 };
 
 const UBISOFT: Launcher = Launcher {
@@ -138,6 +149,7 @@ const UBISOFT: Launcher = Launcher {
     file: "UbisoftConnectInstaller.exe",
     url: "https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectInstaller.exe",
     args: &["/S"],
+    signers: &["UBISOFT ENTERTAINMENT INC."],
 };
 
 /// `LegendaryGame.install`. `Err` is where the TS rejected: the install info's thrown message, a run that could
@@ -295,19 +307,48 @@ async fn install_launcher(
     if !redist.exists() {
         std::fs::create_dir_all(redist).map_err(|_| FAILED.to_string())?;
     }
-    if !installer.exists() {
-        if let Err(category) = ctx.installer().download(launcher.url, &installer).await {
-            // The TS downloader logged the URL and the JS error; this names the category only.
-            ctx.log_as(
-                Prefix::DownloadManager,
+    // Whatever is there was not fetched by this install: it goes, and nothing is run if it cannot (D-54 b).
+    match std::fs::remove_file(&installer) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => {
+            let error = "Could not remove the previous installer".to_string();
+            ctx.log(
                 Level::Error,
-                &format!("Downloader: failed to download the installer ({category})"),
+                &format!("Failed to install {}: {error}", game.app_name),
             );
-            return Ok(Status::error(Some(category)));
+            return Ok(Status::error(Some(error)));
         }
+    }
+    if let Err(category) = ctx.installer().download(launcher.url, &installer).await {
+        // The TS downloader logged the URL and the JS error; this names the category only.
+        ctx.log_as(
+            Prefix::DownloadManager,
+            Level::Error,
+            &format!("Downloader: failed to download the installer ({category})"),
+        );
+        return Ok(Status::error(Some(category)));
     }
 
     if ctx.platform == Platform::Windows {
+        // Only an installer its own vendor signed is run (D-54 a). The category is all that is told: never the
+        // signer's name, a path or an OS text.
+        let refused = match ctx.installer().signer(&installer).await {
+            Ok(name) if signer_is_allowed(launcher.signers, &name) => None,
+            Ok(_) => Some("wrong-signer".to_string()),
+            Err(category) => Some(category),
+        };
+        if let Some(category) = refused {
+            // Best effort: the next install removes it again before anything else.
+            let _ = std::fs::remove_file(&installer);
+            let error = format!("Installer signature check failed ({category})");
+            ctx.log(
+                Level::Error,
+                &format!("Failed to install {}: {error}", game.app_name),
+            );
+            return Ok(Status::error(Some(error)));
+        }
+
         let argv: Vec<String> = launcher.args.iter().map(|a| (*a).to_string()).collect();
         // Only an installer that exited 0 records the title (`legendary-third-party-install-reads-the-exit-code`): 3 is
         // the user's abort, any other code or an installer a signal or a timeout ended is a failed install.
@@ -362,5 +403,27 @@ mod tests {
         assert!(!watch.seen());
         watch.chunk(Pipe::Stderr, "MemoryError: x");
         assert!(watch.seen());
+    }
+
+    #[test]
+    fn a_launcher_accepts_its_own_signer_name_and_no_other() {
+        assert!(signer_is_allowed(EA.signers, "Electronic Arts, Inc."));
+        assert!(signer_is_allowed(EA.signers, "ELECTRONIC ARTS, INC."));
+        for other in [
+            "Electronic Arts",
+            "Electronic Arts, Inc. Ltd",
+            "",
+            "UBISOFT ENTERTAINMENT INC.",
+        ] {
+            assert!(!signer_is_allowed(EA.signers, other), "{other:?}");
+        }
+        assert!(signer_is_allowed(
+            UBISOFT.signers,
+            "UBISOFT ENTERTAINMENT INC."
+        ));
+        assert!(signer_is_allowed(
+            UBISOFT.signers,
+            "Ubisoft Entertainment Inc."
+        ));
     }
 }
