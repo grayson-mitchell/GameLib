@@ -14,6 +14,8 @@ pub mod install;
 pub mod joined;
 /// The seams (98.3-02).
 pub mod ports;
+/// The creation of a missing bridge bottle (98.3-04).
+mod provision;
 #[cfg(test)]
 pub(crate) mod test_fakes;
 
@@ -24,7 +26,7 @@ use gamelib_i18n::Catalog;
 
 use crate::head::ports::{EnginePorts, SettingsSource};
 use ports::{
-    BottleSettings, FanOut, InstallOps, Leases, PinnedEngines, RemovalSource, RunEvents,
+    BottleSettings, Bottles, EngineCreation, FanOut, InstallOps, Leases, RemovalSource, RunEvents,
     RunVerdicts,
 };
 
@@ -39,7 +41,8 @@ pub struct OrchestrateCtx {
     pub engine: Arc<dyn EnginePorts>,
     pub settings: Arc<dyn SettingsSource>,
     pub bottle_settings: Arc<dyn BottleSettings>,
-    pub downloads: Arc<dyn PinnedEngines>,
+    pub creation: Arc<dyn EngineCreation>,
+    pub bottles: Arc<dyn Bottles>,
     pub removal: Arc<dyn RemovalSource>,
     pub events: Arc<dyn RunEvents>,
     pub verdicts: Arc<dyn RunVerdicts>,

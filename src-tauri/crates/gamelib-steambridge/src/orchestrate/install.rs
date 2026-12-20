@@ -3,7 +3,8 @@
 //! redists (`resolveInstallEngineSettings`), the removal facts, the install op, the DRM prefetch tail and the owed
 //! finish.
 //!
-//! The per-game bottle is taken to be in place; provisioning a missing one is 98.3-04's.
+//! A missing per-game bottle is created first ([`super::provision`]), and the redists then run on the engine that
+//! owns it.
 //!
 //! **Cancel and join.** The caller holds the title's [`Run`] ([`super::cancel::begin`]) before the call, so a
 //! cancel reaches the run however early it lands. A second run of a title that has one live follows its flight
@@ -22,12 +23,14 @@ use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 use gamelib_steaminstall::errors::{classify_copy, GENERIC};
 use gamelib_steaminstall::install::{result_for_refusal, USER_INSTALL};
 
+use gamelib_engine::engines::NonCrossoverEngine;
+
 use super::cancel::Run;
 use super::joined::{joined, Joined};
-use super::ports::{LeaseAnswer, RemovalRead};
+use super::ports::{EngineDownload, LeaseAnswer, RemovalRead};
+use super::provision::{provision_for_install, InstallEngine, Provisioned, Stop};
 use super::OrchestrateCtx;
 use crate::head::engine::{decision_from, prepare_bottle, Decision, Prepared};
-use crate::head::ports::EnsureOutcome;
 use crate::install::{FinishArgs, InstallArgs, RemovalFacts, REDIST_SKIPPED_MAX};
 
 /// What the download queue hands a bridge install.
@@ -41,7 +44,7 @@ pub struct RunArgs {
 /// The name the run holds on the shutdown token.
 const REGISTRANT: &str = "bridge install run";
 
-fn abort() -> Value {
+pub(super) fn abort() -> Value {
     json!({ "status": "abort" })
 }
 
@@ -119,30 +122,38 @@ pub async fn run_install(ctx: &OrchestrateCtx, run: &Run, args: RunArgs) -> Valu
         lease: Some(lease),
         owed: Owed::Done,
     };
-    let result = run_held(&mut terminal, run, &bottle, args.install_args).await;
+    let force_windows = args.force_windows_via_bottle;
+    let result = run_held(&mut terminal, run, &bottle, args).await;
     terminal.release().await;
-    if args.force_windows_via_bottle
-        && result["status"] == "done"
-        && result["deferredToSetup"] != true
-    {
+    if force_windows && result["status"] == "done" && result["deferredToSetup"] != true {
         ctx.verdicts.mark_forced_windows(app_id).await;
     }
     result
 }
 
 /// The run under its lease.
-async fn run_held(
-    terminal: &mut Terminal<'_>,
-    run: &Run,
-    bottle: &str,
-    install_args: Map<String, Value>,
-) -> Value {
+async fn run_held(terminal: &mut Terminal<'_>, run: &Run, bottle: &str, args: RunArgs) -> Value {
     let (ctx, app_id) = (terminal.ctx, terminal.app_id);
     if cancelled(ctx, run) {
         terminal.done();
         return abort();
     }
-    let (bottle_settings, redist_skipped) = match redist_settings(ctx, run, bottle).await {
+    let mut install_engine = None;
+    if !ctx.bottles.is_ready(bottle) {
+        match provision_for_install(ctx, run, bottle).await {
+            Provisioned::Ready { engine } => install_engine = Some(engine),
+            Provisioned::Stop(Stop { answer, done }) => {
+                if done {
+                    terminal.done();
+                } else {
+                    terminal.owed = Owed::Nothing;
+                }
+                return answer;
+            }
+        }
+    }
+    let settings = redist_settings(ctx, run, bottle, install_engine.as_ref()).await;
+    let (bottle_settings, redist_skipped) = match settings {
         Ok(settings) => (Some(settings), None),
         Err(reason) => {
             // The reason can carry a path, so the line does not (T-28-04).
@@ -159,7 +170,7 @@ async fn run_held(
     }
     let op = InstallArgs {
         app_id: app_id.to_string(),
-        install_args,
+        install_args: args.install_args,
         bottle_settings,
         redist_skipped,
         removal,
@@ -178,7 +189,7 @@ async fn run_held(
     }
 }
 
-fn cancelled(ctx: &OrchestrateCtx, run: &Run) -> bool {
+pub(super) fn cancelled(ctx: &OrchestrateCtx, run: &Run) -> bool {
     run.token().is_cancelled() || ctx.shutdown.token().is_cancelled()
 }
 
@@ -308,12 +319,25 @@ async fn removal_facts(ctx: &OrchestrateCtx, app_id: &str) -> RemovalFacts {
     }
 }
 
-/// The engine settings the install-time redists run with: the same decision and preparation as a launch. `Err` is the
-/// reason they are skipped; the install goes on either way.
+/// The engine settings the install-time redists run with: those of the engine that just created the bottle
+/// (`install_engine`), else the same decision and preparation as a launch. `Err` is the reason they are skipped; the
+/// install goes on either way.
 ///
 /// The launch head's `engine_state_facts` is not asked: the TypeScript path recorded no engine state at install.
-async fn redist_settings(ctx: &OrchestrateCtx, run: &Run, bottle: &str) -> Result<Value, String> {
+async fn redist_settings(
+    ctx: &OrchestrateCtx,
+    run: &Run,
+    bottle: &str,
+    install_engine: Option<&InstallEngine>,
+) -> Result<Value, String> {
     let app_id = run.app_id();
+    match install_engine {
+        Some(InstallEngine::CrossOver) => return crossover_settings(ctx, app_id).await,
+        Some(InstallEngine::BuiltIn(built_in)) => {
+            return Ok(built_in_settings(ctx, bottle, built_in));
+        }
+        None => {}
+    }
     // A port's rejected call reads as the TS `String(error)`.
     let thrown = |error: String| format!("Error: {error}");
     let engine = ctx.engine.as_ref();
@@ -365,46 +389,58 @@ async fn redist_settings(ctx: &OrchestrateCtx, run: &Run, bottle: &str) -> Resul
         }
     }
     match chosen.selection.engine() {
-        Some(built_in) => Ok(ctx.settings.fallback_settings(bottle, built_in, &global)),
-        None => ctx
-            .bottle_settings
-            .read(app_id)
-            .await
-            .map_err(|_| "bridge bottle settings unavailable".to_string()),
+        Some(built_in) => Ok(built_in_settings(ctx, bottle, built_in)),
+        None => crossover_settings(ctx, app_id).await,
     }
 }
 
-/// The built-in engine's download when the decision needs it.
+/// The settings of a title on a built-in engine, over the global ones.
+fn built_in_settings(ctx: &OrchestrateCtx, bottle: &str, engine: &NonCrossoverEngine) -> Value {
+    let global = ctx.settings.global_settings();
+    ctx.settings.fallback_settings(bottle, engine, &global)
+}
+
+/// The composed settings of a title's CrossOver bridge bottle.
+async fn crossover_settings(ctx: &OrchestrateCtx, app_id: &str) -> Result<Value, String> {
+    ctx.bottle_settings
+        .read(app_id)
+        .await
+        .map_err(|_| "bridge bottle settings unavailable".to_string())
+}
+
+/// The built-in engine's download when the launch decision needs it.
 async fn download_pin(ctx: &OrchestrateCtx, run: &Run, pin_id: &str) -> Result<(), String> {
     let failed = || "engine download failed".to_string();
     // A cancelled run starts no download; it answers abort at its next check.
     if cancelled(ctx, run) {
         return Err(failed());
     }
-    let app_id = run.app_id();
-    let cancel_id = next_cancel_id(app_id);
-    let _download = {
-        let (fan_out, cancel_id) = (ctx.fan_out.clone(), cancel_id.clone());
-        run.on_cancel(move || fan_out.cancel_engine_download(&cancel_id))
-    };
-    match ctx.downloads.ensure(pin_id, app_id, &cancel_id).await {
-        EnsureOutcome::Ready => return Ok(()),
+    match ensure_engine(ctx, run, pin_id).await {
+        EngineDownload::Ready(_) => return Ok(()),
         // A rejected call never reached the download, so nothing closed its status.
-        EnsureOutcome::Failed {
+        EngineDownload::Failed {
             close_status: true, ..
-        } => ctx.events.done(app_id),
-        EnsureOutcome::Failed { .. } | EnsureOutcome::Aborted => {}
+        } => ctx.events.done(run.app_id()),
+        EngineDownload::Failed { .. } | EngineDownload::Aborted => {}
     }
     Err(failed())
 }
 
-/// A cancel id no other download of this process has.
-fn next_cancel_id(app_id: &str) -> String {
+/// The pinned engine `pin_id`, downloaded when it is missing, its cancel id registered for as long as that lasts.
+pub(super) async fn ensure_engine(ctx: &OrchestrateCtx, run: &Run, pin_id: &str) -> EngineDownload {
+    let cancel_id = next_cancel_id();
+    let _download = {
+        let (fan_out, cancel_id) = (ctx.fan_out.clone(), cancel_id.clone());
+        run.on_cancel(move || fan_out.cancel_engine_download(&cancel_id))
+    };
+    ctx.creation.ensure(pin_id, run.app_id(), &cancel_id).await
+}
+
+/// A cancel id no other download or provision of this process has: 1 to 64 of `[A-Za-z0-9_-]`, which is all the
+/// engine takes.
+pub(super) fn next_cancel_id() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    format!(
-        "bridge-install:{app_id}:{}",
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    )
+    format!("bridge-run-{}", NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
 #[cfg(test)]
@@ -505,17 +541,25 @@ mod tests {
         script[3] = json!({ "channel": "engine_fallback_ensure", "args": [{ "pinId": "pin",
                 "appName": "735", "runner": "steam", "cancelId": "<id-1>" }],
             "reply": { "ok": false, "aborted": true } });
-        script.remove(4);
+        script[4] = json!({ "channel": "engine_cancel", "args": [{ "cancelId": "<id-1>" }],
+            "reply": true });
         let fake = Fake::new(script);
-        *fake.on_download.lock().unwrap() = Some(Arc::new(|| {
+        fake.during("engine_fallback_ensure", || {
             cancel::cancel_app("735");
-        }));
+        });
         let answer = run(&fake, "735", Shutdown::new()).await.expect("answers");
         assert_eq!(answer, abort());
-        assert_eq!(*fake.fanned_out.lock().unwrap(), ["engine-download:<id-1>"]);
         assert_eq!(*fake.dones.lock().unwrap(), 1);
         let calls = fake.calls.lock().unwrap().clone();
+        assert!(calls.contains(&"engine_cancel".to_string()));
         assert!(!calls.contains(&"steambridge_install".to_string()));
+    }
+
+    #[test]
+    fn a_cancel_id_is_one_the_engine_takes_and_no_two_are_alike() {
+        let (first, second) = (next_cancel_id(), next_cancel_id());
+        assert_ne!(first, second);
+        assert!(gamelib_engine::ctx::Cancels::is_valid_id(&first), "{first}");
     }
 
     #[tokio::test]
@@ -533,7 +577,7 @@ mod tests {
     #[tokio::test]
     async fn a_panic_after_the_op_still_calls_the_owed_finish_and_gives_the_lease_back() {
         let fake = Fake::new(script("733"));
-        *fake.on_install.lock().unwrap() = Some(Arc::new(|| panic!("the op port panics")));
+        fake.during("steambridge_install", || panic!("the op port panics"));
         assert_eq!(run(&fake, "733", Shutdown::new()).await, None);
         // The finish is the one that sends the done, so the driver sends none of its own.
         assert_eq!(*fake.dones.lock().unwrap(), 0);

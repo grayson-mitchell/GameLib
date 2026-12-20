@@ -11,7 +11,7 @@ mod test_fakes;
 use std::fs;
 use std::future::{poll_fn, Future};
 use std::pin::pin;
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::task::Poll;
 
 use common::{load_family, report, Case};
@@ -92,6 +92,20 @@ async fn prior_run(fake: &Fake, app_id: &str) {
     joined(app_id, held.token(), settle).await;
 }
 
+/// The channel the recorder cancelled the run during. A cancel that reached an op, a download or a provision is
+/// recorded as a call of its own; the other two cases leave no trace of where it landed, so they are named.
+fn cancelled_during(case: &Case, channels: &[Value]) -> Option<&'static str> {
+    let records = |channel: &str| channels.contains(&json!(channel));
+    match case.id.as_str() {
+        "abort-before-provisioning" => Some("engine_decide_creation"),
+        "abort-while-reading-settings" => Some("steambridge_bridge_bottle_settings"),
+        _ if records("steaminstall_cancel") => Some("steambridge_install"),
+        _ if records("engine_cancel") => Some("engine_fallback_ensure"),
+        _ if records("steambridge_bottle_provision_cancel") => Some("steambridge_bottle_provision"),
+        _ => None,
+    }
+}
+
 async fn replay(case: &Case) -> Vec<String> {
     let app_id = case.seed_config().expect("config")["appId"]
         .as_str()
@@ -118,11 +132,13 @@ async fn replay(case: &Case) -> Vec<String> {
             app_id.as_str()
         };
         let channels: Vec<Value> = step.rust().iter().map(|e| e["channel"].clone()).collect();
-        if channels.contains(&json!("steaminstall_cancel")) {
+        let missing = case.seed_config().expect("config")["bottle"] == "missing";
+        fake.bottle_missing.store(missing, Ordering::SeqCst);
+        if let Some(channel) = cancelled_during(case, &channels) {
             let app = app.to_string();
-            *fake.on_install.lock().unwrap() = Some(Arc::new(move || {
+            fake.during(channel, move || {
                 cancel::cancel_app(&app);
-            }));
+            });
         }
         let run = |held: cancel::Run| {
             let (orchestrate, args) = (&orchestrate, args());
@@ -166,6 +182,10 @@ async fn replay(case: &Case) -> Vec<String> {
             .unwrap_or(Value::Null);
         if entry != expected["metadataEntry"] {
             problems.push(format!("metadata {entry} != {}", expected["metadataEntry"]));
+        }
+        let emits = fake.emits.lock().unwrap().clone();
+        if emits != step.emits() {
+            problems.push(format!("emits {} != {}", json!(emits), json!(step.emits())));
         }
         problems.extend(fake.problems.lock().unwrap().iter().cloned());
         if !fake.remaining().is_empty() {

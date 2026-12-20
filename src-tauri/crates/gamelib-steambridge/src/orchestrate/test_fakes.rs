@@ -9,6 +9,7 @@
 #![allow(dead_code)]
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_core::process::BoxFuture;
@@ -16,11 +17,12 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::bottles::registry::EngineSelection;
 use gamelib_engine::engines::NonCrossoverEngine;
 use gamelib_i18n::Catalog;
+use gamelib_steambridge::bottle::provision::{ProvisionAnswer, ProvisionRequest, ProvisionStatus};
 use gamelib_steambridge::head::ports::{EnginePorts, EnsureOutcome, PinFacts, SettingsSource};
 use gamelib_steambridge::install::{FinishArgs, InstallArgs};
 use gamelib_steambridge::orchestrate::ports::{
-    BottleSettings, FanOut, InstallOps, LeaseAnswer, Leases, PinnedEngines, RemovalRead,
-    RemovalSource, RunEvents, RunVerdicts,
+    BottleSettings, Bottles, EngineCreation, EngineDownload, FanOut, InstallOps, LeaseAnswer,
+    Leases, RemovalRead, RemovalSource, RunEvents, RunVerdicts,
 };
 use gamelib_steambridge::orchestrate::OrchestrateCtx;
 use serde_json::{json, Value};
@@ -57,10 +59,14 @@ pub struct Fake {
     pub metadata: Mutex<BTreeMap<String, Value>>,
     /// The cancel ids seen, in order: the recorder's `<id-N>`.
     ids: Mutex<Vec<String>>,
-    /// Run when the install op is called, before it answers.
-    pub on_install: Mutex<Option<Hook>>,
-    /// Run when the engine download is called, before it answers.
-    pub on_download: Mutex<Option<Hook>>,
+    /// Run when the named channel is called, before it answers.
+    during: Mutex<Option<(&'static str, Hook)>>,
+    /// The per-game bottle is not there yet.
+    pub bottle_missing: AtomicBool,
+    /// Every bottle name the bottle port was asked about.
+    pub bottles_asked: Mutex<Vec<String>>,
+    /// Everything sent to the frontend, as the recorder's `emits`.
+    pub emits: Mutex<Vec<Value>>,
     /// A channel whose call panics, standing for a port that does.
     pub panic_on: Mutex<Option<&'static str>>,
     /// The fan-outs the recorder had no channel for.
@@ -78,6 +84,11 @@ impl Fake {
             removal,
             ..Fake::default()
         })
+    }
+
+    /// Runs `hook` whenever `channel` is called, before it answers.
+    pub fn during(&self, channel: &'static str, hook: impl Fn() + Send + Sync + 'static) {
+        *lock(&self.during) = Some((channel, Arc::new(hook)));
     }
 
     /// The channel of the next unconsumed entry.
@@ -133,6 +144,13 @@ impl Fake {
                 self.problem(format!("{channel} args {args} != {}", entry["args"]));
             }
         }
+        let hook = lock(&self.during)
+            .as_ref()
+            .filter(|(during, _)| *during == channel)
+            .map(|(_, hook)| hook.clone());
+        if let Some(hook) = hook {
+            hook();
+        }
         match entry["reject"].as_str() {
             Some(word) => Err(word.to_string()),
             None => Ok(entry["reply"].clone()),
@@ -186,12 +204,7 @@ impl InstallOps for Fake {
         if let Some(reason) = args.redist_skipped {
             wire["redistSkipped"] = json!(reason);
         }
-        let reply = self.take("steambridge_install", Some(json!([wire])));
-        let hook = lock(&self.on_install).clone();
-        if let Some(hook) = hook {
-            hook();
-        }
-        later(reply)
+        later(self.take("steambridge_install", Some(json!([wire]))))
     }
 
     fn finish(&self, args: FinishArgs) -> BoxFuture<Result<Value, String>> {
@@ -226,33 +239,99 @@ impl BottleSettings for Fake {
     }
 }
 
-impl PinnedEngines for Fake {
-    fn ensure(&self, pin_id: &str, app_id: &str, cancel_id: &str) -> BoxFuture<EnsureOutcome> {
+impl EngineCreation for Fake {
+    fn decide_creation(&self, app_id: &str) -> BoxFuture<Result<Value, String>> {
+        later(self.take("engine_decide_creation", Some(json!([{ "key": app_id }]))))
+    }
+
+    fn current_pin_id(&self) -> String {
+        "<CURRENT_PIN>".to_string()
+    }
+
+    fn ensure(&self, pin_id: &str, app_id: &str, cancel_id: &str) -> BoxFuture<EngineDownload> {
         let args = json!([{
             "pinId": pin_id,
             "appName": app_id,
             "runner": "steam",
             "cancelId": self.id(cancel_id),
         }]);
-        let reply = self.take("engine_fallback_ensure", Some(args));
-        let hook = lock(&self.on_download).clone();
-        if let Some(hook) = hook {
-            hook();
-        }
-        later(match reply {
-            Ok(reply) if reply["ok"] == true => EnsureOutcome::Ready,
-            Ok(reply) if reply["aborted"] == true => EnsureOutcome::Aborted,
-            Ok(reply) => EnsureOutcome::Failed {
+        later(match self.take("engine_fallback_ensure", Some(args)) {
+            Ok(reply) if reply["ok"] == true => {
+                match serde_json::from_value(reply["engine"].clone()) {
+                    Ok(engine) => EngineDownload::Ready(engine),
+                    Err(_) => EngineDownload::Failed {
+                        reason: "download-failed".to_string(),
+                        close_status: true,
+                    },
+                }
+            }
+            Ok(reply) if reply["aborted"] == true => EngineDownload::Aborted,
+            Ok(reply) => EngineDownload::Failed {
                 reason: reply["reason"].as_str().unwrap_or_default().to_string(),
-                error: reply["error"].as_str().unwrap_or_default().to_string(),
                 close_status: false,
             },
-            Err(error) => EnsureOutcome::Failed {
+            Err(_) => EngineDownload::Failed {
                 reason: "download-failed".to_string(),
-                error,
                 close_status: true,
             },
         })
+    }
+}
+
+impl Bottles for Fake {
+    fn is_ready(&self, bottle: &str) -> bool {
+        lock(&self.bottles_asked).push(bottle.to_string());
+        !self.bottle_missing.load(Ordering::SeqCst)
+    }
+
+    fn provision(&self, request: ProvisionRequest) -> BoxFuture<Result<ProvisionAnswer, String>> {
+        lock(&self.bottles_asked).push(request.bottle_name.clone());
+        let mut wire = json!({
+            "bottleName": request.bottle_name,
+            "hintWineBins": request.hint_wine_bins,
+        });
+        if let Some(id) = &request.cancel_id {
+            wire["cancelId"] = json!(self.id(id));
+        }
+        if let Some(kind) = &request.wine_version_type {
+            wire["wineVersionType"] = json!(kind);
+        }
+        if let Some(fallback) = &request.fallback {
+            wire["fallbackEngine"] = fallback.engine.clone();
+            wire["fallbackPinId"] = json!(fallback.pin_id);
+        }
+        if !request.fallback_settings.is_null() {
+            wire["fallbackSettings"] = request.fallback_settings.clone();
+        }
+        if let Some(ms) = request.create_timeout_ms {
+            wire["createTimeoutMs"] = json!(ms);
+        }
+        if request.aborted {
+            wire["aborted"] = json!(true);
+        }
+        let reply = self.take("steambridge_bottle_provision", Some(json!([wire])));
+        later(reply.map(|reply| {
+            let text = |key: &str| reply[key].as_str().map(str::to_string);
+            ProvisionAnswer {
+                status: if reply["status"] == "done" {
+                    ProvisionStatus::Done
+                } else {
+                    ProvisionStatus::Error
+                },
+                error_code: text("errorCode"),
+                error: text("error"),
+                created_here: reply["createdHere"].as_bool(),
+            }
+        }))
+    }
+
+    fn discard(&self, bottle: &str) -> BoxFuture<Result<bool, String>> {
+        lock(&self.bottles_asked).push(bottle.to_string());
+        let reply = self.take(
+            "steambridge_bottle_discard",
+            Some(json!([{ "bottleName": bottle }])),
+        );
+        later(reply.map(|reply| reply["removed"] == true))
     }
 }
 
@@ -285,9 +364,12 @@ impl RunEvents for Fake {
     fn status(&self, app_id: &str, status: &str, context: Option<&str>) {
         if status == "done" && context.is_none() {
             *lock(&self.dones) += 1;
-        } else {
-            self.problem(format!("unexpected status {status} for {app_id}"));
         }
+        let mut frame = json!({ "appName": app_id, "runner": "steam", "status": status });
+        if let Some(context) = context {
+            frame["context"] = json!(context);
+        }
+        lock(&self.emits).push(json!({ "channel": "gameStatusUpdate", "args": [frame] }));
     }
 }
 
@@ -301,13 +383,13 @@ impl FanOut for Fake {
     }
 
     fn cancel_provision(&self, cancel_id: &str) {
-        let id = self.id(cancel_id);
-        lock(&self.fanned_out).push(format!("provision:{id}"));
+        let args = json!([{ "cancelId": self.id(cancel_id) }]);
+        let _ = self.take("steambridge_bottle_provision_cancel", Some(args));
     }
 
     fn cancel_engine_download(&self, cancel_id: &str) {
-        let id = self.id(cancel_id);
-        lock(&self.fanned_out).push(format!("engine-download:{id}"));
+        let args = json!([{ "cancelId": self.id(cancel_id) }]);
+        let _ = self.take("engine_cancel", Some(args));
     }
 }
 
@@ -451,7 +533,8 @@ pub fn ctx(fake: &Arc<Fake>, catalog: Catalog, shutdown: Shutdown) -> Orchestrat
         engine: fake.clone(),
         settings: fake.clone(),
         bottle_settings: fake.clone(),
-        downloads: fake.clone(),
+        creation: fake.clone(),
+        bottles: fake.clone(),
         removal: fake.clone(),
         events: fake.clone(),
         verdicts: fake.clone(),
