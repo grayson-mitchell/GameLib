@@ -6,14 +6,31 @@ use std::path::PathBuf;
 
 use crate::ctx::LegendaryPaths;
 
-/// The resume file of `app_name`.
-pub fn resume_file(_paths: &LegendaryPaths, _app_name: &str) -> Option<PathBuf> {
-    None
+/// The resume file of `app_name`, legendary's own `get_tmp_path()` + `<app>.resume` layout. `None` when the app
+/// name is empty or would leave `tmp` (T-91-27).
+pub fn resume_file(paths: &LegendaryPaths, app_name: &str) -> Option<PathBuf> {
+    if app_name.is_empty() || !super::is_safe_app_name(app_name) {
+        return None;
+    }
+    Some(
+        paths
+            .config_dir
+            .join("tmp")
+            .join(format!("{app_name}.resume")),
+    )
 }
 
-/// Deletes the resume file of `app_name`.
-pub fn remove_resume_file(_paths: &LegendaryPaths, _app_name: &str) -> Result<bool, String> {
-    Ok(false)
+/// Deletes the resume file of `app_name`: `Ok(false)` when there is none. An error is a fixed category, never the
+/// OS message or a path, and the caller logs it.
+pub fn remove_resume_file(paths: &LegendaryPaths, app_name: &str) -> Result<bool, String> {
+    let Some(file) = resume_file(paths, app_name) else {
+        return Err("unsafe-app-name".to_owned());
+    };
+    match std::fs::remove_file(file) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.kind().to_string()),
+    }
 }
 
 #[cfg(test)]

@@ -7,7 +7,8 @@
 //!
 //! **The cancel-delete** removes a folder named by a persisted queue element and a library entry, so neither is trusted:
 //! [`resolve_cancel_folder`] holds the folder strictly inside its root, and the removal itself is `gamelib-safety`'s guarded
-//! one, under the known-installs census and the home folders.
+//! one, under the known-installs census and the home folders. For a legendary install whose folder was removed, it also
+//! deletes legendary's `tmp/<app>.resume`.
 //!
 //! **Steam** is answered by its own crates, in process: the size by the store appdetails read, the head check by
 //! `steaminstall_queue_head_installed` and the cancel-delete by `steaminstall_delete_cancelled`. A Steam install folder can
@@ -572,7 +573,12 @@ impl ShellHost {
                 reasons.join(", ")
             };
             match reply.outcome {
-                Outcome::Removed => return CancelDelete::Done,
+                Outcome::Removed => {
+                    if runner == "legendary" {
+                        self.remove_legendary_resume(app);
+                    }
+                    return CancelDelete::Done;
+                }
                 Outcome::Refused => {
                     self.line(
                         Level::Warning,
@@ -592,6 +598,30 @@ impl ShellHost {
                     return CancelDelete::Refused;
                 }
             }
+        }
+    }
+
+    /// Removes the resume file of a legendary install whose folder was just deleted: its files are gone.
+    fn remove_legendary_resume(&self, app: &str) {
+        let Some(paths) = self.stores.legendary_paths() else {
+            self.line(
+                Level::Warning,
+                &format!(
+                    "Not removing legendary's resume file for {app}: the legendary context is not ready"
+                ),
+            );
+            return;
+        };
+        match gamelib_legendary::disk::resume::remove_resume_file(&paths, app) {
+            Ok(true) => self.line(
+                Level::Info,
+                &format!("Removed legendary's resume file for {app}"),
+            ),
+            Ok(false) => {}
+            Err(category) => self.line(
+                Level::Warning,
+                &format!("Could not remove legendary's resume file for {app} ({category})"),
+            ),
         }
     }
 }
