@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/storeManagers/steam/bridge/__tests__/bridgeVerdict.test.ts": 1
-  }
-}

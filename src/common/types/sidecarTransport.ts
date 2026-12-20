@@ -576,52 +576,11 @@ export const RUST_STEAMFILES_SHORTCUTS_READ =
 
 // Phase 80: Rust steampoll channels, pass-throughs to the Tauri-free `gamelib-steampoll` crate.
 /**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_acf_enumerate_copies`. Enumerates every install copy of an app across the Steam roots. Args `{ roots, appId }`.
- * Bad args reject `steampoll_acf_enumerate_copies:bad-args`.
- */
-export const RUST_STEAMPOLL_ACF_ENUMERATE_COPIES =
-  'steampoll_acf_enumerate_copies' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_acf_find_other_manifests`. Finds other appmanifests sharing an installdir. Args `{ steamappsDir, installdir, appId }`.
- * Bad args reject `steampoll_acf_find_other_manifests:bad-args`.
- */
-export const RUST_STEAMPOLL_ACF_FIND_OTHER_MANIFESTS =
-  'steampoll_acf_find_other_manifests' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_acf_read_state`. Reads the ACF install state of an app. Args `{ roots, appId, source }`.
- * Bad args reject `steampoll_acf_read_state:bad-args`.
- */
-export const RUST_STEAMPOLL_ACF_READ_STATE = 'steampoll_acf_read_state' as const
-
-/**
  * Rust-side channel name: Phase 80 steampoll op `steampoll_acf_read_update`. Reads the ACF update state of an app. Args `{ roots, appId, source }`.
  * Bad args reject `steampoll_acf_read_update:bad-args`.
  */
 export const RUST_STEAMPOLL_ACF_READ_UPDATE =
   'steampoll_acf_read_update' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_acf_read_update_from_dir`. Reads the ACF update fields from one steamapps dir. Args `{ steamappsDir, appId }`.
- * Bad args reject `steampoll_acf_read_update_from_dir:bad-args`.
- */
-export const RUST_STEAMPOLL_ACF_READ_UPDATE_FROM_DIR =
-  'steampoll_acf_read_update_from_dir' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_acf_remove_copy`. Removes one install copy (appmanifest and files). Args `{ roots, appId, source }`.
- * Bad args reject `steampoll_acf_remove_copy:bad-args`.
- */
-export const RUST_STEAMPOLL_ACF_REMOVE_COPY =
-  'steampoll_acf_remove_copy' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_acf_scan_downloading`. Scans the roots for apps currently downloading. Args `{ roots }`.
- * Bad args reject `steampoll_acf_scan_downloading:bad-args`.
- */
-export const RUST_STEAMPOLL_ACF_SCAN_DOWNLOADING =
-  'steampoll_acf_scan_downloading' as const
 
 /**
  * Rust-side channel name: Phase 80 steampoll op `steampoll_breadcrumb_installed_on_disk`. Whether the breadcrumb manifest says fully installed. Args `{ steamappsDir, appId }`.
@@ -898,9 +857,6 @@ export const RUST_CONNECTIVITY_STATUS = 'connectivity_status' as const
  * `recheckConnectivity`, fired by `connectivityNow.ts`. Deleted with the mirror in Phase 98.5.
  */
 export const RUST_CONNECTIVITY_RECHECK = 'connectivity_recheck' as const
-
-export const RUST_ENGINE_BOTTLE_REMOVE_BRIDGE =
-  'engine_bottle_remove_bridge' as const
 
 /**
  * Phase 87 (87-54): where CrossOver's `bin` directory is, over `{hintWineBins}`: answers the path or `null` for "not
@@ -1266,13 +1222,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMFILES_SCAN_ACFS,
   RUST_STEAMFILES_SHORTCUTS_APPLY,
   RUST_STEAMFILES_SHORTCUTS_READ,
-  RUST_STEAMPOLL_ACF_ENUMERATE_COPIES,
-  RUST_STEAMPOLL_ACF_FIND_OTHER_MANIFESTS,
-  RUST_STEAMPOLL_ACF_READ_STATE,
   RUST_STEAMPOLL_ACF_READ_UPDATE,
-  RUST_STEAMPOLL_ACF_READ_UPDATE_FROM_DIR,
-  RUST_STEAMPOLL_ACF_REMOVE_COPY,
-  RUST_STEAMPOLL_ACF_SCAN_DOWNLOADING,
   RUST_STEAMPOLL_ADOPTION_READ,
   RUST_STEAMPOLL_ADOPTION_UNWATCH,
   RUST_STEAMPOLL_ADOPTION_WATCH,
@@ -1308,7 +1258,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_WINE_RELEASES_INFO_READY,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
-  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
@@ -1378,13 +1327,7 @@ export type RustSteamFilesChannel = (typeof RUST_STEAMFILES_CHANNELS)[number]
 
 /** Phase 80: the steampoll channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMPOLL_CHANNELS = [
-  RUST_STEAMPOLL_ACF_ENUMERATE_COPIES,
-  RUST_STEAMPOLL_ACF_FIND_OTHER_MANIFESTS,
-  RUST_STEAMPOLL_ACF_READ_STATE,
   RUST_STEAMPOLL_ACF_READ_UPDATE,
-  RUST_STEAMPOLL_ACF_READ_UPDATE_FROM_DIR,
-  RUST_STEAMPOLL_ACF_REMOVE_COPY,
-  RUST_STEAMPOLL_ACF_SCAN_DOWNLOADING,
   RUST_STEAMPOLL_ADOPTION_READ,
   RUST_STEAMPOLL_ADOPTION_UNWATCH,
   RUST_STEAMPOLL_ADOPTION_WATCH,

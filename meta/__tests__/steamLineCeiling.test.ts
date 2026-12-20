@@ -159,7 +159,8 @@ describe('steamLineCeiling parseArgs', () => {
       root: undefined,
       baseline: undefined,
       // 98.3-14 (2026-12-21): 57 -> 53, with `DEFAULT_MIN_FILES` in `steamLineCeiling.cjs`.
-      minFiles: 53
+      // 98.3-16 (2026-12-21): 53 -> 48, with `DEFAULT_MIN_FILES` in `steamLineCeiling.cjs`.
+      minFiles: 48
     })
     expect(
       parseArgs(['--root', 'r', '--baseline', 'b.json', '--min-files', '3'])

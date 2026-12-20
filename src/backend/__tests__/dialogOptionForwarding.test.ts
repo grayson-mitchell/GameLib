@@ -295,10 +295,8 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // games passes the generic 60 s cap.
     const STEAMLAUNCH = ['RUST_STEAMLAUNCH_ENRICH']
     // 98.3-15: steambridge_bottle_provision, the last finite-ceiling bridge channel, is retired with the TS bridge install route.
-    // 95.1-14: a Steam game's per-game bridge bottle removal stops the wineserver, runs the capped cxbottle and deletes
-    // the bottle tree, so it outlasts the generic 60 s cap too.
-    const ENGINE = ['RUST_ENGINE_BOTTLE_REMOVE_BRIDGE']
-    for (const channel of [...STEAMLAUNCH, ...ENGINE]) {
+    // 98.3-16: `engine_bottle_remove_bridge`, the per-game bridge bottle removal, is retired (no TypeScript sender).
+    for (const channel of STEAMLAUNCH) {
       expect(members).not.toContain(channel)
     }
     const long = code.match(/const LONG_RUST_CHANNELS[^=]*=\s*\[([\s\S]*?)\]/)
@@ -307,7 +305,7 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       .split(',')
       .map((entry) => entry.trim())
       .filter(Boolean)
-    expect(new Set(longMembers)).toEqual(new Set([...STEAMLAUNCH, ...ENGINE]))
+    expect(new Set(longMembers)).toEqual(new Set(STEAMLAUNCH))
     expect(code).toMatch(/RUST_LONG_INVOKE_TIMEOUT_MS = 10 \* 60_000/)
   })
 

@@ -783,7 +783,6 @@ macro_rules! engine_op_arms {
 }
 
 engine_op_arms! {
-    rpc_bottle_remove_bridge => "engine_bottle_remove_bridge",
     rpc_bottle_remove_per_game => "engine_bottle_remove_per_game",
     rpc_state_get => "engine_state_get",
     rpc_dialog_displayed => "engine_dialog_displayed",
@@ -1445,10 +1444,9 @@ mod tests {
     fn the_bottle_ledger_and_selection_arms_take_one_object_and_are_not_ready_before_install() {
         for (arm, op) in [
             (
-                rpc_bottle_remove_bridge as fn(&[Value]) -> Result<Value, String>,
-                "engine_bottle_remove_bridge",
+                rpc_bottle_remove_per_game as fn(&[Value]) -> Result<Value, String>,
+                "engine_bottle_remove_per_game",
             ),
-            (rpc_bottle_remove_per_game, "engine_bottle_remove_per_game"),
             (rpc_state_get, "engine_state_get"),
             (rpc_dialog_displayed, "engine_dialog_displayed"),
             (rpc_cx_resolve_bin_dir, "engine_cx_resolve_bin_dir"),
@@ -1525,11 +1523,11 @@ mod tests {
         );
     }
 
-    /// 95.1-14 (T-95.1-23): the channel resolves, and a request with a member the removal does not know (a
-    /// bottle name, a path) is a decode error answered as the bad-args word, never a removal.
+    /// 95.1-14 (T-95.1-23): a request with a member the removal does not know (a bottle name, a path) is a
+    /// decode error answered as the bad-args word, never a removal. 98.3-16: the rustInvoke channel is retired
+    /// (the removal is `steambridge_uninstall`'s), so the op is reached through the crate's dispatch.
     #[test]
-    fn the_remove_bridge_channel_resolves_and_refuses_an_unknown_member() {
-        assert!(RustInvokeChannel::from_name("engine_bottle_remove_bridge").is_some());
+    fn the_remove_bridge_op_refuses_an_unknown_member() {
         let home = gamelib_testutil::FakeHome::new("engine-remove-bridge-");
         let engine = engine_over_fake_home(&home);
         for frame in [

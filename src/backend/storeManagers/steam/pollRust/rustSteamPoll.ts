@@ -38,7 +38,7 @@ function resolveOrNull(resolve: () => string): string | null {
 }
 
 /** The native Steam root as the poll roots carry it (quotes stripped). */
-export function nativeSteamRoot(deps: {
+function nativeSteamRoot(deps: {
   config: Pick<ManagerDeps['config'], 'getSettings'>
 }): string {
   return deps.config.getSettings().defaultSteamPath.replaceAll("'", '')

@@ -304,7 +304,9 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   // 92-02: GOG is the only reader (`offerWindowsReinstall`, the Epic caller, never touches the store). 92.1-17: that reader is the
   // thin GOG router's `install` (`checkInstalledMacArch`), deleted in 98 with the router pair (92.2-01, H2).
   // 98-02: the reader is `macArch/recovery.ts` (`checkInstalledMacArch`), a `macArch/*` file (98.3).
-  macArchStore: 98.3,
+  // 98.3-16 (2026-12-21): 98.3 -> 98.5. `macArch/recovery.ts` is deleted (98.3-12); no TS reader is left, so the store goes with
+  // `macArch/stores.ts` and the mirrors (98.5).
+  macArchStore: 98.5,
   // 98.1-10 (2026-12-19): the last TS reader was the compatibility-marks toggle (96 had deleted the earlier ones), so the cell moved
   // 96 -> 98.1 with the channels going native; `82-STATE-OWNERSHIP.md` moved with it.
   runsForMeStore: 98.1,
@@ -316,7 +318,9 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   // 98-02: `utils.ts` `clearCache` was the last reader of both Amazon caches (98.2); 98.2-23 deleted it and the store module.
   nile_library: 98.2,
   // 98-02: the readers are `bridge/bridgeVerdict.ts` and `bottleInstallRoute.ts` (Steam bridge, 98.3).
-  steam_metadata: 98.3,
+  // 98.3-16 (2026-12-21): 98.3 -> 98.4. `bridgeVerdict.ts` is deleted; the one reader left is the Steam router's `memberReads.ts`,
+  // whose last caller is `protocol.ts` (98.4).
+  steam_metadata: 98.4,
   steam_sync: 89,
   steam_pending_adoption: 90.2,
   steam_update_prompt_ack: 90.1,
@@ -657,7 +661,7 @@ describe('TS-mirror deletion schedule (D-19)', () => {
     }
   })
 
-  it('every store a Phase 92.1 plan deleted is scheduled for 92.1, has no registration and no documented class, and macArchStore stays registered until 98.3 (92.1-17, 92.2-01, 98-02)', () => {
+  it('every store a Phase 92.1 plan deleted is scheduled for 92.1, has no registration and no documented class, and macArchStore stays registered until 98.5 (92.1-17, 92.2-01, 98-02, 98.3-16)', () => {
     expect(DELETED_IN_PHASE_92_1.size).toBe(8)
     for (const store of DELETED_IN_PHASE_92_1) {
       expect([store, SCHEDULE[store]]).toEqual([store, 92.1])
@@ -665,7 +669,7 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
       expect([store, mirrorExists(store, registered)]).toEqual([store, false])
     }
-    expect(SCHEDULE['macArchStore']).toBe(98.3)
+    expect(SCHEDULE['macArchStore']).toBe(98.5)
     expect(registered.has('macArchStore')).toBe(true)
   })
 

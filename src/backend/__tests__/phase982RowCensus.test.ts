@@ -7,8 +7,9 @@
  *   skipped;
  * - no row of the sidecar-served ledger (`src-tauri/src/sidecar_served_ledger.rs`) is owned by 98.2;
  * - the rustInvoke orphan census has no 98.2 owner;
- * - no 98.2 golden recorder outlives the TypeScript it drove. 98.2 added twelve under `src/backend/testUtils/`; only
- *   `protectedRootsOracle` may stay, while product code still calls `protectedRootsFor`. The goldens stay.
+ * - no 98.2 golden recorder outlives the TypeScript it drove. 98.2 added twelve under `src/backend/testUtils/`. The last,
+ *   `protectedRootsOracle`, stayed while product code called `protectedRootsFor`; 98.3-16 deleted `safeSteamRemove.ts`, its one
+ *   caller, then `safety/protectedRoots.ts` and the recorder with it. The goldens stay.
  *
  * What stays is named: the store-mirror cells of the two mirrors 98.2 itself deleted (`DELETED_MIRROR_CELLS`) and the Phase 88
  * launch helpers that share a folder with the 98.2 launch recorder (`LAUNCH_ORACLE_HELPERS`).
@@ -31,7 +32,6 @@ const LEDGER = 'src-tauri/src/sidecar_served_ledger.rs'
 const ORPHAN_CENSUS = 'rustInvokeOrphanCensus.test.ts'
 const MIRROR_SCHEDULE = 'storeMirrorSchedule.test.ts'
 const RECORDERS = join(DIR, '..', 'testUtils')
-const PRODUCT = join(DIR, '..')
 
 const PHASE_982_ROW =
   /(?:^|[\s{(,])[\w$]+['"]?: (?:[^\n]*?\?\? )?98\.2(?![\d.])/
@@ -75,7 +75,8 @@ const DELETED_RECORDERS = [
   'moveOracle',
   'updatesOracle',
   'clearCacheOracle',
-  'resetOracle'
+  'resetOracle',
+  'protectedRootsOracle'
 ]
 
 /** Phase 88's launch-oracle helpers. The 98.2 launch recorder shared their folder, and other oracles still import them. */
@@ -143,20 +144,6 @@ function survivingRecorders(base: string): string[] {
     .sort()
 }
 
-/** The product files (no test, no test harness) that call `protectedRootsFor`. */
-function protectedRootsCallers(base: string): string[] {
-  return filesUnder(base, '.')
-    .filter((file) => file.endsWith('.ts'))
-    .filter((file) => !/(^|\/)(__tests__|testUtils)\//.test(file))
-    .filter((file) =>
-      codeLines(readFileSync(join(base, file), 'utf8')).some(
-        (line) =>
-          /\bprotectedRootsFor\(/.test(line) &&
-          !/function protectedRootsFor\(/.test(line)
-      )
-    )
-}
-
 describe('phase 98.2 row census (98.2-25, SC3)', () => {
   const files = readdirSync(DIR)
     .filter((f) => CENSUS_FILE.test(f))
@@ -192,13 +179,6 @@ describe('phase 98.2 row census (98.2-25, SC3)', () => {
 
   it('no 98.2 recorder outlives the TypeScript it drove', () => {
     expect(survivingRecorders(RECORDERS)).toEqual([])
-  })
-
-  it('the protected-roots recorder stays only while product code calls protectedRootsFor', () => {
-    const recorder = filesUnder(RECORDERS, 'protectedRootsOracle')
-    if (recorder.length > 0) {
-      expect(protectedRootsCallers(PRODUCT)).not.toEqual([])
-    }
   })
 
   describe('self-tests', () => {
@@ -299,25 +279,6 @@ describe('phase 98.2 row census (98.2-25, SC3)', () => {
           'launchOracle/harness.ts',
           'moveOracle/__tests__/moveOracle.test.ts'
         ])
-      } finally {
-        rmSync(dir, { recursive: true, force: true })
-      }
-    })
-
-    it('a product call of protectedRootsFor is seen; its definition, a comment and a test are not', () => {
-      const dir = mkdtempSync(join(tmpdir(), 'census982-'))
-      const plant = (file: string, text: string) => {
-        mkdirSync(dirname(join(dir, file)), { recursive: true })
-        writeFileSync(join(dir, file), text)
-      }
-      try {
-        plant('a/def.ts', 'export function protectedRootsFor(d: D) {}\n')
-        plant('a/note.ts', '// protectedRootsFor(deps)\n')
-        plant('a/__tests__/t.ts', 'protectedRootsFor(deps)\n')
-        plant('testUtils/h.ts', 'protectedRootsFor(deps)\n')
-        expect(protectedRootsCallers(dir)).toEqual([])
-        plant('a/use.ts', 'const r = protectedRootsFor(deps)\n')
-        expect(protectedRootsCallers(dir)).toEqual(['a/use.ts'])
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }

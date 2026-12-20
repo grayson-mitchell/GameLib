@@ -118,7 +118,8 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
 // 98.3-12 (2026-12-21): 1162 -> 1155, the TS 32-bit recovery is deleted with its tests; measured 1155.
 // 98.3-13 (2026-12-21): 1155 -> 1142, the TS bridge install route is deleted with its tests; measured 1142.
 // 98.3-14 (2026-12-21): 1142 -> 1137, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 1137.
-const SCANNED_FILES_FLOOR = 1137
+// 98.3-16 (2026-12-21): 1137 -> 1128, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 1128.
+const SCANNED_FILES_FLOOR = 1128
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

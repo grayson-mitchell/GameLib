@@ -213,7 +213,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 98.3-12 (2026-12-21): 1034 -> 1026, the TS 32-bit recovery is deleted with its tests; measured 1026.
 // 98.3-13 (2026-12-21): 1026 -> 1013, the TS bridge install route is deleted with its tests; measured 1013.
 // 98.3-14 (2026-12-21): 1013 -> 1008, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 1008.
-const SCANNED_FILES_FLOOR = 1008
+// 98.3-16 (2026-12-21): 1008 -> 999, five non-test files are deleted (the carry-forward dead bridge and ACF TypeScript); measured 999.
+const SCANNED_FILES_FLOOR = 999
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

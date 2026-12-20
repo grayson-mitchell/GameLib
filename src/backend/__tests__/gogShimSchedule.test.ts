@@ -99,7 +99,8 @@ import { dirname, join } from 'path'
 // 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
-const BACKEND_FILES_FLOOR = 261
+// 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
+const BACKEND_FILES_FLOOR = 252
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 // 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
@@ -219,7 +220,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     LIBRARY_SHIM_FILE,
     'RUST_GOG_INSTALL_INFO',
     LIBRARY_CALLERS,
-    98.3
+    // 98.3-16 (2026-12-21): 98.3 -> 98.5. `GogRouterLibrary.getInstallInfo` still calls it, reached from the sidecar's install-info
+    // handler; the router library goes with the sidecar (98.5).
+    98.5
   ),
   // 98.2-22 (2026-12-20): the `gogListUpdateable` row is deleted with its shim (the update check is Rust).
   // 98.2-16 (2026-12-20): the `gogRefresh` row is deleted with its shim (the refresh is Rust).
@@ -560,15 +563,15 @@ describe('gogShimSchedule', () => {
       // 98.2-22: `gogListUpdateable` left with the TS update check.
       'gogSyncSaves'
     ])
-    expect(byPhase(98.3)).toEqual([
-      // 98.3-10: `bestEffortTrackedKill` left with the router's stop().
-      // 98.3-12: `registerGogMacArchVerdictListener` left with its frame.
-      'gogInstallInfo'
-    ])
+    // 98.3-10: `bestEffortTrackedKill` left with the router's stop().
+    // 98.3-12: `registerGogMacArchVerdictListener` left with its frame.
+    // 98.3-16: `gogInstallInfo` re-dated 98.5 (its caller is the router library); no row is dated 98.3.
+    expect(byPhase(98.3)).toEqual([])
     expect(byPhase(98.4)).toEqual(['GogRouterGame', 'gogRefreshInstalled'])
     expect(byPhase(98.5)).toEqual([
       'GogLibraryMirror',
       'GogRouterLibrary',
+      'gogInstallInfo',
       'gogLibrarySnapshot',
       'hydrateGogLibraryMirror',
       'registerGogLibraryChangedListener'

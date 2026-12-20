@@ -67,13 +67,7 @@ pub(crate) enum RustInvokeChannel {
     SteamfilesScanAcfs,
     SteamfilesShortcutsApply,
     SteamfilesShortcutsRead,
-    SteampollAcfEnumerateCopies,
-    SteampollAcfFindOtherManifests,
-    SteampollAcfReadState,
     SteampollAcfReadUpdate,
-    SteampollAcfReadUpdateFromDir,
-    SteampollAcfRemoveCopy,
-    SteampollAcfScanDownloading,
     SteampollAdoptionRead,
     SteampollAdoptionUnwatch,
     SteampollAdoptionWatch,
@@ -109,7 +103,6 @@ pub(crate) enum RustInvokeChannel {
     WineReleasesInfoReady,
     ConnectivityStatus,
     ConnectivityRecheck,
-    EngineBottleRemoveBridge,
     EngineCxResolveBinDir,
     LaunchRunnerKill,
     LaunchRunnerAbort,
@@ -188,13 +181,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamfilesScanAcfs,
         RustInvokeChannel::SteamfilesShortcutsApply,
         RustInvokeChannel::SteamfilesShortcutsRead,
-        RustInvokeChannel::SteampollAcfEnumerateCopies,
-        RustInvokeChannel::SteampollAcfFindOtherManifests,
-        RustInvokeChannel::SteampollAcfReadState,
         RustInvokeChannel::SteampollAcfReadUpdate,
-        RustInvokeChannel::SteampollAcfReadUpdateFromDir,
-        RustInvokeChannel::SteampollAcfRemoveCopy,
-        RustInvokeChannel::SteampollAcfScanDownloading,
         RustInvokeChannel::SteampollAdoptionRead,
         RustInvokeChannel::SteampollAdoptionUnwatch,
         RustInvokeChannel::SteampollAdoptionWatch,
@@ -230,7 +217,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::WineReleasesInfoReady,
         RustInvokeChannel::ConnectivityStatus,
         RustInvokeChannel::ConnectivityRecheck,
-        RustInvokeChannel::EngineBottleRemoveBridge,
         RustInvokeChannel::EngineCxResolveBinDir,
         RustInvokeChannel::LaunchRunnerKill,
         RustInvokeChannel::LaunchRunnerAbort,
@@ -309,13 +295,7 @@ impl RustInvokeChannel {
             "steamfiles_scan_acfs" => Some(RustInvokeChannel::SteamfilesScanAcfs),
             "steamfiles_shortcuts_apply" => Some(RustInvokeChannel::SteamfilesShortcutsApply),
             "steamfiles_shortcuts_read" => Some(RustInvokeChannel::SteamfilesShortcutsRead),
-            "steampoll_acf_enumerate_copies" => Some(RustInvokeChannel::SteampollAcfEnumerateCopies),
-            "steampoll_acf_find_other_manifests" => Some(RustInvokeChannel::SteampollAcfFindOtherManifests),
-            "steampoll_acf_read_state" => Some(RustInvokeChannel::SteampollAcfReadState),
             "steampoll_acf_read_update" => Some(RustInvokeChannel::SteampollAcfReadUpdate),
-            "steampoll_acf_read_update_from_dir" => Some(RustInvokeChannel::SteampollAcfReadUpdateFromDir),
-            "steampoll_acf_remove_copy" => Some(RustInvokeChannel::SteampollAcfRemoveCopy),
-            "steampoll_acf_scan_downloading" => Some(RustInvokeChannel::SteampollAcfScanDownloading),
             "steampoll_adoption_read" => Some(RustInvokeChannel::SteampollAdoptionRead),
             "steampoll_adoption_unwatch" => Some(RustInvokeChannel::SteampollAdoptionUnwatch),
             "steampoll_adoption_watch" => Some(RustInvokeChannel::SteampollAdoptionWatch),
@@ -351,7 +331,6 @@ impl RustInvokeChannel {
             "wine_releases_info_ready" => Some(RustInvokeChannel::WineReleasesInfoReady),
             "connectivity_status" => Some(RustInvokeChannel::ConnectivityStatus),
             "connectivity_recheck" => Some(RustInvokeChannel::ConnectivityRecheck),
-            "engine_bottle_remove_bridge" => Some(RustInvokeChannel::EngineBottleRemoveBridge),
             "engine_cx_resolve_bin_dir" => Some(RustInvokeChannel::EngineCxResolveBinDir),
             "launch_runner_kill" => Some(RustInvokeChannel::LaunchRunnerKill),
             "launch_runner_abort" => Some(RustInvokeChannel::LaunchRunnerAbort),
@@ -432,13 +411,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamfilesScanAcfs => "steamfiles_scan_acfs",
             RustInvokeChannel::SteamfilesShortcutsApply => "steamfiles_shortcuts_apply",
             RustInvokeChannel::SteamfilesShortcutsRead => "steamfiles_shortcuts_read",
-            RustInvokeChannel::SteampollAcfEnumerateCopies => "steampoll_acf_enumerate_copies",
-            RustInvokeChannel::SteampollAcfFindOtherManifests => "steampoll_acf_find_other_manifests",
-            RustInvokeChannel::SteampollAcfReadState => "steampoll_acf_read_state",
             RustInvokeChannel::SteampollAcfReadUpdate => "steampoll_acf_read_update",
-            RustInvokeChannel::SteampollAcfReadUpdateFromDir => "steampoll_acf_read_update_from_dir",
-            RustInvokeChannel::SteampollAcfRemoveCopy => "steampoll_acf_remove_copy",
-            RustInvokeChannel::SteampollAcfScanDownloading => "steampoll_acf_scan_downloading",
             RustInvokeChannel::SteampollAdoptionRead => "steampoll_adoption_read",
             RustInvokeChannel::SteampollAdoptionUnwatch => "steampoll_adoption_unwatch",
             RustInvokeChannel::SteampollAdoptionWatch => "steampoll_adoption_watch",
@@ -474,7 +447,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::WineReleasesInfoReady => "wine_releases_info_ready",
             RustInvokeChannel::ConnectivityStatus => "connectivity_status",
             RustInvokeChannel::ConnectivityRecheck => "connectivity_recheck",
-            RustInvokeChannel::EngineBottleRemoveBridge => "engine_bottle_remove_bridge",
             RustInvokeChannel::EngineCxResolveBinDir => "engine_cx_resolve_bin_dir",
             RustInvokeChannel::LaunchRunnerKill => "launch_runner_kill",
             RustInvokeChannel::LaunchRunnerAbort => "launch_runner_abort",
@@ -1718,85 +1690,6 @@ impl SteamfilesShortcutsReadArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteampollAcfEnumerateCopiesArgs {
-    pub(crate) roots: SteampollAcfEnumerateCopiesArgsRoots,
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteampollAcfEnumerateCopiesArgsRoots {
-    #[serde(rename = "steamRoot")]
-    pub(crate) steam_root: String,
-    #[serde(rename = "bottleSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bottle_steamapps_root: Option<String>,
-    #[serde(rename = "bridgeSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bridge_steamapps_root: Option<String>,
-}
-
-impl SteampollAcfEnumerateCopiesArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steampoll_acf_enumerate_copies:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steampoll_acf_enumerate_copies:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteampollAcfFindOtherManifestsArgs {
-    #[serde(rename = "steamappsDir")]
-    pub(crate) steamapps_dir: String,
-    pub(crate) installdir: String,
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteampollAcfFindOtherManifestsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steampoll_acf_find_other_manifests:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steampoll_acf_find_other_manifests:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteampollAcfReadStateArgs {
-    pub(crate) roots: SteampollAcfReadStateArgsRoots,
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) source: SteampollAcfReadStateArgsSource,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteampollAcfReadStateArgsRoots {
-    #[serde(rename = "steamRoot")]
-    pub(crate) steam_root: String,
-    #[serde(rename = "bottleSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bottle_steamapps_root: Option<String>,
-    #[serde(rename = "bridgeSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bridge_steamapps_root: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteampollAcfReadStateArgsSource {
-    #[serde(rename = "native")]
-    Native,
-    #[serde(rename = "bottle")]
-    Bottle,
-    #[serde(rename = "bridge")]
-    Bridge,
-}
-
-impl SteampollAcfReadStateArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steampoll_acf_read_state:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steampoll_acf_read_state:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteampollAcfReadUpdateArgs {
     pub(crate) roots: SteampollAcfReadUpdateArgsRoots,
     #[serde(rename = "appId")]
@@ -1830,82 +1723,6 @@ impl SteampollAcfReadUpdateArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steampoll_acf_read_update:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steampoll_acf_read_update:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteampollAcfReadUpdateFromDirArgs {
-    #[serde(rename = "steamappsDir")]
-    pub(crate) steamapps_dir: String,
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteampollAcfReadUpdateFromDirArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steampoll_acf_read_update_from_dir:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steampoll_acf_read_update_from_dir:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteampollAcfRemoveCopyArgs {
-    pub(crate) roots: SteampollAcfRemoveCopyArgsRoots,
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) source: SteampollAcfRemoveCopyArgsSource,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteampollAcfRemoveCopyArgsRoots {
-    #[serde(rename = "steamRoot")]
-    pub(crate) steam_root: String,
-    #[serde(rename = "bottleSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bottle_steamapps_root: Option<String>,
-    #[serde(rename = "bridgeSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bridge_steamapps_root: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteampollAcfRemoveCopyArgsSource {
-    #[serde(rename = "native")]
-    Native,
-    #[serde(rename = "bottle")]
-    Bottle,
-    #[serde(rename = "bridge")]
-    Bridge,
-}
-
-impl SteampollAcfRemoveCopyArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steampoll_acf_remove_copy:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steampoll_acf_remove_copy:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteampollAcfScanDownloadingArgs {
-    pub(crate) roots: SteampollAcfScanDownloadingArgsRoots,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteampollAcfScanDownloadingArgsRoots {
-    #[serde(rename = "steamRoot")]
-    pub(crate) steam_root: String,
-    #[serde(rename = "bottleSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bottle_steamapps_root: Option<String>,
-    #[serde(rename = "bridgeSteamappsRoot")]
-    #[serde(default)]
-    pub(crate) bridge_steamapps_root: Option<String>,
-}
-
-impl SteampollAcfScanDownloadingArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steampoll_acf_scan_downloading:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steampoll_acf_scan_downloading:bad-args".to_string())
     }
 }
 
@@ -2472,18 +2289,6 @@ impl ConnectivityRecheckArgs {
         let reason = serde_json::from_value(args.first().ok_or_else(|| "connectivity_recheck:bad-args".to_string())?.clone()).map_err(|_| "connectivity_recheck:bad-args".to_string())?;
         let finding = serde_json::from_value(args.get(1).ok_or_else(|| "connectivity_recheck:bad-args".to_string())?.clone()).map_err(|_| "connectivity_recheck:bad-args".to_string())?;
         Ok(Self { reason, finding })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineBottleRemoveBridgeArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleRemoveBridgeArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_remove_bridge:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_remove_bridge:bad-args".to_string())?;
-        Ok(Self { request })
     }
 }
 

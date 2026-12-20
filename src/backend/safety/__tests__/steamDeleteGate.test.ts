@@ -22,20 +22,20 @@ const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
 const GUARDED_FILES = [
   // 90.1-24: gameUninstall.ts was split into the route shell, the bridge half and the bottle half. 90.2-25 deleted the
   // route shell; the router's uninstall member (Rust's steamlaunch_uninstall, then the bridge or bottle half) replaced it.
-  'src/backend/storeManagers/steam/router/steamRouter.ts',
+  'src/backend/storeManagers/steam/router/steamRouter.ts'
   // 98.3-08 (2026-12-21): bridgeMaintenanceDriver.ts (the bridge uninstall's TS driver since 95.3-15) is deleted; the removal
   // is Rust's `steambridge_uninstall`.
   // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall is Rust's `uninstall_bottle_directly`, which the Rust
   // replays hold).
-  'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
-  'src/backend/storeManagers/steam/library/acfState.ts'
+  // 98.3-16 (2026-12-21): bridgeBottleLifecycle.ts and library/acfState.ts are deleted (neither had a production importer left).
 ]
 
 /**
- * Three files are scanned (six until 90.1-26 deleted cancelDelete.ts, five until 96.3-17 deleted uninstallBottle.ts, four
- * until 98.3-08 deleted bridgeMaintenanceDriver.ts); fewer means the list was emptied or a file moved.
+ * One file is scanned (six until 90.1-26 deleted cancelDelete.ts, five until 96.3-17 deleted uninstallBottle.ts, four
+ * until 98.3-08 deleted bridgeMaintenanceDriver.ts, three until 98.3-16 deleted bridgeBottleLifecycle.ts and acfState.ts);
+ * fewer means the list was emptied or a file moved.
  */
-const FLOOR = 3
+const FLOOR = 1
 
 interface Allowed {
   file: string

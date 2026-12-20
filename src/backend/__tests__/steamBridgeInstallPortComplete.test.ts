@@ -681,7 +681,8 @@ const SELF = join(__dirname, 'steamBridgeInstallPortComplete.test.ts')
 // 98.3-12 (2026-12-21): 1163 -> 1156, the TS 32-bit recovery is deleted with its tests; measured 1156.
 // 98.3-13 (2026-12-21): 1156 -> 1143, the TS bridge install route is deleted with its tests; measured 1143.
 // 98.3-14 (2026-12-21): 1143 -> 1138, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 1138.
-const SCANNED_FILES_FLOOR = 1138
+// 98.3-16 (2026-12-21): 1138 -> 1129, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 1129.
+const SCANNED_FILES_FLOOR = 1129
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

@@ -1,35 +1,11 @@
 /**
- * The fake sidecar -> Rust transport the Steam consumer tests use (87-56c, replacing `testEngineRuntime.ts`). The
- * engine runtime that file built is gone: every Steam slice now takes the transport itself (97.3-16: the process-wide
- * selection view is deleted with its last reader). No jest APIs: a plain function and a plain object.
- *
- * The transport answers Rust's ledger and CrossOver lookup as an empty Rust state would; pass
- * `requestRustInvoke` to answer anything else. It no longer answers the bottle version gate (`store_version_gate`): the TS
- * gate module is gone (95.1-19, Q3) and no TS code asks the gate.
+ * The CrossOver locator the Steam consumer tests start a test Steam bottle from (87-56c, replacing `testEngineRuntime.ts`).
+ * No jest APIs: a plain function. 98.3-16: the fake transport that stood beside it (`createTestEngineTransport`) is deleted
+ * with its last user.
  */
-import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import { crossoverBinDirSync } from '../enginewine/twin'
 import type { SteamCrossoverLocator } from '../storeManagers/steam/bottle'
 import { crossoverHintWineBins } from '../storeManagers/steam/engine/crossoverBinDir'
-import { RUST_ENGINE_CX_RESOLVE_BIN_DIR } from 'common/types/sidecarTransport'
-
-/** A transport that answers the CrossOver lookup and refuses every other channel. */
-const okBottleGateTransport: RustInvokeDeps['requestRustInvoke'] = (
-  channel
-) => {
-  // 87-55: Rust's CrossOver lookup answers as a machine with no CrossOver would.
-  if (channel === RUST_ENGINE_CX_RESOLVE_BIN_DIR) return Promise.resolve(null)
-  return Promise.reject(new Error(`testEngineTransport: unexpected ${channel}`))
-}
-
-/**
- * The transport a Steam test passes as `requestRustInvoke`, in the shape the slices take.
- */
-export function createTestEngineTransport(
-  opts: { requestRustInvoke?: RustInvokeDeps['requestRustInvoke'] } = {}
-): RustInvokeDeps {
-  return { requestRustInvoke: opts.requestRustInvoke ?? okBottleGateTransport }
-}
 
 /**
  * @public Reached by `testSteamBottle.ts` through a lazy `require` (a static import would load the Steam bottle at module
