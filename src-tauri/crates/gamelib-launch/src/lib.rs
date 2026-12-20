@@ -21,6 +21,7 @@ pub mod move_record;
 pub mod prepare;
 pub mod raise;
 pub mod runner;
+pub mod wine_shutdown;
 
 /// The cancel token a long op takes, re-exported so the shell, which owns the renderer's cancel, needs
 /// no `tokio-util` of its own.
