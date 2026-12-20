@@ -1633,7 +1633,7 @@ fn the_old_folder_delete_is_asked_with_every_stores_installs() {
         request.clone()
     };
     let old = format!("/Games/Oracle/{APP}");
-    let gog = json!({ "key": "gog:1207658924", "path": format!("{old}/gog/The Witcher") });
+    let gog = json!({ "key": "gog:1207658924", "path": "/Games/Other/The Witcher" });
     let request = run(json!([gog]));
     assert_eq!(
         request["knownInstalls"],
@@ -1644,6 +1644,32 @@ fn the_old_folder_delete_is_asked_with_every_stores_installs() {
     assert_eq!(run(json!([own]))["knownInstalls"], json!([own]));
     // The list could not be read: the guard is handed `null` and refuses the delete.
     assert_eq!(run(Value::Null)["knownInstalls"], Value::Null);
+}
+
+/// T-98.2-40: another store's install inside the old folder refuses the move before anything runs.
+#[test]
+fn another_stores_install_inside_the_old_folder_refuses_the_move() {
+    let top = golden_of(TRACER).to_value();
+    let rig = rig(&top);
+    let new_base = rig.expand("<HOME>/Moved");
+    let inside = format!("/Games/Oracle/{APP}/gog/The Witcher");
+    let got = dispatch_sync(
+        OP,
+        &[
+            json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [
+                { "key": "gog:1207658924", "path": inside }
+            ] }),
+            host(),
+        ],
+        &rig.ctx,
+    )
+    .unwrap();
+    assert_eq!(
+        got,
+        json!({ "status": "error",
+                "error": gamelib_launch::move_install::SOURCE_HOLDS_INSTALL })
+    );
+    assert!(rig.mover.calls().is_empty(), "{:?}", rig.mover.calls());
 }
 
 /// D-48 D: legendary could not record the new path, so the files are moved back, the record is put back, and the
@@ -1908,6 +1934,7 @@ fn deltas_names_the_replay_differences() {
             "move-old-folder-delete-through-safety",
             // 98.2-20 (2026-12-20): the source check before any file moves.
             "move-refuses-a-protected-or-overlapping-source",
+            "move-refuses-a-source-holding-another-install",
             "move-refuses-an-occupied-destination",
             "move-start-failure-text",
             "move-windows-destination-is-win32",

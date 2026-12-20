@@ -206,6 +206,7 @@ async fn move_claimed(
     // the destination and the folder the user chose.
     let guard = RemovalGuard {
         self_key: format!("gog:{app}"),
+        same_game: Vec::new(),
         known_installs: joined_known(ctx, app, &inputs.known_installs),
         protected_roots: protected_roots(ctx, &inputs.protected_roots),
         trust_root: None,

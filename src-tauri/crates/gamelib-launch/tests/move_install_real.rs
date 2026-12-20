@@ -115,6 +115,7 @@ fn build_tree(rig: &Rig) -> Tree {
 fn guard(rig: &Rig, others: Vec<Known>) -> RemovalGuard {
     RemovalGuard {
         self_key: "legendary:oracle".to_string(),
+        same_game: Vec::new(),
         known_installs: Some(others),
         protected_roots: vec![rig.root().to_string_lossy().into_owned()],
         trust_root: None,
@@ -338,14 +339,9 @@ fn a_refused_delete_after_a_real_move_leaves_the_old_folder_with_one_warning() {
     }
     let rig = Rig::new();
     let tree = build_tree(&rig);
-    // Another install is recorded inside this one: the delete would take its files too.
-    let guard = guard(
-        &rig,
-        vec![Known {
-            key: "legendary:inner".into(),
-            path: tree.old.join("data").to_string_lossy().into_owned(),
-        }],
-    );
+    // The list of installs could not be read: the files move, and the delete refuses.
+    let mut guard = guard(&rig, Vec::new());
+    guard.known_installs = None;
     let recorded = Arc::new(Recorded::default());
     let sink: Arc<dyn MoveSink> = recorded.clone();
     let mover = mover(&rig);
@@ -364,7 +360,7 @@ fn a_refused_delete_after_a_real_move_leaves_the_old_folder_with_one_warning() {
     assert!(tree.old.is_dir(), "the refused delete removed the folder");
     assert_eq!(
         warnings(&recorded),
-        ["Left the old install folder in place: nested-known-install"]
+        ["Left the old install folder in place: known-installs-unreadable"]
     );
     // What the symlink pointed at survives.
     assert!(tree.outside_file.is_file());
@@ -1016,4 +1012,33 @@ fn a_windows_move_that_did_not_copy_every_file_keeps_the_old_folder() {
     assert!(matches!(got, MoveOutcome::Error { .. }), "{got:?}");
     assert!(tree.old.join("Game.sh").is_file(), "the file is gone");
     assert!(tree.old.join("data").join("pak0.bin").is_file());
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Another install inside the source (98.2 security audit T-98.2-40)
+// ---------------------------------------------------------------------------------------------------------
+
+/// The movers take everything under the source before the delete guard is asked, so a source holding another game is
+/// refused before anything moves. So is a source that is the very folder another game is recorded at.
+#[test]
+fn a_source_that_holds_another_install_is_never_moved() {
+    for (what, inside) in [("a folder inside it", "data"), ("the same folder", ".")] {
+        let rig = Rig::new();
+        let tree = build_tree(&rig);
+        let guard = guard(
+            &rig,
+            vec![Known {
+                key: "gog:inner".into(),
+                path: tree.old.join(inside).to_string_lossy().into_owned(),
+            }],
+        );
+        both_refuse(
+            &rig,
+            &tree,
+            &input(&tree, &guard),
+            "GameLib won't move this game: its install folder holds another game's install.",
+            what,
+        );
+        assert_eq!(fs::read_dir(&tree.new_base).unwrap().count(), 0, "{what}");
+    }
 }

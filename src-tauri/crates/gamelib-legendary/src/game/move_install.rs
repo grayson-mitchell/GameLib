@@ -26,6 +26,7 @@ use gamelib_launch::move_install::{
     move_on_unix, move_on_windows, Known, MoveInput, MoveOutcome, MoveSink, RemovalGuard,
 };
 use gamelib_log::{Level, Prefix};
+use gamelib_store::json::Json;
 use serde_json::Value;
 
 use super::{game_view, Status};
@@ -71,6 +72,25 @@ fn known_installs(ctx: &LegendaryCtx) -> Vec<Known> {
                 path: path.to_string(),
             })
         })
+        .collect()
+}
+
+/// The installed records that are this title's DLC: legendary installs a DLC into its base game's folder and records it
+/// on its own.
+fn dlc_of(ctx: &LegendaryCtx, app_name: &str, install_path: Option<&str>) -> Vec<String> {
+    let Some(install_path) = install_path.filter(|path| !path.is_empty()) else {
+        return Vec::new();
+    };
+    ctx.library()
+        .installed_games
+        .iter()
+        .filter(|(app, entry)| {
+            app.as_str() != app_name
+                && matches!(opt_member(Some(entry), "is_dlc"), Some(Json::Bool(true)))
+                && opt_member(Some(entry), "install_path").and_then(Json::as_str)
+                    == Some(install_path)
+        })
+        .map(|(app, _)| format!("legendary:{app}"))
         .collect()
 }
 
@@ -132,6 +152,7 @@ pub async fn move_install(
     }
     let guard = RemovalGuard {
         self_key: format!("legendary:{app_name}"),
+        same_game: dlc_of(ctx, app_name, game.install_path.as_deref()),
         known_installs: joined_known(ctx, known_installs),
         protected_roots: roots,
         trust_root: None,

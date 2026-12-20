@@ -44,6 +44,9 @@ path that holds another game's folder is still moved whole, that game's files in
 refuses. Nothing is deleted, but the other game's record then points at a folder that moved. Refusing such a source needs
 a decision on an unreadable census, which today refuses the delete only.
 
+Fixed in the 98.2 review fix (T-98.2-40): such a source is now refused before the move starts; an unreadable census
+still refuses the delete only.
+
 `steamsvc_dispatch.rs` still has its own Rust copy of the macOS arch check for the Refresh path, beside
 `gamelib_app::install_reconcile` (noted by 98.2-17). 98.2-20 did not touch that file.
 

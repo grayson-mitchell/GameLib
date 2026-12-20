@@ -34,7 +34,9 @@
 //!
 //! Before any file is moved, both movers ask `gamelib-safety` about the source (98.2-20,
 //! `move-refuses-a-protected-or-overlapping-source`): an install folder that is or holds a protected folder, or that the
-//! destination is or lies inside, is refused and nothing is probed, run or deleted. The TS asked nothing.
+//! destination is or lies inside, is refused and nothing is probed, run or deleted. The TS asked nothing. A source that
+//! holds another known install is refused the same way (98.2 security audit T-98.2-40,
+//! `move-refuses-a-source-holding-another-install`); a list of installs that could not be read refuses the delete only.
 //!
 //! **An occupied destination is refused** (98.2 review CR-01, `move-refuses-an-occupied-destination`): every mover merges
 //! into or over what is already there (rsync and robocopy write over same-named files, `mv` puts the folder inside it),
@@ -93,6 +95,10 @@ pub const RECORD_UNWRITABLE: &str =
 /// The answer to a Windows move whose copy does not hold every file of the install.
 pub const COPY_INCOMPLETE: &str =
     "GameLib kept the old install folder: not every file arrived at the destination.";
+
+/// The answer to a move of an install folder another game's install is in.
+pub const SOURCE_HOLDS_INSTALL: &str =
+    "GameLib won't move this game: its install folder holds another game's install.";
 
 /// `RSYNC_PROBE_TIMEOUT_MS`.
 pub const RSYNC_PROBE_TIMEOUT: Duration = Duration::from_millis(5_000);
@@ -177,6 +183,9 @@ pub trait MoveSink: Send + Sync {
 pub struct RemovalGuard {
     /// The title's own key among `known_installs` (its entry is not a sibling).
     pub self_key: String,
+    /// The keys of records that are part of this title (an Epic DLC installs into its base game's folder and is recorded
+    /// on its own): the check before a move does not read them as another game.
+    pub same_game: Vec<String>,
     /// Every install this runner knows (`None`: the list could not be read, and the delete refuses).
     pub known_installs: Option<Vec<Known>>,
     /// Folders no delete may take or contain (the user's home, a store's root).
@@ -534,6 +543,46 @@ fn on_current_drive(path: String) -> String {
     path
 }
 
+/// Whether another known install is `path` or lies inside it; this title's own records do not count. One question per
+/// install, so one that cannot be placed does not hide the rest, and a list that could not be read answers no. `anchor`
+/// is a folder `path` does not hold, so that the guard has a protected root to judge against.
+fn holds_another_install(guard: &RemovalGuard, path: &str, anchor: &str) -> bool {
+    let Some(known) = &guard.known_installs else {
+        return false;
+    };
+    let protected_roots: Vec<String> = guard
+        .protected_roots
+        .iter()
+        .map(String::as_str)
+        .chain([anchor])
+        .map(|root| on_current_drive(root.to_string()))
+        .collect();
+    known
+        .iter()
+        .filter(|other| other.key != guard.self_key && !guard.same_game.contains(&other.key))
+        .any(|other| {
+            let request = Request {
+                targets: vec![Target {
+                    id: guard.self_key.clone(),
+                    path: on_current_drive(path.to_string()),
+                    kind: TargetKind::GameInstall,
+                    trust_root: None,
+                    executable: None,
+                }],
+                known_installs: Some(vec![Known {
+                    key: other.key.clone(),
+                    path: on_current_drive(other.path.clone()),
+                }]),
+                self_key: Some(guard.self_key.clone()),
+                protected_roots: protected_roots.clone(),
+            };
+            check_removal(&request, CaseMode::Auto)
+                .items
+                .iter()
+                .any(|item| item.reason == Reason::NestedKnownInstall)
+        })
+}
+
 /// The check before any file is moved (98.2-20): why this install folder must not be moved, `None` when it may be.
 ///
 /// The movers take the source's files (`rsync --remove-source-files`, `mv -f`, a robocopy followed by the delete), so
@@ -541,7 +590,8 @@ fn on_current_drive(path: String) -> String {
 /// over the recorded path and, when it is a link, the folder it names: is it a protected folder or does it hold one, and
 /// does it hold the destination or the folder the user chose. The second is data loss on its own: a destination that is
 /// the source holds every file already, and rsync then removes each one. A path the guard cannot read is refused too.
-/// The other installs are not asked about: the delete asks, and a list that could not be read refuses the delete only.
+/// Last, does it hold another known install ([`holds_another_install`]): its files would be moved with this game's. A
+/// list that could not be read is not a refusal here; the delete refuses it.
 fn source_refusal(
     windows: bool,
     guard: &RemovalGuard,
@@ -597,6 +647,12 @@ fn source_refusal(
             return Some((answer, reason_category(&reply.items)));
         }
     }
+    if sources
+        .iter()
+        .any(|source| holds_another_install(guard, source, new_install_path))
+    {
+        return Some((SOURCE_HOLDS_INSTALL, "nested-known-install".to_string()));
+    }
     None
 }
 
@@ -647,9 +703,16 @@ impl<'a> Arrival<'a> {
         }
     }
 
-    /// Whether the mover may write into what is already at the destination: its own unfinished move, or the way back.
+    /// Whether the mover may write into what is already at the destination: the way back, or its own unfinished move.
+    /// A record outlives what it was written over, so another game recorded there since still refuses.
     fn may_merge(&self, input: &MoveInput<'_>) -> bool {
-        input.putting_back || self.record.matches()
+        input.putting_back
+            || (self.record.matches()
+                && !holds_another_install(
+                    input.guard,
+                    &self.host.to_string_lossy(),
+                    input.new_install_path,
+                ))
     }
 
     /// The check before anything is probed or run (CR-01).
@@ -1512,6 +1575,7 @@ mod tests {
     fn guard() -> RemovalGuard {
         RemovalGuard {
             self_key: "legendary:app".to_string(),
+            same_game: Vec::new(),
             known_installs: Some(Vec::new()),
             protected_roots: Vec::new(),
             trust_root: None,
@@ -2528,5 +2592,71 @@ mod tests {
             &destination,
             &AtomicBool::new(true)
         ));
+    }
+
+    /// T-98.2-40: another install in the source refuses the move on both movers; this title's own DLC records and a
+    /// list that could not be read do not.
+    #[test]
+    fn another_install_in_the_source_runs_nothing() {
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        let inner = Path::new(&folders.old).join("inner");
+        std::fs::create_dir(&inner).unwrap();
+        let known = |key: &str| Known {
+            key: key.to_string(),
+            path: inner.to_str().unwrap().to_string(),
+        };
+        let mut held = guard();
+        held.known_installs = Some(vec![known("gog:inner")]);
+        let want = MoveOutcome::Error {
+            error: SOURCE_HOLDS_INSTALL.to_string(),
+        };
+        let mover = ScriptedMover::new();
+        let input = folders.input(&held);
+        assert_eq!(block_on(move_on_unix(&mover, &sink, &input)).unwrap(), want);
+        assert_eq!(
+            block_on(move_on_windows(&mover, &sink, &input)).unwrap(),
+            want
+        );
+        assert!(mover.calls().is_empty(), "{:?}", mover.calls());
+
+        let mut dlc = guard();
+        dlc.known_installs = Some(vec![known("legendary:dlc")]);
+        dlc.same_game = vec!["legendary:dlc".to_string()];
+        let mut unreadable = guard();
+        unreadable.known_installs = None;
+        for allowed in [dlc, unreadable] {
+            let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(Some(8)));
+            let got = block_on(move_on_windows(&mover, &sink, &folders.input(&allowed))).unwrap();
+            assert_eq!(mover.calls().len(), 1, "robocopy ran: {got:?}");
+        }
+    }
+
+    /// A record left by a move that failed does not vouch for another game installed at the destination since.
+    #[test]
+    fn a_recorded_destination_another_game_now_holds_is_refused() {
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        let destination = folders.destination();
+        std::fs::create_dir(&destination).unwrap();
+        std::fs::write(destination.join("theirs.bin"), "theirs").unwrap();
+        MoveRecord {
+            app_folder: folders.root.path(),
+            runner: "legendary",
+            app_name: "app",
+            from: &folders.old,
+            to: destination.to_str().unwrap(),
+        }
+        .write()
+        .unwrap();
+        let mut taken = guard();
+        taken.known_installs = Some(vec![Known {
+            key: "gog:theirs".to_string(),
+            path: destination.to_str().unwrap().to_string(),
+        }]);
+        let mover = ScriptedMover::new().probing(rsync_found());
+        let got = block_on(move_on_unix(&mover, &sink, &folders.input(&taken))).unwrap();
+        assert_eq!(got, occupied_error());
+        assert!(mover.calls().is_empty(), "{:?}", mover.calls());
     }
 }

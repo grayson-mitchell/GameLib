@@ -185,6 +185,7 @@ async fn move_claimed(
     // the folder the user chose.
     let guard = RemovalGuard {
         self_key: format!("nile:{app}"),
+        same_game: Vec::new(),
         known_installs: known_installs(ctx, &inputs.known_installs),
         protected_roots: protected_roots(ctx, &inputs.protected_roots),
         trust_root: None,
