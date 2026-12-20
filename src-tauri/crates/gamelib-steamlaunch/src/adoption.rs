@@ -74,8 +74,9 @@ use crate::stop::{send_done, SteamLibraries, GAME_STATUS_UPDATE};
 pub const RESTART_QUIT_TIMEOUT: Duration = Duration::from_millis(30_000);
 /// `RESTART_POLL_MS`: how often the quit wait probes whether Steam is gone.
 pub const RESTART_POLL: Duration = Duration::from_millis(500);
-/// How many Steam-process probes in a row may fail to run (no exit code, not timed out) before the quit
-/// wait gives up with `RestartResult::ProbeFailed` (90.2-41). A probe that ran and failed is not counted.
+/// How many Steam-process probes in a row may fail, whether the helper could not run (no exit code, not
+/// timed out) or ran and failed, before the quit wait gives up with `RestartResult::ProbeFailed` (90.2-41,
+/// 90.5-05 todo 27). A probe that answers resets the count.
 pub const RESTART_PROBE_FAILURE_LIMIT: u32 = 3;
 /// The macOS `pgrep -x steam_osx` bound (`probeMacSteamPid`, `probeSteamRunning`).
 pub const MAC_PGREP_TIMEOUT: Duration = Duration::from_millis(2_000);
@@ -644,10 +645,8 @@ pub fn parse_tasklist_steam_pids(stdout: &str) -> Vec<u64> {
         .collect()
 }
 
-/// Why a Steam-process probe has no answer (90.2-41). The two kinds are told apart because the quit wait
-/// treats them differently: a probe that ran and failed keeps the recorded TS rule (read as "still
-/// running" for the whole bound), while a probe that could not run at all is bounded by
-/// [`RESTART_PROBE_FAILURE_LIMIT`].
+/// Why a Steam-process probe has no answer (90.2-41). The two kinds read differently in the log (the
+/// cause); the quit wait counts both toward [`RESTART_PROBE_FAILURE_LIMIT`] (90.5-05, todo 27).
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum ProbeError {
     /// No exit code and not timed out: the helper never ran (the spawner refused it, a thread would not
@@ -662,10 +661,6 @@ impl ProbeError {
         match self {
             ProbeError::CouldNotRun(cause) | ProbeError::Failed(cause) => cause,
         }
-    }
-
-    fn could_not_run(&self) -> bool {
-        matches!(self, ProbeError::CouldNotRun(_))
     }
 }
 
@@ -1206,7 +1201,7 @@ enum RestartResult {
     SteamBusy,
     QuitTimeout,
     /// The quit wait ended because the Steam-process probe could not run
-    /// [`RESTART_PROBE_FAILURE_LIMIT`] times in a row (90.2-41): nothing was relaunched. The user is told
+    /// [`RESTART_PROBE_FAILURE_LIMIT`] times in a row (90.2-41, 90.5-05): nothing was relaunched. The user is told
     /// the existing quit-timeout notice (D-15); only gamelib.log names the real cause.
     ProbeFailed,
     /// The quit wait was cut short by exit: nothing was relaunched and nobody is told.
@@ -1368,7 +1363,7 @@ fn restart_steam(
 
     let bound = RESTART_QUIT_TIMEOUT.as_millis() as u64;
     let mut outcome = RestartResult::QuitTimeout;
-    let mut unrun_streak = 0u32;
+    let mut failed_streak = 0u32;
     let mut probe_error_logged = false;
     let mut last_cause = String::new();
     while elapsed() < bound {
@@ -1377,15 +1372,15 @@ fn restart_steam(
             outcome = RestartResult::Cancelled;
             break;
         }
-        // A probe that fails is never read as "Steam quit": it counts as still running (the TS rule).
-        // One that could not run at all is said so once, and ends the wait after
-        // RESTART_PROBE_FAILURE_LIMIT in a row instead of polling silently for the whole bound.
+        // A probe that fails is never read as "Steam quit". Each failure, whether the helper could not run
+        // or ran and failed, is said once and counted; RESTART_PROBE_FAILURE_LIMIT in a row ends the wait
+        // instead of polling silently for the whole bound.
         match steam_running(ctx, host) {
             Ok(false) => {
                 outcome = RestartResult::Relaunched;
                 break;
             }
-            Ok(true) => unrun_streak = 0,
+            Ok(true) => failed_streak = 0,
             Err(e) => {
                 if !probe_error_logged {
                     probe_error_logged = true;
@@ -1394,15 +1389,11 @@ fn restart_steam(
                         e.cause()
                     );
                 }
-                if e.could_not_run() {
-                    unrun_streak += 1;
-                    last_cause = e.cause().to_string();
-                    if unrun_streak >= RESTART_PROBE_FAILURE_LIMIT {
-                        outcome = RestartResult::ProbeFailed;
-                        break;
-                    }
-                } else {
-                    unrun_streak = 0;
+                failed_streak += 1;
+                last_cause = e.cause().to_string();
+                if failed_streak >= RESTART_PROBE_FAILURE_LIMIT {
+                    outcome = RestartResult::ProbeFailed;
+                    break;
                 }
             }
         }
@@ -1420,7 +1411,7 @@ fn restart_steam(
             elapsed()
         ),
         RestartResult::ProbeFailed => log::warn!(
-            "[Steam] could not tell whether Steam quit for {app_id} (probe-failed: {last_cause}, {unrun_streak} probes); not relaunching"
+            "[Steam] could not tell whether Steam quit for {app_id} (probe-failed: {last_cause}, {failed_streak} probes); not relaunching"
         ),
         _ => {}
     }

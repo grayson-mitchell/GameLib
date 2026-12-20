@@ -1,7 +1,9 @@
-//! Restart Steam now when the quit-wait's `pgrep` probe cannot run (90.2-41, G-90.2-1-HELPER's restart
-//! half): live, the production spawner refused every probe on the blocking pool with
+//! Restart Steam now when the quit-wait's `pgrep` probe fails (90.2-41, G-90.2-1-HELPER's restart half):
+//! live, the production spawner refused every probe on the blocking pool with
 //! `steamlaunch:nested-runtime`, `mac_pgrep` answered an error, and the quit wait read it as "Steam is
-//! still running" for the whole 30 s, silently.
+//! still running" for the whole 30 s, silently. 90.5-05 (todo 27) widened the give-up from a probe that
+//! could not run to every failed probe: one that ran and failed (an exit code other than 0 and 1) counts
+//! too.
 //!
 //! Each test replays a recorded `adoption` golden case through the scripted ports (`tests/common`), with
 //! the step's `spawns` replaced by the probe answers under test. Everything else the recording holds
@@ -16,7 +18,10 @@ use std::fs;
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 
 use common::{build_ctx, golden_root, load_family_in, FakeHome, GoldenCase, Scripted, SpawnRecord};
-use gamelib_steamlaunch::adoption::{self, AdoptionHost, AdoptionState, SteamfilesAcfParse};
+use gamelib_steamlaunch::adoption::{
+    self, AdoptionHost, AdoptionState, SteamfilesAcfParse, RESTART_POLL,
+    RESTART_PROBE_FAILURE_LIMIT, RESTART_QUIT_TIMEOUT,
+};
 use gamelib_steamlaunch::direct::NoticeSeq;
 use gamelib_steamlaunch::ports::LaunchStoreName;
 use gamelib_steamlaunch::prod::SettingsSteamLibraries;
@@ -89,6 +94,11 @@ fn pgrep(reply: Value) -> SpawnRecord {
 /// What the production spawner answered live on the blocking pool: no exit code, not timed out.
 fn unrun() -> Value {
     json!({ "stdout": "", "stderr": "steamlaunch:nested-runtime", "timedOut": false })
+}
+
+/// A probe that ran and failed: an exit code other than 0 and 1 (what `pgrep` answers on a bad call).
+fn failed() -> Value {
+    json!({ "code": 2, "stdout": "", "stderr": "", "timedOut": false })
 }
 
 fn running() -> Value {
@@ -170,16 +180,16 @@ fn replay(
     }
 }
 
-/// The wait's recorded length: one probe per 500 ms up to the 30 s bound. The press's own pre-probe
-/// (before the quit) is not part of the wait, so only the pgrep spawns after the quit spawn count.
+/// The wait's full length: one probe per 500 ms up to the 30 s bound. The press's own pre-probe (before
+/// the quit) is not part of the wait. The recording no longer holds this many (it ends after
+/// [`RESTART_PROBE_FAILURE_LIMIT`] failed probes), so the count comes from the constants.
 fn probes_in_the_bound() -> usize {
-    let recorded = case(NEVER_QUITS);
-    recorded.steps[0]
-        .spawns
-        .iter()
-        .skip_while(|s| !s.argv.iter().any(|a| a == "steam://exit"))
-        .filter(|s| s.argv.iter().any(|a| a.ends_with("pgrep")))
-        .count()
+    (RESTART_QUIT_TIMEOUT.as_millis() / RESTART_POLL.as_millis()) as usize
+}
+
+/// The recorded settle time of a wait that runs to the bound.
+fn bound_ms() -> u64 {
+    RESTART_QUIT_TIMEOUT.as_millis() as u64
 }
 
 /// The three of the live defect: a probe that cannot run ends the wait after three probes, not the 30 s
@@ -243,16 +253,69 @@ fn restart_now_keeps_waiting_while_steam_runs() {
     let _serial = begin_test();
     let mut spawns = vec![pgrep(running()), steam_exit()];
     spawns.extend((0..probes_in_the_bound()).map(|_| pgrep(running())));
-    let out = restart_now(NEVER_QUITS, spawns);
+    // The recording ends after three failed probes; this one runs the whole bound.
+    let out = restart_now_with(NEVER_QUITS, spawns, |case| case.steps[0].at_ms = bound_ms());
     assert!(out.problems.is_empty(), "{:#?}", out.problems);
     assert_eq!(out.answer, "quit-timeout");
     assert!(out.record_kept);
 }
 
-/// "Three consecutive" means consecutive: a probe that ran resets the count, so two unrun probes, a
-/// running one and two more unrun probes do not end the wait, and Steam quitting afterwards relaunches.
+/// 90.5-05 (todo 27): a probe that RAN and failed counts like one that could not run. Three of them in a
+/// row end the wait with the existing `quit-timeout` answer after three probes (not the 30 s worth),
+/// relaunch nothing and keep the record.
 #[test]
-fn restart_now_counts_only_consecutive_unrun_probes() {
+fn restart_now_counts_a_probe_that_ran_and_failed() {
+    let _serial = begin_test();
+    let out = restart_now(
+        NEVER_QUITS,
+        vec![
+            pgrep(running()),
+            steam_exit(),
+            pgrep(failed()),
+            pgrep(failed()),
+            pgrep(failed()),
+        ],
+    );
+    assert!(out.problems.is_empty(), "{:#?}", out.problems);
+    assert_eq!(out.answer, "quit-timeout");
+    assert!(out.record_kept, "the pending record stays");
+    assert!(
+        records()
+            .iter()
+            .any(|l| l.starts_with("WARN") && l.contains("probe-failed")),
+        "{:#?}",
+        records()
+    );
+}
+
+/// A mixed run counts too: one that could not run, one that ran and failed, one that could not run.
+#[test]
+fn restart_now_counts_a_mixed_run_of_failed_probes() {
+    let _serial = begin_test();
+    let out = restart_now(
+        NEVER_QUITS,
+        vec![
+            pgrep(running()),
+            steam_exit(),
+            pgrep(unrun()),
+            pgrep(failed()),
+            pgrep(unrun()),
+        ],
+    );
+    assert!(out.problems.is_empty(), "{:#?}", out.problems);
+    assert_eq!(out.answer, "quit-timeout");
+    assert!(out.record_kept);
+    assert_eq!(
+        RESTART_PROBE_FAILURE_LIMIT, 3,
+        "the three scripted probes are the limit"
+    );
+}
+
+/// "Three in a row" means in a row: a probe that answers resets the count, so two failed probes (of either
+/// kind), a running one and two more failed ones do not end the wait, and Steam quitting afterwards
+/// relaunches.
+#[test]
+fn restart_now_counts_only_consecutive_failed_probes() {
     let _serial = begin_test();
     let out = restart_now(
         QUITS,
@@ -260,9 +323,9 @@ fn restart_now_counts_only_consecutive_unrun_probes() {
             pgrep(running()),
             steam_exit(),
             pgrep(unrun()),
-            pgrep(unrun()),
+            pgrep(failed()),
             pgrep(running()),
-            pgrep(unrun()),
+            pgrep(failed()),
             pgrep(unrun()),
             pgrep(quit()),
         ],
