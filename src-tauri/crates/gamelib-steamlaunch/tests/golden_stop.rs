@@ -50,8 +50,11 @@
 //! the grace and the final listing does not show it, so the outcome is `failed` with `pids [<termed minus
 //! that listing>] still running after the grace, missing from the rescan`, the probes are the recorded ones
 //! plus one stamp probe per missed pid, and no `done` frame is owed. Their recorded SIGTERM or close
-//! request, grace, listings, log lines and hand-off stay as recorded. Everything else in the step is the
-//! recording.
+//! request, grace, listings, log lines and hand-off stay as recorded. In
+//! `stop--posix-eperm-term-only-pid-no-process` (quick 261220-kck) the only pid refuses SIGTERM and is
+//! still alive with its stamp, so the outcome is `not-permitted` with the pids the recorded `signalErrors`
+//! names, and the probes are the recorded ones plus one stamp probe per refused pid. Everything else in the
+//! step is the recording.
 
 mod common;
 
@@ -96,6 +99,10 @@ const DELTAS: &[Delta] = &[
     Delta {
         id: "stop--win32-taskkill-timeout-survivor-not-in-rescan",
         quick: "261205-dj5",
+    },
+    Delta {
+        id: "stop--posix-eperm-term-only-pid-no-process",
+        quick: "261220-kck",
     },
 ];
 
@@ -473,6 +480,38 @@ fn expected_case(mut case: GoldenCase) -> GoldenCase {
                 .unwrap_or(Value::Null);
             derive_missed_after_grace(&id, &mut case.steps[0], grace_ms, &final_listing);
         }
+        "stop--posix-eperm-term-only-pid-no-process" => {
+            let id = case.case.clone();
+            assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+            let step = &mut case.steps[0];
+            let outcome = step.result["outcome"].clone();
+            assert_eq!(outcome["kind"], "no-process", "{id}: the recorded outcome");
+            let refused: Vec<u64> = step.result["signalErrors"]
+                .as_array()
+                .map(|errors| {
+                    errors
+                        .iter()
+                        .filter(|e| e["signal"] == "SIGTERM")
+                        .filter_map(|e| e["pid"].as_u64())
+                        .collect()
+                })
+                .unwrap_or_default();
+            assert!(
+                !refused.is_empty(),
+                "{id}: the recording names a SIGTERM that failed"
+            );
+            assert!(step.emits.is_empty(), "{id}: no done frame is owed");
+            assert!(step.bus.is_empty(), "{id}: no done event is owed");
+            let probes = step.result["probes"]
+                .as_u64()
+                .unwrap_or_else(|| panic!("{id}: the recorded probes"));
+            step.result["probes"] = json!(probes + refused.len() as u64);
+            step.result["outcome"] = json!({
+                "kind": "not-permitted",
+                "folder": outcome["folder"],
+                "pids": refused,
+            });
+        }
         other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
     }
     case
@@ -736,6 +775,33 @@ fn stop__posix_grace_rescan_empty_answers_failed() {
 #[allow(non_snake_case)]
 fn stop__win32_survivor_not_in_rescan_answers_failed() {
     one("stop--win32-taskkill-timeout-survivor-not-in-rescan");
+}
+
+/// Quick 261220-kck: the only pid refuses SIGTERM and is still alive, so the stop answers not-permitted.
+#[test]
+#[allow(non_snake_case)]
+fn stop__posix_eperm_term_only_pid_answers_not_permitted() {
+    one("stop--posix-eperm-term-only-pid-no-process");
+}
+
+/// Quick 261220-kck: a refused pid that is gone by the stamp re-read is not reported as running. Derived
+/// from `stop--posix-eperm-term-only-pid-no-process`, whose recorded outcome then stands.
+#[test]
+fn a_refused_pid_gone_by_the_stamp_reread_answers_no_process() {
+    let donor = "stop--posix-eperm-term-only-pid-no-process";
+    let mut case = at_oracle_home(&stop_case(donor));
+    assert_eq!(case.steps.len(), 1, "{donor}: one step");
+    let proc = case.seed.bridge["world"]["procs"]
+        .get_mut("23175")
+        .unwrap_or_else(|| panic!("{donor}: no pid 23175 in the world"));
+    assert!(
+        proc.get("alive").is_none(),
+        "{donor}: pid 23175 already set"
+    );
+    proc["alive"] = json!(false);
+    case.steps[0].result["probes"] = json!(1);
+    let problems = replay_case(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 /// Every recorded case, the cascade included.
