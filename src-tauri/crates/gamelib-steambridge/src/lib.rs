@@ -50,6 +50,8 @@ pub mod launch_exe;
 pub mod maintenance;
 /// The op dispatcher: one entry per `steambridge_*` rustInvoke channel.
 pub mod ops;
+/// The bridge drivers in Rust (Phase 98.3): the install order the TypeScript driver ran, over ports.
+pub mod orchestrate;
 /// The original-file rules: the shim marker test, the `.gamelib-orig` backup, fingerprints, probe and
 /// restore (95-08).
 pub mod originals;

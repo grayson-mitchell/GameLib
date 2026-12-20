@@ -1,0 +1,137 @@
+//! The `bridge_install` goldens replayed against [`gamelib_steambridge::orchestrate::install::run_install`]: the
+//! calls in order with their arguments, the terminal `done`s, each run's answer and the stored metadata entry.
+//! The recorded `notifies` are empty throughout: the one install toast is `steambridge_install_finish`'s own.
+
+#![cfg(unix)]
+
+mod common;
+#[path = "../src/orchestrate/test_fakes.rs"]
+mod test_fakes;
+
+use std::fs;
+
+use common::{load_family, report, Case};
+use gamelib_core::shutdown::Shutdown;
+use gamelib_i18n::Catalog;
+use gamelib_steambridge::orchestrate::install::{run_install, RunArgs};
+use serde_json::{json, Value};
+use test_fakes::{ctx, Fake};
+use tokio_util::sync::CancellationToken;
+
+/// The cases this replay holds: a run whose per-game bottle is already there. 98.3-04 adds provisioning and
+/// removes this selector.
+fn bottle_ready_case(case: &Case) -> bool {
+    case.seed_config().is_some_and(|c| c["bottle"] == "ready")
+}
+
+/// Cases that need the per-app cancel registry and the joined flight.
+const NEEDS_THE_REGISTRY: [&str; 3] = [
+    "abort-during-install",
+    "install-waits-for-a-run-tearing-down",
+    "second-install-joins-the-first",
+];
+
+/// A catalogue whose entries are their own keys, as the recorder's `t` answered.
+fn key_catalog() -> Catalog {
+    let dir = tempfile::tempdir().expect("locales dir");
+    let en = dir.path().join("en");
+    fs::create_dir_all(&en).expect("en");
+    let mut errors = serde_json::Map::new();
+    for name in ["notSignedIn", "genericV2", "connectionDroppedV2"] {
+        errors.insert(
+            name.to_string(),
+            json!(format!("gamelib:steam.download.error.{name}")),
+        );
+    }
+    let file = json!({ "steam": { "download": { "error": errors } } });
+    fs::write(en.join("gamelib.json"), file.to_string()).expect("catalogue");
+    Catalog::load(dir.path(), "en")
+}
+
+async fn replay(case: &Case) -> Vec<String> {
+    let app_id = case.seed_config().expect("config")["appId"]
+        .as_str()
+        .expect("appId")
+        .to_string();
+    let mut problems = Vec::new();
+    for step in case.steps() {
+        let fake = Fake::new(step.rust());
+        if let Some(entries) = case.seed_stores().get("steam_metadata") {
+            let mut metadata = fake.metadata.lock().unwrap();
+            for (key, entry) in entries.as_object().expect("metadata") {
+                metadata.insert(key.clone(), entry.clone());
+            }
+        }
+        let orchestrate = ctx(&fake, key_catalog(), Shutdown::new());
+        let input = step.input();
+        let args = || RunArgs {
+            install_args: input["args"].as_object().expect("args").clone(),
+            force_windows_via_bottle: input["forceWindowsViaBottle"] == true,
+        };
+        let app = if fake.next_channel().as_deref() == Some("steamlib_bridge_failed") {
+            "not-numeric"
+        } else {
+            app_id.as_str()
+        };
+        let answers = vec![run_install(&orchestrate, app, args(), CancellationToken::new()).await];
+
+        let expected = step.result();
+        if json!(answers) != expected["answers"] {
+            problems.push(format!(
+                "answers {} != {}",
+                json!(answers),
+                expected["answers"]
+            ));
+        }
+        let dones = *fake.dones.lock().unwrap();
+        if json!(dones) != expected["terminal"]["driverDone"] {
+            problems.push(format!(
+                "driver dones {dones} != {}",
+                expected["terminal"]["driverDone"]
+            ));
+        }
+        let entry = fake
+            .metadata
+            .lock()
+            .unwrap()
+            .get(app)
+            .cloned()
+            .unwrap_or(Value::Null);
+        if entry != expected["metadataEntry"] {
+            problems.push(format!("metadata {entry} != {}", expected["metadataEntry"]));
+        }
+        problems.extend(fake.problems.lock().unwrap().iter().cloned());
+        if !fake.remaining().is_empty() {
+            problems.push(format!("never called: {:?}", fake.remaining()));
+        }
+        if !step.notifies().is_empty() {
+            problems.push("the driver records no toast of its own".to_string());
+        }
+    }
+    problems
+}
+
+#[tokio::test]
+async fn every_bottle_ready_install_golden_replays_exactly() {
+    let (cases, _) = load_family("bridge_install").expect("family loads");
+    let selected: Vec<&Case> = cases.iter().filter(|c| bottle_ready_case(c)).collect();
+    let mut compared = 0;
+    let mut failures = Vec::new();
+    for case in &selected {
+        if NEEDS_THE_REGISTRY.contains(&case.id.as_str()) {
+            continue;
+        }
+        let problems = replay(case).await;
+        compared += 1;
+        if !problems.is_empty() {
+            failures.push(format!("{}: {}", case.id, problems.join("; ")));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert_eq!(
+        compared,
+        selected.len() - NEEDS_THE_REGISTRY.len(),
+        "every selected case but the registry ones is compared"
+    );
+    report("bridge_install", compared, 30);
+}
