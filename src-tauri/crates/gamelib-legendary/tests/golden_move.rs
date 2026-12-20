@@ -761,7 +761,14 @@ fn robocopy_deltas(golden: &Json) -> Json {
         let rewritten: Vec<Value> = args
             .iter()
             .filter(|a| *a != "/MOVE")
-            .map(|a| if a == "/MIR" { json!("/E") } else { a.clone() })
+            .flat_map(|a| {
+                if a == "/MIR" {
+                    // WR-01: the bounded retries follow the copy flag.
+                    vec![json!("/E"), json!("/R:2"), json!("/W:5")]
+                } else {
+                    vec![a.clone()]
+                }
+            })
             .collect();
         out = planted(
             &out,
@@ -1904,6 +1911,7 @@ fn deltas_names_the_replay_differences() {
             "move-refuses-an-occupied-destination",
             "move-start-failure-text",
             "move-windows-destination-is-win32",
+            "move-windows-robocopy-bounds-its-retries",
             "move-windows-robocopy-copies-then-deletes-through-safety",
             "move-windows-robocopy-copies-without-purging",
             "move-windows-robocopy-exit-code-is-read-by-its-bits",

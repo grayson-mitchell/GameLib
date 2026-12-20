@@ -21,7 +21,8 @@
 //! names the reason category. The move still answers done with the new path, as the TS ignored `rm`'s result.
 //! Nothing in this file deletes a path itself.
 //!
-//! Windows: `robocopy /E /NJH /NJS /NDL`, a copy with no move flag and no purge flag. The old folder is deleted only
+//! Windows: `robocopy /E /R:2 /W:5 /NJH /NJS /NDL`, a copy with no move flag and no purge flag, its retries bounded
+//! (98.2 review WR-01, `move-windows-robocopy-bounds-its-retries`). The old folder is deleted only
 //! after an exit below 8, through `gamelib-safety` exactly as the unix move does (WR-02,
 //! `move-windows-robocopy-copies-then-deletes-through-safety`): robocopy's move flag deletes each source file as it is
 //! copied and never passes the D-30 guard, so a failed move left the install split across both folders. A failure
@@ -898,6 +899,10 @@ pub async fn move_on_windows(
         install_path,
         destination.as_str(),
         "/E",
+        // WR-01: robocopy's own defaults are 1,000,000 retries 30 s apart, so one file held open kept the move
+        // "moving" for good. A file that still fails gives an exit of 8 or more, which keeps the source.
+        "/R:2",
+        "/W:5",
         "/NJH",
         "/NJS",
         "/NDL",
@@ -1939,7 +1944,16 @@ mod tests {
         assert_eq!(command, "robocopy");
         assert_eq!(
             args,
-            &["/old/app", "\\new\\app", "/E", "/NJH", "/NJS", "/NDL"]
+            &[
+                "/old/app",
+                "\\new\\app",
+                "/E",
+                "/R:2",
+                "/W:5",
+                "/NJH",
+                "/NJS",
+                "/NDL"
+            ]
         );
         for purge in [concat!("/M", "IR"), "/PURGE", concat!("/MO", "VE")] {
             assert!(

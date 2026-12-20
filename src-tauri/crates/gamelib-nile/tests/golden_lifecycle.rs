@@ -393,7 +393,14 @@ fn expected_calls(paths: &MovePaths, case: &Value) -> Result<Vec<MoveCall>, Stri
             args = args
                 .into_iter()
                 .filter(|a| a != "/MOVE")
-                .map(|a| if a == "/MIR" { "/E".to_string() } else { a })
+                .flat_map(|a| {
+                    if a == "/MIR" {
+                        // The shared mover's bounded retries (98.2 review WR-01) follow the copy flag.
+                        ["/E", "/R:2", "/W:5"].map(str::to_string).to_vec()
+                    } else {
+                        vec![a]
+                    }
+                })
                 .map(|a| {
                     if a == paths
                         .recorded_destination
