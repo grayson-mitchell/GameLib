@@ -688,6 +688,57 @@ fn conditional_and_optional_headers_follow_the_ts_spread() {
     assert_eq!(header(&lang, "X-Gog-Lc"), Some("de-DE"));
 }
 
+#[test]
+fn every_interpolated_identifier_is_encoded() {
+    let rig = Rig::new();
+    let ctx = &rig.ctx;
+    assert_eq!(
+        galaxy_releases_request("a/b?c", "t", None).url,
+        "https://galaxy-library.gog.com/users/a%2Fb%3Fc/releases"
+    );
+    assert_eq!(
+        gamesdb_request(ctx, "g/o", "1?x", None, None, None).url,
+        "https://gamesdb.gog.com/platforms/g%2Fo/external_releases/1%3Fx"
+    );
+    assert_eq!(
+        remote_config_request(ctx, "1/2").url,
+        "https://remote-config.gog.com/components/galaxy_client/clients/1%2F2?component_version=2.0.45"
+    );
+    assert_eq!(
+        builds_request(ctx, "1/2", "osx#x", None, None).url,
+        "https://content-system.gog.com/products/1%2F2/os/osx%23x/builds?generation=2&_version=2"
+    );
+    assert_eq!(
+        product_request(ctx, "5/6", "en", &[], None).url,
+        "https://api.gog.com/products/5%2F6?locale=en"
+    );
+    assert_eq!(
+        games_v2_request(ctx, "5/6", Some("en-US&expand=x")).url,
+        "https://api.gog.com/v2/games/5%2F6?locale=en-US%26expand%3Dx"
+    );
+    assert_eq!(
+        games_v2_request(ctx, "5", Some("pt-BR")).url,
+        "https://api.gog.com/v2/games/5?locale=pt-BR"
+    );
+    assert_eq!(
+        achievements_request(ctx, "1/2", "u/3", "t", "en-US").url,
+        "https://gameplay.gog.com/clients/1%2F2/users/u%2F3/achievements"
+    );
+    let sessions = "https://gameplay.gog.com/games/1%2F2/users/g%2F3/sessions";
+    assert_eq!(sessions_get_request("1/2", "g/3", "t").url, sessions);
+    assert_eq!(
+        sessions_post_request("1/2", "g/3", "t", &1.into(), &2.into()).url,
+        sessions
+    );
+    let status = "https://presence.gog.com/users/u%2F1/status";
+    let payload = PresencePayload::online("1", None);
+    assert_eq!(
+        presence_post_request(ctx, "u/1", "t", &payload).url,
+        status
+    );
+    assert_eq!(presence_delete_request(ctx, "u/1", "t").url, status);
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Errors and Debug hold no secret
 // ---------------------------------------------------------------------------------------------------------
