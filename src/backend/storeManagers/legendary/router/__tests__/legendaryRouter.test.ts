@@ -208,7 +208,7 @@ describe('LegendaryRouterGame members', () => {
     expect(logError).toHaveBeenCalledTimes(1)
   })
 
-  test('importGame sends legendary_import and adds shortcuts only when the import answered no error', async () => {
+  test('importGame sends legendary_import, adds shortcuts only on a clean answer and logs neither line (the Rust op does)', async () => {
     const ok = rig({ [RUST_LEGENDARY_IMPORT]: run() })
     await ok.game().importGame('/games/f', 'Windows')
     expect(ok.calls).toEqual([
@@ -218,6 +218,14 @@ describe('LegendaryRouterGame members', () => {
       }
     ])
     expect(addShortcuts).toHaveBeenCalledTimes(1)
+    expect(
+      jest
+        .mocked(logger.logInfo)
+        .mock.calls.filter(
+          ([message]) =>
+            typeof message === 'string' && message.includes('Importing')
+        )
+    ).toEqual([])
 
     addShortcuts.mockClear()
     const failed = rig({
@@ -226,6 +234,7 @@ describe('LegendaryRouterGame members', () => {
     const res = await failed.game().importGame('/games/f', 'Windows')
     expect(res.error).toBe('ERROR: bad')
     expect(addShortcuts).not.toHaveBeenCalled()
+    expect(logError).not.toHaveBeenCalled()
   })
 
   test('moveInstall sends legendary_move_install and maps the status', async () => {
