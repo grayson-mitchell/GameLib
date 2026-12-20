@@ -9,7 +9,7 @@
  * to the thin shape. Exit contract: no timers, no handles, no work at import, no module-level state.
  */
 import { z } from 'zod'
-import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
+import type { GameSettings, LaunchOption } from 'common/types'
 import type { LegendaryGameInfo } from 'common/types/legendary'
 import type { Game } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -23,18 +23,7 @@ import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
-import {
-  legendaryRepair,
-  legendarySyncSaves
-} from 'backend/legendaryrust/libraryShims'
-
-/** What a Rust run answers (`gamelib-legendary`'s `ExecResult`): the repair. */
-const execAnswer = z.looseObject({
-  stdout: z.string(),
-  stderr: z.string(),
-  error: z.string().optional(),
-  abort: z.boolean().optional()
-})
+import { legendarySyncSaves } from 'backend/legendaryrust/libraryShims'
 
 type SyncSavesRequest = RustInvokeArgsOf<typeof RUST_LEGENDARY_SYNC_SAVES>[0]
 
@@ -106,19 +95,6 @@ export class LegendaryRouterGame implements Game {
       LogPrefix.Legendary
     )
     return Promise.resolve(false)
-  }
-
-  async repair(): Promise<ExecResult> {
-    const answer = execAnswer.parse(
-      await legendaryRepair(this.deps, { appName: this.appName })
-    )
-    if (answer.error) {
-      logError(
-        ['Failed to repair', `${this.appName}:`, answer.error],
-        LogPrefix.Legendary
-      )
-    }
-    return answer
   }
 
   async syncSaves(arg: string, path: string): Promise<string> {

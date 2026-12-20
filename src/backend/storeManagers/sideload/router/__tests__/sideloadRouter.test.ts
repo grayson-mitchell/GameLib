@@ -101,12 +101,6 @@ const entry = (over: Partial<SideloadGameInfo> = {}): SideloadGameInfo => ({
   ...over
 })
 
-const run = (over: Record<string, unknown> = {}) => ({
-  stdout: '',
-  stderr: '',
-  ...over
-})
-
 let logError: jest.SpyInstance
 let logWarning: jest.SpyInstance
 let logInfo: jest.SpyInstance
@@ -329,12 +323,13 @@ describe('SideloadRouterGame: the fixed members', () => {
     expect('install' in g).toBe(false)
     expect('update' in g).toBe(false)
     expect('moveInstall' in g).toBe(false)
-    expect(await g.repair()).toEqual(run())
+    // 98.3-08: Verify is Rust's (`game_control_native.rs`).
+    expect('repair' in g).toBe(false)
     expect(await g.syncSaves()).toBe('')
     expect('importGame' in g).toBe(false)
     expect('addShortcuts' in g).toBe(false)
     g.onInstallOrUpdateOutput()
-    expect(logWarning).toHaveBeenCalledTimes(3)
+    expect(logWarning).toHaveBeenCalledTimes(2)
     expect(r.calls).toEqual([])
   })
 
@@ -461,7 +456,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
 // 300 -> 297 at 98.3-03 (2026-12-21): the three Steam bridge channels are native and their TS is deleted; measured 297.
 // 297 -> 296 at 98.3-07 (2026-12-21): `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
-const FILES_FLOOR = 296
+// 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
+const FILES_FLOOR = 295
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

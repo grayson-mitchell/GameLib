@@ -89,7 +89,8 @@ import { dirname, join } from 'path'
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
 // 98.3-03 (2026-12-21): 300 -> 297, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 297.
 // 98.3-07 (2026-12-21): 297 -> 296, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
-const BACKEND_FILES_FLOOR = 296
+// 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
+const BACKEND_FILES_FLOOR = 295
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
@@ -197,7 +198,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     ],
     deletedBy: 99
   },
-  libraryShim('legendaryRepair', 'RUST_LEGENDARY_REPAIR', 98.3),
+  // 98.3-08 (2026-12-21): the `legendaryRepair` row is deleted with its shim (Verify is the native `repair` channel).
   // 98.2-13 (2026-12-19): the `legendaryImport` row is deleted with its shim (the import is Rust).
   // 98.2-20 (2026-12-20): the `legendaryMoveInstall` row is deleted with its shim (the move is Rust).
   libraryShim('legendarySyncSaves', 'RUST_LEGENDARY_SYNC_SAVES', 98.2),
@@ -409,7 +410,6 @@ describe('legendaryShimSchedule', () => {
       ])
     ).toEqual([
       ['legendaryIsLoggedIn', 99],
-      ['legendaryRepair', 98.3],
       ['legendarySyncSaves', 98.2],
       ['legendaryGetInstallInfo', 98.3],
       ['legendaryRefreshInstalled', 98.4]

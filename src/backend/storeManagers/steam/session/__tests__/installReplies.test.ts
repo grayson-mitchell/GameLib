@@ -11,7 +11,7 @@ import { readFileSync } from 'fs'
 import { t } from 'i18next'
 import { join } from 'path'
 import * as replies from '../installReplies'
-import { parseExecReply, parseInstallReply } from '../installReplies'
+import { parseInstallReply } from '../installReplies'
 
 const GOLDEN = 'src-tauri/crates/gamelib-steaminstall/tests/fixtures/golden'
 
@@ -24,16 +24,6 @@ function golden(family: string, kase: string, op: string): unknown {
   const step = doc.steps.find((s) => s.op === op)
   if (!step) throw new Error(`${family}--${kase} has no ${op} step`)
   return step.result
-}
-
-/** `golden(...)[member]`: the recordings wrap some replies beside their side effects. */
-function goldenMember(
-  family: string,
-  kase: string,
-  op: string,
-  member: string
-): unknown {
-  return (golden(family, kase, op) as Record<string, unknown>)[member]
 }
 
 const rejection = new Error('steaminstall:not-ready')
@@ -51,7 +41,6 @@ const GENERIC = t(
   'gamelib:steam.download.error.genericV2',
   'The Steam download failed.'
 )
-const UNREADABLE = 'The Steam install service gave no usable reply'
 
 /** Each narrower over junk, the extra malformed replies given, and a rejection, all equal to `failed`. */
 function expectFailsClosed(
@@ -69,10 +58,7 @@ function expectFailsClosed(
 
 describe('the narrower tests', () => {
   it('cover every exported narrower', () => {
-    expect(Object.keys(replies).sort()).toEqual([
-      'parseExecReply',
-      'parseInstallReply'
-    ])
+    expect(Object.keys(replies).sort()).toEqual(['parseInstallReply'])
   })
 })
 
@@ -123,39 +109,4 @@ describe('parseInstallReply', () => {
         handoff: { manifestPath: '/a.acf', skippedDepots: [1] }
       }
     ]))
-})
-
-describe('parseExecReply', () => {
-  it('reads recorded uninstall and validate ExecResults', () => {
-    for (const [family, kase, op] of [
-      ['uninstall', 'delegate-steam-uninstall', 'uninstallNative'],
-      ['uninstall', 'gamelib-refused-protected-root', 'uninstallNative'],
-      ['uninstall', 'gamelib-remove-failed-part-way', 'uninstallNative'],
-      ['validate', 'aborted-while-waiting', 'validateRegistered']
-    ] as const) {
-      const reply = goldenMember(family, kase, op, 'result')
-      expect({ kase, parsed: parseExecReply(reply) }).toEqual({
-        kase,
-        parsed: reply
-      })
-    }
-  })
-
-  it("keeps Rust's clear-pending-adoption flag", () => {
-    expect(
-      parseExecReply({ stdout: '', stderr: '', clearPendingAdoption: true })
-    ).toEqual({ stdout: '', stderr: '', clearPendingAdoption: true })
-  })
-
-  it('fails closed to failed, neither a clean removal nor a refusal that changed nothing', () =>
-    expectFailsClosed(
-      parseExecReply,
-      { stdout: '', stderr: UNREADABLE, error: UNREADABLE, failed: true },
-      [
-        { stdout: '' },
-        { stdout: '', stderr: 1 },
-        { stdout: '', stderr: '', refused: 'yes' },
-        { stdout: '', stderr: '', error: false }
-      ]
-    ))
 })

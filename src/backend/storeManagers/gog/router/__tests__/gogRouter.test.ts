@@ -19,7 +19,6 @@ import type { GogGameInfo, GogInstalledInfo } from 'common/types/gog'
 import {
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_REFRESH_INSTALLED,
-  RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES
 } from 'common/types/sidecarTransport'
 import { walkStripped, type StrippedFile } from 'backend/testUtils/infoPortGate'
@@ -121,12 +120,6 @@ const entry = (over: Partial<GogGameInfo> = {}): GogGameInfo => ({
   install: {},
   is_installed: false,
   canRunOffline: true,
-  ...over
-})
-
-const run = (over: Record<string, unknown> = {}) => ({
-  stdout: '',
-  stderr: '',
   ...over
 })
 
@@ -301,13 +294,6 @@ describe('GogRouterGame members', () => {
         present: false
       })
     }
-  })
-
-  test('repair sends gog_repair and answers the run, logging its error', async () => {
-    const r = rig({ [RUST_GOG_REPAIR]: run({ error: 'boom' }) })
-    expect(await r.game().repair()).toEqual(run({ error: 'boom' }))
-    expect(r.calls).toEqual([{ channel: RUST_GOG_REPAIR, args: [APP] }])
-    expect(logError).toHaveBeenCalledTimes(1)
   })
 
   test('syncSaves sends gog_sync_saves with the locations, or null for none, and answers the text', async () => {
@@ -491,7 +477,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
 // 300 -> 297 at 98.3-03 (2026-12-21): the three Steam bridge channels are native and their TS is deleted; measured 297.
 // 297 -> 296 at 98.3-07 (2026-12-21): `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
-const FILES_FLOOR = 296
+// 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
+const FILES_FLOOR = 295
 
 describe('member-surface guard (T-92.1-17)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

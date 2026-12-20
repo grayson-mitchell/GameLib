@@ -193,11 +193,11 @@ describe('captureShellScrollback / analyzeCapture', () => {
 
     // 94-29 retired `humbleStartLogin` from LONG_RUNNING_CHANNELS (a native invoke has no 60 s sidecar bound), so the
     // exempt-channel case is pinned on an unbounded channel. 98.2-16 (2026-12-20): `refreshLibrary` went native too, so
-    // the case is pinned on `repair`.
+    // the case is pinned on `repair`. 98.3-08 (2026-12-21): `repair` went native too, so the case is pinned on `install`.
     it('pins EXEMPT_CHANNEL_CANNOT_TIMEOUT for an exempt channel co-occurring with a cookie-leg timeout', () => {
-      expect(LONG_RUNNING_CHANNELS).toContain('repair')
+      expect(LONG_RUNNING_CHANNELS).toContain('install')
       const dropLine =
-        '[shell] response for unknown/timed-out id=8 channel=repair (dropped)'
+        '[shell] response for unknown/timed-out id=8 channel=install (dropped)'
       const cookieLine =
         'rustInvoke timed out after 60000ms: humble_login_cookies'
       const result = analyzeCapture(

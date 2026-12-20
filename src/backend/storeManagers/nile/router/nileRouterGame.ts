@@ -10,27 +10,14 @@
  * TypeScript leg until 98, H2); `nileRouter.test.ts` holds it to the thin shape and to the TypeScript manager's recorded answers. Exit
  * contract: no timers, no handles, no work at import, no module-level state.
  */
-import { z } from 'zod'
-import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
+import type { GameSettings, LaunchOption } from 'common/types'
 import type { Game } from 'common/types/game_manager'
 import type { NileGameInfo } from 'common/types/nile'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { isWindows } from 'backend/constants/environment'
-import {
-  nileRepair,
-  nileStop,
-  nileStopGame
-} from 'backend/nilerust/libraryShims'
-
-/** What a Rust run answers (`ExecResult`): the repair. */
-const execAnswer = z.looseObject({
-  stdout: z.string(),
-  stderr: z.string(),
-  error: z.string().optional(),
-  abort: z.boolean().optional()
-})
+import { nileStop, nileStopGame } from 'backend/nilerust/libraryShims'
 
 export class NileRouterGame implements Game {
   readonly appName: string
@@ -89,18 +76,6 @@ export class NileRouterGame implements Game {
     )
   }
 
-  /**
-   * Holds the app name's controller in the abort registry for as long as a Rust repair runs: a Rust run registers nothing there.
-   */
-  private async withAbortRegistered<T>(run: () => Promise<T>): Promise<T> {
-    this.deps.aborts.create(this.appName)
-    try {
-      return await run()
-    } finally {
-      this.deps.aborts.delete(this.appName)
-    }
-  }
-
   /** The TS answered `isWindows` whatever the title (nile runs Windows games; elsewhere they run under wine). */
   isNative(): boolean {
     return isWindows
@@ -118,15 +93,6 @@ export class NileRouterGame implements Game {
       LogPrefix.Nile
     )
     return Promise.resolve(false)
-  }
-
-  /** `nile verify` in Rust, inside the abort registry; Rust logs a failed run. */
-  async repair(): Promise<ExecResult> {
-    return execAnswer.parse(
-      await this.withAbortRegistered(() =>
-        nileRepair(this.deps, [this.appName])
-      )
-    )
   }
 
   /** Amazon Games has no cloud saves. */

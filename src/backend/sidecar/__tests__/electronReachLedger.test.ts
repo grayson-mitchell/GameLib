@@ -546,7 +546,8 @@ function computeElectronReach(
 // tests are deleted. Measured 224.
 // 224 -> 221 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted, with what only it reached; measured 221.
 // 98.3-03 (2026-12-21): 221 -> 213, steamAuthFlowRegistration.ts is deleted, with what only it reached; measured 213.
-const VISITED_FILES_FLOOR = 213
+// 98.3-08 (2026-12-21): 213 -> 211, `dispatch.repair` and the maintenance driver are deleted (Verify is native); measured 211.
+const VISITED_FILES_FLOOR = 211
 
 describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-02)', () => {
   let reachResult: ElectronReachResult
@@ -712,9 +713,11 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
     // 224 -> 223 with the floor above (98.2-23).
     // 223 -> 220 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted, with what only it reached; measured 220.
     // 220 -> 212 at 98.3-03 (2026-12-21), with the floor above.
-    expect(reachResult.visitedFiles.size).toBeGreaterThan(212)
+    // 212 -> 210 at 98.3-08, with the floor above.
+    expect(reachResult.visitedFiles.size).toBeGreaterThan(210)
   }, 30000)
 
+  // 98.3-08: dispatch.ts's own `notify` import went with `repair`; the walk still reaches dialog.ts from the other entry points.
   it('the gap-#3 edge is pinned as a known, documented fact: dispatch.ts reaches dialog.ts, which imports electron directly', () => {
     const dispatchPath = resolve(
       REPO_ROOT,

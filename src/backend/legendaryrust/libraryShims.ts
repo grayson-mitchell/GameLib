@@ -1,7 +1,6 @@
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_REFRESH_INSTALLED,
-  RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
@@ -22,14 +21,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /** The request object each channel's zod tuple takes. */
 type Req<C extends RustInvokeChannel> = RustInvokeArgsOf<C>[0]
-
-/** `LegendaryRouterGame.repair`: `legendary repair <app> -y --skip-sdl`. Answers the run's `{ stdout, stderr, error?, abort? }`. Unbounded. */
-export async function legendaryRepair(
-  deps: RustInvokeDeps,
-  request: Req<typeof RUST_LEGENDARY_REPAIR>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_REPAIR, [request])
-}
 
 /** `LegendaryRouterGame.syncSaves`: one cloud-save sync. Answers everything legendary printed, or `No path provided.` for an empty path. Unbounded. */
 export async function legendarySyncSaves(

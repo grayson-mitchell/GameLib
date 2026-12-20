@@ -219,7 +219,8 @@ describe('IPC schema coverage (D-15)', () => {
     // 98.2-20 (2026-12-20): 12 -> 11, `moveInstall` went native; measured 12.
     // 98.2-22 (2026-12-20): 11 -> 10, `checkGameUpdates` went native; measured 11.
     // 10 -> 7 at 98.3-03 (2026-12-21): the last three `steamAuth` channels went native; measured 8.
-    expect(reg.invoke.size).toBeGreaterThan(7)
+    // 7 -> 6 at 98.3-08 (2026-12-21): `repair` went native; measured 7.
+    expect(reg.invoke.size).toBeGreaterThan(6)
     // The send floor 22 -> 20 at 98.2-04: `abort` and `clearAchievementCache` went native; measured 21.
     // 20 -> 19 at 98.2-17 (2026-12-20): the window-focus frame is deleted; measured 20.
     // 19 -> 18 at 98.2-23 (2026-12-20): `clearCache` went native; measured 19.

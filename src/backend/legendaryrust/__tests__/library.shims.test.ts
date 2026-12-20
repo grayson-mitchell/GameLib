@@ -8,7 +8,6 @@ import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_REFRESH_INSTALLED,
-  RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -16,7 +15,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import {
   legendaryGetInstallInfo,
   legendaryRefreshInstalled,
-  legendaryRepair,
   legendarySyncSaves
 } from '../libraryShims'
 
@@ -44,12 +42,6 @@ const REQUEST_CASES: Array<{
   call: (deps: RustInvokeDeps) => Promise<unknown>
   args: unknown[]
 }> = [
-  {
-    name: 'legendaryRepair',
-    channel: RUST_LEGENDARY_REPAIR,
-    call: (d) => legendaryRepair(d, app),
-    args: [app]
-  },
   {
     name: 'legendarySyncSaves',
     channel: RUST_LEGENDARY_SYNC_SAVES,
@@ -102,13 +94,14 @@ describe('libraryShims', () => {
   )
 
   it('the channel names are the wire names the crate answers', () => {
-    expect(RUST_LEGENDARY_REPAIR).toBe('legendary_repair')
     expect(RUST_LEGENDARY_REFRESH_INSTALLED).toBe('legendary_refresh_installed')
   })
 
   it('the schemas refuse a stray key and an option the crate would refuse', () => {
     expect(() =>
-      rustInvokeArgs[RUST_LEGENDARY_REPAIR].parse([{ ...app, extra: 1 }])
+      rustInvokeArgs[RUST_LEGENDARY_SYNC_SAVES].parse([
+        { ...app, arg: '--force-upload', path: '/s', extra: 1 }
+      ])
     ).toThrow()
     expect(() =>
       rustInvokeArgs[RUST_LEGENDARY_SYNC_SAVES].parse([

@@ -116,12 +116,6 @@ const entry = (over: Partial<NileGameInfo> = {}): NileGameInfo => ({
   ...over
 })
 
-const run = (over: Record<string, unknown> = {}) => ({
-  stdout: '',
-  stderr: '',
-  ...over
-})
-
 let logError: jest.SpyInstance
 let logWarning: jest.SpyInstance
 let logInfo: jest.SpyInstance
@@ -297,16 +291,6 @@ describe('NileRouterGame members', () => {
     }
   })
 
-  describe('repair runs under the abort registry', () => {
-    test('repair runs under the registry and answers the run unchanged', async () => {
-      const r = rig({ nile_repair: run({ error: 'verify failed' }) })
-      expect(await r.game().repair()).toEqual(run({ error: 'verify failed' }))
-      expect(r.calls).toEqual([{ channel: 'nile_repair', args: [APP] }])
-      expect(r.aborts.create).toHaveBeenCalledWith(APP)
-      expect(r.aborts.delete).toHaveBeenCalledWith(APP)
-    })
-  })
-
   describe('stop and the fixed members', () => {
     test('stop ends a run under the app name, then the tracked game run with the wine flag', async () => {
       const r = rig({ nile_stop: { aborted: false }, nile_stop_game: null })
@@ -457,7 +441,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
 // 300 -> 297 at 98.3-03 (2026-12-21): the three Steam bridge channels are native and their TS is deleted; measured 297.
 // 297 -> 296 at 98.3-07 (2026-12-21): `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
-const FILES_FLOOR = 296
+// 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
+const FILES_FLOOR = 295
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

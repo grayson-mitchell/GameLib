@@ -78,6 +78,19 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
     'the Steam install-size and remove-all-copies channels went native (98.3-03): retired by 98.3-15',
     ['RUST_STEAMBRIDGE_REMOVE_ALL_COPIES', 'RUST_STEAMCM_STORE_APPDETAILS']
   ),
+  // 98.3-08 (2026-12-21): Verify is the native `repair` channel, answered in process by `game_control_native`, so the TS
+  // repair surface and the maintenance driver are deleted and none of these five wires has a TypeScript sender.
+  ...owned(
+    '98.3',
+    'TS verify deleted 98.3-08; the native `repair` channel runs it in process',
+    [
+      'RUST_STEAMINSTALL_VALIDATE',
+      'RUST_STEAMBRIDGE_VERIFY',
+      'RUST_LEGENDARY_REPAIR',
+      'RUST_GOG_REPAIR',
+      'RUST_NILE_REPAIR'
+    ]
+  ),
   // 98.3-07 (2026-12-21): the download queue runs bridge updates in the shell (`orchestrate::run_update`), so the
   // router's update member, its route shim and the update driver are deleted and neither wire has a TypeScript sender.
   ...owned(

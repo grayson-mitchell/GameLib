@@ -3,7 +3,6 @@ import {
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_NILE_REFRESH_INSTALLED,
-  RUST_NILE_REPAIR,
   RUST_NILE_STOP,
   RUST_NILE_STOP_GAME,
   type RustInvokeChannel
@@ -58,14 +57,6 @@ export async function nileRefreshInstalled(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_NILE_REFRESH_INSTALLED, [])
-}
-
-/** The thin router's `repair`: `[appName]`, answering the run's `ExecResult`. Unbounded. */
-export async function nileRepair(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_NILE_REPAIR>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_REPAIR, args)
 }
 
 /** The download manager's cancel of an install, update or repair running under the app name: `[appName]`, answering `{ aborted }`. */

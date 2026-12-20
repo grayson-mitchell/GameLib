@@ -8,16 +8,14 @@ import {
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIBRARY_SNAPSHOT,
-  RUST_GOG_REFRESH_INSTALLED,
-  RUST_GOG_REPAIR
+  RUST_GOG_REFRESH_INSTALLED
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
   gogInstallInfo,
   gogLibrarySnapshot,
-  gogRefreshInstalled,
-  gogRepair
+  gogRefreshInstalled
 } from '../libraryShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
@@ -59,12 +57,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_GOG_REFRESH_INSTALLED,
     call: (d) => gogRefreshInstalled(d),
     args: []
-  },
-  {
-    name: 'gogRepair',
-    channel: RUST_GOG_REPAIR,
-    call: (d) => gogRepair(d, ['123']),
-    args: ['123']
   }
 ]
 

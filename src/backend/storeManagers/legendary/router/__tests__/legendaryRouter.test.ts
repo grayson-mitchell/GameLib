@@ -12,7 +12,6 @@ import type { GameSettings } from 'common/types'
 import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_REFRESH_INSTALLED,
-  RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES
 } from 'common/types/sidecarTransport'
 import { legendaryGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
@@ -84,12 +83,6 @@ function seed(
   mirror.applySnapshot({ rev: 1, games, installed: [], allGames })
 }
 
-const run = (over: Record<string, unknown> = {}) => ({
-  stdout: '',
-  stderr: '',
-  ...over
-})
-
 let logError: jest.SpyInstance
 let logWarning: jest.SpyInstance
 
@@ -131,15 +124,6 @@ describe('the tracer: a game-info read', () => {
 })
 
 describe('LegendaryRouterGame members', () => {
-  test('repair sends legendary_repair and answers the run, logging its error', async () => {
-    const r = rig({ [RUST_LEGENDARY_REPAIR]: run({ error: 'nope' }) })
-    expect(await r.game().repair()).toMatchObject({ error: 'nope' })
-    expect(r.calls).toEqual([
-      { channel: RUST_LEGENDARY_REPAIR, args: [{ appName: APP }] }
-    ])
-    expect(logError).toHaveBeenCalledTimes(1)
-  })
-
   test('has no import or shortcut-add member: Rust runs both (98.2-13)', () => {
     const g = rig().game()
     for (const member of ['importGame', 'addShortcuts']) {
@@ -353,7 +337,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
 // 300 -> 297 at 98.3-03 (2026-12-21): the three Steam bridge channels are native and their TS is deleted; measured 297.
 // 297 -> 296 at 98.3-07 (2026-12-21): `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
-const FILES_FLOOR = 296
+// 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
+const FILES_FLOOR = 295
 
 describe('member-surface guard (T-91.2-24)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

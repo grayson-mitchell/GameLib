@@ -36,7 +36,6 @@ function makeGameDouble(overrides: Partial<Record<string, jest.Mock>> = {}) {
     getExtraInfo: jest.fn(),
     getSettings: jest.fn(),
     stop: jest.fn(),
-    repair: jest.fn(),
     ...overrides
   }
 }
@@ -116,7 +115,7 @@ jest.mock('backend/logger', () => ({
   LogPrefix: { Backend: 'Backend' }
 }))
 
-import { kill, repair } from '../dispatch'
+import { kill } from '../dispatch'
 import { createAbortRegistry } from '../../utils/aborthandler/aborthandler'
 
 describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
@@ -286,161 +285,8 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
   })
 
   // ── repair ──────────────────────────────────────────────────────────
-  it('REQ-34.2-01 repair returns early with a logWarning and fires NO sendGameStatusUpdate when isOnline() is false', async () => {
-    isOnlineMock.mockReturnValue(false)
-
-    await repair(dispatchDeps, '440', 'steam')
-
-    expect(logWarningMock).toHaveBeenCalled()
-    expect(sendGameStatusUpdateMock).not.toHaveBeenCalled()
-    expect(sendProgressUpdateMock).not.toHaveBeenCalled()
-    expect(managerMocks.steam.getGame).not.toHaveBeenCalled()
-  })
-
-  // 95.3-23 (G-95.3-21-D): the renderer keeps each app's last percent, so a repair that starts
-  // after an op that ended at 100% would read "Repairing Game, please wait 100%" until the job's
-  // first own frame. One zero frame right after `repairing`, before the runner's repair() runs.
-  it('95.3-23 repair zeroes the app progress once, after "repairing" and before the runner repair()', async () => {
-    isOnlineMock.mockReturnValue(true)
-    const repairMock = jest.fn().mockResolvedValue(undefined)
-    const gameDouble = makeGameDouble({
-      getGameInfo: jest.fn().mockReturnValue({ title: 'Portal 2' }),
-      repair: repairMock
-    })
-    managerMocks.steam.getGame.mockReturnValue(gameDouble)
-
-    await repair(dispatchDeps, '440', 'steam')
-
-    expect(sendProgressUpdateMock).toHaveBeenCalledTimes(1)
-    expect(sendProgressUpdateMock).toHaveBeenCalledWith(expect.anything(), {
-      appName: '440',
-      runner: 'steam',
-      status: 'repairing',
-      progress: { percent: 0, bytes: '0.00MB', eta: '' }
-    })
-    // NaN on a missing call makes every comparison below fail rather than pass vacuously.
-    const [statusRepairing = NaN, statusDone = NaN] =
-      sendGameStatusUpdateMock.mock.invocationCallOrder
-    const [progressZero = NaN] = sendProgressUpdateMock.mock.invocationCallOrder
-    const [repairRan = NaN] = repairMock.mock.invocationCallOrder
-    expect(progressZero).toBeGreaterThan(statusRepairing)
-    expect(progressZero).toBeLessThan(repairRan)
-    expect(progressZero).toBeLessThan(statusDone)
-  })
-
-  it('REQ-34.2-01 repair on the happy path fires sendGameStatusUpdate with status:"repairing" then "done", and calls notify exactly once', async () => {
-    isOnlineMock.mockReturnValue(true)
-    const gameDouble = makeGameDouble({
-      getGameInfo: jest.fn().mockReturnValue({ title: 'Portal 2' }),
-      repair: jest.fn().mockResolvedValue(undefined)
-    })
-    managerMocks.steam.getGame.mockReturnValue(gameDouble)
-
-    await repair(dispatchDeps, '440', 'steam')
-
-    expect(sendGameStatusUpdateMock).toHaveBeenNthCalledWith(
-      1,
-      expect.anything(),
-      {
-        appName: '440',
-        runner: 'steam',
-        status: 'repairing'
-      }
-    )
-    expect(sendGameStatusUpdateMock).toHaveBeenNthCalledWith(
-      2,
-      expect.anything(),
-      {
-        appName: '440',
-        runner: 'steam',
-        status: 'done'
-      }
-    )
-    expect(notifyMock).toHaveBeenCalledTimes(1)
-    expect(notifyMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Portal 2' })
-    )
-  })
-
-  it.each([
-    ['handedOffToSteam', { handedOffToSteam: true }],
-    ['abort', { abort: true }]
-  ])(
-    'quick 261120-p2j repair resolving %s sends repairing then done and NO success notify',
-    async (_name, result) => {
-      isOnlineMock.mockReturnValue(true)
-      managerMocks.steam.getGame.mockReturnValue(
-        makeGameDouble({
-          getGameInfo: jest.fn().mockReturnValue({ title: 'Portal 2' }),
-          repair: jest
-            .fn()
-            .mockResolvedValue({ stdout: '', stderr: '', ...result })
-        })
-      )
-
-      await repair(dispatchDeps, '440', 'steam')
-
-      expect(sendGameStatusUpdateMock).toHaveBeenNthCalledWith(
-        1,
-        expect.anything(),
-        expect.objectContaining({ status: 'repairing' })
-      )
-      expect(sendGameStatusUpdateMock).toHaveBeenNthCalledWith(
-        2,
-        expect.anything(),
-        expect.objectContaining({ status: 'done' })
-      )
-      expect(notifyMock).not.toHaveBeenCalled()
-    }
-  )
-
-  // IN-02 (34.2-REVIEW.md round 1). This test USED to assert the opposite --
-  // "calls notify TWICE (error then finished) and still ends with
-  // status:'done'" -- pinning the upstream fall-through bug as the contract.
-  // The code is fixed (dispatch.ts:178-215); this now pins the fix.
-  //
-  // Body text CANNOT distinguish the two notifications here: this suite runs
-  // real, uninitialized i18next (`jest.unmock('i18next')` at the top of the
-  // file), whose `t()` returns `undefined` for BOTH keys -- with or without a
-  // defaultValue argument. That is why every notify assertion in this file
-  // matches on `title` alone. The success path is therefore identified by its
-  // OTHER side effect, `logInfo('Finished repairing')`, which is the only
-  // logInfo call `repair()` makes.
-  //
-  // RED-PROOF: against the pre-fix body this fails twice over -- notify is
-  // called 2x, and logInfo fires. Reverting either half of the fix (the
-  // `repairFailed` flag or the `if (!repairFailed)` guard) re-reds it.
-  it('REQ-34.2-01 repair on a rejecting repair() notifies ONCE (the error), does NOT log "Finished repairing", and still ends with status:"done"', async () => {
-    isOnlineMock.mockReturnValue(true)
-    const gameDouble = makeGameDouble({
-      getGameInfo: jest.fn().mockReturnValue({ title: 'Portal 2' }),
-      repair: jest.fn().mockRejectedValue(new Error('repair failed'))
-    })
-    managerMocks.steam.getGame.mockReturnValue(gameDouble)
-
-    await repair(dispatchDeps, '440', 'steam')
-
-    expect(notifyMock).toHaveBeenCalledTimes(1)
-    expect(notifyMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Portal 2' })
-    )
-    expect(logErrorMock).toHaveBeenCalled()
-    expect(logInfoMock).not.toHaveBeenCalledWith(
-      'Finished repairing',
-      expect.anything()
-    )
-
-    // Unconditional even on failure: this is what clears the renderer's
-    // `repairing` spinner. Dropping it would leave the card stuck.
-    expect(sendGameStatusUpdateMock).toHaveBeenLastCalledWith(
-      expect.anything(),
-      {
-        appName: '440',
-        runner: 'steam',
-        status: 'done'
-      }
-    )
-  })
+  // Phase 98.3 (98.3-08): `repair` is a native `app-shell` channel served by Rust; its cases are pinned by the goldens under
+  // `src-tauri/crates/gamelib-app/tests/fixtures/golden/repair` and `gamelib-app/tests/golden_repair.rs`.
 
   // ── changeInstallPath ───────────────────────────────────────────────
   // Phase 98 (98-12): `changeInstallPath` is a native `app-shell` channel served by Rust; its cases are pinned by the goldens under

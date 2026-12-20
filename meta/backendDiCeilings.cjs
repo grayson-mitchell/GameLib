@@ -163,7 +163,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 223 -> 219 at 98.3-03 (2026-12-21): `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native);
 // measured 219.
 // 219 -> 218 at 98.3-07 (2026-12-21): `downloadHandOff.ts` is deleted with the queue's hand-off; measured 218.
-const DEFAULT_MIN_BACKEND_FILES = 218
+// 218 -> 217 at 98.3-08 (2026-12-21): `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 217.
+const DEFAULT_MIN_BACKEND_FILES = 217
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

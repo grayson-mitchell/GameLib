@@ -81,7 +81,8 @@ export const RUST_FILES_FLOOR = 40
 // 230 -> 229 at 98.2-24 (2026-12-20): `sidecar/shellFilesFlowRegistration.ts` is deleted; measured 229.
 // 98.3-03 (2026-12-21): 229 -> 225, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 225.
 // 98.3-07 (2026-12-21): 225 -> 224, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 224.
-export const BACKEND_FILES_FLOOR = 224
+// 98.3-08 (2026-12-21): 224 -> 223, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 223.
+export const BACKEND_FILES_FLOOR = 223
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

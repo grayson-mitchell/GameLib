@@ -17,8 +17,7 @@ const pair = ['Fortnite', 'legendary']
 const syncTable: FixtureTable<typeof gameDetailsSyncArgs> = {}
 
 const asyncTable: FixtureTable<typeof gameDetailsAsyncArgs> = {
-  kill: { valid: [pair], invalid: [['', 'gog'], ['x'], ['x', 'epic'], []] },
-  repair: { valid: [pair], invalid: [['x'], ['', 'gog']] }
+  kill: { valid: [pair], invalid: [['', 'gog'], ['x'], ['x', 'epic'], []] }
   // Phase 92.1 (92.1-09, D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels; their vectors are in
   // `nativeChannels.json`.
 }

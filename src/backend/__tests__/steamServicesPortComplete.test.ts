@@ -206,7 +206,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 1047 -> 1045 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` and `common/types/ipc/shellFiles.ts` are deleted; measured 1045.
 // 98.3-03 (2026-12-21): 1045 -> 1044, modules deleted with the three small Steam bridge channels; measured 1044.
 // 98.3-07 (2026-12-21): 1044 -> 1043, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 1043.
-const SCANNED_FILES_FLOOR = 1043
+// 98.3-08 (2026-12-21): 1043 -> 1042, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 1042.
+const SCANNED_FILES_FLOOR = 1042
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

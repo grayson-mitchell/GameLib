@@ -124,7 +124,8 @@ function violations(
 // 224 -> 223 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 223.
 // 98.3-03 (2026-12-21): 223 -> 219, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 219.
 // 98.3-07 (2026-12-21): 219 -> 218, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 218.
-const BACKEND_FILES_FLOOR = 218
+// 98.3-08 (2026-12-21): 218 -> 217, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 217.
+const BACKEND_FILES_FLOOR = 217
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

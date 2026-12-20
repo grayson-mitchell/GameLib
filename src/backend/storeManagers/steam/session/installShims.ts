@@ -1,7 +1,4 @@
-import {
-  RUST_STEAMINSTALL_CANCEL,
-  RUST_STEAMINSTALL_VALIDATE
-} from 'common/types/sidecarTransport'
+import { RUST_STEAMINSTALL_CANCEL } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /**
@@ -28,6 +25,7 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  * 96.4-03: the native depot install shim is deleted too (no caller since 96.3-17); its channel retires in 96.4-06.
  * 98.2-20: the helper request and library targets shims went with the TypeScript move, which was their last caller.
  * 98.2-22: the update-detection shim went with the TypeScript update check (the check is Rust's).
+ * 98.3-08: the validate shim went with the TypeScript verify (Verify is Rust's, `game_control_native.rs`).
  */
 
 /**
@@ -39,15 +37,4 @@ export async function steaminstallCancel(
   appId: string
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMINSTALL_CANCEL, [{ appId }])
-}
-
-/**
- * Verifies a Steam-registered game through Steam. Answers an `ExecResult`, or rejects with the message the TS threw (a
- * running game, files Steam still reports bad), which the repair dispatcher shows.
- */
-export async function steaminstallValidate(
-  rust: RustInvokeDeps,
-  appId: string
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_VALIDATE, [{ appId }])
 }

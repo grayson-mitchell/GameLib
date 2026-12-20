@@ -93,7 +93,8 @@ import { dirname, join } from 'path'
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
 // 98.3-03 (2026-12-21): 300 -> 297, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 297.
 // 98.3-07 (2026-12-21): 297 -> 296, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
-const BACKEND_FILES_FLOOR = 296
+// 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
+const BACKEND_FILES_FLOOR = 295
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 // 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
@@ -110,7 +111,8 @@ const GOGRUST_FILES_FLOOR = 2
 // 98.2-20 (2026-12-20): 15 -> 14, the move shim row is deleted; measured 14.
 // 98.2-22 (2026-12-20): 14 -> 13, the update-list shim row is deleted; measured 13.
 // 98.2-23 (2026-12-20): 13 -> 12, the `gogClearCache` row is deleted with its shim; measured 12.
-const SCHEDULE_ROWS_FLOOR = 12
+// 98.3-08 (2026-12-21): 12 -> 11, the `gogRepair` row is deleted with its shim; measured 11.
+const SCHEDULE_ROWS_FLOOR = 11
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
@@ -227,13 +229,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // 98.2-13 (2026-12-19): the `gogExecutable` and `gogProductApi` rows are deleted with their shims: their last caller was
   // the TS shortcuts add the import used (`humbleshortcuts/shortcuts.ts`, deleted); the native import and the native
   // shortcut channels run the two ops in process.
-  routerShim(
-    'gogRepair',
-    LIBRARY_SHIM_FILE,
-    'RUST_GOG_REPAIR',
-    GAME_CALLERS,
-    98.3
-  ),
+  // 98.3-08 (2026-12-21): the `gogRepair` row is deleted with its shim (Verify is the native `repair` channel).
   // 92.1-06: the mirror's boot pull, deleted with the mirror (98.5, 98-03: boot wiring that feeds a mirror).
   {
     name: 'gogLibrarySnapshot',
@@ -530,6 +526,8 @@ describe('gogShimSchedule', () => {
     'RUST_GOG_APPLY_MAC_ARCH',
     'RUST_GOG_INSTALL',
     'RUST_GOG_REDIST_QUEUE_ELEMENT',
+    // 98.3-08: no shim left; the wire is on the orphan ledger until 98.3-15.
+    'RUST_GOG_REPAIR',
     'RUST_GOG_UPDATE'
   ]
 
@@ -581,7 +579,6 @@ describe('gogShimSchedule', () => {
     expect(byPhase(98.3)).toEqual([
       'bestEffortTrackedKill',
       'gogInstallInfo',
-      'gogRepair',
       'registerGogMacArchVerdictListener'
     ])
     expect(byPhase(98.4)).toEqual(['GogRouterGame', 'gogRefreshInstalled'])
@@ -605,7 +602,8 @@ describe('gogShimSchedule', () => {
     // 98.2-20 (2026-12-20): 8 -> 7, the move shim is deleted.
     // 98.2-22 (2026-12-20): 7 -> 6, the update-list shim is deleted.
     // 98.2-23 (2026-12-20): 6 -> 5, the cache clear shim is deleted.
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(5)
+    // 98.3-08 (2026-12-21): 5 -> 4, the repair shim is deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(4)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

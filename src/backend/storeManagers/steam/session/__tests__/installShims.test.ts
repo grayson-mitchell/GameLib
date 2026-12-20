@@ -37,13 +37,6 @@ const CASES: ReadonlyArray<{
     call: (rust) => shims.steaminstallCancel(rust, '100'),
     channel: 'steaminstall_cancel',
     args: [{ appId: '100' }]
-  },
-
-  {
-    name: 'steaminstallValidate',
-    call: (rust) => shims.steaminstallValidate(rust, '730'),
-    channel: 'steaminstall_validate',
-    args: [{ appId: '730' }]
   }
 ]
 
@@ -64,7 +57,8 @@ describe('steaminstall shims', () => {
     // 93-21: 7 -> 5, the cancel-delete and queue-head shims are deleted with the TS download queue (the Rust queue runs both ops).
     // 98.2-20: 5 -> 3, the helper request and library targets shims went with the TS move.
     // 98.2-22 (2026-12-20): 3 -> 2, the detection shim went with the TS update check.
-    expect(CASES).toHaveLength(2)
+    // 98.3-08 (2026-12-21): 2 -> 1, the validate shim went with the TS verify.
+    expect(CASES).toHaveLength(1)
   })
 
   for (const c of CASES) {
