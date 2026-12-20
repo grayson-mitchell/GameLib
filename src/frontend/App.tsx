@@ -36,6 +36,7 @@ import SteamBottleSetup from './screens/Game/GamePage/components/SteamBottleSetu
 import SteamClientSetup from './screens/Game/GamePage/components/SteamClientSetup'
 import SteamBridgeSetup from './screens/Game/GamePage/components/SteamBridgeSetup'
 import SteamBridgeRouteNotice from './screens/Game/GamePage/components/SteamBridgeRouteNotice'
+import SteamDirectExitDialog from './components/UI/SteamDirectExitDialog'
 import { buildMuiTheme } from './muiTheme'
 
 function Root() {
@@ -129,6 +130,7 @@ function Root() {
                   <SteamClientSetup />
                   <SteamBridgeSetup />
                   <SteamBridgeRouteNotice />
+                  <SteamDirectExitDialog />
                   <SettingsModalWrapper />
                   <ExternalLinkDialog />
                   <AboutDialogHost />
