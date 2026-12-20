@@ -37,6 +37,12 @@
 //! it is answered. A relative PICS `workingdir` is joined onto the install folder and used when it exists
 //! inside it (90.5-07; the TS resolved it against the sidecar's cwd and always ran in the binary's folder).
 //!
+//! The early-exit notice (90.5-10, D-07, D-08). A Mac-native game that ends on its own inside
+//! [`DIRECT_LAUNCH_EARLY_EXIT_MS`] pushes [`NOTICE_EXIT_OFFER_PLAY`] when nothing took the launch over: the
+//! follow decides (at the grace, or the window's end for a declared launcher) and calls the hook
+//! [`early_exit_hooks`] built; with no follow it goes out at once. The bridge's own
+//! `direct-launch-needs-steam` toast is not this path and is unchanged.
+//!
 //! Nothing here writes, copies or emulates a steam_api file (DRM boundary). The launch sends no free
 //! text to the frontend: the notice is a closed kind.
 

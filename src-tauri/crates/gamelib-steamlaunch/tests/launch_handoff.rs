@@ -1050,6 +1050,38 @@ fn stop_during_the_follow_offers_nothing_more() {
     assert_eq!(rig.notice_kinds(), Vec::<String>::new());
 }
 
+/// A follow that cannot start (a watch for the appId already runs): the exit sends `done`, then the offer
+/// to play at once, as a game with no follow host would.
+#[test]
+fn a_follow_that_cannot_start_offers_play_at_once() {
+    let rig = rig("910034", vec![vec![]], vec![false]);
+    rig.launch("910034");
+    let running = rig_watch_handle();
+    assert!(rig
+        .watch
+        .stop
+        .watches
+        .insert_new("910034", running)
+        .is_none());
+    rig.leader_exits(1_000, false);
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-offer-play"],
+        "pushed at once, not left waiting for a follow that never ran"
+    );
+    let order = rig.world.order();
+    let done = order.iter().position(|e| e == "status:done");
+    let notice = order.iter().position(|e| e == "channel:steamRequestNotice");
+    assert!(done < notice, "done, then the offer: {order:?}");
+    assert_eq!(rig.world.scans_made(), 0, "no follow ran");
+}
+
+/// A watch already running for an appId, as the registry holds one.
+fn rig_watch_handle() -> Arc<gamelib_steamlaunch::watch::WatchHandle> {
+    gamelib_steamlaunch::watch::WatchHandle::new()
+}
+
 /// Stop during a launcher follow ends it with one `done`; it signals only the stamped pid under the install
 /// folder and never the launcher outside it.
 #[test]
