@@ -1,5 +1,6 @@
-//! The bridge drivers in Rust (Phase 98.3): the order the TypeScript `bridgeInstallDriver.ts` ran the lease, the
-//! engine facts, the install op and its tail in, over ports, so no sidecar is needed to run it.
+//! The bridge drivers in Rust (Phase 98.3): the order the TypeScript `bridgeInstallDriver.ts` and
+//! `bridgeMaintenanceDriver.ts` ran the lease, the engine facts, the ops and their tails in, over ports, so no
+//! sidecar is needed to run them.
 //!
 //! The context lives in its own slot, as the maintenance context does. Installing does no I/O, and before
 //! [`install`] ran, [`current`] is `None`.
@@ -12,6 +13,8 @@ pub mod cancel;
 pub mod install;
 /// One depot flight per app (98.3-02).
 pub mod joined;
+/// The bridge verify and update drivers (98.3-05).
+pub mod maintenance;
 /// The seams (98.3-02).
 pub mod ports;
 /// The creation of a missing bridge bottle (98.3-04).
@@ -26,8 +29,8 @@ use gamelib_i18n::Catalog;
 
 use crate::head::ports::{EnginePorts, SettingsSource};
 use ports::{
-    BottleSettings, Bottles, EngineCreation, FanOut, InstallOps, Leases, RemovalSource, RunEvents,
-    RunVerdicts,
+    BottleSettings, Bottles, EngineCreation, FanOut, InstallOps, Leases, MaintenanceOps,
+    RemovalSource, RunEvents, RunVerdicts, SessionPhases,
 };
 
 /// Everything the drivers run against.
@@ -37,6 +40,8 @@ use ports::{
 pub struct OrchestrateCtx {
     pub leases: Arc<dyn Leases>,
     pub ops: Arc<dyn InstallOps>,
+    pub maintenance: Arc<dyn MaintenanceOps>,
+    pub phases: Arc<dyn SessionPhases>,
     /// The engine facts, from the launch head's own ports.
     pub engine: Arc<dyn EnginePorts>,
     pub settings: Arc<dyn SettingsSource>,
