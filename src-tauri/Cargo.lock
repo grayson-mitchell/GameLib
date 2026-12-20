@@ -1776,6 +1776,7 @@ dependencies = [
  "gamelib-core",
  "gamelib-engine",
  "gamelib-gog",
+ "gamelib-i18n",
  "gamelib-info",
  "gamelib-knownfix",
  "gamelib-launch",

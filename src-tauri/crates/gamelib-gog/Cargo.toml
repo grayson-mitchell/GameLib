@@ -68,6 +68,8 @@ gamelib-testutil = { path = "../gamelib-testutil" }
 # The scaffold tests build a `LaunchCtx` the way the launch CLI does.
 gamelib-knownfix = { path = "../gamelib-knownfix" }
 gamelib-wine = { path = "../gamelib-wine" }
+# The tests build an `EngineCtx` in a given UI language (in-repo crate gamelib-engine already depends on).
+gamelib-i18n = { path = "../gamelib-i18n" }
 tempfile = "3"
 # The paused clock the later bound tests drive; a feature on the dependency above, no new package.
 tokio = { version = "1", features = ["test-util"] }
