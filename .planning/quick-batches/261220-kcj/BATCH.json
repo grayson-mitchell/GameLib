@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "batch_id": "261220-kcj",
+  "created_at": "2026-12-20T01:39:03.475Z",
+  "options": {},
+  "base_revision": "62c442264e6c49767ec2723bed5b30d360df57cc",
+  "items": [
+    {
+      "quick_id": "261220-kck",
+      "client_id": null,
+      "description": "Steam Stop treats a pid that refuses SIGTERM with EPERM as no process (todo: .planning/todos/pending/2026-12-05-steam-stop-eperm-sigterm-counts-as-no-process.md)",
+      "status": "pending",
+      "depends_on": [],
+      "planned_files": [],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": null,
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261220-kcl",
+      "client_id": null,
+      "description": "Steam launch watch on win32 with no install folder sends no status frame at all (todo: .planning/todos/pending/2026-12-05-steam-watch-win32-no-install-folder-sends-no-frame.md)",
+      "status": "pending",
+      "depends_on": [],
+      "planned_files": [],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": null,
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261220-kcm",
+      "client_id": null,
+      "description": "Steam direct launch sends done with no playing when the spawn never started (todo: .planning/todos/pending/2026-12-05-steam-direct-launch-spawn-that-never-started-sends-done.md)",
+      "status": "pending",
+      "depends_on": [],
+      "planned_files": [],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": null,
+      "failure_reason": null
+    }
+  ]
+}
