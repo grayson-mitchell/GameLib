@@ -669,6 +669,41 @@ fn a_cancel_during_the_target_resolve_starts_no_job_and_releases_the_lease() {
     assert!(world.leases_released(), "{:?}", world.log());
 }
 
+/// 90.5-02 (todo steam-install-cancel-during-target-resolve-waits-out-the-pics-bound): the target read
+/// is parked and never answers until the test ends, as a silent PICS read would. The cancel ends the
+/// install at once as an abort, instead of after the read's own bound.
+#[test]
+fn cancel_during_a_target_read_that_never_answers() {
+    let _serial = serial();
+    let world = World::new(9133, JobCancel::Honour);
+    let ctx = world.ctx();
+    world.target.arm();
+    let run = world.spawn_install(&ctx);
+    world.target.wait_entered();
+    let cancelled_at = Instant::now();
+    assert!(cancel(&world.app));
+    // The read is still parked: the install must not be waiting on it.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !run.is_finished() {
+        assert!(
+            Instant::now() < deadline,
+            "the install is still waiting on a target read that never answers: {:?}",
+            world.log()
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let answer = run.join().expect("install");
+    assert!(cancelled_at.elapsed() < Duration::from_secs(2));
+    assert_eq!(status_of(&answer), "abort");
+    assert_eq!(world.count("depot_job_run"), 0);
+    assert_eq!(world.position("steamlib_resume:markStarted"), None);
+    assert_eq!(world.pushes(), ["begin", "aborted", "end"]);
+    assert!(world.leases_released(), "{:?}", world.log());
+    assert!(run_info(&world.app).is_none());
+    // Let the abandoned read finish so its thread does not outlive the test.
+    world.target.open();
+}
+
 #[test]
 fn a_cancel_raced_against_a_finished_job_reports_cancelled() {
     let _serial = serial();
@@ -992,7 +1027,7 @@ fn a_resume_of_a_non_numeric_app_id_answers_null_and_touches_nothing() {
 }
 
 #[test]
-fn an_install_of_a_non_numeric_app_id_never_resolves_a_target_even_past_a_ready_gate() {
+fn an_install_of_a_non_numeric_app_id_is_refused_before_the_gate_the_slot_and_any_push() {
     let _serial = serial();
     let world = World::new(9213, JobCancel::Honour);
     let ctx = world.ctx();
@@ -1000,16 +1035,16 @@ fn an_install_of_a_non_numeric_app_id_never_resolves_a_target_even_past_a_ready_
     args.app_id = "../../x".to_string();
     let answer = install(&ctx, &world.settings(), &args);
     assert_eq!(status_of(&answer), "error", "{answer}");
+    // 90.5-02: the hand-off's spelling, and the refusal is the first check.
     assert_eq!(
         answer["result"]["error"],
-        json!("Invalid appId: \"../../x\"")
+        json!("Invalid appId: ../../x"),
+        "{answer}"
     );
-    let log = world.log();
     assert!(
-        !log.iter().any(|l| l.starts_with("acquire ")
-            || l == "target"
-            || l.starts_with("steamlib_resume")),
-        "no lease, target resolve or breadcrumb: {log:?}"
+        world.log().is_empty(),
+        "no client gate, push, lease, target resolve or breadcrumb: {:?}",
+        world.log()
     );
-    assert!(run_info("../../x").is_none());
+    assert!(run_info("../../x").is_none(), "no run slot was registered");
 }
