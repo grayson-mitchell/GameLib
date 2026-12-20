@@ -2753,6 +2753,9 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261220-gsz | The game page's Stop button turns back into Play at once, so a double-click on Stop relaunches the game | 2026-12-20 | dc29289ad4 | — | .planning/quick/261220-gsz-the-game-page-s-stop-button-turns-back-into-play-at-once-so |
 | 261220-gt0 | Show "Installed" size on the install screen when install files already exist | 2026-12-20 | fa3f45fe9e | — | .planning/quick/261220-gt0-show-installed-size-on-the-install-screen-when-install-files |
 | 261220-gt1 | Validate launch-option quoting in the game settings dialog, so an unterminated quote is caught where it is typed | 2026-12-20 | 1f615d5168 | — | .planning/quick/261220-gt1-validate-launch-option-quoting-in-the-game-settings-dialog-s |
+| 261220-kck | Steam Stop treats a pid that refuses SIGTERM with EPERM as no process | 2026-12-20 | ba78abce15 | — | .planning/quick/261220-kck-steam-stop-treats-a-pid-that-refuses-sigterm-with-eperm-as-n |
+| 261220-kcl | Steam launch watch on win32 with no install folder sends no status frame at all | 2026-12-20 | fdab531f47 | — | .planning/quick/261220-kcl-steam-launch-watch-on-win32-with-no-install-folder-sends-no |
+| 261220-kcm | Steam direct launch sends done with no playing when the spawn never started | 2026-12-20 | 137fac7727 | — | .planning/quick/261220-kcm-steam-direct-launch-sends-done-with-no-playing-when-the-spaw |
 
 ## Deferred Items
 

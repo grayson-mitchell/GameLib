@@ -9,7 +9,7 @@
       "quick_id": "261220-kck",
       "client_id": null,
       "description": "Steam Stop treats a pid that refuses SIGTERM with EPERM as no process (todo: .planning/todos/pending/2026-12-05-steam-stop-eperm-sigterm-counts-as-no-process.md)",
-      "status": "pending",
+      "status": "complete",
       "depends_on": [],
       "planned_files": [
         "src-tauri/crates/gamelib-steamlaunch/src/stop.rs",
@@ -34,14 +34,14 @@
       "dispatched_branch": null,
       "dispatched_base": null,
       "wave": 0,
-      "commit": null,
+      "commit": "ba78abce15",
       "failure_reason": null
     },
     {
       "quick_id": "261220-kcl",
       "client_id": null,
       "description": "Steam launch watch on win32 with no install folder sends no status frame at all (todo: .planning/todos/pending/2026-12-05-steam-watch-win32-no-install-folder-sends-no-frame.md)",
-      "status": "pending",
+      "status": "complete",
       "depends_on": [],
       "planned_files": [
         "src-tauri/crates/gamelib-steamlaunch/src/watch.rs",
@@ -54,14 +54,14 @@
       "dispatched_branch": null,
       "dispatched_base": null,
       "wave": 0,
-      "commit": null,
+      "commit": "fdab531f47",
       "failure_reason": null
     },
     {
       "quick_id": "261220-kcm",
       "client_id": null,
       "description": "Steam direct launch sends done with no playing when the spawn never started (todo: .planning/todos/pending/2026-12-05-steam-direct-launch-spawn-that-never-started-sends-done.md)",
-      "status": "pending",
+      "status": "complete",
       "depends_on": [],
       "planned_files": [
         "src-tauri/crates/gamelib-steamlaunch/src/direct.rs",
@@ -74,7 +74,7 @@
       "dispatched_branch": null,
       "dispatched_base": null,
       "wave": 0,
-      "commit": null,
+      "commit": "137fac7727",
       "failure_reason": null
     }
   ]
