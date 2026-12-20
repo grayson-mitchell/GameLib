@@ -37,11 +37,10 @@ const LIFTED_OWNERS = [
   'bottleInstallRoute.ts',
   // 97.3-09: gameBridgeLaunch.ts, gameBridgeLaunchGate.ts, gameBridgeWineLaunch.ts, gameEngineDialogs.ts and bridgeInstallState.ts
   // (the TS bridge launch head and what only it imported) are deleted.
-  'gameMaintenance.ts',
+  'gameMaintenance.ts'
   // 90.1-24: the bridge half (95) and the bottle half (96) of the uninstall. The native terminals are Rust's.
-  // 95.3-15: the bridge half is bridgeMaintenanceDriver.ts (the uninstall, verify and update drivers over the Rust ops).
+  // 95.3-15: the bridge half was bridgeMaintenanceDriver.ts, deleted by 98.3-08 (its ops are Rust's).
   // 96.3-17: uninstallBottle.ts (the bottle half) is deleted; the bottled uninstall is Rust's.
-  'bridgeMaintenanceDriver.ts'
 ]
 
 describe('the modules lifted out of steam/games.ts (D-05)', () => {
@@ -71,7 +70,6 @@ describe('the modules lifted out of steam/games.ts (D-05)', () => {
       installFlight: 0,
       bridgeInstallDriver: 2,
       bottleInstallRoute: 3,
-      bridgeMaintenanceDriver: 4,
       gameMaintenance: 4
     }
     // Edges that point against the order above. Every use is inside a function

@@ -88,7 +88,8 @@ import { dirname, join } from 'path'
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
 // 98.3-03 (2026-12-21): 300 -> 297, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 297.
 // 98.3-07 (2026-12-21): 297 -> 296, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
-const BACKEND_FILES_FLOOR = 296
+// 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
+const BACKEND_FILES_FLOOR = 295
 // 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
 // 2 -> 1 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` is deleted; measured 1.
 const NILERUST_FILES_FLOOR = 1
@@ -100,7 +101,8 @@ const NILERUST_FILES_FLOOR = 1
 // 98.2-16 (2026-12-20): 15 -> 14, the `nileRefresh` row is deleted with its shim.
 // 98.2-20 (2026-12-20): 14 -> 13, the move shim row is deleted; measured 13.
 // 98.2-22 (2026-12-20): 13 -> 12, the update-list shim row is deleted; measured 12.
-const SCHEDULE_ROWS_FLOOR = 12
+// 98.3-08 (2026-12-21): 12 -> 11, the `nileRepair` row is deleted with its shim; measured 11.
+const SCHEDULE_ROWS_FLOOR = 11
 const NILERUST_DIR = 'src/backend/nilerust'
 const CHANNEL_PREFIXES = ['RUST_NILE_'] as const
 const LIBRARY_SHIM_FILE = `${NILERUST_DIR}/libraryShims.ts`
@@ -208,7 +210,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     [ROUTER_LIBRARY_FILE],
     98.4
   ),
-  routerShim('nileRepair', 'RUST_NILE_REPAIR', [ROUTER_GAME_FILE], 98.3),
+  // 98.3-08 (2026-12-21): the `nileRepair` row is deleted with its shim (Verify is the native `repair` channel).
   routerShim('nileStop', 'RUST_NILE_STOP', [ROUTER_GAME_FILE], 98.3),
   routerShim('nileStopGame', 'RUST_NILE_STOP_GAME', [ROUTER_GAME_FILE], 98.3),
   // 92.3-09 (D-21): the thin router pair over the shims and the mirror. 92.3-12 constructs `NileRouterLibrary` in `createStoreManagers`
@@ -463,6 +465,8 @@ describe('nileShimSchedule', () => {
   // (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_NILE_INSTALL',
+    // 98.3-08: no shim left; the wire is on the orphan ledger until 98.3-15.
+    'RUST_NILE_REPAIR',
     'RUST_NILE_UPDATE'
   ]
 
@@ -502,7 +506,6 @@ describe('nileShimSchedule', () => {
     expect(byPhase(98.2)).toEqual([])
     expect(byPhase(98.3)).toEqual([
       'nileInstallInfo',
-      'nileRepair',
       'nileStop',
       'nileStopGame'
     ])
@@ -526,7 +529,8 @@ describe('nileShimSchedule', () => {
     // 98.2-16 (2026-12-20): 10 -> 9, the refresh shim is deleted.
     // 98.2-20 (2026-12-20): 9 -> 8, the move shim is deleted.
     // 98.2-22 (2026-12-20): 8 -> 7, the update-list shim is deleted.
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(7)
+    // 98.3-08 (2026-12-21): 7 -> 6, the repair shim is deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(6)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

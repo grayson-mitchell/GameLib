@@ -130,8 +130,6 @@ const HANDLE_USERS = [
   `${BRIDGE_DIR}/bottleGameSettings.ts`,
   `${BRIDGE_DIR}/bridgeStopProbe.ts`,
   `${STEAM_DIR}/bridgeInstallDriver.ts`,
-  // 95.3-14: the maintenance drivers take the handle (type only).
-  `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
   // 95.2-12: ensureBuiltInEngineForInstall moved here from gameInstallBridge.ts (now bridgeInstallDriver.ts, 95.2-14); it takes the handle (type only).
   `${STEAM_DIR}/engine/pinnedEngine.ts`,
   `${STEAM_DIR}/gameMaintenance.ts`,
@@ -149,7 +147,6 @@ const HANDLE_USERS = [
 const BRIDGE_AND_BOTTLE_MODULES = [
   `${STEAM_DIR}/bottleInstallRoute.ts`,
   `${STEAM_DIR}/bridgeInstallDriver.ts`,
-  `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
   `${STEAM_DIR}/gameMaintenance.ts`,
   `${STEAM_DIR}/installFlight.ts`
 ] as const
@@ -303,10 +300,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'resolveInstallEngineSettings',
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: "the engine settings a bridge install runs its bottle steps with (the CrossOver bottle's settings, a fallback for a fresh non-CrossOver bottle, or the launch decision for an existing one); the maintenance driver decides the verify's redist engine with it before the op (95.3-14, OD-B), and its last caller is bridgeMaintenanceDriver.ts, which 98 cuts over (D-964-01)",
-    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts.
-    // The maintenance driver (98) is the last caller.
+    why: "the engine settings a bridge install runs its bottle steps with (the CrossOver bottle's settings, a fallback for a fresh non-CrossOver bottle, or the launch decision for an existing one); its one caller is installBridgeGame in the same file since 98.3-08 deleted the maintenance driver (Verify composes the engine in Rust), so it dies with installBridgeGame (98, D-964-01)",
+    usedBy: [],
+    testSeam: true,
     // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
     deletedBy: 98.3
   },
@@ -326,18 +322,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
     deletedBy: 98.3
   },
-  {
-    shape: 'relocated',
-    name: 'driveBridgeVerify',
-    file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-    from: `${STEAM_DIR}/verifyBridge.ts`,
-    why: "the bridge verify over steambridge_verify: running and busy as the driver read them from the monitors and the in-flight table, the engine settings (OD-B), the in-flight entry, the abort signal and the DRM tail; a verified answer says whether anything was repaired; replaced verifyBridgeGame, which 95.3-16 deleted when it cut the repair over; its last caller is gameMaintenance.ts's repair (imported by the router), which 98 cuts over (D-964-01)",
-    usedBy: [`${STEAM_DIR}/gameMaintenance.ts`],
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds gameMaintenance.ts (repair), which the router imports.
-    // The router and its callee gameMaintenance.ts (98) are the last callers.
-    // 98-03 (2026-12-18): 98 -> 98.3: Steam Verify (`gameMaintenance.ts`, router repair), 98.3 (D-13)
-    deletedBy: 98.3
-  },
+  // 98.3-08 (2026-12-21): the `driveBridgeVerify` row is gone with the driver -- Verify runs `orchestrate::run_verify`.
   // 98.3-07 (2026-12-21): the `driveBridgeUpdate` row is gone with the driver -- the queue runs `orchestrate::run_update`.
   // 96.3-13 (PD-08): the demoted native orphan's removal, exported so the router's install runs it before it asks Rust
   // (the bottled terminal runs in Rust now). Its removal needs the TS-only removal reads (90.2-19), so it stays TS.
@@ -988,7 +973,7 @@ function routerBranchProblems(
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const called = routerImports(file, sf)
     // gameMaintenance.ts is listed among the bridge and bottle modules for the games.ts gate, but the router takes it as
-    // an allowed module (the maintenance calls: move, verify, save sync), not as a bridge branch.
+    // an allowed module (the maintenance call: save sync), not as a bridge branch.
     .filter(
       (i) =>
         isBridgeOrBottleModule(i.module) &&
@@ -1145,7 +1130,8 @@ describe('steamLaunchShimSchedule', () => {
     )
     const names = routerMembers(sf).map((m) => m.name)
     // 98.3-07 (2026-12-21): `update` left the router; the download queue updates in the shell.
-    for (const member of ['launch', 'install', 'repair', 'stop'])
+    // 98.3-08 (2026-12-21): `repair` left the router; Verify is the native channel.
+    for (const member of ['launch', 'install', 'stop'])
       expect(names).toContain(member)
   })
 
@@ -1261,7 +1247,7 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
       planted(`${BRIDGE_DIR}/a.ts`, "import type SteamGame from '../games'"),
       planted(`${BRIDGE_DIR}/drm/b.ts`, "import SteamGame from '../../games'"),
       planted(
-        `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+        `${STEAM_DIR}/bridgeInstallDriver.ts`,
         "import type G from './games'"
       ),
       planted(`${STEAM_DIR}/library/index.ts`, "import G from '../games'"),
@@ -1273,7 +1259,7 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
     expect(gamesImportProblems(files)).toEqual([
       `${BRIDGE_DIR}/a.ts imports games.ts; take a SteamGameHandle instead`,
       `${BRIDGE_DIR}/drm/b.ts imports games.ts; take a SteamGameHandle instead`,
-      `${STEAM_DIR}/bridgeMaintenanceDriver.ts imports games.ts; take a SteamGameHandle instead`
+      `${STEAM_DIR}/bridgeInstallDriver.ts imports games.ts; take a SteamGameHandle instead`
     ])
   })
 

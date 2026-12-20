@@ -53,25 +53,6 @@ const CASES: ReadonlyArray<{
     args: [{ appId: '200510' }]
   },
   {
-    name: 'steambridgeVerify',
-    call: (rust) =>
-      shims.steambridgeVerify(rust, {
-        appId: '200510',
-        running: false,
-        busy: false,
-        redistSkipped: 'no engine'
-      }),
-    channel: 'steambridge_verify',
-    args: [
-      {
-        appId: '200510',
-        running: false,
-        busy: false,
-        redistSkipped: 'no engine'
-      }
-    ]
-  },
-  {
     name: 'steambridgeHelperHosting',
     call: (rust) => shims.steambridgeHelperHosting(rust),
     channel: 'steambridge_helper_hosting',
@@ -179,8 +160,6 @@ describe('the bridge reply narrowers (95-01)', () => {
       'parseBottleProvisionReply',
       'parseBridgeBottleSettingsReply',
       'parseBridgeInstallReply',
-      'parseBridgeRunningReply',
-      'parseBridgeVerifyReply',
       'parseDrmPrefetchReply',
       'parseHelperHostingReply',
       'parseInstallFinishReply',
@@ -303,103 +282,6 @@ describe('parseInstallFinishReply (95.2-11)', () => {
   })
 })
 
-describe('parseBridgeVerifyReply (95.3-14)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  const stub = { drmWrapper: 'steamstub', cegMarkers: ['.bind'] }
-  const badReply = {
-    outcome: 'error',
-    error: 'steambridge_verify:bad-reply',
-    drmPrefetch: null
-  }
-
-  it.each([
-    [
-      'a clean verified tree',
-      { outcome: 'verified', repaired: false, report: 'ok', drmPrefetch: null }
-    ],
-    [
-      'a repaired tree with a prefetch',
-      { outcome: 'verified', repaired: true, report: 'r', drmPrefetch: stub }
-    ],
-    ['a cancelled verify', { outcome: 'cancelled', drmPrefetch: null }],
-    [
-      'an error with a prefetch',
-      { outcome: 'error', error: 'Could not verify it', drmPrefetch: stub }
-    ]
-  ])('passes %s unchanged with no warning', (_label, reply) => {
-    expect(replies.parseBridgeVerifyReply(reply)).toEqual(reply)
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('drops unknown members and copies the markers', () => {
-    const raw = {
-      outcome: 'cancelled',
-      drmPrefetch: { ...stub, extra: 1 },
-      extra: 2
-    }
-    const out = replies.parseBridgeVerifyReply(raw)
-    expect(out).toEqual({ outcome: 'cancelled', drmPrefetch: stub })
-    expect(out.drmPrefetch?.cegMarkers).not.toBe(raw.drmPrefetch.cegMarkers)
-  })
-
-  it.each([
-    ['no drmPrefetch', { outcome: 'cancelled' }],
-    [
-      'a drmPrefetch that is not a SteamStub decision',
-      { outcome: 'cancelled', drmPrefetch: { drmWrapper: 'none' } }
-    ],
-    ['an unknown outcome word', { outcome: 'done', drmPrefetch: null }],
-    ['no outcome', { drmPrefetch: null }],
-    [
-      'a verified reply with no repaired flag',
-      { outcome: 'verified', report: 'r', drmPrefetch: null }
-    ],
-    [
-      'a verified reply with a non-boolean repaired',
-      { outcome: 'verified', repaired: 'yes', report: 'r', drmPrefetch: null }
-    ],
-    [
-      'a verified reply with no report',
-      { outcome: 'verified', repaired: true, drmPrefetch: null }
-    ],
-    ['an error reply with no text', { outcome: 'error', drmPrefetch: null }],
-    ['an array', [{ outcome: 'cancelled', drmPrefetch: null }]],
-    ['a bare string', 'verified'],
-    ['null', null],
-    ['undefined', undefined]
-  ])(
-    'fails closed to the bad-reply error with one warning on %s',
-    (_label, raw) => {
-      expect(replies.parseBridgeVerifyReply(raw)).toEqual(badReply)
-      expect(warn).toHaveBeenCalledTimes(1)
-    }
-  )
-
-  it('reads a rejection as an error carrying its category word, with no prefetch and no warning', () => {
-    expect(
-      replies.parseBridgeVerifyReply(new Error('steambridge_verify:not-macos'))
-    ).toEqual({
-      outcome: 'error',
-      error: 'steambridge_verify:not-macos',
-      drmPrefetch: null
-    })
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('reads a rejection that is not a category word as unknown, never echoing it', () => {
-    expect(
-      replies.parseBridgeVerifyReply(new Error('failed at /Users/someone/x'))
-    ).toEqual({ outcome: 'error', error: 'unknown', drmPrefetch: null })
-  })
-})
-
 describe('parseHelperHostingReply (96-17, T-96-41)', () => {
   it('answers false only for exactly { hosting: false }', () => {
     expect(replies.parseHelperHostingReply({ hosting: false })).toBe(false)
@@ -472,26 +354,6 @@ describe('parseBridgeBottleSettingsReply (97.3-12)', () => {
     expect(String(warn.mock.calls[0][0])).toContain('steambridge:not-ready')
     replies.parseBridgeBottleSettingsReply(new Error('/Users/p/secret path'))
     expect(String(warn.mock.calls[1][0])).not.toContain('secret')
-  })
-})
-
-describe('parseBridgeRunningReply (97.3 review CR-61)', () => {
-  it('only no session and no head in flight is not running', () => {
-    expect(
-      replies.parseBridgeRunningReply({ phase: null, launching: false })
-    ).toBe(false)
-  })
-
-  it.each([
-    ['a head in flight', { phase: null, launching: true }],
-    ['a starting session', { phase: 'starting', launching: false }],
-    ['a running session', { phase: 'running', launching: false }],
-    ['no launching member', { phase: null }],
-    ['a launching member that is not a boolean', { phase: null, launching: 0 }],
-    ['a reply that is not an object', null],
-    ['a rejection', new Error('steambridge:not-ready')]
-  ])('%s reads as running', (_label, raw) => {
-    expect(replies.parseBridgeRunningReply(raw)).toBe(true)
   })
 })
 

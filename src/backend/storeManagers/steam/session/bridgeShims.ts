@@ -10,7 +10,6 @@ import {
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
-  RUST_STEAMBRIDGE_VERIFY,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -98,20 +97,6 @@ export async function steambridgeInstallFinish(
 }
 
 /**
- * Runs a bridge game's verify in Rust (95.3: the context, the installed depots, the chunk-level verify job and the shared
- * follow-ups, always). The driver reads `running` and `busy` (the monitors and the in-flight table are TS-only) and
- * decides the redist engine settings before the call. Answers `{ outcome, ... , drmPrefetch }`;
- * `parseBridgeVerifyReply` narrows it and fails closed to an error. The run is unbounded, so a caller that wants it ended
- * calls `steaminstall_cancel` by app id. A verify owes no finish. The bridge maintenance driver (95.3-14) calls it.
- */
-export async function steambridgeVerify(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_VERIFY>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_VERIFY, [args])
-}
-
-/**
  * Asks Rust whether any native helper is hosting a bridged game (96-17; `steambridge_helper_hosting`). Takes no argument and
  * answers `{ hosting }`; `parseHelperHostingReply` narrows it and reads anything but `{ hosting: false }` as hosting. The
  * sidecar's quit wiring (`bootstrap.ts`) calls it until 98.
@@ -157,7 +142,7 @@ export async function steambridgeSessionStop(
  * own op, separate from install and update. `{ appId, drmWrapper?, cegMarkers }` is the decision the install, update and
  * verify ops answered as `drmPrefetch`; the app folder is the shell's own and never an argument. Answers `{ status: 'ok' |
  * 'not-applicable' | 'error', step?, cause? }`; `parseDrmPrefetchReply` narrows it. The channel is unbounded (the downloads
- * are long). The install driver (`bridgeInstallDriver.ts`) and the maintenance driver (`bridgeMaintenanceDriver.ts`) call it
+ * are long). The install driver (`bridgeInstallDriver.ts`) calls it
  * until 98.
  */
 export async function steambridgeDrmPrefetch(

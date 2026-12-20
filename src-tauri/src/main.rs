@@ -128,6 +128,8 @@ mod dialogs;
 mod engine_dispatch;
 mod engine_log;
 mod files_native;
+// 98.3-08: the game page's control channels (`repair`), over `gamelib_app::repair`.
+mod game_control_native;
 mod game_native;
 mod downloads_dispatch;
 mod downloads_host;
@@ -277,8 +279,8 @@ const INVOKE_TIMEOUT: Duration = Duration::from_secs(60);
 const LONG_RUNNING_CHANNELS: &[&str] = &[
     "install",
     "updateGame",
-    // A full re-verify/re-download of an installed game (legendary/gogdl repair) routinely exceeds 60s (CR-01).
-    "repair",
+    // 98.3 (98.3-08): `repair` left this list. It is a native `app-shell` invoke now (`game_control_native::repair`), awaited for
+    // the whole verify with no sidecar transport bound.
     // Phase 34.5 gap cycle 3, F-34.5-G6-02: oauthCaptureLogin drives a HUMAN interaction (typing
     // credentials, solving a challenge, fetching a mailed verification code) and carries its own
     // 300_000ms deadline (DEFAULT_DEADLINE_MS, src/backend/sidecar/oauthLoginCapture.ts) -- five
@@ -2585,6 +2587,7 @@ mod tests {
         "log_dispatch.rs",
         "log_upload.rs",
         "move_native.rs",
+        "game_control_native.rs",
         "login_window.rs",
         "login_window/devtools.rs",
         "login_window/humble_cookies.rs",
@@ -2706,6 +2709,7 @@ mod tests {
         include_str!("log_dispatch.rs"),
         include_str!("log_upload.rs"),
         include_str!("move_native.rs"),
+        include_str!("game_control_native.rs"),
         include_str!("login_window.rs"),
         include_str!("login_window/devtools.rs"),
         include_str!("login_window/humble_cookies.rs"),
@@ -3363,10 +3367,10 @@ mod tests {
     }
 
     #[test]
-    fn repair_is_exempt_and_read_config_is_no_longer_a_sidecar_channel() {
-        // `repair` is a gap cycle 1 addition; REQ-34.2-12 depends on it staying exempt. `readConfig` left the sidecar for the native
-        // `legendary` slice in 91.2-06 (gap 3), so it has no sidecar exemption: the bound applies to anything that ever reached it.
-        assert_eq!(timeout_for("repair"), None);
+    fn repair_and_read_config_are_no_longer_sidecar_channels() {
+        // `repair` is native since 98.3-08 and `readConfig` since 91.2-06 (gap 3), so neither has a sidecar exemption: the bound
+        // applies to anything that ever reached the forward.
+        assert_eq!(timeout_for("repair"), Some(INVOKE_TIMEOUT));
         assert_eq!(timeout_for("readConfig"), Some(INVOKE_TIMEOUT));
     }
 

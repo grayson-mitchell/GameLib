@@ -14,7 +14,6 @@
 /// `(channel, owning sub-phase)`, grouped by owner then sorted by channel.
 pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("kill", "98.3"),
-    ("repair", "98.3"),
     ("frontendReady", "98.4"),
     ("getCurrentChangelog", "98.4"),
     ("getLatestReleases", "98.4"),
@@ -94,8 +93,8 @@ mod tests {
                 .map(|(_, o)| *o)
         };
         // D-08: release check, changelog, login background and the frontend-ready handshake are 98.4;
-        // Reset GameLib was 98.2's and left the ledger at 98.2-24. D-982-01: Steam Move is 98.2's and left the ledger at 98.2-20; Verify and Stop (`repair`,
-        // `kill`) are ported by 98.3.
+        // Reset GameLib was 98.2's and left the ledger at 98.2-24. D-982-01: Steam Move is 98.2's and left the ledger at 98.2-20; Verify and Stop are
+        // ported by 98.3. Verify (`repair`) left the ledger at 98.3-08.
         for name in [
             "getLatestReleases",
             "getCurrentChangelog",
@@ -104,9 +103,7 @@ mod tests {
         ] {
             assert_eq!(owner(name), Some("98.4"), "{name}");
         }
-        for name in ["kill", "repair"] {
-            assert_eq!(owner(name), Some("98.3"), "{name}");
-        }
+        assert_eq!(owner("kill"), Some("98.3"));
     }
 
     /// A ledger that still lists a channel Phase 98 made native must fail, or the equality could not.

@@ -9,7 +9,6 @@
  */
 import type { SteamGameInfo } from 'common/types/steam'
 import type {
-  ExecResult,
   GameInfo,
   GameSettings,
   InstallArgs,
@@ -37,7 +36,7 @@ import {
   settleInstallAnswer
 } from '../bottleInstallRoute'
 import { ensureBuiltInEngineForInstall } from '../engine/pinnedEngine'
-import { repair, syncSaves } from '../gameMaintenance'
+import { syncSaves } from '../gameMaintenance'
 
 export class SteamRouterGame implements Game, SteamGameHandle {
   readonly appId: string
@@ -117,11 +116,6 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     _skipVersionCheck?: boolean
   ): Promise<boolean> {
     return steamlaunchPlay(this.deps, this.appId)
-  }
-
-  /** Verify (quick 261120-p2j): the bridge depot verify, or Steam's own validate. */
-  repair(): Promise<ExecResult> {
-    return repair(this)
   }
 
   syncSaves(

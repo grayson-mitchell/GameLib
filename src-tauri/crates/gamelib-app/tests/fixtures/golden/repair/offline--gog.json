@@ -1,0 +1,20 @@
+{
+  "case": "offline--gog",
+  "input": {
+    "appName": "1207658930",
+    "runner": "gog",
+    "online": false,
+    "title": "Oracle Game",
+    "bridgeBottle": false,
+    "notifyThrows": false
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "warning",
+        "message": "App offline, skipping repair for game '1207658930'."
+      }
+    }
+  ],
+  "settle": "resolved"
+}

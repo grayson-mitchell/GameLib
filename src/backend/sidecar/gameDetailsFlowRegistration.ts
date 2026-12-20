@@ -3,16 +3,15 @@
  * and 05, D-01/D-03/D-04/D-08, REQ-34.2-01/REQ-34.2-03/REQ-34.2-08/
  * REQ-34.2-09/REQ-34.2-10/REQ-34.2-14).
  *
- * Registers the 3 game-details channels (3 invoke + 0
- * send) the game-details page and its settings/override affordances depend
- * on, onto platformApi's `ipcMain` recorder, importing the REAL
+ * Registers the one game-details channel the sidecar still serves (`kill`, an
+ * invoke) onto platformApi's `ipcMain` recorder, importing the REAL
  * `backend/gamedetails/dispatch.ts` bodies plan 34.2-02 extracted unchanged
  * (Phase 98, 98-10: `overrides.ts` is deleted with its `metadataChanged` notifier) (mirrors
  * `appShellFlowRegistration.ts`'s own
  * objective — prove the real logic runs behind the new transport, not a
  * reimplementation, so the Electron and Tauri builds cannot drift apart):
  *
- *   invoke (2, `ipcMain.handle`):
+ *   invoke (1, `ipcMain.handle`):
  *     - (Phase 98, 98-11) `getInstallInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-10) `getGameInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-11) `getExtraInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
@@ -20,8 +19,7 @@
  *     - (Phase 98, 98-12) `isGameAvailable` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-11) `getLaunchOptions` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - `kill` -> `gamedetails/dispatch` (`main.ts:1247`)
- *     - `repair` -> `gamedetails/dispatch` (`main.ts:1110`) — INVOKE despite
- *       feeling fire-and-forget
+ *     - (Phase 98.3, 98.3-08) `repair` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-12) `changeInstallPath` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 91.2, 91.2-06) `readConfig` is a native `legendary` channel, served by Rust
  *     - (Phase 91.1, 91.1-21) `getGameOverride` is a native `legendary` channel, served by Rust
@@ -38,9 +36,7 @@
  * A `send` channel registered with `ipcMain.handle` (or the reverse) fails
  * 100% SILENTLY at runtime (Phase 31 Pitfall 2) — every registration below
  * was cross-checked against `main.ts`'s own `addHandler`/`addListener` call
- * for that exact channel before being written. `repair` is an
- * `addHandler` in `main.ts` (INVOKE) despite feeling fire-and-forget —
- * do not "correct" it to `ipcMain.on`.
+ * for that exact channel before being written.
  * The 2 send channels above were each opened at their cited `main.ts` line
  * and confirmed to be `addListener`, never `addHandler`, before being
  * written: getting the kind wrong here produces NO runtime signal at all —
@@ -71,19 +67,17 @@
  * `electron` module, and no file under `src/backend/sidecar/` may import it
  * either directly or transitively.
  *
- * D-01 declaration rider: for the Steam runner, `repair`, `changeInstallPath`,
+ * D-01 declaration rider: for the Steam runner, `changeInstallPath`,
  * `getLaunchOptions` and `changeGameVersionPinnedStatus` reach upstream
- * stubs in Electron ALREADY: `SteamGame.repair()` logs "SteamGame.repair not
- * implemented until Phase 2" (`storeManagers/steam/games.ts:1610`), and
+ * stubs in Electron ALREADY:
  * `SteamLibrary.changeGameInstallPath` (`library.ts:790`),
  * `changeVersionPinnedStatus` (`library.ts:797`) and `getLaunchOptions`
  * (`library.ts:907`) are underscore-arg no-ops. Registering them here is
- * correct — porting the real (stubbed) behavior faithfully — but a later
- * reader must not take it for "repair works for Steam games".
+ * correct — porting the real (stubbed) behavior faithfully.
  */
 
 import type { IpcRegistry } from './ipcRegistry'
-import { kill, repair } from '../gamedetails/dispatch'
+import { kill } from '../gamedetails/dispatch'
 import type { GameDetailsDeps } from '../gamedetails/dispatch'
 import type { Runner } from 'common/types'
 
@@ -93,7 +87,7 @@ export interface GameDetailsFlowDeps extends GameDetailsDeps {
 }
 
 /**
- * Registers the 2 game-details channels (2 invoke + 0 send). Called once from `handlers.ts` — this module owns no side effects
+ * Registers the 1 game-details channel (1 invoke + 0 send). Called once from `handlers.ts` — this module owns no side effects
  * at import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
  */
@@ -122,10 +116,8 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
     kill(deps, args[0] as string, args[1] as Runner)
   )
 
-  // INVOKE despite feeling fire-and-forget — main.ts:1110 is addHandler.
-  deps.ipc.handle('repair', async (_event: unknown, ...args: unknown[]) =>
-    repair(deps, args[0] as string, args[1] as Runner)
-  )
+  // Phase 98.3 (98.3-08): `repair` is a native `app-shell` channel (the Rust `game_control_native::repair`); the sidecar registers no
+  // handler for it (one owner).
 
   // Phase 98 (98-12): `changeInstallPath` is a native `app-shell` channel (the Rust `game_native::change_install_path`: Epic and Amazon record
   // the path through their crates in process); the sidecar registers no handler for it (one owner).

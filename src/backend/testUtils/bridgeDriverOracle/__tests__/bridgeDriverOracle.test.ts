@@ -13,7 +13,6 @@ import {
   installBottleOrBridge,
   removeDemotedNativeOrphan
 } from 'backend/storeManagers/steam/bottleInstallRoute'
-import { driveBridgeVerify } from 'backend/storeManagers/steam/bridgeMaintenanceDriver'
 import type { SteamGameHandle } from 'backend/storeManagers/steam/router/steamGameHandle'
 import type { InstallArgs } from 'common/types'
 import type { EnginePin } from 'common/types/engine'
@@ -32,7 +31,6 @@ import {
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_SESSION_PHASE,
-  RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
@@ -899,233 +897,6 @@ describe('bridge_install goldens', () => {
 })
 
 // ---------------------------------------------------------------------------------------------
-// bridge_maintenance
-// ---------------------------------------------------------------------------------------------
-
-const tick = () => new Promise<void>((resolve) => setImmediate(resolve))
-
-const VERIFIED = {
-  outcome: 'verified',
-  repaired: false,
-  report: 'All files are intact.',
-  drmPrefetch: null
-}
-const REFUSED = {
-  outcome: 'error',
-  error: 'The game cannot be verified now.',
-  drmPrefetch: null
-}
-const DRM = { drmWrapper: 'steamstub', cegMarkers: ['.bind'] }
-
-interface MaintenanceCase {
-  id: string
-  appId?: string
-  arrange?: (rig: DriverRig) => void
-  terminal: { driverDone: number; rust: RustOwner }
-}
-
-/** A run that already owns the app's in-flight slot. */
-function holdSlot(rig: DriverRig, aborted: boolean): void {
-  const flights = rig.deps.steamSession.gameSession.nativeInstallsInFlight
-  flights.set(APP_ID, {
-    aborted,
-    promise: tick().then(() => {
-      rig.note('prior_run_settled', [])
-      if (aborted) flights.delete(APP_ID)
-      return { status: aborted ? ('abort' as const) : ('done' as const) }
-    })
-  })
-}
-
-const running =
-  (phase: string | null, launching: boolean) => (rig: DriverRig) =>
-    rig.script(RUST_STEAMBRIDGE_SESSION_PHASE, { phase, launching })
-
-const verifyAnswers = (reply: unknown) => (rig: DriverRig) =>
-  rig.script(RUST_STEAMBRIDGE_VERIFY, reply)
-
-const engineUnavailable = (rig: DriverRig) =>
-  rig.script(RUST_ENGINE_DECIDE_LAUNCH, {
-    kind: 'unavailable',
-    override: 'automatic',
-    detail: 'no engine on this Mac'
-  })
-
-const verify = (
-  id: string,
-  arrange?: (rig: DriverRig) => void
-): MaintenanceCase => ({
-  id: `verify--${id}`,
-  arrange,
-  terminal: BY_NOBODY
-})
-
-const MAINTENANCE_CASES: MaintenanceCase[] = [
-  verify('clean'),
-  verify(
-    'repaired',
-    verifyAnswers({ ...VERIFIED, repaired: true, report: 'Repaired 2 files.' })
-  ),
-  verify(
-    'cancelled',
-    verifyAnswers({ outcome: 'cancelled', drmPrefetch: null })
-  ),
-  verify(
-    'error',
-    verifyAnswers({
-      outcome: 'error',
-      error: 'The repair failed.',
-      drmPrefetch: null
-    })
-  ),
-  verify('unreadable-reply', verifyAnswers({})),
-  verify(
-    'op-refused-not-ready',
-    verifyAnswers(rejects('steambridge:not-ready'))
-  ),
-  verify(
-    'op-refused-shutting-down',
-    verifyAnswers(rejects('steambridge:shutting-down'))
-  ),
-  verify('cancelled-while-reading-settings', (rig) =>
-    rig.script(
-      RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
-      cancelDuring(rig, CROSSOVER_SETTINGS)
-    )
-  ),
-  verify('cancelled-during-the-op', (rig) =>
-    rig.script(
-      RUST_STEAMBRIDGE_VERIFY,
-      cancelDuring(rig, { outcome: 'cancelled', drmPrefetch: null })
-    )
-  ),
-  verify('game-running', (rig) => {
-    running('running', false)(rig)
-    verifyAnswers(REFUSED)(rig)
-  }),
-  verify('launch-head-in-flight', (rig) => {
-    running(null, true)(rig)
-    verifyAnswers(REFUSED)(rig)
-  }),
-  verify('session-phase-unreadable', (rig) => {
-    rig.script(RUST_STEAMBRIDGE_SESSION_PHASE, rejects('steambridge:not-ready'))
-    verifyAnswers(REFUSED)(rig)
-  }),
-  verify('install-in-flight', (rig) => {
-    holdSlot(rig, false)
-    verifyAnswers(REFUSED)(rig)
-  }),
-  verify('waits-for-a-run-tearing-down', (rig) => holdSlot(rig, true)),
-  verify('queue-signal-is-reused', (rig) => {
-    const queued = rig.deps.aborts.create(APP_ID)
-    rig.script(RUST_STEAMBRIDGE_VERIFY, () => {
-      queued.abort()
-      return { outcome: 'cancelled', drmPrefetch: null }
-    })
-  }),
-  verify('engine-unavailable', engineUnavailable),
-  {
-    id: 'verify--no-per-game-bottle',
-    appId: 'not-numeric',
-    terminal: BY_NOBODY
-  },
-  verify('drm-prefetch', verifyAnswers({ ...VERIFIED, drmPrefetch: DRM })),
-  verify(
-    'drm-prefetch-after-cancel',
-    verifyAnswers({ outcome: 'cancelled', drmPrefetch: DRM })
-  ),
-  verify(
-    'drm-prefetch-after-error',
-    verifyAnswers({
-      outcome: 'error',
-      error: 'The repair failed.',
-      drmPrefetch: DRM
-    })
-  ),
-  verify('drm-prefetch-error-is-logged', (rig) => {
-    rig.script(RUST_STEAMBRIDGE_VERIFY, { ...VERIFIED, drmPrefetch: DRM })
-    rig.script(RUST_STEAMBRIDGE_DRM_PREFETCH, {
-      status: 'error',
-      step: 'valve-client',
-      cause: 'offline'
-    })
-  }),
-  verify('drm-prefetch-rejection-is-logged', (rig) => {
-    rig.script(RUST_STEAMBRIDGE_VERIFY, { ...VERIFIED, drmPrefetch: DRM })
-    rig.script(RUST_STEAMBRIDGE_DRM_PREFETCH, rejects('steambridge:not-ready'))
-  })
-]
-
-/**
- * The update half of the family, recorded from `driveBridgeUpdate` before it was deleted (98.3-07). The crate replays
- * these goldens; no TypeScript records them, so only their ids are held here, for the family's manifest check.
- */
-const RETIRED_UPDATE_IDS = [
-  'user',
-  'unattended',
-  'opt-in-dlc-is-never-unattended',
-  'game-running',
-  'session-phase-unreadable',
-  'joins-a-live-run',
-  'waits-for-a-run-tearing-down',
-  'second-update-joins-the-first',
-  'cancelled-while-reading-settings',
-  'cancelled-during-the-op',
-  'queue-signal-is-reused-and-kept',
-  'error-result',
-  'unreadable-reply',
-  'op-panics',
-  'op-refused-not-ready',
-  'op-refused-shutting-down',
-  'drm-prefetch',
-  'drm-prefetch-rejection-is-logged',
-  'finish-not-confirmed-is-logged',
-  'engine-unavailable'
-].map((id) => `update--${id}`)
-
-async function recordMaintenance(spec: MaintenanceCase): Promise<GoldenCase> {
-  return withDriverRig(async (rig) => {
-    scriptHappy(rig)
-    rig.script(RUST_STEAMBRIDGE_VERIFY, VERIFIED)
-    rig.seedReadyBottle()
-    spec.arrange?.(rig)
-    const handle = {
-      ...rig.handle,
-      appId: spec.appId ?? APP_ID
-    } as unknown as SteamGameHandle
-    const answers = [
-      await driveBridgeVerify(handle).catch((error: unknown) => ({
-        threw: error instanceof Error ? error.message : String(error)
-      }))
-    ]
-    await tick()
-
-    const terminal = terminalOf(rig, RUST_STEAMBRIDGE_VERIFY)
-    expect(terminal).toEqual(spec.terminal)
-    expect(rig.notifies).toEqual([])
-
-    const step = rig.step(
-      'verify',
-      {},
-      {
-        answers,
-        terminal,
-        warnings: [...rig.warnings],
-        abortRegistered: rig.deps.aborts.has(APP_ID),
-        inFlight:
-          rig.deps.steamSession.gameSession.nativeInstallsInFlight.has(APP_ID)
-      }
-    )
-    return rig.goldenCase(
-      'bridge_maintenance',
-      spec.id,
-      { appId: handle.appId, currentPin: ENGINE_PINS.current.id },
-      [step]
-    )
-  })
-}
-
-// ---------------------------------------------------------------------------------------------
 // native_orphan
 // ---------------------------------------------------------------------------------------------
 
@@ -1292,37 +1063,28 @@ async function recordOrphan(spec: OrphanCase): Promise<GoldenCase> {
 // The families
 // ---------------------------------------------------------------------------------------------
 
-const MAINTENANCE_FLOOR = 42
 const ORPHAN_FLOOR = 14
 
-/** A family: its floor, its recorded cases, and the ids of committed goldens nothing records any more. */
-const FAMILIES: [
-  string,
-  number,
-  [string, () => Promise<GoldenCase>][],
-  string[]
-][] = [
-  [
-    'bridge_maintenance',
-    MAINTENANCE_FLOOR,
-    MAINTENANCE_CASES.map((spec) => [spec.id, () => recordMaintenance(spec)]),
-    RETIRED_UPDATE_IDS
-  ],
+/**
+ * A family: its floor and its recorded cases. `bridge_maintenance` is not one any more: its update half went with
+ * `driveBridgeUpdate` (98.3-07) and its verify half with `driveBridgeVerify` (98.3-08). The goldens stay, replayed
+ * and floored by `gamelib-steambridge` (`golden_orchestrate_maintenance.rs`, `golden_orchestrate_families.rs`).
+ */
+const FAMILIES: [string, number, [string, () => Promise<GoldenCase>][]][] = [
   [
     'native_orphan',
     ORPHAN_FLOOR,
-    ORPHAN_CASES.map((spec) => [spec.id, () => recordOrphan(spec)]),
-    []
+    ORPHAN_CASES.map((spec) => [spec.id, () => recordOrphan(spec)])
   ]
 ]
 
-describe.each(FAMILIES)('%s goldens', (family, floor, cases, retired) => {
+describe.each(FAMILIES)('%s goldens', (family, floor, cases) => {
   it.each(cases)('%s', async (id, record) => {
     writeOrCompareGolden(family, id, await record(), goldenOptions())
   })
 
   it('holds its floor', () => {
-    const ids = [...cases.map(([id]) => id), ...retired]
+    const ids = cases.map(([id]) => id)
     syncManifest(family, ids, floor, goldenOptions())
     assertManifest(family, ids, floor, goldenOptions())
     expectEmptyCasesToFail(family, floor, goldenOptions())

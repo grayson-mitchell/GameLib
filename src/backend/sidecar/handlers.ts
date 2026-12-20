@@ -139,15 +139,11 @@ export function registerHandlers(deps: {
   // placed alongside them, before `registerStoreWriteHandlers()`.
   registerGameDetailsFlows({
     ipc,
-    appRuntime: deps.services.appRuntime,
     managers: deps.services.managers,
     aborts: deps.services.aborts,
     stores: deps.services.stores,
-    notifications: deps.services.host.notifications,
-    onlineMonitor: deps.services.onlineMonitor,
     requestRustInvoke: deps.services.host.requestRustInvoke,
-    paths: deps.services.paths,
-    sendFrontendMessage: deps.services.host.sendFrontendMessage
+    paths: deps.services.paths
   })
   // Phase 98 (98-01): `clipboardWriteText` and `clipboardReadText` are native `app-shell` channels of the Rust router
   // (nativeChannels.json); the sidecar registers neither, so `clipboardFlowRegistration.ts` is deleted.

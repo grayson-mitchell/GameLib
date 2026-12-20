@@ -2,7 +2,6 @@ import {
   GameInfo,
   InstallPlatform,
   GameSettings,
-  ExecResult,
   InstallInfo,
   LaunchOption
 } from 'common/types'
@@ -64,7 +63,6 @@ export interface Game {
     args?: string[],
     skipVersionCheck?: boolean
   ) => Promise<boolean>
-  repair: () => Promise<ExecResult>
   syncSaves: (
     arg: string,
     path: string,

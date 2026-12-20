@@ -1,0 +1,81 @@
+{
+  "case": "steam-native--validated",
+  "input": {
+    "appName": "730",
+    "runner": "steam",
+    "online": true,
+    "title": "Oracle Game",
+    "bridgeBottle": false,
+    "notifyThrows": false
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "730",
+        "runner": "steam",
+        "status": "repairing"
+      }
+    },
+    {
+      "frontend": "progressUpdate",
+      "payload": {
+        "appName": "730",
+        "runner": "steam",
+        "status": "repairing",
+        "progress": {
+          "percent": 0,
+          "bytes": "0.00MB",
+          "eta": ""
+        }
+      }
+    },
+    {
+      "rust": "steampoll_acf_read_update",
+      "args": [
+        {
+          "appId": "730",
+          "source": "native"
+        }
+      ],
+      "reply": {
+        "steamappsDir": "/steam/steamapps",
+        "buildid": "1",
+        "stateFlags": 4
+      }
+    },
+    {
+      "rust": "steaminstall_validate",
+      "args": [
+        {
+          "appId": "730"
+        }
+      ],
+      "reply": {
+        "stdout": "verified",
+        "stderr": ""
+      }
+    },
+    {
+      "notify": {
+        "title": "Oracle Game",
+        "body": "notify.finished.reparing"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "Finished repairing"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "730",
+        "runner": "steam",
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved"
+}

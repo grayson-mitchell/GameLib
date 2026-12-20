@@ -622,8 +622,8 @@ pub(crate) async fn uninstall_in_process(request: UninstallRequest) -> Result<()
 type Rejection = (&'static str, &'static str);
 
 /// Whether an app name is a plain name: no path separator or NUL byte, not `.` or `..`. It goes into file names, so both
-/// decoders of an uninstall ask.
-fn is_plain_app_name(name: &str) -> bool {
+/// decoders of an uninstall ask, and `repair`'s.
+pub(crate) fn is_plain_app_name(name: &str) -> bool {
     !name.contains(['/', '\\', '\0']) && name != "." && name != ".."
 }
 

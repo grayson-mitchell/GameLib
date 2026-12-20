@@ -10,14 +10,12 @@
  * MUST NOT import `electron`, `backend/ipc`, `../ipc`, `../launcher`, or
  * `main_window` DIRECTLY -- the Node sidecar imports this module directly,
  * and `gameDetailsImportGate.test.ts`'s comment-stripped gates enforce this.
- * Transitive reach to `electron` DOES exist here and is EXPECTED -- this
- * file's own `import { notify } from '../dialog/dialog'` below reaches
- * `dialog.ts`'s `import { dialog, Notification } from 'electron'` -- and is
- * safe at runtime because `platformApi`'s `Module._load` interception
- * (`sidecar/platform/index.ts`) rewrites every `require('electron')` inside
- * the sidecar process. See `sidecar/__tests__/electronReachLedger.test.ts`
- * for the measured, enforced set of electron-importing modules actually
- * reachable from this slice's four gated entry points.
+ * Transitive reach to `electron` is safe at runtime because `platformApi`'s
+ * `Module._load` interception (`sidecar/platform/index.ts`) rewrites every
+ * `require('electron')` inside the sidecar process. See
+ * `sidecar/__tests__/electronReachLedger.test.ts` for the measured, enforced
+ * set of electron-importing modules actually reachable from this slice's four
+ * gated entry points.
  *
  * 19-channel reconciliation for this slice: 15 bodies live here, 1
  * (`setGameMetadataOverride`) lives in `./overrides`, 2
@@ -25,11 +23,9 @@
  * served by Rust since Phase 86 (no sidecar body), and 1
  * (`getKnownFixes`) is plan 34.2-03's `knownFixes.ts`.
  *
- * D-01 declaration rider: for the Steam runner, `repair`,
+ * D-01 declaration rider: for the Steam runner,
  * `changeGameVersionPinnedStatus`, `changeInstallPath`, and `getLaunchOptions`
- * are upstream stubs in Electron ALREADY -- `SteamGame.repair()` logs
- * "SteamGame.repair not implemented until Phase 2"
- * (`storeManagers/steam/games.ts:1610`), and
+ * are upstream stubs in Electron ALREADY:
  * `SteamLibrary.changeGameInstallPath` (`library.ts:790`),
  * `changeVersionPinnedStatus` (`library.ts:797`) and `getLaunchOptions`
  * (`library.ts:907`) are underscore-arg no-ops. Porting them faithfully is
@@ -37,23 +33,16 @@
  * regression.
  */
 
-import type { StatusUpdateDeps } from 'backend/appRuntime'
-import i18next from 'i18next'
-
 import type { Runner } from 'common/types'
 import { storeCapabilities } from 'common/storeCapabilities'
 
 import type { Stores, StoreManagers, ManagerDeps } from '../services/types'
 import { isDelegatedInstallPolling } from '../storeManagers/steam/library/installPolling'
 import type { AbortRegistry } from '../utils/aborthandler/aborthandler'
-import type { OnlineMonitor } from '../online_monitor'
-import { sendGameStatusUpdate, sendProgressUpdate } from '../utils'
-import { notify, type NotifyDeps } from '../dialog/dialog'
-import { logError, logInfo, logWarning, LogPrefix } from '../logger'
+import { logWarning, LogPrefix } from '../logger'
 
 /** What the game-details dispatchers read: the manager map and the kvs config store (66.1, R3). */
-export interface GameDetailsDeps extends NotifyDeps, StatusUpdateDeps {
-  onlineMonitor: Pick<OnlineMonitor, 'isOnline'>
+export interface GameDetailsDeps {
   managers: Pick<StoreManagers, 'library'>
   /** The boot-owned abort registry a kill signals through (66.4-13). */
   aborts: Pick<AbortRegistry, 'call'>
@@ -115,108 +104,8 @@ export async function kill(
   return deps.managers.library[runner].getGame(appName).stop()
 }
 
-// SteamGame.repair() (storeManagers/steam/games.ts) is Verify (quick 261120-p2j): a
-// Steam-registered game asks Mac Steam to validate it and resolves when Steam finishes (or hands
-// the work to Steam and returns `handedOffToSteam`); a bridge game runs a chunk-level depot verify.
-// A throw from it surfaces below as "Error Repairing".
-//
-// The two `i18next.t(...)` calls below are the sites plan 34.2-01's D-02
-// bootstrap init exists to make return real strings under the sidecar.
-export async function repair(
-  deps: GameDetailsDeps,
-  appName: string,
-  runner: Runner
-): Promise<void> {
-  if (!deps.onlineMonitor.isOnline()) {
-    logWarning(
-      `App offline, skipping repair for game '${appName}'.`,
-      LogPrefix.Backend
-    )
-    return
-  }
-
-  sendGameStatusUpdate(deps, {
-    appName,
-    runner,
-    status: 'repairing'
-  })
-  // The renderer keeps each app's last progress payload, so without a zero a repair reads the
-  // previous op's 100% ("Repairing Game, please wait 100%") until the job's first own frame
-  // (G-95.3-21-D). Zero, not delete: the same shape Rust's D-UAT-11 reset sends.
-  sendProgressUpdate(deps, {
-    appName,
-    runner,
-    status: 'repairing',
-    progress: { percent: 0, bytes: '0.00MB', eta: '' }
-  })
-
-  const { title } = deps.managers.library[runner].getGame(appName).getGameInfo()
-
-  // IN-02 (34.2-REVIEW.md round 1): the success notification and
-  // "Finished repairing" log used to sit AFTER the try/catch, unguarded, so a
-  // failed repair notified "Error Repairing" and then immediately notified
-  // "finished" and logged success. Two consequences, the second the reason
-  // this is not cosmetic:
-  //
-  //   1. The user is told the repair both failed and finished.
-  //   2. The `catch` swallows the error without rethrowing, so the invoke
-  //      RESOLVES. `GameSubMenu/index.tsx:150-155` wraps `repair()` in a
-  //      try/catch whose handler is `reportRepairFailure()` -- gap cycle 2's
-  //      CR-01 renderer half, with its three failure signals and the
-  //      T-34.2-52 disclosure guard. That handler could therefore never fire
-  //      for an actual runner-level repair failure, only for a transport one.
-  //
-  // Shape mirrors `moveInstall` (main.ts:1113-1156), the correct sibling in
-  // this codebase: the success notification is gated on the error path not
-  // having been taken, while `status: 'done'` stays UNCONDITIONAL -- it is
-  // what clears the renderer's `repairing` spinner, so a failed repair must
-  // still send it or the card stays stuck.
-  //
-  // The flag, rather than moving the success notify inside the `try`, keeps a
-  // throwing `notify()` from being mistaken for a repair failure.
-  let repairFailed = false
-  // quick 261120-p2j: a verify handed to Steam (or stopped) did not finish a repair itself.
-  let repairHandedOff = false
-  // 95.3-16: the bridge verify says whether it repaired anything; every other runner leaves it unset.
-  let repaired: boolean | undefined
-
-  try {
-    const result = await deps.managers.library[runner].getGame(appName).repair()
-    if (result?.handedOffToSteam) {
-      repairHandedOff = true
-      logInfo('Verify handed to Steam', LogPrefix.Backend)
-    } else if (result?.abort) {
-      repairHandedOff = true
-      logInfo('Verify stopped', LogPrefix.Backend)
-    } else {
-      repaired = result?.repaired
-    }
-  } catch (error) {
-    repairFailed = true
-    notify(deps, {
-      title,
-      body: i18next.t('notify.error.reparing', 'Error Repairing')
-    })
-    logError(error, LogPrefix.Backend)
-  }
-
-  if (!repairFailed && !repairHandedOff) {
-    const body =
-      repaired === true
-        ? i18next.t('gamelib:steam.verify.repaired', 'Repaired damaged files')
-        : repaired === false
-          ? i18next.t('gamelib:steam.verify.clean', 'All files verified')
-          : i18next.t('notify.finished.reparing')
-    notify(deps, { title, body })
-    logInfo('Finished repairing', LogPrefix.Backend)
-  }
-
-  sendGameStatusUpdate(deps, {
-    appName,
-    runner,
-    status: 'done'
-  })
-}
+// Phase 98.3 (98.3-08): `repair` is a native `app-shell` channel, answered by Rust (`game_control_native.rs`, over `gamelib_app::repair`);
+// its TS body is deleted. The goldens recorded from it are `src-tauri/crates/gamelib-app/tests/fixtures/golden/repair`.
 
 // Phase 98 (98-12): `changeInstallPath` is a native `app-shell` channel, answered by Rust (`game_native.rs`: Epic and Amazon record the path through
 // their crates in process); its TS body is deleted. The goldens recorded from it are

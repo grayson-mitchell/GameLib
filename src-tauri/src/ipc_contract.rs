@@ -1132,6 +1132,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "removeRecent",
     "removeShortcut",
     "removeWineVersion",
+    "repair",
     "requestAppSettings",
     "requestGameSettings",
     "runWineCommand",

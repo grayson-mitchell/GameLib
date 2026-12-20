@@ -1,0 +1,72 @@
+{
+  "case": "gog--error-answer",
+  "input": {
+    "appName": "1207658930",
+    "runner": "gog",
+    "online": true,
+    "title": "Oracle Game",
+    "bridgeBottle": false,
+    "notifyThrows": false
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "1207658930",
+        "runner": "gog",
+        "status": "repairing"
+      }
+    },
+    {
+      "frontend": "progressUpdate",
+      "payload": {
+        "appName": "1207658930",
+        "runner": "gog",
+        "status": "repairing",
+        "progress": {
+          "percent": 0,
+          "bytes": "0.00MB",
+          "eta": ""
+        }
+      }
+    },
+    {
+      "rust": "gog_repair",
+      "args": [
+        "1207658930"
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": "broken",
+        "error": "the run failed"
+      }
+    },
+    {
+      "log": {
+        "level": "error",
+        "message": "Failed to repair 1207658930: the run failed"
+      }
+    },
+    {
+      "notify": {
+        "title": "Oracle Game",
+        "body": "notify.finished.reparing"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "Finished repairing"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "1207658930",
+        "runner": "gog",
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved"
+}

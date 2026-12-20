@@ -2,7 +2,6 @@ import {
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_REFRESH_INSTALLED,
-  RUST_GOG_REPAIR,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -50,12 +49,4 @@ export async function gogRefreshInstalled(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_GOG_REFRESH_INSTALLED, [])
-}
-
-/** The thin router's `repair`: `[appName]`, answering the run's result. Unbounded. */
-export async function gogRepair(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_REPAIR>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_REPAIR, args)
 }

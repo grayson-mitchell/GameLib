@@ -8,12 +8,8 @@
  * under test are the actual platform/index.ts and store_backend.ts modules, unmocked)
  * against injected `stream.PassThrough` pairs.
  *
- * **This suite does NOT mock `i18next`.** `repair`'s notification body is
- * exactly what plan 34.2-01's D-02 bootstrap fix exists to make return a
- * real translated string under the sidecar; mocking i18next here would
- * reproduce the exact 34.1 CR-01 blind spot this slice's own objective names
- * (a suite that would pass whether or not the fix existed). This suite goes
- * through the real `init()`, so the D-02 i18next init runs for real.
+ * **This suite does NOT mock `i18next`.** It goes through the real `init()`, so
+ * plan 34.2-01's D-02 i18next init runs for real.
  *
  * **GAP FIX precedent (2026-07-22, see skeletonFlows.test.ts's own header):**
  * this suite's config directory is NOT the real OS config directory. The
@@ -54,19 +50,9 @@
  *     bodies call into; a real `SteamLibraryManager`/`LegendaryLibraryManager`
  *     construction would otherwise pull in real depot/PICS/filesystem
  *     machinery this suite must not exercise.
- *   - `backend/dialog/dialog`'s `notify` — a narrow `jest.fn()` boundary
- *     (real module spread, only `notify` overridden) so `repair`'s
- *     notification call can be asserted directly without a real Rust
- *     `notification_show` invoke round-trip.
- *   - `backend/utils`'s `sendGameStatusUpdate` — same narrow-override shape,
- *     so `repair`'s status-update pushes can be asserted directly without
- *     pulling every OTHER `backend/utils` export (`handleExit`,
- *     `openUrlOrFile`, `writeConfig`, …) away from their real bodies, which
- *     `appShellFlowRegistration.ts`/`settingsFlowRegistration.ts` (also
- *     loaded via the real `handlers.ts` this suite drives) still depend on.
  *   - `backend/online_monitor` (full surface, per `bootstrap.test.ts`'s own
- *     reasoning) — `repair`'s `isOnline()` gate needs a deterministic `true`
- *     regardless of the host's real network state; `initOnlineMonitor`/
+ *     reasoning) — a deterministic `isOnline()` regardless of the host's real
+ *     network state; `initOnlineMonitor`/
  *     `runOnceWhenOnline`/`onConnectivityChange` stubbed alongside it so
  *     `bootstrap.ts`'s own call into this module never touches the real
  *     `electron` `net` surface.
@@ -83,20 +69,9 @@
  * registration module `handlers.ts` also wires up) runs for real, unmodified.
  */
 
-// ── i18next -- DEFEAT Jest's project-wide automatic manual mock. This is the
-// load-bearing line of this whole suite: `src/backend/__mocks__/i18next.ts`
-// sits adjacent to this jest project's `roots` (`src/backend`), so Jest
-// substitutes it for the REAL npm `i18next` package in EVERY backend test
-// file automatically -- with NO `jest.mock('i18next', ...)` call required
-// anywhere (discovered by 34.2-01's `bootstrapWirings.test.ts`, re-confirmed
-// live here: without this line the `repair` notify-body test below still
-// PASSES on a body of the literal string `'notify.finished.reparing'` --
-// the automock's `t(key) => key` echo -- proving nothing about whether
-// 34.2-01's real i18next.init() ever ran). `jest.unmock` -- not
-// `jest.mock` -- restores default (real) module resolution; it does not
-// substitute a replacement, and it is NOT the `jest.mock('i18next', ...)`
-// block this suite's own module docstring says not to copy from
-// `appShellFlows.test.ts` (that WOULD be a second, different automock). ────
+// ── i18next -- DEFEAT Jest's project-wide automatic manual mock
+// (`src/backend/__mocks__/i18next.ts`), so the boot's real i18next.init() runs.
+// `jest.unmock` restores default (real) module resolution. ────
 jest.unmock('i18next')
 
 // ── os — GAP FIX precedent: redirect homedir() to a disposable per-process
@@ -157,7 +132,7 @@ jest.mock('backend/config', () => {
 })
 
 // ── backend/online_monitor mock (full surface, per bootstrap.test.ts's own
-// reasoning) — deterministic isOnline()=true for repair's gate, and no real
+// reasoning) — deterministic isOnline()=true, and no real
 // `electron` `net` surface touched by bootstrap.ts's initOnlineMonitor() call ─
 
 // ── backend/storeManagers mock — the boundary all 13 gamedetails/dispatch.ts
@@ -193,26 +168,6 @@ jest.mock('backend/storeManagers', () => {
     })
   }
 })
-
-// ── backend/dialog/dialog mock — narrow override, real module spread, so
-// `repair`'s notify() call can be asserted directly without a real Rust
-// notification_show round-trip ───────────────────────────────────────────────
-jest.mock('../../dialog/dialog', () => ({
-  ...jest.requireActual('../../dialog/dialog'),
-  notify: jest
-    .requireActual('backend/testUtils/propsOnlyMock')
-    .propsOnly(jest.fn())
-}))
-
-// ── backend/utils mock — narrow override (sendGameStatusUpdate and sendProgressUpdate), real
-// module spread so every OTHER export (handleExit/openUrlOrFile/writeConfig/
-// axiosClient/...) stays real for the sibling registration modules
-// handlers.ts also wires up ───────────────────────────────────────────────────
-jest.mock('../../utils', () => ({
-  ...jest.requireActual('../../utils'),
-  sendGameStatusUpdate: jest.fn(),
-  sendProgressUpdate: jest.fn()
-}))
 
 // ── abort handler mock — narrow override (callAbortController only), real
 // module spread, mirrors appShellFlows.test.ts's own boundary choice ────────
@@ -323,9 +278,6 @@ const overridesDouble: Record<string, (args: unknown[]) => unknown> = {
 }
 let mockedGlobalConfigGet: jest.Mock
 let mockedIsOnline: jest.Mock
-let mockedNotify: jest.Mock
-let mockedSendGameStatusUpdate: jest.Mock
-let mockedSendProgressUpdate: jest.Mock
 
 type ManagerMock = Record<
   | 'changeGameInstallPath'
@@ -351,14 +303,9 @@ function freshRegistry(): void {
   require('../bootstrap')
   const { createGlobalConfig } = require('backend/config')
   const { libraryManagerMap } = require('backend/storeManagers')
-  const { notify } = require('../../dialog/dialog')
-  const { sendGameStatusUpdate, sendProgressUpdate } = require('../../utils')
   /* eslint-enable @typescript-eslint/no-require-imports */
   mockedGlobalConfigGet = createGlobalConfig as jest.Mock
   mockedIsOnline = jest.fn()
-  mockedNotify = notify as jest.Mock
-  mockedSendGameStatusUpdate = sendGameStatusUpdate as jest.Mock
-  mockedSendProgressUpdate = sendProgressUpdate as jest.Mock
   legendaryManager = libraryManagerMap.legendary as unknown as ManagerMock
   gogManager = libraryManagerMap.gog as unknown as ManagerMock
   steamManager = libraryManagerMap.steam as unknown as ManagerMock
@@ -403,7 +350,6 @@ function makeGameHandle(overrides: Record<string, jest.Mock> = {}) {
     getExtraInfo: jest.fn(() => ({})),
     getSettings: jest.fn(() => Promise.resolve({})),
     stop: jest.fn(() => Promise.resolve()),
-    repair: jest.fn(() => Promise.resolve()),
     isGameAvailable: jest.fn(() => Promise.resolve(true)),
     ...overrides
   }
@@ -417,8 +363,7 @@ async function flush(): Promise<void> {
 }
 
 const ALL_SIDECAR_CHANNELS: [string, unknown[]][] = [
-  ['kill', ['app-1', 'legendary']],
-  ['repair', ['app-1', 'legendary']]
+  ['kill', ['app-1', 'legendary']]
   // Phase 98 Plan 12: `isGameAvailable` and `changeInstallPath` are native `app-shell` channels, so the sidecar registers neither.
   // Phase 92.1 Plan 09 (D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels, so the sidecar
   // registers neither and they are not in this list.
@@ -431,11 +376,8 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     // which runs BEFORE every test and strips even a jest.mock FACTORY's own
     // `jest.fn(() => true)` default implementation — not just call history).
     // Without re-arming this here, `isOnline()` returns `undefined` for
-    // every test in this file, including the very first one, and `repair`'s
-    // `if (!isOnline())` guard silently takes its early-return branch.
+    // every test in this file, including the very first one.
     mockedIsOnline.mockReset().mockReturnValue(true)
-    mockedNotify.mockClear()
-    mockedSendGameStatusUpdate.mockClear()
     mockedCallAbortController.mockReset()
 
     for (const manager of [
@@ -492,137 +434,11 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     expect(callOrder).toEqual(['callAbortController', 'stop'])
   })
 
-  it('REQ-34.2-01 repair (invoke) resolves and pushes real gameStatusUpdate frames (repairing then done)', async () => {
-    legendaryManager.getGame.mockReturnValue(
-      makeGameHandle({
-        getGameInfo: jest.fn(() => ({ title: 'Repair Game' })),
-        repair: jest.fn(() => Promise.resolve())
-      })
-    )
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'repair-1', 'repair', ['app-1', 'legendary'])
-    await flush()
-
-    expect(findResponse(frames, 'repair-1')?.ok).toBe(true)
-    expect(mockedSendGameStatusUpdate).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ appName: 'app-1', status: 'repairing' })
-    )
-    expect(mockedSendGameStatusUpdate).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ appName: 'app-1', status: 'done' })
-    )
-  })
-
-  // 95.3-23 (G-95.3-21-D): a repair zeroes the app's progress once, between `repairing` and
-  // `done`, so the page reads "..." instead of the previous op's stale 100%.
-  it('95.3-23 repair (invoke): sends one zero progressUpdate for the app between repairing and done', async () => {
-    mockedSendProgressUpdate.mockClear()
-    legendaryManager.getGame.mockReturnValue(
-      makeGameHandle({
-        getGameInfo: jest.fn(() => ({ title: 'Repair Game' })),
-        repair: jest.fn(() => Promise.resolve())
-      })
-    )
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'repair-zero-1', 'repair', ['app-1', 'legendary'])
-    await flush()
-
-    expect(findResponse(frames, 'repair-zero-1')?.ok).toBe(true)
-    expect(mockedSendProgressUpdate).toHaveBeenCalledTimes(1)
-    expect(mockedSendProgressUpdate).toHaveBeenCalledWith(expect.anything(), {
-      appName: 'app-1',
-      runner: 'legendary',
-      status: 'repairing',
-      progress: { percent: 0, bytes: '0.00MB', eta: '' }
-    })
-    const statusCalls = mockedSendGameStatusUpdate.mock.calls.map(
-      (c: [unknown, { status: string }]) => c[1].status
-    )
-    const repairingAt = statusCalls.indexOf('repairing')
-    const doneAt = statusCalls.indexOf('done')
-    const order = mockedSendGameStatusUpdate.mock.invocationCallOrder
-    const [progressAt = NaN] = mockedSendProgressUpdate.mock.invocationCallOrder
-    expect(repairingAt).toBeGreaterThanOrEqual(0)
-    expect(doneAt).toBeGreaterThanOrEqual(0)
-    // NaN on a missing call makes the comparisons fail rather than pass vacuously.
-    expect(progressAt).toBeGreaterThan(order[repairingAt] ?? NaN)
-    expect(progressAt).toBeLessThan(order[doneAt] ?? NaN)
-  })
-
-  // REQ-34.2-01/REQ-34.2-02 — the end-to-end exercise of plan 34.2-01's D-02
-  // i18next bootstrap fix. This assertion is WORTHLESS if i18next is ever
-  // mocked in this file (see the module docstring above) — spot-checked live
-  // by temporarily removing bootstrap.ts's i18next init block, which makes
-  // this exact test fail (recorded verbatim in 34.2-04-SUMMARY.md).
-  it('REQ-34.2-01/REQ-34.2-02 repair (invoke): notify() body is a real, non-empty translated string — not undefined', async () => {
-    legendaryManager.getGame.mockReturnValue(
-      makeGameHandle({
-        getGameInfo: jest.fn(() => ({ title: 'Repair Game' })),
-        repair: jest.fn(() => Promise.resolve())
-      })
-    )
-
-    const { input } = boot()
-    writeInvoke(input, 'repair-notify-1', 'repair', ['app-1', 'legendary'])
-    await flush()
-
-    expect(mockedNotify).toHaveBeenCalledTimes(1)
-    const [{ body }] = mockedNotify.mock.calls[0] as [{ body: unknown }]
-    expect(typeof body).toBe('string')
-    expect((body as string).length).toBeGreaterThan(0)
-  })
-
-  // 95.3-16 (owner decision 2): the bridge verify answers `repaired`, and the finished toast says
-  // clean or repaired with no count. Every other runner keeps the generic `notify.finished.reparing`
-  // copy ("Finished Repairing" in translation.json; this suite loads no translation resource, so the
-  // sidecar's real i18next answers the key itself).
-  it.each([
-    [{ stdout: '', stderr: '', repaired: true }, 'Repaired damaged files'],
-    [{ stdout: '', stderr: '', repaired: false }, 'All files verified'],
-    [{ stdout: '', stderr: '' }, 'notify.finished.reparing']
-  ])(
-    '95.3-16 repair (invoke): a result %j toasts %s',
-    async (result, expectedBody) => {
-      legendaryManager.getGame.mockReturnValue(
-        makeGameHandle({
-          getGameInfo: jest.fn(() => ({ title: 'Repair Game' })),
-          repair: jest.fn(() => Promise.resolve(result))
-        })
-      )
-
-      const { input } = boot()
-      writeInvoke(input, 'repair-copy-1', 'repair', ['app-1', 'legendary'])
-      await flush()
-
-      expect(mockedNotify).toHaveBeenCalledTimes(1)
-      expect(mockedNotify).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Repair Game', body: expectedBody })
-      )
-    }
-  )
-
-  it('95.3-16 repair (invoke): a stopped verify (abort) toasts nothing and still sends done', async () => {
-    legendaryManager.getGame.mockReturnValue(
-      makeGameHandle({
-        getGameInfo: jest.fn(() => ({ title: 'Repair Game' })),
-        repair: jest.fn(() =>
-          Promise.resolve({ stdout: '', stderr: '', abort: true })
-        )
-      })
-    )
-
-    const { input } = boot()
-    writeInvoke(input, 'repair-abort-1', 'repair', ['app-1', 'legendary'])
-    await flush()
-
-    expect(mockedNotify).not.toHaveBeenCalled()
-    expect(mockedSendGameStatusUpdate).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ appName: 'app-1', status: 'done' })
-    )
+  // Phase 98.3 (98.3-08): `repair` is a native `app-shell` channel (Rust `game_control_native`); its cases (status, the zero
+  // progress frame, the toasts) are pinned by the goldens in `gamelib-app/tests/fixtures/golden/repair`.
+  it('98.3-08 repair is not registered by the sidecar', () => {
+    boot()
+    expect(handlerRegistry.has('repair')).toBe(false)
   })
 
   // ── REQ-34.2-09: the four pinned-manager channels ──────────────────────────
@@ -735,7 +551,7 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     expect(response?.error).toContain(UNPORTED_CHANNEL_MARKER)
   })
 
-  it('REQ-34.2-14 none of the 3 sidecar-owned ported channels return UNPORTED_CHANNEL_MARKER', async () => {
+  it('REQ-34.2-14 none of the sidecar-owned ported channels return UNPORTED_CHANNEL_MARKER', async () => {
     const { input, frames } = boot()
     ALL_SIDECAR_CHANNELS.forEach(([channel, args], index) => {
       writeInvoke(input, `all15-${index}`, channel, args)
@@ -752,7 +568,7 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
       expect(String(response?.error ?? '')).not.toContain(
         UNPORTED_CHANNEL_MARKER
       )
-      // Every one of the 3 must have actually been dispatched (present in
+      // Every one of them must have actually been dispatched (present in
       // the handler registry), not merely "didn't error" by coincidence.
       expect(handlerRegistry.has(channel)).toBe(true)
     }

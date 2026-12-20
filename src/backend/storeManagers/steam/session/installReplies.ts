@@ -1,5 +1,4 @@
 import { t } from 'i18next'
-import type { ExecResult } from 'common/types'
 import type {
   InstallErrorAction,
   InstallResult
@@ -47,7 +46,6 @@ const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean'
  * The fixed text a narrowed failure carries where the op has no copy of its own (the estimate, the bridge context, an
  * `ExecResult`). English, as Rust's own `{ error }` texts are.
  */
-const UNREADABLE = 'The Steam install service gave no usable reply'
 
 const isErrorAction = (v: unknown): v is InstallErrorAction =>
   v === 'retry' || v === 'signIn' || v === 'none'
@@ -136,49 +134,4 @@ export function parseInstallReply(reply: unknown): InstallReply {
       skippedDepots: [...handoff.skippedDepots]
     }
   }
-}
-
-/** An `ExecResult` plus the uninstall's flag that the route shell clears the pending adoption. */
-type ExecReply = ExecResult & { clearPendingAdoption?: boolean }
-
-const EXEC_FLAGS = [
-  'abort',
-  'handedOffToSteam',
-  'refused',
-  'failed',
-  'clearPendingAdoption'
-] as const
-
-/**
- * Narrows `steaminstall_uninstall_native` and `steaminstall_validate` to an `ExecResult`. A malformed reply or a
- * rejection is `{ stdout: '', stderr, error, failed: true }`: what happened is unknown and may be partial, so the
- * uninstall callback keeps the settings and clears the status for a retry, and claims neither a clean removal nor a
- * refusal that changed nothing.
- */
-export function parseExecReply(reply: unknown): ExecReply {
-  const failed: ExecReply = {
-    stdout: '',
-    stderr: UNREADABLE,
-    error: UNREADABLE,
-    failed: true
-  }
-  if (
-    !isRecord(reply) ||
-    !isString(reply.stdout) ||
-    !isString(reply.stderr) ||
-    !optional(reply.fullCommand, isString) ||
-    !optional(reply.error, isString) ||
-    EXEC_FLAGS.some((flag) => !optional(reply[flag], isBoolean))
-  ) {
-    return failed
-  }
-  const out: ExecReply = { stdout: reply.stdout, stderr: reply.stderr }
-  if (reply.fullCommand !== undefined) {
-    out.fullCommand = reply.fullCommand as string
-  }
-  if (reply.error !== undefined) out.error = reply.error as string
-  for (const flag of EXEC_FLAGS) {
-    if (reply[flag] !== undefined) out[flag] = reply[flag] as boolean
-  }
-  return out
 }

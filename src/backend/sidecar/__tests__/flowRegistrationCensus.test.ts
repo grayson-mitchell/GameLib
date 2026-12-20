@@ -138,7 +138,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98 Plan 12: invoke 5 -> 3 -- `isGameAvailable` and `changeInstallPath` are native `app-shell` channels.
   // Phase 98 Plan 12: send 1 -> 0 -- `changeGameVersionPinnedStatus` is a native `app-shell` send.
   // Phase 98.1 Plan 07 (2026-12-19): invoke 3 -> 2 -- `getGameSettings` is a native `settings` channel.
-  'gameDetailsFlowRegistration.ts': { invoke: 2, send: 0 },
+  // Phase 98.3 Plan 08 (2026-12-21): invoke 2 -> 1 -- `repair` is a native `app-shell` channel.
+  'gameDetailsFlowRegistration.ts': { invoke: 1, send: 0 },
   // Phase 94 Plan 29 (D-16): the `humbleFlowRegistration.ts` row (invoke 13, send 1, after 94-13 made
   // `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` native) and the `humbleLoginFlowRegistration.ts` row
   // (invoke 3, send 1) are gone -- every Humble renderer channel is a native `humble` channel, so both modules
@@ -495,8 +496,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 12 -> 9 by Phase 98.3 Plan 03 / 98.3-03 (2026-12-21): the last three `steamAuth` channels went native and
  * `steamAuthFlowRegistration.ts` is deleted. The floor is the measured count.
+ *
+ * Lowered 9 -> 8 by Phase 98.3 Plan 08 / 98.3-08 (2026-12-21): `repair` went native (gameDetails invoke 2 -> 1). The floor is
+ * the measured count.
  */
-const REGISTRATIONS_FLOOR = 9
+const REGISTRATIONS_FLOOR = 8
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {

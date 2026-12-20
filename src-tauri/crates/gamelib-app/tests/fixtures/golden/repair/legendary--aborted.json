@@ -1,0 +1,62 @@
+{
+  "case": "legendary--aborted",
+  "input": {
+    "appName": "Quail",
+    "runner": "legendary",
+    "online": true,
+    "title": "Oracle Game",
+    "bridgeBottle": false,
+    "notifyThrows": false
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "Quail",
+        "runner": "legendary",
+        "status": "repairing"
+      }
+    },
+    {
+      "frontend": "progressUpdate",
+      "payload": {
+        "appName": "Quail",
+        "runner": "legendary",
+        "status": "repairing",
+        "progress": {
+          "percent": 0,
+          "bytes": "0.00MB",
+          "eta": ""
+        }
+      }
+    },
+    {
+      "rust": "legendary_repair",
+      "args": [
+        {
+          "appName": "Quail"
+        }
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": "",
+        "abort": true
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "Verify stopped"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "Quail",
+        "runner": "legendary",
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved"
+}

@@ -48,7 +48,7 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   // 98.2-22 (2026-12-20): `checkGameUpdates` left this list; it is a native invoke, with no sidecar bound.
   // 98.2-16 (2026-12-20): `refreshLibrary` left this list; it is a native invoke, with no sidecar bound.
   // 98.1 (98.1-10): `getCrossoverIndex` left this list; the Rust native router answers it.
-  'repair',
+  // 98.3 (98.3-08): `repair` left this list; the Rust native router answers it.
   // Phase 34.5 gap cycle 3, F-34.5-G6-02 (plan 34.5-23): oauthCaptureLogin's own
   // DEFAULT_DEADLINE_MS (300_000ms, src/backend/sidecar/oauthLoginCapture.ts) far exceeds the
   // 60s INVOKE_TIMEOUT bound. 94-29: humbleStartLogin and humbleReconnect left this list with
@@ -470,8 +470,9 @@ describe('REQ-34.2-12 main.rs LONG_RUNNING_CHANNELS exemption list (D-10)', () =
     }
   })
 
-  test('REQ-34.2-12 repair is a member — a real GOG/Epic repair routinely exceeds the 60s bound (CR-01)', () => {
-    expect(extractLongRunningChannels()).toContain('repair')
+  // REQ-34.2-12 added `repair` here (a real GOG/Epic repair routinely exceeds the 60s bound, CR-01). 98.3-08: it is native.
+  test('98.3-08 repair is NOT a member — it is a native invoke, so no sidecar bound applies', () => {
+    expect(extractLongRunningChannels()).not.toContain('repair')
   })
 
   test('98.2-20 moveInstall is NOT a member — it is a native invoke, so no sidecar bound applies', () => {

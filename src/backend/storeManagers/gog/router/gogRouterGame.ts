@@ -11,7 +11,7 @@
  * module-level state.
  */
 import { z } from 'zod'
-import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
+import type { GameSettings, LaunchOption } from 'common/types'
 import type { GOGCloudSavesLocation, GogGameInfo } from 'common/types/gog'
 import type { Game } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -25,16 +25,7 @@ import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
-import { gogRepair } from 'backend/gogrust/libraryShims'
 import { gogSyncSaves } from 'backend/gogrust/saveShims'
-
-/** What a Rust run answers (`ExecResult`): the repair. */
-const execAnswer = z.looseObject({
-  stdout: z.string(),
-  stderr: z.string(),
-  error: z.string().optional(),
-  abort: z.boolean().optional()
-})
 
 type SyncSavesRequest = RustInvokeArgsOf<typeof RUST_GOG_SYNC_SAVES>[0]
 
@@ -107,21 +98,6 @@ export class GogRouterGame implements Game {
       LogPrefix.Gog
     )
     return Promise.resolve(false)
-  }
-
-  /**
-   * What Rust's guard reads of the removal from here: the protected roots, built when the call starts. The census (every other
-   * store's install and each key's title) is the shell's (92.3-13), put into this object before the crate reads it.
-   */
-  async repair(): Promise<ExecResult> {
-    const answer = execAnswer.parse(await gogRepair(this.deps, [this.appName]))
-    if (answer.error) {
-      logError(
-        ['Failed to repair', `${this.appName}:`, answer.error],
-        LogPrefix.Gog
-      )
-    }
-    return answer
   }
 
   /** `gogdl save-sync` per location in Rust; `gogSaves` left out is the TS's refusal text, which Rust answers for `null`. */
