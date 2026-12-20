@@ -448,6 +448,20 @@ fn reason_category(items: &[gamelib_safety::wire::Item]) -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
+/// A path with a root and no drive (`\Games\x` on Windows) as the movers would read it: against the current drive.
+/// The guard takes absolute paths only. A path that is already absolute, or has no root, is kept, so a relative one is
+/// still refused. On a POSIX host every rooted path is absolute.
+fn on_current_drive(path: String) -> String {
+    let read = std::path::Path::new(&path);
+    if read.has_root() && !read.is_absolute() {
+        // `join` of a rooted path with no drive keeps the base's drive and replaces the rest.
+        if let Ok(current) = std::env::current_dir() {
+            return current.join(read).to_string_lossy().into_owned();
+        }
+    }
+    path
+}
+
 /// The check before any file is moved (98.2-20): why this install folder must not be moved, `None` when it may be.
 ///
 /// The movers take the source's files (`rsync --remove-source-files`, `mv -f`, a robocopy followed by the delete), so
@@ -489,7 +503,7 @@ fn source_refusal(
                 .iter()
                 .map(|path| Target {
                     id: app_name.to_string(),
-                    path: path.clone(),
+                    path: on_current_drive(path.clone()),
                     kind: TargetKind::GameInstall,
                     trust_root: None,
                     executable: None,
@@ -497,7 +511,7 @@ fn source_refusal(
                 .collect(),
             known_installs: Some(Vec::new()),
             self_key: Some(guard.self_key.clone()),
-            protected_roots,
+            protected_roots: protected_roots.into_iter().map(on_current_drive).collect(),
         };
         let reply = check_removal(&request, CaseMode::Auto);
         // A host cannot read another platform's paths: only a replay on a POSIX host asks about a win32 one.
@@ -1280,16 +1294,6 @@ mod tests {
         }
     }
 
-    /// Fixtures for the robocopy mover: absolute under Windows rules, so the source check reads them on a Windows host.
-    const WIN_SOURCE: &str = "C:\\Games\\Old\\app";
-
-    fn windows_input(guard: &RemovalGuard) -> MoveInput<'_> {
-        MoveInput {
-            new_install_path: "C:\\new",
-            ..input(guard, Some(WIN_SOURCE))
-        }
-    }
-
     fn block_on<F: Future>(f: F) -> F::Output {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -1414,9 +1418,14 @@ mod tests {
                 "\\\\nas\\games\\app",
             ),
             ("D:/Moved", "C:\\Games\\Old\\app", "D:\\Moved\\app"),
-            ("C:/new", "C:\\Games\\app\\", "C:\\new\\app"),
-            ("C:/new", "//server/share/Games/app", "C:\\new\\app"),
+            ("/new", "C:\\Games\\app\\", "\\new\\app"),
+            ("/new", "//server/share/Games/app", "\\new\\app"),
         ] {
+            // A Windows host asks the share itself, and a server that does not answer refuses the move.
+            let unc = |path: &str| path.starts_with("\\\\") || path.starts_with("//");
+            if cfg!(windows) && (unc(base) || unc(install)) {
+                continue;
+            }
             let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(Some(1)));
             let got = block_on(move_on_windows(&mover, &sink, &with_base(base, install))).unwrap();
             assert_eq!(
@@ -1435,27 +1444,11 @@ mod tests {
         // A root has no folder name: nothing runs.
         for install in ["C:\\", "\\\\server\\share"] {
             let mover = ScriptedMover::new();
-            let got = block_on(move_on_windows(
-                &mover,
-                &sink,
-                &with_base("C:/new", install),
-            ))
-            .unwrap();
+            let got =
+                block_on(move_on_windows(&mover, &sink, &with_base("/new", install))).unwrap();
             assert_eq!(got, no_install_path(), "{install}");
             assert!(mover.calls().is_empty(), "{install}");
         }
-    }
-
-    /// The `mv` half of the join rule, on the hosts that run `mv`.
-    #[cfg(unix)]
-    #[test]
-    fn the_mv_destination_is_joined_by_posix_rules() {
-        let guard = guard();
-        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
-        let with_base = |base: &'static str, install: &'static str| MoveInput {
-            new_install_path: base,
-            ..input(&guard, Some(install))
-        };
 
         // mv: posix rules, a trailing slash accepted, a `..` leaf has no name.
         let mover = ScriptedMover::new()
@@ -1479,7 +1472,6 @@ mod tests {
         assert!(mover.calls().is_empty());
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_good_rsync_removes_the_old_folder_through_the_safety_calls() {
         let guard = guard();
@@ -1529,7 +1521,6 @@ mod tests {
         assert_eq!(progress[0]["progress"]["file"], "data/a.bin");
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_refused_delete_leaves_the_old_folder_with_one_warning_and_the_move_is_done() {
         let guard = guard();
@@ -1584,7 +1575,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_failed_rsync_never_reaches_the_delete() {
         let guard = guard();
@@ -1621,7 +1611,6 @@ mod tests {
             .any(|(_, _, text)| text == "Error: rsync error <path>\n"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_failing_probe_falls_back_to_mv() {
         let guard = guard();
@@ -1671,7 +1660,12 @@ mod tests {
         let mover = ScriptedMover::new()
             .with_source_size(1000)
             .spawning(chunks());
-        block_on(move_on_windows(&mover, &sink, &windows_input(&guard))).unwrap();
+        block_on(move_on_windows(
+            &mover,
+            &sink,
+            &input(&guard, Some("/old/app")),
+        ))
+        .unwrap();
         let progress = recorded.progress.lock().unwrap();
         assert_eq!(progress[1]["progress"]["percent"], json!(50));
         assert_eq!(progress[1]["progress"]["bytes"], json!("500 B"));
@@ -1697,7 +1691,12 @@ mod tests {
         let recorded = Arc::new(Recorded::default());
         let sink: Arc<dyn MoveSink> = recorded.clone();
         let mover = ScriptedMover::new().spawning(chunks());
-        let got = block_on(move_on_windows(&mover, &sink, &windows_input(&guard))).unwrap();
+        let got = block_on(move_on_windows(
+            &mover,
+            &sink,
+            &input(&guard, Some("/old/app")),
+        ))
+        .unwrap();
         assert!(matches!(got, MoveOutcome::Done { .. }));
         for message in recorded.progress.lock().unwrap().iter() {
             assert_eq!(message["progress"]["bytes"], json!(""));
@@ -1772,7 +1771,12 @@ mod tests {
         let guard = guard();
         let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
         let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(Some(1)));
-        block_on(move_on_windows(&mover, &sink, &windows_input(&guard))).unwrap();
+        block_on(move_on_windows(
+            &mover,
+            &sink,
+            &input(&guard, Some("/old/app")),
+        ))
+        .unwrap();
         let calls = mover.calls();
         let MoveCall::Spawn { command, args } = &calls[0] else {
             panic!("a robocopy run expected first: {calls:?}")
@@ -1780,7 +1784,7 @@ mod tests {
         assert_eq!(command, "robocopy");
         assert_eq!(
             args,
-            &[WIN_SOURCE, "C:\\new\\app", "/E", "/NJH", "/NJS", "/NDL"]
+            &["/old/app", "\\new\\app", "/E", "/NJH", "/NJS", "/NDL"]
         );
         for purge in [concat!("/M", "IR"), "/PURGE", concat!("/MO", "VE")] {
             assert!(
@@ -1800,12 +1804,17 @@ mod tests {
             let recorded = Arc::new(Recorded::default());
             let sink: Arc<dyn MoveSink> = recorded.clone();
             let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(code));
-            let got = block_on(move_on_windows(&mover, &sink, &windows_input(&guard))).unwrap();
-            // Node's `path.win32.join('C:\\new', 'app')`, whatever host this runs on.
+            let got = block_on(move_on_windows(
+                &mover,
+                &sink,
+                &input(&guard, Some("/old/app")),
+            ))
+            .unwrap();
+            // Node's `path.win32.join('/new', 'app')`, whatever host this runs on.
             assert_eq!(
                 got,
                 MoveOutcome::Done {
-                    install_path: "C:\\new\\app".into()
+                    install_path: "\\new\\app".into()
                 },
                 "{code:?}"
             );
@@ -1813,16 +1822,16 @@ mod tests {
             // WR-02: robocopy copied; the old folder goes through the safety check and the removal, in that order.
             assert_eq!(calls.len(), 3, "{code:?}: {calls:?}");
             assert!(
-                matches!(&calls[0], MoveCall::Spawn { args, .. } if args[1] == "C:\\new\\app"),
+                matches!(&calls[0], MoveCall::Spawn { args, .. } if args[1] == "\\new\\app"),
                 "robocopy's destination is the answered path"
             );
             let MoveCall::Check(check) = &calls[1] else {
                 panic!("{code:?}: the safety check follows the copy: {calls:?}")
             };
             assert!(matches!(&calls[2], MoveCall::Remove(remove) if remove == check));
-            assert_eq!(check["targets"][0]["path"], WIN_SOURCE);
+            assert_eq!(check["targets"][0]["path"], "/old/app");
             assert_eq!(check["targets"][0]["kind"], "game-install");
-            assert_eq!(check["protectedRoots"], json!(["C:\\new\\app", "C:\\new"]));
+            assert_eq!(check["protectedRoots"], json!(["\\new\\app", "/new"]));
             let logs = recorded.logs.lock().unwrap();
             assert_eq!(
                 *logs,
@@ -1848,7 +1857,12 @@ mod tests {
             let sink: Arc<dyn MoveSink> = recorded.clone();
             let mover = ScriptedMover::new()
                 .spawning(ScriptedRun::exiting(code).with_stderr("ERROR 5 Access is denied.\n"));
-            let got = block_on(move_on_windows(&mover, &sink, &windows_input(&guard))).unwrap();
+            let got = block_on(move_on_windows(
+                &mover,
+                &sink,
+                &input(&guard, Some("/old/app")),
+            ))
+            .unwrap();
             assert_eq!(
                 got,
                 MoveOutcome::Error {
@@ -1884,11 +1898,16 @@ mod tests {
                 check_reason: Reason::NestedKnownInstall,
                 ..ScriptedRemoval::default()
             });
-        let got = block_on(move_on_windows(&mover, &sink, &windows_input(&guard))).unwrap();
+        let got = block_on(move_on_windows(
+            &mover,
+            &sink,
+            &input(&guard, Some("/old/app")),
+        ))
+        .unwrap();
         assert_eq!(
             got,
             MoveOutcome::Done {
-                install_path: "C:\\new\\app".into()
+                install_path: "\\new\\app".into()
             }
         );
         let calls = mover.calls();
