@@ -1,0 +1,54 @@
+{
+  "case": "nile--both-fail",
+  "input": {
+    "appName": "amzn1.adg.product.oracle",
+    "runner": "nile",
+    "host": "darwin",
+    "native": null,
+    "abortFound": false
+  },
+  "effects": [
+    {
+      "abort": "amzn1.adg.product.oracle",
+      "ifMissing": "info",
+      "found": false
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "No abort controller for amzn1.adg.product.oracle - nothing to abort"
+      }
+    },
+    {
+      "rust": "nile_stop",
+      "args": [
+        "amzn1.adg.product.oracle"
+      ],
+      "reject": "nile_stop:shutdown"
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Nile",
+        "message": "Ending the tracked run failed; stopping goes on: nile_stop:shutdown"
+      }
+    },
+    {
+      "rust": "nile_stop_game",
+      "args": [
+        "amzn1.adg.product.oracle",
+        true
+      ],
+      "reject": "nile_stop_game:shutdown"
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Nile",
+        "message": "Ending the tracked run failed; stopping goes on: nile_stop_game:shutdown"
+      }
+    }
+  ],
+  "settle": "resolved"
+}

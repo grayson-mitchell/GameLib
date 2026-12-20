@@ -1,0 +1,39 @@
+{
+  "case": "sideload--fails",
+  "input": {
+    "appName": "sideload-app",
+    "runner": "sideload",
+    "host": "darwin",
+    "native": null,
+    "abortFound": false
+  },
+  "effects": [
+    {
+      "abort": "sideload-app",
+      "ifMissing": "info",
+      "found": false
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "No abort controller for sideload-app - nothing to abort"
+      }
+    },
+    {
+      "rust": "sideload_stop",
+      "args": [
+        "sideload-app"
+      ],
+      "reject": "sideload_stop:panic"
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Sideload",
+        "message": "Ending the tracked run failed; stopping goes on: sideload_stop:panic"
+      }
+    }
+  ],
+  "settle": "resolved"
+}

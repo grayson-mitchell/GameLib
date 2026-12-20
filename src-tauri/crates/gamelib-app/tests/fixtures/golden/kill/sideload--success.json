@@ -1,0 +1,32 @@
+{
+  "case": "sideload--success",
+  "input": {
+    "appName": "sideload-app",
+    "runner": "sideload",
+    "host": "darwin",
+    "native": null,
+    "abortFound": false
+  },
+  "effects": [
+    {
+      "abort": "sideload-app",
+      "ifMissing": "info",
+      "found": false
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "No abort controller for sideload-app - nothing to abort"
+      }
+    },
+    {
+      "rust": "sideload_stop",
+      "args": [
+        "sideload-app"
+      ],
+      "reply": null
+    }
+  ],
+  "settle": "resolved"
+}
