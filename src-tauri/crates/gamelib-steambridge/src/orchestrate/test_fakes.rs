@@ -20,9 +20,11 @@ use gamelib_i18n::Catalog;
 use gamelib_steambridge::bottle::provision::{ProvisionAnswer, ProvisionRequest, ProvisionStatus};
 use gamelib_steambridge::head::ports::{EnginePorts, EnsureOutcome, PinFacts, SettingsSource};
 use gamelib_steambridge::install::{FinishArgs, InstallArgs};
+use gamelib_steambridge::maintenance::update::UpdateArgs;
+use gamelib_steambridge::maintenance::verify::VerifyArgs;
 use gamelib_steambridge::orchestrate::ports::{
     BottleSettings, Bottles, EngineCreation, EngineDownload, FanOut, InstallOps, LeaseAnswer,
-    Leases, RemovalRead, RemovalSource, RunEvents, RunVerdicts,
+    Leases, MaintenanceOps, RemovalRead, RemovalSource, RunEvents, RunVerdicts, SessionPhases,
 };
 use gamelib_steambridge::orchestrate::OrchestrateCtx;
 use serde_json::{json, Value};
@@ -42,6 +44,16 @@ fn later<T: Send + 'static>(value: T) -> BoxFuture<T> {
 }
 
 type Hook = Arc<dyn Fn() + Send + Sync>;
+
+/// The redist member of an op's wire arguments: the settings, or why the pass is skipped.
+fn redist_wire(wire: &mut Value, settings: Option<Value>, skipped: Option<String>) {
+    if let Some(settings) = settings {
+        wire["bottleSettings"] = settings;
+    }
+    if let Some(reason) = skipped {
+        wire["redistSkipped"] = json!(reason);
+    }
+}
 
 /// The script and everything the run did outside it.
 #[derive(Default)]
@@ -226,6 +238,46 @@ impl InstallOps for Fake {
                 json!([{ "appId": app_id, "drmWrapper": drm_wrapper, "cegMarkers": ceg_markers }]),
             ),
         ))
+    }
+}
+
+impl SessionPhases for Fake {
+    fn read(&self, app_id: &str) -> BoxFuture<Result<Value, String>> {
+        later(self.take(
+            "steambridge_session_phase",
+            Some(json!([{ "appId": app_id }])),
+        ))
+    }
+}
+
+impl MaintenanceOps for Fake {
+    fn verify(
+        &self,
+        args: VerifyArgs,
+        _cancel: CancellationToken,
+    ) -> BoxFuture<Result<Value, String>> {
+        let mut wire = json!({
+            "appId": args.app_id,
+            "running": args.running,
+            "busy": args.busy,
+        });
+        redist_wire(&mut wire, args.bottle_settings, args.redist_skipped);
+        later(self.take("steambridge_verify", Some(json!([wire]))))
+    }
+
+    fn update(
+        &self,
+        args: UpdateArgs,
+        _cancel: CancellationToken,
+    ) -> BoxFuture<Result<Value, String>> {
+        let mut wire = json!({
+            "appId": args.app_id,
+            "running": args.running,
+            "unattended": args.unattended,
+            "optInDlc": args.opt_in_dlc,
+        });
+        redist_wire(&mut wire, args.bottle_settings, args.redist_skipped);
+        later(self.take("steambridge_update", Some(json!([wire]))))
     }
 }
 
@@ -534,6 +586,8 @@ pub fn ctx(fake: &Arc<Fake>, catalog: Catalog, shutdown: Shutdown) -> Orchestrat
     OrchestrateCtx {
         leases: fake.clone(),
         ops: fake.clone(),
+        maintenance: fake.clone(),
+        phases: fake.clone(),
         engine: fake.clone(),
         settings: fake.clone(),
         bottle_settings: fake.clone(),

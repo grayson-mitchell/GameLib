@@ -14,6 +14,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::bottle::provision::{ProvisionAnswer, ProvisionRequest};
 use crate::install::{FinishArgs, InstallArgs};
+use crate::maintenance::update::UpdateArgs;
+use crate::maintenance::verify::VerifyArgs;
 
 /// What a lease acquire answered.
 pub enum LeaseAnswer {
@@ -46,6 +48,31 @@ pub trait InstallOps: Send + Sync + 'static {
         app_id: &str,
         drm_wrapper: &str,
         ceg_markers: &[String],
+    ) -> BoxFuture<Result<Value, String>>;
+}
+
+/// `steambridge_session_phase`: whether a launch of a bridge game is live or starting.
+pub trait SessionPhases: Send + Sync + 'static {
+    /// The op's own wire value, `{ phase, launching }`. A rejection, like any shape that is not exactly
+    /// `{ phase: null, launching: false }`, counts as running.
+    fn read(&self, app_id: &str) -> BoxFuture<Result<Value, String>>;
+}
+
+/// The bridge maintenance ops. A cancel reaches them through [`FanOut`]; `cancel` is the run's token, so a fill
+/// may re-issue that cancel once its op has registered. An update's finish and either op's DRM prefetch are
+/// [`InstallOps`]'.
+pub trait MaintenanceOps: Send + Sync + 'static {
+    /// `steambridge_verify` (`maintenance::verify::verify_op_with`): `{ outcome, .. }`.
+    fn verify(
+        &self,
+        args: VerifyArgs,
+        cancel: CancellationToken,
+    ) -> BoxFuture<Result<Value, String>>;
+    /// `steambridge_update` (`maintenance::update::update_op_with`): `{ result, drmPrefetch }`.
+    fn update(
+        &self,
+        args: UpdateArgs,
+        cancel: CancellationToken,
     ) -> BoxFuture<Result<Value, String>>;
 }
 

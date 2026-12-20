@@ -19,6 +19,8 @@ struct Entry {
     /// The live [`Run`]s of this generation. Changed only under the registry's lock.
     runs: AtomicUsize,
     hooks: Mutex<BTreeMap<u64, Hook>>,
+    /// Cancelled once the last [`Run`] of this generation dropped.
+    settled: CancellationToken,
 }
 
 /// The generations of each title in flight, oldest first; only the last can be live.
@@ -37,19 +39,61 @@ pub struct Run {
 /// Starts a run of `app_id`, or joins the live one and shares its token.
 pub fn begin(app_id: &str) -> Run {
     let mut registry = lock(&REGISTRY);
-    let entries = registry.entry(app_id.to_string()).or_default();
-    let entry = match entries.last() {
-        Some(entry) if !entry.token.is_cancelled() => entry.clone(),
-        _ => {
-            let entry = Arc::new(Entry {
-                token: CancellationToken::new(),
-                runs: AtomicUsize::new(0),
-                hooks: Mutex::new(BTreeMap::new()),
-            });
-            entries.push(entry.clone());
-            entry
-        }
-    };
+    match live(&registry, app_id) {
+        Some(entry) => held(app_id, entry),
+        None => start(&mut registry, app_id),
+    }
+}
+
+/// Starts a run of `app_id` only when no live run holds it, `None` when one does. The check and the registration
+/// are one step. A run that is tearing down does not count.
+pub fn try_begin(app_id: &str) -> Option<Run> {
+    let mut registry = lock(&REGISTRY);
+    live(&registry, app_id)
+        .is_none()
+        .then(|| start(&mut registry, app_id))
+}
+
+/// Waits while `app_id`'s newest run is cancelled and has not settled (T-23-15).
+pub async fn torn_down(app_id: &str) {
+    loop {
+        let settled = match lock(&REGISTRY)
+            .get(app_id)
+            .and_then(|entries| entries.last())
+        {
+            Some(entry) if entry.token.is_cancelled() => entry.settled.clone(),
+            _ => return,
+        };
+        settled.cancelled().await;
+    }
+}
+
+type Registry = BTreeMap<String, Vec<Arc<Entry>>>;
+
+fn live(registry: &Registry, app_id: &str) -> Option<Arc<Entry>> {
+    registry
+        .get(app_id)
+        .and_then(|entries| entries.last())
+        .filter(|entry| !entry.token.is_cancelled())
+        .cloned()
+}
+
+fn start(registry: &mut Registry, app_id: &str) -> Run {
+    let entry = Arc::new(Entry {
+        token: CancellationToken::new(),
+        runs: AtomicUsize::new(0),
+        hooks: Mutex::new(BTreeMap::new()),
+        settled: CancellationToken::new(),
+    });
+    registry
+        .entry(app_id.to_string())
+        .or_default()
+        .push(entry.clone());
+    held(app_id, entry)
+}
+
+/// One more hold on `entry`. Called under the registry's lock.
+fn held(app_id: &str, entry: Arc<Entry>) -> Run {
     entry.runs.fetch_add(1, Ordering::Relaxed);
     Run {
         app_id: app_id.to_string(),
@@ -95,6 +139,8 @@ impl Drop for Run {
                 registry.remove(&self.app_id);
             }
         }
+        // After the entry left the registry, so a woken waiter never finds it again.
+        self.entry.settled.cancel();
     }
 }
 
@@ -191,6 +237,23 @@ mod tests {
             1,
             "registered on a cancelled run"
         );
+    }
+
+    #[tokio::test]
+    async fn try_begin_refuses_a_live_run_and_torn_down_waits_for_a_cancelled_one() {
+        let old = try_begin("900004").expect("no run");
+        assert!(try_begin("900004").is_none(), "a live run holds the title");
+        cancel_app("900004");
+        let mut waiting = std::pin::pin!(torn_down("900004"));
+        std::future::poll_fn(|cx| {
+            assert!(std::future::Future::poll(waiting.as_mut(), cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        drop(old);
+        waiting.await;
+        let next = try_begin("900004").expect("settled");
+        assert!(!next.token().is_cancelled());
     }
 
     #[test]
