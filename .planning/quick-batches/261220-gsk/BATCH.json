@@ -1,0 +1,227 @@
+{
+  "schema_version": 1,
+  "batch_id": "261220-gsk",
+  "created_at": "2026-12-19T23:05:29.567Z",
+  "options": {},
+  "base_revision": "fae27421a3e9b4b342b5e1dbab57efd645db2e1e",
+  "items": [
+    {
+      "quick_id": "261220-gsl",
+      "client_id": null,
+      "description": "A failing Wine setup step counts as a finished GOG setup (todo: .planning/todos/pending/2026-12-13-gog-setup-wine-step-failure-counts-as-finished.md)",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-gog/src/setup.rs",
+        "src-tauri/crates/gamelib-gog/tests/golden_setup.rs",
+        "src-tauri/crates/gamelib-gog/tests/fixtures/golden/install/deltas.json",
+        "src-tauri/crates/gamelib-gog/src/launch/steps.rs"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "2f50c8bb74",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261220-gsm",
+      "client_id": null,
+      "description": "GOG setup that fails after a move or update is never run again (todo: .planning/todos/pending/2026-12-20-gog-setup-failure-after-move-or-update-never-retried.md)",
+      "status": "complete",
+      "depends_on": [
+        "261220-gsl"
+      ],
+      "planned_files": [
+        "src-tauri/crates/gamelib-gog/src/game/setup_retry.rs",
+        "src-tauri/crates/gamelib-gog/src/game/mod.rs",
+        "src-tauri/crates/gamelib-gog/src/game/move_install.rs",
+        "src-tauri/crates/gamelib-gog/src/game/update.rs",
+        "src-tauri/crates/gamelib-gog/tests/golden_install.rs",
+        "src-tauri/crates/gamelib-gog/tests/fixtures/golden/install/deltas.json"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 2,
+      "commit": "2ad4f932ec",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261220-gsn",
+      "client_id": null,
+      "description": "GOG product API is sent pt_BR, zh_Hans and nb_NO as its locale (todo: .planning/todos/pending/2026-12-20-gog-product-api-locale-uses-underscore.md)",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-gog/src/library/reads.rs",
+        "src-tauri/crates/gamelib-gog/src/library/install_info.rs",
+        "src-tauri/crates/gamelib-gog/tests/product_locale.rs",
+        "src-tauri/crates/gamelib-gog/Cargo.toml",
+        "src-tauri/Cargo.lock"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "3f78a03bce",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261220-gso",
+      "client_id": null,
+      "description": "Some GOG request builders interpolate identifiers into URLs without encoding (todo: .planning/todos/pending/2026-12-13-gog-request-builders-interpolate-ids-unencoded.md)",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-gog/src/http.rs",
+        "src-tauri/crates/gamelib-gog/tests/http_requests.rs"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "97d25d1b57",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261220-gsp",
+      "client_id": null,
+      "description": "A failed GOG mirror-writer thread spawn silently drops frames with no resend (todo: .planning/todos/pending/2026-12-13-gog-mirror-writer-spawn-failure-drops-frames.md)",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-gog/src/mirror.rs",
+        "src-tauri/crates/gamelib-gog/tests/mirror.rs",
+        "src-tauri/crates/gamelib-nile/src/mirror.rs",
+        "src-tauri/crates/gamelib-nile/tests/mirror.rs",
+        "src-tauri/crates/gamelib-legendary/src/mirror.rs",
+        "src-tauri/crates/gamelib-legendary/tests/mirror.rs"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "789e394129",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261220-gsq",
+      "client_id": null,
+      "description": "Cancelling an Epic install with delete leaves legendary's tmp/<appName>.resume until a later cleanup (todo: .planning/todos/pending/2026-12-11-legendary-cancel-with-delete-leaves-the-resume-file.md)",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-legendary/src/disk/resume.rs",
+        "src-tauri/crates/gamelib-legendary/src/disk/mod.rs",
+        "src-tauri/src/downloads_host.rs"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "1c769c6d1d",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261220-gsr",
+      "client_id": null,
+      "description": "An Epic import logs `Importing <appName>.` twice for one `legendary import` run (todo: .planning/todos/pending/2026-12-11-legendary-import-logs-importing-twice.md)",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src/backend/storeManagers/legendary/router/legendaryRouterGame.ts",
+        "src/backend/storeManagers/legendary/router/__tests__/legendaryRouter.test.ts"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "3a2b93819c",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261220-gss",
+      "client_id": null,
+      "description": "One game page runs `legendary info` for the same title two to four times at once (todo: .planning/todos/pending/2026-12-11-legendary-info-runs-duplicated-per-game-page.md)",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-legendary/src/ctx.rs",
+        "src-tauri/crates/gamelib-legendary/src/library.rs",
+        "src-tauri/crates/gamelib-legendary/tests/golden_library_runner.rs",
+        "src-tauri/crates/gamelib-legendary/tests/idle_bound.rs",
+        "src/frontend/screens/Game/GamePage/index.tsx",
+        "src/frontend/screens/Game/GamePage/__tests__/gamePageInstallInfoOnce.test.tsx"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "c8d9b33a9e",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261220-gst",
+      "client_id": null,
+      "description": "The EA and Ubisoft installers are downloaded from a fixed URL and run on Windows with no hash or signature check (todo: .planning/todos/pending/2026-12-02-legendary-third-party-installer-is-downloaded-and-run-unchecked.md)",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-legendary/src/game/install.rs",
+        "src-tauri/crates/gamelib-legendary/src/game/mod.rs",
+        "src-tauri/crates/gamelib-legendary/src/game/signature.rs",
+        "src-tauri/crates/gamelib-legendary/src/ctx.rs",
+        "src-tauri/crates/gamelib-legendary/src/testing.rs",
+        "src-tauri/crates/gamelib-legendary/Cargo.toml",
+        "src-tauri/Cargo.lock",
+        "src-tauri/crates/gamelib-legendary/tests/golden_flows_install.rs",
+        "src-tauri/crates/gamelib-legendary/tests/golden_flows_other.rs",
+        "src-tauri/crates/gamelib-legendary/tests/fixtures/golden/flows/deltas.json"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 1,
+      "commit": "1de3062bba",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261220-gsu",
+      "client_id": null,
+      "description": "The EOS overlay panel offers Update right after a fresh install, so Check for updates is not reachable (todo: .planning/todos/pending/2026-12-11-eos-panel-offers-update-right-after-a-fresh-install.md)",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src/frontend/screens/Settings/sections/StoreSettings/EosOverlay.tsx",
+        "src/frontend/screens/Settings/sections/StoreSettings/__tests__/eosOverlayFreshInstall.test.tsx"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "9c1e0e41f0",
+      "failure_reason": null
+    }
+  ]
+}

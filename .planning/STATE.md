@@ -2737,6 +2737,22 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261217-vml | Retire expired D-13 DRM gate test; drop unreachable bottle-guard comparison | 2026-12-17 | f84e33a06d | — | [261217-vml-retire-stale-drm-gate-and-drop-unreachab](./quick/261217-vml-retire-stale-drm-gate-and-drop-unreachab/) |
 | 261218-a7h | T-93-12: reject install and update requests whose two runner fields differ | 2026-12-18 | e6fca1750c | — | [261218-a7h-t-93-12-reject-install-and-update-reques](./quick/261218-a7h-t-93-12-reject-install-and-update-reques/) |
 | 261218-mkn | G-93-2: fix four Windows clippy warnings in phase-93 files | 2026-12-18 | d5491ce872 | — | [261218-mkn-g-93-2-fix-four-windows-clippy-warnings-](./quick/261218-mkn-g-93-2-fix-four-windows-clippy-warnings-/) |
+| 261220-gsl | A failing Wine setup step counts as a finished GOG setup | 2026-12-20 | 2f50c8bb74 | — | .planning/quick/261220-gsl-a-failing-wine-setup-step-counts-as-a-finished-gog-setup-tod |
+| 261220-gsm | GOG setup that fails after a move or update is never run again | 2026-12-20 | 2ad4f932ec | — | .planning/quick/261220-gsm-gog-setup-that-fails-after-a-move-or-update-is-never-run-aga |
+| 261220-gsn | GOG product API is sent pt_BR, zh_Hans and nb_NO as its locale | 2026-12-20 | 3f78a03bce | — | .planning/quick/261220-gsn-gog-product-api-is-sent-pt-br-zh-hans-and-nb-no-as-its-local |
+| 261220-gso | Some GOG request builders interpolate identifiers into URLs without encoding | 2026-12-20 | 97d25d1b57 | — | .planning/quick/261220-gso-some-gog-request-builders-interpolate-identifiers-into-urls |
+| 261220-gsp | A failed GOG mirror-writer thread spawn silently drops frames with no resend | 2026-12-20 | 789e394129 | — | .planning/quick/261220-gsp-a-failed-gog-mirror-writer-thread-spawn-silently-drops-frame |
+| 261220-gsq | Cancelling an Epic install with delete leaves legendary's tmp/<appName>.resume until a later cleanup | 2026-12-20 | 1c769c6d1d | — | .planning/quick/261220-gsq-cancelling-an-epic-install-with-delete-leaves-legendary-s-tm |
+| 261220-gsr | An Epic import logs `Importing <appName>.` twice for one `legendary import` run | 2026-12-20 | 3a2b93819c | — | .planning/quick/261220-gsr-an-epic-import-logs-importing-appname-twice-for-one-legendar |
+| 261220-gss | One game page runs `legendary info` for the same title two to four times at once | 2026-12-20 | c8d9b33a9e | — | .planning/quick/261220-gss-one-game-page-runs-legendary-info-for-the-same-title-two-to |
+| 261220-gst | The EA and Ubisoft installers are downloaded from a fixed URL and run on Windows with no hash or signature check | 2026-12-20 | 1de3062bba | — | .planning/quick/261220-gst-the-ea-and-ubisoft-installers-are-downloaded-from-a-fixed-ur |
+| 261220-gsu | The EOS overlay panel offers Update right after a fresh install, so Check for updates is not reachable | 2026-12-20 | 9c1e0e41f0 | — | .planning/quick/261220-gsu-the-eos-overlay-panel-offers-update-right-after-a-fresh-inst |
+| 261220-gsw | The Steam-key activation modal says 'this will only take a moment' with no progress indicator (the reveal alone took 11 s) | 2026-12-20 | 424c0a4894 | — | .planning/quick/261220-gsw-the-steam-key-activation-modal-says-this-will-only-take-a-mo |
+| 261220-gsx | A Steam key's one-click Activate reveals the key and redeems it into Steam, and the label does not say so | 2026-12-20 | c066cdd782 | — | .planning/quick/261220-gsx-a-steam-key-s-one-click-activate-reveals-the-key-and-redeems |
+| 261220-gsy | Remove the global Humble Bundle session-expired toast: the per-screen banners and the Login tile already cover every Humble surface | 2026-12-20 | 928b3220cc | — | .planning/quick/261220-gsy-remove-the-global-humble-bundle-session-expired-toast-the-pe |
+| 261220-gsz | The game page's Stop button turns back into Play at once, so a double-click on Stop relaunches the game | 2026-12-20 | dc29289ad4 | — | .planning/quick/261220-gsz-the-game-page-s-stop-button-turns-back-into-play-at-once-so |
+| 261220-gt0 | Show "Installed" size on the install screen when install files already exist | 2026-12-20 | fa3f45fe9e | — | .planning/quick/261220-gt0-show-installed-size-on-the-install-screen-when-install-files |
+| 261220-gt1 | Validate launch-option quoting in the game settings dialog, so an unterminated quote is caught where it is typed | 2026-12-20 | 1f615d5168 | — | .planning/quick/261220-gt1-validate-launch-option-quoting-in-the-game-settings-dialog-s |
 
 ## Deferred Items
 
