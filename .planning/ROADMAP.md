@@ -1568,7 +1568,7 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 **Goal:** Fix the Steam behaviour quirks that the Rust ports carried over from the old TypeScript, and settle the two that need a behaviour decision. Fix each in the Rust code with its golden case re-recorded; first check it is still real, and close the ones that are not.
 **Requirements**: TBD
 **Depends on:** Phase 90
-**Plans:** 13 plans
+**Plans:** 8/13 plans executed
 
 Source todos (`.planning/todos/pending/`):
 
@@ -1577,14 +1577,14 @@ Source todos (`.planning/todos/pending/`):
 
 Plans:
 **Wave 1**
-- [ ] 90.5-01-PLAN.md — Plan-time quirks: DLC ids as u32, an unreadable licence list not retried, the stage event branches on the job kind, validate checks the app id first
-- [ ] 90.5-02-PLAN.md — Install: a non-numeric app id refused before any op with one spelling; a cancel during the target read ends it at once
-- [ ] 90.5-03-PLAN.md — Update and resume: the app id checked first, no ACF refuses with its own copy, an unsafe installdir skips the finalize
-- [ ] 90.5-04-PLAN.md — Update estimate: an overrunning or aborted summary is cancelled through the depot job registry
-- [ ] 90.5-05-PLAN.md — Adoption: a malformed record cleared, stateFlags and buildid kept, steam-starting on signed-out Play, failed probes counted; D-01 and D-02 closed
-- [ ] 90.5-06-PLAN.md — Play: no empty recent entry, a joiner fails with its leader's message, a failed macOS background open answers false
-- [ ] 90.5-07-PLAN.md — Watch and direct launch: no late launching, a relative PICS workingdir used, a stale cached verdict recomputed; the stale library-entry todo closed
-- [ ] 90.5-08-PLAN.md — Enrich: the metadata write rolled back by compare-and-set when the library apply does not land
+- [x] 90.5-01-PLAN.md — Plan-time quirks: DLC ids as u32, an unreadable licence list not retried, the stage event branches on the job kind, validate checks the app id first
+- [x] 90.5-02-PLAN.md — Install: a non-numeric app id refused before any op with one spelling; a cancel during the target read ends it at once
+- [x] 90.5-03-PLAN.md — Update and resume: the app id checked first, no ACF refuses with its own copy, an unsafe installdir skips the finalize
+- [x] 90.5-04-PLAN.md — Update estimate: an overrunning or aborted summary is cancelled through the depot job registry
+- [x] 90.5-05-PLAN.md — Adoption: a malformed record cleared, stateFlags and buildid kept, steam-starting on signed-out Play, failed probes counted; D-01 and D-02 closed
+- [x] 90.5-06-PLAN.md — Play: no empty recent entry, a joiner fails with its leader's message, a failed macOS background open answers false
+- [x] 90.5-07-PLAN.md — Watch and direct launch: no late launching, a relative PICS workingdir used, a stale cached verdict recomputed; the stale library-entry todo closed
+- [x] 90.5-08-PLAN.md — Enrich: the metadata write rolled back by compare-and-set when the library apply does not land
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 90.5-09-PLAN.md — Route: the scan-miss answer names only uncovered symbols, a missing install_path gets its own refusal, the opt-in DLC edges pinned; two stale route todos closed (D-03)

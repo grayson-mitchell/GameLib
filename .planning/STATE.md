@@ -4,12 +4,12 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "90.5"
 current_phase_name: Steam quirk fixes
-status: planning
+status: executing
 stopped_at: Phase 90.5 context gathered
-last_updated: "2026-12-20T20:24:18.140Z"
-last_activity: 2026-12-20
-last_activity_desc: Phase 92.3 complete
-state_head: 3994e38c341f88bf9623f740d1bb5612c87009c1
+last_updated: "2026-12-20T20:26:50.089Z"
+last_activity: 2026-12-21
+last_activity_desc: Phase 90.5 execution started
+state_head: 6fdeb9e6b8c24fa0cb9009fc7c77416173be42e1
 progress:
   total_phases: 48
   completed_phases: 32
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 93 — Download manager
+**Current focus:** Phase 90.5 — Steam quirk fixes
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 90.5 (Steam quirk fixes) — READY TO EXECUTE
-Plan: Not started
-Status: 92.3 complete (verification passed 2026-12-20, STO-03 Complete)
-Last activity: 2026-12-20 — Phase 92.3 complete
+Phase: 90.5 (Steam quirk fixes) — EXECUTING
+Plan: 1 of 13
+Status: Executing Phase 90.5
+Last activity: 2026-12-21 — Phase 90.5 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 67%)
