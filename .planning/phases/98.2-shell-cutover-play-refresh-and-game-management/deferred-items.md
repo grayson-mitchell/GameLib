@@ -92,3 +92,19 @@ the shutdown token cancels the rsync or robocopy run, so the install is split be
 records the old one. Since CR-01 GameLib holds a record of the unfinished move and the same move can be run again into
 what it left (rsync and robocopy; not the `mv` fallback), but nothing tells the user. Todo:
 `.planning/todos/pending/2026-12-20-quit-during-a-move-or-uninstall-does-not-ask.md`.
+
+IN-01, deferred: the shell keeps no per-game in-flight set for `moveInstall` or `uninstall`
+(`src-tauri/src/move_native.rs`, `src-tauri/src/uninstall_native.rs`), so only the game page stops two operations running
+on one game. A second move of the same game to the same folder now passes the CR-01 check as that game's unfinished move,
+so it runs beside the first, as it did before the fix. The fix is a refusal in the shell while another destructive
+operation holds the same `<runner>:<appName>`.
+
+Seen while fixing the move findings, not fixed:
+
+- A move of a game that has an unfinished move to a different folder replaces the record. The files the first attempt
+  left there are then neither refused back into nor listed anywhere.
+- The `mv -f` fallback (no working rsync) cannot take up an interrupted move: it refuses any existing destination.
+- From the code, not run: an Epic title with an installed DLC keeps its old folder after a move, because legendary
+  records the DLC at the same install path and the old-folder delete reads that record as another install
+  (`nested-known-install`). The DLC's record also keeps the old path. On Windows the old folder is then a full copy, so
+  moving the game back into it is refused as occupied.
