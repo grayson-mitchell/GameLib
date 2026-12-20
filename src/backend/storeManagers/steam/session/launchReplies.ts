@@ -50,6 +50,11 @@ const stopOutcome = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('no-folder') }),
   z.strictObject({ kind: z.literal('no-process'), folder: z.string() }),
   z.strictObject({
+    kind: z.literal('not-permitted'),
+    folder: z.string(),
+    pids: z.array(z.number().int().nonnegative())
+  }),
+  z.strictObject({
     kind: z.literal('stopped'),
     folder: z.string(),
     termed: z.array(z.number().int().nonnegative()),

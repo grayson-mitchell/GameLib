@@ -28,11 +28,14 @@
 //! (`C:\Steam/steamapps/...`, the TS `path.join` on a posix host), which every Windows path API and the
 //! separator-agnostic scan accept.
 //!
-//! Two deliberate divergences, both recorded in `stop/deltas.json`. A survivor the force step cannot reach
+//! Three deliberate divergences, all recorded in `stop/deltas.json`. A survivor the force step cannot reach
 //! (its SIGKILL or `TerminateProcess` refused) ends the stop as `failed`, where the TS answered `stopped`
 //! and sent `done` (quick 261205-u22). A termed pid still alive with its stamp at the grace end, which the
 //! rescan does not list, ends the stop as `failed`, where the TS trusted the rescan, answered `stopped` and
-//! sent `done` (quick 261205-dj5).
+//! sent `done` (quick 261205-dj5). A stop whose every pid refused SIGTERM, with the refused pids still alive
+//! with their stamps, answers `not-permitted`, where the TS answered `no-process` (quick 261220-kck). The
+//! stamp re-read is what tells an OS refusal from a pid recycled between the scan and the signal, because
+//! `gamelib_proc`'s stamped signal answers `NotOurs` for both.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -84,6 +87,9 @@ pub enum StopOutcome {
     NoFolder,
     /// Nothing under the folder took the close request.
     NoProcess { folder: String },
+    /// Every pid the scan found refused the close request (posix EPERM), and those listed are still alive
+    /// with their start stamps: the game is running and GameLib may not stop it.
+    NotPermitted { folder: String, pids: Vec<u32> },
     /// The termed pids, and those force-ended after the grace.
     Stopped {
         folder: String,
@@ -102,6 +108,9 @@ impl StopOutcome {
         match self {
             StopOutcome::NoFolder => json!({ "kind": "no-folder" }),
             StopOutcome::NoProcess { folder } => json!({ "kind": "no-process", "folder": folder }),
+            StopOutcome::NotPermitted { folder, pids } => {
+                json!({ "kind": "not-permitted", "folder": folder, "pids": pids })
+            }
             StopOutcome::Stopped {
                 folder,
                 termed,
@@ -276,6 +285,7 @@ fn stop_inner(ctx: &LaunchCtx, host: &StopHost, app_id: &str, log: &mut Logger) 
 
     let win = ctx.platform == "win32";
     let mut termed: Vec<StampedPid> = Vec::new();
+    let mut refused: Vec<StampedPid> = Vec::new();
     for target in pids {
         if win {
             match request_windows_close(ctx, host, target.pid) {
@@ -294,10 +304,23 @@ fn stop_inner(ctx: &LaunchCtx, host: &StopHost, app_id: &str, log: &mut Logger) 
             termed.push(target);
         } else if let Some(why) = signal_failure(&result) {
             log.warn(format!("SIGTERM pid {} failed: {why}", target.pid));
+            if result == Ok(Signalled::NotOurs) {
+                refused.push(target);
+            }
         }
     }
     if termed.is_empty() {
-        return StopOutcome::NoProcess { folder };
+        // `NotOurs` is a refusal or a recycled pid: only a pid still alive with its stamp was refused.
+        let pids: Vec<u32> = refused
+            .iter()
+            .filter(|t| alive(ctx, t))
+            .map(|t| t.pid)
+            .collect();
+        return if pids.is_empty() {
+            StopOutcome::NoProcess { folder }
+        } else {
+            StopOutcome::NotPermitted { folder, pids }
+        };
     }
     let termed_pids: Vec<u32> = termed.iter().map(|t| t.pid).collect();
     let listed = list(&termed_pids);
@@ -570,6 +593,9 @@ fn after_bridge(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> PhaseResult {
     }
     let detail = match &run.outcome {
         StopOutcome::Failed { error } => format!("{kind}: {error}"),
+        StopOutcome::NotPermitted { pids, .. } => {
+            format!("{kind}: pids [{}] refused SIGTERM", list(pids))
+        }
         _ => kind,
     };
     log::warn!("SteamGame.stop: Steam owns process lifecycle for appId {app_id}; no-op ({detail})");
