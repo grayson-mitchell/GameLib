@@ -227,6 +227,19 @@ pub async fn run_verify(ctx: &OrchestrateCtx, app_id: &str) -> Result<Value, Str
     }
 }
 
+/// What the download queue hands a bridge update.
+pub struct UpdateRunArgs {
+    /// The update was not asked for by the user.
+    pub unattended: bool,
+    /// The complete set of opt-in DLC the user wants enabled, `None` when the update changes none.
+    pub opt_in_dlc: Option<Vec<String>>,
+}
+
+/// Updates one bridge game.
+pub async fn run_update(_ctx: &OrchestrateCtx, _run: &Run, _args: UpdateRunArgs) -> Value {
+    Value::Null
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;

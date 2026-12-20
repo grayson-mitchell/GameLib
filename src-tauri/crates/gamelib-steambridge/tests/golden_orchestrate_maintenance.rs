@@ -15,12 +15,12 @@ use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::Poll;
 
-use common::{load_family, Case, Step};
+use common::{load_family, report, Case, Step};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_steambridge::orchestrate::cancel::{self, begin};
 use gamelib_steambridge::orchestrate::joined::joined;
-use gamelib_steambridge::orchestrate::maintenance::run_verify;
+use gamelib_steambridge::orchestrate::maintenance::{run_update, run_verify, UpdateRunArgs};
 use gamelib_steambridge::orchestrate::OrchestrateCtx;
 use serde_json::{json, Value};
 use test_fakes::{ctx, Fake};
@@ -106,12 +106,22 @@ fn replay_cancel(fake: &Fake, step: &Step, app: &str, problems: &mut Vec<String>
     });
 }
 
-/// One run of the case's op, its answer as the recorder wrote it.
-async fn drive(ctx: &OrchestrateCtx, app: &str) -> Value {
-    match run_verify(ctx, app).await {
-        Ok(answer) => answer,
-        Err(text) => json!({ "threw": text }),
+/// One run of the case's op, its answer as the recorder wrote it. An update's caller (the download queue) holds
+/// the title's run from before the call.
+async fn drive(ctx: &OrchestrateCtx, step: &Step, app: &str) -> Value {
+    if step.value["op"] == "verify" {
+        return match run_verify(ctx, app).await {
+            Ok(answer) => answer,
+            Err(text) => json!({ "threw": text }),
+        };
     }
+    let input = step.input();
+    let args = UpdateRunArgs {
+        unattended: input["unattended"] == true,
+        opt_in_dlc: serde_json::from_value(input["optInDlc"].clone()).expect("optInDlc"),
+    };
+    let held = begin(app);
+    run_update(ctx, &held, args).await
 }
 
 async fn replay(case: &Case) -> Vec<String> {
@@ -135,13 +145,20 @@ async fn replay(case: &Case) -> Vec<String> {
             vec![
                 both(
                     prior_run(&fake, app, tearing_down),
-                    drive(&orchestrate, app),
+                    drive(&orchestrate, &step, app),
                 )
                 .await
                 .1,
             ]
+        } else if step.input()["runs"] == 2 {
+            let (a, b) = both(
+                drive(&orchestrate, &step, app),
+                drive(&orchestrate, &step, app),
+            )
+            .await;
+            vec![a, b]
         } else {
-            vec![drive(&orchestrate, app).await]
+            vec![drive(&orchestrate, &step, app).await]
         };
         if cancel::apps_in_flight().iter().any(|live| live == app) {
             problems.push("the run did not leave the registry".to_string());
@@ -177,12 +194,13 @@ async fn replay(case: &Case) -> Vec<String> {
     problems
 }
 
-/// Every case of one op in the family: how many were replayed.
-async fn replay_op(prefix: &str) -> usize {
-    let (cases, _) = load_family("bridge_maintenance").expect("family loads");
+// One test drives every case: the cancel registry and the flights are the process's, and the cases share an appId.
+#[tokio::test]
+async fn every_maintenance_golden_replays_exactly() {
+    let (cases, manifest) = load_family("bridge_maintenance").expect("family loads");
     let mut compared = 0;
     let mut failures = Vec::new();
-    for case in cases.iter().filter(|case| case.id.starts_with(prefix)) {
+    for case in &cases {
         let problems = replay(case).await;
         compared += 1;
         if !problems.is_empty() {
@@ -190,12 +208,6 @@ async fn replay_op(prefix: &str) -> usize {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    compared
-}
-
-// One test drives every case: the cancel registry and the flights are the process's, and the cases share an appId.
-#[tokio::test]
-async fn every_maintenance_golden_replays_exactly() {
-    let verified = replay_op("verify--").await;
-    assert_eq!(verified, 22, "every verify case is compared");
+    assert_eq!(compared, manifest.count, "every case is compared");
+    report("bridge_maintenance", compared, manifest.floor);
 }

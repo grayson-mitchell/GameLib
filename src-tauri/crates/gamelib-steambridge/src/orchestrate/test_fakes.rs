@@ -20,6 +20,7 @@ use gamelib_i18n::Catalog;
 use gamelib_steambridge::bottle::provision::{ProvisionAnswer, ProvisionRequest, ProvisionStatus};
 use gamelib_steambridge::head::ports::{EnginePorts, EnsureOutcome, PinFacts, SettingsSource};
 use gamelib_steambridge::install::{FinishArgs, InstallArgs};
+use gamelib_steambridge::maintenance::update::UpdateArgs;
 use gamelib_steambridge::maintenance::verify::VerifyArgs;
 use gamelib_steambridge::orchestrate::ports::{
     BottleSettings, Bottles, EngineCreation, EngineDownload, FanOut, InstallOps, LeaseAnswer,
@@ -262,6 +263,21 @@ impl MaintenanceOps for Fake {
         });
         redist_wire(&mut wire, args.bottle_settings, args.redist_skipped);
         later(self.take("steambridge_verify", Some(json!([wire]))))
+    }
+
+    fn update(
+        &self,
+        args: UpdateArgs,
+        _cancel: CancellationToken,
+    ) -> BoxFuture<Result<Value, String>> {
+        let mut wire = json!({
+            "appId": args.app_id,
+            "running": args.running,
+            "unattended": args.unattended,
+            "optInDlc": args.opt_in_dlc,
+        });
+        redist_wire(&mut wire, args.bottle_settings, args.redist_skipped);
+        later(self.take("steambridge_update", Some(json!([wire]))))
     }
 }
 

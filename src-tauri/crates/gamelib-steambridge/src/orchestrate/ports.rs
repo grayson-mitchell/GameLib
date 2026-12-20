@@ -14,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::bottle::provision::{ProvisionAnswer, ProvisionRequest};
 use crate::install::{FinishArgs, InstallArgs};
+use crate::maintenance::update::UpdateArgs;
 use crate::maintenance::verify::VerifyArgs;
 
 /// What a lease acquire answered.
@@ -65,6 +66,12 @@ pub trait MaintenanceOps: Send + Sync + 'static {
     fn verify(
         &self,
         args: VerifyArgs,
+        cancel: CancellationToken,
+    ) -> BoxFuture<Result<Value, String>>;
+    /// `steambridge_update` (`maintenance::update::update_op_with`): `{ result, drmPrefetch }`.
+    fn update(
+        &self,
+        args: UpdateArgs,
         cancel: CancellationToken,
     ) -> BoxFuture<Result<Value, String>>;
 }
