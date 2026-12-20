@@ -3104,7 +3104,7 @@ Plans:
   3. Steam Verify and Stop behave as they do today (the bridge-DLL-only Verify is ported unchanged, D-13; Phase 101 replaces it). Steam Move is ported in 98.2 (D-982-01)
   4. The 32-bit reinstall offers, including `gogMacArchVerdict`, are served from Rust
 
-**Plans:** 5/16 plans executed
+**Plans:** 6/16 plans executed
 
 Plans:
 **Wave 1**
@@ -3121,7 +3121,7 @@ Plans:
 - [x] 98.3-05-PLAN.md — Maintenance in the orchestrator: run_verify (D-13 unchanged) and run_update
 
 **Wave 5**
-- [ ] 98.3-06-PLAN.md — Shell production fills for every orchestrator port, the three-step Steam Stop, Refresh sees orchestrator runs
+- [x] 98.3-06-PLAN.md — Shell production fills for every orchestrator port, the three-step Steam Stop, Refresh sees orchestrator runs
 
 **Wave 6**
 - [ ] 98.3-07-PLAN.md — Queue bridge runs in process; the download hand-off deleted on both sides
