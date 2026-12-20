@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 93
 current_phase_name: Download manager
 status: planning
-stopped_at: Phase 92.3 complete; 93 not planned
-last_updated: "2026-12-20T17:15:59.782Z"
+stopped_at: Phase 90.5 context gathered
+last_updated: "2026-12-20T17:17:43.586Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 92.3 complete
-state_head: cc70c3a71049ceb1bdd6803ee97797cf6f85833c
+state_head: 9aecfb6560cd750f1437207961e55ecaec24c84c
 progress:
   total_phases: 48
   completed_phases: 32
@@ -2955,9 +2955,9 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T18:17:59.133Z
-Stopped at: Phase 92.3 complete; 93 not planned
-Resume file: None
+Last session: 2026-12-20T17:17:18.212Z
+Stopped at: Phase 90.5 context gathered
+Resume file: .planning/phases/90.5-steam-quirk-fixes/90.5-CONTEXT.md
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 
