@@ -3104,7 +3104,7 @@ Plans:
   3. Steam Verify and Stop behave as they do today (the bridge-DLL-only Verify is ported unchanged, D-13; Phase 101 replaces it). Steam Move is ported in 98.2 (D-982-01)
   4. The 32-bit reinstall offers, including `gogMacArchVerdict`, are served from Rust
 
-**Plans:** 12/16 plans executed
+**Plans:** 13/16 plans executed
 
 Plans:
 **Wave 1**
@@ -3142,7 +3142,7 @@ Plans:
 - [x] 98.3-12-PLAN.md — TS 32-bit recovery and the recovery uninstall wire deleted
 
 **Wave 12**
-- [ ] 98.3-13-PLAN.md — TS bridge install route and the sidecar-EOF settle hook deleted
+- [x] 98.3-13-PLAN.md — TS bridge install route and the sidecar-EOF settle hook deleted
 
 **Wave 13**
 - [ ] 98.3-14-PLAN.md — Steam credentials flag written by Rust; the Steam sign-in frame listeners deleted
