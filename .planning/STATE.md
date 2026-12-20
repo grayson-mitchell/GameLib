@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "93"
+current_phase: 93
 current_phase_name: Download manager
 status: planning
 stopped_at: Phase 92.3 complete; 93 not planned
-last_updated: "2026-12-19T18:18:33.624Z"
+last_updated: "2026-12-20T17:15:59.782Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 92.3 complete
-state_head: c72be27fa2d31f749ab59893b97a2fdf8ed5043f
+state_head: cc70c3a71049ceb1bdd6803ee97797cf6f85833c
 progress:
-  total_phases: 47
+  total_phases: 48
   completed_phases: 32
   total_plans: 946
   completed_plans: 926
-  percent: 68
+  percent: 67
 ---
 
 # Project State
@@ -82,7 +82,7 @@ Status: 92.3 complete (verification passed 2026-12-20, STO-03 Complete)
 Last activity: 2026-12-20 — Phase 92.3 complete
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
-Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 67%)
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -1081,6 +1081,7 @@ Entries for phases before 44 live in STATE-HISTORY.md § Roadmap Evolution archi
 - Phase 97.1 inserted after Phase 97: D-01 split of Phase 97 (97-CONTEXT.md D-13)
 - Phase 97.2 inserted after Phase 97: D-01 split of Phase 97 (97-CONTEXT.md D-13)
 - Phase 97.3 inserted after Phase 97: D-01 split of Phase 97 (97-CONTEXT.md D-13)
+- Phase 90.5 inserted after Phase 90: Steam quirk fixes: 28 code-ready 12-03..12-06 todos plus 2 human decisions
 
 ### Decisions
 

@@ -609,6 +609,11 @@
       "status": "complete"
     },
     {
+      "number": "90.5",
+      "name": "Steam quirk fixes",
+      "status": "pending"
+    },
+    {
       "number": "91",
       "name": "Epic (legendary) runner",
       "status": "complete"
@@ -646,7 +651,7 @@
     {
       "number": "93",
       "name": "Download manager",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "94",
@@ -766,8 +771,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 47 of 72 · 66% · executing"
+    "label": "Advance to the next step (plan phase 93)",
+    "reason": "Phase 50 of 73 — needs a plan"
   },
-  "updated_at": "2026-12-19T18:16:32.350Z"
+  "updated_at": "2026-12-20T17:15:33.370Z"
 }

@@ -199,6 +199,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — 41/41 plans in 13 waves plus 4 gap waves; completed 2026-12-08, verified passed 4/4 (STM-02 part 3); Gate (90.2): passed 6/6 (first run 3/6 on v0.15.0, gaps re-run 5/5 on v0.15.1 and v0.15.2)
 - [x] **Phase 90.3: Steam install, uninstall and launch defect fixes** — 11/11 plans; UAT, Nyquist validation and security verified (completed 2026-12-07)
 - [x] **Phase 90.4: Steam redundant-work and consistency tidy-up** — 14/14 plans; UAT gaps G-90.4-1, -2 and -5 closed by 90.4-09 to 90.4-14; verified 2026-12-10
+- [ ] **Phase 90.5: Steam quirk fixes**
 - [x] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; UAT 5/5 (live gate on signed v0.15.5, Windows host check); secure 82/82; re-verified 8/8 2026-12-12 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
 - [x] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 26/26 plans executed; UAT gaps G-91.1-3 and G-91.1-4 closed by 91.1-25 and 91.1-26; verified 2026-12-09 (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
 - [x] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 37/37 plans executed; live gate passed 6/6 on signed v0.15.5; gap round 33-37 closed CR-30; verified 2026-12-12 (runs the 91 live gate)
@@ -1561,6 +1562,21 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 - [x] 90.4-12-PLAN.md — Gap closure G-90.4-2, wave 3: the install end records a pid-less record with Steam stopped; Play and Restart Steam now clear by starting Steam (the "Steam stopped -> no record" model removed)
 - [x] 90.4-13-PLAN.md — Gap closure G-90.4-2, wave 4: the stopped-Steam note (Restart Steam now starts Steam), the push validator, and the macOS live check
 - [x] 90.4-14-PLAN.md — Gap closure G-90.4-5 (WR-02): a Steam quit inside the D-09 InstallApp delay drops the window, and the fallback fires only for a live Steam (once after a restart sign-in)
+
+### Phase 90.5: Steam quirk fixes (INSERTED)
+
+**Goal:** Fix the Steam behaviour quirks that the Rust ports carried over from the old TypeScript, and settle the two that need a behaviour decision. Fix each in the Rust code with its golden case re-recorded; first check it is still real, and close the ones that are not.
+**Requirements**: TBD
+**Depends on:** Phase 90
+**Plans:** 0 plans
+
+Source todos (`.planning/todos/pending/`):
+
+- Code-ready (28): `2026-12-03-steam-dlc-app-ids-turns-a-non-numeric-listofdlc-token-into-nan`, `2026-12-03-steam-plan-build-retries-an-unreadable-licence-list-to-the-bound`, `2026-12-03-steam-progress-stage-event-reads-updating-on-a-repair-or-install`, `2026-12-03-steam-validate-reads-the-running-game-before-checking-the-appid`, `2026-12-04-steam-install-cancel-during-target-resolve-waits-out-the-pics-bound`, `2026-12-04-steam-install-non-numeric-appid-pushes-in-flight-and-has-two-spellings`, `2026-12-04-steam-registered-update-reads-the-running-game-before-checking-the-app-id`, `2026-12-04-steam-registered-update-with-no-acf-hands-off-to-steam`, `2026-12-04-steam-resume-unsafe-installdir-finalizes-a-manifest-for-a-missing-folder`, `2026-12-04-steam-update-estimate-abandons-an-overrunning-summary-instead-of-cancelling-it`, `2026-12-05-steam-direct-launch-relative-pics-workingdir-dropped-at-launch`, `2026-12-05-steam-direct-launch-trusts-a-cached-verdict-until-launch`, `2026-12-05-steam-enrich-malformed-apply-reply-leaves-metadata-written`, `2026-12-05-steam-launch-macos-background-open-is-fire-and-forget`, `2026-12-05-steam-launch-not-in-library-writes-an-empty-recent-entry`, `2026-12-05-steam-launch-rejected-leader-and-joiner-fail-with-different-messages`, `2026-12-05-steam-pending-adoption-malformed-record-is-never-cleared`, `2026-12-05-steam-pending-adoption-read-drops-stateflags-and-buildid`, `2026-12-05-steam-play-signed-out-sends-done-without-steam-starting`, `2026-12-05-steam-restart-failed-probe-counts-as-running-for-30-s`, `2026-12-05-steam-route-bottle-eligible-forced-windows-nests-not-eligible-bridge`, `2026-12-05-steam-route-scan-miss-notice-lists-covered-symbols`, `2026-12-05-steam-route-user-forced-bridge-over-ceg-keeps-drm-wrapped`, `2026-12-05-steam-uninstall-missing-install-path-uses-outside-known-roots-text`, `2026-12-05-steam-update-opt-in-dlc-ids-parsed-to-u32-unrecorded`, `2026-12-05-steam-watch-claim-after-decide-wait-still-sends-launching`, `2026-12-05-steam-watch-unexpected-error-path-via-non-string-library-entry`, `2026-12-06-steam-direct-launch-early-exit-should-offer-to-start-steam-and-turn-off-the-setting`
+- Needs a decision (2): `2026-12-05-steam-adoption-gate-consulted-on-linux-launch`, `2026-12-05-steam-install-tail-no-manifest-still-starts-the-native-handoff-poll`
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 90.5 to break down)
 
 ### Phase 91: Epic (legendary) runner
 
