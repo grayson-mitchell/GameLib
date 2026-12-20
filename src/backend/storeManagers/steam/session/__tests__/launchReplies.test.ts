@@ -136,7 +136,11 @@ parserTable(
       outcome: { kind: 'stopped', folder: '/g', termed: [12], killed: [] },
       doneSent: true
     },
-    { outcome: { kind: 'failed', error: 'ps failed' }, doneSent: false }
+    { outcome: { kind: 'failed', error: 'ps failed' }, doneSent: false },
+    {
+      outcome: { kind: 'not-permitted', folder: '/g', pids: [23175] },
+      doneSent: false
+    }
   ],
   [
     { stopped: 'killed' },
@@ -147,7 +151,12 @@ parserTable(
       doneSent: true
     },
     { outcome: { kind: 'gone' }, doneSent: true },
-    { stopped: null, doneSent: true }
+    { stopped: null, doneSent: true },
+    { outcome: { kind: 'not-permitted', folder: '/g' }, doneSent: false },
+    {
+      outcome: { kind: 'not-permitted', folder: '/g', pids: [-1] },
+      doneSent: true
+    }
   ]
 )
 

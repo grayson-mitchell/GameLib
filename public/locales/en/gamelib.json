@@ -1284,6 +1284,9 @@
             "resumeInstall": "Resume Install",
             "resumeInstallHint": "Install incomplete — resume the download in GameLib"
         },
+        "stop": {
+            "notPermitted": "{{game}} is still running. GameLib isn't allowed to stop it, so quit it from the game itself."
+        },
         "uninstall": {
             "checkFailed": "Couldn't check whether {{game}} is running, so it was not uninstalled. Try again.",
             "cloudSavesKept": "Steam Cloud saves are not touched.",

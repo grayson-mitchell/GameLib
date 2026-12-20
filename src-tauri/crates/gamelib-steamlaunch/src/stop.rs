@@ -28,11 +28,14 @@
 //! (`C:\Steam/steamapps/...`, the TS `path.join` on a posix host), which every Windows path API and the
 //! separator-agnostic scan accept.
 //!
-//! Two deliberate divergences, both recorded in `stop/deltas.json`. A survivor the force step cannot reach
+//! Three deliberate divergences, all recorded in `stop/deltas.json`. A survivor the force step cannot reach
 //! (its SIGKILL or `TerminateProcess` refused) ends the stop as `failed`, where the TS answered `stopped`
 //! and sent `done` (quick 261205-u22). A termed pid still alive with its stamp at the grace end, which the
 //! rescan does not list, ends the stop as `failed`, where the TS trusted the rescan, answered `stopped` and
-//! sent `done` (quick 261205-dj5).
+//! sent `done` (quick 261205-dj5). A stop whose every pid refused SIGTERM, with the refused pids still alive
+//! with their stamps, answers `not-permitted`, where the TS answered `no-process` (quick 261220-kck). The
+//! stamp re-read is what tells an OS refusal from a pid recycled between the scan and the signal, because
+//! `gamelib_proc`'s stamped signal answers `NotOurs` for both.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -40,6 +43,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use crate::direct::{NoticeSeq, STEAM_REQUEST_NOTICE};
 use crate::ports::{LaunchCtx, Signal, Signalled, SpawnRequest};
 use crate::procscan::{self, ProcFacts, StampedPid};
 use crate::watch::{self, WatchRegistry};
@@ -54,6 +58,8 @@ pub const TASKKILL_TIMEOUT: Duration = Duration::from_millis(5_000);
 pub const STEAM_DIRECT_TRACK_RUNNER: &str = "steam-direct";
 /// The status frame both the frontend and the app-runtime bus get (D-15).
 pub const GAME_STATUS_UPDATE: &str = "gameStatusUpdate";
+/// The closed notice kind of a not-permitted stop; the renderer maps it to `steam.stop.notPermitted`.
+pub const NOTICE_NOT_PERMITTED: &str = "stop-not-permitted";
 
 /// The Steam library roots (`getSteamLibraries`). An `Err` is "the libraries cannot be read", which
 /// the stop answers as no folder.
@@ -68,7 +74,8 @@ pub trait TrackedRuns: Send + Sync + 'static {
 }
 
 /// What a stop reads beyond the [`LaunchCtx`]. Build one per boot; the watch registry is shared with the
-/// launch watch (90.2-10).
+/// launch watch (90.2-10). The notice seq [`stop_native`] takes is not a field here on purpose: it is the
+/// direct host's, handed in by the caller.
 #[derive(Clone)]
 pub struct StopHost {
     pub libraries: Arc<dyn SteamLibraries>,
@@ -84,6 +91,9 @@ pub enum StopOutcome {
     NoFolder,
     /// Nothing under the folder took the close request.
     NoProcess { folder: String },
+    /// Every pid the scan found refused the close request (posix EPERM), and those listed are still alive
+    /// with their start stamps: the game is running and GameLib may not stop it.
+    NotPermitted { folder: String, pids: Vec<u32> },
     /// The termed pids, and those force-ended after the grace.
     Stopped {
         folder: String,
@@ -102,6 +112,9 @@ impl StopOutcome {
         match self {
             StopOutcome::NoFolder => json!({ "kind": "no-folder" }),
             StopOutcome::NoProcess { folder } => json!({ "kind": "no-process", "folder": folder }),
+            StopOutcome::NotPermitted { folder, pids } => {
+                json!({ "kind": "not-permitted", "folder": folder, "pids": pids })
+            }
             StopOutcome::Stopped {
                 folder,
                 termed,
@@ -276,6 +289,7 @@ fn stop_inner(ctx: &LaunchCtx, host: &StopHost, app_id: &str, log: &mut Logger) 
 
     let win = ctx.platform == "win32";
     let mut termed: Vec<StampedPid> = Vec::new();
+    let mut refused: Vec<StampedPid> = Vec::new();
     for target in pids {
         if win {
             match request_windows_close(ctx, host, target.pid) {
@@ -294,10 +308,23 @@ fn stop_inner(ctx: &LaunchCtx, host: &StopHost, app_id: &str, log: &mut Logger) 
             termed.push(target);
         } else if let Some(why) = signal_failure(&result) {
             log.warn(format!("SIGTERM pid {} failed: {why}", target.pid));
+            if result == Ok(Signalled::NotOurs) {
+                refused.push(target);
+            }
         }
     }
     if termed.is_empty() {
-        return StopOutcome::NoProcess { folder };
+        // `NotOurs` is a refusal or a recycled pid: only a pid still alive with its stamp was refused.
+        let pids: Vec<u32> = refused
+            .iter()
+            .filter(|t| alive(ctx, t))
+            .map(|t| t.pid)
+            .collect();
+        return if pids.is_empty() {
+            StopOutcome::NoProcess { folder }
+        } else {
+            StopOutcome::NotPermitted { folder, pids }
+        };
     }
     let termed_pids: Vec<u32> = termed.iter().map(|t| t.pid).collect();
     let listed = list(&termed_pids);
@@ -496,15 +523,19 @@ fn truthy(value: &Value) -> bool {
 /// The non-bridge half of `SteamGame.stop()`, one phase at a time, in the TS order (see
 /// [`StopPhase`]). The router (90.2-24) calls [`StopPhase::BeforeBridge`], returns if it stopped, runs
 /// the bridge half, returns if that stopped, then calls [`StopPhase::AfterBridge`].
+///
+/// `notices` is the direct host's notice seq (the one adoption shares). Only the after phase reads it, for
+/// the not-permitted notice.
 pub fn stop_native(
     ctx: &LaunchCtx,
     host: &StopHost,
+    notices: &NoticeSeq,
     app_id: &str,
     phase: StopPhase,
 ) -> PhaseResult {
     match phase {
         StopPhase::BeforeBridge => before_bridge(ctx, host, app_id),
-        StopPhase::AfterBridge => after_bridge(ctx, host, app_id),
+        StopPhase::AfterBridge => after_bridge(ctx, host, notices, app_id),
     }
 }
 
@@ -549,7 +580,27 @@ fn before_bridge(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> PhaseResult 
     PhaseResult::Continue
 }
 
-fn after_bridge(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> PhaseResult {
+/// The in-app notice that the game is still running, with the library title. Never fails the stop.
+fn push_not_permitted(ctx: &LaunchCtx, notices: &NoticeSeq, app_id: &str) {
+    let title = ctx
+        .owner
+        .entry(app_id)
+        .and_then(|e| e.get("title")?.as_str().map(str::to_string))
+        .unwrap_or_default();
+    let seq = notices.next(ctx, app_id);
+    ctx.frontend.emit(
+        STEAM_REQUEST_NOTICE,
+        json!([{ "appId": app_id, "title": title, "kind": NOTICE_NOT_PERMITTED, "seq": seq }]),
+    );
+    log::info!("{NOTICE_NOT_PERMITTED} notice pushed for appId {app_id} (surface=in-app)");
+}
+
+fn after_bridge(
+    ctx: &LaunchCtx,
+    host: &StopHost,
+    notices: &NoticeSeq,
+    app_id: &str,
+) -> PhaseResult {
     // Cancel the launch watch first, so exactly one `done` reaches the frontend whatever the outcome.
     let watch = watch::cancel_watch(&host.watches, app_id);
     let run = stop_steam_launched(ctx, host, app_id);
@@ -568,8 +619,14 @@ fn after_bridge(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> PhaseResult {
         log::info!("SteamGame.stop: ending Playing state for appId {app_id} ({kind})");
         send_done(ctx, app_id);
     }
+    if matches!(run.outcome, StopOutcome::NotPermitted { .. }) {
+        push_not_permitted(ctx, notices, app_id);
+    }
     let detail = match &run.outcome {
         StopOutcome::Failed { error } => format!("{kind}: {error}"),
+        StopOutcome::NotPermitted { pids, .. } => {
+            format!("{kind}: pids [{}] refused SIGTERM", list(pids))
+        }
         _ => kind,
     };
     log::warn!("SteamGame.stop: Steam owns process lifecycle for appId {app_id}; no-op ({detail})");

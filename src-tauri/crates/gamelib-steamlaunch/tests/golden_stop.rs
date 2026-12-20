@@ -50,8 +50,11 @@
 //! the grace and the final listing does not show it, so the outcome is `failed` with `pids [<termed minus
 //! that listing>] still running after the grace, missing from the rescan`, the probes are the recorded ones
 //! plus one stamp probe per missed pid, and no `done` frame is owed. Their recorded SIGTERM or close
-//! request, grace, listings, log lines and hand-off stay as recorded. Everything else in the step is the
-//! recording.
+//! request, grace, listings, log lines and hand-off stay as recorded. In
+//! `stop--posix-eperm-term-only-pid-no-process` (quick 261220-kck) the only pid refuses SIGTERM and is
+//! still alive with its stamp, so the outcome is `not-permitted` with the pids the recorded `signalErrors`
+//! names, the probes are the recorded ones plus one stamp probe per refused pid, and the step takes one
+//! notice seq and sends one `stop-not-permitted` notice. Everything else in the step is the recording.
 
 mod common;
 
@@ -62,6 +65,7 @@ use std::time::Duration;
 use common::{
     build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted, BASE_MS,
 };
+use gamelib_steamlaunch::direct::{NoticeSeq, NEXT_NOTICE_SEQ, STEAM_REQUEST_NOTICE};
 use gamelib_steamlaunch::ports::{
     Clock, InstallOps, LaunchCtx, LaunchOwner, ProcSpawn, Signal, Signalled, SpawnOutput,
     SpawnRequest, StampedKill,
@@ -96,6 +100,10 @@ const DELTAS: &[Delta] = &[
     Delta {
         id: "stop--win32-taskkill-timeout-survivor-not-in-rescan",
         quick: "261205-dj5",
+    },
+    Delta {
+        id: "stop--posix-eperm-term-only-pid-no-process",
+        quick: "261220-kck",
     },
 ];
 
@@ -473,6 +481,58 @@ fn expected_case(mut case: GoldenCase) -> GoldenCase {
                 .unwrap_or(Value::Null);
             derive_missed_after_grace(&id, &mut case.steps[0], grace_ms, &final_listing);
         }
+        "stop--posix-eperm-term-only-pid-no-process" => {
+            let id = case.case.clone();
+            assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+            let step = &mut case.steps[0];
+            let outcome = step.result["outcome"].clone();
+            assert_eq!(outcome["kind"], "no-process", "{id}: the recorded outcome");
+            let refused: Vec<u64> = step.result["signalErrors"]
+                .as_array()
+                .map(|errors| {
+                    errors
+                        .iter()
+                        .filter(|e| e["signal"] == "SIGTERM")
+                        .filter_map(|e| e["pid"].as_u64())
+                        .collect()
+                })
+                .unwrap_or_default();
+            assert!(
+                !refused.is_empty(),
+                "{id}: the recording names a SIGTERM that failed"
+            );
+            assert!(step.emits.is_empty(), "{id}: no done frame is owed");
+            assert!(step.bus.is_empty(), "{id}: no done event is owed");
+            let probes = step.result["probes"]
+                .as_u64()
+                .unwrap_or_else(|| panic!("{id}: the recorded probes"));
+            step.result["probes"] = json!(probes + refused.len() as u64);
+            step.result["outcome"] = json!({
+                "kind": "not-permitted",
+                "folder": outcome["folder"],
+                "pids": refused,
+            });
+            assert!(case.seed.library.is_null(), "{id}: no library is seeded");
+            let app_id = step.input["appId"].clone();
+            step.rust.push(
+                serde_json::from_value(
+                    json!({ "channel": NEXT_NOTICE_SEQ, "args": [], "reply": 1 }),
+                )
+                .expect("the seq call"),
+            );
+            step.emits.push(
+                serde_json::from_value(json!({
+                    "channel": STEAM_REQUEST_NOTICE,
+                    "args": [{
+                        "appId": app_id,
+                        "title": "",
+                        "kind": stop::NOTICE_NOT_PERMITTED,
+                        "seq": 1,
+                    }],
+                }))
+                .expect("the notice emit"),
+            );
+        }
         other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
     }
     case
@@ -580,12 +640,18 @@ fn bridge_half(world: &World, app_id: &str) -> bool {
 }
 
 /// `SteamGame.stop()` as the router runs it: the before phase, the bridge half, the after phase.
-fn drive(ctx: &LaunchCtx, host: &StopHost, world: &World, app_id: &str) -> Observed {
+fn drive(
+    ctx: &LaunchCtx,
+    host: &StopHost,
+    notices: &NoticeSeq,
+    world: &World,
+    app_id: &str,
+) -> Observed {
     let stopped = Observed {
         outcome: Value::Null,
         log: Vec::new(),
     };
-    match stop::stop_native(ctx, host, app_id, StopPhase::BeforeBridge) {
+    match stop::stop_native(ctx, host, notices, app_id, StopPhase::BeforeBridge) {
         PhaseResult::Continue => {}
         PhaseResult::Stopped(_) => return stopped,
         PhaseResult::Finished { .. } => panic!("the before phase finished a stop"),
@@ -595,7 +661,7 @@ fn drive(ctx: &LaunchCtx, host: &StopHost, world: &World, app_id: &str) -> Obser
     }
     let handle = host.watches.get(app_id);
     let PhaseResult::Finished { run, .. } =
-        stop::stop_native(ctx, host, app_id, StopPhase::AfterBridge)
+        stop::stop_native(ctx, host, notices, app_id, StopPhase::AfterBridge)
     else {
         panic!("the after phase did not finish");
     };
@@ -644,13 +710,14 @@ fn replay_case(case: GoldenCase) -> Vec<String> {
         }
     }
 
+    let notices = NoticeSeq::new();
     let mut problems = Vec::new();
     for (i, step) in case.steps.iter().enumerate() {
         let at = format!("{} step {i} ({})", case.case, step.op);
         scripted.begin(step);
         *locked(&world.now_ms) = BASE_MS;
         let app_id = step.input["appId"].as_str().unwrap_or_default();
-        let got = drive(&ctx, &host, &world, app_id);
+        let got = drive(&ctx, &host, &notices, &world, app_id);
 
         let want_outcome = &step.result["outcome"];
         if &got.outcome != want_outcome {
@@ -736,6 +803,61 @@ fn stop__posix_grace_rescan_empty_answers_failed() {
 #[allow(non_snake_case)]
 fn stop__win32_survivor_not_in_rescan_answers_failed() {
     one("stop--win32-taskkill-timeout-survivor-not-in-rescan");
+}
+
+/// Quick 261220-kck: the only pid refuses SIGTERM and is still alive, so the stop answers not-permitted.
+#[test]
+#[allow(non_snake_case)]
+fn stop__posix_eperm_term_only_pid_answers_not_permitted() {
+    one("stop--posix-eperm-term-only-pid-no-process");
+}
+
+/// Quick 261220-kck: a refused pid that is gone by the stamp re-read is not reported as running. Derived
+/// from `stop--posix-eperm-term-only-pid-no-process`, whose recorded outcome then stands.
+#[test]
+fn a_refused_pid_gone_by_the_stamp_reread_answers_no_process() {
+    let donor = "stop--posix-eperm-term-only-pid-no-process";
+    let mut case = at_oracle_home(&stop_case(donor));
+    assert_eq!(case.steps.len(), 1, "{donor}: one step");
+    let proc = case.seed.bridge["world"]["procs"]
+        .get_mut("23175")
+        .unwrap_or_else(|| panic!("{donor}: no pid 23175 in the world"));
+    assert!(
+        proc.get("alive").is_none(),
+        "{donor}: pid 23175 already set"
+    );
+    proc["alive"] = json!(false);
+    case.steps[0].result["probes"] = json!(1);
+    let problems = replay_case(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Quick 261220-kck: a not-permitted stop under a launch watch that had shown Playing ends that state with
+/// the `done` frame, then sends the notice. The `done` frame and event are the cascade recording's.
+#[test]
+fn a_not_permitted_stop_under_a_shown_watch_sends_done_then_the_notice() {
+    let delta = "stop--posix-eperm-term-only-pid-no-process";
+    let mut case = at_oracle_home(&stop_case(delta));
+    case.seed.bridge["cascade"] = json!({ "watch": { "shown": true } });
+    let mut case = expected_case(case);
+
+    let donor = "stop--cascade-watch-shown-no-process-sends-done";
+    let done = stop_case(donor).steps.remove(0);
+    assert_eq!(done.input["appId"], "900400", "{donor}: the appId");
+    assert_eq!(done.emits.len(), 1, "{donor}: one emit");
+    assert_eq!(done.emits[0].args[0]["status"], "done", "{donor}: the emit");
+    assert_eq!(done.bus.len(), 1, "{donor}: one bus event");
+    assert_eq!(done.bus[0].payload["status"], "done", "{donor}: the event");
+
+    let step = &mut case.steps[0];
+    step.result["terminals"]
+        .as_array_mut()
+        .expect("the recorded terminals")
+        .push(json!({ "name": "watch-cancel", "args": { "appId": "900400" } }));
+    step.emits.insert(0, done.emits[0].clone());
+    step.bus = done.bus;
+    let problems = replay_case(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 /// Every recorded case, the cascade included.

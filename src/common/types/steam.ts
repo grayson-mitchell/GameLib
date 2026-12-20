@@ -235,6 +235,8 @@ export interface SteamRequestNoticePayload {
     /** quick 261120-8hb: a launch without Steam did not start, or its process ended within the early-exit window */
     | 'direct-launch-failed'
     | 'direct-launch-needs-steam'
+    /** quick 261220-kck: a Stop GameLib was not allowed to make; the game is still running */
+    | 'stop-not-permitted'
     /**
      * debug bridged-launch-steam-signed-out: a bridged Play is holding (up to a minute) for Mac
      * Steam to start / finish signing in. These two are PERSISTENT (no auto-hide); the renderer

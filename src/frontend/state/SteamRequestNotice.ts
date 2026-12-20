@@ -33,6 +33,7 @@ const REQUEST_KINDS: ReadonlySet<string> = new Set([
   'adopt-restart-quit-timeout',
   'direct-launch-failed',
   'direct-launch-needs-steam',
+  'stop-not-permitted',
   // debug bridged-launch-steam-signed-out: the persistent "waiting for Steam" notice and its retraction.
   'bridge-wait-steam-not-running',
   'bridge-wait-steam-not-signed-in',
