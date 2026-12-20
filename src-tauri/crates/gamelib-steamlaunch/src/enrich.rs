@@ -25,10 +25,12 @@
 //! directly.
 //!
 //! The recorded behaviour is kept, quirks included (90.2-04's D-18 list, 14 to 19): an appId outside u32
-//! is fetched, a sequential fetch calls the store again, a malformed apply reply leaves the metadata entry
-//! written, and the capture wait is checked on a 100 ms tick against a 15 s bound read from
+//! is fetched, a sequential fetch calls the store again, and the capture wait is checked on a 100 ms tick against a 15 s bound read from
 //! [`Clock`](crate::ports::Clock), so a fetch landing at 14 999 or 15 000 ms is captured and one at
-//! 15 001 ms is not. Quirk 17 is fixed (quick 261205-vgs): a stale merge no longer fetches again.
+//! 15 001 ms is not. Quirk 17 is fixed (quick 261205-vgs): a stale merge no longer fetches again. Quirk 16
+//! is fixed (todo 20, 90.5-08): a metadata write whose apply does not land (a malformed reply or an `Err`)
+//! is rolled back by compare-and-set ([`MetadataWrite::roll_back`]: removed when there was no entry, the
+//! prior entry restored otherwise, nothing changed when another writer got there first).
 //!
 //! Secret hygiene (T-28-04): a failure is logged as its reason code and the appId, never a reply body.
 
@@ -100,6 +102,24 @@ pub trait MetadataWrite: Send + Sync + 'static {
         entry: Value,
         now_ms: u64,
     ) -> Result<bool, String>;
+
+    /// Undoes this caller's write of `written` as the whole `steam_metadata[app_id]`, only when the entry
+    /// still equals `written` (a compare-and-set, so an entry another writer changed since is never
+    /// overwritten). `prior` is what was there before the write: `None` removes the entry, `Some` restores
+    /// it. `Ok(true)` when it changed the store, `Ok(false)` when it left the entry alone (changed since,
+    /// or gone), `Err` when the store refused.
+    ///
+    /// Defaulted to `Ok(false)` (no rollback) so a test world that only records writes compiles
+    /// unchanged; [`StoreMetadataWrite`] overrides it.
+    fn roll_back(
+        &self,
+        app_id: &str,
+        written: &Value,
+        prior: Option<&Value>,
+    ) -> Result<bool, String> {
+        let _ = (app_id, written, prior);
+        Ok(false)
+    }
 }
 
 /// The curated tier-1 known fix's `macArch` for a Steam app (`readKnownFixes(deps, appId, 'steam')?.macArch`).
@@ -154,6 +174,43 @@ impl MetadataWrite for StoreMetadataWrite {
             }
             // Changed since it was read, or gone: the TS compare was unequal either way.
             CasOutcome::Stale | CasOutcome::Absent => Ok(false),
+        }
+    }
+
+    /// A removal also removes the `__timestamp.<appId>` stamp the write added; a restore of a `prior` entry
+    /// leaves the stamp the write set (the store has no record of the prior stamp), so it reads as the
+    /// time of this enrich.
+    fn roll_back(
+        &self,
+        app_id: &str,
+        written: &Value,
+        prior: Option<&Value>,
+    ) -> Result<bool, String> {
+        if !numeric_app_id(app_id) {
+            return Err(BAD_APP_ID.to_string());
+        }
+        let written = Json::from(written.clone());
+        match prior {
+            Some(prior) => {
+                let outcome = self
+                    .store
+                    .set_if_unchanged(app_id, &written, Json::from(prior.clone()), Origin::Rust)
+                    .map_err(|_| STORE_WRITE.to_string())?;
+                Ok(matches!(outcome, CasOutcome::Applied(_)))
+            }
+            None => {
+                let outcome = self
+                    .store
+                    .remove_if_unchanged(app_id, &written, Origin::Rust)
+                    .map_err(|_| STORE_WRITE.to_string())?;
+                if !matches!(outcome, CasOutcome::Applied(_)) {
+                    return Ok(false);
+                }
+                self.store
+                    .remove(&format!("__timestamp.{app_id}"))
+                    .map_err(|_| STORE_WRITE.to_string())?;
+                Ok(true)
+            }
         }
     }
 }
@@ -655,7 +712,8 @@ impl Enricher {
     /// The write half: under the platform-capture lock (taken once), compare-and-set the merge against the
     /// entry it was built from. A stale write re-reads the metadata and library entries, re-merges the
     /// fetched details onto them and tries again, up to [`MERGE_ATTEMPTS`] merges; the written merge's
-    /// game goes to the owner. CPU-only: no store call, wait, thread or timer, on the fetching thread under
+    /// game goes to the owner, and when that apply does not land the written entry is rolled back by
+    /// compare-and-set (todo 20). CPU-only: no store call, wait, thread or timer, on the fetching thread under
     /// the registrant `Self::fetch_metadata` holds.
     fn merge_and_write(&self, ctx: &LaunchCtx, app_id: &str, current: &Value, fetched: Fetched) {
         let Fetched {
@@ -670,6 +728,8 @@ impl Enricher {
         // The raw entry read, never a re-serialised one: the store compares exact JSON.
         let mut expected = snapshot;
         for attempt in 1..=MERGE_ATTEMPTS {
+            // Kept for the rollback: the write moves the entry.
+            let written = Value::Object(entry.clone());
             match self.metadata.set_if_unchanged(
                 app_id,
                 expected.as_ref(),
@@ -677,7 +737,9 @@ impl Enricher {
                 ctx.clock.now_ms(),
             ) {
                 Ok(true) => {
-                    self.apply_enrichment(ctx, app_id, game);
+                    if !self.apply_enrichment(ctx, app_id, game) {
+                        self.roll_back(app_id, &written, expected.as_ref());
+                    }
                     return;
                 }
                 Ok(false) if attempt == MERGE_ATTEMPTS => break,
@@ -708,17 +770,40 @@ impl Enricher {
     }
 
     /// The owner merges the owner_meta keys into the entry it holds now and pushes it (D-10, D-17).
-    fn apply_enrichment(&self, ctx: &LaunchCtx, app_id: &str, game: Map<String, Value>) {
+    /// `true` only when the reply carries a u64 `rev`; a malformed reply or an `Err` is logged and answers
+    /// `false`, and the caller rolls the metadata write back.
+    fn apply_enrichment(&self, ctx: &LaunchCtx, app_id: &str, game: Map<String, Value>) -> bool {
         match ctx
             .owner
             .apply_enrichment(json!({ "appId": app_id, "game": Value::Object(game) }))
         {
-            Ok(reply) if reply.get("rev").is_some_and(Value::is_u64) => {}
-            Ok(_) => log::warn!(
-                "Steam metadata for appId {app_id}: the owner's apply-enrichment reply is malformed"
-            ),
+            Ok(reply) if reply.get("rev").is_some_and(Value::is_u64) => true,
+            Ok(_) => {
+                log::warn!(
+                    "Steam metadata for appId {app_id}: the owner's apply-enrichment reply is malformed"
+                );
+                false
+            }
             Err(reason) => {
                 log::warn!("Steam metadata apply failed for appId {app_id}: {reason}");
+                false
+            }
+        }
+    }
+
+    /// Undoes the metadata write whose apply did not land (todo 20, 90.5-08), so the metadata and library
+    /// entries agree. A compare-and-set: an entry another writer changed since is left. Logs the app id and
+    /// outcome only (T-28-04).
+    fn roll_back(&self, app_id: &str, written: &Value, prior: Option<&Value>) {
+        match self.metadata.roll_back(app_id, written, prior) {
+            Ok(true) => {
+                log::warn!("Steam metadata for appId {app_id}: rolled back after the apply did not land");
+            }
+            Ok(false) => log::warn!(
+                "Steam metadata for appId {app_id}: left as it is after the apply did not land (it changed)"
+            ),
+            Err(reason) => {
+                log::warn!("Steam metadata rollback failed for appId {app_id}: {reason}");
             }
         }
     }
