@@ -973,7 +973,8 @@ fn no_successor_offers_play_at_the_grace_and_ends_done_at_the_window() {
     assert!(notice < done, "the offer comes before the done: {order:?}");
 }
 
-/// D-07: a successor that shows up after the grace is still followed; the offer already went out.
+/// D-07: a successor that shows up after the grace is still followed; the offer already went out and is
+/// retracted.
 #[test]
 fn a_successor_after_the_grace_is_still_followed() {
     let rig = rig_with(
@@ -989,7 +990,14 @@ fn a_successor_after_the_grace_is_still_followed() {
     let origin = rig.world.elapsed();
     rig.wait_follow_over("910031");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
-    assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec![
+            "direct-launch-exit-offer-play",
+            "direct-launch-exit-retract"
+        ],
+        "the offer already went out, so the successor retracts it (90.5-12)"
+    );
     assert!(
         rig.world.elapsed() >= origin + 3_000,
         "done only after the late successor was gone: {} ms",
@@ -1089,6 +1097,106 @@ fn pids_then_claim_still_offers_turning_it_off() {
     assert_eq!(
         rig.notice_kinds(),
         vec!["direct-launch-exit-offer-setting-off"]
+    );
+}
+
+/// D-07: the offer to play went out at the grace; then Steam claims the game with the setting still on, so
+/// the dialog switches to offering turning it off.
+#[test]
+fn claim_after_the_offer_switches_to_turning_it_off() {
+    let mut claims = vec![false; 12];
+    claims.extend([true, true, false]);
+    let rig = rig_with("910042", vec![vec![]], claims, with_grace(3_000, 1_000));
+    locked(&rig.world.setting_on).insert("910042".to_string());
+    rig.launch("910042");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910042");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec![
+            "direct-launch-exit-offer-play",
+            "direct-launch-exit-offer-setting-off"
+        ]
+    );
+}
+
+/// D-07: the offer to play is shown, the user's turn-off is already made (the setting reads off when the
+/// claim fires), and Steam then claims the game: the shown offer is retracted. With nothing shown, a claim
+/// with the setting off pushes nothing.
+#[test]
+fn claim_after_the_offer_with_the_setting_off_retracts() {
+    let mut claims = vec![false; 12];
+    claims.extend([true, true, false]);
+    let rig = rig_with("910043", vec![vec![]], claims, with_grace(3_000, 1_000));
+    rig.launch("910043");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910043");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec![
+            "direct-launch-exit-offer-play",
+            "direct-launch-exit-retract"
+        ]
+    );
+
+    let quiet = rig_with(
+        "910044",
+        vec![vec![]],
+        vec![true, true, false],
+        with_grace(3_000, 1_000),
+    );
+    quiet.launch("910044");
+    quiet.leader_exits(1_000, false);
+    quiet.wait_follow_over("910044");
+    assert_eq!(
+        quiet.notice_kinds(),
+        Vec::<String>::new(),
+        "nothing was shown, so nothing is retracted"
+    );
+}
+
+/// D-07: a process takes the launch over before the grace: nothing was shown, so nothing is pushed (the
+/// setting being on changes nothing).
+#[test]
+fn another_process_before_the_grace_offers_nothing() {
+    let rig = rig_with(
+        "910045",
+        vec![vec![], vec![77], vec![77], vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910045".to_string());
+    rig.launch("910045");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910045");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notice_kinds(), Vec::<String>::new());
+}
+
+/// D-07: the offer to play went out at the grace, then another process takes the launch over: the shown
+/// offer is retracted, and the follow still ends with its one `done`.
+#[test]
+fn another_process_after_the_offer_retracts() {
+    let rig = rig_with(
+        "910046",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    rig.world
+        .script(5089, &format!("{}/Game", folder_of("910046")), 3_000, 4_000);
+    rig.launch("910046");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910046");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec![
+            "direct-launch-exit-offer-play",
+            "direct-launch-exit-retract"
+        ]
     );
 }
 

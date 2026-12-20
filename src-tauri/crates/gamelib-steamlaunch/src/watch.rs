@@ -699,7 +699,10 @@ struct FollowHooks {
 /// never does). An owed offer to play ([`Handoff::on_no_successor`]) is dropped when any successor shows
 /// before it is due and is called once, from inside the follow loop, when it is due with none seen: at
 /// `noSuccessorGraceMs` for a game with no declared launcher (the follow then keeps looking), at the start
-/// window's end for a game that declares one (D-10). A Stop or cancel calls nothing.
+/// window's end for a game that declares one (D-10). A Stop or cancel calls nothing. The other two hooks
+/// ([`Handoff::on_claim`], [`Handoff::on_other_successor`], 90.5-12) are called from the same loop, each at
+/// most once and never after a Stop: the claim's on the first claimed pass (even when pids showed first),
+/// the takeover's on the first unclaimed pass that sees pids with nothing seen before.
 ///
 /// `AlreadyWatching` (a watch for the appId is running, left in place) and `NotStarted` mean no follow runs
 /// and the caller owes the `done` (and any notice it deferred into the [`Handoff`]).
