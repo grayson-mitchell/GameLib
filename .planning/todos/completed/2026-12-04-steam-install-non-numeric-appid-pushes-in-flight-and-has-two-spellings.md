@@ -26,3 +26,15 @@ The TypeScript did both (recorded by the 90.1-05 oracle). 90.1-15 copied them as
 
 Refuse a non-numeric appId in `install_with` before the registry and the gate, with the same text the hand-off uses,
 and push nothing to the owner. Re-record `install_flow--gate-non-numeric-appid` with no Rust calls.
+
+## Resolution 2026-12-21: fixed in 90.5-02
+
+Re-checked first (D-06): `run_native` still refused after the client gate and the `begin` push, with the quoted
+spelling, so both quirks were real.
+
+`install_with` now refuses a non-numeric appId as its first check (before the target override, the registry, the
+client gate and any push), answering `Invalid appId: <id>`, the hand-off's spelling. The late check in `run_native` is
+gone. `install_flow--gate-non-numeric-appid` was re-recorded with no Rust calls and carries a delta line in
+`install_flow/deltas.json`. `tests/single_flight.rs`
+`an_install_of_a_non_numeric_app_id_is_refused_before_the_gate_the_slot_and_any_push` asserts an empty port log and no
+run slot for `../../x`.

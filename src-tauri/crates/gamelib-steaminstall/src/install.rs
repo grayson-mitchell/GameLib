@@ -627,10 +627,17 @@ pub fn install_with(
     args: &InstallOpArgs,
     new_id: &dyn Fn() -> String,
 ) -> Value {
+    let app_id = args.app_id.as_str();
+    // WR-04 (a TF-19-2 sibling), 90.5-02: the first check, before the target override (which joins the
+    // id into a bridge bottle path), the registry, the client gate and any push to the owner, so a
+    // bad id reaches no path and writes no in-flight push. The spelling is the hand-off's.
+    if !is_numeric_app_id(app_id) {
+        log::warn!("SteamGame: install refused a non-numeric appId");
+        return json!({ "result": error_result(format!("Invalid appId: {app_id}")) });
+    }
     if let Err(result) = check_target_override(ctx, settings, args) {
         return json!({ "result": result });
     }
-    let app_id = args.app_id.as_str();
     let slot = loop {
         let mut reg = locked(registry());
         match reg.get(app_id).cloned() {
@@ -690,15 +697,8 @@ fn run_native(
     if let Some(result) = client.refusal(app_id, "install") {
         return json!({ "result": result });
     }
-    // WR-04 (a TF-19-2 sibling): the target resolve and `read_installed_at_start` below join the id
-    // into `appmanifest_<id>.acf`. The production client gate already refuses a non-digit id; this
-    // keeps any gate that answers ready from reaching a path. It sits after the gate so the recorded
-    // refusal (`install_flow--gate-non-numeric-appid`) is unchanged; moving it before the registry is
-    // the filed todo 2026-12-04-steam-install-non-numeric-appid-pushes-in-flight-and-has-two-spellings.
-    if !is_numeric_app_id(app_id) {
-        log::warn!("SteamGame: install refused a non-numeric appId");
-        return json!({ "result": error_result(format!("Invalid appId: \"{app_id}\"")) });
-    }
+    // The id was checked numeric in `install_with` (WR-04, 90.5-02), so the target resolve and
+    // `read_installed_at_start` below can join it into `appmanifest_<id>.acf`.
 
     // Phase 54: one authenticated lease for the whole run, taken before the target (so the installdir
     // fallback sees an open session) and before the breadcrumb (so a refused install leaves none).
@@ -981,9 +981,9 @@ mod tests {
             refusal_of(json!({
                 "status": "invalid-app-id",
                 "ready": false,
-                "error": "Invalid appId: \"../x\""
+                "error": "Invalid appId: ../x"
             })),
-            Some(json!({ "status": "error", "error": "Invalid appId: \"../x\"" }))
+            Some(json!({ "status": "error", "error": "Invalid appId: ../x" }))
         );
         assert_eq!(
             refusal_of(json!({ "status": "invalid-app-id", "ready": false })),

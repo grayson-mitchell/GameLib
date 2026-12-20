@@ -99,44 +99,10 @@
       "result": {
         "result": {
           "status": "error",
-          "error": "Invalid appId: \"abc\""
+          "error": "Invalid appId: abc"
         }
       },
-      "rust": [
-        {
-          "channel": "steamsvc_ensure_client_ready",
-          "args": [
-            "abc"
-          ],
-          "reply": {
-            "ready": false,
-            "status": "needs-install",
-            "error": "Invalid appId: \"abc\""
-          }
-        },
-        {
-          "channel": "steamlib_session_native",
-          "args": [
-            {
-              "appId": "abc",
-              "token": 1,
-              "op": "begin"
-            }
-          ],
-          "reject": "steamlib_session_native: bad args"
-        },
-        {
-          "channel": "steamlib_session_native",
-          "args": [
-            {
-              "appId": "abc",
-              "token": 1,
-              "op": "end"
-            }
-          ],
-          "reject": "steamlib_session_native: bad args"
-        }
-      ],
+      "rust": [],
       "emits": [],
       "bus": [],
       "opens": [],

@@ -992,7 +992,7 @@ fn a_resume_of_a_non_numeric_app_id_answers_null_and_touches_nothing() {
 }
 
 #[test]
-fn an_install_of_a_non_numeric_app_id_never_resolves_a_target_even_past_a_ready_gate() {
+fn an_install_of_a_non_numeric_app_id_is_refused_before_the_gate_the_slot_and_any_push() {
     let _serial = serial();
     let world = World::new(9213, JobCancel::Honour);
     let ctx = world.ctx();
@@ -1000,16 +1000,16 @@ fn an_install_of_a_non_numeric_app_id_never_resolves_a_target_even_past_a_ready_
     args.app_id = "../../x".to_string();
     let answer = install(&ctx, &world.settings(), &args);
     assert_eq!(status_of(&answer), "error", "{answer}");
+    // 90.5-02: the hand-off's spelling, and the refusal is the first check.
     assert_eq!(
         answer["result"]["error"],
-        json!("Invalid appId: \"../../x\"")
+        json!("Invalid appId: ../../x"),
+        "{answer}"
     );
-    let log = world.log();
     assert!(
-        !log.iter().any(|l| l.starts_with("acquire ")
-            || l == "target"
-            || l.starts_with("steamlib_resume")),
-        "no lease, target resolve or breadcrumb: {log:?}"
+        world.log().is_empty(),
+        "no client gate, push, lease, target resolve or breadcrumb: {:?}",
+        world.log()
     );
-    assert!(run_info("../../x").is_none());
+    assert!(run_info("../../x").is_none(), "no run slot was registered");
 }
