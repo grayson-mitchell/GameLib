@@ -1,0 +1,79 @@
+{
+  "family": "bridge_maintenance",
+  "case": "update--joins-a-live-run",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "update",
+      "input": {
+        "unattended": false,
+        "optInDlc": null,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "done"
+          }
+        ],
+        "terminal": {
+          "driverDone": 0,
+          "rust": "none"
+        },
+        "warnings": [],
+        "abortRegistered": false,
+        "inFlight": true
+      },
+      "rust": [
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": false
+          }
+        },
+        {
+          "channel": "prior_run_settled",
+          "args": []
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

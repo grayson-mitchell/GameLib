@@ -1,0 +1,53 @@
+{
+  "family": "native_orphan",
+  "case": "intel-host-keeps-its-copy",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {
+      "steam_metadata": {
+        "730": {
+          "title": "Oracle Game",
+          "mac_arch": "32"
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "remove_demoted_native_orphan",
+      "input": {
+        "appleSilicon": false
+      },
+      "result": {
+        "warnings": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

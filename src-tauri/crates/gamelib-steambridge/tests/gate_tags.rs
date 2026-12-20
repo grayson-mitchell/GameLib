@@ -26,7 +26,9 @@ use common::{load_family_in, print_line, GOLDEN_ROOT};
 /// `verify_flow` and the bridge uninstall flow `uninstall_flow` (95.3-04), plus the native helper's wire codec
 /// `helper_protocol` (96-01), plus the helper spawn, line handling, relay and registry `helper_spawn` (96-03), plus the helper readiness machine `helper_ready` (96-05), plus the other-session guard and "Play here" kick `other_session` (96-09), plus the per-game bridge bottle lifecycle `bottle_lifecycle` (96-11), plus the bridged Play's launch body `launch_flow` (96-20), plus the bridged session's process monitor and headless watch `session_monitor` (96-23), plus the bottled-Steam launch `bottled_launch` (96.3-01), plus the bottled-Steam process monitor with its waiting-for-Steam state `bottled_monitor` (96.3-05), plus the bottle facts the TS twin keeps `bottled_facts` (96.3-05), plus the bottled-Steam setup `bottled_provision` (96.3-07), plus the bridge launch head `launch_head` (97-01), plus the bridge known fixes `known_fixes` (97-02), plus the head notices `notices` (97-02), plus the direct-launch bridge arm `direct_bridge_verdict` (97-02), plus the ntdll patch vectors `drm_ntdll` (97.1-01), plus the DRM trace grammar `drm_trace` (97.1-02), plus the pure DRM vectors `drm_pure` (97.1-03), plus the clone core `clone` (97.1-04, 97.1-05), plus the Valve client `drm_valve` (97.1-06), plus the lsteamclient component `drm_component` (97.1-07), plus the DRM bottle stage `drm_stage` and restore `drm_restore` (97.1-08), plus the DRM setup `drm_setup` (97.1-09), plus the DRM launch `drm_launch` (97.1-10), plus the overlay's pure vectors `overlay_pure` (97.2-01), plus the overlay's file effects `overlay_files` (97.2-02), plus the overlay attach watch `overlay_watch` (97.2-03), plus the overlay's TCP preparation `overlay_prepare` (97.2-04), plus the bridge session reactions `session_reactions` (97.2-07), plus the bottled-title settings reply `bottle_game_settings` (98.1-07, recorded by the TypeScript `settingsOracle`).
 /// A family added later must be named here too.
-const FAMILIES: [&str; 45] = [
+/// Phase 98.3-01 adds the driver-level `bridge_install`, `bridge_maintenance`, `queue_handoff` and `native_orphan`
+/// families (`golden_orchestrate_families.rs`).
+const FAMILIES: [&str; 49] = [
     "bottle_game_settings",
     "bottle_lifecycle",
     "bottle_remove",
@@ -34,6 +36,8 @@ const FAMILIES: [&str; 45] = [
     "bottled_launch",
     "bottled_monitor",
     "bottled_provision",
+    "bridge_install",
+    "bridge_maintenance",
     "clone",
     "coverage",
     "direct_bridge_verdict",
@@ -54,6 +58,7 @@ const FAMILIES: [&str; 45] = [
     "launch_exe",
     "launch_flow",
     "launch_head",
+    "native_orphan",
     "notices",
     "originals",
     "other_session",
@@ -62,6 +67,7 @@ const FAMILIES: [&str; 45] = [
     "overlay_pure",
     "overlay_watch",
     "place",
+    "queue_handoff",
     "redist_pure",
     "redist_run",
     "remove_all_copies",

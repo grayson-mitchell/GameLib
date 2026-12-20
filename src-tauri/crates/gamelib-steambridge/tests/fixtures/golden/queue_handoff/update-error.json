@@ -1,0 +1,92 @@
+{
+  "family": "queue_handoff",
+  "case": "update-error",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "update",
+      "input": {
+        "frame": {
+          "runToken": "run-1",
+          "mode": "update",
+          "element": {
+            "params": {
+              "appName": "730",
+              "runner": "steam",
+              "path": "/Applications/Steam's",
+              "platformToInstall": "Windows",
+              "installLanguage": "en-US",
+              "sdlList": [
+                ""
+              ],
+              "installDlcs": []
+            }
+          },
+          "answer": {
+            "unattended": true,
+            "optInDlc": null
+          }
+        },
+        "cancel": null
+      },
+      "result": {
+        "settled": {
+          "status": "error"
+        },
+        "warnings": []
+      },
+      "rust": [
+        {
+          "channel": "drive_bridge_update",
+          "args": [
+            {
+              "unattended": true,
+              "optInDlc": null
+            }
+          ]
+        },
+        {
+          "channel": "downloads_run_settled",
+          "args": [
+            {
+              "runToken": "run-1",
+              "result": {
+                "status": "error"
+              }
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

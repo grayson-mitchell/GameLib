@@ -1,0 +1,56 @@
+{
+  "family": "queue_handoff",
+  "case": "cancel-of-an-unknown-run-is-ignored",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "cancel",
+      "input": {
+        "frame": {
+          "runToken": "run-unknown"
+        }
+      },
+      "result": {
+        "settled": null,
+        "warnings": []
+      },
+      "rust": [
+        {
+          "channel": "abort_seen",
+          "args": [
+            false
+          ]
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

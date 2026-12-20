@@ -1,0 +1,71 @@
+{
+  "family": "native_orphan",
+  "case": "native-not-installed",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {
+      "steam_metadata": {
+        "730": {
+          "title": "Oracle Game",
+          "mac_arch": "32"
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "remove_demoted_native_orphan",
+      "input": {
+        "appleSilicon": true
+      },
+      "result": {
+        "warnings": []
+      },
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "730",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "state": "absent"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

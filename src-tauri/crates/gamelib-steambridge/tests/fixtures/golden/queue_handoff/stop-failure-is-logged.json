@@ -1,0 +1,100 @@
+{
+  "family": "queue_handoff",
+  "case": "stop-failure-is-logged",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "router",
+      "input": {
+        "frame": {
+          "runToken": "run-1",
+          "mode": "router",
+          "element": {
+            "params": {
+              "appName": "730",
+              "runner": "steam",
+              "path": "/Applications/Steam's",
+              "platformToInstall": "Windows",
+              "installLanguage": "en-US",
+              "sdlList": [
+                ""
+              ],
+              "installDlcs": []
+            }
+          },
+          "answer": null
+        },
+        "cancel": null
+      },
+      "result": {
+        "settled": {
+          "status": "error"
+        },
+        "warnings": [
+          "downloadsBridgeRun: SteamGame.stop() failed after a handed-off run"
+        ]
+      },
+      "rust": [
+        {
+          "channel": "router_install",
+          "args": [
+            {
+              "path": "/Applications/Steams",
+              "installDlcs": [],
+              "sdlList": [],
+              "platformToInstall": "Windows",
+              "installLanguage": "en-US"
+            }
+          ]
+        },
+        {
+          "channel": "router_stop",
+          "args": [
+            false
+          ]
+        },
+        {
+          "channel": "downloads_run_settled",
+          "args": [
+            {
+              "runToken": "run-1",
+              "result": {
+                "status": "error"
+              }
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
