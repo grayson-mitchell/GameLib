@@ -9,27 +9,25 @@ mod common;
 mod test_fakes;
 
 use std::fs;
+use std::future::{poll_fn, Future};
+use std::pin::pin;
+use std::sync::Arc;
+use std::task::Poll;
 
 use common::{load_family, report, Case};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
+use gamelib_steambridge::orchestrate::cancel::{self, begin};
 use gamelib_steambridge::orchestrate::install::{run_install, RunArgs};
+use gamelib_steambridge::orchestrate::joined::joined;
 use serde_json::{json, Value};
 use test_fakes::{ctx, Fake};
-use tokio_util::sync::CancellationToken;
 
 /// The cases this replay holds: a run whose per-game bottle is already there. 98.3-04 adds provisioning and
 /// removes this selector.
 fn bottle_ready_case(case: &Case) -> bool {
     case.seed_config().is_some_and(|c| c["bottle"] == "ready")
 }
-
-/// Cases that need the per-app cancel registry and the joined flight.
-const NEEDS_THE_REGISTRY: [&str; 3] = [
-    "abort-during-install",
-    "install-waits-for-a-run-tearing-down",
-    "second-install-joins-the-first",
-];
 
 /// A catalogue whose entries are their own keys, as the recorder's `t` answered.
 fn key_catalog() -> Catalog {
@@ -46,6 +44,48 @@ fn key_catalog() -> Catalog {
     let file = json!({ "steam": { "download": { "error": errors } } });
     fs::write(en.join("gamelib.json"), file.to_string()).expect("catalogue");
     Catalog::load(dir.path(), "en")
+}
+
+/// Drives two futures together, always polling `a` first, so two runs take the script in turns.
+async fn both<A: Future, B: Future>(a: A, b: B) -> (A::Output, B::Output) {
+    let (mut a, mut b) = (pin!(a), pin!(b));
+    let (mut first, mut second) = (None, None);
+    poll_fn(|cx| {
+        if first.is_none() {
+            if let Poll::Ready(value) = a.as_mut().poll(cx) {
+                first = Some(value);
+            }
+        }
+        if second.is_none() {
+            if let Poll::Ready(value) = b.as_mut().poll(cx) {
+                second = Some(value);
+            }
+        }
+        if first.is_some() && second.is_some() {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    })
+    .await;
+    (first.expect("first"), second.expect("second"))
+}
+
+/// An earlier run of the title, cancelled and still tearing down, which settles when the script says so.
+async fn prior_run(fake: &Fake, app_id: &str) {
+    let held = begin(app_id);
+    cancel::cancel_app(app_id);
+    let settle = || async {
+        for _ in 0..100 {
+            if fake.next_channel().as_deref() == Some("prior_run_settled") {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        let _ = fake.take("prior_run_settled", Some(json!([])));
+        json!({ "status": "abort" })
+    };
+    joined(app_id, held.token(), settle).await;
 }
 
 async fn replay(case: &Case) -> Vec<String> {
@@ -73,7 +113,30 @@ async fn replay(case: &Case) -> Vec<String> {
         } else {
             app_id.as_str()
         };
-        let answers = vec![run_install(&orchestrate, app, args(), CancellationToken::new()).await];
+        let channels: Vec<Value> = step.rust().iter().map(|e| e["channel"].clone()).collect();
+        if channels.contains(&json!("steaminstall_cancel")) {
+            let app = app.to_string();
+            *fake.on_install.lock().unwrap() = Some(Arc::new(move || {
+                cancel::cancel_app(&app);
+            }));
+        }
+        let run = |held: cancel::Run| {
+            let (orchestrate, args) = (&orchestrate, args());
+            async move { run_install(orchestrate, &held, args).await }
+        };
+        let answers = if input["runs"] == 2 {
+            let (a, b) = both(run(begin(app)), run(begin(app))).await;
+            vec![a, b]
+        } else if channels.contains(&json!("prior_run_settled")) {
+            // The earlier run leads its flight before the new run is begun.
+            let next = async { run(begin(app)).await };
+            vec![both(prior_run(&fake, app), next).await.1]
+        } else {
+            vec![run(begin(app)).await]
+        };
+        if cancel::apps_in_flight().iter().any(|live| live == app) {
+            problems.push("the run did not leave the registry".to_string());
+        }
 
         let expected = step.result();
         if json!(answers) != expected["answers"] {
@@ -118,9 +181,6 @@ async fn every_bottle_ready_install_golden_replays_exactly() {
     let mut compared = 0;
     let mut failures = Vec::new();
     for case in &selected {
-        if NEEDS_THE_REGISTRY.contains(&case.id.as_str()) {
-            continue;
-        }
         let problems = replay(case).await;
         compared += 1;
         if !problems.is_empty() {
@@ -128,10 +188,6 @@ async fn every_bottle_ready_install_golden_replays_exactly() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(
-        compared,
-        selected.len() - NEEDS_THE_REGISTRY.len(),
-        "every selected case but the registry ones is compared"
-    );
+    assert_eq!(compared, selected.len(), "every selected case is compared");
     report("bridge_install", compared, 30);
 }

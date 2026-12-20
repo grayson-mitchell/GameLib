@@ -19,8 +19,8 @@ use gamelib_i18n::Catalog;
 use gamelib_steambridge::head::ports::{EnginePorts, EnsureOutcome, PinFacts, SettingsSource};
 use gamelib_steambridge::install::{FinishArgs, InstallArgs};
 use gamelib_steambridge::orchestrate::ports::{
-    BottleSettings, InstallOps, LeaseAnswer, Leases, PinnedEngines, RemovalRead, RemovalSource,
-    RunEvents, RunVerdicts,
+    BottleSettings, FanOut, InstallOps, LeaseAnswer, Leases, PinnedEngines, RemovalRead,
+    RemovalSource, RunEvents, RunVerdicts,
 };
 use gamelib_steambridge::orchestrate::OrchestrateCtx;
 use serde_json::{json, Value};
@@ -59,8 +59,12 @@ pub struct Fake {
     ids: Mutex<Vec<String>>,
     /// Run when the install op is called, before it answers.
     pub on_install: Mutex<Option<Hook>>,
+    /// Run when the engine download is called, before it answers.
+    pub on_download: Mutex<Option<Hook>>,
     /// A channel whose call panics, standing for a port that does.
     pub panic_on: Mutex<Option<&'static str>>,
+    /// The fan-outs the recorder had no channel for.
+    pub fanned_out: Mutex<Vec<String>>,
 }
 
 impl Fake {
@@ -230,7 +234,12 @@ impl PinnedEngines for Fake {
             "runner": "steam",
             "cancelId": self.id(cancel_id),
         }]);
-        later(match self.take("engine_fallback_ensure", Some(args)) {
+        let reply = self.take("engine_fallback_ensure", Some(args));
+        let hook = lock(&self.on_download).clone();
+        if let Some(hook) = hook {
+            hook();
+        }
+        later(match reply {
             Ok(reply) if reply["ok"] == true => EnsureOutcome::Ready,
             Ok(reply) if reply["aborted"] == true => EnsureOutcome::Aborted,
             Ok(reply) => EnsureOutcome::Failed {
@@ -279,6 +288,26 @@ impl RunEvents for Fake {
         } else {
             self.problem(format!("unexpected status {status} for {app_id}"));
         }
+    }
+}
+
+impl FanOut for Fake {
+    fn cancel_depot_run(&self, app_id: &str) {
+        let _ = self.take("steaminstall_cancel", Some(json!([{ "appId": app_id }])));
+    }
+
+    fn cancel_tracked_ops(&self, app_id: &str) {
+        lock(&self.fanned_out).push(format!("tracked:{app_id}"));
+    }
+
+    fn cancel_provision(&self, cancel_id: &str) {
+        let id = self.id(cancel_id);
+        lock(&self.fanned_out).push(format!("provision:{id}"));
+    }
+
+    fn cancel_engine_download(&self, cancel_id: &str) {
+        let id = self.id(cancel_id);
+        lock(&self.fanned_out).push(format!("engine-download:{id}"));
     }
 }
 
@@ -426,6 +455,7 @@ pub fn ctx(fake: &Arc<Fake>, catalog: Catalog, shutdown: Shutdown) -> Orchestrat
         removal: fake.clone(),
         events: fake.clone(),
         verdicts: fake.clone(),
+        fan_out: fake.clone(),
         catalog: Arc::new(catalog),
         shutdown,
     }

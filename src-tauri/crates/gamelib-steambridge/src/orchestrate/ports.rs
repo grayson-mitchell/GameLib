@@ -30,8 +30,8 @@ pub trait Leases: Send + Sync + 'static {
 
 /// The bridge install ops.
 pub trait InstallOps: Send + Sync + 'static {
-    /// `steambridge_install`. `cancel` is the run's token: the orchestrator cancels the op through
-    /// [`super::ports::FanOut`], and a fill may re-issue that cancel once its op has registered.
+    /// `steambridge_install`. `cancel` is the run's token: the orchestrator cancels the op through [`FanOut`], and
+    /// a fill may re-issue that cancel once its op has registered.
     fn install(
         &self,
         args: InstallArgs,
@@ -81,6 +81,19 @@ pub trait RunEvents: Send + Sync + 'static {
     fn done(&self, app_id: &str) {
         self.status(app_id, "done", None);
     }
+}
+
+/// Where a cancel of a run reaches (`cancel::cancel_app`). Every call is fire and forget, and a call for work
+/// that is not running does nothing or is remembered by the callee.
+pub trait FanOut: Send + Sync + 'static {
+    /// The depot run (`steaminstall_cancel`).
+    fn cancel_depot_run(&self, app_id: &str);
+    /// The tracked ops on the title.
+    fn cancel_tracked_ops(&self, app_id: &str);
+    /// A bottle provision, by its cancel id.
+    fn cancel_provision(&self, cancel_id: &str);
+    /// A pinned-engine download, by its cancel id.
+    fn cancel_engine_download(&self, cancel_id: &str);
 }
 
 /// The two records a run leaves about a title.

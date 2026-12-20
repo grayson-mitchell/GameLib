@@ -6,8 +6,12 @@
 //!
 //! Secret hygiene (T-28-04): no type here derives `Debug`, and a log line holds an appId and fixed words only.
 
+/// One cancel per app (98.3-02).
+pub mod cancel;
 /// The bridge install driver (98.3-02).
 pub mod install;
+/// One depot flight per app (98.3-02).
+pub mod joined;
 /// The seams (98.3-02).
 pub mod ports;
 #[cfg(test)]
@@ -20,7 +24,8 @@ use gamelib_i18n::Catalog;
 
 use crate::head::ports::{EnginePorts, SettingsSource};
 use ports::{
-    BottleSettings, InstallOps, Leases, PinnedEngines, RemovalSource, RunEvents, RunVerdicts,
+    BottleSettings, FanOut, InstallOps, Leases, PinnedEngines, RemovalSource, RunEvents,
+    RunVerdicts,
 };
 
 /// Everything the drivers run against.
@@ -38,6 +43,7 @@ pub struct OrchestrateCtx {
     pub removal: Arc<dyn RemovalSource>,
     pub events: Arc<dyn RunEvents>,
     pub verdicts: Arc<dyn RunVerdicts>,
+    pub fan_out: Arc<dyn FanOut>,
     /// The catalogue the refusal and failure copy is rendered from.
     pub catalog: Arc<Catalog>,
     pub shutdown: Shutdown,
