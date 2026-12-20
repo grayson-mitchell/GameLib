@@ -185,14 +185,22 @@ impl ProgressMapper {
                 }
             }
             JobEventBody::Stage { stage } => {
-                // D-18 (copied): a stage sends `updating` even on a repair or plain install bridge;
-                // only delta jobs emit `stage` today.
-                let context = if stage == "delta_planning" {
-                    STEAM_UPDATE_PLANNING_CONTEXT
+                // The card keeps the status its job kind already set: a repair stays on `repairing`
+                // and a plain install on `installing`, neither with a delta context. Only an update
+                // job shows `updating`, with the planning or committing context. (The recorded
+                // TypeScript sent `updating` for every stage; 90.5-01.)
+                if self.opts.repair {
+                    self.status("repairing", None);
+                } else if self.opts.update {
+                    let context = if stage == "delta_planning" {
+                        STEAM_UPDATE_PLANNING_CONTEXT
+                    } else {
+                        STEAM_UPDATE_COMMITTING_CONTEXT
+                    };
+                    self.status("updating", Some(context));
                 } else {
-                    STEAM_UPDATE_COMMITTING_CONTEXT
-                };
-                self.status("updating", Some(context));
+                    self.status("installing", None);
+                }
             }
             body @ (JobEventBody::Warning { .. } | JobEventBody::HostSummary { .. }) => {
                 match log_line(body) {
