@@ -5,7 +5,6 @@ import { resolve, relative, isAbsolute, sep } from 'path'
 import type { Stores } from 'backend/services/types'
 import { getBottleSteamappsDir, type BottleSettingsDeps } from '../bottle'
 import { getBridgeBottleSettings, type BridgeBottleDeps } from '../bridgeBottle'
-import { bridgeAllowlist } from '../bridge/allowlist'
 
 /**
  * Which Steam client's steamapps root an ACF scan/poll should target.
@@ -142,49 +141,4 @@ export async function resolveInstallRoot(
   }
 
   return null
-}
-
-/**
- * D-UAT-24-02 (core, gap-closure plan 24-17): for a bridge-eligible Steam
- * title, install-state must be AUTHORITATIVE TO THE BRIDGE BOTTLE — a native
- * macOS build and/or a Phase 17 `GameLibSteam` bottle install must NOT
- * satisfy is_installed for that appId, because Play routes a bridge-eligible
- * title through the bridge launch path regardless of where a non-bridge copy
- * lives. Without this, a bridge-eligible game "installed" only natively or
- * in the Phase 17 bottle shows Play, Play routes to the bridge, and the
- * bridge bottle doesn't contain the game — dead-ending at "steam bridge not
- * available" (hardware-confirmed: Avernum 6 / Hoard, 24-UAT.md).
- *
- * Mirrors games.ts's `isBridgeEligible()` composition — `isBottleEligible()`
- * (isMac + mac_arch==='32' OR (platformsCaptured===true AND
- * is_mac_native===false)) AND `bridgeAllowlist.has(appId)` — reading
- * `steamMetadataStore` directly rather than importing games.ts, so the
- * existing library.ts <-> games.ts import cycle is not deepened.
- *
- * DELIBERATELY EXCLUDES games.ts's `bridgeFailedThisSession` — that set is
- * module-scoped/transient/unexported session state (a single recoverable
- * bridge failure), not durable eligibility. Importing it would deepen the
- * cycle, and a transient session failure must never permanently flip
- * install-state (which the Rust owner persists) — only the DURABLE
- * eligibility signal (allowlist + mac + arch) belongs here.
- *
- * Never throws on a missing metadata cache entry — `meta` is undefined for
- * an app never fetched, in which case the mac/arch gate is false and this
- * returns false (falls through to the existing native/bottle precedence).
- */
-export function isBridgeAuthoritativeForInstallState(
-  deps: SteamStoresDeps,
-  appIdStr: string
-): boolean {
-  if (!isMac) return false
-  if (!bridgeAllowlist.has(appIdStr)) return false
-  const meta = deps.stores.steam.steamMetadataStore.get(appIdStr)
-  if (meta?.mac_arch === '32') return true
-  // Quick task 260816-hdg PIN — this gate deliberately keeps the raw read and
-  // must NOT be routed through depotSignalCaptured. It asks the MAC question,
-  // and a pre-D-17 residue entry genuinely did capture its mac answer;
-  // narrowing here would de-route bottle/bridge-eligible games for a fact the
-  // cache already knows. A source assertion in metadataCapture.test.ts holds
-  // this line in place so it cannot be silently "corrected" later.
-  return meta?.platformsCaptured === true && meta?.is_mac_native === false
 }

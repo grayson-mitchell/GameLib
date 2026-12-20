@@ -95,64 +95,6 @@ function parserTable(
   })
 }
 
-const RESULT_DONE = { status: 'done' }
-const RESULT_FULL = {
-  status: 'error',
-  error: 'The Steam download failed.',
-  deferredToSetup: false,
-  installdirFallbackUsed: false,
-  errorAction: 'retry',
-  handedOffToSteam: false
-}
-const NOTICE = {
-  appName: '400',
-  reason: 'known-bad',
-  knownBadReason: 'drm-wrapped',
-  missingSymbols: ['SteamAPI_Init'],
-  route: 'bottle',
-  userRoute: null
-}
-
-parserTable(
-  'parseInstallAnswer',
-  replies.parseInstallAnswer,
-  'steamlaunch_install',
-  [
-    { result: RESULT_DONE, nativeOrphan: false },
-    { result: RESULT_FULL, nativeOrphan: true },
-    { route: 'bridge', forceWindowsViaBottle: false, nativeOrphan: false },
-    { route: 'bridge', forceWindowsViaBottle: true, nativeOrphan: true }
-  ],
-  [
-    { result: RESULT_DONE },
-    { result: { status: 'ok' }, nativeOrphan: false },
-    { result: { ...RESULT_DONE, extra: 1 }, nativeOrphan: false },
-    { result: { status: 'error', errorAction: 'later' }, nativeOrphan: false },
-    { route: 'native', forceWindowsViaBottle: false, nativeOrphan: false },
-    // 96.3-13: the install wire has no bottle route, no notice and no bottle target (they are Rust's terminals now).
-    { route: 'bottle', forceWindowsViaBottle: false, nativeOrphan: false },
-    {
-      route: 'bridge',
-      forceWindowsViaBottle: false,
-      notice: null,
-      nativeOrphan: false
-    },
-    {
-      route: 'bridge',
-      forceWindowsViaBottle: false,
-      nativeOrphan: false,
-      notice: { ...NOTICE, forceWindowsViaBottle: true }
-    },
-    {
-      route: 'bridge',
-      forceWindowsViaBottle: false,
-      nativeOrphan: false,
-      targetSteamappsDir: '/bottle/steamapps'
-    },
-    { route: 'bridge', forceWindowsViaBottle: false }
-  ]
-)
-
 parserTable(
   'parseEnrichAnswer',
   replies.parseEnrichAnswer,

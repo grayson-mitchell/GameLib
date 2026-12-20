@@ -1204,7 +1204,8 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  * TS Stop; measured 150.
  */
 // 98.3-12 (2026-12-21): 150 -> 148, the TS 32-bit recovery is deleted with its tests; measured 148.
-const PHASE_97_ROWS_FLOOR = 148
+// 98.3-13 (2026-12-21): 148 -> 108, the TS bridge install route's rows left the four schedules with their code; measured 108.
+const PHASE_97_ROWS_FLOOR = 108
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

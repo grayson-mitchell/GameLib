@@ -58,3 +58,21 @@ A fresh worktree also needs `pnpm build:sidecar-sea`, `pnpm exec vite build` and
 
 - `cargo clippy --bin gamelib-shell --tests -- -D warnings` fails on `engine_dispatch.rs` `build_ctx` (too_many_arguments, 8/7).
   98.3-12 did not touch the file; with that lint allowed the run is clean.
+
+## Found by 98.3-13
+
+Dead TypeScript left after the bridge install route went. knip does not report any of it (tests import it, or it is an
+interface member), so 98.3-13 left it outside the four file groups its plan named.
+
+- `steam/library/acfState.ts` has no production importer. It is the only caller of `removePerGameBridgeBottle`, so
+  `bridgeBottleLifecycle.ts`, `enginewine/bottles.removeBridgeBottle` and the `engine_bottle_remove_bridge` sender survive
+  only through it (with `safeSteamRemove.ts` and `safety/rustSafety.ts` behind them).
+- `gameSessionState.markBridgeFailedThisSession` and the `nativeInstallsInFlight` table have no production caller, and
+  `mirror.bridgeFailedHas` no reader.
+- `SteamSessionShim.acquireAuthenticated` has no caller (98.3-14 owns the lease side).
+- `isAppleSiliconMac` has no production reader.
+- `twin.ts` exports read only inside the file or by tests: `isNonCrossover`, `buildFallbackGameSettings`,
+  `readBottleEngineMarkerKind`, `readBottleEngineMarkerSummary`, `isPinnedEngineInstalled`, `parseEngineOverride`.
+- Frontend comments in `engineFilter.ts` and `steamBottleDefaults.ts` still name the deleted `provisionBridgeBottle`.
+- In the shell, the `steambridge_install_finish` wire and `install::finish` stay (98.3-15 retires the wire); nothing
+  settles an owed record on sidecar EOF any more.

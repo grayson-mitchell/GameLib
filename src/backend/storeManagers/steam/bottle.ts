@@ -42,22 +42,6 @@ export const DEFAULT_BRIDGE_BOTTLE_NAME = 'GameLibSteamBridge'
 //   CX_ROOT           = dirname(<bin dir>)  (.../SharedSupport/CrossOver)
 const wineserverIn = (binDir: string): string => join(binDir, 'wineserver')
 
-export const CROSSOVER_MISSING = 'crossover-missing' as const
-/** D-12: `cxbottle --create` exceeded its cap (for example an expired trial dialog). */
-export const CROSSOVER_CREATE_TIMEOUT = 'crossover-create-timeout' as const
-/**
- * 59-REVIEW WR-02: `cxbottle --create` exited (or threw) without producing cxbottle.conf. A
- * non-timeout create failure is how a broken CrossOver most often shows itself, and D-09 routes a
- * broken CrossOver to the built-in engine (the fallback condition itself lives in
- * installBridgeGame).
- */
-export const CROSSOVER_CREATE_FAILED = 'crossover-create-failed' as const
-/**
- * 59-REVIEW CR-01: bottle creation was cancelled (install abort / quit). Not a failure: the caller
- * must not fall back to another engine.
- */
-export const PROVISION_ABORTED = 'provision-aborted' as const
-
 /**
  * GAP-17-PFX86-PATH: the CrossOver `win10` bottle template does not
  * guarantee a 64-bit prefix. A 32-bit (`win32`) prefix has NO
@@ -295,9 +279,4 @@ export type BottleSettingsDeps = {
     SteamBottle,
     'getSteamBottleSettings' | 'resolveCrossoverWine'
   >
-}
-
-/** The bottle slice the Steam engine deps add to the generic engine services (66.3-15). */
-export type SteamEngineBottle = {
-  steamBottle: Pick<SteamBottle, 'persistedWineBins' | 'resolveCrossoverWine'>
 }

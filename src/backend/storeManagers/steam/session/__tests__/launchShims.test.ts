@@ -41,27 +41,6 @@ const CASES: ReadonlyArray<{
     reply: false
   },
   {
-    name: 'steamlaunchInstall',
-    call: (rust) =>
-      shims.steamlaunchInstall(rust, '400', {
-        path: '/Steam',
-        platformToInstall: 'Windows',
-        steamForceWindowsViaBottle: true
-      }),
-    channel: 'steamlaunch_install',
-    args: [
-      {
-        appId: '400',
-        args: {
-          path: '/Steam',
-          platformToInstall: 'Windows',
-          steamForceWindowsViaBottle: true
-        }
-      }
-    ],
-    reply: { result: { status: 'done' }, nativeOrphan: false }
-  },
-  {
     name: 'steamlaunchEnrich',
     call: (rust) => shims.steamlaunchEnrich(rust, '400'),
     channel: 'steamlaunch_enrich',

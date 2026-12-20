@@ -679,7 +679,8 @@ const SELF = join(__dirname, 'steamBridgeInstallPortComplete.test.ts')
 // 98.3-07 (2026-12-21): 1172 -> 1171, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 1171.
 // 98.3-10 (2026-12-21): 1171 -> 1163, the TS Stop surface and its recorder are deleted with their tests (`kill` is native); measured 1163.
 // 98.3-12 (2026-12-21): 1163 -> 1156, the TS 32-bit recovery is deleted with its tests; measured 1156.
-const SCANNED_FILES_FLOOR = 1156
+// 98.3-13 (2026-12-21): 1156 -> 1143, the TS bridge install route is deleted with its tests; measured 1143.
+const SCANNED_FILES_FLOOR = 1143
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

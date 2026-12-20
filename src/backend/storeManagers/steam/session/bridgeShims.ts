@@ -1,99 +1,19 @@
-import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_STEAMBRIDGE_BOTTLE_DISCARD,
-  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
-  RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
-  RUST_STEAMBRIDGE_DRM_PREFETCH,
-  RUST_STEAMBRIDGE_HELPER_HOSTING,
-  RUST_STEAMBRIDGE_INSTALL,
-  RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
-  RUST_STEAMBRIDGE_SESSION_PHASE,
-  type RustInvokeChannel
-} from 'common/types/sidecarTransport'
+import { RUST_STEAMBRIDGE_HELPER_HOSTING } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /**
- * The typed async shims over Rust's Steam bridge install ops (`gamelib-steambridge`, Phase 95). The bridge install
- * path moves into Rust across Phases 95 to 97; the TypeScript that survives until its own slice ports (the bridge launch
- * branch, the bridge queue hooks) reaches it only through these.
+ * The typed async shim over Rust's one Steam bridge op the sidecar still asks (`gamelib-steambridge`, Phase 95). The
+ * bridge install, its bottle provision and its engine facts are Rust's own (98.3), so their shims are deleted
+ * (98.3-13).
  *
- * Each shim is exactly one returned typed `requestRustInvoke(RUST_STEAMBRIDGE_*)` call (the 86 shape rule, enforced by
- * `steamServicesShimSchedule.test.ts`): no second call, no statement before it, arguments built only from the shim's
- * parameters. A rejection from Rust propagates; whether to fail soft is the caller's. Before the shell's boot every
- * channel answers `steambridge:not-ready`.
+ * The shim is exactly one returned typed `requestRustInvoke(RUST_STEAMBRIDGE_*)` call (the 86 shape rule, enforced by
+ * `steamServicesShimSchedule.test.ts`): no second call, no statement before it. A rejection from Rust propagates;
+ * whether to fail soft is the caller's. Before the shell's boot the channel answers `steambridge:not-ready`.
  *
- * A shim answers `Promise<unknown>`, the type of the transport; `bridgeReplies.ts` holds the narrower each caller reads
- * the reply through, which fails closed. No timer, no handle and nothing at load (the sidecar exit contract). The crate
+ * It answers `Promise<unknown>`, the type of the transport; `bridgeReplies.ts` holds the narrower the caller reads the
+ * reply through, which fails closed. No timer, no handle and nothing at load (the sidecar exit contract). The crate
  * never calls TS (D-03): nothing here is a listener.
  */
-
-/** The one object a channel takes, as its zod tuple types it. */
-type OpArgs<C extends RustInvokeChannel> = RustInvokeArgsOf<C>[0]
-
-/**
- * The creation of one app's own per-game bridge bottle in Rust (96.1-07; `steambridge_bottle_provision`): the CrossOver
- * `cxbottle --create` or a pinned fallback engine's create, the post-create kill and the engine marker, all Rust's. The
- * facts the crate cannot read itself ride as data (`fallbackSettings`, built-in arm only; `hintWineBins`). Answers `{ status, errorCode?,
- * error?, createdHere? }`; `parseBottleProvisionReply` narrows it. Its one caller is `provisionBridgeBottle`, for
- * `bridgeInstallDriver.ts`, until 96.4 ports the install driver.
- */
-export async function steambridgeBottleProvision(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_PROVISION>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_PROVISION, [args])
-}
-
-/**
- * Ends a running provision by its cancel id (96.1-07; `steambridge_bottle_provision_cancel`), answering `{ cancelled }`.
- * `provisionBridgeBottle` sends it when the install's `AbortSignal` aborts mid-call, until 96.4 ports the install driver.
- */
-export async function steambridgeBottleProvisionCancel(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL, [
-    args
-  ])
-}
-
-/**
- * Discards a bottle this process created for an install that was then aborted (96.1-07; `steambridge_bottle_discard`),
- * answering `{ removed }`; Rust removes only a bottle one of its provisions made. `discardNewBridgeBottle` is its one
- * caller, for `bridgeInstallDriver.ts`, until 96.4 ports the install driver.
- */
-export async function steambridgeBottleDiscard(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_DISCARD>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_DISCARD, [args])
-}
-
-/**
- * Runs a game's whole bridge install in Rust (95.2: the depot install, the redistributable pass, the shim placement and
- * the DRM prefetch decision). Exactly one of `bottleSettings` and `redistSkipped` is sent; the bottle is never an
- * argument. Answers `{ result, drmPrefetch }`; `parseBridgeInstallReply` narrows it and fails closed to an install
- * error with no prefetch. The run is unbounded (it outlasts the long ceiling), so a caller that wants it ended calls
- * `steaminstall_cancel` by app id. The bridge install driver (95.2-15) calls it.
- */
-export async function steambridgeInstall(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_INSTALL>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_INSTALL, [args])
-}
-
-/**
- * Sends the owed finish of a bridge install once the TS DRM tail has run (95.2). Answers `{ sent: true }`;
- * `parseInstallFinishReply` narrows it and answers false for anything else. The bridge install driver (95.2-15) calls it.
- */
-export async function steambridgeInstallFinish(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_INSTALL_FINISH>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_INSTALL_FINISH, [args])
-}
 
 /**
  * Asks Rust whether any native helper is hosting a bridged game (96-17; `steambridge_helper_hosting`). Takes no argument and
@@ -104,51 +24,4 @@ export async function steambridgeHelperHosting(
   rust: RustInvokeDeps
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_HELPER_HOSTING, [])
-}
-
-/**
- * Asks Rust which phase one app's bridged session is in (96.2-12; `steambridge_session_phase`): the crate's session registry
- * is the one record of it. Answers `{ phase: 'starting' | 'running' | null }`, `null` for an app with no session;
- * `parseSessionPhaseReply` narrows it. `appId` must be a Steam appId (one to ten digits): the crate answers
- * `steambridge_session_phase:bad-args` for anything else, so a caller that holds a non-Steam id must not ask. The sync
- * readers of the TypeScript bridge state (96.2-18) await it once the bridge monitor is Rust's, until 97 takes the engine
- * facts of the 97 head (`engine/steamEngineDeps.ts`) into Rust.
- */
-export async function steambridgeSessionPhase(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_SESSION_PHASE>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_SESSION_PHASE, [args])
-}
-
-/**
- * The DRM mode's install-time warm-up in Rust (97.1-11; `steambridge_drm_prefetch`, D-15): the CrossOver allowlist, the
- * compatibility runner, the Steam client component and the Valve client, so the first Play only stages the bottle. It is its
- * own op, separate from install and update. `{ appId, drmWrapper?, cegMarkers }` is the decision the install, update and
- * verify ops answered as `drmPrefetch`; the app folder is the shell's own and never an argument. Answers `{ status: 'ok' |
- * 'not-applicable' | 'error', step?, cause? }`; `parseDrmPrefetchReply` narrows it. The channel is unbounded (the downloads
- * are long). The install driver (`bridgeInstallDriver.ts`) calls it
- * until 98.
- */
-export async function steambridgeDrmPrefetch(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_DRM_PREFETCH>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_DRM_PREFETCH, [args])
-}
-
-/**
- * Asks Rust for the composed bridge bottle settings of one Steam app (97.3-12; `steambridge_bridge_bottle_settings`): the
- * wine its bottle runs under now, the runner the head registered first, then the registered non-CrossOver engine, then
- * stock CrossOver. Resolves `{ live, settings }`, `live` true when a runner or engine is registered; `parseBridgeBottleSettingsReply`
- * narrows it. `appId` must be a Steam appId (one to ten digits): Rust answers `steambridge_bridge_bottle_settings:bad-args`
- * for anything else. The wine tools, the engine deps and the install driver are its callers until 98.
- */
-export async function steambridgeBridgeBottleSettings(
-  rust: RustInvokeDeps,
-  appId: string
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS, [
-    { appId }
-  ])
 }

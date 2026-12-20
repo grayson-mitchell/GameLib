@@ -46,12 +46,7 @@ interface CensusFile {
 }
 
 const CENSUS: CensusFile[] = [
-  {
-    file: 'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
-    plain: ['gamelib:steam.engine.downloadFailed'],
-    escaped: [],
-    inert: []
-  },
+  // 98.3-13 (2026-12-21): the `steam/engine/pinnedEngine.ts` entry (1 plain call) is deleted with the file.
   // 94-30: the `src/backend/humble/expirationAlerts.ts` entry is deleted with the file (the expiration alerts are Rust's).
   // 93-21: the `src/backend/downloadmanager/utils.ts` entry is deleted with the file (the queue's install notices are Rust's).
   // 98.2-20 (2026-12-20): the `sidecar/installFlowRegistration.ts` entry is gone with its last options-carrying call (the move's
@@ -188,7 +183,7 @@ function walkSteam(dir: string, out: string[]): void {
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
   // 98.2-13 (2026-12-19): 2 -> 1 escaped, the import's settings-save dialog left with the TS import.
-  it('the table holds 1 plain, 1 escaped and 2 inert calls', () => {
+  it('the table holds 0 plain, 0 escaped and 2 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -209,7 +204,8 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       // 98-11 (2026-12-18): 3 files, 2 inert; gamedetails/dispatch.ts (launch.default, 1 inert) is deleted with getLaunchOptions.
       // 98.1 review WR-01 (2026-12-19): 2 escaped; importGame's settings-not-saved ERROR frame is added.
       // 98.2-20 (2026-12-20): 2 files, 0 escaped; the move's error dialog is Rust's.
-    }).toEqual({ files: 2, plain: 1, escaped: 0, inert: 2 })
+      // 98.3-13 (2026-12-21): 1 file, 0 plain; the pinned-engine download's notice left with the TS bridge install route.
+    }).toEqual({ files: 1, plain: 0, escaped: 0, inert: 2 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

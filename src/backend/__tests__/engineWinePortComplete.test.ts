@@ -484,7 +484,9 @@ const ENGINE: SliceSpec = {
     'src/backend/enginewine/deadline.ts',
     'src/backend/enginewine/__tests__/deadline.test.ts',
     'src/backend/storeManagers/steam/engine/bridgeDeadline.ts',
-    'src/backend/storeManagers/steam/__tests__/bridgeDeadline.test.ts'
+    'src/backend/storeManagers/steam/__tests__/bridgeDeadline.test.ts',
+    // 98.3-13 (2026-12-21): the TS bridge install route is deleted; the bottle preparation is Rust's (`orchestrate`).
+    'src/backend/storeManagers/steam/engine/prepareBottle.ts'
   ],
   kept: [
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/launch',
@@ -498,8 +500,8 @@ const ENGINE: SliceSpec = {
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/fallback',
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/state',
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/switch',
-    'src-tauri/crates/gamelib-engine/tests/fixtures/vectors',
-    'src/backend/storeManagers/steam/engine/prepareBottle.ts'
+    'src-tauri/crates/gamelib-engine/tests/fixtures/vectors'
+    // 98.3-13 (2026-12-21): `steam/engine/prepareBottle.ts` moved to the deleted list above.
     // 92.3-20: `launcherOverlayCensus.test.ts` left this list; it read only `launchAdapters.ts`, which is deleted.
     // 98.3-10: `managerOverlayCensus.test.ts` left it too; it read only the Epic router's stop(), which is deleted.
   ],
@@ -726,24 +728,16 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
     'readBottleEngineMarkerSummary',
     'isPinnedEngineInstalled',
     'ENGINE_PINS',
-    'pinById',
     'isNonCrossover',
     'crossoverBinDirSync',
     'parseEngineOverride'
   ]),
   ...rowsOf(`${ENGINEWINE}/bottles.ts`, 'shim', [
-    'prepareBottleForEngine',
     // 95.1-15: the one-call shim of the bridge bottle removal op (`RUST_ENGINE_BOTTLE_REMOVE_BRIDGE`); its caller is
     // `steam/bridgeBottleLifecycle.ts`. Scheduled with `deletedBy: 96`.
     'removeBridgeBottle'
   ]),
-  ...rowsOf(`${ENGINEWINE}/decision.ts`, 'shim', [
-    'decideLaunchEngine',
-    'decideCreationEngine',
-    'resolveCrossoverBinDir'
-  ]),
-  ...rowsOf(`${ENGINEWINE}/runTool.ts`, 'shim', ['cancelRunTool']),
-  ...rowsOf(`${ENGINEWINE}/fallback.ts`, 'shim', ['ensureFallbackEngine'])
+  ...rowsOf(`${ENGINEWINE}/decision.ts`, 'shim', ['resolveCrossoverBinDir'])
 ]
 
 /** D-23: the ten resolvers, all native since 98.1-14, so none may come back. */
@@ -761,8 +755,7 @@ const D24_BRIDGE_HELPERS: readonly string[] = [
   'readBottleEngineMarkerKind',
   'readBottleEngineMarkerSummary',
   'isPinnedEngineInstalled',
-  'ENGINE_PINS',
-  'pinById'
+  'ENGINE_PINS'
 ]
 
 /** D-24: the write-through view (the selection read; the bridge deadline callbacks view left in 96.2-20). */
@@ -866,13 +859,15 @@ describe('engineWineSurvivors', () => {
   // 98.2-13 (2026-12-19): 27 -> 24 rows (the import's three twins are deleted with the TS import).
   // 98.3-10 (2026-12-21): 24 -> 21 rows (the bottle wineserver kill and launch settings shims and the `engineKeyFor` twin go with
   // the TS Stop).
-  it('the table holds 21 rows, none of them naming a wiring helper (anti-vacuity)', () => {
+  // 98.3-13 (2026-12-21): 21 -> 15 rows (the bottle preparation, the two engine decisions, the pinned-engine cancel and
+  // fallback download shims and the `pinById` twin go with the TS bridge install route).
+  it('the table holds 15 rows, none of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      21
+      15
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(21)
+    expect(EXPECTED_SURVIVORS).toHaveLength(15)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual([])
@@ -952,9 +947,10 @@ describe('engineWineSurvivors', () => {
       // 98.1-14: 9 -> 8 (`sidecar/engineWineResolvers.ts` is deleted with `callTool`; measured 8), then 8 -> 7
       // (`enginewine/toolSettings.ts` is deleted; measured 7).
       // 98.3-10: 7 -> 6 (`enginewine/launch.ts` is deleted; measured 6).
+      // 98.3-13: 6 -> 4 (`enginewine/fallback.ts` and `enginewine/runTool.ts` are deleted; measured 4).
       'engineWineSurvivors files naming a channel constant',
       naming.length,
-      6
+      4
     )
     expect(
       unscheduledChannelFiles(
@@ -985,9 +981,10 @@ describe('engineWineSurvivors', () => {
       // shims; measured 11).
       // 98.2-11: 11 -> 10 calls (the per-game bottle removal shim lost its caller with the TS uninstaller; measured 10).
       // 98.3-10: 10 -> 8 calls (`killBottleWineServerWith` and `getLaunchSettings`; measured 8).
+      // 98.3-13: 8 -> 3 calls (the bottle preparation, the two decisions, the cancel and the fallback download; measured 3).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      8
+      3
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)

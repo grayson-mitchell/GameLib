@@ -124,7 +124,8 @@ import * as ts from 'typescript'
 // 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native): `gamedetails/dispatch.ts`, `gameDetailsFlowRegistration.ts`,
 // `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
 // 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
-const BACKEND_FILES_FLOOR = 279
+// 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
+const BACKEND_FILES_FLOOR = 266
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const
@@ -164,7 +165,6 @@ interface ScheduleRow extends Omit<ShimRow, 'shape'> {
 }
 
 const SESSION_FILE = 'src/backend/storeManagers/steam/gameSessionState.ts'
-const LIBRARY_SHIMS = `${MIRROR_DIR}/libraryShims.ts`
 const SESSION_SHIMS = `${MIRROR_DIR}/sessionShims.ts`
 const D30 =
   'D-30/D-07: survives because its callers are later-phase TS, which ports them and then deletes it'
@@ -196,43 +196,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // `steam/state.ts`, the boot wiring and the router layer 98 cuts over.
     // 98-03 (2026-12-18): 98 -> 98.5: a mirror whose readers are the boot wiring (`sidecar/bootstrap.ts`, `sidecar/handlers.ts`) and `steam/state.ts`; mirrors and the wiring that feeds them are 98.5
     deletedBy: 98.5
-  },
-  // 98.3-12 (2026-12-21): the `registerSteamMacArchVerdictListener` row (89-15, D-27) is deleted with `mirror/oneWayFrames.ts`:
-  // the 32-bit offer is the shell's (98.3-11). The other 89-15 listener, the adoption state one, went in 90.2-25.
-  // 89-16 (D-01, D-02, D-10): the install and resume field groups' TS writers are typed async shims over the owner. Each
-  // sends one call and applies the `{ rev, entry }` reply to the mirror before it resolves. 90-03 (D-07): each is deleted
-  // in the phase that ports its last TS caller (resume 90.1, install clear 90.2 `games.ts`, bridge installed (deleted 95.2-16, the Rust
-  // install op flips it in process), bridge uninstalled 95 `bridgeInstallState.ts`, uninstall observe 96, below).
-  // 90.1-26 (2026-12-04): `steamlibResume` is deleted with its last caller, `library/resumeBreadcrumbs.ts` (the resume
-  // breadcrumb is gamelib-steaminstall's, which calls the owner in-process), as 90.1-03 scheduled.
-  {
-    name: 'steamlibInstallClear',
-    file: LIBRARY_SHIMS,
-    shape: 'apply-shim',
-    channel: 'RUST_STEAMLIB_INSTALL_CLEAR',
-    usedBy: ['src/backend/storeManagers/steam/router/steamRouter.ts'],
-    // 90.2-14 (ruling 4, D-07): 90.2 -> 98. games.ts dies in 90.2, but the router's non-routed forceUninstall member calls
-    // it (90.2-24, "steamlibInstallClear and its log"), and ruling 4 schedules those members for 98.
-    // 98-03 (2026-12-18): 98 -> 98.3: called by the router's forceUninstall member, whose last caller is `library/macArch.ts` (the 32-bit reinstall, 98.3; `launchrust/runner.ts` is 98.2)
-    deletedBy: 98.3
-  },
-  {
-    name: 'steamlibUninstallObserve',
-    file: LIBRARY_SHIMS,
-    shape: 'apply-shim',
-    channel: 'RUST_STEAMLIB_UNINSTALL_OBSERVE',
-    usedBy: ['src/backend/storeManagers/steam/library/uninstallPolling.ts'],
-    // 90.1-03 (D-07): 90.1 -> 96. Its caller is `pollUninstallOnce` (uninstallPolling.ts), which outlives 90.1: after
-    // `gameInstall.ts`, `gameUninstall.ts` and `removeAllCopies.ts` go, it is called by the install route shell (90.2),
-    // the bridge uninstall half (95) and the bottle uninstall half and relocated remove-all sweep (`uninstallBottle.ts`,
-    // 96), which is last.
-    //
-    // 96.3-18 (D-03, D-06): 96.4 -> 98. The importer pass finds one caller, `pollUninstallOnce` (uninstallPolling.ts:41), and
-    // its one non-test importer is bottleInstallRoute.ts:162 (`removeDemotedNativeOrphan`, the router's install member's
-    // pre-step): `uninstallBottle.ts` and the install route shell are gone (96.3-17, 90.2), so the router (98) is the last
-    // caller.
-    // 98-03 (2026-12-18): 98 -> 98.3: `pollUninstallOnce` is called by `removeDemotedNativeOrphan` in `bottleInstallRoute.ts`, the bridge install route, 98.3
-    deletedBy: 98.3
   },
   // 89-17 (D-10, D-13): the last library writers outside the Mac arch group. The enrichment hands the owner what Rust
   // assembled and it merges by field group; the reconcile is the boot, focus, after-Refresh and restore-local
@@ -269,6 +232,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // and mirror/sessionShims.ts, both in the launch head's session state; the launch head (97) is the last caller.
     // 97.3-16 (D-03): 97 -> 98. gameSessionState.ts's `markBridgeFailedThisSession` is called by `bridgeInstallDriver.ts` (98).
     // 98-03 (2026-12-18): 98 -> 98.3: `markBridgeFailedThisSession` is called by `bridgeInstallDriver.ts`, 98.3
+    // 98.3-13 (2026-12-21): `bridgeInstallDriver.ts` is deleted. The shim survives, called by
+    // `gameSessionState.markBridgeFailedThisSession`, which has no production caller now (dead TS; 98.3-16 re-dates or deletes).
     deletedBy: 98.3
   },
   // 89-19 (D-03 group 3, D-24, D-31): the update-state cache is the owner's. `detectSteamUpdates` keeps the ACF read, the
@@ -299,6 +264,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'the native install in flight, joined to the Rust session flag (89-18); the TS install flow holds its promise',
     // 95-04 (D-06): 95 -> 101, differing from the 98 the plan's table gave. The raw importer pass finds live readers past 98: libraryShims.ts's reconcileCalls (steamlibReconcile, 101) reads .keys(), beside refreshShim.ts (98), installFlight.ts and bridgeLaunchUpdateGate.ts (96); never retire early.
+    // 98.3-13 (2026-12-21): `libraryShims.ts` and `installFlight.ts` are deleted; the member survives in `gameSessionState.ts`
+    // with no production writer or reader left (dead TS).
     deletedBy: 101
   },
   // D-30/D-07: the poll controls. The polls run in Rust; these start, stop and read them for callers that are later-phase TS.
@@ -715,7 +682,8 @@ describe('steamLibShimSchedule', () => {
       // 98.3-10 (2026-12-21): 2 -> 1, `isDelegatedInstallPolling` is deleted with the TS Stop.
     ).toHaveLength(1)
     // 98.3-12 (2026-12-21): 9 -> 7, the listener and Mac arch shim rows are deleted; the schedule holds seven.
-    expect(SCHEDULE.length).toBeGreaterThanOrEqual(7)
+    // 98.3-13 (2026-12-21): 7 -> 5, the install-clear and uninstall-observe rows are deleted; the schedule holds five.
+    expect(SCHEDULE.length).toBeGreaterThanOrEqual(5)
   })
 
   // One loop per check rather than `it.each`, so an empty list does not trip jest's empty-table refusal.
@@ -775,25 +743,14 @@ describe('steamLibShimSchedule', () => {
   it("holds the apply-shims 89-16 to 89-19 schedule, each deleted by its last caller's phase (re-scheduled 90-03 and 90.1-03, D-07)", () => {
     const rows = SCHEDULE.filter(isApplyShim)
     // 90.2-25: steamlibApplyEnrichment is deleted with gameMetadata.ts (the Rust enrichment applies in process).
-    expect(rows.map((r) => r.name).sort()).toEqual([
-      'steamlibBridgeFailed',
-      'steamlibInstallClear',
-      'steamlibUninstallObserve'
-    ])
+    expect(rows.map((r) => r.name).sort()).toEqual(['steamlibBridgeFailed'])
     // 2026-12-10 (95.3-18): steamlibUpdateInvalidate is deleted (95.3-17 removed its last caller; the channel retires in 95.3-20).
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       // 96.4-04: 96.4 -> 97, the launch head's session state is the last caller.
       // 97.3-16: 97 -> 98, `bridgeInstallDriver.ts` is the last caller.
       // 98-03 (2026-12-18): 98 -> 98.3, `bridgeInstallDriver.ts` (98.3) is the last caller.
-      steamlibBridgeFailed: 98.3,
-      // 90.2-14 (D-07): the router's forceUninstall (ruling 4, 98); the i386 listener's consumer (96); moveNative.ts's
-      // reconcile collaborator (ruling 7, 101).
-      // 98-03: 98 -> 98.3, the router's forceUninstall is last called by the 32-bit reinstall in `library/macArch.ts`.
-      steamlibInstallClear: 98.3,
-      // 96.3-18: the uninstall observe (`pollUninstallOnce`, whose one caller is the router's install pre-step) is a 98 row.
-      // 98-03: 98 -> 98.3, the bridge install route's pre-step. 98.3-12: the mac arch shim's row is deleted.
-      // 98.2-20 (2026-12-20): `steamlibReconcile` is deleted with installReconcile.ts (the diff's callers are Rust's).
-      steamlibUninstallObserve: 98.3
+      // 98.3-13 (2026-12-21): the `steamlibInstallClear` and `steamlibUninstallObserve` rows are deleted with their file.
+      steamlibBridgeFailed: 98.3
     })
   })
 

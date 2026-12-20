@@ -657,8 +657,6 @@ pub(crate) fn start_reader(
         on_sidecar_eof_cancel_jobs();
         // Phase 90.1 (90.1-19, D-19): no caller remains for a Steam install run or op either; cancel every one (no wait).
         on_sidecar_eof_cancel_installs();
-        // Phase 95.2 (95.2-10): no caller remains to send a bridge install's owed finish; settle each (no toast).
-        steambridge_dispatch::on_sidecar_eof_settle_install_finishes();
         // Phase 96 (96-13, T-96-30) and 96.2 plan-time decision Q5 (96.2-13): no caller remains to press Stop for a bridged
         // game, so stop every helper, which would otherwise keep a playing claim with nobody to release it. Only the
         // helpers: a running bridged session is NOT ended here, because the game is the player's and a dead sidecar is no

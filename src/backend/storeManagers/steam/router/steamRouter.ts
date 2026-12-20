@@ -1,36 +1,22 @@
 /**
  * The Steam `Game` (Phase 90.2, 90.2-24, SC3, D-04): what `libraryManagers.steam.getGame` answers. A thin router with
- * no state and no orchestration. Each routed member (launch, install, stop) is
- * one Rust shim call and one branch on its answer, between the Rust result and one scheduled bridge or bottle function;
- * every other member is one call to a shim, a member read, a scheduled bridge function or a cross-store util.
+ * no state and no orchestration. Launch is one Rust shim call; every other member is one member read, a scheduled
+ * bridge function or a cross-store util. Install, update, uninstall and Stop are Rust's and are not members (98.3).
  *
  * `steamLaunchShimSchedule.test.ts` holds it to that shape (the D-04 source gate) and schedules it `deletedBy: 98`,
  * with `LibraryManager.getGame`. Exit contract: no timers, no handles, no work at import, no module-level state.
  */
 import type { SteamGameInfo } from 'common/types/steam'
-import type {
-  GameInfo,
-  GameSettings,
-  InstallArgs,
-  LaunchOption
-} from 'common/types'
+import type { GameInfo, GameSettings, LaunchOption } from 'common/types'
 import type { GOGCloudSavesLocation } from 'common/types/gog'
-import type { Game, InstallResult } from 'common/types/game_manager'
-import type { EnginePin, NonCrossoverEngine } from 'common/types/engine'
+import type { Game } from 'common/types/game_manager'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
-import { logInfo, logWarning, LogPrefix } from 'backend/logger'
+import { logWarning, LogPrefix } from 'backend/logger'
 import type { SteamGameHandle } from './steamGameHandle'
 import { findSteamGameInfo, isBottleEligibleFromMirror } from './memberReads'
-import { steamlaunchInstall, steamlaunchPlay } from '../session/launchShims'
-import { steamlibInstallClear } from '../mirror/libraryShims'
+import { steamlaunchPlay } from '../session/launchShims'
 import { getBottleGameSettings } from '../bridge/bottleGameSettings'
-import {
-  installBottleOrBridge,
-  removeDemotedNativeOrphan,
-  settleInstallAnswer
-} from '../bottleInstallRoute'
-import { ensureBuiltInEngineForInstall } from '../engine/pinnedEngine'
 import { syncSaves } from '../gameMaintenance'
 
 export class SteamRouterGame implements Game, SteamGameHandle {
@@ -73,29 +59,6 @@ export class SteamRouterGame implements Game, SteamGameHandle {
   }
 
   /**
-   * The install route in Rust (`steamlaunch_install`, 90.2-18): an install Rust ran or refused, or the bridge install
-   * the TS half runs with Rust's answer. A demoted native orphan is removed FIRST (quick-260821-le0's order, 96.3-13
-   * PD-08): the bottled terminal runs inside `steamlaunch_install` now, so the removal can no longer follow Rust's
-   * answer. It needs the removal facts only the TS holds (90.2-19) and its three gates make it a no-op for almost
-   * every install; `settleInstallAnswer` re-checks the same gates for a finished answer that still flags one.
-   */
-  async install(args: InstallArgs): Promise<InstallResult> {
-    await removeDemotedNativeOrphan(this)
-    const answer = await steamlaunchInstall(this.deps, this.appId, args)
-    return 'result' in answer
-      ? settleInstallAnswer(this, answer)
-      : installBottleOrBridge(this, args, answer)
-  }
-
-  /** The engine switch's pin source: the pinned built-in engine, `null` when it could not be had. */
-  restorePinEngine = async (
-    pin: EnginePin
-  ): Promise<NonCrossoverEngine | null> => {
-    const result = await ensureBuiltInEngineForInstall(this, pin)
-    return 'status' in result ? null : result
-  }
-
-  /**
    * Sync, so it reads the metadata mirror (the TS copy of Rust's `route::is_native`), per OS (D-11): true unless the game
    * is bottle-eligible, which off macOS none is.
    */
@@ -119,17 +82,5 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     gogSaves?: GOGCloudSavesLocation[]
   ): Promise<string> {
     return syncSaves(this, arg, path, gogSaves)
-  }
-
-  /**
-   * Marks the game not installed and keeps its library entry (GAP-18-06-FORCEUNINSTALL-ORPHAN): the owner's
-   * `install_clear` op drops the install fields, persists and pushes; this resolves once the reply is in the mirror.
-   */
-  async forceUninstall(): Promise<void> {
-    await steamlibInstallClear(this.deps, this.appId)
-    logInfo(
-      `SteamGame: force-uninstalled appId ${this.appId} — kept in-memory library entry marked not-installed`,
-      LogPrefix.Steam
-    )
   }
 }

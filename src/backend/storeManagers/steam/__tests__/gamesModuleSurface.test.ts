@@ -3,9 +3,8 @@
  *
  * 90.2-25 deleted games.ts: the Steam Game is the router (`router/steamRouter.ts`, 90.2-24), so the games.ts surface
  * pins (its one export, its re-exports, its overlap with the moved and lifted modules) went with it. What survives is
- * the lifted modules' own shape: none re-exports anything, none imports the deleted `./games`, and siblings import
- * each other forward only, except for the named cycle edges below. Those are safe because no module reads a cycle
- * partner's export at top level.
+ * the lifted modules' own shape: none re-exports anything and none imports the deleted `./games`. 98.3-13 (2026-12-21):
+ * one lifted module is left, so the forward-only order between siblings has nothing to order and its case is deleted.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -31,10 +30,8 @@ const MOVED_OWNERS = [
 // Lifted method clusters (62-06..62-08): free functions taking the Steam game handle. 90.2-25 deleted gameEligibility.ts,
 // installRouteShell.ts, gameLaunch.ts, uninstallRouteShell.ts and gameMetadata.ts (the router's members call Rust).
 const LIFTED_OWNERS = [
-  'installFlight.ts',
-  'bridgeInstallDriver.ts',
-  // 90.2-19: the bottle-or-bridge branch of the install route (96).
-  'bottleInstallRoute.ts',
+  // 98.3-13 (2026-12-21): installFlight.ts, bridgeInstallDriver.ts and bottleInstallRoute.ts are deleted with the TS bridge
+  // install route (the shell runs the bridge install).
   // 97.3-09: gameBridgeLaunch.ts, gameBridgeLaunchGate.ts, gameBridgeWineLaunch.ts, gameEngineDialogs.ts and bridgeInstallState.ts
   // (the TS bridge launch head and what only it imported) are deleted.
   'gameMaintenance.ts'
@@ -60,34 +57,6 @@ describe('the modules lifted out of steam/games.ts (D-05)', () => {
       expect(text).not.toMatch(/^export\s*\{/m)
       expect(text).not.toMatch(/^export\s*\*/m)
       expect(text).not.toMatch(/^export\b[^\n]*\bfrom\s+'/m)
-    }
-  })
-
-  it('lifted modules import siblings forward only, bar the named cycle edges', () => {
-    // installFlight is a leaf; bridgeInstallDriver (renamed in 95.2-14) sits above it and bottleInstallRoute above
-    // it. The uninstall halves and gameMaintenance sit beside them, and nothing game* imports them.
-    const FORWARD: Record<string, number> = {
-      installFlight: 0,
-      bridgeInstallDriver: 2,
-      bottleInstallRoute: 3,
-      gameMaintenance: 4
-    }
-    // Edges that point against the order above. Every use is inside a function
-    // body, so the CJS cycle resolves by call time (checked in quick-261108-ca6).
-    const CYCLE_EDGES = new Set<string>([])
-    for (const owner of LIFTED_OWNERS) {
-      const ownerName = owner.replace(/\.ts$/, '')
-      expect(FORWARD[ownerName]).toBeDefined()
-      const text = readFileSync(join(__dirname, '..', owner), 'utf8')
-      const targets = [...text.matchAll(/(?:from|import)\s+'\.\/(game\w+)'/g)]
-        .map((m) => defined(m[1], 'import target'))
-        .filter((name) => `${name}.ts` !== owner && name in FORWARD)
-      for (const target of targets) {
-        if (CYCLE_EDGES.has(`${ownerName}->${target}`)) continue
-        expect(defined(FORWARD[target], target)).toBeLessThan(
-          defined(FORWARD[ownerName], ownerName)
-        )
-      }
     }
   })
 })

@@ -2424,21 +2424,6 @@ fn run_op(channel: &str, args: &[Value]) -> Result<Value, String> {
     out
 }
 
-/// Sidecar stdout ended (95.2-10, D-03, T-95.2-21): the finish an install owes is sent by the TypeScript caller
-/// over `steambridge_install_finish`, and no caller remains, so every owed finish is settled here the way a quit
-/// settles it: the finalized marker and one `done` frame each, no toast. Without it the tile would read "Finishing
-/// install" until the next launch. A settle and no wait; 0 before the install context is installed. Logs the count
-/// only.
-pub(crate) fn on_sidecar_eof_settle_install_finishes() -> usize {
-    let n = gamelib_steambridge::install::current().map_or(0, |ctx| {
-        gamelib_steambridge::install::finish::settle_all_owed(&ctx)
-    });
-    shell_log(&format!(
-        "bridge install finishes settled on sidecar EOF: {n}"
-    ));
-    n
-}
-
 /// `steambridge_bottle_provision`: the create of one app's own per-game bridge bottle on the wire (96.1-07, D-05, STM-04).
 /// It answers the TypeScript's `ProvisionBottleResult` `{ status, errorCode?, error?, createdHere? }`. The generated decode
 /// runs first (the shape zod sent, `fallbackEngine` and `fallbackSettings` opaque); the crate decodes strictly again and
@@ -3611,95 +3596,6 @@ mod tests {
         );
     }
 
-    /// A frontend and a notifier that record what they were sent.
-    struct Recording {
-        emits: Mutex<Vec<(String, Value)>>,
-        toasts: std::sync::atomic::AtomicUsize,
-    }
-
-    impl Frontend for Recording {
-        fn emit(&self, channel: &str, payload: Value) {
-            self.emits
-                .lock()
-                .unwrap()
-                .push((channel.to_string(), payload));
-        }
-        fn bus(&self, _: &str, _: Value) {}
-    }
-
-    impl Notifier for Recording {
-        fn notify(&self, _: &str, _: &'static str, _: &'static str) {
-            self.toasts
-                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        }
-    }
-
-    /// 95.2-10 (T-95.2-21): when the sidecar's stdout ends, no caller remains to send the finish an install owes, so
-    /// the EOF hook settles it: one `done` frame for the app and no toast, the count answered, and a later finish
-    /// finds nothing owed. With no install context installed the hook settles nothing. It runs after the install
-    /// cancel in the EOF path, as the other teardown calls are ordered by source position.
-    #[test]
-    fn steambridge_sidecar_eof_settles_an_owed_install_finish() {
-        let _turn = turn();
-        gamelib_steambridge::install::reset_for_test();
-        assert_eq!(on_sidecar_eof_settle_install_finishes(), 0);
-        let rec = Arc::new(Recording {
-            emits: Mutex::new(Vec::new()),
-            toasts: std::sync::atomic::AtomicUsize::new(0),
-        });
-        let ctx = Arc::new(install_ctx(
-            rec.clone(),
-            rec.clone(),
-            fictional_home().as_path(),
-        ));
-        gamelib_steambridge::install::install_for_test(ctx.clone());
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
-            fictional_home().as_path(),
-            json!({}),
-        )));
-        gamelib_steambridge::install::finish::owe(
-            &ctx,
-            "700201",
-            gamelib_steambridge::install::finish::OwedKind::Install,
-        );
-        assert_eq!(on_sidecar_eof_settle_install_finishes(), 1);
-        let dones = |app: &str| {
-            rec.emits
-                .lock()
-                .unwrap()
-                .iter()
-                .filter(|(channel, payload)| {
-                    channel == "gameStatusUpdate"
-                        && payload[0]["appName"] == json!(app)
-                        && payload[0]["status"] == json!("done")
-                })
-                .count()
-        };
-        assert_eq!(dones("700201"), 1);
-        assert_eq!(rec.toasts.load(std::sync::atomic::Ordering::SeqCst), 0);
-        // Nothing is owed now: a second EOF and a late finish send nothing more.
-        assert_eq!(on_sidecar_eof_settle_install_finishes(), 0);
-        assert_eq!(
-            rpc_steambridge_install_finish(&[json!({ "appId": "700201" })]),
-            Ok(json!({ "sent": false }))
-        );
-        assert_eq!(dones("700201"), 1);
-        assert_eq!(rec.toasts.load(std::sync::atomic::Ordering::SeqCst), 0);
-        gamelib_steambridge::install::reset_for_test();
-
-        let source = include_str!("sidecar.rs");
-        let cancel = source
-            .find("on_sidecar_eof_cancel_installs();")
-            .expect("the EOF path cancels the install runs");
-        let settle = source
-            .find("on_sidecar_eof_settle_install_finishes();")
-            .expect("the EOF path settles the owed install finishes");
-        assert!(
-            cancel < settle,
-            "settled after the install runs are cancelled"
-        );
-    }
-
     /// 95.1-07: over the wire from the shell's handler, a settled ledger answers `settled` on macOS with no
     /// download and no installer, and every other platform answers `skipped` and touches nothing.
     #[test]
@@ -4399,13 +4295,16 @@ mod tests {
         gamelib_steambridge::helper::reset_for_test();
 
         let source = include_str!("sidecar.rs");
-        let settle = source
-            .find("on_sidecar_eof_settle_install_finishes();")
-            .expect("the EOF path settles the owed install finishes");
+        let cancel = source
+            .find("on_sidecar_eof_cancel_installs();")
+            .expect("the EOF path cancels the install runs");
         let stop = source
             .find("on_sidecar_eof_stop_helpers();")
             .expect("the EOF path stops the helpers");
-        assert!(settle < stop, "stopped after the install finishes settle");
+        assert!(
+            cancel < stop,
+            "stopped after the install runs are cancelled"
+        );
     }
 
     /// 96.2-13 (96.2 plan-time decision Q5, D-07): a sidecar EOF with a live bridged session stops the helper and ONLY the

@@ -1,277 +1,43 @@
 /**
- * The steambridge shims and narrowers (Phase 95, 95-01): each shim sends exactly one call on its `RUST_STEAMBRIDGE_*`
- * channel with the args its parameters build and returns what Rust answered, unchanged; each narrower fails closed. The
- * schedule test proves the one-call shape; this proves the call itself, and the narrower table.
+ * The steambridge shim and its narrower (Phase 95, 95-01): the shim sends exactly one call on its `RUST_STEAMBRIDGE_*`
+ * channel and returns what Rust answered, unchanged; the narrower fails closed. The schedule test proves the one-call
+ * shape; this proves the call itself, and the narrower table. 98.3-13 (2026-12-21): the install, bottle, engine-fact and
+ * DRM shims and their narrowers went with the TS bridge install route; the quit wiring's hosting query is left.
  */
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import * as logger from 'backend/logger'
 import * as replies from '../bridgeReplies'
 import * as shims from '../bridgeShims'
-import { parseInstallReply } from '../installReplies'
-
-function rustReturning(reply: unknown) {
-  const calls: Array<{ channel: string; args: unknown[] }> = []
-  const rust = {
-    requestRustInvoke: (channel: string, args: unknown[]) => {
-      calls.push({ channel, args })
-      return Promise.resolve(reply)
-    }
-  } as unknown as RustInvokeDeps
-  return { rust, calls }
-}
-
-/** Each shim: how it is called, and the one `[channel, args]` it must send. */
-const CASES: ReadonlyArray<{
-  name: keyof typeof shims
-  call: (rust: RustInvokeDeps) => Promise<unknown>
-  channel: string
-  args: unknown[]
-}> = [
-  {
-    name: 'steambridgeInstall',
-    call: (rust) =>
-      shims.steambridgeInstall(rust, {
-        appId: '200510',
-        installArgs: { appId: '200510', installPath: '/lib/steamapps' },
-        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' },
-        removal: { knownInstalls: [] }
-      }),
-    channel: 'steambridge_install',
-    args: [
-      {
-        appId: '200510',
-        installArgs: { appId: '200510', installPath: '/lib/steamapps' },
-        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' },
-        removal: { knownInstalls: [] }
-      }
-    ]
-  },
-  {
-    name: 'steambridgeInstallFinish',
-    call: (rust) => shims.steambridgeInstallFinish(rust, { appId: '200510' }),
-    channel: 'steambridge_install_finish',
-    args: [{ appId: '200510' }]
-  },
-  {
-    name: 'steambridgeHelperHosting',
-    call: (rust) => shims.steambridgeHelperHosting(rust),
-    channel: 'steambridge_helper_hosting',
-    args: []
-  },
-  // 96.1-09: the creation family.
-  {
-    name: 'steambridgeBottleProvision',
-    call: (rust) =>
-      shims.steambridgeBottleProvision(rust, {
-        bottleName: 'GameLibSteamBridge-206060',
-        fallbackSettings: {},
-        hintWineBins: [],
-        cancelId: 'c-1'
-      }),
-    channel: 'steambridge_bottle_provision',
-    args: [
-      {
-        bottleName: 'GameLibSteamBridge-206060',
-        fallbackSettings: {},
-        hintWineBins: [],
-        cancelId: 'c-1'
-      }
-    ]
-  },
-  {
-    name: 'steambridgeBottleProvisionCancel',
-    call: (rust) =>
-      shims.steambridgeBottleProvisionCancel(rust, { cancelId: 'c-1' }),
-    channel: 'steambridge_bottle_provision_cancel',
-    args: [{ cancelId: 'c-1' }]
-  },
-  {
-    name: 'steambridgeBottleDiscard',
-    call: (rust) =>
-      shims.steambridgeBottleDiscard(rust, {
-        bottleName: 'GameLibSteamBridge-206060'
-      }),
-    channel: 'steambridge_bottle_discard',
-    args: [{ bottleName: 'GameLibSteamBridge-206060' }]
-  },
-  {
-    name: 'steambridgeBridgeBottleSettings',
-    call: (rust) => shims.steambridgeBridgeBottleSettings(rust, '219990'),
-    channel: 'steambridge_bridge_bottle_settings',
-    args: [{ appId: '219990' }]
-  },
-  {
-    name: 'steambridgeSessionPhase',
-    call: (rust) => shims.steambridgeSessionPhase(rust, { appId: '206060' }),
-    channel: 'steambridge_session_phase',
-    args: [{ appId: '206060' }]
-  },
-  // 97.1-12 (D-15): the DRM warm-up, its own op.
-  {
-    name: 'steambridgeDrmPrefetch',
-    call: (rust) =>
-      shims.steambridgeDrmPrefetch(rust, {
-        appId: '206060',
-        drmWrapper: 'steamstub',
-        cegMarkers: ['.bind']
-      }),
-    channel: 'steambridge_drm_prefetch',
-    args: [{ appId: '206060', drmWrapper: 'steamstub', cegMarkers: ['.bind'] }]
-  }
-]
 
 describe('steambridge shims (95-01)', () => {
-  it('the case table covers every exported shim', () => {
-    expect(CASES.map((c) => c.name).sort()).toEqual(Object.keys(shims).sort())
+  it('the one shim left is the hosting query', () => {
+    expect(Object.keys(shims)).toEqual(['steambridgeHelperHosting'])
   })
 
-  for (const c of CASES) {
-    it(`${c.name} sends its args on ${c.channel} and returns the reply unchanged`, async () => {
-      const reply = { marker: c.name }
-      const { rust, calls } = rustReturning(reply)
-      await expect(c.call(rust)).resolves.toBe(reply)
-      expect(calls).toEqual([{ channel: c.channel, args: c.args }])
-    })
-  }
+  it('steambridgeHelperHosting sends no args and returns the reply unchanged', async () => {
+    const reply = { hosting: true }
+    const calls: Array<{ channel: string; args: unknown[] }> = []
+    const rust = {
+      requestRustInvoke: (channel: string, args: unknown[]) => {
+        calls.push({ channel, args })
+        return Promise.resolve(reply)
+      }
+    } as unknown as RustInvokeDeps
+    await expect(shims.steambridgeHelperHosting(rust)).resolves.toBe(reply)
+    expect(calls).toEqual([{ channel: 'steambridge_helper_hosting', args: [] }])
+  })
 
   it('a rejection from Rust propagates unchanged', async () => {
     const err = new Error('steambridge:not-ready')
     const rust = {
       requestRustInvoke: () => Promise.reject(err)
     } as unknown as RustInvokeDeps
-    for (const c of CASES) {
-      await expect(c.call(rust)).rejects.toBe(err)
-    }
+    await expect(shims.steambridgeHelperHosting(rust)).rejects.toBe(err)
   })
 })
 
 describe('the bridge reply narrowers (95-01)', () => {
   it('the narrower table covers every exported narrower', () => {
-    // 97.3-09: parseLaunchReply, parseOtherSessionReply, parsePlaceShimReply and parseResolveLaunchExeReply are deleted with the
-    // TS bridge head that was their only caller.
-    expect(Object.keys(replies).sort()).toEqual([
-      'parseBottleDiscardReply',
-      'parseBottleProvisionReply',
-      'parseBridgeBottleSettingsReply',
-      'parseBridgeInstallReply',
-      'parseDrmPrefetchReply',
-      'parseHelperHostingReply',
-      'parseInstallFinishReply',
-      'parseSessionPhaseReply'
-    ])
-  })
-})
-
-describe('parseBridgeInstallReply (95.2-11)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  const stub = { drmWrapper: 'steamstub', cegMarkers: ['steamstub.v3'] }
-  // The generic install error is `parseInstallReply`'s own fallback, whatever copy the test i18n resolves.
-  const generic = parseInstallReply({}).result
-  const failedClosed = { result: generic, drmPrefetch: null }
-
-  it.each([
-    ['a done reply with no prefetch', { status: 'done' }, null],
-    ['a done reply with a SteamStub prefetch', { status: 'done' }, stub],
-    [
-      'an error result',
-      { status: 'error', error: 'out of space', errorAction: 'none' },
-      null
-    ],
-    ['an abort result', { status: 'abort' }, null]
-  ])('passes %s with no warning', (_label, result, drmPrefetch) => {
-    expect(replies.parseBridgeInstallReply({ result, drmPrefetch })).toEqual({
-      result,
-      drmPrefetch
-    })
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('drops unknown members of the reply and copies the markers', () => {
-    const raw = {
-      result: { status: 'done' },
-      drmPrefetch: { ...stub, extra: 1 },
-      extra: 2
-    }
-    const out = replies.parseBridgeInstallReply(raw)
-    expect(out).toEqual({ result: { status: 'done' }, drmPrefetch: stub })
-    expect(out.drmPrefetch?.cegMarkers).not.toBe(raw.drmPrefetch.cegMarkers)
-  })
-
-  it.each([
-    ['a missing drmPrefetch', { result: { status: 'done' } }],
-    [
-      'a drmWrapper other than steamstub',
-      {
-        result: { status: 'done' },
-        drmPrefetch: { drmWrapper: 'none', cegMarkers: [] }
-      }
-    ],
-    [
-      'a non-string marker',
-      {
-        result: { status: 'done' },
-        drmPrefetch: { drmWrapper: 'steamstub', cegMarkers: ['a', 7] }
-      }
-    ],
-    [
-      'a missing cegMarkers',
-      { result: { status: 'done' }, drmPrefetch: { drmWrapper: 'steamstub' } }
-    ],
-    [
-      'an undefined drmPrefetch',
-      { result: { status: 'done' }, drmPrefetch: undefined }
-    ],
-    [
-      'an unknown result status',
-      { result: { status: 'running' }, drmPrefetch: null }
-    ],
-    ['a missing result', { drmPrefetch: null }],
-    [
-      'a prefetch beside an unreadable result',
-      { result: { status: 'running' }, drmPrefetch: stub }
-    ],
-    [
-      'a prefetch beside an error result',
-      { result: { status: 'error', error: 'x' }, drmPrefetch: stub }
-    ],
-    [
-      'a prefetch beside an abort result',
-      { result: { status: 'abort' }, drmPrefetch: stub }
-    ],
-    ['an array', [{ result: { status: 'done' }, drmPrefetch: null }]],
-    ['a bare string', 'done'],
-    ['null', null],
-    ['undefined', undefined],
-    ['a rejection', new Error('steambridge:not-ready')]
-  ])('fails closed with one warning on %s', (_label, raw) => {
-    expect(replies.parseBridgeInstallReply(raw)).toEqual(failedClosed)
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('parseInstallFinishReply (95.2-11)', () => {
-  it('answers true only for { sent: true }', () => {
-    expect(replies.parseInstallFinishReply({ sent: true })).toBe(true)
-  })
-
-  it.each([
-    ['{ sent: false }', { sent: false }],
-    ['a truthy non-boolean', { sent: 1 }],
-    ['no sent member', {}],
-    ['a bare true', true],
-    ['null', null],
-    ['undefined', undefined],
-    ['an array', [{ sent: true }]],
-    ['a rejection', new Error('steambridge:not-ready')]
-  ])('answers false on %s', (_label, raw) => {
-    expect(replies.parseInstallFinishReply(raw)).toBe(false)
+    expect(Object.keys(replies)).toEqual(['parseHelperHostingReply'])
   })
 })
 
@@ -291,195 +57,5 @@ describe('parseHelperHostingReply (96-17, T-96-41)', () => {
     ['a rejection', new Error('steambridge:not-ready')]
   ])('reads %s as hosting', (_label, raw) => {
     expect(replies.parseHelperHostingReply(raw)).toBe(true)
-  })
-})
-
-describe('parseBridgeBottleSettingsReply (97.3-12)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  const settings = {
-    wineVersion: { bin: '/r/wine', name: 'Runner', type: 'crossover' },
-    wineCrossoverBottle: 'GameLibSteamBridge-219990'
-  }
-
-  it('reads a live and a stock answer, with no warning', () => {
-    expect(
-      replies.parseBridgeBottleSettingsReply({ live: true, settings })
-    ).toEqual({ live: true, settings })
-    expect(
-      replies.parseBridgeBottleSettingsReply({ live: false, settings })
-    ).toEqual({ live: false, settings })
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['no live member', { settings }],
-    ['a string live', { live: 'yes', settings }],
-    ['no settings', { live: true }],
-    [
-      'settings with no wine',
-      { live: true, settings: { wineCrossoverBottle: 'b' } }
-    ],
-    [
-      'settings with no bottle',
-      { live: true, settings: { wineVersion: { bin: '/w' } } }
-    ],
-    ['an extra member', { live: true, settings, extra: 1 }],
-    ['a string', 'x'],
-    ['null', null],
-    ['an array', [{ live: true, settings }]]
-  ])('answers null and warns once on %s', (_label, raw) => {
-    expect(replies.parseBridgeBottleSettingsReply(raw)).toBeNull()
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('answers null for a rejection and warns with its category word only', () => {
-    expect(
-      replies.parseBridgeBottleSettingsReply(new Error('steambridge:not-ready'))
-    ).toBeNull()
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(String(warn.mock.calls[0][0])).toContain('steambridge:not-ready')
-    replies.parseBridgeBottleSettingsReply(new Error('/Users/p/secret path'))
-    expect(String(warn.mock.calls[1][0])).not.toContain('secret')
-  })
-})
-
-describe('parseSessionPhaseReply (96.2-12)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  it('reads the two phases a live session has, with no warning', () => {
-    expect(replies.parseSessionPhaseReply({ phase: 'starting' })).toBe(
-      'starting'
-    )
-    expect(replies.parseSessionPhaseReply({ phase: 'running' })).toBe('running')
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('answers null for an app with no session, with no warning', () => {
-    expect(replies.parseSessionPhaseReply({ phase: null })).toBeNull()
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['no phase member', {}],
-    ['an unknown phase word', { phase: 'stopped' }],
-    ['a non-string phase', { phase: 1 }],
-    ['a string', 'running'],
-    ['undefined', undefined],
-    ['null', null],
-    ['an array', [{ phase: 'running' }]]
-  ])('answers unknown and warns once on %s', (_label, raw) => {
-    expect(replies.parseSessionPhaseReply(raw)).toBe('unknown')
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('reads a rejection as unknown with one warn word, never a path or a reply body', () => {
-    expect(
-      replies.parseSessionPhaseReply(
-        new Error('steambridge_session_phase:bad-args')
-      )
-    ).toBe('unknown')
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(JSON.stringify(warn.mock.calls[0])).toContain(
-      'steambridge_session_phase:bad-args'
-    )
-    replies.parseSessionPhaseReply(new Error('/Users/someone/secret path'))
-    expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
-    expect(JSON.stringify(warn.mock.calls[1])).toContain('unknown')
-  })
-})
-
-describe('parseDrmPrefetchReply (97.1-12, D-15)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  it('reads ok and not-applicable with no warning', () => {
-    expect(replies.parseDrmPrefetchReply({ status: 'ok' })).toEqual({
-      status: 'ok'
-    })
-    expect(replies.parseDrmPrefetchReply({ status: 'not-applicable' })).toEqual(
-      { status: 'not-applicable' }
-    )
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('reads an error with its step and cause, with no warning', () => {
-    expect(
-      replies.parseDrmPrefetchReply({
-        status: 'error',
-        step: 'component',
-        cause: 'download failed'
-      })
-    ).toEqual({ status: 'error', step: 'component', cause: 'download failed' })
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('reads a quit (an error with no step) as a null step', () => {
-    expect(
-      replies.parseDrmPrefetchReply({ status: 'error', cause: 'aborted' })
-    ).toEqual({ status: 'error', step: null, cause: 'aborted' })
-  })
-
-  it('drops a step that is not a word, and bounds the cause', () => {
-    const read = replies.parseDrmPrefetchReply({
-      status: 'error',
-      step: '/Users/someone/secret path',
-      cause: 'x'.repeat(500)
-    })
-    expect(read).toEqual({
-      status: 'error',
-      step: null,
-      cause: 'x'.repeat(200)
-    })
-  })
-
-  it.each([
-    ['an unknown status', { status: 'busy' }],
-    ['no status member', {}],
-    ['a string', 'ok'],
-    ['null', null],
-    ['undefined', undefined],
-    ['an array', [{ status: 'ok' }]]
-  ])('fails closed to an error with one warning on %s', (_label, raw) => {
-    expect(replies.parseDrmPrefetchReply(raw)).toEqual({
-      status: 'error',
-      step: null,
-      cause: 'bad-reply'
-    })
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('reads a rejection as an error with one warn word, never a path', () => {
-    expect(
-      replies.parseDrmPrefetchReply(
-        new Error('steambridge_drm_prefetch:bad-args')
-      )
-    ).toEqual({
-      status: 'error',
-      step: null,
-      cause: 'steambridge_drm_prefetch:bad-args'
-    })
-    expect(JSON.stringify(warn.mock.calls[0])).toContain(
-      'steambridge_drm_prefetch:bad-args'
-    )
-    replies.parseDrmPrefetchReply(new Error('/Users/someone/secret path'))
-    expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
   })
 })

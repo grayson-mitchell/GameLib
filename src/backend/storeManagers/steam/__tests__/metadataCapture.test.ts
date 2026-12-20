@@ -167,7 +167,6 @@ const readRust = (name: string): string =>
   readFileSync(join(CM_REFRESH_DIR, name), 'utf8')
 const assembleRs = readRust('assemble.rs')
 const enrichRs = readRust('enrich.rs')
-const installRootSource = readStripped('../library/installRoot.ts')
 const steamPlatformRowSource = readStripped(
   '../../../../frontend/screens/Library/components/InstallModal/steamPlatformRow.ts'
 )
@@ -201,15 +200,6 @@ describe('source gate: the deliberate non-changes stay raw', () => {
       /function isBottleEligibleFromPlatforms\(/
     )
     expect(memberReadsSource).toMatch(MAC_GATE)
-  })
-
-  it('library.ts isBridgeAuthoritativeForInstallState still reads the raw flag for the MAC question', () => {
-    // Moved to library/installRoot.ts by Phase 65 plan 02; non-vacuity: the
-    // function must be present in the scanned source.
-    expect(installRootSource).toMatch(
-      /export function isBridgeAuthoritativeForInstallState/
-    )
-    expect(installRootSource).toMatch(MAC_GATE)
   })
 })
 

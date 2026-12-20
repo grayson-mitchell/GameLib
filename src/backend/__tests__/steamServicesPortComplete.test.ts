@@ -209,7 +209,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 98.3-08 (2026-12-21): 1043 -> 1042, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 1042.
 // 98.3-10 (2026-12-21): 1042 -> 1034, the TS Stop surface and its recorder are deleted with their tests (`kill` is native); measured 1034.
 // 98.3-12 (2026-12-21): 1034 -> 1026, the TS 32-bit recovery is deleted with its tests; measured 1026.
-const SCANNED_FILES_FLOOR = 1026
+// 98.3-13 (2026-12-21): 1026 -> 1013, the TS bridge install route is deleted with its tests; measured 1013.
+const SCANNED_FILES_FLOOR = 1013
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

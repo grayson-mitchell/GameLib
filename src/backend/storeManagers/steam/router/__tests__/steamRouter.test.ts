@@ -1,26 +1,16 @@
 /**
- * The Steam router (Phase 90.2, 90.2-24, SC3, D-04, D-16): each routed member is one Rust call and one branch on its
- * answer. Rust is a scripted `requestRustInvoke` answering by channel; the bridge and bottle functions the router
- * branches into are spied on their own modules (`jest.spyOn`, no module mocks: the backend DI ratchet), so each test
- * reads which one ran, with what, and what reached Rust. The host is pinned with `jest.replaceProperty`.
- *
- * The bridge Play runs inside the flight Rust adopted: it ends that flight exactly once, also when the bridge launch
- * throws (T-90.2-54), and writes the recent game only on a launch.
+ * The Steam router (Phase 90.2, 90.2-24, SC3, D-04, D-16): Play is one Rust call and its own boolean. Rust is a scripted
+ * `requestRustInvoke` answering by channel, so each test reads what reached Rust. The `install` member and its cases went
+ * with the TS bridge install route (98.3-13).
  */
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import {
-  RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMLAUNCH_ENRICH,
-  RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_PLAY
 } from 'common/types/sidecarTransport'
-import * as environment from 'backend/constants/environment'
 import * as logger from 'backend/logger'
 import { SteamRouterGame } from '../steamRouter'
-import * as bottleInstallRoute from '../../bottleInstallRoute'
-import * as acfState from '../../library/acfState'
-import * as uninstallPolling from '../../library/uninstallPolling'
 
 const APP = '70'
 const FLIGHT = '0123456789abcdef0123456789abcdef'
@@ -46,13 +36,7 @@ function scripted(
     (channel: string, args: unknown[]): Promise<unknown> => {
       calls.push({ channel, args })
       const answer =
-        channel === RUST_STEAMLAUNCH_ENRICH
-          ? 'settled'
-          : // 96.2 WR-02: an unreadable phase now refuses the dispatch, so an unscripted phase query answers
-            // "nothing live" (the reply Rust gives with no session) rather than reading as unreadable.
-            channel === RUST_STEAMBRIDGE_SESSION_PHASE && !(channel in answers)
-            ? { phase: null }
-            : answers[channel]
+        channel === RUST_STEAMLAUNCH_ENRICH ? 'settled' : answers[channel]
       if (answer instanceof Error) return Promise.reject(answer)
       return Promise.resolve(
         typeof answer === 'function'
@@ -102,31 +86,9 @@ function scripted(
   return { deps, rust, of }
 }
 
-let installBottleOrBridge: jest.SpyInstance
-let removeDemotedNativeOrphan: jest.SpyInstance
-let removeSteamInstallCopy: jest.SpyInstance
-let pollUninstallOnce: jest.SpyInstance
-
 beforeEach(() => {
-  jest.replaceProperty(environment, 'isMac', true)
-  jest.replaceProperty(environment, 'isAppleSiliconMac', true)
   jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
   jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  installBottleOrBridge = jest
-    .spyOn(bottleInstallRoute, 'installBottleOrBridge')
-    .mockResolvedValue(undefined as never)
-  removeDemotedNativeOrphan = jest
-    .spyOn(bottleInstallRoute, 'removeDemotedNativeOrphan')
-    .mockResolvedValue(undefined)
-  jest
-    .spyOn(acfState, 'readAcfState')
-    .mockResolvedValue({ state: 'installed' } as never)
-  removeSteamInstallCopy = jest
-    .spyOn(acfState, 'removeSteamInstallCopy')
-    .mockResolvedValue({ status: 'removed' } as never)
-  pollUninstallOnce = jest
-    .spyOn(uninstallPolling, 'pollUninstallOnce')
-    .mockResolvedValue(undefined as never)
 })
 
 afterEach(() => {
@@ -196,78 +158,5 @@ describe('SteamRouterGame.launch (Play)', () => {
     await expect(new SteamRouterGame(APP, r.deps).launch(LOG)).rejects.toThrow(
       'steamlaunch:not-ready'
     )
-  })
-})
-
-const DONE = { status: 'done' as const }
-
-describe('SteamRouterGame.install', () => {
-  it('an install Rust finished is its result, with no bridge or bottle install and no orphan removal', async () => {
-    const r = scripted({
-      [RUST_STEAMLAUNCH_INSTALL]: { result: DONE, nativeOrphan: false }
-    })
-    await expect(
-      new SteamRouterGame(APP, r.deps).install({ path: '/x' } as never)
-    ).resolves.toEqual(DONE)
-    expect(r.rust()).toEqual([
-      {
-        channel: RUST_STEAMLAUNCH_INSTALL,
-        args: [{ appId: APP, args: { path: '/x' } }]
-      }
-    ])
-    expect(installBottleOrBridge).not.toHaveBeenCalled()
-    expect(removeSteamInstallCopy).not.toHaveBeenCalled()
-  })
-
-  it('a finished refusal that flags a native orphan removes the orphan here (90.2-19), then answers the refusal', async () => {
-    const refusal = { status: 'error' as const, error: 'CrossOver required' }
-    const r = scripted(
-      { [RUST_STEAMLAUNCH_INSTALL]: { result: refusal, nativeOrphan: true } },
-      { meta: { mac_arch: '32' } }
-    )
-    await expect(
-      new SteamRouterGame(APP, r.deps).install({} as never)
-    ).resolves.toEqual(refusal)
-    expect(removeSteamInstallCopy).toHaveBeenCalledWith(r.deps, APP, 'native')
-    expect(pollUninstallOnce).toHaveBeenCalledWith(r.deps, APP, 'native')
-    expect(installBottleOrBridge).not.toHaveBeenCalled()
-  })
-
-  // 96.3-13 (PD-08): the bottle terminal runs in Rust now, so a demoted native orphan goes first, as it did in the TS
-  // shell, before Rust reads the route and installs.
-  it('removes a demoted native orphan before it calls steamlaunch_install', async () => {
-    const r = scripted({
-      [RUST_STEAMLAUNCH_INSTALL]: { result: DONE, nativeOrphan: false }
-    })
-    let rustCallsAtRemoval = -1
-    removeDemotedNativeOrphan.mockImplementation(() => {
-      rustCallsAtRemoval = r.rust().length
-      return Promise.resolve()
-    })
-    const game = new SteamRouterGame(APP, r.deps)
-    await expect(game.install({} as never)).resolves.toEqual(DONE)
-    expect(removeDemotedNativeOrphan).toHaveBeenCalledTimes(1)
-    expect(removeDemotedNativeOrphan).toHaveBeenCalledWith(game)
-    expect(rustCallsAtRemoval).toBe(0)
-    expect(r.rust()).toHaveLength(1)
-  })
-
-  it('a bridge route goes to installBottleOrBridge with the Rust answer', async () => {
-    const answer = {
-      route: 'bridge' as const,
-      forceWindowsViaBottle: false,
-      nativeOrphan: false
-    }
-    installBottleOrBridge.mockResolvedValue(DONE)
-    const r = scripted({ [RUST_STEAMLAUNCH_INSTALL]: answer })
-    const game = new SteamRouterGame(APP, r.deps)
-    const args = { path: '/y' } as never
-    await expect(game.install(args)).resolves.toEqual(DONE)
-    const [handle, passed, routeAnswer] =
-      installBottleOrBridge.mock.calls[0] ?? []
-    expect(handle).toBe(game)
-    expect(passed).toBe(args)
-    expect(routeAnswer).toEqual(answer)
-    expect(r.rust()).toHaveLength(1)
   })
 })

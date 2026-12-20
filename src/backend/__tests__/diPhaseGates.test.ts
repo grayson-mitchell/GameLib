@@ -173,7 +173,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.3-08 (2026-12-21): 217 -> 216, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 216.
     // 98.3-10 (2026-12-21): 216 -> 208, the TS Stop surface and its recorder are deleted (measured 208).
     // 98.3-12 (2026-12-21): 208 -> 201, the TS 32-bit recovery is deleted with its tests; measured 201.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 201)
+    // 98.3-13 (2026-12-21): 201 -> 189, the TS bridge install route is deleted with its tests; measured 189.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 189)
   })
 
   const FORBIDDEN = [
@@ -499,7 +500,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.3-08 (2026-12-21): 217 -> 216, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 216.
     // 98.3-10 (2026-12-21): 216 -> 208, the TS Stop surface and its recorder are deleted (measured 208).
     // 98.3-12 (2026-12-21): 208 -> 201, the TS 32-bit recovery is deleted with its tests; measured 201.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 201)
+    // 98.3-13 (2026-12-21): 201 -> 189, the TS bridge install route is deleted with its tests; measured 189.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 189)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
