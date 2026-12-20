@@ -25,3 +25,13 @@ Recorded by the 90.1-04 oracle (`plan_build--licences-unreadable`) and copied as
 Mark the unreadable-licences error non-retryable in `plan.rs` (fail fast, as a timeout does), or re-acquire and read
 the retry lease's own list. Re-record the case either way. Only latency is affected: the install fails with the same
 copy 1 s later.
+
+## Resolution 2026-12-21: fixed in 90.5-01
+
+Re-checked first (D-06): `get_owned_sets` still built the licence refusal with `PlanError::error`, which `retryable()`
+answered true for. Chose the no-retry fix (fail closed): licences come from the lease's acquire reply, a second lease in
+the same session rarely changes them, and failing at once is cheap. `PlanError` gained `not_retryable: bool` and the
+constructor `PlanError::not_retryable(message)`; `retryable()` answers false for it; the refusal is built by
+`licences_unreadable()` with the same message. Unit test `an_unreadable_licence_list_is_not_retried` pins it. The golden
+case `plan_build--licences-unreadable` was hand re-recorded: one lease, one release, no `plan-retry` leases, `atMs` 1000
+becomes 0, result unchanged; the first `plan_build/deltas.json` line records it.
