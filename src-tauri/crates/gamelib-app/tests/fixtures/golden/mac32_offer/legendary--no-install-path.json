@@ -1,0 +1,68 @@
+{
+  "case": "legendary--no-install-path",
+  "input": {
+    "runner": "legendary",
+    "appName": "Quail",
+    "title": "Old Game"
+  },
+  "effects": [
+    {
+      "installInfo": {
+        "appName": "Quail",
+        "platform": "Windows"
+      },
+      "reply": {
+        "game": {
+          "buildId": "1"
+        }
+      }
+    },
+    {
+      "dialog": {
+        "title": {
+          "key": "gamelib:box.mac32Detected.title",
+          "default": "32-bit macOS build detected"
+        },
+        "message": {
+          "key": "gamelib:box.mac32Detected.message",
+          "default": "This game's macOS build is 32-bit only and cannot run on this version of macOS. GameLib can remove it and install the Windows version instead, which runs through your Wine or CrossOver setup."
+        },
+        "detail": "Old Game",
+        "buttons": [
+          {
+            "key": "gamelib:box.mac32Detected.confirm",
+            "default": "Install Windows version"
+          },
+          {
+            "key": "gamelib:box.cancel",
+            "default": "Cancel"
+          }
+        ],
+        "cancelId": 1
+      },
+      "reply": 0
+    },
+    {
+      "gameInfo": {
+        "appName": "Quail",
+        "refreshed": false
+      },
+      "reply": {
+        "runner": "legendary",
+        "app_name": "Quail",
+        "title": "Old Game",
+        "is_installed": true,
+        "install": {
+          "language": "en-US"
+        }
+      }
+    },
+    {
+      "log": {
+        "level": "error",
+        "prefix": "Legendary",
+        "message": "macArch: no install_path for Quail; cannot reinstall"
+      }
+    }
+  ]
+}

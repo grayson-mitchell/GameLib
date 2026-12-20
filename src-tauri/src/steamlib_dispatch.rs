@@ -17,6 +17,7 @@
 //! Nothing here formats an argument, path or title into a log line (T-28-04): counts and error kinds only.
 
 use super::*;
+use gamelib_app::uninstall::Runner;
 use gamelib_core::clock::{Clock, SystemClock};
 use gamelib_core::shutdown::{global, Shutdown};
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -75,6 +76,19 @@ pub(crate) struct ShellSteamLibHost {
     locales_dir: PathBuf,
 }
 
+/// Offers the Windows version for a Mach-O verdict frame (`[{appId, verdict}]`) that says `"32"`; a `"64"` verdict is
+/// already recorded and needs nothing more.
+fn offer_32_bit(args: &[Value], offer: fn(Runner, &str)) {
+    for payload in args {
+        if payload.get("verdict").and_then(Value::as_str) != Some("32") {
+            continue;
+        }
+        if let Some(app_id) = payload.get("appId").and_then(Value::as_str) {
+            offer(Runner::Steam, app_id);
+        }
+    }
+}
+
 impl OwnerHost for ShellSteamLibHost {
     fn emit_frontend(&self, channel: &str, args: Vec<Value>) {
         gamelib_core::emitter::FrontendEmitter::emit(&self.emitter, channel, args);
@@ -94,6 +108,10 @@ impl OwnerHost for ShellSteamLibHost {
                 steamlaunch_dispatch::on_steamlaunch_adoption_event(payload);
             }
             return;
+        }
+        // 98.3-11: a 32-bit verdict is offered the Windows version in this process; the sidecar never sees the frame.
+        if channel == gamelib_steamlib::mac_arch::MAC_ARCH_VERDICT_FRAME {
+            return offer_32_bit(&args, mac32_offers::offer);
         }
         engine_dispatch::send_frame_to_sidecar(channel, args);
     }
@@ -338,6 +356,26 @@ mod tests {
             host,
             Shutdown::new(),
         )
+    }
+
+    #[test]
+    fn steamlib_dispatch_only_a_32_bit_verdict_is_offered() {
+        static OFFERED: Mutex<Vec<(Runner, String)>> = Mutex::new(Vec::new());
+        fn offered(runner: Runner, app: &str) {
+            OFFERED.lock().unwrap().push((runner, app.to_string()));
+        }
+        for payload in [
+            json!({ "appId": "220", "verdict": "64" }),
+            json!({ "appId": "400" }),
+            json!({ "verdict": "32" }),
+            json!({ "appId": "620", "verdict": "32" }),
+        ] {
+            offer_32_bit(&[payload], offered);
+        }
+        assert_eq!(
+            *OFFERED.lock().unwrap(),
+            [(Runner::Steam, "620".to_string())]
+        );
     }
 
     #[test]

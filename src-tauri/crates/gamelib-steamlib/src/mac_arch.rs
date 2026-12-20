@@ -10,8 +10,8 @@
 //! own read-modify-writes, and a whole-entry write from here would lose whatever the TS wrote between the
 //! read and the write (T-89-18). When the app has no metadata entry the TS's fabricated base goes in first.
 //!
-//! What stays TS: the i386 recovery prompt and its reinstall (D-04), started by the `steamMacArchVerdict`
-//! frame, and the separate Mac arch store the prompt's guard reads (D-28): nothing here writes it.
+//! The i386 recovery prompt and its reinstall (D-04) are the shell's: it takes the `steamMacArchVerdict` frame
+//! in process (98.3-11). What stays TS: the separate Mac arch store the prompt's guard reads (D-28): nothing here writes it.
 
 use gamelib_store::json::{Json, Obj};
 use serde_json::json;

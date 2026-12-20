@@ -45,3 +45,11 @@ A fresh worktree also needs `pnpm build:sidecar-sea`, `pnpm exec vite build` and
 - Stop no longer reaches TS-held AbortControllers (`bridgeInstallDriver.ts`, `installFlight.ts`); only the Steam 32-bit
   recovery `SteamRouterGame.install` uses that path until 98.3-12.
 - The TS abort registry's `ifMissing: 'info'` option has no production caller.
+
+## Found by 98.3-11
+
+- Full `npx jest src/backend meta` in a worktree on 2026-12-21: `meta/__tests__/{msvcCallbackBaseLayout,shimAbiGate,wireExtendedCompile}.test.ts`
+  fail on compile-hook timeouts (180 s and more; `wireExtendedCompile` alone also). They compile C for the Windows targets
+  and read nothing this plan changed.
+- `src-tauri/crates/gamelib-steampoll/src/lib.rs` still says the `steamMacArchVerdict` frame starts the i386 prompt without
+  saying the shell takes it in process.
