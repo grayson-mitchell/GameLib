@@ -1568,7 +1568,7 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 **Goal:** Fix the Steam behaviour quirks that the Rust ports carried over from the old TypeScript, and settle the two that need a behaviour decision. Fix each in the Rust code with its golden case re-recorded; first check it is still real, and close the ones that are not.
 **Requirements**: TBD
 **Depends on:** Phase 90
-**Plans:** 10/13 plans executed
+**Plans:** 12/13 plans executed
 
 Source todos (`.planning/todos/pending/`):
 
@@ -1591,8 +1591,8 @@ Plans:
 - [x] 90.5-10-PLAN.md — D-07 Rust, part 1: the early-exit follow pushes offer-play at the grace, or at the window end for a declared launcher (D-10), for Mac-native games only (D-08)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 90.5-11-PLAN.md — D-07 frontend: the early-exit dialog store, routing and dialog (D-09) with its copy (after 90.5-10 and 90.5-09)
-- [ ] 90.5-12-PLAN.md — D-07 Rust, part 2: a Steam claim offers turning the setting off, a takeover retracts a shown offer (after 90.5-10)
+- [x] 90.5-11-PLAN.md — D-07 frontend: the early-exit dialog store, routing and dialog (D-09) with its copy (after 90.5-10 and 90.5-09)
+- [x] 90.5-12-PLAN.md — D-07 Rust, part 2: a Steam claim offers turning the setting off, a takeover retracts a shown offer (after 90.5-10)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 90.5-13-PLAN.md — D-07 close-out: the dev preview, the toast-exclusion test, the phase gate and the D-07 todo closed (after 90.5-11 and 90.5-12)
