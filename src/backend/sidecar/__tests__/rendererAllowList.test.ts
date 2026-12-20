@@ -136,8 +136,6 @@ describe('renderer channel allow-list', () => {
       'steamCredentialsMissingChanged',
       // 92.1-06 (T-92.1-14): Rust to sidecar only; the renderer cannot forge a GOG library change.
       'gogLibraryChanged',
-      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG 32-bit verdict.
-      'gogMacArchVerdict',
       // 92.3-01 (T-92.3-04): Rust to sidecar only; the renderer cannot forge an Amazon library change.
       'nileLibraryChanged'
     ]) {
@@ -155,6 +153,18 @@ describe('renderer channel allow-list', () => {
     expect(channelSchemas['steamBridgeSessionEvent']).toBeUndefined()
     expect(allowed.has('steamBridgeSessionEvent')).toBe(false)
     expect(preloadChannels().has('steamBridgeSessionEvent')).toBe(false)
+  })
+
+  test('the three Mac arch verdict frames are retired (98.3-12): no schema, and the renderer cannot reach them', () => {
+    for (const name of [
+      'steamMacArchVerdict',
+      'legendaryMacArchVerdict',
+      'gogMacArchVerdict'
+    ]) {
+      expect(channelSchemas[name]).toBeUndefined()
+      expect(allowed.has(name)).toBe(false)
+      expect(preloadChannels().has(name)).toBe(false)
+    }
   })
 
   test('runnerOutput and runnerSpawned are shell-originated send channels the renderer cannot reach (T-88.2-23)', () => {
@@ -179,8 +189,6 @@ describe('renderer channel allow-list', () => {
     for (const name of [
       'gogLibraryChanged',
       'steamCredentialsMissingChanged',
-      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG 32-bit verdict.
-      'gogMacArchVerdict',
       // 92.3-01 (T-92.3-04): the renderer cannot forge an Amazon library change.
       'nileLibraryChanged'
     ]) {

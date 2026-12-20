@@ -548,7 +548,8 @@ function computeElectronReach(
 // 98.3-03 (2026-12-21): 221 -> 213, steamAuthFlowRegistration.ts is deleted, with what only it reached; measured 213.
 // 98.3-08 (2026-12-21): 213 -> 211, `dispatch.repair` and the maintenance driver are deleted (Verify is native); measured 211.
 // 211 -> 203 at 98.3-10 (2026-12-21), the two game-details entry points are deleted; measured 203.
-const VISITED_FILES_FLOOR = 203
+// 98.3-12 (2026-12-21): 203 -> 199, the TS 32-bit recovery is deleted with its tests; measured 199.
+const VISITED_FILES_FLOOR = 199
 
 describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-02)', () => {
   let reachResult: ElectronReachResult
@@ -717,7 +718,8 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
     // 212 -> 210 at 98.3-08, with the floor above.
     // 210 -> 202 at 98.3-10 (2026-12-21): `dispatch.ts` and `gameDetailsFlowRegistration.ts` are deleted, with what only they
     // reached; measured 203.
-    expect(reachResult.visitedFiles.size).toBeGreaterThan(202)
+    // 98.3-12 (2026-12-21): 202 -> 198, the TS 32-bit recovery is deleted; measured 199.
+    expect(reachResult.visitedFiles.size).toBeGreaterThan(198)
   }, 30000)
 
   // 98.3-10 (2026-12-21): the gap-#3 case (`gamedetails/dispatch.ts` reaching `dialog.ts`, which imported electron) went with

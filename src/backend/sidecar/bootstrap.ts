@@ -141,7 +141,6 @@ import { createAppContext } from '../process/context'
 import type { AppContext, AppPaths } from '../process/context'
 import type { LogSink, ProcessRunner } from '../process/types'
 import { createIpcValidator } from './ipcValidation'
-import { createMiscRuntime } from '../miscRuntime'
 import { createAppRuntime } from '../appRuntime'
 import type { AppRuntime } from '../appRuntime'
 import { fetchLastestReleases } from '../utils/releases'
@@ -218,7 +217,6 @@ export const BOOT_STEP_NAMES = [
   'steam-bottle',
   'abort-registry',
   'app-runtime',
-  'misc-runtime',
   'command-runner',
   'steam-user',
   'humble-services',
@@ -387,7 +385,6 @@ function requireServices(state: BootState): BootServices {
     infoCaches,
     aborts,
     appRuntime,
-    miscRuntime,
     windowRaiser,
     steamSession,
     steamBottle,
@@ -420,7 +417,6 @@ function requireServices(state: BootState): BootServices {
     !infoCaches ||
     !aborts ||
     !appRuntime ||
-    !miscRuntime ||
     !windowRaiser ||
     !steamSession ||
     !steamBottle ||
@@ -454,7 +450,6 @@ function requireServices(state: BootState): BootServices {
         'infoCaches',
         'aborts',
         'appRuntime',
-        'miscRuntime',
         'windowRaiser',
         'steamSession',
         'steamBottle',
@@ -490,7 +485,6 @@ function requireServices(state: BootState): BootServices {
     infoCaches,
     aborts,
     appRuntime,
-    miscRuntime,
     windowRaiser,
     steamSession,
     steamBottle,
@@ -1162,16 +1156,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'misc-runtime',
-      // Builds the misc runtime of this boot (D-05, 66.4-18): the Mac arch prompt chain (the metadata-override push is Rust's since 98-10).
-      // Construction only: no I/O, no timer, no handle. Directly after 'app-runtime', before 'store-managers' (ManagerDeps carries it) and
-      // 'register-handlers'.
-      run: (_ctx, _io, state) => {
-        state.services.miscRuntime =
-          prebuilt.miscRuntime ?? createMiscRuntime({})
-      }
-    },
-    {
       name: 'command-runner',
       run: (ctx, _io, state) => {
         const { aborts } = state.services
@@ -1385,7 +1369,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           infoCaches,
           aborts,
           appRuntime,
-          miscRuntime,
           windowRaiser,
           steamSession,
           steamBottle,
@@ -1411,7 +1394,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           !infoCaches ||
           !aborts ||
           !appRuntime ||
-          !miscRuntime ||
           !windowRaiser ||
           !steamSession ||
           !steamBottle ||
@@ -1458,7 +1440,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           infoCaches,
           aborts,
           appRuntime,
-          miscRuntime,
           windowRaiser,
           steamSession,
           steamBottle,

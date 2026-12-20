@@ -115,7 +115,8 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
 // 1172 -> 1171 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` and `common/types/ipc/shellFiles.ts` are deleted; measured 1171.
 // 98.3-07 (2026-12-21): 1171 -> 1170, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 1170.
 // 98.3-10 (2026-12-21): 1170 -> 1162, the TS Stop surface and its recorder are deleted with their tests (`kill` is native); measured 1162.
-const SCANNED_FILES_FLOOR = 1162
+// 98.3-12 (2026-12-21): 1162 -> 1155, the TS 32-bit recovery is deleted with its tests; measured 1155.
+const SCANNED_FILES_FLOOR = 1155
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

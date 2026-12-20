@@ -36,7 +36,8 @@ const DEFAULT_BASELINE = path.join(__dirname, 'steamLineCeilingBaseline.json')
 // 100 -> 72 at 97.3-15 (2026-12-15): the 97.3 deletions shrank the steam tree to 90 code files (91 at HEAD before 97.3-15, already
 // under the old floor since 97.3-14); ~80% of 90, as the floor was set against the tree measured.
 // 72 -> 70 at 98.3-10 (2026-12-21): `bridge/bridgeStopProbe.ts` and `library/installPolling.ts` are deleted with the TS Stop; measured 70.
-const DEFAULT_MIN_FILES = 70
+// 98.3-12 (2026-12-21): 70 -> 67, the TS 32-bit recovery is deleted with its tests; measured 67.
+const DEFAULT_MIN_FILES = 67
 const CODE_EXT = new Set(['.ts', '.tsx', '.cjs', '.mjs', '.js'])
 const SKIP_DIRS = new Set(['__tests__', '__mocks__', 'node_modules'])
 // Paths relative to DEFAULT_ROOT (POSIX). Applies to the default scan only.

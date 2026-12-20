@@ -1,8 +1,6 @@
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import type { ManagerDeps } from 'backend/services/types'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
-import { offerWindowsReinstall } from 'backend/macArch/recovery'
 import type { z } from 'zod'
 import type { gogLibraryChanged } from 'common/types/ipc/sidecarInternal'
 
@@ -46,39 +44,5 @@ export function registerGogLibraryChangedListener(
     if (mirror().applyFrame(parsed.data[0]) === 'stale') {
       logInfo(GOG_LIBRARY_FRAME_STALE, LogPrefix.Gog)
     }
-  })
-}
-
-/** The one line a 32-bit verdict frame that fails its schema leaves, with nothing from the frame in it. */
-const GOG_MAC_ARCH_VERDICT_FRAME_DROPPED =
-  'gogMacArchVerdict: dropped a frame that failed its schema'
-
-/**
- * `gogMacArchVerdict` (D-17, Decision 3 of 92-18): Rust's GOG sweep recorded a native Mac title as 32-bit; queue the "install the
- * Windows version" offer on the same prompt chain the legendary listener and the TS sweep use (so two offers never stack their
- * dialogs), never awaited here. Rust owns the verdict (recorded and applied before the frame); a lost frame only costs the offer.
- * `manager` is read per frame; the listener creates no timer or handle.
- */
-export function registerGogMacArchVerdictListener(
-  ipc: Pick<IpcRegistry, 'on'>,
-  manager: () => ManagerDeps
-): void {
-  ipc.on('gogMacArchVerdict', (_event: unknown, ...args: unknown[]) => {
-    const parsed = sidecarInternalSendArgs.gogMacArchVerdict.safeParse(args)
-    if (!parsed.success) {
-      logWarning(GOG_MAC_ARCH_VERDICT_FRAME_DROPPED, LogPrefix.Gog)
-      return
-    }
-    const [{ appName }] = parsed.data
-    const deps = manager()
-    let title: string | undefined
-    try {
-      title = deps.libraryManagers.gog.getGameInfo(appName)?.title
-    } catch {
-      title = undefined
-    }
-    deps.miscRuntime.macArchPrompts.enqueue(() =>
-      offerWindowsReinstall(deps, 'gog', appName, title)
-    )
   })
 }

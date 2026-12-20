@@ -96,7 +96,8 @@ import { dirname, join } from 'path'
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
 // 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native): `gamedetails/dispatch.ts`, `gameDetailsFlowRegistration.ts`,
 // `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
-const BACKEND_FILES_FLOOR = 287
+// 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
+const BACKEND_FILES_FLOOR = 279
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 // 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
@@ -115,7 +116,8 @@ const GOGRUST_FILES_FLOOR = 2
 // 98.2-23 (2026-12-20): 13 -> 12, the `gogClearCache` row is deleted with its shim; measured 12.
 // 98.3-08 (2026-12-21): 12 -> 11, the `gogRepair` row is deleted with its shim; measured 11.
 // 98.3-10 (2026-12-21): 11 -> 10, the kill helper row is deleted with its file; measured 10.
-const SCHEDULE_ROWS_FLOOR = 10
+// 98.3-12 (2026-12-21): 10 -> 9, the verdict listener row is deleted with its listener; measured 9.
+const SCHEDULE_ROWS_FLOOR = 9
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
@@ -295,18 +297,10 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     wiring: [HANDLERS_FILE],
     callers: [HANDLERS_FILE],
     deletedBy: 98.5
-  },
-  // 92.3-14: `registerGogSignInChangedListener` is deleted: the shell's sign-in owner consumes the frame.
-  // 92.1-11: the GOG boot's hand-off to the sidecar. The 32-bit verdict feeds the Windows-reinstall offer and its prompt chain,
-  // which are 98.3 (98-03: the macArch prompts). The redistributables one is in-process since 93-18.
-  {
-    name: 'registerGogMacArchVerdictListener',
-    file: MIRROR_FRAMES_FILE,
-    shape: 'listener',
-    wiring: [HANDLERS_FILE],
-    callers: [HANDLERS_FILE],
-    deletedBy: 98.3
   }
+  // 92.3-14: `registerGogSignInChangedListener` is deleted: the shell's sign-in owner consumes the frame.
+  // 98.3-12 (2026-12-21): the `registerGogMacArchVerdictListener` row (92.1-11) is deleted with its listener and frame:
+  // the 32-bit offer is the shell's (98.3-11).
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`
@@ -569,8 +563,8 @@ describe('gogShimSchedule', () => {
     ])
     expect(byPhase(98.3)).toEqual([
       // 98.3-10: `bestEffortTrackedKill` left with the router's stop().
-      'gogInstallInfo',
-      'registerGogMacArchVerdictListener'
+      // 98.3-12: `registerGogMacArchVerdictListener` left with its frame.
+      'gogInstallInfo'
     ])
     expect(byPhase(98.4)).toEqual(['GogRouterGame', 'gogRefreshInstalled'])
     expect(byPhase(98.5)).toEqual([
@@ -594,6 +588,7 @@ describe('gogShimSchedule', () => {
     // 98.2-22 (2026-12-20): 7 -> 6, the update-list shim is deleted.
     // 98.2-23 (2026-12-20): 6 -> 5, the cache clear shim is deleted.
     // 98.3-08 (2026-12-21): 5 -> 4, the repair shim is deleted.
+    // 98.3-12 (2026-12-21): the verdict hand-off listener is deleted, so the non-shim list is one shorter.
     expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(4)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
@@ -604,8 +599,7 @@ describe('gogShimSchedule', () => {
       'GogRouterGame',
       'GogRouterLibrary',
       'hydrateGogLibraryMirror',
-      'registerGogLibraryChangedListener',
-      'registerGogMacArchVerdictListener'
+      'registerGogLibraryChangedListener'
     ])
   })
 

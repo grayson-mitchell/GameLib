@@ -165,7 +165,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 219 -> 218 at 98.3-07 (2026-12-21): `downloadHandOff.ts` is deleted with the queue's hand-off; measured 218.
 // 218 -> 217 at 98.3-08 (2026-12-21): `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 217.
 // 217 -> 209 at 98.3-10 (2026-12-21): the TS Stop surface and its recorder are deleted (`kill` is native); measured 209.
-const DEFAULT_MIN_BACKEND_FILES = 209
+// 98.3-12 (2026-12-21): 209 -> 202, the TS 32-bit recovery is deleted with its tests; measured 202.
+const DEFAULT_MIN_BACKEND_FILES = 202
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

@@ -18,7 +18,6 @@ import {
   STATE_FLAG_FULLY_INSTALLED,
   type AcfUpdateFields
 } from '../library/acfUpdateState'
-import { verifyMacArchGroundTruth } from '../library/macArch'
 
 type Call = { channel: string; args: unknown[] }
 
@@ -347,60 +346,5 @@ describe('acfUpdateState rust arm', () => {
       /STATE_FLAG_FULLY_INSTALLED:\s*\w+\s*=\s*(0x[0-9a-fA-F]+|\d+)/.exec(src)
     expect(m).not.toBeNull()
     expect(Number(m?.[1])).toBe(STATE_FLAG_FULLY_INSTALLED)
-  })
-})
-
-describe('mac arch rust arms', () => {
-  /** The owner answers `steamlib_mac_arch` (89-19); the probe answers `steampoll_mac_arch_verdict`. */
-  const macArchOwner =
-    (needed: boolean, probe: '32' | '64' | null) =>
-    (channel: string, args: unknown[]) => {
-      if (channel === 'steampoll_mac_arch_verdict') return probe
-      if ((args[0] as { op?: string } | undefined)?.op === 'check') {
-        return { needed }
-      }
-      return { rev: 1, entry: null }
-    }
-
-  it('verifyMacArchGroundTruth asks the owner before any probe: a no makes no poll call', async () => {
-    const { deps, calls } = makeDeps(macArchOwner(false, '64'))
-    await verifyMacArchGroundTruth(deps, '10', '/p', 'bottle')
-    expect(calls).toEqual([
-      {
-        channel: 'steamlib_mac_arch',
-        args: [{ appId: '10', op: 'check', source: 'bottle' }]
-      }
-    ])
-  })
-
-  it('verifyMacArchGroundTruth hands the owner a Rust verdict and sends none on null', async () => {
-    const ok = makeDeps(macArchOwner(true, '64'))
-    await verifyMacArchGroundTruth(ok.deps, '10', '/p', 'native')
-    expect(ok.calls).toEqual([
-      {
-        channel: 'steamlib_mac_arch',
-        args: [{ appId: '10', op: 'check', source: 'native' }]
-      },
-      { channel: 'steampoll_mac_arch_verdict', args: [{ installPath: '/p' }] },
-      {
-        channel: 'steamlib_mac_arch',
-        args: [{ appId: '10', op: 'verdict', verdict: '64' }]
-      }
-    ])
-    // The TS no longer writes the metadata store (the owner does).
-    expect(
-      (
-        ok.deps.stores.steam.steamMetadataStore as unknown as {
-          set: jest.Mock
-        }
-      ).set
-    ).not.toHaveBeenCalled()
-
-    const none = makeDeps(macArchOwner(true, null))
-    await verifyMacArchGroundTruth(none.deps, '10', '/p', 'native')
-    expect(none.calls.map((c) => c.channel)).toEqual([
-      'steamlib_mac_arch',
-      'steampoll_mac_arch_verdict'
-    ])
   })
 })

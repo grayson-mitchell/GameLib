@@ -92,7 +92,8 @@ import { dirname, join } from 'path'
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
 // 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native): `gamedetails/dispatch.ts`, `gameDetailsFlowRegistration.ts`,
 // `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
-const BACKEND_FILES_FLOOR = 287
+// 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
+const BACKEND_FILES_FLOOR = 279
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
@@ -219,7 +220,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // 91.2-11, D-42 wave G: the Epic `Game` and `LibraryManager` routers (thin, stateless, over the shims and the mirror). The Game is
   // built by the library router's `getGame`; the library router is constructed by `createStoreManagers`. 98-03: the Game goes in 98.4
   // (`protocol.ts` and the quit handler's `gameTitle` read `getGame(...).getGameInfo()`); the library router goes in 98.5, because the
-  // mirror's `oneWayFrames.ts` reads `getGameInfo` through it.
+  // mirror's `oneWayFrames.ts` reads `getGameInfo` through it. 98.3-12: that file is deleted with the verdict listener.
   {
     name: 'LegendaryRouterGame',
     file: ROUTER_GAME_FILE,

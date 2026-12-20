@@ -172,7 +172,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.3-07 (2026-12-21): 218 -> 217, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 217.
     // 98.3-08 (2026-12-21): 217 -> 216, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 216.
     // 98.3-10 (2026-12-21): 216 -> 208, the TS Stop surface and its recorder are deleted (measured 208).
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 208)
+    // 98.3-12 (2026-12-21): 208 -> 201, the TS 32-bit recovery is deleted with its tests; measured 201.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 201)
   })
 
   const FORBIDDEN = [
@@ -497,7 +498,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.3-07 (2026-12-21): 218 -> 217, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 217.
     // 98.3-08 (2026-12-21): 217 -> 216, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 216.
     // 98.3-10 (2026-12-21): 216 -> 208, the TS Stop surface and its recorder are deleted (measured 208).
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 208)
+    // 98.3-12 (2026-12-21): 208 -> 201, the TS 32-bit recovery is deleted with its tests; measured 201.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 201)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -777,7 +779,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/dialog/dialog.ts',
     'src/backend/dialog/displayAck.ts',
     'src/backend/gamedetails/overrides.ts',
-    'src/backend/macArch/recovery.ts',
     'src/backend/protocol.ts',
     'src/backend/runsForMe/index.ts',
     'src/backend/sidecar/appShellFlowRegistration.ts',
@@ -878,7 +879,8 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // and bridge/overlay/overlayRunnerClone.ts (SC4) and took their entries out of the list: 32 -> 27.
     // Phase 92.3 Plan 15 deleted sidecar/runnerAuthFlowRegistration.ts and took its entry out of the list: 27 -> 26.
     // Phase 92.3 Plan 20 (2026-12-17) took `storeManagers/nile/user.ts` out of the list (deleted in 92.3-18): 26 -> 25.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 25)
+    // 98.3-12 (2026-12-21): 25 -> 24, the TS 32-bit recovery is deleted with its tests; measured 24.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 24)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

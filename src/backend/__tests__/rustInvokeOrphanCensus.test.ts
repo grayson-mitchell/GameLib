@@ -4,7 +4,8 @@
  * surface and dead wire (the `RUST_INFO_RECENT_ADD` / `RUST_INFO_UMU_GET` shape the 98 cutover found).
  *
  * A constant is live when non-test TypeScript under `src` outside the files that only declare it
- * (`common/types/sidecarTransport.ts`, `common/types/ipc/rustInvoke.ts`, `backend/sidecar/sidecarRpc.ts`) names it, or names its wire string (the steam
+ * (`common/types/sidecarTransport.ts`, `common/types/ipc/rustInvoke.ts`, `backend/sidecar/sidecarRpc.ts`,
+ * `backend/storeManagers/steam/pollRust/steamPollTypes.ts`) names it, or names its wire string (the steam
  * poll and scan clients type their ops by the literal). Test files, `testUtils` and comments do not count. A constant
  * with no such reference is an orphan and must either be retired or listed in `ORPHANS_OWNED_LATER` with the sub-phase
  * whose TypeScript still has to go before the channel can, and why. A listed entry whose constant has a caller again, or
@@ -19,11 +20,14 @@ const TRANSPORT = join(SRC, 'common', 'types', 'sidecarTransport.ts')
 /**
  * The files that only declare the constants: the transport, the zod arg schemas, and the sidecar RPC, which names a
  * channel only in its `UNBOUNDED_RUST_CHANNELS` and `LONG_RUST_CHANNELS` timeout lists. A reference there is not a caller.
+ * 98.3-12: `steamPollTypes.ts` joins them. Its `STEAMPOLL_OPS` mirrors the Rust op list wire string by wire string, so it
+ * kept every `steampoll_*` channel looking called, sender or not.
  */
 const DECLARING_FILES = new Set([
   'common/types/sidecarTransport.ts',
   'common/types/ipc/rustInvoke.ts',
-  'backend/sidecar/sidecarRpc.ts'
+  'backend/sidecar/sidecarRpc.ts',
+  'backend/storeManagers/steam/pollRust/steamPollTypes.ts'
 ])
 
 type Owner = '98.3' | '98.4' | '98.5'
@@ -114,6 +118,17 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_SIDELOAD_STOP'
     ]
   ),
+  // 98.3-12 (2026-12-21): the TS 32-bit recovery is deleted (the offer is the shell's). It was the last sender of the
+  // recovery uninstall, of the Mach-O probe and, with the TS known-fix seed, of the library owner's Mac arch wire.
+  ...owned(
+    '98.3',
+    'TS 32-bit recovery deleted 98.3-12; the shell runs the offer: retired by 98.3-12 (uninstall) and 98.3-15',
+    [
+      'RUST_APP_UNINSTALL',
+      'RUST_STEAMPOLL_MAC_ARCH_VERDICT',
+      'RUST_STEAMLIB_MAC_ARCH'
+    ]
+  ),
   // No sender before Phase 98 and no owner's TypeScript left to wait for: 98.5 removes the sidecar, which ends the wire.
   ...owned(
     '98.5',
@@ -126,6 +141,31 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_STEAMLIB_APPLY_ENRICHMENT',
       'RUST_STEAMLIB_INSTALL_SET',
       'RUST_STEAM_WINDOW_RAISE'
+    ]
+  ),
+  // 98.3-12 (2026-12-21): the poll ops that had no sender before Phase 98 either, unseen until `steamPollTypes.ts`
+  // stopped counting as a caller.
+  ...owned(
+    '98.5',
+    'no sender before Phase 98, hidden by the STEAMPOLL_OPS mirror: removing the sidecar (98.5) ends the rustInvoke wire',
+    [
+      'RUST_STEAMPOLL_BREADCRUMB_INSTALLED_ON_DISK',
+      'RUST_STEAMPOLL_ADOPTION_READ',
+      'RUST_STEAMPOLL_ADOPTION_UNWATCH',
+      'RUST_STEAMPOLL_ADOPTION_WATCH',
+      'RUST_STEAMPOLL_BRIDGE_FINALIZED',
+      'RUST_STEAMPOLL_HOLD_DISCARD',
+      'RUST_STEAMPOLL_HOLD_DRAIN',
+      'RUST_STEAMPOLL_INSTALL_CANCEL_DELEGATED',
+      'RUST_STEAMPOLL_INSTALL_START',
+      'RUST_STEAMPOLL_RUNNING_HOLD',
+      'RUST_STEAMPOLL_RUNNING_LAST_APP_ID',
+      'RUST_STEAMPOLL_RUNNING_RELEASE',
+      'RUST_STEAMPOLL_RUNNING_START',
+      'RUST_STEAMPOLL_RUNNING_STOP',
+      'RUST_STEAMPOLL_STATUS',
+      'RUST_STEAMPOLL_UNINSTALL_START',
+      'RUST_STEAMPOLL_UNINSTALL_STOP'
     ]
   )
 }

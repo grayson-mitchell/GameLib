@@ -129,7 +129,6 @@ describe('sidecar bootstrap (headless boot)', () => {
         'legendaryRuntime',
         'loginWindowSeam',
         'managers',
-        'miscRuntime',
         'nileRuntime',
         'onlineMonitor',
         'paths',

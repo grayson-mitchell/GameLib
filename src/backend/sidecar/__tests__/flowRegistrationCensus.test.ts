@@ -651,7 +651,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 19 -> 18 at 98.3-03 (2026-12-21): the `registerSteamAuthFlows` call is deleted; measured 18.
       // 18 -> 17 at 98.3-07 (2026-12-21): the `registerSteamDownloadHandOff` call is deleted; measured 17.
       // 17 -> 16 at 98.3-10 (2026-12-21): the `registerGameDetailsFlows` call is deleted; measured 16.
-      expect(sites.length).toBeGreaterThanOrEqual(16)
+      // 98.3-12 (2026-12-21): 16 -> 13, the TS 32-bit recovery is deleted with its tests; measured 13.
+      expect(sites.length).toBeGreaterThanOrEqual(13)
       expect(sites.filter((s) => s.comment.length > 0).length).toBeGreaterThan(
         8
       )
