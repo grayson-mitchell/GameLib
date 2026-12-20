@@ -153,12 +153,14 @@ fn estimate_delta(old: Option<&DepotManifest>, new: &DepotManifest) -> DeltaEsti
 }
 
 /// D-02: per-depot counts and pattern matches without shipping the manifest. Bounded by a 45 s
-/// internal deadline (under the 60 s `rustInvoke` bound); expiry is `manifest_unavailable`.
+/// internal deadline (under the 60 s `rustInvoke` bound); expiry is `manifest_unavailable`. `cancel`
+/// is the caller's token (the registry's, for the op): cancelling it stops the manifest loads and
+/// answers a `manifest_unavailable` "cancelled" failure.
 pub async fn summarize(
     req: SummarizeRequest,
     store: &ManifestStore,
+    cancel: CancellationToken,
 ) -> Result<SummarizeResult, Failure> {
-    let cancel = CancellationToken::new();
     let work = async {
         let mut depots = Vec::with_capacity(req.depots.len());
         let mut skipped_depots: Vec<String> = Vec::new();

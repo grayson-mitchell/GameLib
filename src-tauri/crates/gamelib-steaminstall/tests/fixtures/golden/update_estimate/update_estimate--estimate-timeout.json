@@ -345,6 +345,17 @@
           ]
         },
         {
+          "channel": "depot_job_cancel",
+          "args": [
+            {
+              "jobId": "summary-440-<UUID-1>"
+            }
+          ],
+          "reply": {
+            "cancelled": true
+          }
+        },
+        {
           "channel": "steamcm_session_release",
           "args": [
             {
