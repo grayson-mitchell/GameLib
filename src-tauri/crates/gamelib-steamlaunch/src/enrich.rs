@@ -1006,6 +1006,21 @@ mod tests {
         seeds: Mutex<usize>,
         /// AppIds whose library entry is flagged `is_delisted: true`.
         delisted: Mutex<HashSet<String>>,
+        /// How the owner answers `steamlib_apply_enrichment`.
+        apply: Mutex<Apply>,
+    }
+
+    /// The owner's answer to the enrichment apply.
+    #[derive(Default, Clone, Copy, PartialEq)]
+    enum Apply {
+        #[default]
+        Lands,
+        /// A reply with no u64 `rev`.
+        Malformed,
+        /// An `Err`.
+        Fails,
+        /// A reply with no `rev`, after another writer changed the metadata entry.
+        MalformedAfterAnotherWriter,
     }
 
     impl Fake {
@@ -1031,7 +1046,20 @@ mod tests {
                     *locked(&self.seeds) += 1;
                     Ok(json!({ "rev": 1, "entry": null }))
                 }
-                "steamlib_apply_enrichment" => Ok(json!({ "rev": 1, "entry": args["game"] })),
+                "steamlib_apply_enrichment" => {
+                    let mode = *locked(&self.apply);
+                    match mode {
+                        Apply::Lands => Ok(json!({ "rev": 1, "entry": args["game"] })),
+                        Apply::Malformed => Ok(json!({ "entry": args["game"] })),
+                        Apply::Fails => Err("fake:apply-failed".to_string()),
+                        Apply::MalformedAfterAnotherWriter => {
+                            let app_id = args["appId"].as_str().unwrap_or_default();
+                            locked(&self.metadata)
+                                .insert(app_id.to_string(), json!({ "theirs": true }));
+                            Ok(json!({}))
+                        }
+                    }
+                }
                 _ => Err("fake:unexpected-op".to_string()),
             }
         }
@@ -1088,6 +1116,23 @@ mod tests {
                 return Ok(false);
             }
             metadata.insert(app_id.to_string(), entry);
+            Ok(true)
+        }
+
+        fn roll_back(
+            &self,
+            app_id: &str,
+            written: &Value,
+            prior: Option<&Value>,
+        ) -> Result<bool, String> {
+            let mut metadata = locked(&self.metadata);
+            if metadata.get(app_id) != Some(written) {
+                return Ok(false);
+            }
+            match prior {
+                Some(prior) => metadata.insert(app_id.to_string(), prior.clone()),
+                None => metadata.remove(app_id),
+            };
             Ok(true)
         }
     }
@@ -1399,5 +1444,61 @@ mod tests {
         );
         assert_eq!(fake.calls(), vec!["900399"]);
         assert!(enricher.pending_fetches().is_empty());
+    }
+
+    /// Fetches `app_id` once with the apply answering `mode` and the metadata entry `prior` seeded.
+    fn fetch_with_apply(mode: Apply, prior: Option<Value>) -> Arc<Fake> {
+        let fake = Arc::new(Fake::default());
+        *locked(&fake.apply) = mode;
+        if let Some(prior) = prior {
+            locked(&fake.metadata).insert("900300".to_string(), prior);
+        }
+        let ctx = ctx(&fake);
+        let enricher = enricher(&fake);
+        fake.release("900300");
+        let current = json!({ "app_name": "900300" });
+        assert_eq!(
+            enricher.fetch_metadata_if_needed(&ctx, "900300", &current),
+            Fetch::Settled
+        );
+        fake
+    }
+
+    #[test]
+    fn a_malformed_apply_rolls_the_written_entry_back() {
+        let fake = fetch_with_apply(Apply::Malformed, None);
+        assert_eq!(fake.calls(), vec!["900300"]);
+        assert!(
+            locked(&fake.metadata).get("900300").is_none(),
+            "the entry this enrich wrote is removed"
+        );
+    }
+
+    #[test]
+    fn a_failed_apply_rolls_back_to_the_prior_entry() {
+        let prior = json!({ "is_mac_native": true });
+        let fake = fetch_with_apply(Apply::Fails, Some(prior.clone()));
+        assert_eq!(fake.calls(), vec!["900300"]);
+        assert_eq!(
+            locked(&fake.metadata).get("900300"),
+            Some(&prior),
+            "the entry that was there before is restored"
+        );
+    }
+
+    #[test]
+    fn a_landed_apply_keeps_the_written_entry() {
+        let fake = fetch_with_apply(Apply::Lands, None);
+        assert!(locked(&fake.metadata).get("900300").is_some());
+    }
+
+    #[test]
+    fn a_rollback_leaves_an_entry_another_writer_changed() {
+        let fake = fetch_with_apply(Apply::MalformedAfterAnotherWriter, None);
+        assert_eq!(
+            locked(&fake.metadata).get("900300"),
+            Some(&json!({ "theirs": true })),
+            "the rollback is a compare-and-set and never overwrites another writer"
+        );
     }
 }
