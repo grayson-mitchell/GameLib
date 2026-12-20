@@ -41,3 +41,32 @@ covers the account itself.
 Not part of 94-37, which changed no code. Branch (a) of item 6 passed with the toast present; the expired notice was
 only one of the three surfaces observed, and the Keys banner with Reconnect alone meets item 6's `expected:` text for
 the surfacing half.
+
+## Resolution
+
+Recorded 2026-12-20. Quick 261212-9us did this work on 2026-12-12 but did not link this todo. It made three commits:
+
+- `c605838f4f` deleted the toast component, its scss and its suppression test (which held the rearm path), and removed
+  it from `AppNoticeStack`. It also dropped the toast from the stylesheet gate, the i18n gate scope, the fork-touched
+  list and the DI ceilings shard.
+- `d9b94d1e16` dropped `humble()` from the dev notice preview and deleted the three English catalogue keys.
+- `58c749faeb` reworded the comments that pointed at the deleted component.
+
+How the three "Wanted" items were met:
+
+1. The component, the rearm path, the mount, the dev-preview entry and the tests are removed.
+2. The Keys screen's `humbleExpiredBanner`, the Library sign-in banner (`LibrarySignInNotice`) and the Login tile's
+   `login.humble_reconnect` state are kept. The Rust probe is unchanged.
+3. The three i18n keys are deleted, and the gates that named the toast are updated.
+
+Re-checked at `4ec3376da0`:
+
+- `src/frontend/components/UI/HumbleExpiryToast` does not exist.
+- The component name appears in no file under `src` or `meta`.
+- The keys `login.humble_expired_title`, `login.humble_expired_body` and `login.humble_reconnect_short` appear in no
+  file under `src`, `meta`, `public` or `src-tauri`.
+- `noticePreview.ts` has no `humble()` entry.
+- `humbleExpiredBanner` is rendered in the Keys screen, and `login.humble_reconnect` on the Login tile.
+- Seven focused jest suites (notice stack, dev preview, Keys, Library and Login) pass, 131 of 131 tests.
+
+Quick 261220-gsy made no code change.
