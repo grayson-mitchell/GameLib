@@ -197,15 +197,22 @@ impl ProductResponse {
     }
 }
 
-/// `getProductApi(appName, expand, accessToken)`: `api.gog.com/products/<id>` in the UI language, `None` for any failure.
+/// The UI language as GOG spells a locale: the shipped catalog name with a hyphen (`pt_BR` is `pt-BR`, `zh_Hans` is
+/// `zh-Hans`, `nb_NO` is `nb-NO`), `en` unchanged.
+pub(crate) fn gog_locale(ctx: &GogCtx) -> String {
+    ctx.launch.engine.i18n.language().replace('_', "-")
+}
+
+/// `getProductApi(appName, expand, accessToken)`: `api.gog.com/products/<id>` in the UI language (as [`gog_locale`] spells
+/// it), `None` for any failure.
 pub async fn product_api(
     ctx: &GogCtx,
     app_name: &str,
     expand: &[&str],
     token: Option<&Secret>,
 ) -> Option<ProductResponse> {
-    let language = ctx.launch.engine.i18n.language();
-    let request = product_request(ctx, app_name, language, expand, token.map(Secret::expose));
+    let locale = gog_locale(ctx);
+    let request = product_request(ctx, app_name, &locale, expand, token.map(Secret::expose));
     let response = send(ctx, request, Accept::Axios2xx).await.ok()?;
     Some(ProductResponse {
         status: response.status,

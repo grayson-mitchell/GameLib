@@ -10,6 +10,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
 use gamelib_gog::http::{Http, HttpFuture, Request, Response};
+use gamelib_gog::library::install_info::ui_languages;
 use gamelib_gog::library::reads::product_api;
 use gamelib_i18n::Catalog;
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
@@ -136,4 +137,16 @@ async fn an_english_ui_still_sends_en() {
         capture.urls(),
         ["https://api.gog.com/products/1207658930?locale=en&expand=changelog"]
     );
+}
+
+#[test]
+fn the_install_info_languages_use_the_same_spelling() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let capture = Arc::new(Capture::default());
+
+    let brazilian = ctx_in(Some("pt_BR"), root.path(), capture.clone());
+    assert_eq!(ui_languages(&brazilian), ["pt-BR", "en"]);
+
+    let english = ctx_in(None, root.path(), capture);
+    assert_eq!(ui_languages(&english), ["en", "en"]);
 }

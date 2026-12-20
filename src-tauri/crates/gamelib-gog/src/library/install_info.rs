@@ -23,7 +23,7 @@ use super::branches::password_of;
 use super::gamesdb::get_save_sync_location;
 use super::info_file::is_truthy;
 use super::overlay::{game_info, object};
-use super::reads::{num_json, number_or_zero, object_of};
+use super::reads::{gog_locale, num_json, number_or_zero, object_of};
 use super::refresh::{self, RefreshEnd, RefreshOptions};
 use super::{app_name_of, is_online, log, stored_games, write_failed, LibraryEvent};
 use crate::auth::user;
@@ -143,13 +143,10 @@ fn total_size(info: &Json, field: &str, language: Option<&str>) -> Json {
     num_json(total)
 }
 
-/// The languages the UI would like, best first: the catalog's language (`i18next.language`; `nb_NO` is spelled `nb-NO` as GOG
-/// spells it), then English (`i18next.languages` ended with its fallback; Decision 2).
+/// The languages the UI would like, best first: the catalog's language (`i18next.language`) as GOG spells it
+/// ([`super::reads::gog_locale`]), then English (`i18next.languages` ended with its fallback; Decision 2).
 pub fn ui_languages(ctx: &GogCtx) -> Vec<String> {
-    vec![
-        ctx.launch.engine.i18n.language().replace('_', "-"),
-        "en".to_string(),
-    ]
+    vec![gog_locale(ctx), "en".to_string()]
 }
 
 /// The language the sizes are counted for: the first of `wanted` that GOG lists a language of, and that language, else the
