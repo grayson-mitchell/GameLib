@@ -158,16 +158,6 @@
       ],
       "emits": [
         {
-          "channel": "gameStatusUpdate",
-          "args": [
-            {
-              "appName": "900500",
-              "runner": "steam",
-              "status": "done"
-            }
-          ]
-        },
-        {
           "channel": "steamRequestNotice",
           "args": [
             {
@@ -179,16 +169,7 @@
           ]
         }
       ],
-      "bus": [
-        {
-          "event": "gameStatusUpdate",
-          "payload": {
-            "appName": "900500",
-            "runner": "steam",
-            "status": "done"
-          }
-        }
-      ],
+      "bus": [],
       "opens": [],
       "spawns": [
         {
