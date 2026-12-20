@@ -25,8 +25,7 @@ use tauri::AppHandle;
 
 use crate::{
     app_lifecycle, dialogs, downloads_dispatch, engine_dispatch, engine_log, gog_dispatch,
-    launch_dispatch, legendary_dispatch, shell_log, steaminstall_dispatch, steamlib_dispatch,
-    uninstall_native,
+    launch_dispatch, legendary_dispatch, shell_log, steaminstall_dispatch, uninstall_native,
 };
 
 /// The registrant an offer holds while it changes an install.
@@ -336,7 +335,7 @@ impl Mac32Ports for ShellPorts<'_> {
 
     fn steam_clear(&self) -> Result<(), String> {
         let argument = json!({ "appId": self.offer.app_name });
-        steamlib_dispatch::rpc_steamlib_install_clear(&[argument]).map(drop)
+        gamelib_steamlib::dispatch::dispatch("steamlib_install_clear", &[argument]).map(drop)
     }
 
     fn steam_install(&self) -> Result<(), String> {

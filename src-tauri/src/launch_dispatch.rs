@@ -639,24 +639,6 @@ pub(crate) fn rpc_launch_spawn_async(args: &[Value]) -> Result<Value, String> {
     spawn_async_over(launch_ctx(), args)
 }
 
-/// The body of the `launch_tracked_kill` arm over a given context: the generated decode (`[{ runner?, key? }]`) and an arity
-/// check first, then the crate, which bounds each name and answers how many registered runs it ended.
-fn tracked_kill_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
-    LaunchTrackedKillArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("launch_tracked_kill:bad-args".to_string());
-    }
-    rpc_launch_op(ctx, "launch_tracked_kill", args)
-}
-
-/// The `launch_tracked_kill` `rustInvoke` arm (88.2-17, D-07, D-19): `killTracked`, the managers' stop. No field ends every
-/// registered run, `runner` alone every run of that runner, both one run; the answer is how many it ended. A lookup and a
-/// signal bounded by the child grace, so the sidecar keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`; the crate does not cut
-/// it short at shutdown, because the quit-kill runs while the shutdown token may already be cancelled.
-pub(crate) fn rpc_launch_tracked_kill(args: &[Value]) -> Result<Value, String> {
-    tracked_kill_over(launch_ctx(), args)
-}
-
 /// The body of the `launch_tracked_kill_all` arm over a given context: no argument (anything sent is the fixed `<op>:bad-args`
 /// literal, before and after the install), then the crate, which ends every registered run and answers how many.
 fn tracked_kill_all_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
@@ -710,6 +692,15 @@ pub(crate) fn rpc_launch_games_list(args: &[Value]) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `launch_tracked_kill` over a given context, as the crate's own strict decode takes it (98.3-15: its `rustInvoke` channel is
+    /// retired, so the generated decode and its arm are gone; the op still ends the registered runs for the shell's in-process callers).
+    fn tracked_kill_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
+        if args.len() != 1 {
+            return Err("launch_tracked_kill:bad-args".to_string());
+        }
+        rpc_launch_op(ctx, "launch_tracked_kill", args)
+    }
     use gamelib_core::clock::SystemClock;
     use gamelib_core::shutdown::Shutdown;
     use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
@@ -1268,18 +1259,20 @@ mod tests {
         let err = spawn_async_over(Some(&ctx), &[bad_id]).unwrap_err();
         assert_eq!(err, "launch_spawn_async:bad-args");
 
-        let wrong_kill: Vec<Vec<Value>> = vec![
-            vec![],
-            vec![json!(secret)],
-            vec![json!({"runner": 1})],
-            vec![json!({}), json!(secret)],
-        ];
-        for args in &wrong_kill {
+        // 98.3-15: the generated decode that refused a wrong shape before the context is gone with the channel; the arity is the
+        // shell's, a wrong type is the crate's, which needs the context.
+        let wrong_arity: Vec<Vec<Value>> = vec![vec![], vec![json!({}), json!(secret)]];
+        for args in &wrong_arity {
             for ctx in [None, Some(&ctx)] {
                 let err = tracked_kill_over(ctx, args).unwrap_err();
                 assert_eq!(err, "launch_tracked_kill:bad-args", "{args:?}");
                 assert!(!err.contains(secret), "{args:?}");
             }
+        }
+        for args in [vec![json!(secret)], vec![json!({"runner": 1})]] {
+            let err = tracked_kill_over(Some(&ctx), &args).unwrap_err();
+            assert_eq!(err, "launch_tracked_kill:bad-args", "{args:?}");
+            assert!(!err.contains(secret), "{args:?}");
         }
         // An unbounded name and an unknown key are the crate's to refuse.
         for bad in [

@@ -96,11 +96,6 @@ pub(crate) fn rpc_steampoll_install_stop(args: &[Value]) -> Result<Value, String
     gamelib_steampoll::dispatch("steampoll_install_stop", args)
 }
 
-pub(crate) fn rpc_steampoll_mac_arch_verdict(args: &[Value]) -> Result<Value, String> {
-    SteampollMacArchVerdictArgs::from_args(args)?;
-    gamelib_steampoll::dispatch("steampoll_mac_arch_verdict", args)
-}
-
 pub(crate) fn rpc_steampoll_read_running_app_id(args: &[Value]) -> Result<Value, String> {
     SteampollReadRunningAppIdArgs::from_args(args)?;
     gamelib_steampoll::dispatch("steampoll_read_running_app_id", args)

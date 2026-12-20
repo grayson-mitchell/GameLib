@@ -783,18 +783,11 @@ macro_rules! engine_op_arms {
 }
 
 engine_op_arms! {
-    rpc_bottle_prepare => "engine_bottle_prepare",
-    rpc_bottle_kill_wineserver => "engine_bottle_kill_wineserver",
     rpc_bottle_remove_bridge => "engine_bottle_remove_bridge",
     rpc_bottle_remove_per_game => "engine_bottle_remove_per_game",
-    rpc_launch_settings_get => "engine_launch_settings_get",
     rpc_state_get => "engine_state_get",
     rpc_dialog_displayed => "engine_dialog_displayed",
-    rpc_decide_launch => "engine_decide_launch",
-    rpc_decide_creation => "engine_decide_creation",
     rpc_cx_resolve_bin_dir => "engine_cx_resolve_bin_dir",
-    rpc_cancel => "engine_cancel",
-    rpc_fallback_ensure => "engine_fallback_ensure",
 }
 
 #[cfg(test)]
@@ -1452,20 +1445,13 @@ mod tests {
     fn the_bottle_ledger_and_selection_arms_take_one_object_and_are_not_ready_before_install() {
         for (arm, op) in [
             (
-                rpc_bottle_prepare as fn(&[Value]) -> Result<Value, String>,
-                "engine_bottle_prepare",
+                rpc_bottle_remove_bridge as fn(&[Value]) -> Result<Value, String>,
+                "engine_bottle_remove_bridge",
             ),
-            (rpc_bottle_kill_wineserver, "engine_bottle_kill_wineserver"),
-            (rpc_bottle_remove_bridge, "engine_bottle_remove_bridge"),
             (rpc_bottle_remove_per_game, "engine_bottle_remove_per_game"),
-            (rpc_launch_settings_get, "engine_launch_settings_get"),
             (rpc_state_get, "engine_state_get"),
             (rpc_dialog_displayed, "engine_dialog_displayed"),
-            (rpc_decide_launch, "engine_decide_launch"),
-            (rpc_decide_creation, "engine_decide_creation"),
             (rpc_cx_resolve_bin_dir, "engine_cx_resolve_bin_dir"),
-            (rpc_cancel, "engine_cancel"),
-            (rpc_fallback_ensure, "engine_fallback_ensure"),
         ] {
             for bad in [
                 vec![],

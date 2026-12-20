@@ -67,11 +67,10 @@ use crate::inprocess_args::{
     GogAchievementsArgs, GogChangePinnedStatusArgs, GogCheckOfflineInstallerArgs,
     GogClearCacheArgs, GogExecutableArgs, GogExtraInfoArgs, GogImportArgs, GogLaunchOptionsArgs,
     GogListUpdateableArgs, GogMoveInstallArgs, GogPlaytimeGetArgs, GogPresenceSettingChangedArgs,
-    GogProductApiArgs, GogRefreshArgs, GogUninstallArgs,
+    GogProductApiArgs, GogRefreshArgs, GogRepairArgs, GogUninstallArgs,
 };
 use crate::ipc_contract::{
-    GogInstallInfoArgs, GogLibrarySnapshotArgs, GogRefreshInstalledArgs, GogRepairArgs,
-    GogSyncSavesArgs,
+    GogInstallInfoArgs, GogLibrarySnapshotArgs, GogRefreshInstalledArgs, GogSyncSavesArgs,
 };
 
 /// The one context, set once by [`install`].

@@ -15,7 +15,9 @@
 //! only.
 
 use super::*;
-use crate::inprocess_args::SteambridgeUninstallArgs;
+use crate::inprocess_args::{
+    SteambridgeBridgeBottleSettingsArgs, SteambridgeRemoveAllCopiesArgs, SteambridgeUninstallArgs,
+};
 use gamelib_core::process::{ProcSpec, SpecRunner};
 use gamelib_core::shutdown::global;
 use gamelib_engine::launch::deadline::CancelReason;
@@ -2424,32 +2426,6 @@ fn run_op(channel: &str, args: &[Value]) -> Result<Value, String> {
     out
 }
 
-/// `steambridge_bottle_provision`: the create of one app's own per-game bridge bottle on the wire (96.1-07, D-05, STM-04).
-/// It answers the TypeScript's `ProvisionBottleResult` `{ status, errorCode?, error?, createdHere? }`. The generated decode
-/// runs first (the shape zod sent, `fallbackEngine` and `fallbackSettings` opaque); the crate decodes strictly again and
-/// refuses a half-named fallback, a non-object engine or settings, a bad cancel id and a name that is not exactly
-/// `GameLibSteamBridge-<digits>` (answered, never used to build a path). A create may run to the engine's 120 s cap and the
-/// built-in engine's wineboot longer, so the TS side puts the channel on the long ceiling; Rust bounds every step. Before the
-/// boot it answers `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`.
-pub(crate) fn rpc_steambridge_bottle_provision(args: &[Value]) -> Result<Value, String> {
-    SteambridgeBottleProvisionArgs::from_args(args)?;
-    run_op("steambridge_bottle_provision", args)
-}
-
-/// `steambridge_bottle_provision_cancel`: ends the creation that registered a cancel id (96.1-07, OD-3). Answers
-/// `{ cancelled }`. The generated decode runs first; the crate checks the id against the engine's rule.
-pub(crate) fn rpc_steambridge_bottle_provision_cancel(args: &[Value]) -> Result<Value, String> {
-    SteambridgeBottleProvisionCancelArgs::from_args(args)?;
-    run_op("steambridge_bottle_provision_cancel", args)
-}
-
-/// `steambridge_bottle_discard`: removes a per-game bottle a provision in this process created (96.1-07, T-96.1-19).
-/// Answers `{ removed }`; any other name, or a bottle no provision here created, answers `false` with nothing touched.
-pub(crate) fn rpc_steambridge_bottle_discard(args: &[Value]) -> Result<Value, String> {
-    SteambridgeBottleDiscardArgs::from_args(args)?;
-    run_op("steambridge_bottle_discard", args)
-}
-
 /// `steambridge_helper_hosting`: whether any native bridge helper is registered, the quit dialog's bridged-session
 /// question (96-13, SC3, D-07). Answers `{ hosting }`. The generated decode runs first (the tuple is empty), and the
 /// crate refuses any argument at all (`steambridge_helper_hosting:bad-args`). Before the boot it answers
@@ -2459,49 +2435,12 @@ pub(crate) fn rpc_steambridge_helper_hosting(args: &[Value]) -> Result<Value, St
     run_op("steambridge_helper_hosting", args)
 }
 
-/// `steambridge_drm_prefetch`: the install-time warm-up of the DRM mode's downloads (97.1-11, D-15), separate from
-/// `steambridge_install` and `steambridge_update`: the CrossOver allowlist, the `lsteamclient` component, the runner clone and
-/// the Valve client, with no Mac Steam check, no bottle touched and no runner registered. Answers `{ status: 'ok' |
-/// 'not-applicable' | 'error', step?, cause? }`; it never rejects on work failure. The generated decode runs first (the shape zod
-/// sent) and the crate decodes strictly again; the app folder is this shell's own, never an argument. Before the boot it answers
-/// `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`. Unbounded on the TS side: Rust bounds each step and the
-/// op holds a `steambridge-drm` registrant, so a quit ends it.
-pub(crate) fn rpc_steambridge_drm_prefetch(args: &[Value]) -> Result<Value, String> {
-    SteambridgeDrmPrefetchArgs::from_args(args)?;
-    run_op("steambridge_drm_prefetch", args)
-}
-
 /// `steambridge_play_here`: the "Play here" kick of the other device's Steam session (96-15, T-96-35, T-96-36), for
 /// the native `steamPlayHere` handler in this process (98.2-04; it has no `rustInvoke` channel). The appId is renderer
 /// input: `steam_actions` refuses anything but 1 to 10 digits, and the crate checks the digits again before any run.
 /// Answers `{ ok: true, outcome }` or `{ ok: false, reason }`. This is the only path to the kick.
 pub(crate) fn play_here(app_id: &str) -> Result<Value, String> {
     run_op("steambridge_play_here", &[json!({ "appId": app_id })])
-}
-
-/// `steambridge_install`: the whole bridge install of one game in its own per-game bridge bottle (95.2-06). The
-/// generated decode runs first (the shape zod sent); the crate decodes strictly again, refuses any bottle other than
-/// the one the numeric app id names, answers `not-macos` off macOS, registers the op for `steaminstall_cancel` and a
-/// quit, and runs one install per app id at a time. Answers `{ result, drmPrefetch }`.
-pub(crate) fn rpc_steambridge_install(args: &[Value]) -> Result<Value, String> {
-    SteambridgeInstallArgs::from_args(args)?;
-    run_op("steambridge_install", args)
-}
-
-/// `steambridge_install_finish`: settles the finish an install owes (the finalized marker, one `done` frame and one
-/// toast) and answers `{ sent }`; with nothing owed it sends nothing (95.2-06).
-pub(crate) fn rpc_steambridge_install_finish(args: &[Value]) -> Result<Value, String> {
-    SteambridgeInstallFinishArgs::from_args(args)?;
-    run_op("steambridge_install_finish", args)
-}
-
-/// `steambridge_session_stop`: the user's Stop of one app's bridged session (96.2-11): the own-bottle stop, the helper stop,
-/// the bridge-running flag and the monitor's end. Answers `{ stopped }`, `false` when nothing of the bridge's was running. The
-/// generated decode runs first and the crate decodes strictly again (a digits-only appId of at most ten). Before the boot it
-/// answers `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`.
-pub(crate) fn rpc_steambridge_session_stop(args: &[Value]) -> Result<Value, String> {
-    SteambridgeSessionStopArgs::from_args(args)?;
-    run_op("steambridge_session_stop", args)
 }
 
 /// The one head notice host (97.3-05): set once by the shell's bridge-head install (97.3-07), read by the renderer's ack echo
@@ -2610,16 +2549,6 @@ pub(crate) fn rpc_steambridge_bridge_bottle_settings(args: &[Value]) -> Result<V
     Ok(json!({ "live": live, "settings": settings }))
 }
 
-/// `steambridge_session_phase`: the phase of one app's live bridged launch session (96.2-11, Pitfall 8: what the TypeScript
-/// sync readers of the monitor phase await once the bridge monitor is Rust's). Answers `{ phase: 'starting' | 'running' |
-/// null }`, `null` for an app with no session. The generated decode runs first (the shape zod sent); the crate decodes
-/// strictly again and refuses anything but a one to ten digit appId. Before the boot it answers `steambridge:not-ready`;
-/// once shutdown began `steambridge:shutting-down`.
-pub(crate) fn rpc_steambridge_session_phase(args: &[Value]) -> Result<Value, String> {
-    SteambridgeSessionPhaseArgs::from_args(args)?;
-    run_op("steambridge_session_phase", args)
-}
-
 /// `steambridge_remove_all_copies`: the remove-all-copies sweep of one Steam title (96.3-12). The generated decode runs
 /// first (the shape zod sent); the crate decodes strictly again, then sweeps every install copy in turn (the safety
 /// pre-check over the TS-gathered facts, the copy's removal, the app's own per-game bridge bottle through the engine's
@@ -2641,26 +2570,6 @@ pub(crate) fn rpc_steambridge_uninstall(args: &[Value]) -> Result<Value, String>
     run_op("steambridge_uninstall", args)
 }
 
-/// `steambridge_update`: updates a bridge game (95.3-10). The generated decode runs first (the shape zod sent); the
-/// crate decodes strictly again (`deny_unknown_fields`, UTF-16 bounds, exactly one of `bottleSettings` and
-/// `redistSkipped`, the opt-in DLC set's digit rule) and runs the update op over the resolved context, the estimate,
-/// the disk check and the depot job, then the redist pass, all in process. The bottle is never an argument. Answers
-/// `{ result, drmPrefetch }`; off macOS it answers `steambridge_update:not-macos`. The depot job is unbounded by design
-/// (a download), so the channel is in `UNBOUNDED_RUST_CHANNELS`.
-pub(crate) fn rpc_steambridge_update(args: &[Value]) -> Result<Value, String> {
-    SteambridgeUpdateArgs::from_args(args)?;
-    run_op("steambridge_update", args)
-}
-
-/// `steambridge_verify`: verifies a bridge game's files (95.3-10). Decoded twice like the update, then the verify
-/// op over the resolved context and the depot verify job, then the redist pass, in process. Answers `{ outcome:
-/// 'verified' | 'cancelled' | 'error', repaired?, report?, error?, drmPrefetch }`; off macOS it answers
-/// `steambridge_verify:not-macos`. Unbounded like the update: the job re-reads and repairs the install.
-pub(crate) fn rpc_steambridge_verify(args: &[Value]) -> Result<Value, String> {
-    SteambridgeVerifyArgs::from_args(args)?;
-    run_op("steambridge_verify", args)
-}
-
 /// The turn every shell test that installs into a process-wide `gamelib-steambridge` slot (the bridge or the session
 /// context) takes first, so the tests of other modules (96.3-03: the route's monitors) never race the ones here.
 #[cfg(test)]
@@ -2670,6 +2579,39 @@ pub(crate) fn slot_turn() -> std::sync::MutexGuard<'static, ()> {
 
 #[cfg(test)]
 mod tests {
+    // 98.3-15: the ten `rustInvoke` channels these tests drove are retired (the shell's orchestrator and the native handlers call
+    // the crate ops in process), so the generated decode in front of each op is gone. The crate decodes strictly again, with the
+    // same fixed `<op>:bad-args`, so each test still reaches the op through the same entry the shell uses: `run_op`.
+    fn rpc_steambridge_bottle_provision(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_bottle_provision", args)
+    }
+    fn rpc_steambridge_bottle_provision_cancel(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_bottle_provision_cancel", args)
+    }
+    fn rpc_steambridge_bottle_discard(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_bottle_discard", args)
+    }
+    fn rpc_steambridge_drm_prefetch(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_drm_prefetch", args)
+    }
+    fn rpc_steambridge_install(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_install", args)
+    }
+    fn rpc_steambridge_install_finish(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_install_finish", args)
+    }
+    fn rpc_steambridge_session_stop(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_session_stop", args)
+    }
+    fn rpc_steambridge_session_phase(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_session_phase", args)
+    }
+    fn rpc_steambridge_update(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_update", args)
+    }
+    fn rpc_steambridge_verify(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_verify", args)
+    }
     use super::*;
     use gamelib_steambridge::ports::BridgeStore;
     use serde_json::json;
@@ -2961,22 +2903,13 @@ mod tests {
             .collect();
         generated.sort_unstable();
         // 96.4-06: a channel may be retired while its op stays for Rust's in-process callers, so the generated
-        // channels are not equal to the crate's ops. Each names a crate op, except the one the shell answers itself
-        // from the installed head (97.3-12), which must name none. (`steambridge_dialog_displayed`, the other one until 98-13,
-        // is no `rustInvoke` channel now: its only caller is the native `dialogDisplayed` router in process.)
-        const SHELL_ANSWERED: [&str; 1] = ["steambridge_bridge_bottle_settings"];
-        for name in SHELL_ANSWERED {
-            assert!(generated.contains(&name), "{name} is not generated");
-            assert!(
-                !gamelib_steambridge::ops::OPS.contains(&name),
-                "{name} is a crate op"
-            );
-        }
+        // channels are not equal to the crate's ops. Each names a crate op. (98.3-15 retired the one the shell answered itself
+        // from the installed head, `steambridge_bridge_bottle_settings`, which named none: `wine_facts` calls
+        // [`rpc_steambridge_bridge_bottle_settings`] in process.)
+        assert!(RustInvokeChannel::from_name("steambridge_bridge_bottle_settings").is_none());
         let unrouted: Vec<_> = generated
             .iter()
-            .filter(|name| {
-                !SHELL_ANSWERED.contains(name) && !gamelib_steambridge::ops::OPS.contains(name)
-            })
+            .filter(|name| !gamelib_steambridge::ops::OPS.contains(name))
             .collect();
         assert!(
             unrouted.is_empty(),
@@ -3892,13 +3825,10 @@ mod tests {
             })]),
             Ok(json!({ "status": "not-applicable" }))
         );
-        // The channel the renderer-side name maps to is this handler's.
-        assert!(include_str!("rust_dispatch.rs").contains(
-            "RustInvokeChannel::SteambridgeDrmPrefetch => rpc_steambridge_drm_prefetch(args),"
-        ));
+        // 98.3-15: the channel is retired; no arm names this op.
         assert_eq!(
             crate::ipc_contract::RustInvokeChannel::from_name("steambridge_drm_prefetch"),
-            Some(crate::ipc_contract::RustInvokeChannel::SteambridgeDrmPrefetch)
+            None
         );
         gamelib_steambridge::drm::prefetch::reset_for_test();
     }
@@ -4395,17 +4325,13 @@ mod tests {
         gamelib_steambridge::session::reset_for_test();
         let home = fictional_home();
         gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        // The generated decode alone refuses a shape zod would not have sent.
+        // The crate's strict decode refuses a shape zod would not have sent.
         for args in [
             vec![],
             vec![json!({})],
             vec![json!({ "appId": 7 })],
             vec![Value::Null],
         ] {
-            assert!(
-                SteambridgeSessionPhaseArgs::from_args(&args).is_err(),
-                "{args:?}"
-            );
             assert_eq!(
                 rpc_steambridge_session_phase(&args),
                 Err("steambridge_session_phase:bad-args".to_string()),
@@ -4464,10 +4390,6 @@ mod tests {
         gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
         let bad = Err("steambridge_session_stop:bad-args".to_string());
         for args in [vec![], vec![json!({})], vec![json!({ "appId": 7 })]] {
-            assert!(
-                SteambridgeSessionStopArgs::from_args(&args).is_err(),
-                "{args:?}"
-            );
             assert_eq!(rpc_steambridge_session_stop(&args), bad, "{args:?}");
         }
         for args in [

@@ -47,11 +47,11 @@ use crate::inprocess_args::{
     LegendaryChangeInstallPathArgs, LegendaryCleanupArgs, LegendaryClearCacheArgs,
     LegendaryExtraInfoArgs, LegendaryGameInfoArgs, LegendaryImportArgs, LegendaryLaunchOptionsArgs,
     LegendaryListUpdateableArgs, LegendaryMoveInstallArgs, LegendaryRefreshArgs,
-    LegendaryUninstallArgs,
+    LegendaryRepairArgs, LegendaryUninstallArgs,
 };
 use crate::ipc_contract::{
     LegendaryGetInstallInfoArgs, LegendaryIsLoggedInArgs, LegendaryLibrarySnapshotArgs,
-    LegendaryRefreshInstalledArgs, LegendaryRepairArgs, LegendarySyncSavesArgs,
+    LegendaryRefreshInstalledArgs, LegendarySyncSavesArgs,
 };
 
 /// The one context, set once by [`install`].

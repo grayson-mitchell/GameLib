@@ -493,28 +493,10 @@ pub(crate) fn rpc_steamlaunch_play(args: &[Value]) -> Result<Value, String> {
     )
 }
 
-/// `steamlaunch_stop`: the non-bridge half of a Stop, before or after the bridge's own stop.
-pub(crate) fn rpc_steamlaunch_stop(args: &[Value]) -> Result<Value, String> {
-    SteamlaunchStopArgs::from_args(args)?;
-    run_installed("steamlaunch_stop", args)
-}
-
-/// `steamlaunch_install`: the install route, for as long as its route, prescreen and adoption tail take.
-pub(crate) fn rpc_steamlaunch_install(args: &[Value]) -> Result<Value, String> {
-    SteamlaunchInstallArgs::from_args(args)?;
-    run_installed("steamlaunch_install", args)
-}
-
 /// `steamlaunch_uninstall`: the uninstall route over the removal facts the router gathered.
 pub(crate) fn rpc_steamlaunch_uninstall(args: &[Value]) -> Result<Value, String> {
     SteamlaunchUninstallArgs::from_args(args)?;
     run_installed("steamlaunch_uninstall", args)
-}
-
-/// `steamlaunch_update`: the update route.
-pub(crate) fn rpc_steamlaunch_update(args: &[Value]) -> Result<Value, String> {
-    SteamlaunchUpdateArgs::from_args(args)?;
-    run_installed("steamlaunch_update", args)
 }
 
 /// `steamlaunch_enrich`: `fetchMetadataIfNeeded` for one game.
@@ -1972,24 +1954,9 @@ mod tests {
                 vec![json!({ "appId": "70" })],
             ),
             (
-                "steamlaunch_install",
-                rpc_steamlaunch_install,
-                vec![json!({ "appId": "70", "args": { "path": "/g" } })],
-            ),
-            (
                 "steamlaunch_play",
                 rpc_steamlaunch_play,
                 vec![json!({ "appId": "70" })],
-            ),
-            (
-                "steamlaunch_stop",
-                rpc_steamlaunch_stop,
-                vec![json!({ "appId": "70", "phase": "before-bridge" })],
-            ),
-            (
-                "steamlaunch_update",
-                rpc_steamlaunch_update,
-                vec![json!({ "appId": "70", "unattended": true })],
             ),
         ]
     }
@@ -1997,12 +1964,16 @@ mod tests {
     /// 98.2-04: ops whose `rustInvoke` channel is retired because only this process calls them (the native
     /// `steamDirectLaunchVerdict` and `steamLaunchWithoutSteamOnce` handlers, through [`CrateSteamActions`]; 98.2-11:
     /// `uninstall_native`, through [`rpc_steamlaunch_uninstall`]; 98.3-15: `steamlaunch_route`, whose reads the shell makes
-    /// through the route functions in process).
-    const IN_PROCESS_ONLY_OPS: [&str; 4] = [
+    /// through the route functions in process; also 98.3-15: `steamlaunch_install`, `steamlaunch_stop` and `steamlaunch_update`, whose
+    /// routes the shell runs in process (the download queue, the orchestrator and the native Stop)).
+    const IN_PROCESS_ONLY_OPS: [&str; 7] = [
         "steamlaunch_direct_launch_verdict",
+        "steamlaunch_install",
         "steamlaunch_launch_without_steam_once",
         "steamlaunch_route",
+        "steamlaunch_stop",
         "steamlaunch_uninstall",
+        "steamlaunch_update",
     ];
 
     fn wire_ops() -> Vec<&'static str> {

@@ -52,6 +52,9 @@ const OPS = extractOps(dispatchRs)
  * - `steamlib_update_invalidate` (95.3-20, 2026-12-10): the bridge update's finish forgets the app's update state in process
  *   through `MaintenanceLibrary`, and the update shim (the last TS caller) was deleted with the TS bridge update, so the
  *   channel retires; the crate op and the owner's `update_invalidate` stay for that in-process caller.
+ * - `steamlib_install_clear`, `steamlib_mac_arch` and `steamlib_uninstall_observe` (98.3-15, 2026-12-21): the shell's offers, library
+ *   owner and orchestrator call them in process (`mac32_offers.rs`, `steam_reconcile.rs`, the bridge run), and the TypeScript that sent
+ *   them is deleted, so the channels retire; the crate ops stay for those in-process callers.
  * - `steamlib_bridge_running` (97.3-17, 2026-12-15): its two TS shims lost their one caller with the TS launch head
  *   (97.3-16), so the channel retires; the crate op and the owner's `bridge_running` stay for the in-process caller.
  */
@@ -60,7 +63,10 @@ const RETIRED_OPS = [
   'steamlib_bridge_installed',
   'steamlib_bridge_running',
   'steamlib_bridge_uninstalled',
+  'steamlib_install_clear',
+  'steamlib_mac_arch',
   'steamlib_resume',
+  'steamlib_uninstall_observe',
   'steamlib_update_invalidate',
   'steamlib_update_needs_pics',
   'steamlib_update_observe',
@@ -78,7 +84,10 @@ describe('steamlib channel parity (plan 89-12)', () => {
       'steamlib_bridge_installed',
       'steamlib_bridge_running',
       'steamlib_bridge_uninstalled',
+      'steamlib_install_clear',
+      'steamlib_mac_arch',
       'steamlib_resume',
+      'steamlib_uninstall_observe',
       'steamlib_update_invalidate',
       'steamlib_update_needs_pics',
       'steamlib_update_observe',

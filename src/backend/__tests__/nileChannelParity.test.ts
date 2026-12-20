@@ -146,6 +146,12 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
     '98.2-11: uninstall is native; `uninstall_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   nile_force_uninstall:
     '98.2-11: the launch hook calls the function in process; its `rustInvoke` channel is retired',
+  nile_repair:
+    '98.3-15: Verify is the native `repair` channel, run in process by `game_control_native`, and its `rustInvoke` channel is retired',
+  nile_stop:
+    '98.3-15: Stop is the native `kill` channel, run in process by `game_control_native`, and its `rustInvoke` channel is retired',
+  nile_stop_game:
+    '98.3-15: Stop is the native `kill` channel, run in process by `game_control_native`, and its `rustInvoke` channel is retired',
   nile_install:
     '98.3-15: the download queue runs the install in process (`downloads_runners.rs`) and its `rustInvoke` channel is retired',
   nile_update:
@@ -207,10 +213,7 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_NILE_LIBRARY_SNAPSHOT: 'bounded',
   RUST_NILE_REFRESH_INSTALLED: 'bounded',
   RUST_NILE_INSTALL_INFO: 'unbounded',
-  RUST_NILE_INSTALL_STATE: 'bounded',
-  RUST_NILE_REPAIR: 'unbounded',
-  RUST_NILE_STOP: 'bounded',
-  RUST_NILE_STOP_GAME: 'bounded'
+  RUST_NILE_INSTALL_STATE: 'bounded'
 }
 
 /** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
@@ -333,9 +336,10 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     // 98.2-20: 11 -> 10, the move channel is retired (the move is native).
     // 98.2-22: 10 -> 9, the update-list channel is retired (the update check is native).
     // 98.3-15: 9 -> 7, `nile_install` and `nile_update` retired (the queue runs them in process).
-    expect(WIRE.size).toBeGreaterThanOrEqual(7)
+    // 98.3-15 (2026-12-21): 7 -> 4, nile_repair, nile_stop and nile_stop_game retired.
+    expect(WIRE.size).toBeGreaterThanOrEqual(4)
     expect(OPS.length).toBeGreaterThanOrEqual(17)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(7)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(4)
     expect(ARMS).toEqual(expect.arrayContaining(['nile_library_snapshot']))
     expect(sliceSources).toHaveLength(6)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

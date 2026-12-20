@@ -38,19 +38,9 @@ pub(crate) fn rpc_steamlib_bridge_failed(args: &[Value]) -> Result<Value, String
     SteamlibBridgeFailedArgs::from_args(args)?;
     gamelib_steamlib::dispatch::dispatch("steamlib_bridge_failed", args)
 }
-pub(crate) fn rpc_steamlib_install_clear(args: &[Value]) -> Result<Value, String> {
-    SteamlibInstallClearArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_install_clear", args)
-}
-
 pub(crate) fn rpc_steamlib_install_set(args: &[Value]) -> Result<Value, String> {
     SteamlibInstallSetArgs::from_args(args)?;
     gamelib_steamlib::dispatch::dispatch("steamlib_install_set", args)
-}
-
-pub(crate) fn rpc_steamlib_mac_arch(args: &[Value]) -> Result<Value, String> {
-    SteamlibMacArchArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_mac_arch", args)
 }
 
 pub(crate) fn rpc_steamlib_session_native(args: &[Value]) -> Result<Value, String> {
@@ -61,11 +51,6 @@ pub(crate) fn rpc_steamlib_session_native(args: &[Value]) -> Result<Value, Strin
 pub(crate) fn rpc_steamlib_snapshot(args: &[Value]) -> Result<Value, String> {
     SteamlibSnapshotArgs::from_args(args)?;
     gamelib_steamlib::dispatch::dispatch("steamlib_snapshot", args)
-}
-
-pub(crate) fn rpc_steamlib_uninstall_observe(args: &[Value]) -> Result<Value, String> {
-    SteamlibUninstallObserveArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_uninstall_observe", args)
 }
 
 /// The production owner host. Logs counts, appIds and channel names only (T-28-04, T-89-17).

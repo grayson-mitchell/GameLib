@@ -30,7 +30,7 @@ const DECLARING_FILES = new Set([
   'backend/storeManagers/steam/pollRust/steamPollTypes.ts'
 ])
 
-type Owner = '98.3' | '98.4' | '98.5'
+type Owner = '98.4' | '98.5'
 
 const owned = (
   owner: Owner,
@@ -47,99 +47,7 @@ const owned = (
  * `rustInvoke` channel.
  */
 const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
-  // 98.3-03 (2026-12-21): the pre-install size and the remove-all-copies sweep are native channels that call both in
-  // process, so neither wire has a TypeScript sender left.
-  ...owned(
-    '98.3',
-    'the Steam install-size and remove-all-copies channels went native (98.3-03): retired by 98.3-15',
-    ['RUST_STEAMBRIDGE_REMOVE_ALL_COPIES', 'RUST_STEAMCM_STORE_APPDETAILS']
-  ),
-  // 98.3-08 (2026-12-21): Verify is the native `repair` channel, answered in process by `game_control_native`, so the TS
-  // repair surface and the maintenance driver are deleted and none of these five wires has a TypeScript sender.
-  ...owned(
-    '98.3',
-    'TS verify deleted 98.3-08; the native `repair` channel runs it in process',
-    [
-      'RUST_STEAMINSTALL_VALIDATE',
-      'RUST_STEAMBRIDGE_VERIFY',
-      'RUST_LEGENDARY_REPAIR',
-      'RUST_GOG_REPAIR',
-      'RUST_NILE_REPAIR'
-    ]
-  ),
-  // 98.3-07 (2026-12-21): the download queue runs bridge updates in the shell (`orchestrate::run_update`), so the
-  // router's update member, its route shim and the update driver are deleted and neither wire has a TypeScript sender.
-  ...owned(
-    '98.3',
-    'the queue runs Steam updates in the shell (98.3-07): retired by 98.3-15',
-    ['RUST_STEAMBRIDGE_UPDATE', 'RUST_STEAMLAUNCH_UPDATE']
-  ),
-  // 98.3-10 (2026-12-21): Stop is the native `kill` channel, run in process by `game_control_native`, so the routers' stop(),
-  // the Stop shims and the TS wine shutdown are deleted and none of these eight wires has a TypeScript sender.
-  ...owned(
-    '98.3',
-    'TS Stop deleted 98.3-10; the native `kill` channel runs it in process: retired by 98.3-15',
-    [
-      'RUST_STEAMLAUNCH_STOP',
-      'RUST_STEAMBRIDGE_SESSION_STOP',
-      'RUST_ENGINE_BOTTLE_KILL_WINESERVER',
-      'RUST_ENGINE_LAUNCH_SETTINGS_GET',
-      'RUST_LAUNCH_TRACKED_KILL',
-      'RUST_NILE_STOP',
-      'RUST_NILE_STOP_GAME',
-      'RUST_SIDELOAD_STOP'
-    ]
-  ),
-  // 98.3-12 (2026-12-21): the TS 32-bit recovery is deleted (the offer is the shell's). It was the last sender of the
-  // recovery uninstall (retired here too), of the Mach-O probe and, with the TS known-fix seed, of the library owner's
-  // Mac arch wire.
-  ...owned(
-    '98.3',
-    'TS 32-bit recovery deleted 98.3-12; the shell runs the offer: retired by 98.3-15',
-    ['RUST_STEAMPOLL_MAC_ARCH_VERDICT', 'RUST_STEAMLIB_MAC_ARCH']
-  ),
-  // 98.3-13 (2026-12-21): the TS bridge install route is deleted (the router's install and forceUninstall, the install
-  // route, the bridge driver, the flight and what only they reached), so none of these seventeen wires has a TypeScript
-  // sender.
-  ...owned(
-    '98.3',
-    'TS bridge install route deleted 98.3-13; the shell orchestrates the run in process: retired by 98.3-15',
-    [
-      'RUST_STEAMLAUNCH_INSTALL',
-      'RUST_STEAMINSTALL_CANCEL',
-      'RUST_STEAMBRIDGE_INSTALL',
-      'RUST_STEAMBRIDGE_INSTALL_FINISH',
-      'RUST_STEAMBRIDGE_BOTTLE_PROVISION',
-      'RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL',
-      'RUST_STEAMBRIDGE_BOTTLE_DISCARD',
-      'RUST_STEAMBRIDGE_DRM_PREFETCH',
-      'RUST_STEAMBRIDGE_SESSION_PHASE',
-      'RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS',
-      'RUST_ENGINE_BOTTLE_PREPARE',
-      'RUST_ENGINE_DECIDE_LAUNCH',
-      'RUST_ENGINE_DECIDE_CREATION',
-      'RUST_ENGINE_FALLBACK_ENSURE',
-      'RUST_ENGINE_CANCEL',
-      'RUST_STEAMLIB_INSTALL_CLEAR',
-      'RUST_STEAMLIB_UNINSTALL_OBSERVE'
-    ]
-  ),
-  // 98.3-14 (2026-12-21): the lease side of the session shim is deleted (`acquireAuthenticated` had no caller after 98.3-13), and
-  // with it `leaseClient.ts` (the sender of the six lease-bound CM ops, which the `steamCmTypes.ts` type mirror had hidden) and
-  // the `steamsvcSessionAcquire` shim, so none of these seven wires has a TypeScript sender.
-  ...owned(
-    '98.3',
-    'TS Steam session lease deleted 98.3-14; no TypeScript takes a lease: retired by 98.3-15',
-    [
-      'RUST_STEAMSVC_SESSION_ACQUIRE',
-      'RUST_STEAMCM_PRODUCT_INFO',
-      'RUST_STEAMCM_DEPOT_KEY',
-      'RUST_STEAMCM_MANIFEST_REQUEST_CODE',
-      'RUST_STEAMCM_CONTENT_SERVERS',
-      'RUST_STEAMCM_SESSION_RELEASE',
-      'RUST_STEAMCM_STORE_ENRICH'
-    ]
-  ),
+  // 98.3-15 (2026-12-21): the sixty-three wires 98.3's cutovers orphaned are retired, so no entry names 98.3 any more.
   // No sender before Phase 98 and no owner's TypeScript left to wait for: 98.5 removes the sidecar, which ends the wire.
   ...owned(
     '98.5',
@@ -294,7 +202,8 @@ describe('rustInvoke orphan census (98-13)', () => {
     // 98.3-07 (2026-12-21): 182 -> 181, downloads_run_settled retired; the census reads 182.
     // 98.3-12 (2026-12-21): 181 -> 180, app_uninstall retired; the census reads 181.
     // 98.3-15 (2026-12-21): 181 -> 161, the twenty hand-off, install and update wires owned by 98.3 since Phase 98 retired; the census reads 161.
-    expect(channels.length).toBeGreaterThan(160)
+    // 98.3-15 (2026-12-21): 161 -> 118, the forty-three wires 98.3's cutovers orphaned retired; no entry names 98.3 now. The census reads 118.
+    expect(channels.length).toBeGreaterThan(117)
     expect(sources.length).toBeGreaterThan(500)
   })
 

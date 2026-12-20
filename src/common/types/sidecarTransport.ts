@@ -689,13 +689,6 @@ export const RUST_STEAMPOLL_INSTALL_START = 'steampoll_install_start' as const
 export const RUST_STEAMPOLL_INSTALL_STOP = 'steampoll_install_stop' as const
 
 /**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_mac_arch_verdict`. Probes the native macOS arch verdict for an install path. Args `{ installPath }`.
- * Bad args reject `steampoll_mac_arch_verdict:bad-args`.
- */
-export const RUST_STEAMPOLL_MAC_ARCH_VERDICT =
-  'steampoll_mac_arch_verdict' as const
-
-/**
  * Rust-side channel name: Phase 80 steampoll op `steampoll_read_running_app_id`. Reads the running Steam app id. Args `[{ strict? }]` (the object is optional).
  * Bad args reject `steampoll_read_running_app_id:bad-args`.
  */
@@ -772,12 +765,6 @@ export const RUST_STEAMLIB_APPLY_ENRICHMENT =
 /** Rust-side channel name: `steamlib_bridge_failed`. Marks or clears an appId in the bridge-failed set. Args `{ appId, op: 'mark' | 'clear' }`; answers `{ rev, inFlight, aborted, bridgeFailed }`. */
 export const RUST_STEAMLIB_BRIDGE_FAILED = 'steamlib_bridge_failed' as const
 
-/** Rust-side channel name: `steamlib_install_clear`. Marks an existing entry not installed anywhere. Args `{ appId }`. */
-export const RUST_STEAMLIB_INSTALL_CLEAR = 'steamlib_install_clear' as const
-
-/** Rust-side channel name: `steamlib_mac_arch`. The Mach-O arch group: `check` answers `{ needed }`, `verdict` and `seedKnownFix` answer `{ rev, entry }`. Args `{ appId, op: 'check' | 'verdict' | 'seedKnownFix', source?, verdict?, saysMac32? }`. */
-export const RUST_STEAMLIB_MAC_ARCH = 'steamlib_mac_arch' as const
-
 // 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamlib_resume` is retired as a rustInvoke channel. Its TS shim left
 // with its last caller in 90.1-26; `gamelib-steaminstall` writes the resume breadcrumbs on the owner in process, so the
 // crate op stays for that caller. `steamLibChannelParity.test.ts` names it as retired.
@@ -787,10 +774,6 @@ export const RUST_STEAMLIB_SESSION_NATIVE = 'steamlib_session_native' as const
 
 /** Rust-side channel name: `steamlib_snapshot`. The whole library and what rides with it at one rev: the sidecar's boot pull. Args `[]` or `[{}]`; answers `{ rev, games, syncedAt, bridgeFailed, updates }`. */
 export const RUST_STEAMLIB_SNAPSHOT = 'steamlib_snapshot' as const
-
-/** Rust-side channel name: `steamlib_uninstall_observe`. One look at an uninstall in progress. Args `{ appId, source, roots, bridgeAuthoritative? }`. */
-export const RUST_STEAMLIB_UNINSTALL_OBSERVE =
-  'steamlib_uninstall_observe' as const
 
 // 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamlib_update_needs_pics`, `steamlib_update_observe` and
 // `steamlib_update_set_estimate` are retired as rustInvoke channels. Their TS shims left with `updateDetection.ts` in
@@ -805,9 +788,6 @@ export const RUST_STEAMLIB_UNINSTALL_OBSERVE =
 // Phase 90 (90-14): the Steam services channels, answered in-process by the shell over `gamelib-steamsvc`. None takes or returns a
 // refresh token (T-90-42).
 
-/** Rust-side channel name: `steamsvc_session_acquire`. Leases an authenticated CM session (the stored token never crosses). Args `{ reason, appName? }`; answers `{ ok: true, leaseId, steamId, licenses }` or `{ ok: false, refusal }`. */
-export const RUST_STEAMSVC_SESSION_ACQUIRE = 'steamsvc_session_acquire' as const
-
 /** Rust-side channel name: `steamsvc_session_acquire_open`. Leases a session that is already open, never opening one. Args `{ reason }`; answers the acquire's success shape or `{ ok: false }`. */
 
 // 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamsvc_ensure_client_ready` is retired with its uncalled shim
@@ -817,12 +797,6 @@ export const RUST_STEAMSVC_SESSION_ACQUIRE = 'steamsvc_session_acquire' as const
 /** Rust-side channel name: `steamsvc_note_auth_trigger`. Notes a deliberate Steam trigger (never `boot-probe`, which only the probe op notes). Args `{ trigger }`; answers `{}`. */
 export const RUST_STEAMSVC_NOTE_AUTH_TRIGGER =
   'steamsvc_note_auth_trigger' as const
-
-/** Phase 90.1 (90.1-19): the Steam install, update, uninstall, verify and depot ops, answered in-process by the shell over `gamelib-steaminstall` (no Node round trip for any job). Each takes one strict object; none takes or returns a token, a depot key, a manifest request code or a CDN URL. (98.3-15 retired the channels no TypeScript sent: the other ops run in process.) Rust-side channel name: `steaminstall_cancel`. Cancels the app's native install run and any cancellable op of the app (`SteamGame.stop()`; fire-and-forget from the abort listener). Args `{ appId }`; answers whether anything was in flight. */
-export const RUST_STEAMINSTALL_CANCEL = 'steaminstall_cancel' as const
-
-/** Rust-side channel name: `steaminstall_validate`. Verifies a Steam-registered game through Steam (the helper's `--wait`, else `steam://validate`). Args `{ appId }`; answers an `ExecResult` or rejects with the TS message. Unbounded; `steaminstall_cancel` ends the wait. */
-export const RUST_STEAMINSTALL_VALIDATE = 'steaminstall_validate' as const
 
 /** Rust-side channel name: `steaminstall_select_files`. Downloads selected depot files (the original-DLL restore). Args `{ appId, opts, selectPaths }`; answers `{ status, files, error? }`. Unbounded. */
 
@@ -834,15 +808,6 @@ export const RUST_STEAMINSTALL_VALIDATE = 'steaminstall_validate' as const
 /** Rust-side channel name: `steamlaunch_play`. One Play of a Steam game, whole: the single flight, the route and its launch, the bridge head and the late-Steam-DRM fallback included. Args `{ appId }`; answers the launch's boolean. Unbounded. */
 export const RUST_STEAMLAUNCH_PLAY = 'steamlaunch_play' as const
 
-/** Rust-side channel name: `steamlaunch_stop`. The non-bridge half of `SteamGame.stop()`, before or after the bridge's own stop. Args `{ appId, phase }`; answers the phase result. */
-export const RUST_STEAMLAUNCH_STOP = 'steamlaunch_stop' as const
-
-/** Rust-side channel name: `steamlaunch_install`. The install route of `SteamGame.install()`. Args `{ appId, args }` (the renderer's `InstallArgs`); answers the install answer. Unbounded (it runs the unbounded `steaminstall_*` op in process). */
-export const RUST_STEAMLAUNCH_INSTALL = 'steamlaunch_install' as const
-
-/** Rust-side channel name: `steamlaunch_update`. The update route of `SteamGame.update()`. Args `{ appId, unattended, optInDlc? }`; answers the update answer. Unbounded (it runs the unbounded `steaminstall_*` op in process). */
-export const RUST_STEAMLAUNCH_UPDATE = 'steamlaunch_update' as const
-
 /** Rust-side channel name: `steamlaunch_enrich`. `fetchMetadataIfNeeded` for one game. Args `{ appId }`; answers `joined`, `refused`, `settled` or `no-entry`. Long ceiling (it can queue for a fetch slot). */
 export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
 
@@ -851,54 +816,18 @@ export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
  * (`gamelib_steambridge::ops::dispatch`). Each takes one strict object; the crate re-decodes it strictly and answers its
  * own fixed refusal codes. The crate never calls TS (D-03).
  */
-/** Rust-side channel name: `steambridge_bottle_discard`. Removes the per-game bridge bottle a `steambridge_bottle_provision` in this process created and the caller no longer wants (96.1-07; caller: the install driver, until 96.4 deletes it): args `{ bottleName }`, answers `{ removed: boolean }`. Only a bottle named exactly `GameLibSteamBridge-<digits>` that a provision in this process answered `createdHere: true` for is removed (through the engine's trust-rooted removal); any other name, a pre-existing bottle, or a second discard answers `{ removed: false }` with nothing touched. Default ceiling: the removal is bounded by the engine. */
-export const RUST_STEAMBRIDGE_BOTTLE_DISCARD =
-  'steambridge_bottle_discard' as const
-/** Rust-side channel name: `steambridge_bottle_provision`. Creates, or reuses, the app's own per-game bridge bottle (96.1-07; caller: the install driver, until 96.4 deletes it): args `{ bottleName, wineVersionType?, fallbackEngine?, fallbackPinId?, fallbackSettings?, createTimeoutMs?, hintWineBins, cancelId?, aborted? }` and answers `{ status: 'done' | 'error', errorCode?, error?, createdHere? }`, the TS `ProvisionBottleResult`. `bottleName` must be exactly `GameLibSteamBridge-<digits>` (anything else answers the `Invalid bottle name` error before any path is built); a `wineVersionType` other than `crossover` is refused; a bottle that already has a `cxbottle.conf` is reused (`createdHere: false`). `fallbackEngine` and `fallbackPinId` come together or not at all and select the built-in engine arm (the engine is passed opaque to the create, which refuses an untrusted one); `fallbackSettings` is an object of at most 65536 characters of compact JSON and goes with `fallbackEngine` (the built-in arm, the only reader of it) or not at all. `cancelId` (1 to 64 of `[A-Za-z0-9_-]`) names the creation for `steambridge_bottle_provision_cancel`; a cancel that lands at any point before the answer, including after the engine finished the create, answers `errorCode: 'provision-aborted'` and removes the bottle this call made. No CrossOver answers `crossover-missing`; there is no reroute to the bottled-Steam bottle. Before the shell's boot it answers `steambridge:not-ready`, once shutdown began `steambridge:shutting-down`. Long ceiling: a create may run to the engine's 120 s cap and the built-in engine's wineboot longer; Rust bounds every step, so the ceiling only ends a lost reply. */
-export const RUST_STEAMBRIDGE_BOTTLE_PROVISION =
-  'steambridge_bottle_provision' as const
-/** Rust-side channel name: `steambridge_bottle_provision_cancel`. Ends the creation that registered `cancelId` (96.1-07; caller: the install driver, until 96.4 deletes it): args `{ cancelId }`, answers `{ cancelled: boolean }`, `true` when a provision running in this process or the engine knew the id, `false` for a creation that already finished. Default ceiling: it only marks the provision and asks the engine to end its create. */
-export const RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL =
-  'steambridge_bottle_provision_cancel' as const
+
 /** Rust-side channel name: `steambridge_bottle_settle`. The exit settle of one app's own per-game bridge bottle (96.1-06; callers: 96.2): `action` `'schedule'` arms the settle (the 6 s default, or `delayMs` up to 600000) and answers `{ scheduled: boolean }`, `false` unless `bottleName` is exactly the bottle the numeric `appId` names; `'cancel'` drops a pending settle, waits for a reap already running (at most 10 s) and answers `{ cancelled: boolean }`, `true` when nothing is left running and `false` when a reap overran the wait. Args `{ action, appId, bottleName?, delayMs? }`: `schedule` requires `bottleName`, `cancel` takes neither `bottleName` nor `delayMs`. The settle's reap is idle-only (a process in use is kept) and a pending settle never fires once the app is quitting. Before the shell's boot it answers `steambridge:not-ready`, once shutdown began `steambridge:shutting-down`. Default ceiling: a cancel waits at most 10 s. */
-/** Rust-side channel name: `steambridge_drm_prefetch`. The install-time warm-up of the DRM mode's downloads (97.1-11, D-15; separate from `steambridge_install` and `steambridge_update`): the CrossOver allowlist, the `lsteamclient` component, the patched runner clone and the genuine Valve client, with no Mac Steam check, no bottle touched and no runner registered; its callers are the two 98 drivers (97.1-12). Args `{ appId, drmWrapper?, cegMarkers }`, one strict object (`drmWrapper` is `'steamstub'` or `'none'`, `cegMarkers` the launch exe's CEG markers); the app folder is the shell's own and is never an argument. Answers `{ status: 'ok' | 'not-applicable' | 'error', step?, cause? }`: `not-applicable` is a mode that is not `steamclient-layer`, `error` carries the DRM step word and its fixed cause (a quit answers `cause: 'aborted'` with no step) and means Play will retry; the op never rejects on work failure. Progress goes out from Rust as `gameStatusUpdate` frames `{ appName, runner: 'steam', status: 'drm-setup', context }` with `Compatibility runner` and `Steam client files` only. Unbounded ceiling: the component download (300 s), the runner clone's `cp` (up to 900 s) and the Valve download (600 s) together outlast the 10-minute long ceiling; each is bounded in Rust, the op holds a `steambridge-drm` shutdown registrant and a quit ends it. */
-export const RUST_STEAMBRIDGE_DRM_PREFETCH = 'steambridge_drm_prefetch' as const
+
 /** Rust-side channel name: `steambridge_helper_hosting`. Answers `{ hosting: boolean }`: whether any native bridge helper is registered, the quit dialog's bridged-session question (96-13, SC3, D-07; the TS `hasLive()`). No arguments. Before the shell's boot it answers `steambridge:not-ready`. Default ceiling: a registry read. */
 export const RUST_STEAMBRIDGE_HELPER_HOSTING =
   'steambridge_helper_hosting' as const
-/** Rust-side channel name: `steambridge_install`. Runs the whole bridge install of one game in its own per-game bridge bottle: clears the finalized marker, runs the depot download in process (`os: 'windows'`, the bottle's steamapps as the target, `pollerSource: 'bridge'`, the install args unchanged) and answers the install's result. Args `{ appId, installArgs, bottleSettings?, redistSkipped?, removal }`: exactly one of `bottleSettings` and `redistSkipped` is sent, and `bottleSettings.wineCrossoverBottle` must be the bottle `bridge_bottle_name_for(appId)` names, so the shared bottle can never be addressed and the bottle is never an argument. Answers `{ result, drmPrefetch }`. A `deferredToSetup` or `abort` result answers as it is; any other non-`done` result marks the app bridge-failed, sets the finalized marker and sends one `gameStatusUpdate` `done`. Off macOS it answers `steambridge_install:not-macos` and touches nothing. One install per app id runs at a time; a second call joins it. Cancellable by app id through `steaminstall_cancel` and by quit. Unbounded ceiling: a depot download plus the 300 s installers outlast the long one. */
-export const RUST_STEAMBRIDGE_INSTALL = 'steambridge_install' as const
-/** Rust-side channel name: `steambridge_install_finish`. Settles an install the op left owed: sends the finalized marker, one `gameStatusUpdate` `done` and the one finished toast, and answers `{ sent: true }`; with nothing owed it sends nothing and answers `{ sent: false }`. Args `{ appId }`. Default ceiling: a marker write, one frame and one toast hand-off. */
-export const RUST_STEAMBRIDGE_INSTALL_FINISH =
-  'steambridge_install_finish' as const
+
 /** Rust-side channel name: `steambridge_launch`. A bridged Play, from the inputs the TypeScript head prepared (96.2-11, D-06): the helper ensure, the `gamelib_bridge.cfg` write, the launch deadline, the shared redist pass, the process monitor and the wine child's spawn. Args: one strict object `{ appId, offline, title, exePath, installRoot, helper, settings, redistSettings, commandParts, startFolder, facts, arms, wineLog, overlayShimLines }` (every list capped, every string bounded; `helper`, `installRoot` and `wineLog` are `null` for a launch without them). Answers `{ started, generation?, helper? }` once the wine child is spawned, never when the game ends: `started: false` is a launch that refused (a refusal sends its own `steamBridgeSetupRequired` frame), `helper` the ready helper's status word. Unbounded ceiling: the helper's Steam wait and the shared-redist installers outlast the long one; each is bounded in Rust and ends on quit. */
 /** Rust-side channel name: `steambridge_other_session`. One fresh guard reading for the DRM-mode launch's check (96-15, the correction to D-02; its TS caller is 97's): answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`. Args `{ appId }`. Default ceiling: the helper's own bound is 12 s. */
 /** Rust-side channel name: `steambridge_place_shim`. Places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its bridge bottle (the guards, the import scan, the coverage verdict, the withhold rules, the copy and the DRM stamp). Args `{ appId, gameExePath, bottleName?, persistedInterfaceVersions?, persistedOriginalFingerprints?, gameInstallRoot? }`; the built shim paths are the shell's, never an argument. Answers the `PlaceShimResult` object (`status` is `placed`, `already-placed`, `placed-miss`, `no-steam-api`, `withheld`, `shim-not-built` or `error`). Walks up to 512 PEs and writes the shim and its backup atomically. Long ceiling. */
-/** Rust-side channel name: `steambridge_remove_all_copies`. The remove-all-copies sweep of one Steam title (96.3-12): enumerates every install copy the app has (the native Steam folder, the shared GameLibSteam bottle and its own per-game bridge bottle), then for each, in order, the safety pre-check over the TS-gathered facts, the copy's removal and, for a bridge copy that names this app's own `GameLibSteamBridge-<appId>`, that bottle through the engine's guarded removal, and ends with the owner's one `uninstall_observe` on `native`. One copy refusing or failing never stops the others. Args `{ appName, removal, observe }`: `removal` is the guard facts (`knownInstalls`, `selfKey`, `protectedRoots`, `protectedNames`; `knownInstalls: null` stays unknown and the safety check refuses on it), `observe` is `{ roots, bridgeAuthoritative }` with the poll roots every copy's ops use (a `bottle` or `bridge` copy whose root is `null` is refused); the bottle is never an argument. Answers `{ removed, refused, error? }`: a non-numeric `appName` answers `error: 'invalid appId'` and calls nothing, a failed closing observe answers the counts so far with `error: 'sweep failed'`. A bridge bottle the engine refuses is left in place and the copy still counts removed. A sweep takes the app's uninstall flight: beside an uninstall or sweep of the same app it answers `steambridge_uninstall:busy`. Not macOS-only: a native copy is swept on every platform. Unbounded ceiling: a sweep deletes whole install folders in turn (Rust bounds each step). */
-export const RUST_STEAMBRIDGE_REMOVE_ALL_COPIES =
-  'steambridge_remove_all_copies' as const
-/** Rust-side channel name: `steambridge_resolve_launch_exe`. A bridge title's Windows launch executable from the stored `.bridge.launchTarget` under its bridge bottle. Args `{ appId, offline }`; answers `{ exe: string | null }`. A stored-target read, else an anonymous PICS read then an open-session PICS read (25 s each, never a new logon). Long ceiling. */
-/** Rust-side channel name: `steambridge_session_phase`. The phase of one app's live bridged launch session (96.2-11, Pitfall 8: what the TS sync readers of the monitor phase await once the bridge monitor is Rust's). Args `{ appId }`, one to ten digits; answers `{ phase: 'starting' | 'running' | null, launching }`, `phase` `null` for an app with no session or one whose launch has not reached its monitor, `launching` `true` while the Rust launch head is running a Play of the app (the verify/update gate reads it). Default ceiling: a registry read. */
-export const RUST_STEAMBRIDGE_SESSION_PHASE =
-  'steambridge_session_phase' as const
-/** Rust-side channel name: `steambridge_bridge_bottle_settings`. The composed bridge bottle settings of one Steam app (97.3-12): the wine its bottle runs under now, the registered DRM or overlay runner first, then the registered non-CrossOver engine, then stock CrossOver (the rule `getBridgeBottleSettings` had). Args `{ appId }`, one to ten digits; answers `{ live, settings }`, `live` true when a runner or engine is registered for the app. A non-Steam app id answers `steambridge_bridge_bottle_settings:bad-args`; before the head is installed `steambridge:not-ready`. Default ceiling: a registry read. */
-export const RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS =
-  'steambridge_bridge_bottle_settings' as const
-/** Rust-side channel name: `steambridge_session_stop`. The user's Stop of one app's bridged session (96.2-11): the own-bottle stop, the helper stop, the bridge-running flag and the monitor's end. Args `{ appId }`, one to ten digits; answers `{ stopped }`, `false` when there was nothing of the bridge's to end. Default ceiling: a capped bottle stop and a helper stop. */
-export const RUST_STEAMBRIDGE_SESSION_STOP = 'steambridge_session_stop' as const
-/** Rust-side channel name: `steambridge_update`. Updates a bridge game (95.3-10): the update op over the resolved context, the estimate, the disk check and the depot job, then the redist pass, in process. Args `{ appId, running, unattended, optInDlc, bottleSettings?, redistSkipped? }`: `running` is whether the game's bottle runs it or a bridge launch is in flight (the TS driver owns the monitors), `optInDlc` is the complete set of opt-in DLC (digit strings, each once) or `null`, and exactly one of `bottleSettings` and `redistSkipped` is sent; the bottle is never an argument (the op derives `GameLibSteamBridge-<appId>` and checks `bottleSettings.wineCrossoverBottle` against it). Answers `{ result, drmPrefetch }`; off macOS it answers `steambridge_update:not-macos`. Unbounded ceiling: the depot job is a download. */
-export const RUST_STEAMBRIDGE_UPDATE = 'steambridge_update' as const
-/** Rust-side channel name: `steambridge_verify`. Verifies a bridge game's files (95.3-10): the verify op over the resolved context and the depot job, then the redist pass, in process. Args `{ appId, running, busy, bottleSettings?, redistSkipped? }`: `running` is whether the game's bottle runs it or a bridge launch is in flight, `busy` whether an install or update of the app is in flight on the TS side, and exactly one of `bottleSettings` and `redistSkipped` is sent; the bottle is never an argument. Answers `{ outcome: 'verified' | 'cancelled' | 'error', repaired?, report?, error?, drmPrefetch }`; off macOS it answers `steambridge_verify:not-macos`. Unbounded ceiling: the depot job re-reads and repairs the install. */
-export const RUST_STEAMBRIDGE_VERIFY = 'steambridge_verify' as const
 
-export const RUST_STEAMCM_CONTENT_SERVERS = 'steamcm_content_servers' as const
-export const RUST_STEAMCM_DEPOT_KEY = 'steamcm_depot_key' as const
-export const RUST_STEAMCM_MANIFEST_REQUEST_CODE =
-  'steamcm_manifest_request_code' as const
-export const RUST_STEAMCM_PRODUCT_INFO = 'steamcm_product_info' as const
-export const RUST_STEAMCM_SESSION_RELEASE = 'steamcm_session_release' as const
-export const RUST_STEAMCM_STORE_APPDETAILS = 'steamcm_store_appdetails' as const
-export const RUST_STEAMCM_STORE_ENRICH = 'steamcm_store_enrich' as const
+/** Rust-side channel name: `steambridge_resolve_launch_exe`. A bridge title's Windows launch executable from the stored `.bridge.launchTarget` under its bridge bottle. Args `{ appId, offline }`; answers `{ exe: string | null }`. A stored-target read, else an anonymous PICS read then an open-session PICS read (25 s each, never a new logon). Long ceiling. */
 
 /**
  * Phase 86 (SVC-01, 86-12): the anti-cheat data file `<appFolder>/areweanticheatyet.json`, served by
@@ -970,48 +899,9 @@ export const RUST_CONNECTIVITY_STATUS = 'connectivity_status' as const
  */
 export const RUST_CONNECTIVITY_RECHECK = 'connectivity_recheck' as const
 
-/**
- * Phase 87 (SVC-02, 87-42): the bottle, ledger and selection ops the Steam bridge and the still-TS engine decision
- * reach through the shims in `enginewine/bottles.ts` (every one a typed call over one object argument, which the
- * crate decodes strictly; D-03, D-15). `engine_bottle_prepare` makes a bottle's engine the requested one: it may
- * download DXVK, so it has no limit of its own beyond the app shutdown (it joins the sidecar's unbounded list). The
- * other ops are bounded: the wineserver stop carries its own 15 s cap, the rest read or write one small file or one
- * in-memory map. 96.1-09: the fallback creation, its cancel, the created-bottle removal and the two creation markers are
- * not TS-facing any more (the bridge provision is `steambridge_bottle_provision`); their engine ops stay in
- * `gamelib-engine` for the in-process bridge engine.
- * `engine_selection_clear` writes the registry the switch reads. 96.4-06: the survivor reap and the two `engine_ledger_*`
- * marks are not TS-facing any more (no sender since 96.2); their engine ops stay for the in-process launch and session. Reply
- * shapes: prepare `{ok, changed, selection?}` or `{ok: false, reason, detail}`; the stop, the removal and the clear a
- * boolean; the reconcile `'crossover' | 'pinned' | null`. The per-game removal (87-70)
- * takes `{runner, appName, stored, knownInstalls, selfKey, protectedRoots}` and answers
- * `{outcome: 'removed' | 'not-bottle-backed' | 'refused' | 'failed', reason?, otherKey?}`.
- */
-export const RUST_ENGINE_BOTTLE_PREPARE = 'engine_bottle_prepare' as const
-export const RUST_ENGINE_BOTTLE_KILL_WINESERVER =
-  'engine_bottle_kill_wineserver' as const
 export const RUST_ENGINE_BOTTLE_REMOVE_BRIDGE =
   'engine_bottle_remove_bridge' as const
 
-/**
- * Phase 87 (87-52): `getLaunchSettings` over `{key, stored}`: the stored settings with the running launch's engine
- * overlaid (a `null` key, or a key with no registered selection, answers the stored settings unchanged). Bounded: it
- * reads the in-memory registry and the overlay context.
- */
-export const RUST_ENGINE_LAUNCH_SETTINGS_GET =
-  'engine_launch_settings_get' as const
-/**
- * Phase 87 (87-54, D-03, D-15): the Steam bridge's engine decisions, reached through the shims in
- * `enginewine/decision.ts`. Every one takes one object the crate decodes strictly, with the facts TypeScript holds
- * (the stored override, the process monitor's phase, the persisted wine-binary hints) as values. `engine_decide_launch`
- * answers the `LaunchDecision` (`{kind: 'use', selection, preflight, pin, needsDownload, override, logLines}` or
- * `{kind: 'unavailable', override, detail}`); `engine_decide_creation` the `{decision, createCapMs}` of the engine a
- * new bottle is made with; `engine_preflight_crossover` the `CrossoverPreflight` (the G29 two-probe rule);
- * `engine_is_crossover_missing` a boolean that never probes. The decision and the pre-flight run up to two 15 s
- * `--demo-status` probes with a wineserver stop after each, which can pass the sidecar's 60 s, so they join its
- * unbounded list; the other two are presence checks and stay bounded.
- */
-export const RUST_ENGINE_DECIDE_LAUNCH = 'engine_decide_launch' as const
-export const RUST_ENGINE_DECIDE_CREATION = 'engine_decide_creation' as const
 /**
  * Phase 87 (87-54): where CrossOver's `bin` directory is, over `{hintWineBins}`: answers the path or `null` for "not
  * installed". Its first shim is 87-55's; the channel and the shell arm land here with the decision ops. Bounded: the
@@ -1029,24 +919,6 @@ export const RUST_ENGINE_CX_RESOLVE_BIN_DIR =
  */
 export const RUST_WINDOWS_SHELL_FOLDER_READ =
   'windows_shell_folder_read' as const
-/**
- * Phase 87 (87-54, D-03, D-15): the Steam bridge's engine-state writes, reached through the shims in
- * `enginewine/state.ts`. `engine_state_record_decision` takes `{runner, appName, bottleName, override, selection?,
- * preflight?, facts}` (the facts are the bridge's own, as values) and answers whether a decision was recorded; the two
- * overlay notices take `{runner, appName, step}` and `{runner, appName}` and answer whether they published. All three are
- * in-memory and bounded.
- */
-export const RUST_ENGINE_CANCEL = 'engine_cancel' as const
-/**
- * Phase 87 (87-56a, D-01, D-10): the first-need download of the pinned fallback engine (a ~228 MB archive), reached
- * through `ensureFallbackEngine` in `enginewine/fallback.ts`. `engine_fallback_ensure` takes `{pinId, appName, runner,
- * cancelId?}` (a pin id only: the crate resolves it in its own pin table, verifies size and sha256 and contains the
- * extraction) and answers the `PinnedEngineResult` (`{ok: true, engine}` or `{ok: false, aborted, reason, error}`). Rust
- * sends the `gameStatusUpdate` `engine-download` sequence itself. An `AbortSignal` cannot cross `rustInvoke`, so a caller
- * names the run with a `cancelId` and sends `engine_cancel`. It has no limit of its own beyond that cancel and the app
- * shutdown (D-17), so it joins the sidecar's unbounded list.
- */
-export const RUST_ENGINE_FALLBACK_ENSURE = 'engine_fallback_ensure' as const
 
 /**
  * Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): ends the run of the call that watches a stream. `launch_runner_kill` takes
@@ -1085,13 +957,7 @@ export const RUST_LAUNCH_WINE_COMMAND = 'launch_wine_command' as const
  * hours, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); the kill and the app shutdown end it.
  */
 export const RUST_LAUNCH_SPAWN_ASYNC = 'launch_spawn_async' as const
-/**
- * Phase 88.2 (SVC-03, 88.2-17, D-07, D-19): `killTracked`. `launch_tracked_kill` takes `[{ runner?, key? }]` (no field ends
- * every registered run, `runner` alone every run of that runner, both one run) and answers how many runs it ended. A lookup
- * and a signal bounded by the child grace, so it stays inside the 60 s transport bound; it is not cut short by the app
- * shutdown, because the quit-kill runs while the shutdown token may already be cancelled.
- */
-export const RUST_LAUNCH_TRACKED_KILL = 'launch_tracked_kill' as const
+
 /**
  * Phase 88.2 (SVC-03, 88.2-17, D-07, D-19): `killAllTracked`. `launch_tracked_kill_all` takes nothing, ends every registered run
  * (games through their own handles, helpers through their tokens) and answers how many it ended. It waits up to the exit
@@ -1145,10 +1011,7 @@ export const RUST_LEGENDARY_REFRESH_INSTALLED =
  */
 export const RUST_LEGENDARY_GET_INSTALL_INFO =
   'legendary_get_install_info' as const
-/**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_repair` op. It takes `[{ appName }]` and answers the run's `{ stdout, stderr, error?, abort? }`: `legendary repair <app> -y --skip-sdl` under the app name's abort id. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it verifies and re-downloads files for as long as the install is large. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_REPAIR = 'legendary_repair' as const
+
 /**
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_sync_saves` op. It takes `[{ appName, arg, path }]` (`arg` one of legendary's five sync options, `path` empty or absolute) and answers everything legendary printed, or `No path provided.` for an empty path. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a cloud-save sync uploads or downloads the save files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
@@ -1182,10 +1045,6 @@ export const RUST_GOG_INSTALL_INFO = 'gog_install_info' as const
 export const RUST_GOG_REFRESH_INSTALLED = 'gog_refresh_installed' as const
 
 /**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_repair` op. It takes `[appName]` and answers the run's `{ stdout, stderr, fullCommand, error?, abort? }` (or `{ stderr, stdout }` when there are no credentials). The shell appends the runner host. Rejections: `gog_repair:already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it verifies and re-downloads the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
- */
-export const RUST_GOG_REPAIR = 'gog_repair' as const
-/**
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_sync_saves` op. It takes `[{ appName, arg, locations? }]` (`arg` is one of the four direction words `--skip-upload`, `--skip-download`, `--force-download`, `--force-upload`; `locations: null` or left out is the TS `undefined`) and answers the text gogdl printed. The shell appends the runner host. Rejections: `gog_sync_saves:bad-args | :failed | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs gogdl against GOG's cloud. Its caller is the 92.1 router.
  */
 export const RUST_GOG_SYNC_SAVES = 'gog_sync_saves' as const
@@ -1207,23 +1066,7 @@ export const RUST_NILE_INSTALL_STATE = 'nile_install_state' as const
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` is read into the installed map again. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
 export const RUST_NILE_REFRESH_INSTALLED = 'nile_refresh_installed' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_repair` op. It takes `[appName]` and answers the run's `ExecResult`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it verifies and re-downloads the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_REPAIR = 'nile_repair' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_stop` op. It takes `[appName]` and answers `{ aborted }`: the download manager's cancel of the install, update or repair running under the app name. No runner and no host. Its caller is the 92.3 router.
- */
-export const RUST_NILE_STOP = 'nile_stop' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_stop_game` op. It takes `[appName, stopWine]` and answers `null`: `NileGame.stop`, the tracked kill of a running game and, with `stopWine` set and a non-native game, the stop of its wine server. Every step is best effort. The shell appends its prepare host (the wine host the stop runs under), never one the sidecar sent. Its caller is the 92.3 router.
- */
-export const RUST_NILE_STOP_GAME = 'nile_stop_game' as const
 
-/**
- * Phase 92.3 (STO-03, 92.3-06, D-20, D-21): the Rust sideload `sideload_stop` op. It takes `[appName]` and answers `null`: `SideloadGame.stop`, the tracked kill of the named game's run and, for a game under wine, its wine run and wineserver. Every step is best effort, and an app the library lacks touches nothing. The shell runs it over the launcher steps it builds from its own process facts (never ones the sidecar sent). Bounded. Its caller is the 92.3 router.
- */
-export const RUST_SIDELOAD_STOP = 'sideload_stop' as const
 /**
  * Phase 93 (STO-04, 93-08, D-10): the Rust download manager's `downloads_enqueue` op. It takes `[element]`, one queue element, and answers `null` once the actor's command channel has taken it. `downloads_enqueue:not-ready` before the actor is booted, `:busy` when the channel had no room within 2 s, `:closed` when the actor is gone. Bounded.
  */
@@ -1423,13 +1266,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMFILES_SCAN_ACFS,
   RUST_STEAMFILES_SHORTCUTS_APPLY,
   RUST_STEAMFILES_SHORTCUTS_READ,
-  RUST_STEAMCM_CONTENT_SERVERS,
-  RUST_STEAMCM_DEPOT_KEY,
-  RUST_STEAMCM_MANIFEST_REQUEST_CODE,
-  RUST_STEAMCM_PRODUCT_INFO,
-  RUST_STEAMCM_SESSION_RELEASE,
-  RUST_STEAMCM_STORE_APPDETAILS,
-  RUST_STEAMCM_STORE_ENRICH,
   RUST_STEAMPOLL_ACF_ENUMERATE_COPIES,
   RUST_STEAMPOLL_ACF_FIND_OTHER_MANIFESTS,
   RUST_STEAMPOLL_ACF_READ_STATE,
@@ -1447,7 +1283,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMPOLL_INSTALL_CANCEL_DELEGATED,
   RUST_STEAMPOLL_INSTALL_START,
   RUST_STEAMPOLL_INSTALL_STOP,
-  RUST_STEAMPOLL_MAC_ARCH_VERDICT,
   RUST_STEAMPOLL_READ_RUNNING_APP_ID,
   RUST_STEAMPOLL_RUNNING_HOLD,
   RUST_STEAMPOLL_RUNNING_LAST_APP_ID,
@@ -1460,33 +1295,12 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_INSTALL_SET,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
-  RUST_STEAMLIB_INSTALL_CLEAR,
-  RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
-  RUST_STEAMLIB_UNINSTALL_OBSERVE,
-  RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_STEAMINSTALL_CANCEL,
-  RUST_STEAMINSTALL_VALIDATE,
   RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_STOP,
-  RUST_STEAMLAUNCH_INSTALL,
-  RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMLAUNCH_ENRICH,
-  RUST_STEAMBRIDGE_BOTTLE_DISCARD,
-  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
-  RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
-  RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
-  RUST_STEAMBRIDGE_INSTALL,
-  RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
-  RUST_STEAMBRIDGE_SESSION_PHASE,
-  RUST_STEAMBRIDGE_SESSION_STOP,
-  RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
-  RUST_STEAMBRIDGE_UPDATE,
-  RUST_STEAMBRIDGE_VERIFY,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
@@ -1494,20 +1308,12 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_WINE_RELEASES_INFO_READY,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
-  RUST_ENGINE_BOTTLE_PREPARE,
-  RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
-  RUST_ENGINE_LAUNCH_SETTINGS_GET,
-  RUST_ENGINE_DECIDE_LAUNCH,
-  RUST_ENGINE_DECIDE_CREATION,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
-  RUST_ENGINE_CANCEL,
-  RUST_ENGINE_FALLBACK_ENSURE,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_WINE_COMMAND,
   RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_TRACKED_KILL,
   RUST_LAUNCH_TRACKED_KILL_ALL,
   RUST_LAUNCH_GAMES_RUNNING,
   RUST_LAUNCH_GAMES_LIST,
@@ -1516,23 +1322,17 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_REFRESH_INSTALLED,
-  RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES,
   RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_REFRESH_INSTALLED,
-  RUST_NILE_REPAIR,
-  RUST_NILE_STOP,
-  RUST_NILE_STOP_GAME,
-  RUST_SIDELOAD_STOP,
   RUST_DOWNLOADS_ENQUEUE,
   RUST_DOWNLOADS_INFO,
   RUST_DOWNLOADS_IS_RUNNING,
@@ -1595,7 +1395,6 @@ export const RUST_STEAMPOLL_CHANNELS = [
   RUST_STEAMPOLL_INSTALL_CANCEL_DELEGATED,
   RUST_STEAMPOLL_INSTALL_START,
   RUST_STEAMPOLL_INSTALL_STOP,
-  RUST_STEAMPOLL_MAC_ARCH_VERDICT,
   RUST_STEAMPOLL_READ_RUNNING_APP_ID,
   RUST_STEAMPOLL_RUNNING_HOLD,
   RUST_STEAMPOLL_RUNNING_LAST_APP_ID,
@@ -1613,30 +1412,15 @@ export type RustSteamPollChannel = (typeof RUST_STEAMPOLL_CHANNELS)[number]
 export const RUST_STEAMLIB_CHANNELS = [
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
-  RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_INSTALL_SET,
-  RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_SESSION_NATIVE,
-  RUST_STEAMLIB_SNAPSHOT,
-  RUST_STEAMLIB_UNINSTALL_OBSERVE
+  RUST_STEAMLIB_SNAPSHOT
 ] as const
 
 export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]
 
 /** Phase 90: the Steam services channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_STEAMSVC_CHANNELS = [
-  RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_STEAMSVC_SESSION_ACQUIRE
-] as const
-
-/**
- * Phase 90.1: the Steam install channels, a subset of {@link RUST_INVOKE_CHANNELS}, sorted. Equal to the crate's
- * `gamelib_steaminstall::ops::OPS` (a shell test holds the two equal).
- */
-export const RUST_STEAMINSTALL_CHANNELS = [
-  RUST_STEAMINSTALL_CANCEL,
-  RUST_STEAMINSTALL_VALIDATE
-] as const
+export const RUST_STEAMSVC_CHANNELS = [RUST_STEAMSVC_NOTE_AUTH_TRIGGER] as const
 
 /**
  * Phase 90.2: the Steam launch channels, a subset of {@link RUST_INVOKE_CHANNELS}, sorted. Equal to the crate's
@@ -1644,10 +1428,7 @@ export const RUST_STEAMINSTALL_CHANNELS = [
  */
 export const RUST_STEAMLAUNCH_CHANNELS = [
   RUST_STEAMLAUNCH_ENRICH,
-  RUST_STEAMLAUNCH_INSTALL,
-  RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_STOP,
-  RUST_STEAMLAUNCH_UPDATE
+  RUST_STEAMLAUNCH_PLAY
 ] as const
 
 /**
@@ -1655,29 +1436,7 @@ export const RUST_STEAMLAUNCH_CHANNELS = [
  * `gamelib_steambridge::ops::OPS` (a shell test holds that: the ops of the retired channels stay for Rust's in-process callers).
  */
 export const RUST_STEAMBRIDGE_CHANNELS = [
-  RUST_STEAMBRIDGE_BOTTLE_DISCARD,
-  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
-  RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
-  RUST_STEAMBRIDGE_DRM_PREFETCH,
-  RUST_STEAMBRIDGE_HELPER_HOSTING,
-  RUST_STEAMBRIDGE_INSTALL,
-  RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
-  RUST_STEAMBRIDGE_SESSION_PHASE,
-  RUST_STEAMBRIDGE_SESSION_STOP,
-  RUST_STEAMBRIDGE_UPDATE,
-  RUST_STEAMBRIDGE_VERIFY
-] as const
-
-/** Phase 79: the Rust CM channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_STEAMCM_CHANNELS = [
-  RUST_STEAMCM_CONTENT_SERVERS,
-  RUST_STEAMCM_DEPOT_KEY,
-  RUST_STEAMCM_MANIFEST_REQUEST_CODE,
-  RUST_STEAMCM_PRODUCT_INFO,
-  RUST_STEAMCM_SESSION_RELEASE,
-  RUST_STEAMCM_STORE_APPDETAILS,
-  RUST_STEAMCM_STORE_ENRICH
+  RUST_STEAMBRIDGE_HELPER_HOSTING
 ] as const
 
 /** Phase 86: the Rust leaf information channels, a subset of {@link RUST_INVOKE_CHANNELS}. */

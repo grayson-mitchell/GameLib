@@ -639,8 +639,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache arms retired (Clear Cache is native). Measured 182.
     // 98.3-07 (2026-12-21): 182 -> 181, the downloads_run_settled arm is retired with the hand-off. Measured 181.
     // 98.3-12 (2026-12-21): 181 -> 180, the app_uninstall arm retired. Measured 180.
-    // 98.3-15 (2026-12-21): 180 -> 160, the twenty wires 98.3 owned since Phase 98 retired. Measured 160.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(160)
+    // 98.3-15 (2026-12-21): 180 -> 117, the sixty-three wires 98.3's cutovers orphaned retired. Measured 117.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(117)
     expect(router).not.toContain('_ =>')
   })
 

@@ -16,6 +16,7 @@
 //! `steam-bridge-helper` itself, and the helper port spawns nothing else but the crate's fixed probes.
 
 use super::*;
+use crate::inprocess_args::{SteaminstallCancelArgs, SteaminstallValidateArgs};
 use gamelib_core::clock::SystemClock;
 use gamelib_core::process::{ProcSpec, SpecOutput, SpecRunner};
 use gamelib_core::shutdown::global;
@@ -1464,7 +1465,7 @@ pub(crate) mod tests {
     /// One handler.
     type Rpc = fn(&[Value]) -> Result<Value, String>;
 
-    /// Every channel's handler with a payload its generated Args accept.
+    /// Every in-process handler (98.3-15: no steaminstall channel is left) with a payload its Args accept.
     fn every_channel() -> Vec<(&'static str, Rpc, Vec<Value>)> {
         let app = || vec![json!({ "appId": "70" })];
         vec![
@@ -1505,8 +1506,12 @@ pub(crate) mod tests {
         declared.sort_unstable();
         declared.dedup();
         assert_eq!(declared, generated);
+        // 98.3-15: the last two (`steaminstall_cancel`, `steaminstall_validate`) are retired; the shell calls both in process.
+        assert!(generated.is_empty(), "{generated:?}");
         let names: Vec<&str> = every_channel().iter().map(|(n, _, _)| *n).collect();
-        assert_eq!(names, generated);
+        assert!(names
+            .iter()
+            .all(|name| gamelib_steaminstall::ops::OPS.contains(name)));
     }
 
     #[test]
