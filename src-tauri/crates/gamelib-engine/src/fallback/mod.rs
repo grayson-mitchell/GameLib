@@ -24,6 +24,7 @@ pub mod progress;
 pub mod prune;
 pub mod verify;
 
+use gamelib_store::host::StoreHost;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -44,6 +45,9 @@ pub struct Env {
     /// `<toolsPath>/steam-engines`.
     pub root: PathBuf,
     pub user_home: PathBuf,
+    /// The app folder and the store owner: a removal reads the protected roots through them.
+    pub app_folder: PathBuf,
+    pub host: Arc<StoreHost>,
     pub fetch: Arc<dyn Fetch>,
     pub proc: Arc<dyn SpecRunner>,
     pub log: Option<Arc<dyn EngineLog>>,
@@ -58,6 +62,8 @@ impl Env {
         Env {
             root: PathBuf::from(crate::engines::pinned_engine_root(ctx)),
             user_home: ctx.paths.user_home.clone(),
+            app_folder: ctx.paths.app_folder.clone(),
+            host: ctx.host.clone(),
             fetch: ctx.fetch.clone(),
             proc: ctx.proc.clone(),
             log: ctx.log.clone(),

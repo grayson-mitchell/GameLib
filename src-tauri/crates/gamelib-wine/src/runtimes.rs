@@ -23,6 +23,7 @@ use serde_json::Value;
 
 use crate::ctx::WineCtx;
 use crate::extract::{extract_tar, ExtractError};
+use crate::manager::protected_roots;
 
 /// The list of runtimes, one GET (`runtimes.ts` `_get`).
 pub const LIST_URL: &str = "https://lutris.net/api/runtimes";
@@ -255,14 +256,7 @@ fn remove_guarded(ctx: &WineCtx, path: &Path) -> Result<(), DownloadError> {
         // No game owns a runtime directory: the list is known and empty, not unreadable.
         known_installs: Some(Vec::new()),
         self_key: None,
-        protected_roots: [
-            &ctx.engine.paths.user_home,
-            &ctx.engine.paths.app_folder,
-            &ctx.engine.paths.tools_path,
-        ]
-        .into_iter()
-        .filter_map(|p| text(p))
-        .collect(),
+        protected_roots: protected_roots(ctx),
     };
     match remove_tree(&request, CaseMode::Auto).outcome {
         Outcome::Removed => Ok(()),
@@ -861,5 +855,36 @@ mod tests {
             remove_guarded(&ctx, home.root()),
             Err(DownloadError::ReplaceRefused)
         );
+    }
+
+    /// The removal asks the same protected roots as the shell's: a folder the settings name is not removed.
+    #[test]
+    fn the_guarded_remove_refuses_a_folder_the_settings_name() {
+        for key in ["defaultInstallPath", "sharedWinePrefix"] {
+            let home = FakeHome::new("wine-rt-protected-");
+            let (fetch, _) = FakeLutris::serving(ARCHIVE_URL, CREATED_AT);
+            let ctx = ctx_for_download(
+                &home,
+                fetch,
+                Arc::new(FakeTar {
+                    code: 0,
+                    link_to: None,
+                }),
+            );
+            let named = ctx.runtime_path.join("eac_runtime");
+            std::fs::create_dir_all(&named).unwrap();
+            std::fs::write(
+                ctx.engine.paths.app_folder.join("config.json"),
+                serde_json::json!({ "defaultSettings": { key: named } }).to_string(),
+            )
+            .unwrap();
+
+            assert_eq!(
+                remove_guarded(&ctx, &named),
+                Err(DownloadError::ReplaceRefused),
+                "{key}"
+            );
+            assert!(named.is_dir(), "{key}");
+        }
     }
 }

@@ -11,6 +11,8 @@
 
 use std::path::Path;
 
+use gamelib_safety::{protected_roots_for, RootInputs};
+use gamelib_store::host::StoreHost;
 use gamelib_store::json::Json;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -123,11 +125,42 @@ pub fn import_engine_settings(
 /// The document at `path` opened through the host, as its top-level entries. A missing file, an
 /// unreadable one or a refused key has no entries.
 fn read_doc(ctx: &EngineCtx, key: &str, path: &Path) -> Option<Vec<(String, Json)>> {
+    read_doc_in(&ctx.host, key, path)
+}
+
+fn read_doc_in(host: &StoreHost, key: &str, path: &Path) -> Option<Vec<(String, Json)>> {
     if !path.exists() {
         return None;
     }
-    let store = ctx.host.open_doc(key, path.to_path_buf()).ok()?;
+    let store = host.open_doc(key, path.to_path_buf()).ok()?;
     Some(store.snapshot())
+}
+
+/// The folders no removal made by this crate, or by one built on it, may take or hold: the shell's list
+/// (`gamelib_safety::protected_roots_for`, 98.2-03) over the app's paths and the stored `defaultInstallPath` and
+/// `sharedWinePrefix` global settings. The factory values of those two are in the list without being read, so a missing
+/// or unreadable `config.json` still protects them. It takes no [`EngineCtx`], so a task that outlives its call can ask.
+pub fn protected_roots(host: &StoreHost, user_home: &Path, app_folder: &Path) -> Vec<String> {
+    let stored =
+        read_doc_in(host, "settings/global", &app_folder.join("config.json")).and_then(|entries| {
+            entries
+                .into_iter()
+                .find(|(key, _)| key == "defaultSettings")
+                .map(|(_, value)| value.to_value())
+        });
+    let setting = |key: &str| {
+        stored
+            .as_ref()
+            .and_then(|settings| settings.get(key))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    protected_roots_for(&RootInputs {
+        user_home: user_home.to_path_buf(),
+        app_folder: app_folder.to_path_buf(),
+        default_install_path: setting("defaultInstallPath"),
+        shared_wine_prefix: setting("sharedWinePrefix"),
+    })
 }
 
 /// `readStoredGameConfig`: the game's stored GamesConfig entry. `None` on a bad appName, a missing

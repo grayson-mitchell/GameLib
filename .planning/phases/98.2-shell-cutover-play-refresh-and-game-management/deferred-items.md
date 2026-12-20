@@ -36,6 +36,10 @@ own protected roots uses that one function" is therefore met for the shell's dow
 - Not audited for this: the trust-rooted deletes in `gamelib-shortcuts` (`remove.rs`, `steam/art.rs`) and
   `gamelib-steambridge` `clone/fs.rs`.
 
+Fixed in the 98.2 review fix for `gamelib-engine`, `gamelib-wine` and `gamelib-knownfix`: all their removals ask
+`gamelib_engine::config::protected_roots`, the shell's list (wine and knownfix add the tools folder). The
+`gamelib-shortcuts` and `gamelib-steambridge` deletes named above are still not audited.
+
 ## From 98.2-20 (2026-12-20)
 
 The source check a runner move makes before any file is moved (`gamelib-launch` `move_install.rs`, `source_refusal`)
