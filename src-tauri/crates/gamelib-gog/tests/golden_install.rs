@@ -2697,7 +2697,8 @@ async fn a_move_whose_setup_fails_still_answers_done_and_warns() {
 }
 
 /// An update whose files and record were written answers done when the setup that follows fails, after the same `done` status
-/// and library push a clean update sends (`gog-update-setup-failure-is-a-warning`, WR-28).
+/// and library push a clean update sends (`gog-update-setup-failure-is-a-warning`, WR-28). The failure also takes the game out
+/// of the bottle's `installed_games` (WR-30).
 #[tokio::test(start_paused = true)]
 async fn an_update_whose_setup_fails_still_answers_done_and_warns() {
     let name = "update--darwin--capture-title";
@@ -2710,6 +2711,7 @@ async fn an_update_whose_setup_fails_still_answers_done_and_warns() {
     let world = build_world(name, &golden).unwrap();
     let prefix = tempfile::tempdir().unwrap();
     let (ports, _) = bottled_ports(&world, prefix.path(), &[""]);
+    let (marks, _) = seed_installed_games(prefix.path(), world.app);
 
     let status = update(&world.ctx, &world.host(), world.app, None, &ports).await;
 
@@ -2735,4 +2737,43 @@ async fn an_update_whose_setup_fails_still_answers_done_and_warns() {
             "Failed to run setup instructions on update: step".to_string(),
         )]
     );
+    assert_eq!(listed_games(&marks), json!(["other"]));
+}
+
+/// A move whose setup fails with an error no retry can cure (the record's language is not a language code) keeps the game in
+/// the bottle's `installed_games`: a retry would fail the same way, and the launch hook keeps the mark too (WR-30).
+#[tokio::test(start_paused = true)]
+async fn a_move_whose_setup_cannot_finish_keeps_the_mark() {
+    let name = "move--darwin--openrsync";
+    let mut golden = windows_build_with_setup(name);
+    golden["installed"]["before"][0]["language"] = json!("1");
+    let world = build_world(name, &golden).unwrap();
+    let prefix = tempfile::tempdir().unwrap();
+    let (ports, _) = bottled_ports(&world, prefix.path(), &[]);
+    let new_parent = world.roots.expand("<HOME>/moved");
+    let (marks, seed) = seed_installed_games(prefix.path(), world.app);
+
+    let status = move_install(
+        &world.ctx,
+        world.app,
+        &new_parent,
+        &removal_of(&world),
+        &*world.mover,
+        &ports,
+    )
+    .await;
+
+    assert_eq!(status, Ok(Status::done()));
+    assert_eq!(
+        setup_failure_lines(&world),
+        vec![(
+            "warning".to_string(),
+            "Gog".to_string(),
+            format!(
+                "Failed to run setup instructions on move for {} Error: language",
+                world.title
+            ),
+        )]
+    );
+    assert_eq!(std::fs::read_to_string(&marks).unwrap(), seed);
 }
