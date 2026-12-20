@@ -888,6 +888,10 @@
                 "label": "Game language"
             },
             "launchArguments": {
+                "error": {
+                    "loneBackslash": "This ends in a lone backslash. Remove it, or put a character after it.",
+                    "unterminatedQuote": "A quote here is never closed. Add the closing quote."
+                },
                 "help": "Passed to the game executable after its own arguments, for example -nolauncher to skip the launcher in some games.",
                 "label": "Launch arguments"
             },
