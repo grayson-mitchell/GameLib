@@ -9,7 +9,6 @@ import {
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_SESSION_PHASE,
-  RUST_STEAMBRIDGE_SESSION_STOP,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -120,20 +119,6 @@ export async function steambridgeSessionPhase(
   args: OpArgs<typeof RUST_STEAMBRIDGE_SESSION_PHASE>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_SESSION_PHASE, [args])
-}
-
-/**
- * The user's Stop of one app's bridged session in Rust (96.2-12; `steambridge_session_stop`): the own-bottle stop, the helper,
- * the flag and the monitors. Answers `{ stopped }`, `false` when nothing of the bridge's was running;
- * `parseSessionStopReply` narrows it. `appId` must be a Steam appId (one to ten digits): the crate answers
- * `steambridge_session_stop:bad-args` for anything else. `stopBridgeSession` calls it from 96.2-18, as the router's
- * one-call adapter, until 98 cuts the router over.
- */
-export async function steambridgeSessionStop(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_SESSION_STOP>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_SESSION_STOP, [args])
 }
 
 /**

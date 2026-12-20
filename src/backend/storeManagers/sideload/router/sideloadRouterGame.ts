@@ -1,7 +1,7 @@
 /**
  * The sideload `Game` (Phase 92.3, 92.3-09, D-21, D-12): what `libraryManagers.sideload.getGame` answers once 92.3-12 constructs it. A
  * thin router with no state and no orchestration, in the GOG router's shape. The library entry is read through the read-only
- * `sideloadedStore` view (Decision F); `stop` is one Rust shim call (`sideloadrust/libraryShims.ts`) and uninstall is Rust's
+ * `sideloadedStore` view (Decision F); Stop is the native `kill` channel (98.3-10) and uninstall is Rust's
  * (98.2-11), as are import (98.2-13) and move (98.2-20); the members a sideloaded game never had (saves; Verify is Rust's, 98.3-08) keep the fixed answer and the warning the
  * TypeScript manager gave; launch is Rust's Play funnel (`SideloadHooks`, 92.3-10).
  *
@@ -15,7 +15,6 @@ import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logWarning, LogPrefix } from 'backend/logger'
 import { isLinux, isMac, isWindows } from 'backend/constants/environment'
-import { sideloadStop } from 'backend/sideloadrust/libraryShims'
 import { sideloadedStoreView } from './sideloadedStoreView'
 
 export class SideloadRouterGame implements Game {
@@ -49,21 +48,6 @@ export class SideloadRouterGame implements Game {
       LogPrefix.Sideload
     )
     return Promise.resolve(false)
-  }
-
-  /**
-   * Ends the game's tracked run in Rust and, for a game under wine, its wine run and wineserver (`sideload_stop`). Best effort, as the
-   * TS was: a rejected call is logged and `stop` still resolves.
-   */
-  async stop(_stopWine?: boolean): Promise<void> {
-    try {
-      await sideloadStop(this.deps, this.appName)
-    } catch (error) {
-      logWarning(
-        ['Ending the tracked run failed; stopping goes on:', error],
-        LogPrefix.Sideload
-      )
-    }
   }
 
   /** Native when the host runs the game as it is: a browser game anywhere, anything on Windows, a Mac build on macOS, a Linux build on Linux. */

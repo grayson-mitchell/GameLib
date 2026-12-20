@@ -2,20 +2,18 @@ import type { InstallArgs } from 'common/types'
 import {
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
-  RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_STOP
+  RUST_STEAMLAUNCH_PLAY
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import {
   parseEnrichAnswer,
   parseInstallAnswer,
-  parsePlayAnswer,
-  parseStopAnswer
+  parsePlayAnswer
 } from './launchReplies'
 
 /**
  * The typed async shims over Rust's Steam launch, adoption and route ops (`gamelib-steamlaunch`, Phase 90.2, 90.2-23,
- * D-23). The Steam launch, Stop, the install and uninstall routes, the route reads and the metadata
+ * D-23). The Steam launch, the install and uninstall routes, the route reads and the metadata
  * enrichment are Rust's; the router (90.2-24) reaches them only through these until `LibraryManager.getGame`
  * goes (98).
  *
@@ -34,20 +32,6 @@ import {
 export async function steamlaunchPlay(rust: RustInvokeDeps, appId: string) {
   return parsePlayAnswer(
     await rust.requestRustInvoke(RUST_STEAMLAUNCH_PLAY, [{ appId }])
-  )
-}
-
-/**
- * One phase of the non-bridge half of `SteamGame.stop()`: `before-bridge` (an install abort, a delegated cancel, a
- * direct-launch kill, or nothing stopped) and `after-bridge` (the Steam-launched stop and its `done` frame).
- */
-export async function steamlaunchStop(
-  rust: RustInvokeDeps,
-  appId: string,
-  phase: 'before-bridge' | 'after-bridge'
-) {
-  return parseStopAnswer(
-    await rust.requestRustInvoke(RUST_STEAMLAUNCH_STOP, [{ appId, phase }])
   )
 }
 

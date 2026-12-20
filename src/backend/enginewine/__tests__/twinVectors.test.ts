@@ -52,7 +52,6 @@ import {
   ENGINE_PINS,
   buildFallbackGameSettings,
   crossoverBinDirSync,
-  engineKeyFor,
   getBottleDir,
   isBottleProvisioned,
   isNonCrossover,
@@ -108,17 +107,12 @@ function materialise(value: unknown): unknown {
 
 type Item = Record<string, unknown>
 
-/** What each twin answers for one vector's (expanded) input. */
-const REPLAY: Record<string, (input: unknown) => unknown> = {
-  engineKeyFor: (input) =>
-    engineKeyFor((input as Item).runner as string, (input as Item).appName)
-}
-
 /**
- * The groups only `twin_vectors.rs` replays since 98.2-13 deleted their TS twins with the TS import: the Rust functions are
- * the only owners, and the vectors stay as their pin.
+ * The groups only `twin_vectors.rs` replays since their TS twins were deleted (98.2-13 with the TS import, 98.3-10
+ * `engineKeyFor` with the TS Stop): the Rust functions are the only owners, and the vectors stay as their pin.
  */
 const RUST_ONLY_GROUPS = [
+  'engineKeyFor',
   'isWritableEngineOverride',
   'importEngineSettings',
   'getPerGameBottleNameFor'
@@ -126,9 +120,7 @@ const RUST_ONLY_GROUPS = [
 
 describe('twin vectors (engine_twin.json)', () => {
   it('anti-vacuity: the file holds the four groups, each over its floor, and answers both ways', () => {
-    expect(Object.keys(vectors).sort()).toEqual(
-      [...Object.keys(REPLAY), ...RUST_ONLY_GROUPS].sort()
-    )
+    expect(Object.keys(vectors).sort()).toEqual([...RUST_ONLY_GROUPS].sort())
     assertAtOrAboveFloor(
       'engine twin vectors',
       Object.values(vectors).flat().length,
@@ -150,35 +142,6 @@ describe('twin vectors (engine_twin.json)', () => {
         list.some((v) => v.expected !== null && v.expected !== false)
       ).toBe(true)
     }
-  })
-
-  for (const [name, replay] of Object.entries(REPLAY)) {
-    it(`${name} answers every recorded vector`, () => {
-      const list = vectors[name] ?? []
-      const mismatches = list
-        .map((v) => ({ id: v.id, got: replay(materialise(v.input)) }))
-        .filter(
-          (r, i) =>
-            JSON.stringify(r.got ?? null) !==
-            JSON.stringify((list[i] as Vector).expected)
-        )
-      expect(mismatches).toEqual([])
-    })
-  }
-
-  it('a vector whose expected answer is wrong is caught (the replay is not vacuous)', () => {
-    const list = vectors['engineKeyFor'] ?? []
-    const first = list.find((v) => v.expected !== null)
-    const tampered = list.map((v) =>
-      v === first ? { ...v, expected: `${String(v.expected)}x` } : v
-    )
-    const wrong = tampered.filter(
-      (v) =>
-        JSON.stringify(
-          REPLAY['engineKeyFor']?.(materialise(v.input)) ?? null
-        ) !== JSON.stringify(v.expected)
-    )
-    expect(wrong.map((v) => v.id)).toEqual([first?.id])
   })
 })
 

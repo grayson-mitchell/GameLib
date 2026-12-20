@@ -22,14 +22,9 @@ import type LogWriter from 'backend/logger/targetWriter'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamGameHandle } from './steamGameHandle'
 import { findSteamGameInfo, isBottleEligibleFromMirror } from './memberReads'
-import {
-  steamlaunchInstall,
-  steamlaunchPlay,
-  steamlaunchStop
-} from '../session/launchShims'
+import { steamlaunchInstall, steamlaunchPlay } from '../session/launchShims'
 import { steamlibInstallClear } from '../mirror/libraryShims'
 import { getBottleGameSettings } from '../bridge/bottleGameSettings'
-import { stopBridgeSession } from '../bridge/bridgeStopProbe'
 import {
   installBottleOrBridge,
   removeDemotedNativeOrphan,
@@ -136,17 +131,5 @@ export class SteamRouterGame implements Game, SteamGameHandle {
       `SteamGame: force-uninstalled appId ${this.appId} — kept in-memory library entry marked not-installed`,
       LogPrefix.Steam
     )
-  }
-
-  /**
-   * Stop, in the TS order (90.2-11): Rust's before-bridge phase (an install abort, the delegated-install cancel, a
-   * direct-launch kill), then the bridge's own stop, then Rust's after-bridge phase (the Steam-launched stop, the watch
-   * and its done frame). Each step that stopped something ends the cascade.
-   */
-  async stop(_stopWine?: boolean): Promise<void> {
-    const before = await steamlaunchStop(this.deps, this.appId, 'before-bridge')
-    if (!('stopped' in before) || before.stopped !== null) return
-    if (await stopBridgeSession(this)) return
-    await steamlaunchStop(this.deps, this.appId, 'after-bridge')
   }
 }

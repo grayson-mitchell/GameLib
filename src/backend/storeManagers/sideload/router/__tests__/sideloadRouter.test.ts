@@ -302,20 +302,6 @@ describe('sideloadedStoreView (Decision F): reads only', () => {
 /** Lets the fire-and-forget promise chains the router starts settle. */
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
-describe('SideloadRouterGame: stop', () => {
-  test('stop is one sideload_stop call with the app name', async () => {
-    const r = rig({ sideload_stop: null })
-    await r.game().stop(false)
-    expect(r.calls).toEqual([{ channel: 'sideload_stop', args: [APP] }])
-  })
-
-  test('a rejected stop is logged and never thrown', async () => {
-    const r = rig({ sideload_stop: new Error('lost') })
-    await expect(r.game().stop()).resolves.toBeUndefined()
-    expect(logWarning).toHaveBeenCalledTimes(1)
-  })
-})
-
 describe('SideloadRouterGame: the fixed members', () => {
   test('the members a sideloaded game never had answer as the TS did and warn once', async () => {
     const r = rig()
@@ -457,7 +443,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 300 -> 297 at 98.3-03 (2026-12-21): the three Steam bridge channels are native and their TS is deleted; measured 297.
 // 297 -> 296 at 98.3-07 (2026-12-21): `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
-const FILES_FLOOR = 295
+// 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native); measured 287.
+const FILES_FLOOR = 287
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

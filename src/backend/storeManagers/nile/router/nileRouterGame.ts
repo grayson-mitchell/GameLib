@@ -17,7 +17,6 @@ import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { isWindows } from 'backend/constants/environment'
-import { nileStop, nileStopGame } from 'backend/nilerust/libraryShims'
 
 export class NileRouterGame implements Game {
   readonly appName: string
@@ -98,26 +97,5 @@ export class NileRouterGame implements Game {
   /** Amazon Games has no cloud saves. */
   syncSaves(): Promise<string> {
     return Promise.resolve('')
-  }
-
-  /**
-   * Ends what runs under the app name in Rust: first any install, update or repair (`nile_stop`, the queue's cancel), then the tracked
-   * game run and, with `stopWine`, its wine server (`nile_stop_game`). Best effort, as the TS was: a rejected call is logged and the
-   * next step still runs.
-   */
-  async stop(stopWine = true): Promise<void> {
-    for (const run of [
-      () => nileStop(this.deps, [this.appName]),
-      () => nileStopGame(this.deps, [this.appName, stopWine])
-    ]) {
-      try {
-        await run()
-      } catch (error) {
-        logWarning(
-          ['Ending the tracked run failed; stopping goes on:', error],
-          LogPrefix.Nile
-        )
-      }
-    }
   }
 }

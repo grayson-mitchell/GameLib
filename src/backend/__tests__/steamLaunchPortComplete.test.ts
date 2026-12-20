@@ -723,7 +723,9 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
     // bridgeLaunchUpdateGate.ts; the floor follows by exactly those two.
     // 98.2-04 (2026-12-19): 6 -> 5, the `toView` row is deleted with directLaunchVerdictCore.ts; measured 5.
     // 98.3-03 (2026-12-21): 5 -> 4, the `handleSetSteamBridgeUserRoute` row is deleted with bridgeInstallForm.ts.
-    assertAtOrAboveFloor('bridge rows', rows.bridge, 4)
+    // 98.3-10 (2026-12-21): 4 -> 2, the `stopBridgeSession` schedule row and its ROUTER_BRANCHES row are deleted with
+    // bridgeStopProbe.ts; measured 2.
+    assertAtOrAboveFloor('bridge rows', rows.bridge, 2)
   })
 
   it('self-test: a planted 90.2 row literal is found, an inline self-test row is not, and an empty census is refused', () => {
@@ -1195,8 +1197,13 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 167 -> 161 at 98.3-08 (2026-12-21): the `driveBridgeVerify` row left the steam launch schedule, and the validate and
  * verify shim rows with their three narrower rows left the steam services schedule, with the TS verify; measured 161.
+ *
+ * 161 -> 150 at 98.3-10 (2026-12-21): the Stop rows left the steam launch schedule (shim, parser, bridge half and its
+ * ROUTER_BRANCHES row), the steam services schedule (session stop shim and narrower) and the engine schedule (bottle kill,
+ * launch settings, tracked kill, `engineKeyFor`) and the steam library schedule (the delegated-install poll read), with the
+ * TS Stop; measured 150.
  */
-const PHASE_97_ROWS_FLOOR = 161
+const PHASE_97_ROWS_FLOOR = 150
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

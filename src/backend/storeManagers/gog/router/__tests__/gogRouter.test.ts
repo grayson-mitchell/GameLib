@@ -25,9 +25,6 @@ import { walkStripped, type StrippedFile } from 'backend/testUtils/infoPortGate'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import * as environment from 'backend/constants/environment'
 import * as logger from 'backend/logger'
-import * as launchRunner from 'backend/launchrust/runner'
-import * as launchEngineStep from 'backend/launchEngineStep'
-import * as backendUtils from 'backend/utils'
 import { createGogRuntime } from '../../gogRuntime'
 import type { GogMirrorGame } from '../../mirror/GogLibraryMirror'
 import { GogRouterGame } from '../gogRouterGame'
@@ -110,18 +107,6 @@ function seed(
     missingInstallFolders: []
   })
 }
-
-const entry = (over: Partial<GogGameInfo> = {}): GogGameInfo => ({
-  runner: 'gog',
-  app_name: APP,
-  title: 'The Witcher',
-  art_cover: 'https://cdn.example/cover.jpg',
-  art_square: 'https://cdn.example/square.jpg',
-  install: {},
-  is_installed: false,
-  canRunOffline: true,
-  ...over
-})
 
 let logError: jest.SpyInstance
 let logWarning: jest.SpyInstance
@@ -327,27 +312,6 @@ describe('GogRouterGame members', () => {
     expect(logWarning).toHaveBeenCalledTimes(1)
   })
 
-  test('stop ends the tracked run and shuts Wine down for a title that is not native', async () => {
-    const kill = jest.spyOn(launchRunner, 'trackedKill').mockResolvedValue(null)
-    jest
-      .spyOn(launchEngineStep, 'launchSettingsFor')
-      .mockResolvedValue({} as never)
-    const shutdown = jest
-      .spyOn(backendUtils, 'shutdownWine')
-      .mockResolvedValue(undefined as never)
-    const r = rig()
-    seed(r.mirror, [entry()])
-    await r.game().stop()
-    expect(kill).toHaveBeenCalledWith(expect.anything(), {
-      runner: 'gog',
-      key: APP
-    })
-    expect(shutdown).toHaveBeenCalledTimes(1)
-    shutdown.mockClear()
-    await r.game().stop(false)
-    expect(shutdown).not.toHaveBeenCalled()
-  })
-
   test('getSettings answers the per-game config', async () => {
     expect(await rig().game().getSettings()).toEqual({
       wineVersion: { name: 'w' }
@@ -478,7 +442,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 300 -> 297 at 98.3-03 (2026-12-21): the three Steam bridge channels are native and their TS is deleted; measured 297.
 // 297 -> 296 at 98.3-07 (2026-12-21): `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
-const FILES_FLOOR = 295
+// 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native); measured 287.
+const FILES_FLOOR = 287
 
 describe('member-surface guard (T-92.1-17)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

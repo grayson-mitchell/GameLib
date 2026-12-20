@@ -28,8 +28,7 @@ import type { SendFrontendMessage } from './host/frontendMessage'
 import type { GlobalConfigSlice } from './config'
 import type { Dialogs } from './host/dialogs'
 import type { AppPaths } from './process/context'
-import { killBottleWineServerWith } from './enginewine/bottles'
-import type { CommandRunner, Stores } from './services/types'
+import type { Stores } from './services/types'
 import { readdir, lstat } from 'fs/promises'
 import type { StatusUpdateDeps } from './appRuntime'
 
@@ -555,70 +554,6 @@ const getCurrentChangelog = async (deps: {
   }
 }
 
-// Bounded like killCrossoverWineserverWith: a wedged wineserver must not hold a game stop.
-const WINESERVER_KILL_TIMEOUT_MS = 15_000
-
-async function shutdownWine(
-  deps: {
-    commandRunner: Pick<CommandRunner, 'runWineCommand'>
-    spawnAsync: SpawnAsync
-  } & RustInvokeDeps,
-  gameSettings: GameSettings
-) {
-  const crossoverBottle = gameSettings.wineCrossoverBottle
-  const crossoverWineserver = gameSettings.wineVersion.wineserver
-  if (
-    gameSettings.wineVersion.type === 'crossover' &&
-    typeof crossoverBottle === 'string' &&
-    crossoverBottle !== '' &&
-    crossoverWineserver
-  ) {
-    // 87-65 (F3): the CrossOver overlay keeps the stored prefix and names its own bottle only here, so Rust's guarded kill
-    // (WINEPREFIX = the bottle's directory) ends that bottle's wineserver, not the shared prefix's.
-    // Fixed warning text, no path and no bottle name (84-17); a failed or refused kill never throws out of stop().
-    const killed = await killBottleWineServerWith(
-      deps,
-      crossoverBottle,
-      crossoverWineserver,
-      {
-        CX_ROOT: dirname(dirname(crossoverWineserver)),
-        CX_BOTTLE: crossoverBottle
-      },
-      WINESERVER_KILL_TIMEOUT_MS
-    ).catch(() => false)
-    if (killed !== true) {
-      logWarning(
-        'The CrossOver bottle wineserver kill did not run to an exit',
-        LogPrefix.Backend
-      )
-    }
-    return
-  }
-  if (gameSettings.wineVersion.wineserver) {
-    const result = await deps.spawnAsync(
-      gameSettings.wineVersion.wineserver,
-      ['-k'],
-      {
-        env: { WINEPREFIX: gameSettings.winePrefix },
-        timeout: WINESERVER_KILL_TIMEOUT_MS
-      }
-    )
-    if (result.timedOut) {
-      logWarning(
-        `wineserver -k did not finish within ${WINESERVER_KILL_TIMEOUT_MS}ms`,
-        LogPrefix.Backend
-      )
-    }
-  } else {
-    await deps.commandRunner.runWineCommand({
-      gameSettings,
-      commandParts: ['wineboot', '-k'],
-      wait: true,
-      protonVerb: 'run'
-    })
-  }
-}
-
 const RSYNC_PROBE_TIMEOUT_MS = 5_000
 const ROSETTA_PROBE_TIMEOUT_MS = 10_000
 
@@ -1048,7 +983,6 @@ export {
   formatEpicStoreUrl,
   detectVCRedist,
   VC_REDIST_PROBE_TIMEOUT_MS,
-  shutdownWine,
   getLatestReleases,
   getWineFromProton,
   getFileSize,

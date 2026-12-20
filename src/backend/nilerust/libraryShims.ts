@@ -3,8 +3,6 @@ import {
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_NILE_REFRESH_INSTALLED,
-  RUST_NILE_STOP,
-  RUST_NILE_STOP_GAME,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -57,20 +55,4 @@ export async function nileRefreshInstalled(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_NILE_REFRESH_INSTALLED, [])
-}
-
-/** The download manager's cancel of an install, update or repair running under the app name: `[appName]`, answering `{ aborted }`. */
-export async function nileStop(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_NILE_STOP>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_STOP, args)
-}
-
-/** The thin router's `NileGame.stop`: `[appName, stopWine]`, the tracked kill of a running game and, with `stopWine`, its wine server. Answers `null`. */
-export async function nileStopGame(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_NILE_STOP_GAME>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_STOP_GAME, args)
 }

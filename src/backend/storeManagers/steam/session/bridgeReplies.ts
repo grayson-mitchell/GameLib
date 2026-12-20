@@ -178,28 +178,6 @@ export function parseSessionPhaseReply(
   return 'unknown'
 }
 
-/**
- * Narrows `steambridge_session_stop` (96.2-12): `true` only for exactly `{ stopped: true }`, `false` for `{ stopped: false }`
- * (nothing of the bridge's was running), silently. Any other shape is `false` with one warning, and so is a rejection, with
- * its category word only (`steambridge_session_stop:bad-args` for a non-Steam appId, never a path): an unreadable answer is
- * never a session that ended.
- */
-export function parseSessionStopReply(raw: unknown): boolean {
-  if (raw instanceof Error) {
-    logWarning(
-      `steambridge_session_stop: rejected (${rejectionWord(raw)})`,
-      LogPrefix.Steam
-    )
-    return false
-  }
-  if (isObj(raw) && typeof raw.stopped === 'boolean') return raw.stopped
-  logWarning(
-    'steambridge_session_stop: the reply is not a stop answer',
-    LogPrefix.Steam
-  )
-  return false
-}
-
 /** What `steambridge_drm_prefetch` answers: `step` is the failed step's word, `null` when GameLib was quitting. */
 export type DrmPrefetchReply =
   | { status: 'ok' }

@@ -5,7 +5,6 @@
 import { oauthLoginAsyncArgs } from './oauthLogin'
 import { wineToolsAsyncArgs, wineToolsFrontendMessagesArgs } from './wineTools'
 import { defineChannelEntries, type ChannelEntry } from './schemaTypes'
-import { gameDetailsAsyncArgs, gameDetailsSyncArgs } from './gameDetails'
 import { runnerMiscAsyncArgs } from './runnerMisc'
 import { engineAsyncArgs, engineFrontendMessagesArgs } from './engine'
 import { loggerFrontendMessagesArgs } from './logger'
@@ -45,8 +44,6 @@ function mergeChannelEntries(
 const inboundEntries = mergeChannelEntries(
   defineChannelEntries('invoke', wineToolsAsyncArgs),
   defineChannelEntries('invoke', oauthLoginAsyncArgs),
-  defineChannelEntries('send', gameDetailsSyncArgs),
-  defineChannelEntries('invoke', gameDetailsAsyncArgs),
   defineChannelEntries('invoke', runnerMiscAsyncArgs),
   defineChannelEntries('invoke', engineAsyncArgs),
   defineChannelEntries('send', appShellSyncArgs),

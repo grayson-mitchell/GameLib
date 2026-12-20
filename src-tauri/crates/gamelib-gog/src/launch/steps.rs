@@ -35,6 +35,7 @@ use gamelib_launch::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
 use gamelib_launch::runner::stream::{LaunchLogSink, LogHandOff, NullSink};
 use gamelib_launch::runner::wine_path::{wine_path, VariantArg, WinePathArgs};
 use gamelib_launch::runner::RunnerName;
+use gamelib_launch::wine_shutdown::{kill_crossover_bottle_wineserver, spawn_wineserver_kill};
 use gamelib_log::frame::target_of;
 use gamelib_log::{Entry, Level, Prefix, TargetBatch};
 use gamelib_wine::tools::ToolsHost;
@@ -200,6 +201,24 @@ pub trait LaunchSteps: Send + Sync {
         &'a self,
         request: WineCommandRequest,
     ) -> SeamFuture<'a, Result<CommandOutput, LaunchError>>;
+
+    /// `shutdownWine`'s `wineboot -k`: a wine command of the game's settings, waited for. Its result is not read.
+    fn run_shutdown_helper<'a>(
+        &'a self,
+        settings: &'a Value,
+        command_parts: Vec<String>,
+        proton_verb: &'static str,
+    ) -> SeamFuture<'a, ()>;
+
+    /// `wineserver -k` over the prefix, within its time limit. `true` when the limit ended it.
+    fn spawn_wineserver<'a>(&'a self, bin: &'a str, wine_prefix: &'a str) -> SeamFuture<'a, bool>;
+
+    /// Ends the wineserver of a CrossOver bottle. `false` when the kill did not run to an exit.
+    fn kill_bottle_wineserver<'a>(
+        &'a self,
+        bottle: &'a str,
+        wineserver: &'a str,
+    ) -> SeamFuture<'a, bool>;
 
     /// `deps.spawnAsync(bin, args, { cwd })`: the Windows REDmod deploy.
     fn spawn_command<'a>(
@@ -825,6 +844,44 @@ impl LaunchSteps for GamelibLaunchSteps {
             )
             .await)
         })
+    }
+
+    fn run_shutdown_helper<'a>(
+        &'a self,
+        settings: &'a Value,
+        command_parts: Vec<String>,
+        proton_verb: &'static str,
+    ) -> SeamFuture<'a, ()> {
+        Box::pin(async move {
+            // Settings the wine crate cannot read run nothing: the shutdown is best effort.
+            let Ok(view) = settings_view(settings) else {
+                return;
+            };
+            let args = WineCommandArgs {
+                game_settings: Some(view),
+                command_parts,
+                wait: true,
+                proton_verb: Some(proton_verb.to_string()),
+                ..WineCommandArgs::default()
+            };
+            run_wine_command(&self.ctx.launch.wine, args, self.wine_host()).await;
+        })
+    }
+
+    fn spawn_wineserver<'a>(&'a self, bin: &'a str, wine_prefix: &'a str) -> SeamFuture<'a, bool> {
+        Box::pin(spawn_wineserver_kill(&self.ctx.launch, bin, wine_prefix))
+    }
+
+    fn kill_bottle_wineserver<'a>(
+        &'a self,
+        bottle: &'a str,
+        wineserver: &'a str,
+    ) -> SeamFuture<'a, bool> {
+        Box::pin(kill_crossover_bottle_wineserver(
+            &self.ctx.launch,
+            bottle,
+            wineserver,
+        ))
     }
 
     fn run_wine_command<'a>(

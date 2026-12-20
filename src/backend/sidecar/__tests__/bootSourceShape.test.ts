@@ -229,7 +229,8 @@ describe('66.1 MH-3: registrations take slices', () => {
     // 7 -> 6 at 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted; measured 6.
     // 6 -> 5 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 5.
     // 5 -> 4 at 98.3-03 (2026-12-21): `steamAuthFlowRegistration.ts` is deleted; measured 4.
-    expect(allFiles.length).toBeGreaterThanOrEqual(4)
+    // 4 -> 3 at 98.3-10 (2026-12-21): `gameDetailsFlowRegistration.ts` is deleted; measured 3.
+    expect(allFiles.length).toBeGreaterThanOrEqual(3)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

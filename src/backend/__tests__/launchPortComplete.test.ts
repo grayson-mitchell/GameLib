@@ -857,29 +857,31 @@ const RUNNER_INTERIM_GLUE: readonly SurvivorRow[] = [
     file: 'src/backend/runnerAdapter.ts',
     name: 'createRunnerAdapter',
     // 97.3-16 (D-03): 97 -> 98, last caller the adapter (runnerAdapter.ts), which the 98 boot glue and managers retire.
-    // 98-02 (2026-12-17): 98 -> 98.3. The adapter's `runWineCommand` serves `shutdownWine` in `utils.ts` (the `kill` channel, 98.3), so the
-    // adapter is built until then. 98.2-02 (2026-12-19): `callRunner`, its other member, and the `settleExecResult` row that
-    // served it are deleted with the `launch_runner_call` channel.
-    deletedBy: 98.3
+    // 98.2-02 (2026-12-19): `callRunner`, its other member, and the `settleExecResult` row that served it are deleted with the
+    // `launch_runner_call` channel.
+    // 98.3-10 (2026-12-21): 98.3 -> 98.4. `shutdownWine` is deleted; `sidecar/bootstrap.ts` still builds the `commandRunner` service
+    // from this adapter, though no production code reads the service, so 98.4 drops it with the boot glue.
+    deletedBy: 98.4
   },
   {
     file: 'src/backend/runnerAdapter.ts',
     name: 'settleWineCommandResult',
     // 97.3-16 (D-03): 97 -> 98, last caller the adapter (runnerAdapter.ts), which the 98 boot glue and managers retire.
-    // 98-02 (2026-12-17): 98 -> 98.3. Serves the adapter's `runWineCommand`, which `shutdownWine` calls (the `kill` channel, 98.3).
-    deletedBy: 98.3
+    // 98.3-10 (2026-12-21): 98.3 -> 98.4. Serves the adapter's `runWineCommand`, which `runnerAdapter.ts` keeps with the adapter.
+    deletedBy: 98.4
   },
   {
     file: 'src/backend/runnerStream.ts',
     name: 'createRunnerStreams',
-    // 98-02 (2026-12-17): 98 -> 98.3. The stream table of the runner adapter and `spawnAsync`, which `shutdownWine` calls (98.3).
-    deletedBy: 98.3
+    // 98.3-10 (2026-12-21): 98.3 -> 98.4. The stream table `sidecar/bootstrap.ts` builds for the runner adapter and `spawnAsync`.
+    deletedBy: 98.4
   },
   {
     file: 'src/backend/spawnAsync.ts',
     name: 'createSpawnAsync',
-    // 98-02 (2026-12-17): 98 -> 98.3. Its consumers are `shutdownWine`, `bridgeBottleLifecycle.ts` and `steam/processListing.ts` (98.3).
-    deletedBy: 98.3
+    // 98.3-10 (2026-12-21): 98.3 -> 98.4. `shutdownWine` is deleted; `bridgeBottleLifecycle.ts`, `utils.ts` and the service wiring in
+    // `sidecar/bootstrap.ts` still take `spawnAsync`.
+    deletedBy: 98.4
   }
 ]
 
@@ -930,13 +932,14 @@ describe('commandRunnerSurvivors', () => {
     (RUNNER_SURVIVOR_FILES as readonly string[]).includes(r.file)
   )
 
-  it('anti-vacuity: the runner shim file is read and 8 rows are scheduled, and the glue table names 4 survivors in 3 files', () => {
+  it('anti-vacuity: the runner shim file is read and 7 rows are scheduled, and the glue table names 4 survivors in 3 files', () => {
     // 10 rows (runnerCall, runnerKill, runnerAbort, wineCommandRun, winePathGet, spawnAsyncRun, trackedKill, trackedKillAll,
     // gamesRunning, askForceUninstall) and two wiring helpers; `scriptRun` left in 88.3-19 (was 11, measured 2026-11-27).
     // 92.1-17: 9, `winePathGet` and `askForceUninstall` were deleted with the GOG TypeScript, their last caller (measured 2026-12-13;
     // the `registerLaunchManagerHooks` wiring moved to the `trackedKill` row).
     // 98.2-02 (2026-12-19): 9 -> 8, the `runnerCall` row is deleted with the `launch_runner_call` channel (measured 8).
-    assertAtOrAboveFloor('runner shim rows', shimRows.length, 8)
+    // 98.3-10 (2026-12-21): 8 -> 7, the `trackedKill` row is deleted with its shim (measured 7).
+    assertAtOrAboveFloor('runner shim rows', shimRows.length, 7)
     for (const file of RUNNER_SURVIVOR_FILES) {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
       expect(shimRows.some((r) => r.file === file)).toBe(true)
@@ -1111,14 +1114,6 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
     deletedBy: 98.4,
     reason:
       'Narrows the launchRun answer for the Launcher; it stays as long as launchRun does (the launch channel and the deep link, 98).'
-  },
-  {
-    file: 'src/backend/launchEngineStep.ts',
-    exports: ['launchSettingsFor'],
-    // 98-02 (2026-12-17): 98 -> 98.3. Its callers are the Epic and GOG router `stop()` (the wineserver shutdown), run by the `kill` channel (98.3).
-    deletedBy: 98.3,
-    reason:
-      'Overlays the running launch engine on the stored settings; `legendaryRouterGame.ts` and `gogRouterGame.ts` (98) call it (92-02 flag F-L, resolved at 92.2-01 by a move to 98; H2). `runLaunchEngineStep`, its Amazon setup caller, went in 92.3-18 and the function in 92.3-20.'
   }
 ]
 
@@ -1130,8 +1125,8 @@ const LAUNCH_GLUE_FILES: readonly string[] = [
   'src/backend/launchrust/launcher.ts',
   // 98.2-01 (2026-12-19): the funnel hook file left this list; it is deleted with the hook channel.
   'src/backend/launchrust/raise.ts',
-  'src/backend/launchBuilderReply.ts',
-  'src/backend/launchEngineStep.ts'
+  // 98.3-10 (2026-12-21): `launchEngineStep.ts` left this list; it is deleted with the Epic and GOG router stop().
+  'src/backend/launchBuilderReply.ts'
 ]
 
 /** The glue files outside the shim directory: every export of these is a glue row, and none is a schedule row. */
@@ -1219,7 +1214,7 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 6 shim files are read, 14 rows are scheduled in them, and the glue table names the exports in its files', () => {
+  it('anti-vacuity: 5 shim files are read, 12 rows are scheduled in them, and the glue table names the exports in its files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     // 97.3-09: 12 -> 11 files and 44 -> 43 rows (`launchrust/flights.ts` and its one row, `launchFlightEnd`, are deleted).
@@ -1227,7 +1222,9 @@ describe('launchSurvivors', () => {
     // 93-21 (2026-12-17): 9 -> 8 files and 20 -> 19 rows (`launchrust/knownFixes.ts` and its last row, `fetchRemoteKnownFixes`, are deleted with the TS download queue).
     // 98.2-01 (2026-12-19): 8 -> 7 files (`launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 7).
     // 98.2-13 (2026-12-19): 7 -> 6 files (`launchrust/launchUtils.ts` is deleted with the TS import; measured 6).
-    assertAtOrAboveFloor('launch shim files', shimFiles.length, 6)
+    // 98.3-10 (2026-12-21): 6 -> 5 files (`enginewine/launch.ts` is deleted; the filter still reads the path, so a shim put back
+    // there is unscheduled; measured 5).
+    assertAtOrAboveFloor('launch shim files', shimFiles.length, 5)
     // 92.1-17 (merge of main, 2026-12-15): 44 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (47 - 3; verify by measuring).
     // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
     // 97.3-15: 43 -> 41 (the two overlay-archive twin rows move to meta/steamBridgeArchives.ts), then 41 -> 34 (the seven known-fix shim and
@@ -1237,11 +1234,13 @@ describe('launchSurvivors', () => {
     // 98.2-01 (2026-12-19): 18 -> 16 (the `answerFunnelHook` and `hookRefusal` rows are deleted with that file; measured 16).
     // 98.2-02 (2026-12-19): 16 -> 15 (the `runnerCall` row; measured 15).
     // 98.2-13 (2026-12-19): 15 -> 14 (the `isEpicServiceOffline` row; measured 14).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 14)
+    // 98.3-10 (2026-12-21): 14 -> 12 (the `trackedKill` and `getLaunchSettings` rows; measured 12).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 12)
     // 97.3-15: 17 -> 15 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted).
     // 92.3-20: 15 -> 5 (`launchAdapters.ts`, `knownFixLaunchReply.ts` and the `launchBuilderReply.ts` settlers are deleted; measured 5).
     // 98.2-01 (2026-12-19): 5 -> 4 (the `answerFunnelHook` glue row is deleted with its file; measured 4).
-    assertAtOrAboveFloor('launch glue exports', glueExports.length, 4)
+    // 98.3-10 (2026-12-21): 4 -> 3 (the `launchSettingsFor` glue row is deleted with its file; measured 3).
+    assertAtOrAboveFloor('launch glue exports', glueExports.length, 3)
     assertAtOrAboveFloor(
       'launch glue files',
       new Set(LAUNCH_GLUE.map((g) => g.file)).size,
@@ -1325,7 +1324,7 @@ describe('launchSurvivors', () => {
       code
     })
     const shim = 'src/backend/launchrust/raise.ts'
-    const glueFile = 'src/backend/launchEngineStep.ts'
+    const glueFile = 'src/backend/launchBuilderReply.ts'
     const row = (file: string, name: string, deletedBy = 96): SurvivorRow => ({
       file,
       name,

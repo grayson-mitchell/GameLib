@@ -20,11 +20,6 @@ import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logError, logWarning, LogPrefix } from 'backend/logger'
 import { isLinux, isMac, isWindows } from 'backend/constants/environment'
-import { shutdownWine } from 'backend/utils'
-import { engineKeyFor } from 'backend/enginewine/twin'
-import { launchSettingsFor } from 'backend/launchEngineStep'
-import { trackedKill } from 'backend/launchrust/runner'
-import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 import { gogSyncSaves } from 'backend/gogrust/saveShims'
 
 type SyncSavesRequest = RustInvokeArgsOf<typeof RUST_GOG_SYNC_SAVES>[0]
@@ -115,24 +110,5 @@ export class GogRouterGame implements Game {
       }
     ])
     return z.string().parse(answer)
-  }
-
-  /** End the tracked GOG run for this app through the Rust registry, then the Wine session of a non-native title. */
-  async stop(stopWine = true): Promise<void> {
-    await bestEffortTrackedKill(
-      trackedKill(
-        { requestRustInvoke: this.deps.requestRustInvoke },
-        { runner: 'gog', key: this.appName }
-      ),
-      LogPrefix.Gog
-    )
-    if (stopWine && !this.isNative()) {
-      const gameSettings = await launchSettingsFor(
-        this.deps,
-        engineKeyFor(this.getGameInfo().runner, this.appName),
-        await this.getSettings()
-      )
-      await shutdownWine(this.deps, gameSettings)
-    }
   }
 }

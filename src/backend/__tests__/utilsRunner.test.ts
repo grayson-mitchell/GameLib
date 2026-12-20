@@ -8,10 +8,9 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createScriptedRunner } from 'backend/testUtils/scriptedRunner'
 import { createRealRunner } from 'backend/testUtils/realRunner'
-import type { GameInfo, GameSettings } from 'common/types'
+import type { GameInfo } from 'common/types'
 import type { SpawnAsync } from '../spawnAsync'
-import type { RequestRustInvoke } from 'backend/host'
-import { extractFiles, moveOnUnix, moveOnWindows, shutdownWine } from '../utils'
+import { extractFiles, moveOnUnix, moveOnWindows } from '../utils'
 import * as logger from '../logger'
 
 type Recorded = [string, string[], Record<string, unknown> | undefined]
@@ -42,11 +41,10 @@ const gameInfo = {
 } as unknown as GameInfo
 
 // The logger is uninitialised under test; stub its writers with spies (no jest.mock site).
-let warn: jest.SpyInstance
 beforeEach(() => {
   jest.spyOn(logger, 'logInfo').mockImplementation()
   jest.spyOn(logger, 'logError').mockImplementation()
-  warn = jest.spyOn(logger, 'logWarning').mockImplementation()
+  jest.spyOn(logger, 'logWarning').mockImplementation()
 })
 afterEach(() => jest.restoreAllMocks())
 
@@ -152,151 +150,6 @@ describe('moveOnUnix', () => {
 
     expect(calls.map(([c]) => c)).toEqual(['mv'])
   })
-})
-
-describe('shutdownWine', () => {
-  const settings = {
-    winePrefix: '/prefix',
-    wineVersion: { wineserver: '/wine/wineserver' }
-  } as unknown as GameSettings
-  const commandRunner = { runWineCommand: jest.fn() }
-  const noRust = jest.fn()
-  const rustReplying = (reply: unknown) =>
-    jest.fn(async () => reply) as unknown as RequestRustInvoke
-
-  /** The CrossOver launch overlay: the stored prefix stays, the bottle is named only in `wineCrossoverBottle`. */
-  const crossoverSettings = (
-    over: Record<string, unknown> = {},
-    version: Record<string, unknown> = {}
-  ) =>
-    ({
-      winePrefix: '/home/Games/GameLib/Prefixes/shared',
-      wineCrossoverBottle: 'GameLib-legendary-x',
-      wineVersion: {
-        type: 'crossover',
-        wineserver: '/cx/bin/wineserver',
-        bin: '/cx/bin/wine',
-        ...version
-      },
-      ...over
-    }) as unknown as GameSettings
-
-  it('awaits spawnAsync(wineserver, -k) with the prefix env and a 15 000 ms timeout', async () => {
-    const { spawnAsync, calls } = recordingSpawn()
-
-    await shutdownWine(
-      { spawnAsync, commandRunner, requestRustInvoke: noRust },
-      settings
-    )
-
-    expect(calls).toEqual([
-      [
-        '/wine/wineserver',
-        ['-k'],
-        { env: { WINEPREFIX: '/prefix' }, timeout: 15_000 }
-      ]
-    ])
-    expect(noRust).not.toHaveBeenCalled()
-  })
-
-  it('a timed-out wineserver -k logs a warning and does not throw', async () => {
-    const { spawnAsync } = recordingSpawn({}, { timedOut: true })
-
-    await expect(
-      shutdownWine(
-        { spawnAsync, commandRunner, requestRustInvoke: noRust },
-        settings
-      )
-    ).resolves.toBeUndefined()
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('a CrossOver bottle overlay kills that bottle wineserver through Rust, never the stored prefix', async () => {
-    const { spawnAsync, calls } = recordingSpawn()
-    const requestRustInvoke = rustReplying(true)
-
-    await shutdownWine(
-      { spawnAsync, commandRunner, requestRustInvoke },
-      crossoverSettings()
-    )
-
-    expect(calls).toEqual([])
-    expect(requestRustInvoke).toHaveBeenCalledTimes(1)
-    expect(requestRustInvoke).toHaveBeenCalledWith(
-      'engine_bottle_kill_wineserver',
-      [
-        {
-          bottleName: 'GameLib-legendary-x',
-          wineserverBin: '/cx/bin/wineserver',
-          extraEnv: { CX_ROOT: '/cx', CX_BOTTLE: 'GameLib-legendary-x' },
-          timeoutMs: 15_000
-        }
-      ]
-    )
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('a false reply from the CrossOver kill logs one warning and resolves', async () => {
-    const { spawnAsync } = recordingSpawn()
-
-    await expect(
-      shutdownWine(
-        {
-          spawnAsync,
-          commandRunner,
-          requestRustInvoke: rustReplying(false)
-        },
-        crossoverSettings()
-      )
-    ).resolves.toBeUndefined()
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('a rejected CrossOver kill logs one warning and does not throw out of stop()', async () => {
-    const { spawnAsync } = recordingSpawn()
-    const requestRustInvoke = jest.fn(async () => {
-      throw new Error('invalid bottle name')
-    }) as unknown as RequestRustInvoke
-
-    await expect(
-      shutdownWine(
-        { spawnAsync, commandRunner, requestRustInvoke },
-        crossoverSettings()
-      )
-    ).resolves.toBeUndefined()
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(String(warn.mock.calls[0]?.[0])).not.toContain('GameLib-legendary-x')
-  })
-
-  it.each([
-    ['an empty bottle name', { wineCrossoverBottle: '' }, {}],
-    ['no wineserver', {}, { wineserver: undefined }]
-  ])(
-    'a crossover overlay with %s keeps the current spawn or wineboot path',
-    async (_name, over, version) => {
-      const { spawnAsync, calls } = recordingSpawn()
-      const runWineCommand = jest.fn()
-      const requestRustInvoke = jest.fn()
-
-      await shutdownWine(
-        {
-          spawnAsync,
-          commandRunner: { runWineCommand },
-          requestRustInvoke: requestRustInvoke as unknown as RequestRustInvoke
-        },
-        crossoverSettings(over, version)
-      )
-
-      expect(requestRustInvoke).not.toHaveBeenCalled()
-      if ('wineserver' in version) {
-        expect(calls).toEqual([])
-        expect(runWineCommand).toHaveBeenCalledTimes(1)
-      } else {
-        expect(calls).toHaveLength(1)
-        expect(runWineCommand).not.toHaveBeenCalled()
-      }
-    }
-  )
 })
 
 describe('extractFiles', () => {

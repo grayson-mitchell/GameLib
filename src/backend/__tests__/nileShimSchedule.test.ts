@@ -89,7 +89,9 @@ import { dirname, join } from 'path'
 // 98.3-03 (2026-12-21): 300 -> 297, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 297.
 // 98.3-07 (2026-12-21): 297 -> 296, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
-const BACKEND_FILES_FLOOR = 295
+// 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native): `gamedetails/dispatch.ts`, `gameDetailsFlowRegistration.ts`,
+// `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
+const BACKEND_FILES_FLOOR = 287
 // 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
 // 2 -> 1 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` is deleted; measured 1.
 const NILERUST_FILES_FLOOR = 1
@@ -102,7 +104,8 @@ const NILERUST_FILES_FLOOR = 1
 // 98.2-20 (2026-12-20): 14 -> 13, the move shim row is deleted; measured 13.
 // 98.2-22 (2026-12-20): 13 -> 12, the update-list shim row is deleted; measured 12.
 // 98.3-08 (2026-12-21): 12 -> 11, the `nileRepair` row is deleted with its shim; measured 11.
-const SCHEDULE_ROWS_FLOOR = 11
+// 98.3-10 (2026-12-21): 11 -> 9, the two stop shim rows are deleted with their shims; measured 9.
+const SCHEDULE_ROWS_FLOOR = 9
 const NILERUST_DIR = 'src/backend/nilerust'
 const CHANNEL_PREFIXES = ['RUST_NILE_'] as const
 const LIBRARY_SHIM_FILE = `${NILERUST_DIR}/libraryShims.ts`
@@ -211,8 +214,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     98.4
   ),
   // 98.3-08 (2026-12-21): the `nileRepair` row is deleted with its shim (Verify is the native `repair` channel).
-  routerShim('nileStop', 'RUST_NILE_STOP', [ROUTER_GAME_FILE], 98.3),
-  routerShim('nileStopGame', 'RUST_NILE_STOP_GAME', [ROUTER_GAME_FILE], 98.3),
+  // 98.3-10 (2026-12-21): the `nileStop` and `nileStopGame` rows are deleted with their shims (the native `kill` channel runs
+  // both ops in process); the wires are on the orphan ledger until 98.3-15.
   // 92.3-09 (D-21): the thin router pair over the shims and the mirror. 92.3-12 constructs `NileRouterLibrary` in `createStoreManagers`
   // (`storeManagers/index.ts`) and `NileRouterGame` is built by its `getGame`. 98-03: both go in 98.4, the largest sub-phase among the
   // functions that reach them (`protocol.ts` deep-link lookups, the quit handler's `gameTitle`); the mirror they read goes after them (98.5).
@@ -467,7 +470,10 @@ describe('nileShimSchedule', () => {
     'RUST_NILE_INSTALL',
     // 98.3-08: no shim left; the wire is on the orphan ledger until 98.3-15.
     'RUST_NILE_REPAIR',
-    'RUST_NILE_UPDATE'
+    'RUST_NILE_UPDATE',
+    // 98.3-10: no shim left; both wires are on the orphan ledger until 98.3-15.
+    'RUST_NILE_STOP',
+    'RUST_NILE_STOP_GAME'
   ]
 
   it('every RUST_NILE_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
@@ -504,11 +510,7 @@ describe('nileShimSchedule', () => {
     // 98.2-20 (2026-12-20): `nileMoveInstall` left with its shim (the move is Rust).
     // 98.2-22 (2026-12-20): `nileListUpdates` left with its shim, so no row is dated 98.2.
     expect(byPhase(98.2)).toEqual([])
-    expect(byPhase(98.3)).toEqual([
-      'nileInstallInfo',
-      'nileStop',
-      'nileStopGame'
-    ])
+    expect(byPhase(98.3)).toEqual(['nileInstallInfo'])
     expect(byPhase(98.4)).toEqual([
       'NileRouterGame',
       'NileRouterLibrary',
@@ -530,7 +532,8 @@ describe('nileShimSchedule', () => {
     // 98.2-20 (2026-12-20): 9 -> 8, the move shim is deleted.
     // 98.2-22 (2026-12-20): 8 -> 7, the update-list shim is deleted.
     // 98.3-08 (2026-12-21): 7 -> 6, the repair shim is deleted.
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(6)
+    // 98.3-10 (2026-12-21): 6 -> 4, the two stop shims are deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(4)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

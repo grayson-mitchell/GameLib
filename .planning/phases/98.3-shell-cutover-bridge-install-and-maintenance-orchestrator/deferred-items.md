@@ -38,3 +38,10 @@ A fresh worktree also needs `pnpm build:sidecar-sea`, `pnpm exec vite build` and
   98.3-08; only tests read them. Neither is a shim, so they were left.
 - A GOG repair with no credentials, or of a game that is not installed, answers stderr only, so it still notifies
   "Finished Repairing". The TypeScript did the same; the goldens pin it.
+
+## Found by 98.3-10
+
+- The `commandRunner` service has no production consumer. Its transport rows are re-dated 98.4; knip does not flag it.
+- Stop no longer reaches TS-held AbortControllers (`bridgeInstallDriver.ts`, `installFlight.ts`); only the Steam 32-bit
+  recovery `SteamRouterGame.install` uses that path until 98.3-12.
+- The TS abort registry's `ifMissing: 'info'` option has no production caller.

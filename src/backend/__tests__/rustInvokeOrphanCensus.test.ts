@@ -98,6 +98,22 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
     'the queue runs Steam updates in the shell (98.3-07): retired by 98.3-15',
     ['RUST_STEAMBRIDGE_UPDATE', 'RUST_STEAMLAUNCH_UPDATE']
   ),
+  // 98.3-10 (2026-12-21): Stop is the native `kill` channel, run in process by `game_control_native`, so the routers' stop(),
+  // the Stop shims and the TS wine shutdown are deleted and none of these eight wires has a TypeScript sender.
+  ...owned(
+    '98.3',
+    'TS Stop deleted 98.3-10; the native `kill` channel runs it in process: retired by 98.3-15',
+    [
+      'RUST_STEAMLAUNCH_STOP',
+      'RUST_STEAMBRIDGE_SESSION_STOP',
+      'RUST_ENGINE_BOTTLE_KILL_WINESERVER',
+      'RUST_ENGINE_LAUNCH_SETTINGS_GET',
+      'RUST_LAUNCH_TRACKED_KILL',
+      'RUST_NILE_STOP',
+      'RUST_NILE_STOP_GAME',
+      'RUST_SIDELOAD_STOP'
+    ]
+  ),
   // No sender before Phase 98 and no owner's TypeScript left to wait for: 98.5 removes the sidecar, which ends the wire.
   ...owned(
     '98.5',

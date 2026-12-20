@@ -1468,3 +1468,38 @@ async fn a_modded_cyberpunk_launch_reads_the_verdict_under_its_abort_id() {
         assert_ne!(world.app, "1597316373");
     }
 }
+
+/// The wine half of Stop over the launch steps (98.3-10): the settings are read under the game's engine key, then the
+/// shared shutdown runs the command those settings name.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stop_ends_wine_with_the_command_the_launch_settings_name() {
+    let shutdowns = [
+        (
+            json!({ "wineCrossoverBottle": "Bottle",
+                    "wineVersion": { "type": "crossover", "wineserver": "/cx/bin/wineserver" } }),
+            json!(["engine_bottle_kill_wineserver",
+                   [{ "bottleName": "Bottle", "wineserverBin": "/cx/bin/wineserver" }]]),
+        ),
+        (
+            json!({ "winePrefix": "/prefix",
+                    "wineVersion": { "type": "wine", "wineserver": "/w/wineserver" } }),
+            json!(["spawn_wineserver", [{ "bin": "/w/wineserver", "winePrefix": "/prefix" }]]),
+        ),
+        (
+            json!({ "wineVersion": { "type": "proton" } }),
+            json!(["run_shutdown_helper",
+                   [{ "commandParts": ["wineboot", "-k"], "protonVerb": "run" }]]),
+        ),
+    ];
+    for (settings, command) in shutdowns {
+        let (id, mut golden) = case_named(TRACER);
+        golden["input"]["gameSettings"] = settings.clone();
+        let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+        gamelib_gog::launch::shutdown_game_wine(&world.ctx, world.steps.as_ref(), &world.app).await;
+        let ran = world.records.rust.lock().unwrap().clone();
+        assert_eq!(ran.len(), 2, "{ran:?}");
+        assert_eq!(ran[0][0], "engine_launch_settings_get");
+        assert_eq!(ran[0][1][0]["key"], format!("gog:{}", world.app));
+        assert_eq!(ran[1], command);
+    }
+}

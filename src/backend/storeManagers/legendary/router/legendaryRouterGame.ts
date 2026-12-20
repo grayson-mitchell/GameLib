@@ -18,11 +18,6 @@ import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
 import { logError, logWarning, LogPrefix } from 'backend/logger'
 import { isMac, isWindows } from 'backend/constants/environment'
-import { shutdownWine } from 'backend/utils'
-import { engineKeyFor } from 'backend/enginewine/twin'
-import { launchSettingsFor } from 'backend/launchEngineStep'
-import { trackedKill } from 'backend/launchrust/runner'
-import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 import { legendarySyncSaves } from 'backend/legendaryrust/libraryShims'
 
 type SyncSavesRequest = RustInvokeArgsOf<typeof RUST_LEGENDARY_SYNC_SAVES>[0]
@@ -105,24 +100,5 @@ export class LegendaryRouterGame implements Game {
       path
     })
     return z.string().parse(answer)
-  }
-
-  /** End the tracked legendary run for this app through the Rust registry, then the Wine session of a non-native title. */
-  async stop(stopWine = true): Promise<void> {
-    await bestEffortTrackedKill(
-      trackedKill(
-        { requestRustInvoke: this.deps.requestRustInvoke },
-        { runner: 'legendary', key: this.appName }
-      ),
-      LogPrefix.Legendary
-    )
-    if (stopWine && !this.isNative()) {
-      const gameSettings = await launchSettingsFor(
-        this.deps,
-        engineKeyFor(this.getGameInfo().runner, this.appName),
-        await this.getSettings()
-      )
-      await shutdownWine(this.deps, gameSettings)
-    }
   }
 }

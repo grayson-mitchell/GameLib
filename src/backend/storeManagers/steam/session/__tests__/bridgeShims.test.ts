@@ -101,12 +101,6 @@ const CASES: ReadonlyArray<{
     args: [{ appId: '219990' }]
   },
   {
-    name: 'steambridgeSessionStop',
-    call: (rust) => shims.steambridgeSessionStop(rust, { appId: '206060' }),
-    channel: 'steambridge_session_stop',
-    args: [{ appId: '206060' }]
-  },
-  {
     name: 'steambridgeSessionPhase',
     call: (rust) => shims.steambridgeSessionPhase(rust, { appId: '206060' }),
     channel: 'steambridge_session_phase',
@@ -163,8 +157,7 @@ describe('the bridge reply narrowers (95-01)', () => {
       'parseDrmPrefetchReply',
       'parseHelperHostingReply',
       'parseInstallFinishReply',
-      'parseSessionPhaseReply',
-      'parseSessionStopReply'
+      'parseSessionPhaseReply'
     ])
   })
 })
@@ -405,47 +398,6 @@ describe('parseSessionPhaseReply (96.2-12)', () => {
     replies.parseSessionPhaseReply(new Error('/Users/someone/secret path'))
     expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
     expect(JSON.stringify(warn.mock.calls[1])).toContain('unknown')
-  })
-})
-
-describe('parseSessionStopReply (96.2-12)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  it('answers true only for { stopped: true }, and false for { stopped: false }, silently', () => {
-    expect(replies.parseSessionStopReply({ stopped: true })).toBe(true)
-    expect(replies.parseSessionStopReply({ stopped: false })).toBe(false)
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['a non-boolean stopped', { stopped: 1 }],
-    ['a string stopped', { stopped: 'true' }],
-    ['no stopped member', {}],
-    ['null', null],
-    ['an array', [{ stopped: true }]],
-    ['undefined', undefined]
-  ])('answers false and warns once on %s', (_label, raw) => {
-    expect(replies.parseSessionStopReply(raw)).toBe(false)
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('reads a rejection as false with one warn word, never a path', () => {
-    expect(
-      replies.parseSessionStopReply(
-        new Error('steambridge_session_stop:bad-args')
-      )
-    ).toBe(false)
-    expect(JSON.stringify(warn.mock.calls[0])).toContain(
-      'steambridge_session_stop:bad-args'
-    )
-    replies.parseSessionStopReply(new Error('/Users/someone/secret path'))
-    expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
   })
 })
 

@@ -1,13 +1,22 @@
 //! Ending a game's wine server, the TypeScript `shutdownWine` (98.3-09): the CrossOver bottle's own wineserver, else
 //! the wineserver of the wine in use, else `wineboot -k`. One copy for every store whose Stop ends wine.
 //!
-//! Nothing here starts a process. Each store crate reaches the three commands through its own launch steps, so the
-//! spawns stay `gamelib-proc` helpers under the steps' time limit.
+//! [`shutdown_wine`] starts no process. Each store crate reaches the three commands through its own launch steps, so a
+//! test can script them. [`spawn_wineserver_kill`] and [`kill_crossover_bottle_wineserver`] are what GOG's and Epic's
+//! production steps run: `gamelib-proc` helpers under the time limit.
 
+use std::collections::BTreeMap;
 use std::future::Future;
+use std::path::Path;
 use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::Value;
+
+use crate::ctx::LaunchCtx;
+use crate::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
+use crate::runner::stream::NullSink;
 
 /// The time `wineserver -k` is given, by the spawn and by the bottle's kill alike.
 pub const WINESERVER_KILL_TIMEOUT_MS: u64 = 15_000;
@@ -42,6 +51,56 @@ pub trait WineShutdownSteps: Send + Sync {
 
     /// A warning in `gamelib.log`: fixed words, no path and no bottle name.
     fn warn(&self, message: &str);
+}
+
+/// `wineserver -k` over `wine_prefix`, within [`WINESERVER_KILL_TIMEOUT_MS`]. `true` when the limit ended it. A command
+/// that could not be started answers `false`.
+pub async fn spawn_wineserver_kill(ctx: &LaunchCtx, wineserver: &str, wine_prefix: &str) -> bool {
+    let mut env = BTreeMap::new();
+    env.insert("WINEPREFIX".to_string(), wine_prefix.to_string());
+    let call = SpawnAsyncArgs {
+        stream_id: String::new(),
+        command: wineserver.to_string(),
+        args: vec!["-k".to_string()],
+        cwd: None,
+        env: Some(env),
+        timeout_ms: Some(WINESERVER_KILL_TIMEOUT_MS as f64),
+        windows_hide: false,
+        observe: false,
+    };
+    spawn_async(ctx, call, Arc::new(NullSink))
+        .await
+        .is_ok_and(|result| result.timed_out)
+}
+
+/// Ends the wineserver of a CrossOver bottle, with the engine's guarded kill. The CrossOver root is two levels above the
+/// wineserver. `false` when the kill did not run to an exit.
+pub async fn kill_crossover_bottle_wineserver(
+    ctx: &LaunchCtx,
+    bottle: &str,
+    wineserver: &str,
+) -> bool {
+    let env = vec![
+        ("CX_ROOT".to_string(), dirname(&dirname(wineserver))),
+        ("CX_BOTTLE".to_string(), bottle.to_string()),
+    ];
+    gamelib_engine::bottles::lifecycle::kill_bottle_wineserver(
+        &ctx.engine,
+        bottle,
+        wineserver,
+        &env,
+        Duration::from_millis(WINESERVER_KILL_TIMEOUT_MS),
+    )
+    .await
+}
+
+/// `path.dirname`.
+fn dirname(path: &str) -> String {
+    match Path::new(path).parent() {
+        None => path.to_string(),
+        Some(p) if p.as_os_str().is_empty() => ".".to_string(),
+        Some(p) => p.to_string_lossy().into_owned(),
+    }
 }
 
 /// Ends the wine server of a game with these launch `settings`. Best effort: a command that fails is at most a warning.

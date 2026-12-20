@@ -291,6 +291,8 @@ export interface NativeAsync {
     shouldRemovePrefix: boolean,
     shouldRemoveSetting: boolean
   ) => Promise<void>
+  // Phase 98.3 (98.3-10): stops a game, or the run that answers to its app name, answered by the Rust `app-shell` slice.
+  kill: (appName: string, runner: Runner) => Promise<void>
   // Phase 98.3 (98.3-08): verifies a game's files, answered by the Rust `app-shell` slice. It resolves once the whole
   // verify has run; a failed one sends its own notification and resolves too.
   repair: (appName: string, runner: Runner) => Promise<void>

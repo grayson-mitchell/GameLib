@@ -1,5 +1,6 @@
 //! The game page's control channels answered by the shell (Phase 98.3). `repair` is Verify (98.3-08): a thin adapter
-//! over `gamelib_app::repair`, which holds the order and the words.
+//! over `gamelib_app::repair`, which holds the order and the words. `kill` is Stop (98.3-10): the same shape over
+//! `gamelib_app::kill`.
 //!
 //! **The Steam arm.** A title installed in its bridge bottle runs the orchestrator's
 //! [`run_verify`](gamelib_steambridge::orchestrate::maintenance::run_verify), which sends no frame and takes its own run;
@@ -10,11 +11,20 @@
 //! **Threads and exit.** A repair runs on a plain thread (the crates drive runtimes of their own) holding a registrant
 //! until it returns. The store runs are helper children, the bridge verify watches the shutdown token and the native
 //! validate is a tracked op, so exit ends each of them.
+//!
+//! **Stop.** The abort asks the owners of abort ids without an error for a miss. A Steam game then has its bridge run
+//! cancelled and the download queue's own three-step Stop run; the other stores end their runs through their crates, and
+//! GOG and Epic end a wine server with the game's launch settings read here. Only stamped, registered runs are
+//! signalled. A Stop runs on a plain thread holding a registrant, and none starts once exit has begun.
 
 use super::*;
 
 use std::path::PathBuf;
 
+use gamelib_app::game::HostOs;
+use gamelib_app::kill::{
+    kill as kill_body, KillLevel, KillLine, KillPorts, KillRequest, KillSource,
+};
 use gamelib_app::repair::{
     repair as repair_body, LineSource, ProgressUpdate, RepairLevel, RepairLine, RepairPorts,
     RepairRequest, Text,
@@ -23,11 +33,12 @@ use gamelib_app::uninstall::{Runner, StatusUpdate};
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::EngineCtx;
-use gamelib_log::Prefix;
+use gamelib_log::{Level, Prefix};
+use gamelib_steambridge::orchestrate::cancel::cancel_app;
 use gamelib_steambridge::orchestrate::maintenance::run_verify;
 use serde_json::{json, Map, Value};
 
-use crate::game_native::{parse_get_game_info, ProdReads, RunnerReads};
+use crate::game_native::{is_native_with, parse_get_game_info, ProdReads, RunnerReads};
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::settings_native::settings_barrier;
 use crate::uninstall_native::is_plain_app_name;
@@ -193,20 +204,25 @@ pub(crate) async fn repair_with(env: RepairEnv, request: RepairRequest) -> Resul
 // The renderer channel
 // ---------------------------------------------------------------------------------------------
 
-/// The path and code of an argument the `repair` channel refuses.
+/// The path and code of an argument a channel refuses.
 type Rejection = (&'static str, &'static str);
 
 /// Decodes `[appName, runner]`, strictly: the app name is a plain name (1 to 4096 UTF-16 units,
 /// [`is_plain_app_name`]) and the runner one of the five.
-fn repair_channel_request(args: &[Value]) -> Result<RepairRequest, Rejection> {
+fn game_request(args: &[Value]) -> Result<(String, Runner), Rejection> {
     let (app_name, runner) = parse_get_game_info(args)?;
     if !is_plain_app_name(&app_name) {
         return Err(("0", "custom"));
     }
-    Ok(RepairRequest {
+    Ok((
         app_name,
-        runner: Runner::parse(runner).ok_or(("1", "invalid_value"))?,
-    })
+        Runner::parse(runner).ok_or(("1", "invalid_value"))?,
+    ))
+}
+
+fn repair_channel_request(args: &[Value]) -> Result<RepairRequest, Rejection> {
+    let (app_name, runner) = game_request(args)?;
+    Ok(RepairRequest { app_name, runner })
 }
 
 async fn repair_channel<F>(
@@ -304,6 +320,305 @@ impl RepairShell for ProdShell {
         if app_shell_native::run_notify(&self.host, title.to_string(), body.to_string()).is_err() {
             shell_log("repair: the notification could not be shown");
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stop
+// ---------------------------------------------------------------------------------------------
+
+/// The registrant one Stop holds from before its thread starts until the body returns.
+const KILL_REGISTRANT: &str = "app-kill";
+
+/// What a Stop answers when a context it needs is not installed yet.
+const KILL_NOT_READY: &str = "kill:not-ready";
+
+/// What a Stop answers once exit has begun: the quit ends the tracked runs itself.
+const KILL_SHUTTING_DOWN: &str = "kill:shutting-down";
+
+/// What a Stop calls in the rest of the shell. Production is [`ProdKill`]; a test records the calls and signals nothing.
+/// Every method runs on a plain thread of the Stop's and writes no line about its own failure.
+pub(crate) trait KillShell: Send + Sync {
+    /// The owners of abort ids: `Ok(false)` when nothing answered to `id`.
+    fn abort(&self, id: &str) -> Result<bool, String>;
+    /// Cancels the app's orchestrator run, if it has one.
+    fn cancel_bridge_run(&self, app_id: &str);
+    /// The download queue's Stop of a Steam game (`bridge_orchestrator::steam_stop`).
+    fn steam_stop(&self, app_id: &str) -> Result<(), String>;
+    /// Ends the runs tracked for `(runner, app_name)`.
+    fn tracked_kill(&self, runner: &'static str, app_name: &str) -> Result<(), String>;
+    /// `isNative` of the installed build.
+    fn is_native(&self, runner: &'static str, app_name: &str) -> Result<bool, String>;
+    /// GOG's or Epic's wine shutdown over the game's launch settings.
+    fn shutdown_wine(&self, runner: Runner, app_name: &str) -> Result<(), String>;
+    /// A store op (`nile_stop`, `nile_stop_game`, `sideload_stop`).
+    fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String>;
+    /// One line in `gamelib.log`.
+    fn log(&self, prefix: Prefix, level: Level, message: &str);
+}
+
+/// What a Stop runs over.
+pub(crate) struct KillEnv {
+    /// Every call into the shell.
+    pub(crate) shell: Arc<dyn KillShell>,
+    /// The native context the settings barrier waits on; without one there is nothing to wait for.
+    pub(crate) native: Option<Arc<NativeCtx>>,
+    /// Where the registrant is held: `global()` in the app.
+    pub(crate) shutdown: Shutdown,
+}
+
+/// `KillPorts` for one game over one env.
+struct ProdKillPorts<'a> {
+    env: &'a KillEnv,
+    request: &'a KillRequest,
+}
+
+impl ProdKillPorts<'_> {
+    fn app(&self) -> &str {
+        &self.request.app_name
+    }
+}
+
+impl KillPorts for ProdKillPorts<'_> {
+    fn abort(&self) -> bool {
+        match self.env.shell.abort(self.app()) {
+            Ok(found) => found,
+            Err(word) => {
+                self.env.shell.log(
+                    Prefix::Backend,
+                    Level::Warning,
+                    &format!("Aborting {} failed: {word}", self.app()),
+                );
+                // A failed abort is its own line, not a miss.
+                true
+            }
+        }
+    }
+
+    fn cancel_bridge_run(&self) {
+        self.env.shell.cancel_bridge_run(self.app());
+    }
+
+    fn steam_stop(&self) -> Result<(), String> {
+        self.env.shell.steam_stop(self.app())
+    }
+
+    fn tracked_kill(&self) -> Result<(), String> {
+        self.env
+            .shell
+            .tracked_kill(self.request.runner.as_str(), self.app())
+    }
+
+    fn is_native(&self) -> bool {
+        // A read that failed leaves wine alone: there is nothing to say which wine the game ran under.
+        self.env
+            .shell
+            .is_native(self.request.runner.as_str(), self.app())
+            .unwrap_or_else(|word| {
+                self.env.shell.log(
+                    Prefix::Backend,
+                    Level::Warning,
+                    &format!("Reading whether {} is native failed: {word}", self.app()),
+                );
+                true
+            })
+    }
+
+    fn shutdown_wine(&self) -> Result<(), String> {
+        self.env
+            .shell
+            .shutdown_wine(self.request.runner, self.app())
+    }
+
+    fn nile_stop(&self) -> Result<(), String> {
+        self.env
+            .shell
+            .run_store_op("nile_stop", &[json!(self.app())])
+            .map(drop)
+    }
+
+    fn nile_stop_game(&self) -> Result<(), String> {
+        // `true`: stop wine too.
+        self.env
+            .shell
+            .run_store_op("nile_stop_game", &[json!(self.app()), json!(true)])
+            .map(drop)
+    }
+
+    fn sideload_stop(&self) -> Result<(), String> {
+        self.env
+            .shell
+            .run_store_op("sideload_stop", &[json!(self.app())])
+            .map(drop)
+    }
+
+    fn log(&self, line: &KillLine) {
+        let level = match line.level {
+            KillLevel::Info => Level::Info,
+            KillLevel::Warning => Level::Warning,
+        };
+        let prefix = match (line.source, self.request.runner) {
+            (KillSource::Store, Runner::Gog) => Prefix::Gog,
+            (KillSource::Store, Runner::Legendary) => Prefix::Legendary,
+            (KillSource::Store, Runner::Nile) => Prefix::Nile,
+            (KillSource::Store, Runner::Sideload) => Prefix::Sideload,
+            _ => Prefix::Backend,
+        };
+        self.env.shell.log(prefix, level, &line.message);
+    }
+}
+
+/// One Stop over `env`: the settings barrier, then the whole body on a plain thread holding a registrant until it
+/// returns. `Err` is a Stop that was not started, did not finish, or whose Steam Stop or settings read failed.
+pub(crate) async fn kill_with(env: KillEnv, request: KillRequest) -> Result<(), String> {
+    if let Some(native) = &env.native {
+        settings_barrier(native).await?;
+    }
+    let registrant = env.shutdown.register(KILL_REGISTRANT);
+    if env.shutdown.token().is_cancelled() {
+        return Err(KILL_SHUTTING_DOWN.to_string());
+    }
+    on_plain_thread("kill", move || {
+        let _held = registrant;
+        kill_body(
+            &request,
+            &ProdKillPorts {
+                env: &env,
+                request: &request,
+            },
+        )
+    })
+    .await?
+}
+
+async fn kill_channel<F>(
+    args: &[Value],
+    run: impl FnOnce(KillRequest) -> F,
+) -> Result<Value, String>
+where
+    F: std::future::Future<Output = Result<(), String>>,
+{
+    let (app_name, runner) =
+        game_request(args).map_err(|(path, code)| invalid_args("kill", &[path], &[code]))?;
+    run(KillRequest { app_name, runner }).await?;
+    Ok(Value::Null)
+}
+
+/// `kill`: the renderer's Stop (98.3-10). It resolves once the game's run has been ended.
+pub(crate) fn kill(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        kill_channel(&args, |request| async move {
+            let env = KillEnv {
+                shell: Arc::new(ProdKill),
+                native: Some(ctx),
+                shutdown: gamelib_core::shutdown::global().clone(),
+            };
+            kill_with(env, request).await
+        })
+        .await
+    })
+}
+
+/// The shell's own bodies, called in process. Each looks its context up at the call.
+struct ProdKill;
+
+/// The facts of this process a store's launch steps run under, as the store's launch hooks read them.
+fn launch_facts() -> (Value, Value) {
+    (
+        launch_dispatch::runner_host(),
+        launch_dispatch::prepare_host(),
+    )
+}
+
+/// One of the shell's own host values as the crate's type. The shell builds it, so it always decodes; a failure falls
+/// back to the empty host rather than failing a Stop over a fact.
+fn decoded<T: serde::de::DeserializeOwned + Default>(value: Value) -> T {
+    serde_json::from_value(value).unwrap_or_default()
+}
+
+fn gog_shutdown(app_name: &str) -> Result<(), String> {
+    use gamelib_gog::launch::{shutdown_game_wine, GamelibLaunchSteps, LaunchHosts};
+    let ctx = gog_dispatch::gog_ctx()
+        .cloned()
+        .ok_or_else(|| KILL_NOT_READY.to_string())?;
+    let (runner, prepare) = launch_facts();
+    let hosts = LaunchHosts {
+        runner: decoded(runner),
+        prepare: decoded(prepare),
+        tools: wine_dispatch::tools_host(),
+    };
+    let steps = GamelibLaunchSteps::new((*ctx).clone(), hosts);
+    tauri::async_runtime::block_on(shutdown_game_wine(&ctx, &steps, app_name));
+    Ok(())
+}
+
+fn legendary_shutdown(app_name: &str) -> Result<(), String> {
+    use gamelib_legendary::launch::{shutdown_game_wine, GamelibLaunchSteps, LaunchHosts};
+    let ctx = legendary_dispatch::legendary_ctx()
+        .cloned()
+        .ok_or_else(|| KILL_NOT_READY.to_string())?;
+    let (runner, prepare) = launch_facts();
+    let hosts = LaunchHosts {
+        runner: decoded(runner),
+        prepare: decoded(prepare),
+        tools: wine_dispatch::tools_host(),
+    };
+    let steps = GamelibLaunchSteps::new((*ctx).clone(), hosts);
+    tauri::async_runtime::block_on(shutdown_game_wine(&ctx, &steps, app_name));
+    Ok(())
+}
+
+impl KillShell for ProdKill {
+    fn abort(&self, id: &str) -> Result<bool, String> {
+        app_shell_native::abort_owners(id)
+    }
+
+    fn cancel_bridge_run(&self, app_id: &str) {
+        cancel_app(app_id);
+    }
+
+    fn steam_stop(&self, app_id: &str) -> Result<(), String> {
+        tauri::async_runtime::block_on(crate::bridge_orchestrator::steam_stop(app_id.to_string()))
+    }
+
+    fn tracked_kill(&self, runner: &'static str, app_name: &str) -> Result<(), String> {
+        let ctx = launch_dispatch::launch_ctx().ok_or_else(|| KILL_NOT_READY.to_string())?;
+        tauri::async_runtime::block_on(ctx.registry.kill_tracked(
+            &ctx.engine.shutdown,
+            Some(runner),
+            Some(app_name),
+        ));
+        Ok(())
+    }
+
+    fn is_native(&self, runner: &'static str, app_name: &str) -> Result<bool, String> {
+        tauri::async_runtime::block_on(is_native_with(
+            &ProdReads,
+            runner,
+            app_name,
+            HostOs::current(),
+        ))
+    }
+
+    fn shutdown_wine(&self, runner: Runner, app_name: &str) -> Result<(), String> {
+        match runner {
+            Runner::Gog => gog_shutdown(app_name),
+            Runner::Legendary => legendary_shutdown(app_name),
+            // The body asks only those two.
+            Runner::Nile | Runner::Sideload | Runner::Steam => Err(KILL_NOT_READY.to_string()),
+        }
+    }
+
+    fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String> {
+        match op {
+            "nile_stop" | "nile_stop_game" => nile_dispatch::rpc_nile_op(op, args),
+            "sideload_stop" => sideload_dispatch::rpc_sideload_op(op, args),
+            _ => Err(KILL_NOT_READY.to_string()),
+        }
+    }
+
+    fn log(&self, prefix: Prefix, level: Level, message: &str) {
+        gamelib_log::log(prefix, level, message);
     }
 }
 
@@ -574,5 +889,264 @@ mod tests {
             (request.app_name.as_str(), request.runner),
             (APP, Runner::Sideload)
         );
+    }
+
+    /// Records a Stop's calls and lines and answers as scripted.
+    #[derive(Default)]
+    struct StopRecording {
+        abort: Option<Result<bool, String>>,
+        native: bool,
+        fails: bool,
+        calls: Mutex<Vec<(&'static str, Value)>>,
+        lines: Mutex<Vec<(&'static str, &'static str, String)>>,
+    }
+
+    impl StopRecording {
+        fn record(&self, call: &'static str, args: Value) -> Result<(), String> {
+            self.calls.lock().unwrap().push((call, args));
+            if self.fails {
+                Err("fake".to_string())
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    impl KillShell for StopRecording {
+        fn abort(&self, id: &str) -> Result<bool, String> {
+            let _ = self.record("abort", json!(id));
+            self.abort.clone().unwrap_or(Ok(false))
+        }
+
+        fn cancel_bridge_run(&self, app_id: &str) {
+            let _ = self.record("cancel-bridge-run", json!(app_id));
+        }
+
+        fn steam_stop(&self, app_id: &str) -> Result<(), String> {
+            self.record("steam-stop", json!(app_id))
+        }
+
+        fn tracked_kill(&self, runner: &'static str, app_name: &str) -> Result<(), String> {
+            self.record("tracked-kill", json!([runner, app_name]))
+        }
+
+        fn is_native(&self, runner: &'static str, app_name: &str) -> Result<bool, String> {
+            self.record("is-native", json!([runner, app_name]))
+                .map(|()| self.native)
+        }
+
+        fn shutdown_wine(&self, runner: Runner, app_name: &str) -> Result<(), String> {
+            self.record("shutdown-wine", json!([runner.as_str(), app_name]))
+        }
+
+        fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String> {
+            self.record("store", json!([op, args]))
+                .map(|()| Value::Null)
+        }
+
+        fn log(&self, prefix: Prefix, level: Level, message: &str) {
+            let prefix = match prefix {
+                Prefix::Backend => "Backend",
+                Prefix::Gog => "Gog",
+                Prefix::Legendary => "Legendary",
+                Prefix::Nile => "Nile",
+                Prefix::Sideload => "Sideload",
+                _ => "other",
+            };
+            let level = match level {
+                Level::Info => "info",
+                Level::Warning => "warning",
+                _ => "other",
+            };
+            self.lines
+                .lock()
+                .unwrap()
+                .push((prefix, level, message.to_string()));
+        }
+    }
+
+    type Stopped = (
+        Result<Value, String>,
+        Vec<(&'static str, Value)>,
+        Vec<(&'static str, &'static str, String)>,
+    );
+
+    /// One `kill` call through the channel's decode and the body, over `shell`.
+    fn stop(shell: StopRecording, args: &[Value]) -> Stopped {
+        let shell = Arc::new(shell);
+        let shutdown = Shutdown::new();
+        let answer = tauri::async_runtime::block_on(kill_channel(args, |request| {
+            kill_with(
+                KillEnv {
+                    shell: Arc::clone(&shell) as Arc<dyn KillShell>,
+                    native: None,
+                    shutdown: shutdown.clone(),
+                },
+                request,
+            )
+        }));
+        assert!(
+            shutdown.drain(std::time::Duration::from_secs(2)).is_empty(),
+            "the registrant was released"
+        );
+        let calls = shell.calls.lock().unwrap().clone();
+        let lines = shell.lines.lock().unwrap().clone();
+        (answer, calls, lines)
+    }
+
+    fn miss(app: &str) -> (&'static str, &'static str, String) {
+        (
+            "Backend",
+            "info",
+            format!("No abort controller for {app} - nothing to abort"),
+        )
+    }
+
+    #[test]
+    fn game_control_native_a_steam_stop_cancels_the_bridge_run_then_runs_the_steps() {
+        let (answer, calls, lines) = stop(StopRecording::default(), &[json!(APP), json!("steam")]);
+        assert_eq!(answer, Ok(Value::Null));
+        assert_eq!(
+            calls,
+            [
+                ("abort", json!(APP)),
+                ("cancel-bridge-run", json!(APP)),
+                ("steam-stop", json!(APP)),
+            ]
+        );
+        assert_eq!(lines, [miss(APP)]);
+    }
+
+    #[test]
+    fn game_control_native_a_steam_stop_that_could_not_run_rejects() {
+        let shell = StopRecording {
+            fails: true,
+            abort: Some(Ok(true)),
+            ..StopRecording::default()
+        };
+        let (answer, _, lines) = stop(shell, &[json!(APP), json!("steam")]);
+        assert_eq!(answer, Err("fake".to_string()));
+        assert!(lines.is_empty(), "{lines:?}");
+    }
+
+    #[test]
+    fn game_control_native_a_gog_or_epic_stop_ends_wine_only_for_a_game_that_is_not_native() {
+        for runner in ["gog", "legendary"] {
+            let (answer, calls, lines) =
+                stop(StopRecording::default(), &[json!(APP), json!(runner)]);
+            assert_eq!(answer, Ok(Value::Null));
+            assert_eq!(
+                calls,
+                [
+                    ("abort", json!(APP)),
+                    ("tracked-kill", json!([runner, APP])),
+                    ("is-native", json!([runner, APP])),
+                    ("shutdown-wine", json!([runner, APP])),
+                ],
+                "{runner}"
+            );
+            assert_eq!(lines, [miss(APP)]);
+
+            let native = StopRecording {
+                native: true,
+                ..StopRecording::default()
+            };
+            let (_, calls, _) = stop(native, &[json!(APP), json!(runner)]);
+            assert_eq!(calls.last().unwrap().0, "is-native", "{runner}");
+        }
+    }
+
+    #[test]
+    fn game_control_native_amazon_and_sideload_stop_through_their_ops() {
+        let (_, calls, _) = stop(StopRecording::default(), &[json!(APP), json!("nile")]);
+        assert_eq!(
+            calls,
+            [
+                ("abort", json!(APP)),
+                ("store", json!(["nile_stop", [APP]])),
+                ("store", json!(["nile_stop_game", [APP, true]])),
+            ]
+        );
+        let (_, calls, _) = stop(StopRecording::default(), &[json!(APP), json!("sideload")]);
+        assert_eq!(
+            calls,
+            [
+                ("abort", json!(APP)),
+                ("store", json!(["sideload_stop", [APP]])),
+            ]
+        );
+    }
+
+    #[test]
+    fn game_control_native_a_store_step_that_fails_is_a_warning_and_stopping_goes_on() {
+        let failed = "Ending the tracked run failed; stopping goes on: fake";
+        for (runner, prefix, warnings, last) in [
+            ("nile", "Nile", 2, "store"),
+            ("sideload", "Sideload", 1, "store"),
+        ] {
+            let shell = StopRecording {
+                fails: true,
+                abort: Some(Ok(true)),
+                ..StopRecording::default()
+            };
+            let (answer, calls, lines) = stop(shell, &[json!(APP), json!(runner)]);
+            assert_eq!(answer, Ok(Value::Null), "{runner}");
+            assert_eq!(calls.last().unwrap().0, last, "{runner}");
+            assert_eq!(
+                lines,
+                vec![(prefix, "warning", failed.to_string()); warnings],
+                "{runner}"
+            );
+        }
+    }
+
+    #[test]
+    fn game_control_native_a_failed_abort_is_a_warning_and_not_a_miss() {
+        let shell = StopRecording {
+            abort: Some(Err("fake".to_string())),
+            ..StopRecording::default()
+        };
+        let (answer, calls, lines) = stop(shell, &[json!(APP), json!("sideload")]);
+        assert_eq!(answer, Ok(Value::Null));
+        assert_eq!(calls.len(), 2);
+        assert_eq!(
+            lines,
+            [("Backend", "warning", format!("Aborting {APP} failed: fake"))]
+        );
+    }
+
+    #[test]
+    fn game_control_native_a_stop_that_cannot_be_decoded_reaches_nothing() {
+        for bad in [
+            vec![],
+            vec![json!(APP)],
+            vec![json!("a/b"), json!("gog")],
+            vec![json!(APP), json!("epic")],
+        ] {
+            let (answer, calls, _) = stop(StopRecording::default(), &bad);
+            assert!(answer.is_err(), "{bad:?}");
+            assert!(calls.is_empty(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn game_control_native_no_stop_starts_once_exit_has_begun() {
+        let shell = Arc::new(StopRecording::default());
+        let shutdown = Shutdown::new();
+        shutdown.drain(std::time::Duration::ZERO);
+        let request = KillRequest {
+            app_name: APP.to_string(),
+            runner: Runner::Steam,
+        };
+        let env = KillEnv {
+            shell: Arc::clone(&shell) as Arc<dyn KillShell>,
+            native: None,
+            shutdown,
+        };
+        assert_eq!(
+            tauri::async_runtime::block_on(kill_with(env, request)),
+            Err(KILL_SHUTTING_DOWN.to_string())
+        );
+        assert!(shell.calls.lock().unwrap().is_empty());
     }
 }

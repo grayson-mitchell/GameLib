@@ -114,45 +114,6 @@ const NOTICE = {
 }
 
 parserTable(
-  'parseStopAnswer',
-  replies.parseStopAnswer,
-  'steamlaunch_stop',
-  [
-    { stopped: 'install-aborted' },
-    { stopped: 'delegated-cancelled' },
-    { stopped: 'direct-killed' },
-    { stopped: null },
-    { outcome: { kind: 'no-folder' }, doneSent: false },
-    { outcome: { kind: 'no-process', folder: '/g' }, doneSent: true },
-    {
-      outcome: { kind: 'stopped', folder: '/g', termed: [12], killed: [] },
-      doneSent: true
-    },
-    { outcome: { kind: 'failed', error: 'ps failed' }, doneSent: false },
-    {
-      outcome: { kind: 'not-permitted', folder: '/g', pids: [23175] },
-      doneSent: false
-    }
-  ],
-  [
-    { stopped: 'killed' },
-    { stopped: false },
-    { outcome: { kind: 'no-folder' } },
-    {
-      outcome: { kind: 'stopped', folder: '/g', termed: [-1], killed: [] },
-      doneSent: true
-    },
-    { outcome: { kind: 'gone' }, doneSent: true },
-    { stopped: null, doneSent: true },
-    { outcome: { kind: 'not-permitted', folder: '/g' }, doneSent: false },
-    {
-      outcome: { kind: 'not-permitted', folder: '/g', pids: [-1] },
-      doneSent: true
-    }
-  ]
-)
-
-parserTable(
   'parseInstallAnswer',
   replies.parseInstallAnswer,
   'steamlaunch_install',

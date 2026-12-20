@@ -4,7 +4,6 @@ import {
   RUST_LAUNCH_GAMES_RUNNING,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_TRACKED_KILL,
   RUST_LAUNCH_TRACKED_KILL_ALL,
   RUST_LAUNCH_WINE_COMMAND
 } from 'common/types/sidecarTransport'
@@ -96,23 +95,6 @@ export async function spawnAsyncRun(
   args: SpawnAsyncRequest
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_LAUNCH_SPAWN_ASYNC, [args])
-}
-
-/** The `killTracked` filter, as the `launch_tracked_kill` zod schema takes it. */
-export type TrackedKillFilter = RustInvokeArgsOf<
-  typeof RUST_LAUNCH_TRACKED_KILL
->[0]
-
-/**
- * `killTracked` (88.2-17, D-07): ends the registered runs the filter names (no field every run, `runner` alone every run of
- * that runner, both one run) and resolves how many it ended, as `unknown`. A lookup and a signal bounded by the child grace, so
- * the channel stays inside the 60 s transport bound.
- */
-export async function trackedKill(
-  deps: RustInvokeDeps,
-  filter: TrackedKillFilter
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LAUNCH_TRACKED_KILL, [filter])
 }
 
 /**

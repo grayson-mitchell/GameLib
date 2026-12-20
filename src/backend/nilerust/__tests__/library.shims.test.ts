@@ -8,9 +8,7 @@ import {
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_REFRESH_INSTALLED,
-  RUST_NILE_STOP,
-  RUST_NILE_STOP_GAME
+  RUST_NILE_REFRESH_INSTALLED
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
@@ -18,9 +16,7 @@ import {
   nileInstallInfo,
   nileInstallState,
   nileLibrarySnapshot,
-  nileRefreshInstalled,
-  nileStop,
-  nileStopGame
+  nileRefreshInstalled
 } from '../libraryShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
@@ -68,18 +64,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_NILE_REFRESH_INSTALLED,
     call: (d) => nileRefreshInstalled(d),
     args: []
-  },
-  {
-    name: 'nileStop',
-    channel: RUST_NILE_STOP,
-    call: (d) => nileStop(d, ['A']),
-    args: ['A']
-  },
-  {
-    name: 'nileStopGame',
-    channel: RUST_NILE_STOP_GAME,
-    call: (d) => nileStopGame(d, ['A', true]),
-    args: ['A', true]
   }
 ]
 
@@ -115,13 +99,13 @@ describe('nile libraryShims', () => {
 
   // 98.2-16 (2026-12-20): ten -> nine, the refresh shim is deleted. 98.2-20: nine -> eight, the move shim is deleted.
   // 98.2-22 (2026-12-20): eight -> seven, the update-list shim is deleted. 98.3-08: seven -> six, the repair shim is deleted.
-  it('every shim has its own channel: six distinct wire names', () => {
-    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(6)
+  // 98.3-10: six -> four, the two stop shims are deleted.
+  it('every shim has its own channel: four distinct wire names', () => {
+    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(4)
   })
 
   it('the channel names are the wire names the crate answers', () => {
     expect(RUST_NILE_LIBRARY_SNAPSHOT).toBe('nile_library_snapshot')
     expect(RUST_NILE_REFRESH_INSTALLED).toBe('nile_refresh_installed')
-    expect(RUST_NILE_STOP_GAME).toBe('nile_stop_game')
   })
 })

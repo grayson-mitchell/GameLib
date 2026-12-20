@@ -106,7 +106,9 @@ import { dirname, join } from 'path'
 // 98.3-03 (2026-12-21): 300 -> 297, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 297.
 // 98.3-07 (2026-12-21): 297 -> 296, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
-const BACKEND_FILES_FLOOR = 295
+// 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native): `gamedetails/dispatch.ts`, `gameDetailsFlowRegistration.ts`,
+// `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
+const BACKEND_FILES_FLOOR = 287
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -165,10 +167,7 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   // 98.1-13 (2026-12-19): `engineWineResolvers.ts` left (its `engineKeyFor` user was `getEngineState`).
   // 98.2-13 (2026-12-19): `installFlowRegistration.ts` left (its engine-settings helpers were the TS import's, which is Rust).
   // 98.1-05 (2026-12-19): `settingsFlowRegistration.ts` left (its two engine id guards are the Rust writer's).
-  // 92.1-10: the GOG router's stop() (constructed from here on; deleted in 98 with the router pair).
-  'src/backend/storeManagers/gog/router/gogRouterGame.ts',
-  // 91.2-11: the Epic router's stop().
-  'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
+  // 98.3-10 (2026-12-21): the GOG and Epic routers left with their stop().
   'src/backend/storeManagers/steam/bottle.ts',
   'src/backend/storeManagers/steam/bridgeBottle.ts',
   'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
@@ -191,14 +190,8 @@ const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
 /** Every non-test importer of `enginewine/bottles.ts` (the check is per file, so every row of that file lists them all). */
 const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
-  'src/backend/storeManagers/steam/engine/prepareBottle.ts',
-  // 87-65 (F3): shutdownWine routes a CrossOver bottle overlay's Stop to the bottle's wineserver kill.
-  'src/backend/utils.ts'
-]
-/** Every non-test importer of `enginewine/launch.ts` (the check is per file, so every row of that file lists them all). */
-const LAUNCH_SHIM_IMPORTERS: readonly string[] = [
-  // 98-06: `sidecar/appShellFlowRegistration.ts` left this list with the `dialogDisplayed` handler, the only caller of the second shim.
-  'src/backend/launchEngineStep.ts'
+  // 98.3-10 (2026-12-21): `utils.ts` left with `shutdownWine` (Stop's wine shutdown is Rust's).
+  'src/backend/storeManagers/steam/engine/prepareBottle.ts'
 ]
 /**
  * Every non-test importer of `enginewine/decision.ts` (the check is per file, so every row of that file lists them all):
@@ -255,17 +248,14 @@ const RAISE_SHIM_IMPORTERS: readonly string[] = [
 // `registerLaunchManagerHooks` to answer the shell's hook calls. 88.2-21: the bootstrap also builds the kill-aware stream
 // table and the abort forwarding (`runnerKill`, `runnerAbort`), `handlers.ts` registers the output listener,
 // and the spawnAsync adapter calls `spawnAsyncRun` and `runnerKill`. 88.2-22: the legendary, nile and sideload managers' `stop()`
-// calls `trackedKill`, and gog's launch and the launcher's folder-missing prompt call `askForceUninstall`. 91.1-13 added the legendary
+// calls `trackedKill` (gone with 98.3-10), and gog's launch and the launcher's folder-missing prompt call `askForceUninstall`. 91.1-13 added the legendary
 // oracle launch rig as an importer (it recorded the TS launch); the rig was deleted with the Epic TypeScript (91.2-14, 91.2-29).
 const RUNNER_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/runnerAdapter.ts',
   'src/backend/sidecar/bootstrap.ts',
   'src/backend/sidecar/handlers.ts',
-  'src/backend/spawnAsync.ts',
-  // 92.1-10: the GOG router's stop() (`trackedKill`; constructed from here on, deleted in 98 with the router pair).
-  'src/backend/storeManagers/gog/router/gogRouterGame.ts',
-  // 91.2-11: the Epic router's stop() (`trackedKill`).
-  'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts'
+  // 98.3-10 (2026-12-21): the GOG and Epic routers left with their stop() and the `trackedKill` shim.
+  'src/backend/spawnAsync.ts'
   // 92.2-04/92.2-10: the nile oracle's scripted runner and launch rig recorded what the TS asked the runner shim; they went with the nile
   // TypeScript (92.3-18).
 ]
@@ -317,17 +307,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // listed. `callers` is every importer of the file (the check is per file). 96.1-09 (OD-2) deleted the five that existed
   // only for the TS bridge provision (the fallback creation and its cancel, the created-bottle removal and the two creation
   // markers) with `engine/fallbackBottleCall.ts`; the Rust engine ops behind them stay for the in-process BridgeEngine.
-  {
-    name: 'killBottleWineServerWith',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_BOTTLE_KILL_WINESERVER',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    // 96.1-08 (OD-2): its bridge caller left (the stop family is `steambridge_bottle_stop` now). The last caller is
-    // `shutdownWine` in `utils.ts`, the non-Steam CrossOver overlay Stop, which ports with the 98 shell cutover.
-    // 98-02 (2026-12-17): 98 -> 98.3. Last caller `shutdownWine` in `utils.ts`, reached from the Epic and GOG router `stop()` that the `kill` channel runs (kill is 98.3).
-    deletedBy: 98.3
-  },
+  // 98.3-10 (2026-12-21): `killBottleWineServerWith` is deleted with `shutdownWine`, its last caller.
   // 95.1-15 (D-06): the Steam bridge's per-game bottle removal. `library/acfState.ts` (96) is its last live caller, so
   // it goes with that phase.
   {
@@ -340,23 +320,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.3. Last caller `steam/bridgeBottleLifecycle.ts` (bridge bottle lifecycle, 98.3).
     deletedBy: 98.3
   },
-  // 87-52 (D-01, D-15): the launch shims. 92.3-20 deleted `selectEngineForLaunch` and `endEngineLaunch` (their one caller, `runLaunchEngineStep`,
-  // was called only by the Amazon setup, deleted in 92.3-18). `getLaunchSettings` outlives them: `launchSettingsFor` in
-  // `launchEngineStep.ts` is still called by `legendaryRouterGame.ts` and `gogRouterGame.ts`'s `getGame` legs (98, 92-02 flag F-L).
-  // 92.3-20 also deleted the launch builder, prepare, wine-check and known-fix launch-override shims (`launchrust/builders.ts`,
-  // `launchrust/prepare.ts`, `readKnownFixLaunchOverrides`, `checkWineBeforeLaunchRust`) and the twins `withKnownFixEnv` and
-  // `readKnownFixLaunchOverridesSync`, with the Launcher members and the adapter file that were their only importers.
-  {
-    name: 'getLaunchSettings',
-    file: 'src/backend/enginewine/launch.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_LAUNCH_SETTINGS_GET',
-    callers: LAUNCH_SHIM_IMPORTERS,
-    // 92-02 flag F-L, resolved at 92.2-01 by a move to 98: reached through `launchSettingsFor`, which `legendaryRouterGame.ts` (98)
-    // still calls (the cross-runner router keeps a Steam leg until 98, H2).
-    // 98-02 (2026-12-17): 98 -> 98.3. Reached through `launchSettingsFor`, which the Epic and GOG router `stop()` calls for the wineserver shutdown (the `kill` channel, 98.3); the Play callers leave in 98.2.
-    deletedBy: 98.3
-  },
+  // 98.3-10 (2026-12-21): the last launch shim, `getLaunchSettings`, is deleted with `enginewine/launch.ts`: its one reader was
+  // the Epic and GOG router stop(), and the native `kill` channel reads the effective settings in process.
   // 87-53 (D-02) `engineDialogDisplayed` is deleted (Phase 98 plan 98-06): the Rust router routes the renderer's `dialogDisplayed` ack
   // of an `engine:` id to the engine's handler in process, so no TS shim forwards it.
   // 87-54 (D-03, D-15): the Steam bridge's engine decisions. The bridge gathers the stored override, the monitor's phase
@@ -446,28 +411,12 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // (`82-STATE-OWNERSHIP.md`, `global-config`, "TS mirror deleted: 98.4").
     deletedBy: 98.4
   },
-  // 87-24 (D-22 deviation): the command runner's `runWineCommand` was a scheduled twin (`createCommandRunner`) pinned to the
-  // `wine_command` goldens. 88.2-24 deleted it with its vectors test (`wineCore.oracle.test.ts`) and the test-only env copy; the
-  // goldens stay and `gamelib-wine`'s `golden_wine_core` replays them.
   // 87-28 (D-24 extended, for the checker and the operator): the non-bridge sync pure helpers of the engine
-  // configuration. They are called synchronously from the launch paths (`engineKeyFor`: launcher.ts and the five
-  // games.ts, Phase 92.1 for gog's and 92.3 for the rest), so they cannot become async shims (the install flows'
-  // engine-override helpers left with the TS import, 98.2-13, and are Rust only); each lives once in `enginewine/twin.ts`, pinned to Rust by the shared
-  // `engine_twin.json` vectors that `twinVectors.test.ts` and `gamelib-engine`'s `twin_vectors.rs` both replay.
-  // `callers` is every importer of the file (the check is per file). `perGameBottleName` is the naming rule the
-  // bottle functions share; it was an intra-phase row until 87-56c deleted the engine TS that called it and made it private.
-  {
-    name: 'engineKeyFor',
-    file: 'src/backend/enginewine/twin.ts',
-    shape: 'twin',
-    vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
-    callers: ENGINE_TWIN_IMPORTERS,
-    // 92-02 flags F-L and F-S, resolved at 92.2-01 by a move to 98: gog (92.1), nile, sideload and `storeManagerCommon` leave by 92.3,
-    // but callers outlive it: `legendaryRouterGame.ts` and `gogRouterGame.ts` (98), `steam/engine/engineSync.ts` (96, the bottle
-    // lifecycle) and `sidecar/engineWineResolvers.ts` (98, the settings validation above). The latest is 98.
-    // 98-02 (2026-12-17): 98 -> 98.3. Largest caller: the Epic and GOG router `stop()` (the `kill` channel, 98.3); `engineWineResolvers.ts` is 98.1.
-    deletedBy: 98.3
-  },
+  // configuration, each living once in `enginewine/twin.ts`, pinned to Rust by the shared `engine_twin.json` vectors that
+  // `gamelib-engine`'s `twin_vectors.rs` replays. `callers` is every importer of the file (the check is per file).
+  // 98.3-10 (2026-12-21): the `engineKeyFor` row is gone with the function; the routers' stop() were its last TS callers.
+  // `perGameBottleName` is the naming rule the bottle functions share; it was an intra-phase row until 87-56c deleted the
+  // engine TS that called it and made it private.
   // 87-55 (D-24): the engine selection's two pure helpers, which the bridge calls inline (a type guard in the bottle and
   // launch code, the launch-log line in the deadline handler). Rust owns them as `EngineSelection::engine` and
   // `log_label`; `selection_twin.json` pins the two sides (`twinVectors.test.ts` and `twin_vectors.rs`). They go with the
@@ -621,8 +570,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // `spawnAsync` still stream through it, and it leaves with the kill this row names.
     wiring: ['registerRunnerOutputListener'],
     callers: RUNNER_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.3. Callers `runnerStream.ts`, `spawnAsync.ts` and the `command-runner` boot wiring; `spawnAsync` serves `shutdownWine`, `bridgeBottleLifecycle.ts` and `steam/processListing.ts` (98.3).
-    deletedBy: 98.3
+    // 98.3-10 (2026-12-21): 98.3 -> 98.4. `shutdownWine` is deleted; `runnerStream.ts`, `spawnAsync.ts` and the `command-runner` boot
+    // wiring still call it, so it goes with that TypeScript command transport.
+    deletedBy: 98.4
   },
   {
     name: 'runnerAbort',
@@ -647,8 +597,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_LAUNCH_WINE_COMMAND',
     callers: RUNNER_SHIM_IMPORTERS,
     // 97.3-16 (D-03): 97 -> 98, last caller `runnerAdapter.ts` (`runWineCommand`), kept: nile/setup.ts, storeManagerCommon/games.ts and utils.ts shutdownWine still call it through `commandRunner`.
-    // 98-02 (2026-12-17): 98 -> 98.3. Last caller `runWineCommand` in `runnerAdapter.ts`, which `shutdownWine` in `utils.ts` calls (the `kill` channel, 98.3).
-    deletedBy: 98.3
+    // 98.3-10 (2026-12-21): 98.3 -> 98.4. `shutdownWine` is deleted; `runWineCommand` in `runnerAdapter.ts` still calls it, wired into the
+    // `commandRunner` service by `createCommandRunner`, which no production code reads any more: 98.4 drops the service with it.
+    deletedBy: 98.4
   },
   // 88.2-17 (D-02, D-07, D-19): spawnAsync, the tracked kills and the running-game query. `spawnAsyncRun` is `spawnAsync` over a
   // stream, and `trackedKillAll` and `gamesRunning` are the quit handler's reads of the Rust registry; all three go with the shell
@@ -659,19 +610,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LAUNCH_SPAWN_ASYNC',
     callers: RUNNER_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.3. Only caller `spawnAsync.ts`, whose consumers are `shutdownWine`, `bridgeBottleLifecycle.ts` and `steam/processListing.ts` (98.3).
-    deletedBy: 98.3
-  },
-  {
-    name: 'trackedKill',
-    file: 'src/backend/launchrust/runner.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_TRACKED_KILL',
-    callers: RUNNER_SHIM_IMPORTERS,
-    // 92-02 flag F-L, resolved at 92.2-01 by a move to 98: `nile/games.ts` and `sideload/games.ts` left in 92.3, but
-    // `legendaryRouterGame.ts` and `gogRouterGame.ts` (98) still call it.
-    // 98-02 (2026-12-17): 98 -> 98.3. Callers are the Epic and GOG router `stop()` through `bestEffortKill.ts` (the `kill` channel, 98.3). 98.2-01 (2026-12-19): the hook handler's wiring this row carried from 92.1-17 is deleted with the hook channel.
-    deletedBy: 98.3
+    // 98.3-10 (2026-12-21): 98.3 -> 98.4. `shutdownWine` is deleted; `spawnAsync.ts` still calls it, for `bridgeBottleLifecycle.ts`,
+    // `utils.ts` and the `spawnAsync` service wiring.
+    deletedBy: 98.4
   },
   {
     name: 'trackedKillAll',

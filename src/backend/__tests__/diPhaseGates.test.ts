@@ -171,7 +171,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 223 -> 222 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 222.
     // 98.3-07 (2026-12-21): 218 -> 217, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 217.
     // 98.3-08 (2026-12-21): 217 -> 216, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 216.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 216)
+    // 98.3-10 (2026-12-21): 216 -> 208, the TS Stop surface and its recorder are deleted (measured 208).
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 208)
   })
 
   const FORBIDDEN = [
@@ -353,7 +354,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 7 -> 6 at 98.2-22 (2026-12-20): `sidecar/installFlowRegistration.ts` is deleted; measured 6.
     // 6 -> 5 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 5.
     // 5 -> 4 at 98.3-03 (2026-12-21): `sidecar/steamAuthFlowRegistration.ts` is deleted; measured 4.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 4)
+    // 4 -> 3 at 98.3-10 (2026-12-21): `sidecar/gameDetailsFlowRegistration.ts` is deleted; measured 3.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 3)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -494,7 +496,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 223 -> 222 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 222.
     // 98.3-07 (2026-12-21): 218 -> 217, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 217.
     // 98.3-08 (2026-12-21): 217 -> 216, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 216.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 216)
+    // 98.3-10 (2026-12-21): 216 -> 208, the TS Stop surface and its recorder are deleted (measured 208).
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 208)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

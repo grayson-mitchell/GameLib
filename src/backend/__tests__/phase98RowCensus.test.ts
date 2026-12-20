@@ -63,7 +63,8 @@ describe('phase 98 row census (98-13, SC3)', () => {
     // schedules with their code; measured 198.
     // 198 -> 192 at 98.3-08 (2026-12-21): the TS verify's six rows left the two Steam schedules with their code (the Heroic
     // repair shim rows are not in this census's count); measured 192.
-    expect(total).toBeGreaterThanOrEqual(192)
+    // 192 -> 179 at 98.3-10 (2026-12-21): the TS Stop's rows left the schedules with their code; measured 179.
+    expect(total).toBeGreaterThanOrEqual(179)
     for (const f of Object.keys(PHASE_98_FIXTURES)) {
       expect({
         f,

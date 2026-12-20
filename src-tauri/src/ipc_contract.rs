@@ -1113,6 +1113,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "isSteamBottleEligible",
     "itad.getKeyStatus",
     "itad.setApiKey",
+    "kill",
     "launch",
     "listEngineOptions",
     "listSteamLibraryTargets",

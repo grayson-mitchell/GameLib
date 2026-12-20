@@ -291,26 +291,7 @@ describe('NileRouterGame members', () => {
     }
   })
 
-  describe('stop and the fixed members', () => {
-    test('stop ends a run under the app name, then the tracked game run with the wine flag', async () => {
-      const r = rig({ nile_stop: { aborted: false }, nile_stop_game: null })
-      await r.game().stop(false)
-      expect(r.calls).toEqual([
-        { channel: 'nile_stop', args: [APP] },
-        { channel: 'nile_stop_game', args: [APP, false] }
-      ])
-      const wine = rig({ nile_stop: { aborted: false }, nile_stop_game: null })
-      await wine.game().stop()
-      expect(wine.calls[1]?.args).toEqual([APP, true])
-    })
-
-    test('a rejected nile_stop is logged and nile_stop_game still runs', async () => {
-      const r = rig({ nile_stop: new Error('lost'), nile_stop_game: null })
-      await expect(r.game().stop()).resolves.toBeUndefined()
-      expect(r.of('nile_stop_game')).toHaveLength(1)
-      expect(logWarning).toHaveBeenCalledTimes(1)
-    })
-
+  describe('the fixed members', () => {
     test('isNative is the host, whatever the title; syncSaves, launch and the output hook are the TS answers', async () => {
       const r = rig()
       expect(r.game('anything').isNative()).toBe(false)
@@ -442,7 +423,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 300 -> 297 at 98.3-03 (2026-12-21): the three Steam bridge channels are native and their TS is deleted; measured 297.
 // 297 -> 296 at 98.3-07 (2026-12-21): `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
-const FILES_FLOOR = 295
+// 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native); measured 287.
+const FILES_FLOOR = 287
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

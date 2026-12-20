@@ -532,6 +532,28 @@ pub(crate) fn run_abort(id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Asks the two owners of [`run_abort`] to end what answers to `id`, and logs nothing: `Ok(false)` when neither held it.
+/// Stop (`game_control_native`) asks this way, because a running game that no run answers to is its normal case.
+pub(crate) fn abort_owners(id: &str) -> Result<bool, String> {
+    ask_owners(
+        id,
+        |id| crate::wine_dispatch::cancel_install_for_abort(&[json!(id)]),
+        |id| crate::launch_dispatch::rpc_launch_runner_abort(&[json!(id)]),
+    )
+}
+
+/// The two owners in their order: a Wine-manager install, then the runner abort table.
+fn ask_owners(
+    id: &str,
+    cancel_wine_install: impl FnOnce(&str) -> bool,
+    abort_run: impl FnOnce(&str) -> Result<Value, String>,
+) -> Result<bool, String> {
+    if cancel_wine_install(id) {
+        return Ok(true);
+    }
+    Ok(abort_run(id)? == Value::Bool(true))
+}
+
 /// The body of [`run_abort`] over its two owners and the log.
 fn abort_over(
     id: &str,
@@ -539,12 +561,9 @@ fn abort_over(
     abort_run: impl FnOnce(&str) -> Result<Value, String>,
     log: impl FnOnce(Level, &str),
 ) {
-    if cancel_wine_install(id) {
-        return;
-    }
-    match abort_run(id) {
-        Ok(Value::Bool(true)) => {}
-        Ok(_) => log(
+    match ask_owners(id, cancel_wine_install, abort_run) {
+        Ok(true) => {}
+        Ok(false) => log(
             Level::Error,
             &format!("Aborting not possible. Could not find a matching abort controller for {id}"),
         ),
