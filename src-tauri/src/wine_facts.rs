@@ -78,7 +78,7 @@ pub(crate) trait WineFactReads {
     /// A Steam title's stored engine override: `engineOverride`, else the older `steamEngineOverride`.
     fn stored_engine_override(&self, app_id: &str) -> Value;
     /// The bridge bottle that holds the title's install.
-    fn install_bottle(&self, app_id: &str) -> Option<String>;
+    fn bottle_holding_install(&self, app_id: &str) -> Option<String>;
     /// What the bottle's engine marker says.
     fn marker_kind(&self, bottle_name: &str) -> Option<MarkerKind>;
     /// The settings that run `bottle_name` on a non-CrossOver engine, over `global`.
@@ -177,7 +177,7 @@ impl WineFactReads for ProdWineFactReads {
         }
     }
 
-    fn install_bottle(&self, app_id: &str) -> Option<String> {
+    fn bottle_holding_install(&self, app_id: &str) -> Option<String> {
         bridge_facts::find_bridge_install_bottle(&self.engine.paths.user_home, app_id)
     }
 
@@ -529,7 +529,7 @@ fn own_bridge_bottle(reads: &dyn WineFactReads, app_id: &str) -> Option<String> 
         return None;
     }
     bridge_facts::bridge_bottle_name_for(app_id)
-        .filter(|own| reads.install_bottle(app_id).as_ref() == Some(own))
+        .filter(|own| reads.bottle_holding_install(app_id).as_ref() == Some(own))
 }
 
 // ── The engine state request ─────────────────────────────────────────────────────────────────────────
@@ -538,7 +538,7 @@ fn own_bridge_bottle(reads: &dyn WineFactReads, app_id: &str) -> Option<String> 
 /// whether the engine override and the Wine tools apply to it, and its own bottle name. A read: a page view writes
 /// nothing.
 pub(crate) fn steam_engine_state_facts(reads: &dyn WineFactReads, app_id: &str) -> Value {
-    let found = reads.install_bottle(app_id);
+    let found = reads.bottle_holding_install(app_id);
     let drm_mode = is_drm_mode_from_verdict(reads.bridge_verdict(app_id).as_ref());
     engine_state_facts(app_id, found.as_deref(), drm_mode)
 }
@@ -867,8 +867,8 @@ mod tests {
             self.prod.stored_engine_override(app_id)
         }
 
-        fn install_bottle(&self, app_id: &str) -> Option<String> {
-            self.prod.install_bottle(app_id)
+        fn bottle_holding_install(&self, app_id: &str) -> Option<String> {
+            self.prod.bottle_holding_install(app_id)
         }
 
         fn marker_kind(&self, bottle_name: &str) -> Option<MarkerKind> {
