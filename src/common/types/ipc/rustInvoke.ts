@@ -77,20 +77,9 @@ import {
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_STOP,
   RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMINSTALL_CANCEL,
-  RUST_STEAMINSTALL_DELETE_CANCELLED,
-  RUST_STEAMINSTALL_HANDOFF,
-  RUST_STEAMINSTALL_PRESCREEN,
-  RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
-  RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
-  RUST_STEAMINSTALL_RESUME,
-  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
-  RUST_STEAMINSTALL_UPDATE_NATIVE,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
@@ -114,7 +103,6 @@ import {
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
   RUST_ENGINE_CANCEL,
   RUST_ENGINE_FALLBACK_ENSURE,
-  RUST_KNOWNFIX_FETCH_REMOTE,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_WINE_COMMAND,
@@ -130,28 +118,20 @@ import {
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
-  RUST_LEGENDARY_UPDATE,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_REFRESH_INSTALLED,
-  RUST_GOG_APPLY_MAC_ARCH,
-  RUST_GOG_INSTALL,
-  RUST_GOG_UPDATE,
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES,
-  RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
   RUST_NILE_STOP_GAME,
-  RUST_NILE_UPDATE,
   RUST_SIDELOAD_STOP,
   RUST_DOWNLOADS_ENQUEUE,
   RUST_DOWNLOADS_INFO,
@@ -263,15 +243,7 @@ const fallbackSettingsFit = (value: unknown): boolean => {
 // counts UTF-16 code units and so does the crate, so the two refuse alike (the 90 WR-04 class). An appId is bounded text,
 // not a digit pattern, because the crate answers an invalid id with the op's own refusal. A path is `x-secret`: the
 // generated Args prints `<redacted>` for it, so no path reaches a log through `Debug` (T-28-04).
-const STEAMINSTALL_PATH_MAX = 65536
 const steaminstallAppId = steamsvcText(64).meta({ title: 'appId' })
-const steaminstallPath = steamsvcText(STEAMINSTALL_PATH_MAX).meta({
-  'x-secret': true
-})
-// The meta goes on the outermost schema: on an inner one, `.nullish()` drops it from the JSON Schema.
-const steaminstallOptPath = steamsvcText(STEAMINSTALL_PATH_MAX)
-  .nullish()
-  .meta({ 'x-secret': true })
 // The TS `InstallArgs` the queue sends, passed through whole (the crate reads `path` and `steamOptInDlc`): opaque here and
 // in the generated Args, bounded by the crate. It can hold a path, so it is `x-secret` too.
 const steaminstallOpaque = (title: string) =>
@@ -310,50 +282,6 @@ const steamlaunchAppArg = z.tuple([
 const steaminstallAppArg = z.tuple([
   z.object({ appId: steaminstallAppId }).strict()
 ])
-const steaminstallAcfArg = z.tuple([
-  z
-    .object({ steamappsDir: steaminstallPath, appId: steaminstallAppId })
-    .strict()
-])
-// The protected roots a removal refuses to touch: every one a path, so the whole list is `x-secret`.
-const steaminstallPaths = z
-  .array(steamsvcText(STEAMINSTALL_PATH_MAX))
-  .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many paths')
-  .optional()
-  .meta({ 'x-secret': true })
-// Every store's installed games, as `collectKnownInstalls` gives them (`key` is `<runner>:<appName>`, an install's
-// identity, not a secret). `null` is "could not be read", which the safety check refuses.
-const steaminstallKnownInstalls = z
-  .array(
-    z
-      .object({
-        key: steamsvcText(1024),
-        path: steaminstallPath,
-        title: steamsvcText(1024).nullish()
-      })
-      .strict()
-  )
-  .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many installs')
-  .nullish()
-// `DownloadSteamDepotsOpts` as the bridge passes it (`BridgeDepotOpts`). `oldGidByDepot` is `[depotId, gid]` pairs in ACF
-// order, which the generator cannot type, so it is an opaque value the crate decodes.
-const steaminstallDepotOpts = z
-  .object({
-    os: z.enum(['macos', 'windows', 'linux']),
-    language: steamsvcText(1024).nullish(),
-    branch: steamsvcText(1024).nullish(),
-    targetSteamappsDir: steaminstallPath,
-    installdir: steamsvcText(1024),
-    defaultSteamPath: steaminstallOptPath,
-    sessionReason: steamsvcReason.nullish(),
-    oldGidByDepot: z
-      .array(z.tuple([steaminstallId, steaminstallId]))
-      .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many depots')
-      .nullish()
-      .meta({ title: 'oldGidByDepot', 'x-rust-value': true }),
-    chosenOptInDlc: steaminstallIds.nullish()
-  })
-  .strict()
 // One Steam entry travels as the strict Steam GameInfo schema (zod enforces it at the sender) and is
 // an opaque value in the generated Args: the owner truncates every string and strips what the schema
 // does not declare (D-08, the Refresh strip), so the crate does not re-declare a hundred fields here.
@@ -796,84 +724,8 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   // ---- Steam install ops (Phase 90.1, 90.1-19). One strict object each; the crate re-decodes strictly.
-  [RUST_STEAMINSTALL_HANDOFF]: z.tuple([
-    z
-      .object({
-        appId: steaminstallAppId,
-        experimentalInstallApp: z.boolean().optional(),
-        path: steaminstallOptPath
-      })
-      .strict()
-  ]),
   [RUST_STEAMINSTALL_CANCEL]: steaminstallAppArg,
-  [RUST_STEAMINSTALL_RESUME]: steaminstallAppArg,
-  [RUST_STEAMINSTALL_DELETE_CANCELLED]: z.tuple([
-    z
-      .object({
-        appId: steaminstallAppId,
-        knownInstalls: steaminstallKnownInstalls,
-        protectedRoots: steaminstallPaths
-      })
-      .strict()
-  ]),
-  [RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED]: z.tuple([
-    z
-      .object({
-        appId: steaminstallAppId,
-        params: steaminstallOpaque('params').optional()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMINSTALL_UPDATE_NATIVE]: z.tuple([
-    z
-      .object({
-        appId: steaminstallAppId,
-        experimentalInstallApp: z.boolean().optional()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN]: z.tuple([
-    z
-      .object({
-        appId: steaminstallAppId,
-        inFlight: z.boolean(),
-        queuedUpdate: z.boolean(),
-        queueRunning: z.boolean()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER]: z.tuple([
-    z
-      .object({
-        appId: steaminstallAppId,
-        targetBuild: steaminstallId,
-        answer: z.enum(['play-anyway', 'update-now', 'dont-ask-again'])
-      })
-      .strict()
-  ]),
-  [RUST_STEAMINSTALL_UNINSTALL_NATIVE]: z.tuple([
-    z
-      .object({
-        appId: steaminstallAppId,
-        mode: z.enum(['gamelib', 'direct', 'delegate']),
-        roots: z
-          .object({
-            steamRoot: steaminstallPath,
-            bottleSteamappsRoot: steaminstallOptPath,
-            bridgeSteamappsRoot: steaminstallOptPath
-          })
-          .strict(),
-        bridgeAuthoritative: z.boolean().optional(),
-        knownInstalls: steaminstallKnownInstalls,
-        protectedRoots: steaminstallPaths
-      })
-      .strict()
-  ]),
   [RUST_STEAMINSTALL_VALIDATE]: steaminstallAppArg,
-  [RUST_STEAMINSTALL_READ_ACF_INSTALLDIR]: steaminstallAcfArg,
-  [RUST_STEAMINSTALL_PRESCREEN]: z.tuple([
-    z.object({ appId: steaminstallAppId, opts: steaminstallDepotOpts }).strict()
-  ]),
   // ---- Steam launch, adoption and route ops (Phase 90.2, 90.2-20). One strict object each; the crate re-decodes strictly.
   [RUST_STEAMLAUNCH_PLAY]: steamlaunchAppArg,
   [RUST_STEAMLAUNCH_STOP]: z.tuple([
@@ -900,26 +752,6 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   // `windowsBuildChosen` is the bridge-route read's alone; the crate refuses it on any other read.
-  [RUST_STEAMLAUNCH_ROUTE]: z.tuple([
-    z
-      .object({
-        appId: steamlaunchAppId,
-        op: z.enum([
-          'launch',
-          'install',
-          'uninstall',
-          'update',
-          'repair',
-          'move',
-          'bridge-route',
-          'bridge-launch',
-          'bottle-eligible',
-          'is-native'
-        ]),
-        windowsBuildChosen: z.boolean().optional()
-      })
-      .strict()
-  ]),
   [RUST_STEAMLAUNCH_ENRICH]: steamlaunchAppArg,
   // Phase 96.1 (96.1-07): the provision of one app's own per-game bridge bottle (caller: the install driver, until 96.4
   // deletes it). `bottleName` is bounded text: the crate refuses anything but exactly `GameLibSteamBridge-<digits>` with its
@@ -1241,14 +1073,6 @@ export const rustInvokeArgs = {
   [RUST_ENGINE_FALLBACK_ENSURE]: engineOpRequest,
   // Phase 88 (SVC-03, 88-12, D-19): the install-time remote fixes fetch. One strict object, `{appName, runner}`;
   // the crate bounds the app name again (1 to 256 UTF-16 units) and the shell decodes the runner a second time.
-  [RUST_KNOWNFIX_FETCH_REMOTE]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam'])
-      })
-      .strict()
-  ]),
   // Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): ends the run that answers to a stream id. `[streamId]`; the crate bounds the id (a
   // name with no separator or control character) and the shell answers whether a run answered to it.
   [RUST_LAUNCH_RUNNER_KILL]: z.tuple([z.string().meta({ title: 'streamId' })]),
@@ -1356,20 +1180,7 @@ export const rustInvokeArgs = {
   // authority on the values and re-validates them (`deny_unknown_fields`, the platform one of `Win32`, `Windows` or `Mac`, a rooted
   // path, an app name and SDL tags that cannot be read as an option), answering the fixed `legendary_install:bad-args`. The shell appends
   // the runner host (the environment and `PATH`) itself (T-88.1-14). `sdlList` is capped at 256 tags.
-  [RUST_LEGENDARY_INSTALL]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        path: z.string(),
-        sdlList: z.array(z.string()).max(256).optional(),
-        platformToInstall: z.string()
-      })
-      .strict()
-  ]),
   // Phase 91 (STO-01, 91-19, D-12): the Rust Epic update, `[{ appName }]`; the crate re-validates the app name.
-  [RUST_LEGENDARY_UPDATE]: z.tuple([
-    z.object({ appName: z.string() }).strict()
-  ]),
   // Phase 91.1 (STO-01, 91.1-12): the session probe and the signed-in check take no argument; the shell appends the runner host to the
   // probe only.
   [RUST_LEGENDARY_IS_LOGGED_IN]: empty,
@@ -1425,10 +1236,6 @@ export const rustInvokeArgs = {
       .meta({ title: 'options' })
   ]),
   [RUST_GOG_REFRESH_INSTALLED]: empty,
-  [RUST_GOG_APPLY_MAC_ARCH]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.enum(['32', '64']).meta({ title: 'verdict' })
-  ]),
   // Phase 92.1 (STO-02, 92.1-02, D-12, D-20): the Rust GOG write ops. The crate decodes every value strictly again (deny_unknown_fields, the
   // plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host. `removal` is the extra protected roots
   // only: since 92.3-13 the shell builds the census (install list and titles) from all five stores. A `null` list is a
@@ -1438,35 +1245,7 @@ export const rustInvokeArgs = {
   // has no `dependencies` either (only the update's does, for the `gog-redist` entry): a caller that passed one must leave it out, and the
   // strict objects refuse it. The branch password is not an argument either: it is the stored one (`branches::set_branch_password`), so no
   // tuple here has a password field. The shell appends the runner host.
-  [RUST_GOG_INSTALL]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        path: z.string(),
-        platformToInstall: z.string(),
-        installDlcs: z.array(z.string()).optional(),
-        installLanguage: z.string().optional(),
-        build: z.string().optional(),
-        branch: z.string().optional()
-      })
-      .strict()
-  ]),
   // `overwrites` may be `null` or left out (a plain update).
-  [RUST_GOG_UPDATE]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z
-      .object({
-        build: z.string().optional(),
-        branch: z.string().optional(),
-        language: z.string().optional(),
-        dlcs: z.array(z.string()).optional(),
-        // The `gog-redist` entry's update reads the requested redistributables here; no other update sends it.
-        dependencies: z.array(z.string()).optional()
-      })
-      .strict()
-      .nullish()
-      .meta({ title: 'overwrites' })
-  ]),
   [RUST_GOG_REPAIR]: z.tuple([z.string().meta({ title: 'appName' })]),
   // The save op (92-22): `locations: null` is the TS `undefined`. The crate bounds every text (4096 UTF-16 units, no NUL) and the lists
   // (1024), and checks the direction word again. (`gog_default_save_paths`, the other save op, is reached natively since 92.3-11.)
@@ -1485,28 +1264,10 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   // `gameInfo` is the library's `gog-redist` entry, opaque to the generated decode (`x-rust-value`); the crate reads it.
-  [RUST_GOG_REDIST_QUEUE_ELEMENT]: z.tuple([
-    z
-      .object({
-        gameInfo: z.unknown().meta({ title: 'gameInfo', 'x-rust-value': true }),
-        queuedAppNames: z.array(z.string()).optional()
-      })
-      .strict()
-  ]),
   // Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon library ops. The crate decodes every value strictly again
   // (deny_unknown_fields, the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to
   // the ops that take one.
   [RUST_NILE_LIBRARY_SNAPSHOT]: empty,
-  [RUST_NILE_INSTALL]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        path: z.string(),
-        platformToInstall: z.string().nullish(),
-        maxWorkers: z.number().int().nonnegative().nullish()
-      })
-      .strict()
-  ]),
   [RUST_NILE_INSTALL_INFO]: z.tuple([z.string().meta({ title: 'appName' })]),
   [RUST_NILE_INSTALL_STATE]: z.tuple([
     z.string().meta({ title: 'appName' }),
@@ -1518,10 +1279,6 @@ export const rustInvokeArgs = {
   [RUST_NILE_STOP_GAME]: z.tuple([
     z.string().meta({ title: 'appName' }),
     z.boolean().meta({ title: 'stopWine' })
-  ]),
-  [RUST_NILE_UPDATE]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.number().int().nonnegative().nullish().meta({ title: 'maxWorkers' })
   ]),
   [RUST_SIDELOAD_STOP]: z.tuple([z.string().meta({ title: 'appName' })]),
   [RUST_DOWNLOADS_ENQUEUE]: z.tuple([downloadsQueueElement]),

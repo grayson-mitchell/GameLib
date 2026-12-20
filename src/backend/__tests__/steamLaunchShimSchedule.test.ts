@@ -904,7 +904,7 @@ describe('steamLaunchShimSchedule', () => {
   })
 
   // 93-19: `steamlaunch_route` has no shim. Its last TS reader was the bridge update gate, which reads the route in Rust now.
-  it('the rust-shim rows are exactly one per steamlaunch op TS calls (RUST_STEAMLAUNCH_CHANNELS less the route read, the install, the update and the stop)', () => {
+  it('the rust-shim rows are exactly one per steamlaunch op TS calls (RUST_STEAMLAUNCH_CHANNELS less the install, the update and the stop)', () => {
     const channels = SCHEDULE.filter((r) => r.shape === 'rust-shim').map((r) =>
       String(r.channel)
     )
@@ -917,7 +917,6 @@ describe('steamLaunchShimSchedule', () => {
     expect([...channels].sort()).toEqual(
       RUST_STEAMLAUNCH_CHANNELS.filter(
         (c) =>
-          c !== 'steamlaunch_route' &&
           c !== 'steamlaunch_install' &&
           c !== 'steamlaunch_update' &&
           c !== 'steamlaunch_stop'

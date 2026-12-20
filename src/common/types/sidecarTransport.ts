@@ -818,50 +818,13 @@ export const RUST_STEAMSVC_SESSION_ACQUIRE = 'steamsvc_session_acquire' as const
 export const RUST_STEAMSVC_NOTE_AUTH_TRIGGER =
   'steamsvc_note_auth_trigger' as const
 
-/** Phase 90.1 (90.1-19): the Steam install, update, uninstall, verify and depot ops, answered in-process by the shell over `gamelib-steaminstall` (no Node round trip for any job). Each takes one strict object; none takes or returns a token, a depot key, a manifest request code or a CDN URL. (`steaminstall_install` retired as a channel in 96.4-06: the native install route and the bridge install run its op in process.) Rust-side channel name: `steaminstall_handoff`. The setting-OFF hand-off to Steam (client-ready gate, InstallApp or `steam://install`, then the delegated poll). Args `{ appId, experimentalInstallApp?, path? }`; answers `{ result }`. Long ceiling. */
-export const RUST_STEAMINSTALL_HANDOFF = 'steaminstall_handoff' as const
-
-/** Rust-side channel name: `steaminstall_cancel`. Cancels the app's native install run and any cancellable op of the app (`SteamGame.stop()`; fire-and-forget from the abort listener). Args `{ appId }`; answers whether anything was in flight. */
+/** Phase 90.1 (90.1-19): the Steam install, update, uninstall, verify and depot ops, answered in-process by the shell over `gamelib-steaminstall` (no Node round trip for any job). Each takes one strict object; none takes or returns a token, a depot key, a manifest request code or a CDN URL. (98.3-15 retired the channels no TypeScript sent: the other ops run in process.) Rust-side channel name: `steaminstall_cancel`. Cancels the app's native install run and any cancellable op of the app (`SteamGame.stop()`; fire-and-forget from the abort listener). Args `{ appId }`; answers whether anything was in flight. */
 export const RUST_STEAMINSTALL_CANCEL = 'steaminstall_cancel' as const
-
-/** Rust-side channel name: `steaminstall_resume`. Resumes an interrupted native install (verify or finalize, then the install poll). Args `{ appId }`; answers `null`. Unbounded: it runs a depot verify job. */
-export const RUST_STEAMINSTALL_RESUME = 'steaminstall_resume' as const
-
-/** Rust-side channel name: `steaminstall_delete_cancelled`. Deletes the partial install a cancelled download left. Args `{ appId, knownInstalls?, protectedRoots? }`; answers `{ status: 'deleted' }` or `{ status: 'refused', reason }`. */
-export const RUST_STEAMINSTALL_DELETE_CANCELLED =
-  'steaminstall_delete_cancelled' as const
-
-/** Rust-side channel name: `steaminstall_queue_head_installed`. Whether the download queue's head is already a current full install. Args `{ appId, params? }`; answers a boolean. */
-export const RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED =
-  'steaminstall_queue_head_installed' as const
-
-/** Rust-side channel name: `steaminstall_update_native`. Updates a Steam-registered game through the native client. Args `{ appId, experimentalInstallApp? }`; answers the `InstallResult`. Unbounded. */
-export const RUST_STEAMINSTALL_UPDATE_NATIVE =
-  'steaminstall_update_native' as const
-
-/** Rust-side channel name: `steaminstall_update_prompt_plan`. The pre-launch update prompt's decision for a bridge launch. Args `{ appId, inFlight, queuedUpdate, queueRunning }`; answers `{ kind, ... }`. */
-export const RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN =
-  'steaminstall_update_prompt_plan' as const
-
-/** Rust-side channel name: `steaminstall_update_prompt_answer`. Records the prompt's answer (`dont-ask-again` writes the ack). Args `{ appId, targetBuild, answer }`; answers `{ kind }`. */
-export const RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER =
-  'steaminstall_update_prompt_answer' as const
-
-/** Rust-side channel name: `steaminstall_uninstall_native`. One native-root uninstall in the route shell's mode. Args `{ appId, mode, roots, bridgeAuthoritative?, knownInstalls?, protectedRoots? }`; answers an `ExecResult`. Unbounded. */
-export const RUST_STEAMINSTALL_UNINSTALL_NATIVE =
-  'steaminstall_uninstall_native' as const
 
 /** Rust-side channel name: `steaminstall_validate`. Verifies a Steam-registered game through Steam (the helper's `--wait`, else `steam://validate`). Args `{ appId }`; answers an `ExecResult` or rejects with the TS message. Unbounded; `steaminstall_cancel` ends the wait. */
 export const RUST_STEAMINSTALL_VALIDATE = 'steaminstall_validate' as const
 
-/** Rust-side channel name: `steaminstall_read_acf_installdir`. The ACF's `installdir` for an app. Args `{ steamappsDir, appId }`; answers a string or `null`. */
-export const RUST_STEAMINSTALL_READ_ACF_INSTALLDIR =
-  'steaminstall_read_acf_installdir' as const
-
 /** Rust-side channel name: `steaminstall_select_files`. Downloads selected depot files (the original-DLL restore). Args `{ appId, opts, selectPaths }`; answers `{ status, files, error? }`. Unbounded. */
-
-/** Rust-side channel name: `steaminstall_prescreen`. The bridge's steam_api prescreen. Args `{ appId, opts }`; answers `none`, `x86`, `x64`, `both` or `unknown`. Long ceiling. */
-export const RUST_STEAMINSTALL_PRESCREEN = 'steaminstall_prescreen' as const
 
 /**
  * Phase 90.2: the Steam launch, Mac Steam adoption and route channels, pass-throughs to the Tauri-free
@@ -879,9 +842,6 @@ export const RUST_STEAMLAUNCH_INSTALL = 'steamlaunch_install' as const
 
 /** Rust-side channel name: `steamlaunch_update`. The update route of `SteamGame.update()`. Args `{ appId, unattended, optInDlc? }`; answers the update answer. Unbounded (it runs the unbounded `steaminstall_*` op in process). */
 export const RUST_STEAMLAUNCH_UPDATE = 'steamlaunch_update' as const
-
-/** Rust-side channel name: `steamlaunch_route`. One route read (`launch`, `bridge-launch` (a boolean: whether a Play takes the bridge route, with no CrossOver pre-flight), `install`, `uninstall`, `update`, `repair`, `move`, `bridge-route`, `bottle-eligible`, `is-native`). Args `{ appId, op, windowsBuildChosen? }`; answers the route. Long ceiling. */
-export const RUST_STEAMLAUNCH_ROUTE = 'steamlaunch_route' as const
 
 /** Rust-side channel name: `steamlaunch_enrich`. `fetchMetadataIfNeeded` for one game. Args `{ appId }`; answers `joined`, `refused`, `settled` or `no-entry`. Long ceiling (it can queue for a fetch slot). */
 export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
@@ -1087,14 +1047,7 @@ export const RUST_ENGINE_CANCEL = 'engine_cancel' as const
  * shutdown (D-17), so it joins the sidecar's unbounded list.
  */
 export const RUST_ENGINE_FALLBACK_ENSURE = 'engine_fallback_ensure' as const
-/**
- * Phase 88 (SVC-03, 88-12, D-01, D-19): the install-time download of a game's remote known fixes, reached
- * through `fetchRemoteKnownFixes` in `launchrust/knownFixes.ts`. `knownfix_fetch_remote` takes one object,
- * `{appName, runner}`, and answers `null` whatever happened (an indeterminate answer is a log line in Rust).
- * At most two requests of 10 s each (GameLib's feed, then Heroic's on a 404), so it stays inside the 60 s
- * `RUST_INVOKE_TIMEOUT_MS`.
- */
-export const RUST_KNOWNFIX_FETCH_REMOTE = 'knownfix_fetch_remote' as const
+
 /**
  * Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): ends the run of the call that watches a stream. `launch_runner_kill` takes
  * `[streamId]` (the id the caller opened and sent as the call's `streamId`; the spawned handle's `kill()` sends it) and
@@ -1200,22 +1153,7 @@ export const RUST_LEGENDARY_REPAIR = 'legendary_repair' as const
  * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_sync_saves` op. It takes `[{ appName, arg, path }]` (`arg` one of legendary's five sync options, `path` empty or absolute) and answers everything legendary printed, or `No path provided.` for an empty path. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a cloud-save sync uploads or downloads the save files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
  */
 export const RUST_LEGENDARY_SYNC_SAVES = 'legendary_sync_saves' as const
-/**
- * Phase 91 (STO-01, 91-19, D-12): the Rust Epic install. `legendary_install` takes `[{ appName, path, sdlList?, platformToInstall }]`
- * (the TS `InstallArgs` and the app name; `sdlList` is the SDL tags to install, `platformToInstall` one of `Win32`, `Windows` or
- * `Mac`) and answers `{ status: 'done' | 'error' | 'abort', error? }`; the shell appends the runner host (the environment and `PATH`) itself.
- * Progress reaches the renderer as `progressUpdate` and the download queue's watchdog in-process. An install runs as long as its
- * download does, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); the app name's abort id (the TS abort registry forwards to
- * `launch_runner_abort`) and the app shutdown end it. The TS download manager reaches it through the D-12 shim (91-20); the renderer
- * never does (rustInvoke is sidecar-only), and no native channel exists for it in 91 (91.1, D-22).
- */
-export const RUST_LEGENDARY_INSTALL = 'legendary_install' as const
-/**
- * Phase 91 (STO-01, 91-19, D-12): the Rust Epic update. `legendary_update` takes `[{ appName }]` and answers `{ status: 'done' | 'error' }`;
- * the renderer is sent `gameStatusUpdate` `updating` then `done`, and progress as for `legendary_install`. Unbounded for the same reason
- * (`UNBOUNDED_RUST_CHANNELS`); the abort id and the app shutdown end it.
- */
-export const RUST_LEGENDARY_UPDATE = 'legendary_update' as const
+
 /**
  * Phase 91.1 (STO-01, 91.1-12): whether Epic is signed in. `legendary_is_logged_in` takes `[]` and answers a boolean: the existence of
  * legendary's `user.json` (`LegendaryUser.isLoggedIn()` in Rust). No runner is spawned and the shell appends no host. The boot user
@@ -1242,18 +1180,7 @@ export const RUST_GOG_INSTALL_INFO = 'gog_install_info' as const
  * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` into the installed map. A read of one file. Replies only after the mirror writer has handed its frame to the sidecar. Its caller is the 92.1 router.
  */
 export const RUST_GOG_REFRESH_INSTALLED = 'gog_refresh_installed' as const
-/**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_apply_mac_arch` op. It takes `[appName, verdict]` (`verdict` is `"32"` or `"64"`) and answers `null`: a native Mac build's arch verdict into the in-memory entry and the stored library list. No runner and no host. Replies only after the mirror writer has handed its frame to the sidecar. Its caller is the 92.1 router.
- */
-export const RUST_GOG_APPLY_MAC_ARCH = 'gog_apply_mac_arch' as const
-/**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_install` op, the typed download-manager shim's channel (D-12, deleted by 93). It takes `[{ appName, path, platformToInstall, installDlcs?, installLanguage?, build?, branch? }]`, one strict object (a caller that passed `sdlList`, `dependencies` or `unattended` must leave them out), and answers `{ status: 'done' | 'error' | 'abort', error? }`. The shell appends the runner host. The branch password is never an argument: it is the stored one. Rejections: `gog_install:failed | :already-running | :bad-args | :shutdown`. The op sends no `gameStatusUpdate done` for an install. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 download-manager shim.
- */
-export const RUST_GOG_INSTALL = 'gog_install' as const
-/**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_update` op, the typed download-manager shim's channel (D-12, deleted by 93). It takes `[appName, overwrites | null]` (`overwrites` is `{ build?, branch?, language?, dlcs?, dependencies? }` and may be `null` or left out; `dependencies` is read only by the `gog-redist` entry's update; `sdlList` and `unattended` are refused) and answers `{ status: 'done' | 'error' | 'abort', error? }` (an aborted update answers `abort`; the op sends the `gameStatusUpdate done`, as the TS did). The shell appends the runner host. Rejections: `gog_update:failed | :already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 download-manager shim.
- */
-export const RUST_GOG_UPDATE = 'gog_update' as const
+
 /**
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_repair` op. It takes `[appName]` and answers the run's `{ stdout, stderr, fullCommand, error?, abort? }` (or `{ stderr, stdout }` when there are no credentials). The shell appends the runner host. Rejections: `gog_repair:already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it verifies and re-downloads the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
  */
@@ -1262,18 +1189,12 @@ export const RUST_GOG_REPAIR = 'gog_repair' as const
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_sync_saves` op. It takes `[{ appName, arg, locations? }]` (`arg` is one of the four direction words `--skip-upload`, `--skip-download`, `--force-download`, `--force-upload`; `locations: null` or left out is the TS `undefined`) and answers the text gogdl printed. The shell appends the runner host. Rejections: `gog_sync_saves:bad-args | :failed | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs gogdl against GOG's cloud. Its caller is the 92.1 router.
  */
 export const RUST_GOG_SYNC_SAVES = 'gog_sync_saves' as const
-/**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_redist_queue_element` op (`createRedistDMQueueElement` behind `pushRedistUpdateToQueue`'s test). It takes `[{ gameInfo, queuedAppNames? }]` (the library's `gog-redist` entry, opaque to the generated decode, and the app names already in the download queue) and answers the download-queue element, or `null` when the redist update is already queued. No runner and no host. Its caller is the 92.1 router.
- */
-export const RUST_GOG_REDIST_QUEUE_ELEMENT = 'gog_redist_queue_element' as const
+
 /**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the boot pull of the Amazon library mirror. `nile_library_snapshot` takes `[]` and answers `{ rev, entries, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as `{ appName, info }` pairs (the same picture a `full` `nileLibraryChanged` frame carries). A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.3 router's mirror pull (92.3-07); until then nothing calls it.
  */
 export const RUST_NILE_LIBRARY_SNAPSHOT = 'nile_library_snapshot' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_install` op. It takes `[{ appName, path, platformToInstall?, maxWorkers? }]` and answers `{ status: 'done' | 'error' | 'abort', error? }`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_INSTALL = 'nile_install' as const
+
 /**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_install_info` op. It takes `[appName]` and answers nile's install info for the game, cached; a failure rejects with `nile_install_info:not-run` or `:bad-output`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs nile and the Amazon network. Its caller is the 92.3 router.
  */
@@ -1298,10 +1219,7 @@ export const RUST_NILE_STOP = 'nile_stop' as const
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_stop_game` op. It takes `[appName, stopWine]` and answers `null`: `NileGame.stop`, the tracked kill of a running game and, with `stopWine` set and a non-native game, the stop of its wine server. Every step is best effort. The shell appends its prepare host (the wine host the stop runs under), never one the sidecar sent. Its caller is the 92.3 router.
  */
 export const RUST_NILE_STOP_GAME = 'nile_stop_game' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_update` op. It takes `[appName, maxWorkers?]` and answers `{ status: 'done' | 'error' | 'abort', error? }`; `maxWorkers` may be `null` or left out. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_UPDATE = 'nile_update' as const
+
 /**
  * Phase 92.3 (STO-03, 92.3-06, D-20, D-21): the Rust sideload `sideload_stop` op. It takes `[appName]` and answers `null`: `SideloadGame.stop`, the tracked kill of the named game's run and, for a game under wine, its wine run and wineserver. Every step is best effort, and an app the library lacks touches nothing. The shell runs it over the launcher steps it builds from its own process facts (never ones the sidecar sent). Bounded. Its caller is the 92.3 router.
  */
@@ -1549,23 +1467,12 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_CANCEL,
-  RUST_STEAMINSTALL_RESUME,
-  RUST_STEAMINSTALL_DELETE_CANCELLED,
-  RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
-  RUST_STEAMINSTALL_UPDATE_NATIVE,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
-  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_VALIDATE,
-  RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
-  RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_STOP,
   RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_UPDATE,
-  RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
@@ -1596,7 +1503,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
   RUST_ENGINE_CANCEL,
   RUST_ENGINE_FALLBACK_ENSURE,
-  RUST_KNOWNFIX_FETCH_REMOTE,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_WINE_COMMAND,
@@ -1612,28 +1518,20 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
-  RUST_LEGENDARY_UPDATE,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_REFRESH_INSTALLED,
-  RUST_GOG_APPLY_MAC_ARCH,
-  RUST_GOG_INSTALL,
-  RUST_GOG_UPDATE,
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES,
-  RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_INSTALL,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
   RUST_NILE_STOP_GAME,
-  RUST_NILE_UPDATE,
   RUST_SIDELOAD_STOP,
   RUST_DOWNLOADS_ENQUEUE,
   RUST_DOWNLOADS_INFO,
@@ -1737,16 +1635,6 @@ export const RUST_STEAMSVC_CHANNELS = [
  */
 export const RUST_STEAMINSTALL_CHANNELS = [
   RUST_STEAMINSTALL_CANCEL,
-  RUST_STEAMINSTALL_DELETE_CANCELLED,
-  RUST_STEAMINSTALL_HANDOFF,
-  RUST_STEAMINSTALL_PRESCREEN,
-  RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
-  RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
-  RUST_STEAMINSTALL_RESUME,
-  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
-  RUST_STEAMINSTALL_UPDATE_NATIVE,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE
 ] as const
 
@@ -1758,7 +1646,6 @@ export const RUST_STEAMLAUNCH_CHANNELS = [
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_STOP,
   RUST_STEAMLAUNCH_UPDATE
 ] as const

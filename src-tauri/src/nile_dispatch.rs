@@ -43,8 +43,8 @@ use crate::inprocess_args::{
     NileListUpdatesArgs, NileMoveInstallArgs, NileRefreshArgs, NileUninstallArgs,
 };
 use crate::ipc_contract::{
-    NileInstallArgs, NileInstallInfoArgs, NileInstallStateArgs, NileLibrarySnapshotArgs,
-    NileRefreshInstalledArgs, NileRepairArgs, NileStopArgs, NileStopGameArgs, NileUpdateArgs,
+    NileInstallInfoArgs, NileInstallStateArgs, NileLibrarySnapshotArgs, NileRefreshInstalledArgs,
+    NileRepairArgs, NileStopArgs, NileStopGameArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -120,7 +120,6 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
             NileChangeVersionPinnedStatusArgs::from_args(args).map(|_| ())
         }
         "nile_import" => NileImportArgs::from_args(args).map(|_| ()),
-        "nile_install" => NileInstallArgs::from_args(args).map(|_| ()),
         "nile_install_info" => NileInstallInfoArgs::from_args(args).map(|_| ()),
         "nile_install_state" => NileInstallStateArgs::from_args(args).map(|_| ()),
         "nile_library_snapshot" => NileLibrarySnapshotArgs::from_args(args).map(|_| ()),
@@ -132,7 +131,6 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "nile_stop" => NileStopArgs::from_args(args).map(|_| ()),
         "nile_stop_game" => NileStopGameArgs::from_args(args).map(|_| ()),
         "nile_uninstall" => NileUninstallArgs::from_args(args).map(|_| ()),
-        "nile_update" => NileUpdateArgs::from_args(args).map(|_| ()),
         // 92.3-19: the three sign-in reads have no `rustInvoke` channel (so no generated decode): the sign-in owner calls them in
         // process with no arguments, and anything else is the fixed text.
         "nile_is_logged_in" | "nile_probe_session" | "nile_user_data" if args.is_empty() => Ok(()),
@@ -149,9 +147,8 @@ fn max_args(op: &str) -> usize {
         | "nile_change_version_pinned_status"
         | "nile_import"
         | "nile_install_state"
-        | "nile_stop_game"
-        | "nile_update" => 2,
-        "nile_install" | "nile_install_info" | "nile_repair" | "nile_stop" | "nile_uninstall" => 1,
+        | "nile_stop_game" => 2,
+        "nile_install_info" | "nile_repair" | "nile_stop" | "nile_uninstall" => 1,
         // `nile_is_logged_in`, `nile_library_snapshot`, `nile_list_updates`, `nile_probe_session`, `nile_refresh`,
         // `nile_refresh_installed`, `nile_user_data` and anything else: none.
         _ => 0,
@@ -354,11 +351,15 @@ pub(crate) mod tests {
     /// in process, so they have no generated decode here and an `rpc_nile_op` call for one is refused with the fixed `<op>:bad-args`.
     /// `nile_user_data` is not listed: it has both, the native `getAmazonUserInfo` and a `rustInvoke` arm.
     /// `nile_force_uninstall` is listed since 98.2-11: its channel is retired, and the launch hook calls the function.
+    /// `nile_install` and `nile_update` are listed since 98.3-15: their channels are retired, and the download queue runs them in
+    /// process over the context.
     const NATIVE_ONLY_OPS: &[&str] = &[
         "nile_force_uninstall",
+        "nile_install",
         "nile_login",
         "nile_login_data",
         "nile_logout",
+        "nile_update",
         "nile_version",
     ];
 
@@ -455,7 +456,6 @@ pub(crate) mod tests {
             for (op, args) in [
                 ("nile_repair", vec![json!(secret), json!(secret)]),
                 ("nile_uninstall", vec![json!({ "x": secret })]),
-                ("nile_install", vec![json!(secret)]),
                 ("nile_stop_game", vec![json!(APP), json!(secret)]),
                 ("nile_move_install", vec![json!(APP), json!(secret)]),
             ] {
@@ -478,10 +478,10 @@ pub(crate) mod tests {
             "nile_change_version_pinned_status" | "nile_install_state" => {
                 vec![json!(APP), json!(true)]
             }
-            "nile_install_info" | "nile_repair" | "nile_stop" | "nile_uninstall"
-            | "nile_update" => vec![json!(APP)],
+            "nile_install_info" | "nile_repair" | "nile_stop" | "nile_uninstall" => {
+                vec![json!(APP)]
+            }
             "nile_import" => vec![json!(APP), json!("/folder")],
-            "nile_install" => vec![json!({ "appName": APP, "path": "/games" })],
             "nile_move_install" => vec![
                 json!(APP),
                 json!("/new/path"),
@@ -506,7 +506,8 @@ pub(crate) mod tests {
     fn nile_dispatch_every_routed_op_has_a_generated_decode_that_takes_its_sample_arguments() {
         // 17 channels of 92.3-01 plus the three sign-in reads of 92.3-15 (`nile_is_logged_in`, `nile_probe_session`, `nile_user_data`).
         // 98.2-11: 20 -> 19, `nile_force_uninstall` left the arms.
-        assert_eq!(routed_ops().len(), 19, "{:?}", routed_ops());
+        // 98.3-15: 19 -> 17, `nile_install` and `nile_update` left the arms.
+        assert_eq!(routed_ops().len(), 17, "{:?}", routed_ops());
         for op in routed_ops() {
             let args = sample_args(op);
             assert!(generated_decode(op, &args).is_ok(), "{op}");
@@ -540,14 +541,12 @@ pub(crate) mod tests {
             with_host,
             [
                 "nile_import",
-                "nile_install",
                 "nile_install_info",
                 "nile_list_updates",
                 "nile_probe_session",
                 "nile_refresh",
                 "nile_repair",
-                "nile_uninstall",
-                "nile_update"
+                "nile_uninstall"
             ]
         );
     }
@@ -588,44 +587,6 @@ pub(crate) mod tests {
             rpc_without_host(Some(&ctx), "nile_move_install", &bad).unwrap_err(),
             "nile_move_install:bad-args"
         );
-    }
-
-    /// `nile_update` takes its worker count as `null` or leaves it out, and the host lands last either way.
-    #[test]
-    fn nile_dispatch_update_and_install_take_their_optional_arguments() {
-        for sent in [
-            vec![json!(APP)],
-            vec![json!(APP), Value::Null],
-            vec![json!(APP), json!(4)],
-        ] {
-            assert!(generated_decode("nile_update", &sent).is_ok(), "{sent:?}");
-            assert!(sent.len() <= max_args("nile_update"));
-            let call = prepare_call("nile_update", &sent, host, prepare);
-            assert_eq!(&call[..sent.len()], &sent[..]);
-            assert_eq!(call.last(), Some(&host()));
-        }
-        for sent in [
-            json!({ "appName": APP, "path": "/p" }),
-            json!({ "appName": APP, "path": "/p", "platformToInstall": "Windows", "maxWorkers": 4 }),
-            json!({ "appName": APP, "path": "/p", "platformToInstall": null, "maxWorkers": null }),
-        ] {
-            assert!(
-                generated_decode("nile_install", std::slice::from_ref(&sent)).is_ok(),
-                "{sent}"
-            );
-        }
-        // The install object is strict in the crate: a member nile does not read (Epic's `sdlList`) is the fixed bad-args, before
-        // any run starts.
-        let home = FakeHome::new("nile-shell-install-strict-");
-        let ctx = bare_ctx(&home);
-        let strict = rpc_nile_op_over(
-            Some(&ctx),
-            "nile_install",
-            &[json!({ "appName": APP, "path": "/p", "sdlList": [] })],
-            host,
-            prepare,
-        );
-        assert_eq!(strict.unwrap_err(), "nile_install:bad-args");
     }
 
     /// `nile_stop_game` is a launch-slice op over the production launcher steps: with the wine stop off it ends the tracked run and

@@ -517,12 +517,6 @@ pub(crate) fn rpc_steamlaunch_update(args: &[Value]) -> Result<Value, String> {
     run_installed("steamlaunch_update", args)
 }
 
-/// `steamlaunch_route`: one route read.
-pub(crate) fn rpc_steamlaunch_route(args: &[Value]) -> Result<Value, String> {
-    SteamlaunchRouteArgs::from_args(args)?;
-    run_installed("steamlaunch_route", args)
-}
-
 /// `steamlaunch_enrich`: `fetchMetadataIfNeeded` for one game.
 pub(crate) fn rpc_steamlaunch_enrich(args: &[Value]) -> Result<Value, String> {
     SteamlaunchEnrichArgs::from_args(args)?;
@@ -1988,11 +1982,6 @@ mod tests {
                 vec![json!({ "appId": "70" })],
             ),
             (
-                "steamlaunch_route",
-                rpc_steamlaunch_route,
-                vec![json!({ "appId": "70", "op": "launch" })],
-            ),
-            (
                 "steamlaunch_stop",
                 rpc_steamlaunch_stop,
                 vec![json!({ "appId": "70", "phase": "before-bridge" })],
@@ -2007,10 +1996,12 @@ mod tests {
 
     /// 98.2-04: ops whose `rustInvoke` channel is retired because only this process calls them (the native
     /// `steamDirectLaunchVerdict` and `steamLaunchWithoutSteamOnce` handlers, through [`CrateSteamActions`]; 98.2-11:
-    /// `uninstall_native`, through [`rpc_steamlaunch_uninstall`]).
-    const IN_PROCESS_ONLY_OPS: [&str; 3] = [
+    /// `uninstall_native`, through [`rpc_steamlaunch_uninstall`]; 98.3-15: `steamlaunch_route`, whose reads the shell makes
+    /// through the route functions in process).
+    const IN_PROCESS_ONLY_OPS: [&str; 4] = [
         "steamlaunch_direct_launch_verdict",
         "steamlaunch_launch_without_steam_once",
+        "steamlaunch_route",
         "steamlaunch_uninstall",
     ];
 

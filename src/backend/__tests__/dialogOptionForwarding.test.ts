@@ -215,9 +215,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // uninstall or verify, a MoveApp or a redist download, as depot_job_run did. Each holds a registrant and a shutdown watch,
     // steaminstall_cancel ends it and sidecar EOF cancels every one. Not dialog channels. (96.4-06: steaminstall_install itself
     // retired as a channel; its op runs in process under the steamlaunch and steambridge channels below.)
-    'RUST_STEAMINSTALL_RESUME',
-    'RUST_STEAMINSTALL_UPDATE_NATIVE',
-    'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
     'RUST_STEAMINSTALL_VALIDATE',
     // 95.3-20: RUST_STEAMINSTALL_DOWNLOAD_DEPOTS and RUST_STEAMINSTALL_VERIFY are retired; steambridge_update and steambridge_verify run
     // the depot jobs in process and carry the unbounded ceiling below.
@@ -252,8 +249,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_STEAMLAUNCH_UPDATE',
     // Phase 91 plan 19: legendary_install and legendary_update run one legendary install or update to its end, as long as the download
     // takes (the TS install and update they replace had no timeout); ended by the app name's abort id or the shutdown. Not dialog channels.
-    'RUST_LEGENDARY_INSTALL',
-    'RUST_LEGENDARY_UPDATE',
     // Phase 91.1 plan 12: `legendary_logout` and `legendary_login` (unbounded) went native in 92.3-15 (`logoutLegendary` and `login`). `legendary_probe` and
     // `legendary_is_logged_in` stay bounded.
     // Phase 91.1 plan 23: the long generic legendary ops (repair, move_install, sync_saves, change_install_path) each
@@ -273,8 +268,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // it replaces; the app shutdown ends it. Not a dialog channel. The other GOG library channels stay on the generic bound.
     'RUST_GOG_INSTALL_INFO',
     // Phase 92.1 plan 02 (2026-12-13): ten more GOG channels (install, update, move_install, repair, import, force_uninstall, default_save_paths, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
-    'RUST_GOG_INSTALL',
-    'RUST_GOG_UPDATE',
     'RUST_GOG_REPAIR',
     'RUST_GOG_SYNC_SAVES',
     // Phase 92.3 plan 01: long Amazon (nile) library ops. install_info runs nile and the Amazon network (the update
@@ -283,8 +276,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // install folder; none had a timeout in the TS they replace. The other seven Amazon
     // channels stay on the generic bound. Not dialog channels.
     'RUST_NILE_INSTALL_INFO',
-    'RUST_NILE_INSTALL',
-    'RUST_NILE_UPDATE',
     'RUST_NILE_REPAIR'
     // Phase 92.3 plan 06: sideload_stop stays on the generic bound (the tracked kill and the wineserver stop each carry their own).
     // 98.2-11 (2026-12-19): the store, sideload and Steam uninstall channels left both lists with the TS uninstall.
@@ -315,17 +306,13 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
   test('the long channels are out of the unbounded list and carry a finite long ceiling', () => {
     // Phase 90 (P-08): the Steam services' acquire has a finite ceiling (its Refresh channel retired in 98.2-16).
     const STEAMSVC = ['RUST_STEAMSVC_SESSION_ACQUIRE']
-    // Phase 90.1 plan 19 (2026-12-04, Headline 11): the bounded Steam install ops that still outlast the generic 60 s cap.
-    // 95.3-20: the update estimate and the bridge update context are retired; the bridge update asks for them in process.
-    const STEAMINSTALL = [
-      'RUST_STEAMINSTALL_HANDOFF',
-      'RUST_STEAMINSTALL_PRESCREEN'
-    ]
+    // (98.3-15: the last two bounded Steam install ops that outlasted the generic 60 s cap, the hand-off and the prescreen,
+    // are retired as channels.)
     // Phase 90.2 plan 20 (2026-12-05): the route reads and the direct-launch verdict, each bounded in Rust and outlasting the
     // generic 60 s cap. (The install and update routes are unbounded since the code review's CR-01.)
     // Phase 90.2 code review (WR-02): steamlaunch_enrich queues for one of five fetch slots, so a render of many un-enriched
     // games passes the generic 60 s cap.
-    const STEAMLAUNCH = ['RUST_STEAMLAUNCH_ROUTE', 'RUST_STEAMLAUNCH_ENRICH']
+    const STEAMLAUNCH = ['RUST_STEAMLAUNCH_ENRICH']
     // Phase 95 gap closure (G-95-2, WR-03): resolve_launch_exe can make two 25 s PICS reads plus connect and acquire,
     // and place_shim walks up to 512 PEs and writes, so both outlast the generic 60 s cap.
     // 96.4-06: steambridge_helper_ensure is retired (the launch op ensures the helper in process).
@@ -337,7 +324,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     const ENGINE = ['RUST_ENGINE_BOTTLE_REMOVE_BRIDGE']
     for (const channel of [
       ...STEAMSVC,
-      ...STEAMINSTALL,
       ...STEAMLAUNCH,
       ...STEAMBRIDGE,
       ...ENGINE
@@ -351,13 +337,7 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       .map((entry) => entry.trim())
       .filter(Boolean)
     expect(new Set(longMembers)).toEqual(
-      new Set([
-        ...STEAMSVC,
-        ...STEAMINSTALL,
-        ...STEAMLAUNCH,
-        ...STEAMBRIDGE,
-        ...ENGINE
-      ])
+      new Set([...STEAMSVC, ...STEAMLAUNCH, ...STEAMBRIDGE, ...ENGINE])
     )
     expect(code).toMatch(/RUST_LONG_INVOKE_TIMEOUT_MS = 10 \* 60_000/)
   })
@@ -382,7 +362,8 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       },
       {
         channel: 'RUST_STEAMLAUNCH_UPDATE',
-        op: 'RUST_STEAMINSTALL_UPDATE_NATIVE',
+        // 98.3-15: steaminstall_update_native is no channel any more; the route still runs its op in process (checked below).
+        op: null,
         rustFile: 'update_route.rs',
         call: /\.update_native\(/
       }

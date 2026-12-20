@@ -47,34 +47,6 @@ const owned = (
  * `rustInvoke` channel.
  */
 const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
-  // The hand-off deletion and its 14 channels of the folded todo `2026-12-17-phase-93-download-queue-live-checks` (no TS
-  // sender after 93-22), plus the steaminstall ops the native install path replaced.
-  ...owned(
-    '98.3',
-    'bridge hand-off and install channels (93-22 left no sender): retired with the hand-off code 98.3 deletes',
-    [
-      'RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN',
-      'RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER',
-      'RUST_STEAMLAUNCH_ROUTE',
-      'RUST_GOG_REDIST_QUEUE_ELEMENT',
-      'RUST_STEAMINSTALL_DELETE_CANCELLED',
-      'RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED',
-      'RUST_KNOWNFIX_FETCH_REMOTE',
-      'RUST_GOG_INSTALL',
-      'RUST_GOG_UPDATE',
-      'RUST_GOG_APPLY_MAC_ARCH',
-      'RUST_LEGENDARY_INSTALL',
-      'RUST_LEGENDARY_UPDATE',
-      'RUST_NILE_INSTALL',
-      'RUST_NILE_UPDATE',
-      'RUST_STEAMINSTALL_HANDOFF',
-      'RUST_STEAMINSTALL_PRESCREEN',
-      'RUST_STEAMINSTALL_READ_ACF_INSTALLDIR',
-      'RUST_STEAMINSTALL_RESUME',
-      'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
-      'RUST_STEAMINSTALL_UPDATE_NATIVE'
-    ]
-  ),
   // 98.3-03 (2026-12-21): the pre-install size and the remove-all-copies sweep are native channels that call both in
   // process, so neither wire has a TypeScript sender left.
   ...owned(
@@ -321,7 +293,8 @@ describe('rustInvoke orphan census (98-13)', () => {
     // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache channels retired; the census reads 183.
     // 98.3-07 (2026-12-21): 182 -> 181, downloads_run_settled retired; the census reads 182.
     // 98.3-12 (2026-12-21): 181 -> 180, app_uninstall retired; the census reads 181.
-    expect(channels.length).toBeGreaterThan(180)
+    // 98.3-15 (2026-12-21): 181 -> 161, the twenty hand-off, install and update wires owned by 98.3 since Phase 98 retired; the census reads 161.
+    expect(channels.length).toBeGreaterThan(160)
     expect(sources.length).toBeGreaterThan(500)
   })
 

@@ -146,6 +146,10 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
     '98.2-11: uninstall is native; `uninstall_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   nile_force_uninstall:
     '98.2-11: the launch hook calls the function in process; its `rustInvoke` channel is retired',
+  nile_install:
+    '98.3-15: the download queue runs the install in process (`downloads_runners.rs`) and its `rustInvoke` channel is retired',
+  nile_update:
+    '98.3-15: the download queue runs the update in process (`downloads_runners.rs`) and its `rustInvoke` channel is retired',
   nile_login: '92.3-15: authAmazon, a native `nile` channel',
   nile_login_data: '92.3-15: getAmazonLoginData, a native `nile` channel',
   nile_logout: '92.3-15: logoutAmazon, a native `nile` channel',
@@ -204,8 +208,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_NILE_REFRESH_INSTALLED: 'bounded',
   RUST_NILE_INSTALL_INFO: 'unbounded',
   RUST_NILE_INSTALL_STATE: 'bounded',
-  RUST_NILE_INSTALL: 'unbounded',
-  RUST_NILE_UPDATE: 'unbounded',
   RUST_NILE_REPAIR: 'unbounded',
   RUST_NILE_STOP: 'bounded',
   RUST_NILE_STOP_GAME: 'bounded'
@@ -330,9 +332,10 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     // 98.2-16: 12 -> 11, the refresh channel is retired (the refresh is native).
     // 98.2-20: 11 -> 10, the move channel is retired (the move is native).
     // 98.2-22: 10 -> 9, the update-list channel is retired (the update check is native).
-    expect(WIRE.size).toBeGreaterThanOrEqual(9)
+    // 98.3-15: 9 -> 7, `nile_install` and `nile_update` retired (the queue runs them in process).
+    expect(WIRE.size).toBeGreaterThanOrEqual(7)
     expect(OPS.length).toBeGreaterThanOrEqual(17)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(9)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(7)
     expect(ARMS).toEqual(expect.arrayContaining(['nile_library_snapshot']))
     expect(sliceSources).toHaveLength(6)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

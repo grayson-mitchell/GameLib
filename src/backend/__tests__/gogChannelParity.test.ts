@@ -184,7 +184,15 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   gog_list_updateable:
     '98.2-22: the update check is native; `updates_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   gog_clear_cache:
-    '98.2-23: clearCache is native; `clear_cache_native.rs` calls the op in process and its `rustInvoke` channel is retired'
+    '98.2-23: clearCache is native; `clear_cache_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  gog_install:
+    '98.3-15: the download queue runs the install in process (`downloads_runners.rs`) and its `rustInvoke` channel is retired',
+  gog_update:
+    '98.3-15: the download queue runs the update in process (`downloads_runners.rs`) and its `rustInvoke` channel is retired',
+  gog_apply_mac_arch:
+    '98.3-15: the library owner applies the verdict in process and its `rustInvoke` channel is retired',
+  gog_redist_queue_element:
+    '98.3-15: the download queue builds the redist element in process (`downloads_host.rs`) and its `rustInvoke` channel is retired'
 }
 
 /**
@@ -226,12 +234,8 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_LIBRARY_SNAPSHOT: 'bounded',
   RUST_GOG_INSTALL_INFO: 'unbounded',
   RUST_GOG_REFRESH_INSTALLED: 'bounded',
-  RUST_GOG_APPLY_MAC_ARCH: 'bounded',
-  RUST_GOG_INSTALL: 'unbounded',
-  RUST_GOG_UPDATE: 'unbounded',
   RUST_GOG_REPAIR: 'unbounded',
-  RUST_GOG_SYNC_SAVES: 'unbounded',
-  RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded'
+  RUST_GOG_SYNC_SAVES: 'unbounded'
 }
 
 /** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
@@ -353,9 +357,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     // 98.2-20: 12 -> 11, the move channel is retired (the move is native).
     // 98.2-22: 11 -> 10, the update-list channel is retired (the update check is native).
     // 98.2-23: 10 -> 9, the cache clear channel is retired (Clear Cache is native).
-    expect(WIRE.size).toBeGreaterThanOrEqual(9)
+    // 98.3-15: 9 -> 5, `gog_install`, `gog_update`, `gog_apply_mac_arch` and `gog_redist_queue_element` retired.
+    expect(WIRE.size).toBeGreaterThanOrEqual(5)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(9)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(5)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

@@ -152,10 +152,8 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_REPAIR: 'unbounded',
   RUST_LEGENDARY_GET_INSTALL_INFO: 'unbounded',
   RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
-  RUST_LEGENDARY_INSTALL: 'unbounded',
   RUST_LEGENDARY_IS_LOGGED_IN: 'bounded',
-  RUST_LEGENDARY_LIBRARY_SNAPSHOT: 'bounded',
-  RUST_LEGENDARY_UPDATE: 'unbounded'
+  RUST_LEGENDARY_LIBRARY_SNAPSHOT: 'bounded'
 }
 
 /**
@@ -192,7 +190,10 @@ const IN_PROCESS_ONLY_OPS: readonly string[] = [
   'legendary_library_init',
   // 98.2-23: clearCache is native; `clear_cache_native.rs` calls both ops in process.
   'legendary_clear_cache',
-  'legendary_cleanup'
+  'legendary_cleanup',
+  // 98.3-15: the download queue runs the install and the update in process (`downloads_runners.rs`); their channels are retired.
+  'legendary_install',
+  'legendary_update'
 ]
 
 const OPS = extractConst(libRs, 'OPS')
@@ -208,10 +209,10 @@ describe('legendary channel parity (91-19, D-12)', () => {
     )
     expect(CLI_ONLY.length).toBeGreaterThanOrEqual(1)
     expect([...WIRE.values()]).toEqual(
-      expect.arrayContaining(['legendary_install', 'legendary_update'])
+      expect.arrayContaining(['legendary_repair', 'legendary_sync_saves'])
     )
     expect(ARMS).toEqual(
-      expect.arrayContaining(['legendary_install', 'legendary_update'])
+      expect.arrayContaining(['legendary_repair', 'legendary_sync_saves'])
     )
     expect(() => extractConst('nothing here', 'OPS')).toThrow('OPS not found')
     expect(() => extractWireNames({ RUST_OTHER: 'x' })).toThrow(
@@ -334,16 +335,18 @@ describe('legendary channel parity (91-19, D-12)', () => {
   it('removing an arm from a copy of the router makes the comparison go red', () => {
     const without = routerRs
       .split('\n')
-      .filter((line) => !line.includes('RustInvokeChannel::LegendaryUpdate'))
+      .filter(
+        (line) => !line.includes('RustInvokeChannel::LegendaryIsLoggedIn')
+      )
       .join('\n')
-    expect([...extractArms(without)].sort()).not.toEqual([...OPS].sort())
+    expect([...extractArms(without)].sort()).not.toEqual([...ARMS].sort())
     // An arm that no longer calls its handler is not counted as one.
     const hollow = routerRs.replace(
-      /RustInvokeChannel::LegendaryInstall\s*=>\s*legendary_dispatch::rpc_legendary_install\(args\)/,
-      'RustInvokeChannel::LegendaryInstall => Ok(Value::Null)'
+      /RustInvokeChannel::LegendaryIsLoggedIn\s*=>\s*\{?\s*legendary_dispatch::rpc_legendary_is_logged_in\(args\)\s*\}?/,
+      'RustInvokeChannel::LegendaryIsLoggedIn => Ok(Value::Null)'
     )
     expect(hollow).not.toEqual(routerRs)
-    expect([...extractArms(hollow)].sort()).not.toEqual([...OPS].sort())
+    expect([...extractArms(hollow)].sort()).not.toEqual([...ARMS].sort())
     expect(extractLegendaryVariants(hollow)).not.toEqual(
       [...extractArms(hollow)].sort()
     )

@@ -680,10 +680,15 @@ fn run_op(channel: &str, args: &[Value]) -> Result<Value, String> {
     out
 }
 
-/// `steaminstall_handoff`: the setting-OFF hand-off to Steam (bounded by its own poll).
-pub(crate) fn rpc_steaminstall_handoff(args: &[Value]) -> Result<Value, String> {
-    SteaminstallHandoffArgs::from_args(args)?;
-    run_op("steaminstall_handoff", args)
+/// `steaminstall_update_prompt_plan` run in process for the launch gate (98.3-15: no wire reaches it any more): the pre-launch
+/// update prompt's decision. The crate op re-decodes `args` strictly, as the wrapper's generated Args did.
+pub(crate) fn update_prompt_plan_op(args: &[Value]) -> Result<Value, String> {
+    run_op("steaminstall_update_prompt_plan", args)
+}
+
+/// `steaminstall_update_prompt_answer` run in process for the launch gate: records the prompt's answer.
+pub(crate) fn update_prompt_answer_op(args: &[Value]) -> Result<Value, String> {
+    run_op("steaminstall_update_prompt_answer", args)
 }
 
 /// `steaminstall_cancel`: cancels the app's install run and its cancellable ops.
@@ -692,52 +697,10 @@ pub(crate) fn rpc_steaminstall_cancel(args: &[Value]) -> Result<Value, String> {
     run_op("steaminstall_cancel", args)
 }
 
-/// `steaminstall_resume`: resumes an interrupted native install (runs a depot verify job).
-pub(crate) fn rpc_steaminstall_resume(args: &[Value]) -> Result<Value, String> {
-    SteaminstallResumeArgs::from_args(args)?;
-    run_op("steaminstall_resume", args)
-}
-
-/// `steaminstall_delete_cancelled`: deletes the partial install a cancelled download left.
-pub(crate) fn rpc_steaminstall_delete_cancelled(args: &[Value]) -> Result<Value, String> {
-    SteaminstallDeleteCancelledArgs::from_args(args)?;
-    run_op("steaminstall_delete_cancelled", args)
-}
-
-/// `steaminstall_queue_head_installed`: whether the queue head is already a current full install.
-pub(crate) fn rpc_steaminstall_queue_head_installed(args: &[Value]) -> Result<Value, String> {
-    SteaminstallQueueHeadInstalledArgs::from_args(args)?;
-    run_op("steaminstall_queue_head_installed", args)
-}
-
 /// `steaminstall_detect_updates`: one update-detection pass.
 pub(crate) fn rpc_steaminstall_detect_updates(args: &[Value]) -> Result<Value, String> {
     SteaminstallDetectUpdatesArgs::from_args(args)?;
     run_op("steaminstall_detect_updates", args)
-}
-
-/// `steaminstall_update_native`: updates a Steam-registered game through the native client.
-pub(crate) fn rpc_steaminstall_update_native(args: &[Value]) -> Result<Value, String> {
-    SteaminstallUpdateNativeArgs::from_args(args)?;
-    run_op("steaminstall_update_native", args)
-}
-
-/// `steaminstall_update_prompt_plan`: the pre-launch update prompt's decision.
-pub(crate) fn rpc_steaminstall_update_prompt_plan(args: &[Value]) -> Result<Value, String> {
-    SteaminstallUpdatePromptPlanArgs::from_args(args)?;
-    run_op("steaminstall_update_prompt_plan", args)
-}
-
-/// `steaminstall_update_prompt_answer`: records the prompt's answer.
-pub(crate) fn rpc_steaminstall_update_prompt_answer(args: &[Value]) -> Result<Value, String> {
-    SteaminstallUpdatePromptAnswerArgs::from_args(args)?;
-    run_op("steaminstall_update_prompt_answer", args)
-}
-
-/// `steaminstall_uninstall_native`: one native-root uninstall.
-pub(crate) fn rpc_steaminstall_uninstall_native(args: &[Value]) -> Result<Value, String> {
-    SteaminstallUninstallNativeArgs::from_args(args)?;
-    run_op("steaminstall_uninstall_native", args)
 }
 
 /// `steaminstall_validate`: verifies a Steam-registered game through Steam.
@@ -756,18 +719,6 @@ pub(crate) fn rpc_steaminstall_helper_request(args: &[Value]) -> Result<Value, S
 pub(crate) fn rpc_steaminstall_library_targets(args: &[Value]) -> Result<Value, String> {
     SteaminstallLibraryTargetsArgs::from_args(args)?;
     run_op("steaminstall_library_targets", args)
-}
-
-/// `steaminstall_read_acf_installdir`: an app's ACF installdir.
-pub(crate) fn rpc_steaminstall_read_acf_installdir(args: &[Value]) -> Result<Value, String> {
-    SteaminstallReadAcfInstalldirArgs::from_args(args)?;
-    run_op("steaminstall_read_acf_installdir", args)
-}
-
-/// `steaminstall_prescreen`: the bridge's steam_api prescreen.
-pub(crate) fn rpc_steaminstall_prescreen(args: &[Value]) -> Result<Value, String> {
-    SteaminstallPrescreenArgs::from_args(args)?;
-    run_op("steaminstall_prescreen", args)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1513,63 +1464,11 @@ pub(crate) mod tests {
     /// One handler.
     type Rpc = fn(&[Value]) -> Result<Value, String>;
 
-    fn depot_opts() -> Value {
-        json!({ "os": "windows", "targetSteamappsDir": "/b/steamapps", "installdir": "Game" })
-    }
-
     /// Every channel's handler with a payload its generated Args accept.
     fn every_channel() -> Vec<(&'static str, Rpc, Vec<Value>)> {
         let app = || vec![json!({ "appId": "70" })];
-        let acf = || vec![json!({ "steamappsDir": "/s/steamapps", "appId": "70" })];
         vec![
             ("steaminstall_cancel", rpc_steaminstall_cancel, app()),
-            (
-                "steaminstall_delete_cancelled",
-                rpc_steaminstall_delete_cancelled,
-                vec![json!({ "appId": "70", "knownInstalls": null, "protectedRoots": [] })],
-            ),
-            ("steaminstall_handoff", rpc_steaminstall_handoff, app()),
-            (
-                "steaminstall_prescreen",
-                rpc_steaminstall_prescreen,
-                vec![json!({ "appId": "70", "opts": depot_opts() })],
-            ),
-            (
-                "steaminstall_queue_head_installed",
-                rpc_steaminstall_queue_head_installed,
-                vec![json!({ "appId": "70", "params": { "path": "/x" } })],
-            ),
-            (
-                "steaminstall_read_acf_installdir",
-                rpc_steaminstall_read_acf_installdir,
-                acf(),
-            ),
-            ("steaminstall_resume", rpc_steaminstall_resume, app()),
-            (
-                "steaminstall_uninstall_native",
-                rpc_steaminstall_uninstall_native,
-                vec![json!({ "appId": "70", "mode": "direct", "roots": { "steamRoot": "/s" } })],
-            ),
-            (
-                "steaminstall_update_native",
-                rpc_steaminstall_update_native,
-                app(),
-            ),
-            (
-                "steaminstall_update_prompt_answer",
-                rpc_steaminstall_update_prompt_answer,
-                vec![json!({ "appId": "70", "targetBuild": "12", "answer": "play-anyway" })],
-            ),
-            (
-                "steaminstall_update_prompt_plan",
-                rpc_steaminstall_update_prompt_plan,
-                vec![json!({
-                    "appId": "70",
-                    "inFlight": false,
-                    "queuedUpdate": false,
-                    "queueRunning": false,
-                })],
-            ),
             ("steaminstall_validate", rpc_steaminstall_validate, app()),
         ]
     }
@@ -1630,40 +1529,11 @@ pub(crate) mod tests {
         set_op_env(Some(fixed_env()));
         let bad = |name: &str| Err(format!("{name}:bad-args"));
         on_plain_thread(move || {
-            // Answers that need no port: the crate's own words, passed through unchanged.
-            assert_eq!(
-                rpc_steaminstall_update_prompt_answer(&[json!({
-                    "appId": "70",
-                    "targetBuild": "12",
-                    "answer": "play-anyway",
-                })]),
-                Ok(json!({ "kind": "launch" }))
-            );
-            // An absolute directory on this host: a `/`-rooted path is not absolute on Windows.
-            let steamapps = if cfg!(windows) {
-                "C:/nonexistent-home/steamapps"
-            } else {
-                "/nonexistent-home/steamapps"
-            };
-            assert_eq!(
-                rpc_steaminstall_read_acf_installdir(&[json!({
-                    "steamappsDir": steamapps,
-                    "appId": "70",
-                })]),
-                Ok(Value::Null)
-            );
             assert_eq!(
                 rpc_steaminstall_cancel(&[json!({ "appId": "70" })]),
                 Ok(json!(false))
             );
             // What the generated Args let through and the crate refuses.
-            assert_eq!(
-                rpc_steaminstall_read_acf_installdir(&[json!({
-                    "steamappsDir": "relative/steamapps",
-                    "appId": "70",
-                })]),
-                bad("steaminstall_read_acf_installdir")
-            );
             assert_eq!(
                 rpc_steaminstall_helper_request(&[json!({
                     "kind": "install",
@@ -1675,20 +1545,6 @@ pub(crate) mod tests {
             assert_eq!(
                 rpc_steaminstall_helper_request(&[json!({ "kind": "move", "appId": "70" })]),
                 bad("steaminstall_helper_request")
-            );
-            let mut opts = depot_opts();
-            opts["extra"] = json!(1);
-            assert_eq!(
-                rpc_steaminstall_prescreen(&[json!({ "appId": "70", "opts": opts })]),
-                bad("steaminstall_prescreen")
-            );
-            assert_eq!(
-                rpc_steaminstall_uninstall_native(&[json!({
-                    "appId": "70",
-                    "mode": "direct",
-                    "roots": { "steamRoot": "/s", "extra": "/x" },
-                })]),
-                bad("steaminstall_uninstall_native")
             );
             assert_eq!(
                 rpc_steaminstall_library_targets(&[json!({})]),
@@ -1704,66 +1560,14 @@ pub(crate) mod tests {
     #[test]
     fn steaminstall_dispatch_path_bearing_args_redact_their_paths_in_debug() {
         let secret = "/secret/path";
-        let opts = json!({
-            "os": "windows",
-            "targetSteamappsDir": secret,
-            "installdir": "Game",
-            "defaultSteamPath": secret,
-        });
-        let shown: Vec<String> = vec![
-            format!(
-                "{:?}",
-                SteaminstallHandoffArgs::from_args(&[json!({ "appId": "70", "path": secret })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallDeleteCancelledArgs::from_args(&[json!({
-                    "appId": "70",
-                    "knownInstalls": [{ "key": "gog:1", "path": secret }],
-                    "protectedRoots": [secret],
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallQueueHeadInstalledArgs::from_args(&[json!({
-                    "appId": "70",
-                    "params": { "path": secret },
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallUninstallNativeArgs::from_args(&[json!({
-                    "appId": "70",
-                    "mode": "gamelib",
-                    "roots": {
-                        "steamRoot": secret,
-                        "bottleSteamappsRoot": secret,
-                        "bridgeSteamappsRoot": secret,
-                    },
-                    "knownInstalls": [{ "key": "gog:1", "path": secret }],
-                    "protectedRoots": [secret],
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallHelperRequestArgs::from_args(&[json!({
-                    "kind": "move",
-                    "appId": "70",
-                    "libraryPath": secret,
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallReadAcfInstalldirArgs::from_args(&[json!({
-                    "steamappsDir": secret,
-                    "appId": "70",
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallPrescreenArgs::from_args(&[json!({ "appId": "70", "opts": opts })])
-            ),
-        ];
+        let shown: Vec<String> = vec![format!(
+            "{:?}",
+            SteaminstallHelperRequestArgs::from_args(&[json!({
+                "kind": "move",
+                "appId": "70",
+                "libraryPath": secret,
+            })])
+        )];
         for line in shown {
             assert!(line.starts_with("Ok("), "{line}");
             assert!(!line.contains(secret), "{line}");

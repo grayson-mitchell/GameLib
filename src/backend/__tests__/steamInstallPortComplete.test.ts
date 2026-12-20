@@ -376,7 +376,7 @@ describe('steam install port complete (Phase 90.1 SC2, SC4)', () => {
       /\bDepot(JobRun|JobCancel|Finalize|ManifestSummary)\b/
     )
     // Anti-vacuity: the file is the contract, with the kept steaminstall channels in it.
-    expect(contract).toContain('"steaminstall_handoff"')
+    expect(contract).toContain('"steamlaunch_play"')
     expect(contract).toContain('"steaminstall_cancel"')
   })
 

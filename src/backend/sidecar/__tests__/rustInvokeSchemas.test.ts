@@ -48,22 +48,11 @@ import {
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   RUST_STEAMINSTALL_CHANNELS,
   RUST_STEAMINSTALL_CANCEL,
-  RUST_STEAMINSTALL_DELETE_CANCELLED,
-  RUST_STEAMINSTALL_HANDOFF,
-  RUST_STEAMINSTALL_PRESCREEN,
-  RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
-  RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
-  RUST_STEAMINSTALL_RESUME,
-  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
-  RUST_STEAMINSTALL_UPDATE_NATIVE,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
   RUST_STEAMLAUNCH_CHANNELS,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_STOP,
   RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMSVC_CHANNELS,
@@ -250,7 +239,8 @@ describe('rustInvokeArgs', () => {
     // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache wires retired (Clear Cache is native). Measured 182.
     // 98.3-07 (2026-12-21): 182 -> 181, downloads_run_settled retired with the hand-off. Measured 181.
     // 98.3-12 (2026-12-21): 181 -> 180, app_uninstall retired (the 32-bit recovery is the shell's). Measured 180.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(180)
+    // 98.3-15 (2026-12-21): 180 -> 160, the twenty wires 98.3 owned since Phase 98 retired. Measured 160.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(160)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -677,18 +667,14 @@ describe('rustInvokeArgs', () => {
     })
 
     // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify channels retired. 96.4-06: 17 -> 16, steaminstall_install retired.
-    it('has twelve channels', () => {
+    it('has two channels', () => {
+      // 98.3-15 (2026-12-21): 12 -> 2, ten hand-off, install and update channels retired (the shell runs the ops in process).
       // 97.3-17: 16 -> 15, steaminstall_select_files retired (its one caller was deleted in 97.3-14).
       // 98.2-20 (2026-12-20): 15 -> 13, steaminstall_helper_request and steaminstall_library_targets retired.
       // 98.2-22 (2026-12-20): 13 -> 12, steaminstall_detect_updates retired.
-      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(12)
+      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(2)
     })
 
-    const opts = {
-      os: 'windows',
-      targetSteamappsDir: '/b/steamapps',
-      installdir: 'Game'
-    }
     const app = { appId: '70' }
     // One valid payload and the drift each channel refuses.
     const CASES: [
@@ -697,79 +683,6 @@ describe('rustInvokeArgs', () => {
       unknown[][]
     ][] = [
       [RUST_STEAMINSTALL_CANCEL, [app], [[{ appId: 70 }], [{ ...app, x: 1 }]]],
-      [
-        RUST_STEAMINSTALL_DELETE_CANCELLED,
-        [
-          {
-            ...app,
-            knownInstalls: [{ key: 'gog:1', path: '/g', title: 'G' }],
-            protectedRoots: ['/p']
-          }
-        ],
-        [
-          [{ ...app, knownInstalls: [{ key: 'gog:1' }] }],
-          [{ ...app, knownInstalls: [{ key: 'k', path: '/g', x: 1 }] }],
-          [{ ...app, protectedRoots: ['x'.repeat(65537)] }]
-        ]
-      ],
-      [
-        RUST_STEAMINSTALL_HANDOFF,
-        [{ ...app, experimentalInstallApp: true, path: '/lib' }],
-        [[{ ...app, experimentalInstallApp: 'yes' }], [{ ...app, x: 1 }]]
-      ],
-      [
-        RUST_STEAMINSTALL_PRESCREEN,
-        [{ ...app, opts }],
-        [[{ ...app, opts: { os: 'windows' } }]]
-      ],
-      [
-        RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
-        [{ ...app, params: { path: '/x', platformToInstall: 'Mac' } }],
-        [[{ ...app, x: 1 }]]
-      ],
-      [
-        RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
-        [{ steamappsDir: '/s/steamapps', ...app }],
-        [[{ ...app }], [{ steamappsDir: '/s', ...app, x: 1 }]]
-      ],
-      [RUST_STEAMINSTALL_RESUME, [app], [[{}]]],
-      [
-        RUST_STEAMINSTALL_UNINSTALL_NATIVE,
-        [
-          {
-            ...app,
-            mode: 'gamelib',
-            roots: {
-              steamRoot: '/s',
-              bottleSteamappsRoot: null,
-              bridgeSteamappsRoot: '/b'
-            },
-            bridgeAuthoritative: false,
-            knownInstalls: null,
-            protectedRoots: []
-          }
-        ],
-        [
-          [{ ...app, mode: 'nuke', roots: { steamRoot: '/s' } }],
-          [{ ...app, mode: 'direct', roots: { steamRoot: '/s', x: 1 } }],
-          [{ ...app, mode: 'direct' }]
-        ]
-      ],
-      [
-        RUST_STEAMINSTALL_UPDATE_NATIVE,
-        [{ ...app, experimentalInstallApp: false }],
-        [[{ ...app, x: 1 }]]
-      ],
-      [
-        RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
-        [{ ...app, targetBuild: '12', answer: 'dont-ask-again' }],
-        [[{ ...app, targetBuild: '12', answer: 'later' }]]
-      ],
-      [
-        RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
-        [{ ...app, inFlight: false, queuedUpdate: true, queueRunning: false }],
-        [[{ ...app, inFlight: false }]]
-      ],
       [RUST_STEAMINSTALL_VALIDATE, [app], [[{ ...app, wait: true }]]]
     ]
 
@@ -861,30 +774,6 @@ describe('rustInvokeArgs', () => {
           [{ appId: '70', unattended: 'yes' }],
           [{ appId: '70', unattended: true, optInDlc: [71] }],
           [{ appId: '70', unattended: true, steamOptInDlc: ['71'] }]
-        ]
-      ],
-      [
-        RUST_STEAMLAUNCH_ROUTE,
-        [
-          ...[
-            'launch',
-            'bridge-launch',
-            'install',
-            'uninstall',
-            'update',
-            'repair',
-            'move',
-            'bridge-route',
-            'bottle-eligible',
-            'is-native'
-          ].map((op) => [{ appId: '70', op }]),
-          [{ appId: '70', op: 'bridge-route', windowsBuildChosen: true }]
-        ],
-        [
-          [{ appId: '70' }],
-          [{ appId: '70', op: 'teleport' }],
-          [{ appId: '70', op: 'launch', windowsBuildChosen: 'yes' }],
-          [{ appId: '70', op: 'launch', extra: 1 }]
         ]
       ]
     ]
