@@ -34,7 +34,7 @@ use crate::direct::{
     self, DirectHost, DirectLaunchKind, DirectLaunchOutcome, DirectLaunchVerdict, Verdict,
 };
 use crate::enrich::Enricher;
-use crate::ports::{EndOnDrop, FlightBegin, LaunchCtx, SpawnRequest};
+use crate::ports::{EndOnDrop, FlightBegin, LaunchCtx, SpawnOutput, SpawnRequest};
 use crate::route::{self, LaunchRoute, RouteHost};
 use crate::watch::{self, WatchHost, WatchOptions};
 
@@ -597,7 +597,11 @@ fn native(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String>
         PlayGate::OpenedSteam | PlayGate::Refused => return Ok(Ran::Done(false)),
         PlayGate::Proceed => {}
     }
-    open_in_background(ctx, &url);
+    // 90.5-06 todo 21: an open that failed to start launches nothing, so no watch waits on it.
+    if !open_in_background(ctx, &url) {
+        send_launch_done(ctx, app_id);
+        return Ok(Ran::Done(false));
+    }
     // The launch answers only once the watch has decided on `launching` (quick 261119-p3z).
     host.terminals.launch_watch(ctx, app_id);
     Ok(Ran::Done(true))
@@ -623,21 +627,37 @@ pub fn protocol_url(platform: &str, app_id: &str) -> Option<String> {
 }
 
 /// `openExternal(url, { activate: false })`: macOS spawns a detached `/usr/bin/open -g <url>` helper
-/// (Steam is not brought forward), the other hosts hand the URL to the Rust opener. Fire and forget, as
-/// the TS was: a failure is logged and never fails the launch.
-fn open_in_background(ctx: &LaunchCtx, url: &str) {
+/// (Steam is not brought forward), the other hosts hand the URL to the Rust opener. Answers whether the
+/// open started: the TS fired and forgot, but a helper that cannot spawn or exits non-zero launched
+/// nothing, so the launch must not report one (90.5-06 todo 21). A failure is logged, never with the URL.
+fn open_in_background(ctx: &LaunchCtx, url: &str) -> bool {
     if ctx.platform == "darwin" {
         let out = ctx.spawner.spawn(SpawnRequest::helper_detached(
             OPEN_LABEL,
             vec![MAC_OPENER.to_string(), "-g".to_string(), url.to_string()],
         ));
-        if !out.stderr.is_empty() {
+        let started = background_open_started(&out);
+        if !started {
             log::warn!("[host] openExternal: background open failed");
         }
-        return;
+        return started;
     }
-    if let Err(reason) = ctx.opener.open(url) {
-        log::warn!("[host] openExternal: could not open a steam: URL: {reason}");
+    match ctx.opener.open(url) {
+        Ok(_) => true,
+        Err(reason) => {
+            log::warn!("[host] openExternal: could not open a steam: URL: {reason}");
+            false
+        }
+    }
+}
+
+/// Whether the detached `open -g` started. A non-zero `code` is a failed open even with an empty `stderr`;
+/// no `code` with a non-empty `stderr` is the spawner's did-not-run shape; anything else (a zero exit, or a
+/// helper still running at the spawner's start wait) started.
+fn background_open_started(out: &SpawnOutput) -> bool {
+    match out.code {
+        Some(code) => code == 0,
+        None => out.stderr.is_empty(),
     }
 }
 
@@ -670,6 +690,22 @@ fn add_recent(ctx: &LaunchCtx, app_id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_background_open_fails_on_a_spawn_failure_or_a_non_zero_exit() {
+        let output = |code: Option<i32>, stderr: &str| SpawnOutput {
+            code,
+            stderr: stderr.to_string(),
+            ..SpawnOutput::default()
+        };
+        assert!(!background_open_started(&output(
+            None,
+            "steamlaunch:spawn-failed"
+        )));
+        assert!(!background_open_started(&output(Some(1), "")));
+        assert!(background_open_started(&output(Some(0), "")));
+        assert!(background_open_started(&SpawnOutput::default()));
+    }
 
     #[test]
     fn play_protocol_url_is_per_os_and_digits_only() {

@@ -790,6 +790,14 @@ fn mac_native_rungameid() {
     one("launch--mac-native-rungameid");
 }
 
+/// 90.5-06 todo 21: a macOS native Play whose background `open -g` exits non-zero (with no stderr) launches
+/// nothing: the `done` frame goes out, no watch starts, the recent game is not written and the Play answers
+/// `false`. No TypeScript recording; the case is a hand-edited copy of the tracer.
+#[test]
+fn a_failed_background_open_answers_false_and_starts_no_watch() {
+    one("launch--mac-native-rungameid-open-fails");
+}
+
 /// Probe STM-02-p3d: a second Play joins the first (one launch, one notice).
 #[test]
 fn second_press_joins_and_is_told_once() {

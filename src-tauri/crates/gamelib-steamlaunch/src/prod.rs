@@ -108,6 +108,10 @@ pub const SPAWN_FAILED: &str = "steamlaunch:spawn-failed";
 /// How long a [`SpawnWait::Detached`] helper may run before it is ended. Only `open -g` is detached
 /// today, which hands the URL to the OS and exits at once.
 pub const DETACHED_BOUND: Duration = Duration::from_secs(30);
+/// How long Play waits to learn whether a [`SpawnWait::Detached`] helper started (90.5-06 todo 21). A
+/// spawn error, or an exit that is not zero, inside it answers as a failure; a helper still running at the
+/// bound is treated as started and keeps running (to [`DETACHED_BOUND`]) behind the answer.
+pub const DETACHED_START_WAIT: Duration = Duration::from_secs(2);
 /// The capture cap on one helper's stdout and on its stderr (a `ps -A -ww` on a busy host is well
 /// under it).
 pub const HELPER_MAX_BUFFER: usize = 4 * 1024 * 1024;
@@ -421,6 +425,29 @@ fn did_not_run(req: &SpawnRequest, reason: &str) -> SpawnOutput {
     spawn_failure(reason)
 }
 
+/// What a detached helper that ended inside [`DETACHED_START_WAIT`] answers. A program that could not be
+/// spawned (no code, no signal, not cancelled or timed out) answers the spawner's did-not-run shape; a
+/// non-zero exit answers its code and stderr; anything else (a zero exit, a signal, a cancelled or timed
+/// out run) answers as started. Never logs argv or stderr (T-90.2-72, T-90.5-14).
+fn detached_answer(label: &str, out: gamelib_core::process::SpecOutput) -> SpawnOutput {
+    match out.code {
+        None if out.signal.is_none() && !out.cancelled && !out.timed_out => {
+            log::warn!("steamlaunch: helper {label} did not run: {SPAWN_FAILED}");
+            spawn_failure(SPAWN_FAILED)
+        }
+        Some(code) if code != 0 => {
+            log::warn!("steamlaunch: helper {label} exited with code {code}");
+            SpawnOutput {
+                code: Some(code),
+                stdout: String::new(),
+                stderr: out.stderr,
+                timed_out: false,
+            }
+        }
+        _ => SpawnOutput::default(),
+    }
+}
+
 impl ProcSpawn for ProcSpawner {
     fn spawn(&self, req: SpawnRequest) -> SpawnOutput {
         if req.class != SpawnClass::Helper {
@@ -447,23 +474,30 @@ impl ProcSpawn for ProcSpawner {
                 };
                 let registrant = self.shutdown.register("steamlaunch-detached-helper");
                 let label = req.label;
+                // The thread reports what the spawn came to; the one slot never blocks its send, so a
+                // thread whose caller has stopped waiting just ends.
+                let (outcome, started_at) = mpsc::sync_channel::<SpawnOutput>(1);
                 let started = std::thread::Builder::new()
                     .name("steamlaunch-helper".into())
                     .spawn(move || {
                         let _registrant = registrant;
-                        match block_on_local(SpecProcRunner.run(spec, None)) {
-                            Ok(out) if out.code.is_none() && !out.cancelled => {
-                                log::warn!("a detached Steam helper did not exit cleanly");
-                            }
-                            Ok(_) => {}
+                        let answer = match block_on_local(SpecProcRunner.run(spec, None)) {
+                            Ok(out) => detached_answer(label, out),
                             Err(reason) => {
                                 log::warn!("steamlaunch: helper {label} did not run: {reason}");
+                                spawn_failure(SPAWN_FAILED)
                             }
-                        }
+                        };
+                        let _ = outcome.send(answer);
                     });
-                match started {
-                    Ok(_) => SpawnOutput::default(),
-                    Err(_) => did_not_run(&req, SPAWN_FAILED),
+                if started.is_err() {
+                    return did_not_run(&req, SPAWN_FAILED);
+                }
+                match started_at.recv_timeout(DETACHED_START_WAIT) {
+                    Ok(answer) => answer,
+                    Err(mpsc::RecvTimeoutError::Timeout) => SpawnOutput::default(),
+                    // The thread ended without answering (it panicked): nothing is known to have started.
+                    Err(mpsc::RecvTimeoutError::Disconnected) => did_not_run(&req, SPAWN_FAILED),
                 }
             }
         }
@@ -1223,6 +1257,69 @@ mod tests {
         assert_eq!(out.code, Some(0));
         assert_eq!(out.stdout.trim(), "hello");
         assert!(!out.timed_out);
+    }
+
+    /// 90.5-06 todo 21: a detached helper whose program cannot be spawned answers the spawn-failed shape
+    /// inside the start wait, not a default output.
+    #[cfg(unix)]
+    #[test]
+    fn a_detached_helper_that_cannot_spawn_answers_spawn_failed() {
+        let shutdown = Shutdown::new();
+        let start = Instant::now();
+        let out = ProcSpawner::new(shutdown.clone()).spawn(SpawnRequest::helper_detached(
+            "steamlaunch-test",
+            vec!["/nonexistent/gamelib-steamlaunch-test-helper".into()],
+        ));
+        assert!(start.elapsed() < DETACHED_START_WAIT);
+        assert_eq!(out.code, None);
+        assert_eq!(out.stderr, SPAWN_FAILED);
+        shutdown.token().cancel();
+    }
+
+    /// A detached helper that exits non-zero inside the start wait answers its code; a zero exit answers as
+    /// started (no code, empty stderr).
+    #[cfg(unix)]
+    #[test]
+    fn a_detached_helper_that_exits_non_zero_answers_its_code() {
+        let shutdown = Shutdown::new();
+        let spawner = ProcSpawner::new(shutdown.clone());
+        let out = spawner.spawn(SpawnRequest::helper_detached(
+            "steamlaunch-test",
+            vec!["/bin/sh".into(), "-c".into(), "exit 3".into()],
+        ));
+        assert_eq!(out.code, Some(3), "stderr: {}", out.stderr);
+        let out = spawner.spawn(SpawnRequest::helper_detached(
+            "steamlaunch-test",
+            vec!["/bin/sh".into(), "-c".into(), "exit 0".into()],
+        ));
+        assert_eq!(out.code, None);
+        assert!(out.stderr.is_empty(), "stderr: {}", out.stderr);
+        shutdown.token().cancel();
+    }
+
+    /// A detached helper still running at the bound answers as started, after the wait and not much more.
+    #[cfg(unix)]
+    #[test]
+    fn a_detached_helper_still_running_at_the_bound_answers_started() {
+        let shutdown = Shutdown::new();
+        let start = Instant::now();
+        let out = ProcSpawner::new(shutdown.clone()).spawn(SpawnRequest::helper_detached(
+            "steamlaunch-test",
+            vec!["/bin/sleep".into(), "30".into()],
+        ));
+        let waited = start.elapsed();
+        // Ends the sleep so the test leaves no helper behind.
+        shutdown.token().cancel();
+        assert_eq!(out.code, None);
+        assert!(out.stderr.is_empty(), "stderr: {}", out.stderr);
+        assert!(
+            waited >= DETACHED_START_WAIT - Duration::from_millis(100),
+            "{waited:?}"
+        );
+        assert!(
+            waited < DETACHED_START_WAIT + Duration::from_secs(3),
+            "{waited:?}"
+        );
     }
 
     #[test]
