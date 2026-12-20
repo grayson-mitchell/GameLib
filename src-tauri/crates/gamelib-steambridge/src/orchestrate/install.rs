@@ -25,7 +25,7 @@ use gamelib_steaminstall::install::{result_for_refusal, USER_INSTALL};
 
 use gamelib_engine::engines::NonCrossoverEngine;
 
-use super::cancel::Run;
+use super::cancel::{HookGuard, Run};
 use super::joined::{joined, Joined};
 use super::ports::{EngineDownload, LeaseAnswer, RemovalRead};
 use super::provision::{provision_for_install, setup_required, InstallEngine, Provisioned, Stop};
@@ -49,7 +49,7 @@ pub(super) fn abort() -> Value {
 }
 
 /// The generic install failure, with a retry: what an op that did not answer, or answered nothing readable, reads.
-fn generic(ctx: &OrchestrateCtx) -> Value {
+pub(super) fn generic(ctx: &OrchestrateCtx) -> Value {
     let classified = classify_copy(GENERIC, &ctx.catalog);
     json!({ "status": "error", "error": classified.message, "errorAction": classified.action })
 }
@@ -220,14 +220,7 @@ async fn discard(ctx: &OrchestrateCtx, app_id: &str, bottle: &str) {
 /// and the tracked ops for as long as it lasts.
 async fn flight(terminal: &mut Terminal<'_>, run: &Run, op: InstallArgs) -> Value {
     let (ctx, app_id) = (terminal.ctx, terminal.app_id);
-    let _depot = {
-        let (fan_out, app_id) = (ctx.fan_out.clone(), app_id.to_string());
-        run.on_cancel(move || fan_out.cancel_depot_run(&app_id))
-    };
-    let _tracked = {
-        let (fan_out, app_id) = (ctx.fan_out.clone(), app_id.to_string());
-        run.on_cancel(move || fan_out.cancel_tracked_ops(&app_id))
-    };
+    let _cancel = cancel_ops_on_cancel(ctx, run);
     terminal.owed = Owed::Finish;
     let (result, prefetch) = match ctx.ops.install(op, run.token().clone()).await {
         Ok(reply) => read_reply(&reply).unwrap_or_else(|| (generic(ctx), None)),
@@ -245,17 +238,7 @@ async fn flight(terminal: &mut Terminal<'_>, run: &Run, op: InstallArgs) -> Valu
             (result, None)
         }
     };
-    if let Some(prefetch) = prefetch {
-        // Best effort: the install already answered, and a failed fetch of Valve's components changes nothing.
-        let fetched = ctx
-            .ops
-            .drm_prefetch(app_id, &prefetch.drm_wrapper, &prefetch.ceg_markers)
-            .await;
-        match fetched {
-            Ok(reply) if reply["status"] != "error" => {}
-            _ => log::warn!("SteamGame: appId {app_id} valve-component prefetch failed"),
-        }
-    }
+    drm_tail(ctx, app_id, prefetch).await;
     let finished = ctx
         .ops
         .finish(FinishArgs {
@@ -270,25 +253,62 @@ async fn flight(terminal: &mut Terminal<'_>, run: &Run, op: InstallArgs) -> Valu
     result
 }
 
-/// The DRM prefetch an install reply asks for.
-struct Prefetch {
+/// A cancel of the run reaches the depot run and the tracked ops for as long as the guards live.
+pub(super) fn cancel_ops_on_cancel(ctx: &OrchestrateCtx, run: &Run) -> [HookGuard; 2] {
+    let depot = {
+        let (fan_out, app_id) = (ctx.fan_out.clone(), run.app_id().to_string());
+        run.on_cancel(move || fan_out.cancel_depot_run(&app_id))
+    };
+    let tracked = {
+        let (fan_out, app_id) = (ctx.fan_out.clone(), run.app_id().to_string());
+        run.on_cancel(move || fan_out.cancel_tracked_ops(&app_id))
+    };
+    [depot, tracked]
+}
+
+/// Runs the DRM prefetch an op's reply asks for. Best effort: the op already answered, and a failed fetch of
+/// Valve's components changes nothing.
+pub(super) async fn drm_tail(ctx: &OrchestrateCtx, app_id: &str, prefetch: Option<Prefetch>) {
+    let Some(prefetch) = prefetch else {
+        return;
+    };
+    let fetched = ctx
+        .ops
+        .drm_prefetch(app_id, &prefetch.drm_wrapper, &prefetch.ceg_markers)
+        .await;
+    match fetched {
+        Ok(reply) if reply["status"] != "error" => {}
+        _ => log::warn!("SteamGame: appId {app_id} valve-component prefetch failed"),
+    }
+}
+
+/// The DRM prefetch an op's reply asks for.
+pub(super) struct Prefetch {
     drm_wrapper: String,
     ceg_markers: Vec<String>,
 }
 
 /// The op's reply `{ result, drmPrefetch }`, `None` when it reads as neither. A prefetch comes only with `done`.
-fn read_reply(reply: &Value) -> Option<(Value, Option<Prefetch>)> {
-    let prefetch = reply.as_object()?.get("drmPrefetch")?;
+pub(super) fn read_reply(reply: &Value) -> Option<(Value, Option<Prefetch>)> {
+    let prefetch = read_prefetch(reply.as_object()?.get("drmPrefetch")?)?;
     let result = reply.get("result")?;
     let status = result.get("status")?.as_str()?;
     if !matches!(status, "done" | "error" | "abort") {
         return None;
     }
+    if prefetch.is_some() && status != "done" {
+        return None;
+    }
+    Some((result.clone(), prefetch))
+}
+
+/// A `drmPrefetch` member: `null`, or a SteamStub decision. `None` for any other shape.
+pub(super) fn read_prefetch(prefetch: &Value) -> Option<Option<Prefetch>> {
     if prefetch.is_null() {
-        return Some((result.clone(), None));
+        return Some(None);
     }
     let drm_wrapper = prefetch.get("drmWrapper")?.as_str()?;
-    if status != "done" || drm_wrapper != "steamstub" {
+    if drm_wrapper != "steamstub" {
         return None;
     }
     let ceg_markers = prefetch
@@ -301,11 +321,11 @@ fn read_reply(reply: &Value) -> Option<(Value, Option<Prefetch>)> {
         drm_wrapper: drm_wrapper.to_string(),
         ceg_markers,
     };
-    Some((result.clone(), Some(prefetch)))
+    Some(Some(prefetch))
 }
 
 /// The skip reason at the op's bound, in UTF-16 code units.
-fn capped(reason: &str) -> String {
+pub(super) fn capped(reason: &str) -> String {
     let mut units = 0;
     reason
         .chars()
@@ -347,7 +367,7 @@ async fn removal_facts(ctx: &OrchestrateCtx, app_id: &str) -> RemovalFacts {
 /// install goes on either way.
 ///
 /// The launch head's `engine_state_facts` is not asked: the TypeScript path recorded no engine state at install.
-async fn redist_settings(
+pub(super) async fn redist_settings(
     ctx: &OrchestrateCtx,
     run: &Run,
     bottle: &str,
