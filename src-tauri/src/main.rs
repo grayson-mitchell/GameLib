@@ -118,6 +118,7 @@ mod epic_embed_js_dialog;
 mod app_lifecycle;
 mod app_shell_native;
 mod art_scheme;
+mod bridge_orchestrator;
 mod clear_cache_native;
 mod clipboard;
 mod compat_native;
@@ -2546,6 +2547,7 @@ mod tests {
         "app_lifecycle.rs",
         "app_shell_native.rs",
         "art_scheme.rs",
+        "bridge_orchestrator.rs",
         "clear_cache_native.rs",
         "clipboard.rs",
         "compat_native.rs",
@@ -2667,6 +2669,7 @@ mod tests {
         include_str!("app_lifecycle.rs"),
         include_str!("app_shell_native.rs"),
         include_str!("art_scheme.rs"),
+        include_str!("bridge_orchestrator.rs"),
         include_str!("clear_cache_native.rs"),
         include_str!("clipboard.rs"),
         include_str!("compat_native.rs"),
