@@ -40,7 +40,7 @@ use gamelib_safety::wire::{Item, Known, Outcome, RemoveReply, Reply};
 use gamelib_shortcuts::game::{ShortcutGame, ShortcutSettings};
 use serde_json::{json, Map, Value};
 
-use crate::game_native::{parse_get_game_info, ProdReads, RunnerReads};
+use crate::game_native::{app_name_arg, parse_get_game_info, ProdReads, RunnerReads};
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::safety_dispatch::{
     census_all, census_over, inject_census_over, titles_over, CensusStores,
@@ -621,14 +621,20 @@ pub(crate) async fn uninstall_in_process(request: UninstallRequest) -> Result<()
 /// The path and code of an argument the `uninstall` channel refuses.
 type Rejection = (&'static str, &'static str);
 
+/// Whether an app name is a plain name: no path separator or NUL byte, not `.` or `..`. It goes into file names, so both
+/// decoders of an uninstall ask.
+fn is_plain_app_name(name: &str) -> bool {
+    !name.contains(['/', '\\', '\0']) && name != "." && name != ".."
+}
+
 /// Decodes `[appName, runner, shouldRemovePrefix, shouldRemoveSetting]`, strictly: the app name is a plain name (1 to
-/// 4096 UTF-16 units, no path separator or NUL byte, not `.` or `..`), the runner one of the five, both flags booleans.
+/// 4096 UTF-16 units, [`is_plain_app_name`]), the runner one of the five, both flags booleans.
 fn uninstall_channel_request(args: &[Value]) -> Result<UninstallRequest, Rejection> {
     if args.len() > 4 {
         return Err(("(args)", "too_big"));
     }
     let (app_name, runner) = parse_get_game_info(&args[..args.len().min(2)])?;
-    if app_name.contains(['/', '\\', '\0']) || app_name == "." || app_name == ".." {
+    if !is_plain_app_name(&app_name) {
         return Err(("0", "custom"));
     }
     let flag = |index: usize, path: &'static str| match args.get(index) {
@@ -673,8 +679,32 @@ pub(crate) fn uninstall(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture 
 // The recovery wire (temporary, 98.3 retires it)
 // ---------------------------------------------------------------------------------------------
 
-/// The request of an `app_uninstall` call; anything else is the fixed `app_uninstall:bad-args`.
+/// The members of the one `app_uninstall` object; any other is refused.
+const APP_UNINSTALL_MEMBERS: [&str; 4] = [
+    "appName",
+    "runner",
+    "shouldRemovePrefix",
+    "shouldRemoveSetting",
+];
+
+/// The request of an `app_uninstall` call, decoded as strictly as the renderer's `uninstall` (T-98.2-26, review IN-02):
+/// exactly one object with exactly those members, and a plain app name of 1 to 4096 UTF-16 units. Anything else is the
+/// fixed `app_uninstall:bad-args`. The generated decoder alone ignores extra arguments and unknown keys.
 fn app_uninstall_request(args: &[Value]) -> Result<UninstallRequest, String> {
+    let bad = || "app_uninstall:bad-args".to_string();
+    let [Value::Object(object)] = args else {
+        return Err(bad());
+    };
+    if object
+        .keys()
+        .any(|key| !APP_UNINSTALL_MEMBERS.contains(&key.as_str()))
+    {
+        return Err(bad());
+    }
+    let name = app_name_arg(object.get("appName")).map_err(|_| bad())?;
+    if !is_plain_app_name(&name) {
+        return Err(bad());
+    }
     let args = AppUninstallArgs::from_args(args)?;
     Ok(UninstallRequest {
         app_name: args.app_name,
@@ -1403,7 +1433,23 @@ mod tests {
         };
         let mut unknown_runner = whole.clone();
         unknown_runner["runner"] = json!("itch");
+        let with = |field: &str, value: Value| {
+            let mut request = whole.clone();
+            request[field] = value;
+            vec![request]
+        };
         for args in [
+            // T-98.2-26: one object with these four members and nothing else.
+            vec![whole.clone(), json!("again")],
+            with("trustRoot", json!("/")),
+            // IN-02: the app name the renderer's channel refuses is refused here too.
+            with("appName", json!("")),
+            with("appName", json!("a/b")),
+            with("appName", json!("a\\b")),
+            with("appName", json!("a\0b")),
+            with("appName", json!(".")),
+            with("appName", json!("..")),
+            with("appName", json!("a".repeat(4097))),
             vec![],
             vec![json!("g1")],
             vec![unknown_runner],
