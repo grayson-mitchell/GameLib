@@ -87,8 +87,10 @@ pub const NEXT_NOTICE_SEQ: &str = "steampoll_next_notice_seq";
 pub const ACF_READ_UPDATE: &str = "steampoll_acf_read_update";
 /// The notice a start failure pushes.
 pub const NOTICE_FAILED: &str = "direct-launch-failed";
-/// The notice an early exit pushes.
-pub const NOTICE_NEEDS_STEAM: &str = "direct-launch-needs-steam";
+/// The notice a Mac-native early exit pushes when nothing took the launch over (90.5-10, D-07): the
+/// frontend offers to play the game with Steam. Only the Mac-native direct launch sends it; the bridge keeps
+/// its own `direct-launch-needs-steam` toast (D-08).
+pub const NOTICE_EXIT_OFFER_PLAY: &str = "direct-launch-exit-offer-play";
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -1269,25 +1271,52 @@ fn declared_launcher(ctx: &LaunchCtx, install_path: &str) -> Option<LauncherRoot
     })
 }
 
-/// `reportDirectLaunchEarlyExit` for the Mac-native route: the line and the needs-Steam notice.
+/// `reportDirectLaunchEarlyExit` for the Mac-native route: the line and the offer to play. This is the
+/// at-once path (no follow host, or a follow that did not start); a follow pushes the same notice later
+/// through [`EarlyExitHooks::offer_play`].
 pub fn report_early_exit(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, elapsed_ms: u64) {
     log::info!(
-        "launch without Steam: appId {app_id} (kind mac-native) ended {elapsed_ms} ms after start, under the {DIRECT_LAUNCH_EARLY_EXIT_MS} ms early-exit window; it probably needs the Steam app"
+        "launch without Steam: appId {app_id} (kind mac-native) ended {elapsed_ms} ms after start, under the {DIRECT_LAUNCH_EARLY_EXIT_MS} ms early-exit window; offering to play with Steam"
     );
-    push_notice(ctx, host, app_id, NOTICE_NEEDS_STEAM);
+    push_notice(ctx, host, app_id, NOTICE_EXIT_OFFER_PLAY);
+}
+
+/// What an early exit hands the follow (90.5-10): the offer to play, called by the follow when nothing took
+/// the launch over. 90.5-12 adds the claim and takeover hooks beside it.
+pub struct EarlyExitHooks {
+    /// Pushes [`NOTICE_EXIT_OFFER_PLAY`] for the game.
+    pub offer_play: Box<dyn FnOnce() + Send + 'static>,
+}
+
+/// The hooks an early exit gives the follow for `app_id`.
+pub fn early_exit_hooks(
+    ctx: &LaunchCtx,
+    host: &Arc<DirectHost>,
+    app_id: &str,
+    elapsed_ms: u64,
+) -> EarlyExitHooks {
+    let ctx = ctx.clone();
+    let host = Arc::clone(host);
+    let app_id = app_id.to_string();
+    EarlyExitHooks {
+        offer_play: Box::new(move || report_early_exit(&ctx, &host, &app_id, elapsed_ms)),
+    }
 }
 
 /// `launchMacNativeWithoutSteam`: starts the plan's binary when it is inside the install folder and
 /// exists, in the plan's working folder when that is inside the install folder too, else the binary's
-/// own. `true` once it started: `playing` is sent then, and `done` when it ends, with the needs-Steam
-/// notice when it ended on its own inside [`DIRECT_LAUNCH_EARLY_EXIT_MS`]. `false` when it never did (a
+/// own. `true` once it started: `playing` is sent then, and `done` when it ends, with the offer to play
+/// ([`NOTICE_EXIT_OFFER_PLAY`]) when it ended on its own inside [`DIRECT_LAUNCH_EARLY_EXIT_MS`] and nothing
+/// took the launch over. `false` when it never did (a
 /// refusal or a failed spawn): no status frame is sent. The caller pushes the `direct-launch-failed`
 /// notice, and on a Play the funnel's own terminal `done` closes the `launching` status.
 ///
 /// A game whose install folder declares a launcher ([`KNOWN_LAUNCHERS`]) hands the follow that launcher and
-/// the leader's start stamp, so processes the launcher starts after the launch are followed too; its early
-/// exit's notice then waits for the follow (dropped when a successor shows, pushed when the start window
-/// ends with none). Every other game gets the notice at the exit.
+/// the leader's start stamp, so processes the launcher starts after the launch are followed too. An early
+/// exit hands the follow the offer to play ([`early_exit_hooks`]): the follow pushes it when no successor
+/// has shown by the grace (`noSuccessorGraceMs`, 10 s), or by the start window's end for a game that
+/// declares a launcher (D-10), and drops it when one shows first; it keeps following after the grace's
+/// push. With no follow host, or a follow that does not start, the offer goes out at once.
 pub fn launch_mac_native_without_steam(
     ctx: &LaunchCtx,
     host: &Arc<DirectHost>,
@@ -1365,9 +1394,10 @@ pub fn launch_mac_native_without_steam(
                 );
                 launcher = None;
             }
-            // A game that declares its launcher owes the needs-Steam notice to the follow: the launcher may
-            // be what took the launch over. Every other early exit pushes it here, before the follow.
-            let defer_notice = early && launcher.is_some();
+            // An early exit owes the offer to play to the follow: a Steam relaunch or a launcher may be what
+            // took the launch over, and the follow picks the grace or, for a declared launcher, the window
+            // (D-10).
+            let defer_notice = early;
             let mut handoff = Handoff::default();
             if let Some(found) = launcher {
                 handoff.launcher = Some(found);
@@ -1375,16 +1405,10 @@ pub fn launch_mac_native_without_steam(
             }
             if defer_notice {
                 log::info!(
-                    "launch without Steam: appId {app_id}: it declares its launcher; the needs-Steam notice waits for the follow"
+                    "launch without Steam: appId {app_id}: the offer to play waits for the follow"
                 );
-                let ctx = ctx.clone();
-                let host = Arc::clone(&host);
-                let app_id = app_id.clone();
-                handoff.on_no_successor = Some(Box::new(move || {
-                    report_early_exit(&ctx, &host, &app_id, elapsed_ms);
-                }));
-            } else if early {
-                report_early_exit(&ctx, &host, &app_id, elapsed_ms);
+                handoff.on_no_successor =
+                    Some(early_exit_hooks(&ctx, &host, &app_id, elapsed_ms).offer_play);
             }
             let kind = if early {
                 FollowKind::Early

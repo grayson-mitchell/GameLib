@@ -375,6 +375,10 @@ pub struct WatchOptions {
     pub max_empty_while_reported: u32,
     /// `decideWaitMs`: the bound on [`WatchStart::wait_decided`] (1000).
     pub decide_wait: Duration,
+    /// `noSuccessorGraceMs`: how long a follow with no declared launcher looks for a successor before the
+    /// early exit's offer to play goes out (90.5-10, D-07: 10000). A game that declares a launcher waits for
+    /// the whole start window instead (D-10).
+    pub no_successor_grace: Duration,
 }
 
 impl Default for WatchOptions {
@@ -388,6 +392,7 @@ impl Default for WatchOptions {
             alive_poll: Duration::from_millis(500),
             max_empty_while_reported: 5,
             decide_wait: Duration::from_millis(1_000),
+            no_successor_grace: Duration::from_millis(10_000),
         }
     }
 }
@@ -413,6 +418,8 @@ impl WatchOptions {
             max_empty_while_reported: count("maxEmptyWhileReported")
                 .unwrap_or(d.max_empty_while_reported),
             decide_wait: ms("decideWaitMs").map_or(d.decide_wait, Duration::from_millis),
+            no_successor_grace: ms("noSuccessorGraceMs")
+                .map_or(d.no_successor_grace, Duration::from_millis),
         }
     }
 
@@ -654,9 +661,15 @@ pub struct Handoff {
     /// The launch process's start stamp: only a launcher process stamped at or after it is a successor.
     /// Both stamps come from the same source (`StampedKill::stamp_of`), so the units match.
     pub after_stamp: Option<u64>,
-    /// The needs-Steam notice the early exit owes. Called once, before the follow's `done`, only when
-    /// the start window ends with no successor seen; dropped on every other end.
+    /// The offer to play the early exit owes. Called by the follow, at most once and before its `done`,
+    /// when no successor has shown by the grace (no declared launcher) or by the start window's end (a
+    /// declared launcher, D-10); never after a Stop. Dropped uncalled on every other end.
     pub on_no_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
+}
+
+/// What the follow itself calls, taken out of the [`Handoff`] so the loop owns it (90.5-10).
+struct FollowHooks {
+    on_no_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
 }
 
 /// The follow (90.2-34, G-90.2-4-WATCH): after a game launched without Steam has lost its leader process
@@ -674,8 +687,10 @@ pub struct Handoff {
 /// A [`Handoff`] with a declared launcher and the launch process's stamp adds one look: when the claim and
 /// the install folder show nothing, the launcher's root is scanned too, and a process there that started at
 /// or after the launch process counts as the successor (an already-open launcher has an earlier stamp and
-/// never does). An owed needs-Steam notice is dropped when any successor shows inside the start window and
-/// is called once, before the follow's `done`, when the window ends with none.
+/// never does). An owed offer to play ([`Handoff::on_no_successor`]) is dropped when any successor shows
+/// before it is due and is called once, from inside the follow loop, when it is due with none seen: at
+/// `noSuccessorGraceMs` for a game with no declared launcher (the follow then keeps looking), at the start
+/// window's end for a game that declares one (D-10). A Stop or cancel calls nothing.
 ///
 /// `AlreadyWatching` (a watch for the appId is running, left in place) and `NotStarted` mean no follow runs
 /// and the caller owes the `done` (and any notice it deferred into the [`Handoff`]).
@@ -924,8 +939,17 @@ impl Watch {
 
     /// `true` once the start window has passed since the origin.
     fn window_passed(&self) -> bool {
+        self.since_origin() >= self.opts.start_window.as_millis() as u64
+    }
+
+    /// `true` once the no-successor grace has passed since the origin.
+    fn grace_passed(&self) -> bool {
+        self.since_origin() >= self.opts.no_successor_grace.as_millis() as u64
+    }
+
+    fn since_origin(&self) -> u64 {
         let origin = self.handle.state().origin_ms;
-        self.ctx.clock.now_ms().saturating_sub(origin) >= self.opts.start_window.as_millis() as u64
+        self.ctx.clock.now_ms().saturating_sub(origin)
     }
 
     fn playing_sent(&self) -> bool {
@@ -1152,9 +1176,11 @@ impl Watch {
                 self.app_id
             );
         }
-        let owes_notice = handoff.on_no_successor.is_some();
+        let hooks = FollowHooks {
+            on_no_successor: handoff.on_no_successor,
+        };
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.follow(folder, kind, launcher, owes_notice)
+            self.follow(folder, kind, launcher, hooks)
         }));
         let end = match ran {
             Ok(end) => end,
@@ -1171,13 +1197,6 @@ impl Watch {
             self.app_id,
             end.why()
         );
-        // The window ended with nothing seen: the early exit's needs-Steam notice is true after all, and
-        // it goes out before the `done`, as it did at the exit. Every other end drops it uncalled.
-        if end == FollowEnd::WindowEnded && !self.stopped() {
-            if let Some(notice) = handoff.on_no_successor {
-                notice();
-            }
-        }
         if end != FollowEnd::Cancelled {
             self.send_follow_done();
         }
@@ -1207,7 +1226,7 @@ impl Watch {
         folder: &str,
         kind: FollowKind,
         launcher: Option<(&'static str, &str, u64)>,
-        owes_notice: bool,
+        mut hooks: FollowHooks,
     ) -> FollowEnd {
         let app_id = &self.app_id;
         let mut seen = false;
@@ -1291,10 +1310,11 @@ impl Watch {
                         );
                     }
                 }
-                if !seen && owes_notice {
+                if !seen && hooks.on_no_successor.is_some() {
                     log::info!(
-                        "SteamGame.follow: appId {app_id}: a successor took the launch over; no needs-Steam notice"
+                        "SteamGame.follow: appId {app_id}: a successor took the launch over; no offer to play"
                     );
+                    hooks.on_no_successor = None;
                 }
                 seen = true;
                 by_claim = claim;
@@ -1314,8 +1334,22 @@ impl Watch {
                 }
             } else if kind == FollowKind::Late {
                 return FollowEnd::NoSuccessor;
-            } else if self.window_passed() {
-                return FollowEnd::WindowEnded;
+            } else {
+                let window = self.window_passed();
+                // D-10: a declared launcher holds the offer for the whole window; any other game offers at
+                // the grace and keeps looking.
+                let due = window || (launcher.is_none() && self.grace_passed());
+                if due && !self.stopped() {
+                    if let Some(offer) = hooks.on_no_successor.take() {
+                        log::info!(
+                            "SteamGame.follow: appId {app_id}: nothing took the launch over; offering to play"
+                        );
+                        offer();
+                    }
+                }
+                if window {
+                    return FollowEnd::WindowEnded;
+                }
             }
         }
     }
