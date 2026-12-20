@@ -16,12 +16,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gamelib_core::process::BoxFuture;
-use gamelib_core::shutdown::{global, Shutdown};
+use gamelib_core::shutdown::{self, Shutdown};
 use gamelib_downloads::ports::CancellationToken;
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_i18n::Catalog;
+use gamelib_steambridge::drm::prefetch::prefetch_op;
 use gamelib_steambridge::head::prod::{ProdEnginePorts, ProdSettingsSource};
-use gamelib_steambridge::install::{FinishArgs, InstallArgs, InstallCtx};
+use gamelib_steambridge::install::{
+    finish_op_with, install_op_with, FinishArgs, InstallArgs, InstallCtx,
+};
 use gamelib_steambridge::orchestrate::ports::{
     BottleSettings, Bottles, EngineCreation, EngineDownload, FanOut, InstallOps, LeaseAnswer,
     Leases, MaintenanceOps, RemovalRead, RemovalSource, RunEvents, RunVerdicts, SessionPhases,
@@ -31,14 +34,16 @@ use gamelib_steambridge::ports::BridgeCtx;
 use gamelib_steambridge::prod::OwnerBridgeStore;
 use gamelib_steambridge::session::stop::stop_session;
 use gamelib_steaminstall::ports::{Acquired, InstallCm};
-use gamelib_steaminstall::prod::ServicesInstallCm;
+use gamelib_steaminstall::prod::{ServicesInstallCm, CLIENT_NOT_READY};
 use gamelib_steamlaunch::ctx::Installed;
 use gamelib_steamlaunch::ports::LaunchCtx;
 use gamelib_steamlaunch::stop::{stop_native, PhaseResult, StopPhase};
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
-use crate::steambridge_dispatch::bottled_settings_facts;
+use crate::safety_dispatch::census_over;
+use crate::safety_native::protected_roots_now;
+use crate::steambridge_dispatch::{bottled_settings_facts, bridge_protected_names};
 use crate::steamlaunch_dispatch::run_in_process;
 use crate::uninstall_native::{CensusProvider, InstalledStores};
 
@@ -143,6 +148,8 @@ pub(crate) struct Sources {
     engine: Lookup<EngineCtx>,
     /// The removal census.
     census: Arc<dyn CensusProvider>,
+    // Read by the bottle fill, the next change.
+    #[allow(dead_code)]
     user_home: PathBuf,
     user_data: PathBuf,
     /// The app-wide shutdown: the runs' and the ops' registrants, and the token that refuses work after a quit.
@@ -160,93 +167,381 @@ impl Sources {
             census: Arc::new(InstalledStores),
             user_home: user_home.to_path_buf(),
             user_data: user_data.to_path_buf(),
-            shutdown: global().clone(),
+            shutdown: shutdown::global().clone(),
         }
     }
 }
 
-/// A port with no production fill yet: it answers that nothing is installed.
-struct Unwired;
-
-/// The context over `sources`.
-fn ctx_over(sources: Sources) -> OrchestrateCtx {
-    let engine = Arc::clone(&sources.engine);
-    let settings = Arc::clone(&sources.engine);
-    let unwired = Arc::new(Unwired);
-    OrchestrateCtx {
-        leases: unwired.clone(),
-        ops: unwired.clone(),
-        maintenance: unwired.clone(),
-        phases: unwired.clone(),
-        engine: Arc::new(ProdEnginePorts::new(
-            move || engine(),
-            Arc::new(OwnerBridgeStore),
-        )),
-        settings: Arc::new(ProdSettingsSource::new(
-            move || settings(),
-            bottled_settings_facts,
-        )),
-        bottle_settings: unwired.clone(),
-        creation: unwired.clone(),
-        bottles: unwired.clone(),
-        removal: unwired.clone(),
-        events: unwired.clone(),
-        verdicts: unwired.clone(),
-        fan_out: unwired,
-        catalog: Arc::new(Catalog::default()),
-        shutdown: sources.shutdown,
-    }
+/// Runs `work` on a plain thread of its own, started now; the future only carries its answer (the ports' rule). The
+/// thread holds `name` as a shutdown registrant until `work` ends, so a quit waits for an op whose future was
+/// dropped. A thread that cannot start and a panic are each an `Err` naming `name`, never a path.
+fn plain<T: Send + 'static>(
+    name: &'static str,
+    shutdown: &Shutdown,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> BoxFuture<Result<T, String>> {
+    let registrant = shutdown.register(name);
+    let (answer, answered) = tokio::sync::oneshot::channel();
+    let spawned = std::thread::Builder::new()
+        .name(name.to_string())
+        .spawn(move || {
+            let _registrant = registrant;
+            let ran = catch_unwind(AssertUnwindSafe(work)).map_err(|_| format!("{name}:panic"));
+            // A caller that stopped waiting is not told.
+            let _ = answer.send(ran);
+        });
+    let started = spawned.is_ok();
+    Box::pin(async move {
+        match answered.await {
+            Ok(ran) => ran,
+            Err(_) if !started => Err(format!("{name}:no-thread")),
+            Err(_) => Err(format!("{name}:dropped")),
+        }
+    })
 }
 
-/// Installs the process's orchestrator context at boot, beside the other steambridge contexts. Reads nothing and
-/// waits on nothing. `false` when one is already installed (the first stays).
-pub(crate) fn install_orchestrator(_user_home: &Path, _user_data: &Path) -> bool {
-    false
-}
-
-/// Carries `reply`, and once the run is cancelled fans the cancel out again until the op answers: an op registers
-/// its tracked hold some time after the run's fan-out did, so the first cancel can find nothing.
-fn reissuing(
-    _fan_out: Arc<dyn FanOut>,
-    _app_id: String,
-    _cancel: CancellationToken,
-    reply: BoxFuture<Result<Value, String>>,
-) -> BoxFuture<Result<Value, String>> {
-    reply
+/// [`plain`] for an op that answers a `Result` of its own.
+fn plain_op<T: Send + 'static>(
+    name: &'static str,
+    shutdown: &Shutdown,
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> BoxFuture<Result<T, String>> {
+    let ran = plain(name, shutdown, work);
+    Box::pin(async move { ran.await.and_then(|answer| answer) })
 }
 
 fn ready<T: Send + 'static>(value: T) -> BoxFuture<T> {
     Box::pin(std::future::ready(value))
 }
 
-fn not_ready<T: Send + 'static>() -> BoxFuture<Result<T, String>> {
-    ready(Err(gamelib_steambridge::ops::NOT_READY.to_string()))
+/// The context `lookup` finds, or the bridge's word for one that is not installed.
+fn installed<T>(lookup: &Lookup<T>) -> Result<Arc<T>, String> {
+    lookup().ok_or_else(|| gamelib_steambridge::ops::NOT_READY.to_string())
 }
 
-impl Leases for Unwired {
-    fn acquire(&self, _reason: &str, _app_name: &str) -> BoxFuture<LeaseAnswer> {
-        ready(LeaseAnswer::Refused("client-not-ready".to_string()))
+/// Carries `reply`, and once the run is cancelled fans the cancel out again until the op answers: an op registers
+/// its tracked hold some time after the run's fan-out did, so the first cancel can find nothing.
+fn reissuing(
+    fan_out: Arc<dyn FanOut>,
+    app_id: String,
+    cancel: CancellationToken,
+    mut reply: BoxFuture<Result<Value, String>>,
+) -> BoxFuture<Result<Value, String>> {
+    Box::pin(async move {
+        tokio::select! {
+            biased;
+            answer = &mut reply => return answer,
+            () = cancel.cancelled() => {}
+        }
+        loop {
+            fan_out.cancel_depot_run(&app_id);
+            fan_out.cancel_tracked_ops(&app_id);
+            tokio::select! {
+                biased;
+                answer = &mut reply => return answer,
+                () = tokio::time::sleep(REISSUE_EVERY) => {}
+            }
+        }
+    })
+}
+
+/// The signed-in session's lease, over the install crate's CM port.
+struct ProdLeases {
+    cm: Arc<dyn InstallCm>,
+    shutdown: Shutdown,
+}
+
+impl Leases for ProdLeases {
+    fn acquire(&self, reason: &str, app_name: &str) -> BoxFuture<LeaseAnswer> {
+        let (cm, reason, app_name) = (
+            Arc::clone(&self.cm),
+            reason.to_string(),
+            app_name.to_string(),
+        );
+        let acquired = plain("bridge-run-lease", &self.shutdown, move || {
+            cm.acquire(&reason, Some(&app_name))
+        });
+        Box::pin(async move {
+            match acquired.await {
+                Ok(Acquired::Granted { lease_id, .. }) => LeaseAnswer::Granted(lease_id),
+                Ok(Acquired::Refused { refusal }) => LeaseAnswer::Refused(refusal),
+                Err(_) => LeaseAnswer::Refused(CLIENT_NOT_READY.to_string()),
+            }
+        })
     }
-    fn release(&self, _lease_id: u32) -> BoxFuture<()> {
-        ready(())
+
+    fn release(&self, lease_id: u32) -> BoxFuture<()> {
+        let cm = Arc::clone(&self.cm);
+        let released = plain("bridge-run-lease", &self.shutdown, move || {
+            cm.release(lease_id)
+        });
+        Box::pin(async move {
+            if released.await.is_err() {
+                shell_eprintln!("[shell] bridge run: the lease release did not complete");
+            }
+        })
     }
 }
 
-impl InstallOps for Unwired {
-    fn install(&self, _a: InstallArgs, _c: CancellationToken) -> BoxFuture<Result<Value, String>> {
-        not_ready()
+/// The bridge ops over the installed bridge and install contexts.
+struct ProdOps {
+    bridge: Lookup<BridgeCtx>,
+    install: Lookup<InstallCtx>,
+    fan_out: Arc<dyn FanOut>,
+    shutdown: Shutdown,
+}
+
+impl InstallOps for ProdOps {
+    fn install(
+        &self,
+        args: InstallArgs,
+        cancel: CancellationToken,
+    ) -> BoxFuture<Result<Value, String>> {
+        let (bridge, install) = (Arc::clone(&self.bridge), Arc::clone(&self.install));
+        let app_id = args.app_id.clone();
+        let reply = plain_op("bridge-run-install", &self.shutdown, move || {
+            install_op_with(&*installed(&bridge)?, &*installed(&install)?, &args)
+        });
+        reissuing(Arc::clone(&self.fan_out), app_id, cancel, reply)
     }
-    fn finish(&self, _args: FinishArgs) -> BoxFuture<Result<Value, String>> {
-        not_ready()
+
+    fn finish(&self, args: FinishArgs) -> BoxFuture<Result<Value, String>> {
+        let install = Arc::clone(&self.install);
+        plain_op("bridge-run-finish", &self.shutdown, move || {
+            finish_op_with(&*installed(&install)?, &args)
+        })
     }
+
     fn drm_prefetch(
         &self,
-        _app_id: &str,
-        _drm_wrapper: &str,
-        _ceg_markers: &[String],
+        app_id: &str,
+        drm_wrapper: &str,
+        ceg_markers: &[String],
     ) -> BoxFuture<Result<Value, String>> {
-        not_ready()
+        let args = json!({
+            "appId": app_id,
+            "drmWrapper": drm_wrapper,
+            "cegMarkers": ceg_markers,
+        });
+        plain_op("bridge-run-prefetch", &self.shutdown, move || {
+            prefetch_op(&[args])
+        })
     }
+}
+
+/// The composed bridge bottle settings of a title, over the installed launch head.
+struct ProdBottleSettings {
+    shutdown: Shutdown,
+}
+
+impl BottleSettings for ProdBottleSettings {
+    fn read(&self, app_id: &str) -> BoxFuture<Result<Value, String>> {
+        let app_id = app_id.to_string();
+        plain_op("bridge-run-settings", &self.shutdown, move || {
+            gamelib_steambridge::head::bridge_settings_for(&app_id).map(|(_, settings)| settings)
+        })
+    }
+}
+
+/// What a dead-end bottle removal is decided on: the shell's census, the protected roots and the protected names.
+struct ProdRemoval {
+    census: Arc<dyn CensusProvider>,
+    engine: Lookup<EngineCtx>,
+    user_data: PathBuf,
+    shutdown: Shutdown,
+}
+
+impl RemovalSource for ProdRemoval {
+    fn removal_facts(&self, app_id: &str) -> BoxFuture<Result<RemovalRead, String>> {
+        let (census, engine) = (Arc::clone(&self.census), Arc::clone(&self.engine));
+        let (user_data, app_id) = (self.user_data.clone(), app_id.to_string());
+        plain_op("bridge-run-removal", &self.shutdown, move || {
+            let engine = installed(&engine)?;
+            // Stays `None` when the census is not reached or a store could not be read, which the guard refuses:
+            // never an empty list, which it would believe.
+            let mut known = None;
+            census.with_stores(&mut |stores| known = census_over(stores, "steam", &app_id));
+            Ok(RemovalRead {
+                known_installs: known.and_then(|known| serde_json::to_value(known).ok()),
+                protected_roots: protected_roots_now(&engine),
+                protected_names: bridge_protected_names(&user_data),
+            })
+        })
+    }
+}
+
+/// What the frontend hears, over the install context's frontend.
+struct ProdRunEvents {
+    install: Lookup<InstallCtx>,
+}
+
+impl RunEvents for ProdRunEvents {
+    fn status(&self, app_id: &str, status: &str, context: Option<&str>) {
+        let Some(install) = (self.install)() else {
+            return;
+        };
+        let mut payload = json!({ "appName": app_id, "runner": "steam", "status": status });
+        if let Some(context) = context {
+            payload["context"] = json!(context);
+        }
+        install
+            .frontend
+            .emit("gameStatusUpdate", json!([payload.clone()]));
+        install.frontend.bus("gameStatusUpdate", payload);
+    }
+
+    fn setup_required(&self, payload: Value) {
+        if let Some(install) = (self.install)() {
+            install
+                .frontend
+                .emit("steamBridgeSetupRequired", json!([payload]));
+        }
+    }
+}
+
+/// The two records a run leaves, in the Steam library owner.
+struct ProdVerdicts {
+    shutdown: Shutdown,
+}
+
+impl RunVerdicts for ProdVerdicts {
+    fn mark_bridge_failed(&self, app_id: &str) -> BoxFuture<()> {
+        let args = json!({ "appId": app_id, "op": "mark" });
+        let marked = plain_op("bridge-run-verdict", &self.shutdown, move || {
+            gamelib_steamlib::dispatch::dispatch("steamlib_bridge_failed", &[args])
+        });
+        Box::pin(async move {
+            if marked.await.is_err() {
+                shell_eprintln!("[shell] bridge run: the failed bridge was not recorded");
+            }
+        })
+    }
+
+    fn mark_forced_windows(&self, app_id: &str) -> BoxFuture<()> {
+        let app_id = app_id.to_string();
+        let marked = plain_op("bridge-run-verdict", &self.shutdown, move || {
+            let owner = gamelib_steamlib::dispatch::facade::current().ok_or("no-owner")?;
+            // An app with no entry is refused by the owner: one is never made here.
+            owner
+                .set_metadata_subkey(&app_id, "forcedWindowsViaBottle", Json::Bool(true))
+                .map_err(|_| "not-written".to_string())
+        });
+        Box::pin(async move {
+            if !matches!(marked.await, Ok(true)) {
+                shell_eprintln!("[shell] bridge run: the forced Windows choice was not recorded");
+            }
+        })
+    }
+}
+
+/// Where a cancel of a run reaches: the install crate's registries.
+struct ProdFanOut;
+
+impl FanOut for ProdFanOut {
+    fn cancel_depot_run(&self, app_id: &str) {
+        gamelib_steaminstall::install::cancel(app_id);
+    }
+
+    fn cancel_tracked_ops(&self, app_id: &str) {
+        gamelib_steaminstall::ops::cancel_tracked_app(app_id);
+    }
+
+    fn cancel_provision(&self, _cancel_id: &str) {}
+
+    fn cancel_engine_download(&self, _cancel_id: &str) {}
+}
+
+/// The context over `sources`. The catalogue is the inline English until a run takes [`run_ctx`].
+fn ctx_over(sources: Sources) -> OrchestrateCtx {
+    let Sources {
+        cm,
+        bridge,
+        install,
+        engine,
+        census,
+        user_home: _,
+        user_data,
+        shutdown,
+    } = sources;
+    let fan_out: Arc<dyn FanOut> = Arc::new(ProdFanOut);
+    let unwired = Arc::new(Unwired);
+    let engine_facts = Arc::clone(&engine);
+    let settings = Arc::clone(&engine);
+    OrchestrateCtx {
+        leases: Arc::new(ProdLeases {
+            cm,
+            shutdown: shutdown.clone(),
+        }),
+        ops: Arc::new(ProdOps {
+            bridge,
+            install: Arc::clone(&install),
+            fan_out: Arc::clone(&fan_out),
+            shutdown: shutdown.clone(),
+        }),
+        maintenance: unwired.clone(),
+        phases: unwired.clone(),
+        engine: Arc::new(ProdEnginePorts::new(
+            move || engine_facts(),
+            Arc::new(OwnerBridgeStore),
+        )),
+        settings: Arc::new(ProdSettingsSource::new(
+            move || settings(),
+            bottled_settings_facts,
+        )),
+        bottle_settings: Arc::new(ProdBottleSettings {
+            shutdown: shutdown.clone(),
+        }),
+        creation: unwired.clone(),
+        bottles: unwired,
+        removal: Arc::new(ProdRemoval {
+            census,
+            engine,
+            user_data,
+            shutdown: shutdown.clone(),
+        }),
+        events: Arc::new(ProdRunEvents { install }),
+        verdicts: Arc::new(ProdVerdicts {
+            shutdown: shutdown.clone(),
+        }),
+        fan_out,
+        catalog: Arc::new(Catalog::default()),
+        shutdown,
+    }
+}
+
+/// Installs the process's orchestrator context at boot, beside the other steambridge contexts. Reads nothing and
+/// waits on nothing. `false` when one is already installed (the first stays).
+pub(crate) fn install_orchestrator(user_home: &Path, user_data: &Path) -> bool {
+    let ctx = ctx_over(Sources::production(user_home, user_data));
+    let installed = orchestrate::install(Arc::new(ctx));
+    shell_eprintln!(
+        "[shell] steambridge orchestrator: {}",
+        if installed {
+            "context installed"
+        } else {
+            "context was already installed"
+        }
+    );
+    installed
+}
+
+/// The installed context for one run, `None` before the boot: its copy is rendered from the profile language's
+/// catalogue of this moment, as every other Steam op reads it.
+// 2026-12-21: no caller yet. 98.3-07 starts the runs through this; remove the allowance there.
+#[allow(dead_code)]
+pub(crate) fn run_ctx() -> Option<OrchestrateCtx> {
+    let mut ctx = (*orchestrate::current()?).clone();
+    if let Some(install) = crate::steaminstall_dispatch::op_ctx() {
+        ctx.catalog = install.catalog;
+    }
+    Some(ctx)
+}
+
+/// A port with no production fill yet: it answers that nothing is installed.
+struct Unwired;
+
+fn not_ready<T: Send + 'static>() -> BoxFuture<Result<T, String>> {
+    ready(Err(gamelib_steambridge::ops::NOT_READY.to_string()))
 }
 
 impl MaintenanceOps for Unwired {
@@ -267,12 +562,6 @@ impl MaintenanceOps for Unwired {
 }
 
 impl SessionPhases for Unwired {
-    fn read(&self, _app_id: &str) -> BoxFuture<Result<Value, String>> {
-        not_ready()
-    }
-}
-
-impl BottleSettings for Unwired {
     fn read(&self, _app_id: &str) -> BoxFuture<Result<Value, String>> {
         not_ready()
     }
@@ -306,33 +595,6 @@ impl Bottles for Unwired {
     fn discard(&self, _bottle: &str) -> BoxFuture<Result<bool, String>> {
         not_ready()
     }
-}
-
-impl RemovalSource for Unwired {
-    fn removal_facts(&self, _app_id: &str) -> BoxFuture<Result<RemovalRead, String>> {
-        not_ready()
-    }
-}
-
-impl RunEvents for Unwired {
-    fn status(&self, _app_id: &str, _status: &str, _context: Option<&str>) {}
-    fn setup_required(&self, _payload: Value) {}
-}
-
-impl RunVerdicts for Unwired {
-    fn mark_bridge_failed(&self, _app_id: &str) -> BoxFuture<()> {
-        ready(())
-    }
-    fn mark_forced_windows(&self, _app_id: &str) -> BoxFuture<()> {
-        ready(())
-    }
-}
-
-impl FanOut for Unwired {
-    fn cancel_depot_run(&self, _app_id: &str) {}
-    fn cancel_tracked_ops(&self, _app_id: &str) {}
-    fn cancel_provision(&self, _cancel_id: &str) {}
-    fn cancel_engine_download(&self, _cancel_id: &str) {}
 }
 
 #[cfg(test)]
@@ -741,7 +1003,10 @@ mod tests {
         let from = src.find("fn production(").expect("production");
         let body = &src[from..];
         let body = &body[..body.find("\n    }\n").expect("its closing brace")];
-        assert!(body.contains("shutdown: global().clone()"), "{body}");
+        assert!(
+            body.contains("shutdown: shutdown::global().clone()"),
+            "{body}"
+        );
 
         let boot = include_str!("steambridge_dispatch.rs");
         let from = boot.find("fn install_steambridge(").expect("the boot");
