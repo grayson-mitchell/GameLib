@@ -2621,8 +2621,24 @@ fn setup_failure_lines(world: &World) -> Vec<(String, String, String)> {
         .collect()
 }
 
+/// Lists the world's game and one other in the bottle's `installed_games`, as `prepare_wine_begin` leaves it after a Play; the
+/// file's path and the text written.
+fn seed_installed_games(prefix: &Path, app: &str) -> (PathBuf, String) {
+    let file = prefix.join(gamelib_launch::prepare::installed_games::FILE_NAME);
+    let seed = json!([app, "other"]).to_string();
+    std::fs::write(&file, &seed).unwrap();
+    (file, seed)
+}
+
+/// The entries of the bottle's `installed_games`.
+fn listed_games(file: &Path) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+}
+
 /// A move whose files moved and whose new path was recorded answers done when the setup that follows fails; the failure is one
-/// warning naming the title and the category, and no folder (`gog-move-setup-failure-is-a-warning`, WR-28).
+/// warning naming the title and the category, and no folder (`gog-move-setup-failure-is-a-warning`, WR-28). The failure also
+/// takes the game out of the bottle's `installed_games`, so the next Play runs the setup again; a setup that works leaves the
+/// file as it was (WR-30).
 #[tokio::test(start_paused = true)]
 async fn a_move_whose_setup_fails_still_answers_done_and_warns() {
     let name = "move--darwin--openrsync";
@@ -2633,6 +2649,7 @@ async fn a_move_whose_setup_fails_still_answers_done_and_warns() {
         let prefix = tempfile::tempdir().unwrap();
         let (ports, steps) = bottled_ports(&world, prefix.path(), winepaths);
         let new_parent = world.roots.expand("<HOME>/moved");
+        let (marks, seed) = seed_installed_games(prefix.path(), world.app);
 
         let status = move_install(
             &world.ctx,
@@ -2671,6 +2688,11 @@ async fn a_move_whose_setup_fails_still_answers_done_and_warns() {
             Vec::new()
         };
         assert_eq!(setup_failure_lines(&world), expected);
+        if fails {
+            assert_eq!(listed_games(&marks), json!(["other"]));
+        } else {
+            assert_eq!(std::fs::read_to_string(&marks).unwrap(), seed);
+        }
     }
 }
 

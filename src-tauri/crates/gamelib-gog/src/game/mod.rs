@@ -18,6 +18,7 @@ pub mod install;
 pub mod keep_saves;
 pub mod move_install;
 pub mod repair;
+pub mod setup_retry;
 pub mod uninstall;
 pub mod update;
 

@@ -5,7 +5,8 @@
 //! fallback, or robocopy). A move that failed answers `{ status: 'error', error }` and logs `Error moving <title> to <path>
 //! <error>`; one that worked records the new path ([`record_install_path`]: the installed record and the library entry) and,
 //! for a Windows build on a host that can run it, runs `setup` again without the redistributables (games.ts:1052-1057). A setup
-//! that fails then is a warning and the move still answers done (`gog-move-setup-failure-is-a-warning`). The renderer is sent
+//! that fails then is a warning and the move still answers done (`gog-move-setup-failure-is-a-warning`); one a retry can cure
+//! also takes the game out of the bottle's `installed_games` ([`super::setup_retry`]). The renderer is sent
 //! `progressUpdate` messages with status `moving` while rsync or robocopy runs.
 //!
 //! **The old folder is removed through `gamelib-safety`**, not `rm -rf` (`gog-move-old-folder-delete-through-safety`): what the
@@ -31,6 +32,7 @@ use gamelib_store::json::Json;
 use serde_json::Value;
 
 use super::install::log;
+use super::setup_retry::settle_setup_mark;
 use super::uninstall::{installed_list, is_app, joined_known, protected_roots, RemovalInputs};
 use super::{InstallPorts, Status};
 use crate::ctx::{GogCtx, Platform};
@@ -245,7 +247,8 @@ async fn move_claimed(
     // The move is done once the files are moved and the path recorded: a setup failure after that is reported, not the
     // move's answer (WR-28, as install does).
     if was_windows_build && (ctx.platform == Platform::Windows || prefix_exists) {
-        if let Err(error) = run_setup(ctx, app, ports).await {
+        let result = run_setup(ctx, app, ports).await;
+        if let Err(error) = &result {
             log(
                 ctx,
                 Level::Warning,
@@ -255,6 +258,8 @@ async fn move_claimed(
                 ),
             );
         }
+        // A setup owed another run gives up its mark, so the next Play runs it (WR-30).
+        settle_setup_mark(ctx, app, &settings, result.err());
     }
     Ok(Status::done())
 }
