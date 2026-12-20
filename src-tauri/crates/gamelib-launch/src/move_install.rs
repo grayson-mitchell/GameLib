@@ -448,6 +448,20 @@ fn reason_category(items: &[gamelib_safety::wire::Item]) -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
+/// A path with a root and no drive (`\Games\x` on Windows) as the movers would read it: against the current drive.
+/// The guard takes absolute paths only. A path that is already absolute, or has no root, is kept, so a relative one is
+/// still refused. On a POSIX host every rooted path is absolute.
+fn on_current_drive(path: String) -> String {
+    let read = std::path::Path::new(&path);
+    if read.has_root() && !read.is_absolute() {
+        // `join` of a rooted path with no drive keeps the base's drive and replaces the rest.
+        if let Ok(current) = std::env::current_dir() {
+            return current.join(read).to_string_lossy().into_owned();
+        }
+    }
+    path
+}
+
 /// The check before any file is moved (98.2-20): why this install folder must not be moved, `None` when it may be.
 ///
 /// The movers take the source's files (`rsync --remove-source-files`, `mv -f`, a robocopy followed by the delete), so
@@ -489,7 +503,7 @@ fn source_refusal(
                 .iter()
                 .map(|path| Target {
                     id: app_name.to_string(),
-                    path: path.clone(),
+                    path: on_current_drive(path.clone()),
                     kind: TargetKind::GameInstall,
                     trust_root: None,
                     executable: None,
@@ -497,7 +511,7 @@ fn source_refusal(
                 .collect(),
             known_installs: Some(Vec::new()),
             self_key: Some(guard.self_key.clone()),
-            protected_roots,
+            protected_roots: protected_roots.into_iter().map(on_current_drive).collect(),
         };
         let reply = check_removal(&request, CaseMode::Auto);
         // A host cannot read another platform's paths: only a replay on a POSIX host asks about a win32 one.
@@ -1407,6 +1421,11 @@ mod tests {
             ("/new", "C:\\Games\\app\\", "\\new\\app"),
             ("/new", "//server/share/Games/app", "\\new\\app"),
         ] {
+            // A Windows host asks the share itself, and a server that does not answer refuses the move.
+            let unc = |path: &str| path.starts_with("\\\\") || path.starts_with("//");
+            if cfg!(windows) && (unc(base) || unc(install)) {
+                continue;
+            }
             let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(Some(1)));
             let got = block_on(move_on_windows(&mover, &sink, &with_base(base, install))).unwrap();
             assert_eq!(
