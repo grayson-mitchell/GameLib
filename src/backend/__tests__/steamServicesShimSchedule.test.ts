@@ -117,7 +117,8 @@ import { join } from 'path'
 // tests are deleted. Measured 301.
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
 // 98.3-03 (2026-12-21): 300 -> 297, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 297.
-const BACKEND_FILES_FLOOR = 297
+// 98.3-07 (2026-12-21): 297 -> 296, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
+const BACKEND_FILES_FLOOR = 296
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -229,8 +230,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // narrowing are its readers.
     usedBy: [
       `${STEAM_DIR}/bridgeInstallDriver.ts`,
-      // 95.3-14: the maintenance driver reads it for the install error a refused update answers.
-      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+      // 98.3-07 (2026-12-21): the maintenance driver's update half, which read it, is deleted.
       `${SESSION_DIR}/bridgeReplies.ts`
     ],
     // 95-04 (D-06): 95 -> 96. The raw importer pass finds the bridge drivers the live importers (96).
@@ -284,11 +284,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'runJoinedInstallFlight',
     file: `${STEAM_DIR}/installFlight.ts`,
-    why: 'the in-flight join (T-23-12, T-23-15, WR-03), the abort registration with its fire-and-forget steaminstall_cancel and the T-23-13 cleanup, once (D-95.2-D); the bridge install driver (95.2-15) and the bridge maintenance driver (95.3-14, the update, with reuseLiveSignal) are its callers, until 98 deletes the drivers',
-    usedBy: [
-      `${STEAM_DIR}/bridgeInstallDriver.ts`,
-      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
-    ],
+    why: 'the in-flight join (T-23-12, T-23-15, WR-03), the abort registration with its fire-and-forget steaminstall_cancel and the T-23-13 cleanup, once (D-95.2-D); the bridge install driver (95.2-15) is its caller, until 98 deletes the driver',
+    // 98.3-07 (2026-12-21): the maintenance driver's update half, the other caller, is deleted; `reuseLiveSignal`,
+    // which only it passed, goes with the flight.
+    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeInstallDriver.ts and bridgeMaintenanceDriver.ts, the install and maintenance drivers.
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install and maintenance drivers, the install flight and the lease client (`bridgeInstallDriver.ts`, `bridgeMaintenanceDriver.ts`, `installFlight.ts`, `moveNative.ts`), 98.3
     deletedBy: 98.3
@@ -612,11 +611,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseInstallFinishReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_install_finish to a boolean, true only for { sent: true }; the bridge install driver (95.2-15) and the bridge maintenance driver (95.3-14, the update) read it until 98',
-    usedBy: [
-      `${STEAM_DIR}/bridgeInstallDriver.ts`,
-      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
-    ],
+    why: 'narrows steambridge_install_finish to a boolean, true only for { sent: true }; the bridge install driver (95.2-15) reads it until 98',
+    // 98.3-07 (2026-12-21): the maintenance driver's update half, the other reader, is deleted.
+    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeInstallDriver.ts and bridgeMaintenanceDriver.ts, the install and maintenance drivers.
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
     deletedBy: 98.3
@@ -624,32 +621,14 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 98.3-03 (2026-12-21): the `steambridgeRemoveAllCopies` shim and `parseRemoveAllCopiesReply` rows are gone with
   // `sweepInstallCopies.ts` -- the steamRemoveAllCopies channel is native (`steam_bridge_native.rs`) and runs the sweep
   // in process.
-  {
-    shape: 'shim',
-    name: 'steambridgeUpdate',
-    file: `${SESSION_DIR}/bridgeShims.ts`,
-    channel: 'RUST_STEAMBRIDGE_UPDATE',
-    why: "runs a bridge game's update in Rust (the context, the estimate, the disk check, the delta job and the shared follow-ups), with the engine settings the driver decided and whether the game runs; the bridge maintenance driver in bridgeMaintenanceDriver.ts (95.3-14) calls it until 98 deletes the driver",
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts, the maintenance driver.
-    // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
-    deletedBy: 98.3
-  },
+  // 98.3-07 (2026-12-21): the `steambridgeUpdate` shim and `parseBridgeUpdateReply` rows are gone with
+  // `driveBridgeUpdate` -- the download queue runs `orchestrate::run_update` in the shell.
   {
     shape: 'shim',
     name: 'steambridgeVerify',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_VERIFY',
     why: "runs a bridge game's verify in Rust (the context, the installed depots, the verify job and the follow-ups, always), with running and busy as the driver read them; the bridge maintenance driver in bridgeMaintenanceDriver.ts (95.3-14) calls it until 98 deletes the driver",
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts, the maintenance driver.
-    // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
-    deletedBy: 98.3
-  },
-  {
-    shape: 'survivor',
-    name: 'parseBridgeUpdateReply',
-    file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_update to { result, drmPrefetch }, failing closed to the generic install error with no prefetch so an unreadable answer is never a done update; the bridge maintenance driver (95.3-14) reads it until 98',
-    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts, the maintenance driver.
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
     deletedBy: 98.3

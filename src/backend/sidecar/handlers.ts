@@ -67,7 +67,6 @@ import {
   registerSteamLeaseDropListener
 } from 'backend/storeManagers/steam/session/signInFrames'
 import { registerRunnerOutputListener } from 'backend/launchrust/runner'
-import { registerSteamDownloadHandOff } from 'backend/storeManagers/steam/downloadHandOff'
 import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/mirror/LegendaryLibraryMirror'
 import { registerLegendaryMacArchVerdictListener } from 'backend/storeManagers/legendary/mirror/oneWayFrames'
 import {
@@ -205,12 +204,6 @@ export function registerHandlers(deps: {
   // stdin ahead of a watched call's reply, and the one stream table the runner and spawnAsync adapters opened their streams in
   // hands each to the caller that asked. Registered once; it creates no timer or handle.
   registerRunnerOutputListener(ipc, deps.services.runnerStreams)
-  // The Rust download manager's hand-off of a bridge-routed Steam run to the TS drivers, and its cancel (93-14, D-17; deleted in
-  // Phase 98). Built per frame, as the GOG hand-offs are. Registered once; it creates a timer only for a cancelled run.
-  registerSteamDownloadHandOff(ipc, {
-    managerDeps: () => managerDepsFromServices(deps.services),
-    requestRustInvoke: deps.services.host.requestRustInvoke
-  })
   // The Rust Epic library's frame feed (91.1-14, D-23): the read-only `LegendaryLibraryMirror` takes it (91.1-17; it replaced the
   // validating sink). Read per frame, because the runtime is built at boot after the handlers are registered. Nothing reads the mirror
   // until 91.2. Registered once; it creates no timer or handle.

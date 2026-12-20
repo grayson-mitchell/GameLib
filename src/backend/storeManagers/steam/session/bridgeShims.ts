@@ -10,7 +10,6 @@ import {
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
-  RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
@@ -96,21 +95,6 @@ export async function steambridgeInstallFinish(
   args: OpArgs<typeof RUST_STEAMBRIDGE_INSTALL_FINISH>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_INSTALL_FINISH, [args])
-}
-
-/**
- * Runs a bridge game's update in Rust (95.3: the context, the estimate, the disk check, the chunk-level delta job and the
- * shared follow-ups). The driver reads whether the game runs (`running`) and decides the redist engine settings before the
- * call: exactly one of `bottleSettings` and `redistSkipped` is sent, and the bottle is never an argument. Answers
- * `{ result, drmPrefetch }`; `parseBridgeUpdateReply` narrows it and fails closed to an install error with no prefetch.
- * The run is unbounded, so a caller that wants it ended calls `steaminstall_cancel` by app id, and it owes the
- * `steambridge_install_finish` once the DRM tail has run. The bridge maintenance driver (95.3-14) calls it.
- */
-export async function steambridgeUpdate(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_UPDATE>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_UPDATE, [args])
 }
 
 /**

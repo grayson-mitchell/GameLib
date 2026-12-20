@@ -1370,7 +1370,11 @@ mod tests {
         let stage = step["input"]["cancel"].as_str();
         let calls = step["rust"].as_array().expect("the recorded calls");
         let call = |channel: &str| calls.iter().find(|c| c["channel"] == channel);
-        let settled = &call("downloads_run_settled").expect("a settle")["args"][0]["result"];
+        // The recorded answer to the queue: the one entry that hands the run's token back. Its channel
+        // retired with the hand-off, so it is found by its shape.
+        let answers_the_run = |c: &Value| c["args"][0].get("runToken").is_some();
+        let settled =
+            &calls.iter().find(|c| answers_the_run(c)).expect("a settle")["args"][0]["result"];
 
         let route = |force, native_orphan| {
             Script::Answer(Ok(InstallAnswer::Route {
@@ -1449,7 +1453,8 @@ mod tests {
                 "install_bottle_or_bridge" => expected.push("install 730"),
                 "drive_bridge_update" => expected.push("update 730"),
                 "router_stop" => expected.push("stop"),
-                "abort_seen" | "downloads_run_settled" => {}
+                "abort_seen" => {}
+                _ if answers_the_run(recorded) => {}
                 other => panic!("{name}: unknown channel {other}"),
             }
         }

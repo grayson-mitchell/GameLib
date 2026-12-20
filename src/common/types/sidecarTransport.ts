@@ -1322,10 +1322,6 @@ export const RUST_DOWNLOADS_IS_RUNNING = 'downloads_is_running' as const
  * Phase 93 (STO-04, 93-08, D-02): the Rust download manager's `downloads_mark_quitting` op. It takes `[]` and answers `null`; the quitting flag is stored before it answers. `downloads_mark_quitting:not-ready` before the actor is booted. Bounded.
  */
 export const RUST_DOWNLOADS_MARK_QUITTING = 'downloads_mark_quitting' as const
-/**
- * Phase 93 (STO-04, 93-14, D-17): the answer to one `downloadsBridgeRun` frame, deleted in Phase 98 with the TypeScript bridge drivers. It takes `[{ runToken, result }]`, `result` the run's `InstallResult`, and answers `null` once the waiting run has it. `downloads_run_settled:bad-args` for any other shape, `:unknown-token` for a run that is not waiting (never started, already answered, or ended). Bounded.
- */
-export const RUST_DOWNLOADS_RUN_SETTLED = 'downloads_run_settled' as const
 
 /**
  * Rust-side channel name: open a fail-closed child `WebviewWindow` on any https URL
@@ -1652,7 +1648,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_DOWNLOADS_INFO,
   RUST_DOWNLOADS_IS_RUNNING,
   RUST_DOWNLOADS_MARK_QUITTING,
-  RUST_DOWNLOADS_RUN_SETTLED,
   RUST_WINDOWS_SHELL_FOLDER_READ,
   RUST_APP_UNINSTALL
 ] as const

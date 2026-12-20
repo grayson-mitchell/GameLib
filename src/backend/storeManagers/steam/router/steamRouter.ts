@@ -1,6 +1,6 @@
 /**
  * The Steam `Game` (Phase 90.2, 90.2-24, SC3, D-04): what `libraryManagers.steam.getGame` answers. A thin router with
- * no state and no orchestration. Each routed member (launch, install, update, stop) is
+ * no state and no orchestration. Each routed member (launch, install, stop) is
  * one Rust shim call and one branch on its answer, between the Rust result and one scheduled bridge or bottle function;
  * every other member is one call to a shim, a member read, a scheduled bridge function or a cross-store util.
  *
@@ -26,8 +26,7 @@ import { findSteamGameInfo, isBottleEligibleFromMirror } from './memberReads'
 import {
   steamlaunchInstall,
   steamlaunchPlay,
-  steamlaunchStop,
-  steamlaunchUpdate
+  steamlaunchStop
 } from '../session/launchShims'
 import { steamlibInstallClear } from '../mirror/libraryShims'
 import { getBottleGameSettings } from '../bridge/bottleGameSettings'
@@ -37,22 +36,8 @@ import {
   removeDemotedNativeOrphan,
   settleInstallAnswer
 } from '../bottleInstallRoute'
-import { driveBridgeUpdate } from '../bridgeMaintenanceDriver'
 import { ensureBuiltInEngineForInstall } from '../engine/pinnedEngine'
 import { repair, syncSaves } from '../gameMaintenance'
-
-/** What an update may be asked for. `install` and `update` are this router's own members; `Game` has neither (93-21, D-17). */
-export type SteamUpdateOverwrites = {
-  build?: string
-  branch?: string
-  language?: string
-  dlcs?: string[]
-  dependencies?: string[]
-  /** Auto-update: no user present. */
-  unattended?: boolean
-  /** Quick 261122-rgi: the complete set of opt-in Steam DLC appIds to have enabled. */
-  steamOptInDlc?: string[]
-}
 
 export class SteamRouterGame implements Game, SteamGameHandle {
   readonly appId: string
@@ -145,21 +130,6 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     gogSaves?: GOGCloudSavesLocation[]
   ): Promise<string> {
     return syncSaves(this, arg, path, gogSaves)
-  }
-
-  /**
-   * The update route in Rust (`steamlaunch_update`): the update Rust ran or refused, or the bridge update. The
-   * auto-update attempt record is the shell's (`updates_native.rs`), which drops it when an attended update is queued.
-   */
-  async update(overwrites?: SteamUpdateOverwrites): Promise<InstallResult> {
-    const unattended = overwrites?.unattended === true
-    const answer = await steamlaunchUpdate(
-      this.deps,
-      this.appId,
-      unattended,
-      overwrites?.steamOptInDlc
-    )
-    return 'result' in answer ? answer.result : driveBridgeUpdate(this, answer)
   }
 
   /**

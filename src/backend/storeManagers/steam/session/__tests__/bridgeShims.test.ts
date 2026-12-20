@@ -53,27 +53,6 @@ const CASES: ReadonlyArray<{
     args: [{ appId: '200510' }]
   },
   {
-    name: 'steambridgeUpdate',
-    call: (rust) =>
-      shims.steambridgeUpdate(rust, {
-        appId: '200510',
-        running: false,
-        unattended: true,
-        optInDlc: null,
-        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' }
-      }),
-    channel: 'steambridge_update',
-    args: [
-      {
-        appId: '200510',
-        running: false,
-        unattended: true,
-        optInDlc: null,
-        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' }
-      }
-    ]
-  },
-  {
     name: 'steambridgeVerify',
     call: (rust) =>
       shims.steambridgeVerify(rust, {
@@ -201,7 +180,6 @@ describe('the bridge reply narrowers (95-01)', () => {
       'parseBridgeBottleSettingsReply',
       'parseBridgeInstallReply',
       'parseBridgeRunningReply',
-      'parseBridgeUpdateReply',
       'parseBridgeVerifyReply',
       'parseDrmPrefetchReply',
       'parseHelperHostingReply',
@@ -323,61 +301,6 @@ describe('parseInstallFinishReply (95.2-11)', () => {
   ])('answers false on %s', (_label, raw) => {
     expect(replies.parseInstallFinishReply(raw)).toBe(false)
   })
-})
-
-describe('parseBridgeUpdateReply (95.3-14)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  const stub = { drmWrapper: 'steamstub', cegMarkers: ['steamstub.v3'] }
-  const generic = parseInstallReply({}).result
-  const failedClosed = { result: generic, drmPrefetch: null }
-
-  it.each([
-    ['a done reply with no prefetch', { status: 'done' }, null],
-    ['a done reply with a SteamStub prefetch', { status: 'done' }, stub],
-    ['an error result', { status: 'error', error: 'Quit it first' }, null],
-    ['an abort result', { status: 'abort' }, null]
-  ])('passes %s with no warning', (_label, result, drmPrefetch) => {
-    expect(replies.parseBridgeUpdateReply({ result, drmPrefetch })).toEqual({
-      result,
-      drmPrefetch
-    })
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['a missing drmPrefetch', { result: { status: 'done' } }],
-    [
-      'a drmWrapper other than steamstub',
-      {
-        result: { status: 'done' },
-        drmPrefetch: { drmWrapper: 'none', cegMarkers: [] }
-      }
-    ],
-    [
-      'an unknown result status',
-      { result: { status: 'ok' }, drmPrefetch: null }
-    ],
-    [
-      'a prefetch beside an error result',
-      { result: { status: 'error', error: 'x' }, drmPrefetch: stub }
-    ],
-    ['a bare string', 'done'],
-    ['null', null],
-    ['a rejection', new Error('steambridge_update:not-macos')]
-  ])(
-    'fails closed to the generic install error, never a done update, with one warning on %s',
-    (_label, raw) => {
-      expect(replies.parseBridgeUpdateReply(raw)).toEqual(failedClosed)
-      expect(warn).toHaveBeenCalledTimes(1)
-    }
-  )
 })
 
 describe('parseBridgeVerifyReply (95.3-14)', () => {

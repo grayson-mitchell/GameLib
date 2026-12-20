@@ -642,7 +642,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
     it('callSiteComments finds every register*Flows() call with its comment block attached', () => {
       const sites = callSiteComments()
       // 19 -> 18 at 98.3-03 (2026-12-21): the `registerSteamAuthFlows` call is deleted; measured 18.
-      expect(sites.length).toBeGreaterThanOrEqual(18)
+      // 18 -> 17 at 98.3-07 (2026-12-21): the `registerSteamDownloadHandOff` call is deleted; measured 17.
+      expect(sites.length).toBeGreaterThanOrEqual(17)
       expect(sites.filter((s) => s.comment.length > 0).length).toBeGreaterThan(
         8
       )

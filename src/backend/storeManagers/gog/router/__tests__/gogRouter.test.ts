@@ -490,7 +490,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // tests are deleted. Measured 301.
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
 // 300 -> 297 at 98.3-03 (2026-12-21): the three Steam bridge channels are native and their TS is deleted; measured 297.
-const FILES_FLOOR = 297
+// 297 -> 296 at 98.3-07 (2026-12-21): `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
+const FILES_FLOOR = 296
 
 describe('member-surface guard (T-92.1-17)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

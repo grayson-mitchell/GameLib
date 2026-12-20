@@ -115,7 +115,8 @@ const RENDERER_CHANNELS_FLOOR = 231
 // tests are deleted. Measured 301.
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
 // 98.3-03 (2026-12-21): 300 -> 297, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 297.
-const BACKEND_FILES_FLOOR = 297
+// 98.3-07 (2026-12-21): 297 -> 296, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
+const BACKEND_FILES_FLOOR = 296
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

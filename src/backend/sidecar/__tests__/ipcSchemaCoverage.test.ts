@@ -224,7 +224,8 @@ describe('IPC schema coverage (D-15)', () => {
     // 20 -> 19 at 98.2-17 (2026-12-20): the window-focus frame is deleted; measured 20.
     // 19 -> 18 at 98.2-23 (2026-12-20): `clearCache` went native; measured 19.
     // 18 -> 17 at 98.2-24 (2026-12-20): `resetHeroic` went native; measured 17.
-    expect(reg.send.size).toBeGreaterThan(17)
+    // 17 -> 15 at 98.3-07 (2026-12-21): the two bridge hand-off frames are deleted; measured 16.
+    expect(reg.send.size).toBeGreaterThan(15)
     expect(reg.push.size).toBeGreaterThan(30)
   })
 })

@@ -19,14 +19,6 @@ import {
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 
-function bridgeRun(mode: string, answer: unknown) {
-  return {
-    runToken: 'dl-1',
-    mode,
-    element: { type: 'install', params: { appName: '620', runner: 'steam' } },
-    answer
-  }
-}
 /** A good `gogLibraryChanged` frame, with `over` laid on top (an `undefined` value removes the key). */
 function gogLibraryFrame(over: Record<string, unknown> = {}) {
   return withOver(
@@ -489,58 +481,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [nileLibraryFrame(), 1]
     ]
   },
-  // 93-14 (D-17): the download manager's hand-off of a Steam run to the TS bridge drivers, one shape per mode. Deleted in Phase 98.
-  downloadsBridgeRun: {
-    valid: [
-      [bridgeRun('router', null)],
-      [
-        bridgeRun('install', {
-          route: 'bridge',
-          forceWindowsViaBottle: false,
-          nativeOrphan: true
-        })
-      ],
-      [bridgeRun('update', { unattended: true, optInDlc: null })],
-      [bridgeRun('update', { unattended: false, optInDlc: ['730'] })],
-      [bridgeRun('settle', { result: { status: 'error', timedOut: true } })]
-    ],
-    invalid: [
-      [],
-      [{}],
-      [bridgeRun('uninstall', null)],
-      [bridgeRun('router', {})],
-      [bridgeRun('install', null)],
-      [bridgeRun('update', { unattended: true })],
-      [bridgeRun('update', { unattended: true, optInDlc: ['x'] })],
-      [bridgeRun('settle', { result: {} })],
-      [{ ...bridgeRun('router', null), runToken: '' }],
-      [{ ...bridgeRun('router', null), extra: 1 }],
-      [
-        {
-          ...bridgeRun('router', null),
-          element: { params: { appName: '../620', runner: 'steam' } }
-        }
-      ],
-      [
-        {
-          ...bridgeRun('router', null),
-          element: { params: { appName: '620', runner: 'gog' } }
-        }
-      ],
-      [bridgeRun('router', null), 1]
-    ]
-  },
-  downloadsBridgeCancel: {
-    valid: [[{ runToken: 'dl-1' }]],
-    invalid: [
-      [],
-      [{}],
-      [{ runToken: '' }],
-      [{ runToken: 1 }],
-      [{ runToken: 'dl-1', extra: 1 }],
-      [{ runToken: 'dl-1' }, 1]
-    ]
-  },
   // 92.1-11 (D-17): a native Mac GOG title settled on a 32-bit verdict; only the name is sent
   gogMacArchVerdict: {
     valid: [[{ appName: '1207658930' }]],
@@ -640,9 +580,7 @@ describe('sidecarInternal schemas', () => {
       'legendaryLibraryChanged',
       'gogLibraryChanged',
       'gogMacArchVerdict',
-      'nileLibraryChanged',
-      'downloadsBridgeRun',
-      'downloadsBridgeCancel'
+      'nileLibraryChanged'
     ]
     for (const k of Object.keys(sidecarInternalInvokeArgs)) {
       expect(defined(channelSchemas[k], k).kind).toBe('invoke')
@@ -677,10 +615,11 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-17 (93-18): 27 -> 26, gogRedistQueued is deleted (the shell enqueues the redistributables itself).
     // 2026-12-17 (93-22): 26 -> 20, the four progress frames and the two awaiting-user frames are deleted (the install stall
     // watchdog is Rust and reads the in-process install observer).
+    // 2026-12-21 (98.3-07): 17 -> 15, downloadsBridgeRun and downloadsBridgeCancel are deleted with the hand-off.
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(17) // 18 -> 17, 98.2-17 (2026-12-20): `shellWindowFocused` is deleted; 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
+    ).toBe(15) // 17 -> 15, 98.3-07 (2026-12-21): the two hand-off frames are deleted; 18 -> 17, 98.2-17 (2026-12-20): `shellWindowFocused` is deleted; 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
   })
 
   it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {

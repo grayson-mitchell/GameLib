@@ -76,20 +76,6 @@ const CASES: ReadonlyArray<{
     reply: { result: { status: 'done' }, nativeOrphan: false }
   },
   {
-    name: 'steamlaunchUpdate',
-    call: (rust) => shims.steamlaunchUpdate(rust, '400', true),
-    channel: 'steamlaunch_update',
-    args: [{ appId: '400', unattended: true }],
-    reply: { route: 'bridge', unattended: true, optInDlc: null }
-  },
-  {
-    name: 'steamlaunchUpdate',
-    call: (rust) => shims.steamlaunchUpdate(rust, '400', false, ['401']),
-    channel: 'steamlaunch_update',
-    args: [{ appId: '400', unattended: false, optInDlc: ['401'] }],
-    reply: { route: 'bridge', unattended: false, optInDlc: ['401'] }
-  },
-  {
     name: 'steamlaunchEnrich',
     call: (rust) => shims.steamlaunchEnrich(rust, '400'),
     channel: 'steamlaunch_enrich',

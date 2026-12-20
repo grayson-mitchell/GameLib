@@ -169,7 +169,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.2-22 (2026-12-20): 232 -> 227, the TS update check, its registration module, `downloads/updateElement.ts`, the auto-update marker and the update-state mirror read are deleted (measured 227).
     // 227 -> 223 at 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their tests are deleted (measured 223).
     // 223 -> 222 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 222.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 218)
+    // 98.3-07 (2026-12-21): 218 -> 217, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 217.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 217)
   })
 
   const FORBIDDEN = [
@@ -490,7 +491,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.2-22 (2026-12-20): 232 -> 227, the TS update check, its registration module, `downloads/updateElement.ts`, the auto-update marker and the update-state mirror read are deleted (measured 227).
     // 227 -> 223 at 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their tests are deleted (measured 223).
     // 223 -> 222 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 222.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 218)
+    // 98.3-07 (2026-12-21): 218 -> 217, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 217.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 217)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

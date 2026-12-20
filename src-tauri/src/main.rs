@@ -130,7 +130,6 @@ mod engine_log;
 mod files_native;
 mod game_native;
 mod downloads_dispatch;
-mod downloads_handoff;
 mod downloads_host;
 mod downloads_launch_gate;
 mod downloads_native;
@@ -2554,7 +2553,6 @@ mod tests {
         "connectivity_native.rs",
         "dialogs.rs",
         "downloads_dispatch.rs",
-        "downloads_handoff.rs",
         "downloads_host.rs",
         "downloads_launch_gate.rs",
         "downloads_native.rs",
@@ -2676,7 +2674,6 @@ mod tests {
         include_str!("connectivity_native.rs"),
         include_str!("dialogs.rs"),
         include_str!("downloads_dispatch.rs"),
-        include_str!("downloads_handoff.rs"),
         include_str!("downloads_host.rs"),
         include_str!("downloads_launch_gate.rs"),
         include_str!("downloads_native.rs"),

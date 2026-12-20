@@ -157,7 +157,6 @@ import {
   RUST_DOWNLOADS_INFO,
   RUST_DOWNLOADS_IS_RUNNING,
   RUST_DOWNLOADS_MARK_QUITTING,
-  RUST_DOWNLOADS_RUN_SETTLED,
   RUST_WINE_RELEASES_INFO_READY,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE,
@@ -484,24 +483,6 @@ const knownFixGameSettings = z
     'gameSettings must be an object'
   )
   .meta({ title: 'gameSettings', 'x-rust-value': true })
-
-/**
- * Phase 93 (93-14, D-17): what `downloads_run_settled` is sent, opaque to the generated Rust decode (`x-rust-value`):
- * the shell decodes `{ runToken, result }` strictly itself.
- */
-const downloadsRunSettledRequest = z
-  .unknown()
-  .refine(
-    (value) =>
-      z
-        .strictObject({
-          runToken: z.string(),
-          result: z.record(z.string(), z.unknown())
-        })
-        .safeParse(value).success,
-    'request must be { runToken, result }'
-  )
-  .meta({ title: 'request', 'x-rust-value': true })
 
 /**
  * Phase 93 (93-08): the one queue element `downloads_enqueue` is sent, opaque to the generated Rust decode
@@ -1562,7 +1543,6 @@ export const rustInvokeArgs = {
   [RUST_DOWNLOADS_INFO]: empty,
   [RUST_DOWNLOADS_IS_RUNNING]: empty,
   [RUST_DOWNLOADS_MARK_QUITTING]: empty,
-  [RUST_DOWNLOADS_RUN_SETTLED]: z.tuple([downloadsRunSettledRequest]),
   [RUST_APP_UNINSTALL]: z.tuple([appUninstallRequest])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
