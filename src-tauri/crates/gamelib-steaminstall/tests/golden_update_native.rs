@@ -22,6 +22,10 @@
 //!
 //! One case is not replayed as recorded (95.3-02, owner decision 3a, `update_native/deltas.json`): the
 //! running refusal now names the game, so its rendered copy carries the case's seeded title.
+//!
+//! Cases re-recorded by hand in 90.5-03 (the invalid app id refused before the running read, the update
+//! with no install record refused) are also named in `deltas.json`, opening with `90.5-03 (todo `; the
+//! guard checks the 95.3-02 subset against [`DELTAS`] and that every other key names a recorded case.
 #![cfg(unix)]
 
 mod common;
@@ -236,10 +240,12 @@ fn a_malformed_update_payload_does_not_decode() {
     }
 }
 
-/// `update_native/deltas.json` names exactly the case [`DELTAS`] replays differently, with a reason that
-/// names 95.3-02.
+/// `update_native/deltas.json` holds two kinds of entry. The keys whose reason names 95.3-02 are exactly
+/// the case [`DELTAS`] replays through the copy table; every other key names a 90.5-03 behaviour change
+/// (re-recorded by hand, not in [`DELTAS`]), opens its reason with `90.5-03 (todo ` and names a recorded
+/// case.
 #[test]
-fn the_documented_update_native_deltas_are_exactly_the_running_refusal() {
+fn the_documented_update_native_deltas_are_the_running_refusal_and_the_905_03_entries() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(GOLDEN_ROOT)
         .join("update_native")
@@ -247,17 +253,26 @@ fn the_documented_update_native_deltas_are_exactly_the_running_refusal() {
     let text = fs::read_to_string(&path).expect("update_native/deltas.json exists");
     let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
     let deltas = deltas.as_object().expect("deltas.json is an object");
-    let mut named: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    let (cases, _) = load_family("update_native").expect("golden/update_native loads");
+    let mut named: Vec<&str> = Vec::new();
+    for (case, reason) in deltas {
+        let reason = reason.as_str().expect("a delta reason is text");
+        if reason.contains("95.3-02") {
+            assert!(reason.len() > 80, "{case}: a delta carries its reason");
+            named.push(case.as_str());
+        } else {
+            assert!(
+                reason.starts_with("90.5-03 (todo ") && reason.len() > 80,
+                "{case}: a delta names 95.3-02 or opens with `90.5-03 (todo `, with a reason"
+            );
+            assert!(
+                cases.iter().any(|c| &c.id == case),
+                "{case}: a 90.5-03 delta names a recorded case"
+            );
+        }
+    }
     named.sort_unstable();
     assert_eq!(named, DELTAS.to_vec());
-    for (case, reason) in deltas {
-        assert!(
-            reason
-                .as_str()
-                .is_some_and(|r| r.len() > 80 && r.contains("95.3-02")),
-            "{case}: a delta carries its reason"
-        );
-    }
 }
 
 /// A deltas entry that names a case that does not differ fails: replayed against the first port's

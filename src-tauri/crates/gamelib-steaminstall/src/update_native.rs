@@ -121,6 +121,15 @@ pub fn update_registered_game(
 ) -> Value {
     let app_id = args.app_id.as_str();
 
+    // T-03-01: the URL is built only from a numeric app id. Checked first (90.5-03): an id that can never
+    // name a running game costs no poll-crate round trip.
+    if !is_numeric_app_id(app_id) {
+        log::warn!(
+            "SteamGame: rejected a non-numeric appId; not constructing a steam:// URL (T-03-01)"
+        );
+        return error_result(format!("Invalid Steam appId {app_id}"));
+    }
+
     // `readRunningAppId` (not strict): an unreadable registry reads as nothing running.
     let running = ctx
         .poll
@@ -151,13 +160,6 @@ pub fn update_registered_game(
         ));
     }
 
-    // T-03-01: the URL is built only from a numeric app id.
-    if !is_numeric_app_id(app_id) {
-        log::warn!(
-            "SteamGame: rejected a non-numeric appId; not constructing a steam:// URL (T-03-01)"
-        );
-        return error_result(format!("Invalid Steam appId {app_id}"));
-    }
     let url = format!("steam://nav/games/details/{app_id}");
 
     let acf = read_acf_update_state(ctx, settings, app_id, AcfSource::Native);

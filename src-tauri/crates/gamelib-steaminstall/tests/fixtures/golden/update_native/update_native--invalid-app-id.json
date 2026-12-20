@@ -47,17 +47,7 @@
         },
         "mirror": null
       },
-      "rust": [
-        {
-          "channel": "steampoll_read_running_app_id",
-          "args": [
-            {
-              "strict": false
-            }
-          ],
-          "reply": 0
-        }
-      ],
+      "rust": [],
       "emits": [],
       "bus": [],
       "opens": [],
