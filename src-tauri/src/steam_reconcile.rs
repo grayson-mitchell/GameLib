@@ -71,23 +71,26 @@ impl InstallReconcilePort for ProdPorts {
     }
 
     fn mac_arch_needed(&self, app_id: &str) -> Result<bool, String> {
-        let reply = steamlib_dispatch::rpc_steamlib_mac_arch(&[
-            json!({ "appId": app_id, "op": "check", "source": "native" }),
-        ])?;
+        let reply = gamelib_steamlib::dispatch::dispatch(
+            "steamlib_mac_arch",
+            &[json!({ "appId": app_id, "op": "check", "source": "native" })],
+        )?;
         Ok(reply["needed"] == true)
     }
 
     fn mac_arch_verdict(&self, install_path: &str) -> Result<Option<String>, String> {
-        let reply = steampoll_dispatch::rpc_steampoll_mac_arch_verdict(&[
-            json!({ "installPath": install_path }),
-        ])?;
+        let reply = gamelib_steampoll::dispatch(
+            "steampoll_mac_arch_verdict",
+            &[json!({ "installPath": install_path })],
+        )?;
         Ok(reply.as_str().map(str::to_string))
     }
 
     fn apply_verdict(&self, app_id: &str, verdict: &str) -> Result<(), String> {
-        steamlib_dispatch::rpc_steamlib_mac_arch(&[
-            json!({ "appId": app_id, "op": "verdict", "verdict": verdict }),
-        ])
+        gamelib_steamlib::dispatch::dispatch(
+            "steamlib_mac_arch",
+            &[json!({ "appId": app_id, "op": "verdict", "verdict": verdict })],
+        )
         .map(|_| ())
     }
 

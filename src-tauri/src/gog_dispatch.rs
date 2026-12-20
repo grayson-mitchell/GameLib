@@ -67,12 +67,10 @@ use crate::inprocess_args::{
     GogAchievementsArgs, GogChangePinnedStatusArgs, GogCheckOfflineInstallerArgs,
     GogClearCacheArgs, GogExecutableArgs, GogExtraInfoArgs, GogImportArgs, GogLaunchOptionsArgs,
     GogListUpdateableArgs, GogMoveInstallArgs, GogPlaytimeGetArgs, GogPresenceSettingChangedArgs,
-    GogProductApiArgs, GogRefreshArgs, GogUninstallArgs,
+    GogProductApiArgs, GogRefreshArgs, GogRepairArgs, GogUninstallArgs,
 };
 use crate::ipc_contract::{
-    GogApplyMacArchArgs, GogInstallArgs, GogInstallInfoArgs, GogLibrarySnapshotArgs,
-    GogRedistQueueElementArgs, GogRefreshInstalledArgs, GogRepairArgs, GogSyncSavesArgs,
-    GogUpdateArgs,
+    GogInstallInfoArgs, GogLibrarySnapshotArgs, GogRefreshInstalledArgs, GogSyncSavesArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -687,19 +685,15 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "gog_launch_options" => GogLaunchOptionsArgs::from_args(args).map(|_| ()),
         "gog_refresh" => GogRefreshArgs::from_args(args).map(|_| ()),
         "gog_refresh_installed" => GogRefreshInstalledArgs::from_args(args).map(|_| ()),
-        "gog_apply_mac_arch" => GogApplyMacArchArgs::from_args(args).map(|_| ()),
         "gog_change_pinned_status" => GogChangePinnedStatusArgs::from_args(args).map(|_| ()),
         "gog_executable" => GogExecutableArgs::from_args(args).map(|_| ()),
         "gog_product_api" => GogProductApiArgs::from_args(args).map(|_| ()),
         "gog_check_offline_installer" => GogCheckOfflineInstallerArgs::from_args(args).map(|_| ()),
         "gog_uninstall" => GogUninstallArgs::from_args(args).map(|_| ()),
-        "gog_install" => GogInstallArgs::from_args(args).map(|_| ()),
-        "gog_update" => GogUpdateArgs::from_args(args).map(|_| ()),
         "gog_move_install" => GogMoveInstallArgs::from_args(args).map(|_| ()),
         "gog_repair" => GogRepairArgs::from_args(args).map(|_| ()),
         "gog_import" => GogImportArgs::from_args(args).map(|_| ()),
         "gog_sync_saves" => GogSyncSavesArgs::from_args(args).map(|_| ()),
-        "gog_redist_queue_element" => GogRedistQueueElementArgs::from_args(args).map(|_| ()),
         // 92.3-19: `gog_probe_session` has no `rustInvoke` channel (so no generated decode): the sign-in owner calls it in process
         // with no arguments, and anything else is the fixed text.
         "gog_probe_session" if args.is_empty() => Ok(()),
@@ -718,21 +712,14 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
 fn max_args(op: &str) -> usize {
     match op {
         "gog_install_info" | "gog_uninstall" | "gog_move_install" => 3,
-        "gog_apply_mac_arch"
-        | "gog_change_pinned_status"
-        | "gog_product_api"
-        | "gog_update"
-        | "gog_import"
-        | "gog_achievements" => 2,
+        "gog_change_pinned_status" | "gog_product_api" | "gog_import" | "gog_achievements" => 2,
         "gog_extra_info"
         | "gog_launch_options"
         | "gog_refresh"
         | "gog_executable"
         | "gog_check_offline_installer"
-        | "gog_install"
         | "gog_repair"
         | "gog_sync_saves"
-        | "gog_redist_queue_element"
         | "gog_clear_cache"
         | "gog_presence_setting_changed"
         | "gog_playtime_get" => 1,
@@ -903,16 +890,22 @@ pub(crate) mod tests {
     /// reaches them. 92.1-04 names the first four; 92.1-09 adds the two Cyberpunk REDmod channels (`gog_native.rs`); 92.1-13 adds the
     /// sign-in pair, `authGOG`'s `gog_login` and `logoutGOG`'s `gog_logout`; 92.3-11 adds `getDefaultSavePath`'s `gog_default_save_paths`.
     /// 98.2-11 adds `gog_force_uninstall`: its channel is retired, and the launch hook calls the function in process.
+    /// 98.3-15 adds `gog_install`, `gog_update`, `gog_apply_mac_arch` and `gog_redist_queue_element`: their channels are retired, and
+    /// the download queue and the library run them in process over the context.
     const NATIVE_ONLY_OPS: &[&str] = &[
+        "gog_apply_mac_arch",
         "gog_branch_password_get",
         "gog_branch_password_set",
         "gog_cyberpunk_mods",
         "gog_default_save_paths",
         "gog_force_uninstall",
+        "gog_install",
         "gog_login",
         "gog_logout",
+        "gog_redist_queue_element",
         "gog_set_cyberpunk_mod_config",
         "gog_linux_installer_languages",
+        "gog_update",
         "gog_version",
     ];
 
@@ -1118,9 +1111,7 @@ pub(crate) mod tests {
             "gog_executable",
             "gog_product_api",
             "gog_refresh_installed",
-            "gog_apply_mac_arch",
             "gog_change_pinned_status",
-            "gog_redist_queue_element",
             "gog_clear_cache",
         ] {
             let args = [json!("123")];
@@ -1206,14 +1197,6 @@ pub(crate) mod tests {
                 ],
             ),
             (
-                "gog_apply_mac_arch",
-                vec![
-                    vec![json!("1")],
-                    vec![json!("1"), json!(5)],
-                    vec![json!("1"), json!("32"), json!(secret)],
-                ],
-            ),
-            (
                 "gog_change_pinned_status",
                 vec![
                     vec![json!("1")],
@@ -1233,7 +1216,6 @@ pub(crate) mod tests {
         ];
         // The census is the shell's since 92.3-13, so the generated decode reads only `protectedRoots` of the removal object.
         let secret_census = json!({ "protectedRoots": secret });
-        let install = json!({ "appName": "1", "path": "/p", "platformToInstall": "Windows" });
         let cases: Vec<(&'static str, Vec<Vec<Value>>)> = {
             let mut cases = cases;
             cases.push((
@@ -1250,26 +1232,6 @@ pub(crate) mod tests {
                         json!({ "knownInstalls": null }),
                         json!(secret),
                     ],
-                ],
-            ));
-            cases.push((
-                "gog_install",
-                vec![
-                    vec![],
-                    vec![json!(1)],
-                    vec![json!("1")],
-                    vec![json!({ "appName": "1", "path": "/p" })],
-                    vec![json!({ "appName": 1, "path": "/p", "platformToInstall": "Windows" })],
-                    vec![install.clone(), json!(secret)],
-                ],
-            ));
-            cases.push((
-                "gog_update",
-                vec![
-                    vec![],
-                    vec![json!(1)],
-                    vec![json!("1"), json!(5)],
-                    vec![json!("1"), Value::Null, json!(secret)],
                 ],
             ));
             cases.push((
@@ -1306,16 +1268,6 @@ pub(crate) mod tests {
                         json!({ "appName": "1", "arg": "--skip-upload" }),
                         json!(secret),
                     ],
-                ],
-            ));
-            cases.push((
-                "gog_redist_queue_element",
-                vec![
-                    vec![],
-                    vec![json!(1)],
-                    vec![json!({})],
-                    vec![json!({ "gameInfo": {}, "queuedAppNames": secret })],
-                    vec![json!({ "gameInfo": {} }), json!(secret)],
                 ],
             ));
             cases.push((
@@ -1531,66 +1483,6 @@ pub(crate) mod tests {
         assert!(LIBRARY_CHANGING_OPS.contains(&"gog_uninstall"));
     }
 
-    /// The crate's strict decode of an install: a member the contract does not name (`sdlList`, `dependencies`, `unattended`) is the
-    /// fixed `gog_install:bad-args`, never an install that quietly ignores it (92-21).
-    #[test]
-    fn gog_dispatch_install_refuses_sdl_list_dependencies_and_unattended_and_never_echoes_them() {
-        let home = FakeHome::new("gog-shell-install-strict-");
-        let installed = bare_ctx(&home);
-        let secret = "SECRET-install-member-4e";
-        let base =
-            || json!({ "appName": "1000000001", "path": "/games", "platformToInstall": "Windows" });
-        for member in ["sdlList", "dependencies", "unattended", "password"] {
-            let mut object = base();
-            object[member] = json!(secret);
-            let err =
-                rpc_gog_op_over(Some(&installed), "gog_install", &[object], host).unwrap_err();
-            assert_eq!(err, "gog_install:bad-args", "{member}");
-            assert!(!err.contains(secret));
-        }
-        // The same members in an update's overwrites (its `dependencies` is the `gog-redist` entry's own and decodes).
-        for member in ["sdlList", "unattended", "password"] {
-            let err = rpc_gog_op_over(
-                Some(&installed),
-                "gog_update",
-                &[json!("1000000001"), json!({ member: secret })],
-                host,
-            )
-            .unwrap_err();
-            assert_eq!(err, "gog_update:bad-args", "{member}");
-            assert!(!err.contains(secret));
-        }
-        // A plain install decodes: the sent shape reaches the crate's decoder with the host after it.
-        let call = prepare_call(&installed, "gog_install", &[base()], host);
-        assert_eq!(call, vec![base(), host()]);
-        assert!(gamelib_gog::game::decode_install("gog_install", &call).is_ok());
-    }
-
-    /// `gog_update` is `[appName, overwrites | null, host]`, the overwrites may be left out: both sent shapes reach the crate's decoder.
-    #[test]
-    fn gog_dispatch_update_with_the_overwrites_null_or_left_out_both_reach_the_crate() {
-        let home = FakeHome::new("gog-shell-update-shapes-");
-        let ctx = bare_ctx(&home);
-        for sent in [
-            vec![json!("123")],
-            vec![json!("123"), Value::Null],
-            vec![json!("123"), json!({ "build": "9", "dlcs": ["a"] })],
-            vec![json!("gog-redist"), json!({ "dependencies": ["vcredist"] })],
-        ] {
-            assert!(generated_decode("gog_update", &sent).is_ok(), "{sent:?}");
-            assert!(sent.len() <= max_args("gog_update"));
-            let call = prepare_call(&ctx, "gog_update", &sent, host);
-            assert_eq!(call.last(), Some(&host()));
-            let (app, overwrites, _) = gamelib_gog::game::decode_update("gog_update", &call)
-                .unwrap_or_else(|e| panic!("{sent:?} -> {e}"));
-            assert_eq!(app, sent[0].as_str().unwrap());
-            assert_eq!(
-                overwrites.is_some(),
-                sent.get(1).is_some_and(|o| !o.is_null())
-            );
-        }
-    }
-
     /// `gog_sync_saves` with `locations: null` (or left out) is the TS `undefined`: the crate decodes both as no locations, and a list
     /// stays a list.
     #[test]
@@ -1637,11 +1529,7 @@ pub(crate) mod tests {
         ] {
             assert!(LIBRARY_CHANGING_OPS.contains(&op), "{op}");
         }
-        for op in [
-            "gog_sync_saves",
-            "gog_redist_queue_element",
-            "gog_probe_session",
-        ] {
+        for op in ["gog_sync_saves", "gog_probe_session"] {
             assert!(!LIBRARY_CHANGING_OPS.contains(&op), "{op}");
         }
     }

@@ -177,7 +177,7 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       // 98.2-06 (2026-12-19): 98.2 -> 98.4: the renderer's Play is native, but `protocol.ts` plays Steam through the router.
       deletedBy: 98.4
     },
-    // 98.3-13 (2026-12-21): the `steamlaunchInstall` row is gone with the router's install member; its channel waits for 98.3-15.
+    // 98.3-13 (2026-12-21): the `steamlaunchInstall` row is gone with the router's install member; its channel is retired by 98.3-15.
     // 98.3-07 (2026-12-21): the `steamlaunchUpdate` row is gone with the router's update member -- the download queue
     // runs a Steam update in the shell (`downloads_steam.rs`, `orchestrate::run_update`).
     {
@@ -904,26 +904,18 @@ describe('steamLaunchShimSchedule', () => {
   })
 
   // 93-19: `steamlaunch_route` has no shim. Its last TS reader was the bridge update gate, which reads the route in Rust now.
-  it('the rust-shim rows are exactly one per steamlaunch op TS calls (RUST_STEAMLAUNCH_CHANNELS less the route read, the install, the update and the stop)', () => {
+  it('the rust-shim rows are exactly one per steamlaunch op TS calls (RUST_STEAMLAUNCH_CHANNELS)', () => {
     const channels = SCHEDULE.filter((r) => r.shape === 'rust-shim').map((r) =>
       String(r.channel)
     )
     // 98.2-04 (2026-12-19): 8 -> 6, the one-shot launch and direct-launch verdict shims are deleted with their channels.
     // 98.2-11 (2026-12-19): 6 -> 5, the uninstall shim went with the TS uninstaller.
-    // 98.3-07 (2026-12-21): 5 -> 4, the update shim went with the router's update member; its channel waits for 98.3-15.
-    // 98.3-10 (2026-12-21): 4 -> 3, the stop shim went with the router's stop(); its channel waits for 98.3-15.
-    // 98.3-13 (2026-12-21): 3 -> 2, the install shim went with the router's install; its channel waits for 98.3-15.
+    // 98.3-07 (2026-12-21): 5 -> 4, the update shim went with the router's update member; its channel is retired by 98.3-15.
+    // 98.3-10 (2026-12-21): 4 -> 3, the stop shim went with the router's stop(); its channel is retired by 98.3-15.
+    // 98.3-13 (2026-12-21): 3 -> 2, the install shim went with the router's install; its channel is retired by 98.3-15.
     expect(channels).toHaveLength(2)
     expect([...channels].sort()).toEqual(
-      RUST_STEAMLAUNCH_CHANNELS.filter(
-        (c) =>
-          c !== 'steamlaunch_route' &&
-          c !== 'steamlaunch_install' &&
-          c !== 'steamlaunch_update' &&
-          c !== 'steamlaunch_stop'
-      )
-        .map((c) => `RUST_${c.toUpperCase()}`)
-        .sort()
+      RUST_STEAMLAUNCH_CHANNELS.map((c) => `RUST_${c.toUpperCase()}`).sort()
     )
   })
 

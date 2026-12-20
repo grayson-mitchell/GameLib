@@ -379,7 +379,7 @@ struct ProdShell {
 
 impl SteamBridgeShell for ProdShell {
     fn store_appdetails(&self, app_id: &str) -> Result<Value, String> {
-        crate::steamcm_dispatch::rpc_steamcm_store_appdetails(&[json!({ "appId": app_id })])
+        gamelib_steamcm::dispatch("steamcm_store_appdetails", &[json!({ "appId": app_id })])
     }
 
     fn ensure_metadata_entry(&self, app_id: &str) -> Result<(), String> {

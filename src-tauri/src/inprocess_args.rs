@@ -2058,3 +2058,208 @@ impl GogClearCacheArgs {
         serde_json::from_value(first.clone()).map_err(|_| "gog_clear_cache:bad-args".to_string())
     }
 }
+
+#[derive(Debug, Clone)]
+pub(crate) struct SideloadStopArgs {
+    pub(crate) app_name: String,
+}
+
+impl SideloadStopArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "sideload_stop:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "sideload_stop:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogRepairArgs {
+    pub(crate) app_name: String,
+}
+
+impl GogRepairArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_repair:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_repair:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryRepairArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+}
+
+impl LegendaryRepairArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "legendary_repair:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "legendary_repair:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileRepairArgs {
+    pub(crate) app_name: String,
+}
+
+impl NileRepairArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "nile_repair:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_repair:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileStopArgs {
+    pub(crate) app_name: String,
+}
+
+impl NileStopArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "nile_stop:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_stop:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileStopGameArgs {
+    pub(crate) app_name: String,
+    pub(crate) stop_wine: bool,
+}
+
+impl NileStopGameArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "nile_stop_game:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_stop_game:bad-args".to_string())?;
+        let stop_wine = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "nile_stop_game:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_stop_game:bad-args".to_string())?;
+        Ok(Self {
+            app_name,
+            stop_wine,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallCancelArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteaminstallCancelArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steaminstall_cancel:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "steaminstall_cancel:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallValidateArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteaminstallValidateArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steaminstall_validate:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "steaminstall_validate:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeBridgeBottleSettingsArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteambridgeBridgeBottleSettingsArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steambridge_bridge_bottle_settings:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "steambridge_bridge_bottle_settings:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeRemoveAllCopiesArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) removal: Value,
+    pub(crate) observe: SteambridgeRemoveAllCopiesArgsObserve,
+}
+
+impl std::fmt::Debug for SteambridgeRemoveAllCopiesArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeRemoveAllCopiesArgs")
+            .field("app_name", &self.app_name)
+            .field("removal", &"<redacted>")
+            .field("observe", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeRemoveAllCopiesArgsObserveRoots {
+    #[serde(rename = "steamRoot")]
+    pub(crate) steam_root: String,
+    #[serde(rename = "bottleSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bottle_steamapps_root: Option<String>,
+    #[serde(rename = "bridgeSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bridge_steamapps_root: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeRemoveAllCopiesArgsObserve {
+    pub(crate) roots: SteambridgeRemoveAllCopiesArgsObserveRoots,
+    #[serde(rename = "bridgeAuthoritative")]
+    pub(crate) bridge_authoritative: bool,
+}
+
+impl SteambridgeRemoveAllCopiesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steambridge_remove_all_copies:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "steambridge_remove_all_copies:bad-args".to_string())
+    }
+}

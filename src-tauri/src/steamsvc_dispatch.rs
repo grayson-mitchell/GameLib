@@ -904,58 +904,8 @@ fn installed() -> Result<Arc<Services>, String> {
     services::current().ok_or_else(|| "steamsvc:not-ready".to_string())
 }
 
-/// The eight `AuthSessionReason` words (`userTypes.ts`).
-const REASONS: [&str; 8] = [
-    "user-refresh",
-    "login",
-    "user-install",
-    "prescreen",
-    "redeem",
-    "shared-redist",
-    "plan-retry",
-    "original-restore",
-];
-/// The longest app name, runner, origin or appId text the wire accepts.
-const APP_NAME_MAX: usize = 256;
+/// The longest runner, origin or appId text the wire accepts.
 const SHORT_TEXT_MAX: usize = 64;
-
-/// One acquire's arguments as the strict decode reads them. The generated Args check the shape; this is the
-/// crate-side re-validation `steamlib_dispatch` relies on too (an unknown field is refused here, the generated
-/// structs do not deny one).
-#[derive(Debug, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ReasonArgs {
-    reason: String,
-    #[serde(rename = "appName", default)]
-    app_name: Option<String>,
-}
-
-fn decode_reason(channel: &str, args: &[Value], allow_app_name: bool) -> Result<String, String> {
-    let bad = || format!("{channel}:bad-args");
-    let first = args.first().ok_or_else(bad)?;
-    let parsed: ReasonArgs = serde_json::from_value(first.clone()).map_err(|_| bad())?;
-    let name_ok = match &parsed.app_name {
-        None => true,
-        Some(name) => allow_app_name && name.len() <= APP_NAME_MAX,
-    };
-    if !name_ok || !REASONS.contains(&parsed.reason.as_str()) {
-        return Err(bad());
-    }
-    Ok(parsed.reason)
-}
-
-/// `steamsvc_session_acquire`: leases an authenticated CM session. The token never crosses (T-90-42).
-pub(crate) fn rpc_steamsvc_session_acquire(args: &[Value]) -> Result<Value, String> {
-    SteamsvcSessionAcquireArgs::from_args(args)?;
-    let reason = decode_reason("steamsvc_session_acquire", args, true)?;
-    let svc = installed()?;
-    let reply = asyncapi::block_on(svc.session_acquire(&reason))?;
-    shell_eprintln!(
-        "[shell] steamsvc_session_acquire: {}",
-        reply["refusal"].as_str().unwrap_or("granted")
-    );
-    Ok(reply)
-}
 
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1705,35 +1655,6 @@ mod tests {
     }
 
     #[test]
-    fn an_acquire_takes_a_reason_and_an_optional_app_name_and_nothing_else() {
-        let ok = one(json!({ "reason": "user-install" }));
-        assert_eq!(
-            decode_reason("steamsvc_session_acquire", &ok, true),
-            Ok("user-install".to_string())
-        );
-        let named = one(json!({ "reason": "login", "appName": "Half-Life" }));
-        assert!(decode_reason("steamsvc_session_acquire", &named, true).is_ok());
-        for bad in [
-            json!({}),
-            json!({ "reason": "boot-probe" }),
-            json!({ "reason": "login", "extra": 1 }),
-            json!({ "reason": "login", "refreshToken": "x" }),
-            json!({ "reason": "login", "appName": "a".repeat(257) }),
-            json!({ "reason": 7 }),
-        ] {
-            assert_eq!(
-                decode_reason("steamsvc_session_acquire", &one(bad.clone()), true),
-                Err("steamsvc_session_acquire:bad-args".to_string()),
-                "{bad}"
-            );
-        }
-        // acquire_open takes no app name.
-        assert!(decode_reason("steamsvc_session_acquire_open", &named, false).is_err());
-        assert!(decode_reason("steamsvc_session_acquire_open", &ok, false).is_ok());
-        assert!(decode_reason("steamsvc_session_acquire", &[], true).is_err());
-    }
-
-    #[test]
     fn noting_a_trigger_never_admits_boot_probe() {
         for word in [
             "startup",
@@ -1808,25 +1729,6 @@ mod tests {
     }
 
     #[test]
-    fn the_session_handlers_answer_the_wire_shapes_over_a_signed_out_profile() {
-        let _turn = slot_turn();
-        let home = FakeHome::new("gamelib-steamsvc-shell-");
-        services::install_for_test(fake_services(&home, None));
-        let acquire = std::thread::spawn(|| {
-            rpc_steamsvc_session_acquire(&one(json!({ "reason": "user-install" })))
-        })
-        .join()
-        .expect("handler thread");
-        assert_eq!(
-            acquire,
-            Ok(json!({ "ok": false, "refusal": "not-signed-in" }))
-        );
-        // No refresh token is in any answer.
-        assert!(!acquire.unwrap().to_string().contains("oken"));
-        services::reset_for_test();
-    }
-
-    #[test]
     fn the_client_ready_recheck_answers_needs_install_for_a_profile_with_no_steam() {
         // 90.2-26: the `steamsvc_ensure_client_ready` rustInvoke channel is retired (no caller); the renderer's
         // recheck is the one shell path left into the service's client-ready check.
@@ -1896,7 +1798,6 @@ mod tests {
     fn every_handler_is_not_ready_before_the_install() {
         let _turn = slot_turn();
         for answer in [
-            rpc_steamsvc_session_acquire(&one(json!({ "reason": "login" }))),
             rpc_steamsvc_note_auth_trigger(&one(json!({ "trigger": "login" }))),
             rpc_steamsvc_note_refresh_trigger(&one(json!({ "runner": null, "origin": null }))),
             rpc_steamsvc_refresh(&[]),

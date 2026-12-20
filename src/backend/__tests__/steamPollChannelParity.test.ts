@@ -38,7 +38,9 @@ const OPS = extractOps(dispatchRs)
 /** The crate ops with no `rustInvoke` channel, by design: no constant, no zod tuple, no router arm, no rpc handler. */
 const IN_PROCESS_ONLY_OPS: Readonly<Record<string, string>> = {
   steampoll_next_notice_seq:
-    '98.2-11: the bridge uninstall was its only TypeScript sender; `steambridge_dispatch.rs` calls the op in process'
+    '98.2-11: the bridge uninstall was its only TypeScript sender; `steambridge_dispatch.rs` calls the op in process',
+  steampoll_mac_arch_verdict:
+    '98.3-15: the TS 32-bit recovery was its only sender; `steam_reconcile.rs` calls the Mach-O verdict in process'
 }
 const WIRE_OPS = OPS.filter((op) => !(op in IN_PROCESS_ONLY_OPS))
 

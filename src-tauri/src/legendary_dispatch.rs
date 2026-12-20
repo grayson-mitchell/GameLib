@@ -47,12 +47,11 @@ use crate::inprocess_args::{
     LegendaryChangeInstallPathArgs, LegendaryCleanupArgs, LegendaryClearCacheArgs,
     LegendaryExtraInfoArgs, LegendaryGameInfoArgs, LegendaryImportArgs, LegendaryLaunchOptionsArgs,
     LegendaryListUpdateableArgs, LegendaryMoveInstallArgs, LegendaryRefreshArgs,
-    LegendaryUninstallArgs,
+    LegendaryRepairArgs, LegendaryUninstallArgs,
 };
 use crate::ipc_contract::{
-    LegendaryGetInstallInfoArgs, LegendaryInstallArgs, LegendaryIsLoggedInArgs,
-    LegendaryLibrarySnapshotArgs, LegendaryRefreshInstalledArgs, LegendaryRepairArgs,
-    LegendarySyncSavesArgs, LegendaryUpdateArgs,
+    LegendaryGetInstallInfoArgs, LegendaryIsLoggedInArgs, LegendaryLibrarySnapshotArgs,
+    LegendaryRefreshInstalledArgs, LegendarySyncSavesArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -341,62 +340,6 @@ fn dispatch_over_with(
     let answer = gamelib_legendary::dispatch_sync(op, &args, ctx);
     wait_for_mirror_frames(ctx, op);
     answer
-}
-
-/// The body of the `legendary_install` arm over a given context and host: the generated decode (one object with the
-/// four fields) and an arity check first, so a bad call is rejected with the same fixed literal before and after the
-/// install and never echoes the sidecar's value, then the crate over `[call, host]`, which decodes the object strictly
-/// again and holds the values to what legendary may be handed.
-pub(crate) fn rpc_legendary_install_over(
-    ctx: Option<&Arc<LegendaryCtx>>,
-    args: &[Value],
-    host: impl FnOnce() -> Value,
-) -> Result<Value, String> {
-    LegendaryInstallArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("legendary_install:bad-args".to_string());
-    }
-    dispatch_over(
-        ctx,
-        "legendary_install",
-        "legendary_install:not-ready",
-        &args[..1],
-        host,
-    )
-}
-
-/// The body of the `legendary_update` arm over a given context and host, as [`rpc_legendary_install_over`].
-pub(crate) fn rpc_legendary_update_over(
-    ctx: Option<&Arc<LegendaryCtx>>,
-    args: &[Value],
-    host: impl FnOnce() -> Value,
-) -> Result<Value, String> {
-    LegendaryUpdateArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("legendary_update:bad-args".to_string());
-    }
-    dispatch_over(
-        ctx,
-        "legendary_update",
-        "legendary_update:not-ready",
-        &args[..1],
-        host,
-    )
-}
-
-/// The `legendary_install` `rustInvoke` arm (91-19, D-12): `legendary install` for one Epic title, run to its end and
-/// answered as `{ status: 'done' | 'error' | 'abort', error? }`. Progress reaches the renderer as `progressUpdate` and
-/// the download queue's watchdog through the install observer. The shell appends the runner host. An install runs as long as
-/// its download, so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the app name's abort id,
-/// `launch_runner_abort`, the crate's `guarded` registrant and the shutdown token end it.
-pub(crate) fn rpc_legendary_install(args: &[Value]) -> Result<Value, String> {
-    rpc_legendary_install_over(legendary_ctx(), args, launch_dispatch::runner_host)
-}
-
-/// The `legendary_update` `rustInvoke` arm (91-19, D-12): `legendary update` for one installed Epic title, answered as
-/// `{ status: 'done' | 'error' }`. Unbounded, ended and appended to as [`rpc_legendary_install`].
-pub(crate) fn rpc_legendary_update(args: &[Value]) -> Result<Value, String> {
-    rpc_legendary_update_over(legendary_ctx(), args, launch_dispatch::runner_host)
 }
 
 /// The OS user name the stored Epic account carries (`os.userInfo().username`, which the TS read in `getUserInfo`): on Unix the
@@ -774,14 +717,6 @@ pub(crate) mod tests {
         (Arc::new(ctx), recording)
     }
 
-    fn valid_install(home: &FakeHome) -> Value {
-        json!({
-            "appName": APP,
-            "path": home.root().join("home").join("Games").to_string_lossy(),
-            "platformToInstall": "Windows",
-        })
-    }
-
     fn host() -> Value {
         json!({ "env": { "GAMELIB_TEST": "1" }, "path": "/host/bin" })
     }
@@ -789,178 +724,6 @@ pub(crate) mod tests {
     /// A context that no op can run over: built over the fake home, scripted with nothing.
     pub(crate) fn bare_ctx(home: &FakeHome) -> Arc<LegendaryCtx> {
         Arc::new(build_ctx(launch_over(home.root()), Platform::Linux, None))
-    }
-
-    #[test]
-    fn legendary_dispatch_bad_args_answer_the_fixed_text_before_and_after_install_and_never_echo() {
-        let home = FakeHome::new("legendary-shell-badargs-");
-        let installed = bare_ctx(&home);
-        let secret = "SECRET-app-name-9f3";
-        let cases: Vec<(&str, Vec<Value>)> = vec![
-            ("no argument", vec![]),
-            ("a string", vec![json!(secret)]),
-            (
-                "a missing field",
-                vec![json!({ "appName": secret, "path": "/x" })],
-            ),
-            (
-                "a mistyped field",
-                vec![json!({ "appName": secret, "path": 4, "platformToInstall": "Mac" })],
-            ),
-            (
-                "two arguments",
-                vec![
-                    json!({ "appName": secret, "path": "/x", "platformToInstall": "Mac" }),
-                    json!(secret),
-                ],
-            ),
-        ];
-        for (label, args) in &cases {
-            for ctx in [None, Some(&installed)] {
-                let err = rpc_legendary_install_over(ctx, args, host).unwrap_err();
-                assert_eq!(err, "legendary_install:bad-args", "{label}");
-                assert!(
-                    !err.contains(secret),
-                    "{label}: the answer echoed the input"
-                );
-            }
-        }
-        let update_cases: Vec<(&str, Vec<Value>)> = vec![
-            ("no argument", vec![]),
-            ("a number", vec![json!(secret.len())]),
-            (
-                "two arguments",
-                vec![json!({ "appName": secret }), json!(secret)],
-            ),
-        ];
-        for (label, args) in &update_cases {
-            for ctx in [None, Some(&installed)] {
-                let err = rpc_legendary_update_over(ctx, args, host).unwrap_err();
-                assert_eq!(err, "legendary_update:bad-args", "{label}");
-                assert!(
-                    !err.contains(secret),
-                    "{label}: the answer echoed the input"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn legendary_dispatch_a_value_the_crate_refuses_answers_the_crates_fixed_text_without_echo() {
-        let home = FakeHome::new("legendary-shell-crate-refusal-");
-        let ctx = bare_ctx(&home);
-        let secret = "-SECRET-option-looking";
-        // Well-formed for the generated decode, refused by the crate: an app name legendary would read as an option.
-        let err = rpc_legendary_install_over(
-            Some(&ctx),
-            &[json!({ "appName": secret, "path": "/x", "platformToInstall": "Mac" })],
-            host,
-        )
-        .unwrap_err();
-        assert_eq!(err, "legendary_install:bad-args");
-        let err = rpc_legendary_update_over(Some(&ctx), &[json!({ "appName": secret })], host)
-            .unwrap_err();
-        assert_eq!(err, "legendary_update:bad-args");
-        // An unknown key passes the generated decode (it checks the fields it reads) and is refused by the crate's strict
-        // decode, so it is `bad-args` once the context is there (before it, the call is not ready), and echoes nothing.
-        let err = rpc_legendary_install_over(
-            Some(&ctx),
-            &[json!({ "appName": "x", "path": "/x", "platformToInstall": "Mac", "extra": secret })],
-            host,
-        )
-        .unwrap_err();
-        assert_eq!(err, "legendary_install:bad-args");
-        let err = rpc_legendary_update_over(
-            Some(&ctx),
-            &[json!({ "appName": "x", "extra": secret })],
-            host,
-        )
-        .unwrap_err();
-        assert_eq!(err, "legendary_update:bad-args");
-    }
-
-    #[test]
-    fn legendary_dispatch_an_op_before_install_answers_not_ready() {
-        let valid_install = json!({ "appName": APP, "path": "/x", "platformToInstall": "Windows" });
-        assert_eq!(
-            rpc_legendary_install_over(None, std::slice::from_ref(&valid_install), host)
-                .unwrap_err(),
-            "legendary_install:not-ready"
-        );
-        assert_eq!(
-            rpc_legendary_update_over(None, &[json!({ "appName": APP })], host).unwrap_err(),
-            "legendary_update:not-ready"
-        );
-        // The real arms read the process-wide context, which no unit test installs.
-        assert!(legendary_ctx().is_none());
-        assert_eq!(
-            rpc_legendary_install(&[valid_install]).unwrap_err(),
-            "legendary_install:not-ready"
-        );
-        assert_eq!(
-            rpc_legendary_update(&[json!({ "appName": APP })]).unwrap_err(),
-            "legendary_update:not-ready"
-        );
-    }
-
-    #[test]
-    fn legendary_dispatch_the_host_is_taken_only_once_the_context_is_there() {
-        let taken = std::cell::Cell::new(false);
-        let _ = rpc_legendary_install_over(
-            None,
-            &[json!({ "appName": APP, "path": "/x", "platformToInstall": "Windows" })],
-            || {
-                taken.set(true);
-                host()
-            },
-        );
-        assert!(
-            !taken.get(),
-            "the shell read its environment for a call that could not run"
-        );
-    }
-
-    #[test]
-    fn legendary_dispatch_install_over_a_scripted_runner_answers_done_and_the_runner_saw_the_host()
-    {
-        let home = FakeHome::new("legendary-shell-install-");
-        let (ctx, recording) = scripted_ctx(&home);
-        let answer = rpc_legendary_install_over(Some(&ctx), &[valid_install(&home)], host).unwrap();
-        assert_eq!(answer, json!({ "status": "done" }));
-        let hosts = recording.hosts.lock().unwrap();
-        assert!(!hosts.is_empty(), "the install ran no legendary command");
-        for seen in hosts.iter() {
-            assert_eq!(seen.path, "/host/bin", "the shell's PATH was not appended");
-            assert_eq!(
-                seen.env.get("GAMELIB_TEST").map(String::as_str),
-                Some("1"),
-                "the shell's environment was not appended"
-            );
-        }
-        // The call that ran was the install, under the app name's abort id.
-        let calls = recording.inner.calls();
-        assert!(
-            calls.iter().any(|call| call["commandParts"]
-                .as_array()
-                .is_some_and(|parts| parts.first().is_some_and(|part| part == "install"))),
-            "no install call among {calls:?}"
-        );
-        assert!(recording.inner.misses().is_empty());
-    }
-
-    #[test]
-    fn legendary_dispatch_an_install_whose_values_the_crate_accepts_does_not_run_on_a_refused_platform(
-    ) {
-        let home = FakeHome::new("legendary-shell-platform-");
-        let (ctx, recording) = scripted_ctx(&home);
-        let mut call = valid_install(&home);
-        call["platformToInstall"] = json!("Android");
-        let err = rpc_legendary_install_over(Some(&ctx), &[call], host).unwrap_err();
-        assert_eq!(err, "legendary_install:bad-args");
-        assert!(
-            recording.hosts.lock().unwrap().is_empty(),
-            "a refused call ran a command"
-        );
     }
 
     #[test]
@@ -1920,15 +1683,14 @@ pub(crate) mod tests {
         assert!(!source.contains("format!("));
         assert!(!source.contains("shell_log"));
         // The arms append the shell's runner host, never one the sidecar sent.
-        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 4);
+        // 98.3-15: 4 -> 2, the install and update arms are retired (the queue runs them in process).
+        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 2);
         // The login and logout channels are native (`legendary_native.rs`, 92.3-15): this file has no OS-user arm left.
     }
 
     #[test]
     fn legendary_dispatch_each_arm_decodes_with_the_generated_args_before_it_runs() {
         let source = production_source();
-        assert!(source.contains("LegendaryInstallArgs::from_args(args)?;"));
-        assert!(source.contains("LegendaryUpdateArgs::from_args(args)?;"));
         assert!(source.contains("LegendaryIsLoggedInArgs::from_args(args)?;"));
     }
 

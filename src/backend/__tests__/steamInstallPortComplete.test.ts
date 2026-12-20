@@ -375,9 +375,9 @@ describe('steam install port complete (Phase 90.1 SC2, SC4)', () => {
     expect(contract).not.toMatch(
       /\bDepot(JobRun|JobCancel|Finalize|ManifestSummary)\b/
     )
-    // Anti-vacuity: the file is the contract, with the kept steaminstall channels in it.
-    expect(contract).toContain('"steaminstall_handoff"')
-    expect(contract).toContain('"steaminstall_cancel"')
+    // Anti-vacuity: the file is the contract, with a kept steamlaunch channel in it (98.3-15 retired the last steaminstall one).
+    expect(contract).toContain('"steamlaunch_play"')
+    expect(contract).toContain('"steamlaunch_enrich"')
   })
 
   it('anti-vacuity: the walk scanned a real tree, the shell included', () => {

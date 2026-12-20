@@ -357,15 +357,16 @@ describe('sideloadShimSchedule', () => {
     })
   })
 
-  // 98.3-10: no shim left; the wire is on the orphan ledger until 98.3-15.
-  const SHIMLESS_CHANNELS: readonly string[] = ['RUST_SIDELOAD_STOP']
+  // 98.3-10: no shim left; 98.3-15 retired the wire.
+  const SHIMLESS_CHANNELS: readonly string[] = []
 
   it('every RUST_SIDELOAD_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_SIDELOAD_')
     )
     // 98.2-11: 2 -> 1, `sideload_uninstall` is retired (`uninstall_native` calls the op in process).
-    expect(channels).toHaveLength(1)
+    // 98.3-15 (2026-12-21): 1 -> 0, `sideload_stop` is retired (the native kill channel runs it); no sideload wire is left.
+    expect(channels).toHaveLength(0)
     const rowChannels = SHIM_ROWS.map((r) => r.channel)
     expect([...rowChannels, ...SHIMLESS_CHANNELS].sort()).toEqual(
       [...channels].sort()

@@ -5,7 +5,6 @@
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_REFRESH_INSTALLED
@@ -89,12 +88,6 @@ describe('gog libraryShims', () => {
       await expect(call(deps)).rejects.toThrow(`${channel}:not-ready`)
     }
   )
-
-  it('the schemas refuse a mac verdict outside 32 and 64', () => {
-    expect(() =>
-      rustInvokeArgs[RUST_GOG_APPLY_MAC_ARCH].parse(['1', '128'])
-    ).toThrow()
-  })
 
   it('a left-out install-info middle argument reaches the channel unchanged', async () => {
     const deps = fakeTransport(null)

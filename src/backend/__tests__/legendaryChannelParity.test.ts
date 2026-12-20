@@ -149,13 +149,10 @@ function libraryInitBoundedCalls(source: string): number {
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_SYNC_SAVES: 'unbounded',
-  RUST_LEGENDARY_REPAIR: 'unbounded',
   RUST_LEGENDARY_GET_INSTALL_INFO: 'unbounded',
   RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
-  RUST_LEGENDARY_INSTALL: 'unbounded',
   RUST_LEGENDARY_IS_LOGGED_IN: 'bounded',
-  RUST_LEGENDARY_LIBRARY_SNAPSHOT: 'bounded',
-  RUST_LEGENDARY_UPDATE: 'unbounded'
+  RUST_LEGENDARY_LIBRARY_SNAPSHOT: 'bounded'
 }
 
 /**
@@ -192,7 +189,12 @@ const IN_PROCESS_ONLY_OPS: readonly string[] = [
   'legendary_library_init',
   // 98.2-23: clearCache is native; `clear_cache_native.rs` calls both ops in process.
   'legendary_clear_cache',
-  'legendary_cleanup'
+  'legendary_cleanup',
+  // 98.3-15: the download queue runs the install and the update in process (`downloads_runners.rs`); their channels are retired.
+  'legendary_install',
+  'legendary_update',
+  // 98.3-15: Verify is the native `repair` channel, run in process by `game_control_native`; its channel is retired.
+  'legendary_repair'
 ]
 
 const OPS = extractConst(libRs, 'OPS')
@@ -208,10 +210,16 @@ describe('legendary channel parity (91-19, D-12)', () => {
     )
     expect(CLI_ONLY.length).toBeGreaterThanOrEqual(1)
     expect([...WIRE.values()]).toEqual(
-      expect.arrayContaining(['legendary_install', 'legendary_update'])
+      expect.arrayContaining([
+        'legendary_get_install_info',
+        'legendary_sync_saves'
+      ])
     )
     expect(ARMS).toEqual(
-      expect.arrayContaining(['legendary_install', 'legendary_update'])
+      expect.arrayContaining([
+        'legendary_get_install_info',
+        'legendary_sync_saves'
+      ])
     )
     expect(() => extractConst('nothing here', 'OPS')).toThrow('OPS not found')
     expect(() => extractWireNames({ RUST_OTHER: 'x' })).toThrow(
@@ -334,16 +342,18 @@ describe('legendary channel parity (91-19, D-12)', () => {
   it('removing an arm from a copy of the router makes the comparison go red', () => {
     const without = routerRs
       .split('\n')
-      .filter((line) => !line.includes('RustInvokeChannel::LegendaryUpdate'))
+      .filter(
+        (line) => !line.includes('RustInvokeChannel::LegendaryIsLoggedIn')
+      )
       .join('\n')
-    expect([...extractArms(without)].sort()).not.toEqual([...OPS].sort())
+    expect([...extractArms(without)].sort()).not.toEqual([...ARMS].sort())
     // An arm that no longer calls its handler is not counted as one.
     const hollow = routerRs.replace(
-      /RustInvokeChannel::LegendaryInstall\s*=>\s*legendary_dispatch::rpc_legendary_install\(args\)/,
-      'RustInvokeChannel::LegendaryInstall => Ok(Value::Null)'
+      /RustInvokeChannel::LegendaryIsLoggedIn\s*=>\s*\{?\s*legendary_dispatch::rpc_legendary_is_logged_in\(args\)\s*\}?/,
+      'RustInvokeChannel::LegendaryIsLoggedIn => Ok(Value::Null)'
     )
     expect(hollow).not.toEqual(routerRs)
-    expect([...extractArms(hollow)].sort()).not.toEqual([...OPS].sort())
+    expect([...extractArms(hollow)].sort()).not.toEqual([...ARMS].sort())
     expect(extractLegendaryVariants(hollow)).not.toEqual(
       [...extractArms(hollow)].sort()
     )
@@ -391,38 +401,4 @@ describe('legendary channel parity (91-19, D-12)', () => {
   })
 })
 
-/**
- * 97.1-11 (D-15): the one non-legendary channel whose ceiling is recorded here, beside the legendary ones, because the same
- * both-ways comparison guards it. `steambridge_drm_prefetch` runs the DRM downloads (the component 300 s, the runner clone's `cp` up
- * to 900 s, the Valve client 600 s) and so is `unbounded`: a finite TS ceiling would reject while Rust carried on. Rust bounds each
- * step and the op holds a `steambridge-drm` shutdown registrant.
- */
-describe('steambridge_drm_prefetch ceiling (97.1-11)', () => {
-  it('is on the rustInvoke allowlist, the steambridge channel list and the argument schemas', () => {
-    expect(transport.RUST_STEAMBRIDGE_DRM_PREFETCH).toBe(
-      'steambridge_drm_prefetch'
-    )
-    expect(transport.RUST_INVOKE_CHANNELS as readonly string[]).toContain(
-      'steambridge_drm_prefetch'
-    )
-    expect(transport.RUST_STEAMBRIDGE_CHANNELS as readonly string[]).toContain(
-      'steambridge_drm_prefetch'
-    )
-    expect(Object.keys(rustInvokeArgs)).toContain('steambridge_drm_prefetch')
-  })
-
-  it('is recorded unbounded: the sidecar lists it, with its numbered note', () => {
-    expect(extractUnbounded(sidecarRpcTs)).toContain(
-      'RUST_STEAMBRIDGE_DRM_PREFETCH'
-    )
-    expect(sidecarRpcTs).toContain(
-      'Forty-fourth (Phase 97.1, 97.1-11, D-15): `steambridge_drm_prefetch`'
-    )
-  })
-
-  it('the shell routes the channel to its own handler', () => {
-    expect(routerRs).toMatch(
-      /RustInvokeChannel::SteambridgeDrmPrefetch\s*=>\s*rpc_steambridge_drm_prefetch\(args\)/
-    )
-  })
-})
+// 98.3-15 (2026-12-21): the `steambridge_drm_prefetch` ceiling block (97.1-11) is gone with its channel; the shell prefetches the DRM components in process.

@@ -363,11 +363,11 @@ impl GatePorts for ShellPorts<'_> {
     }
 
     fn plan(&self, args: Value) -> Result<Value, String> {
-        steaminstall_dispatch::rpc_steaminstall_update_prompt_plan(&[args])
+        steaminstall_dispatch::update_prompt_plan_op(&[args])
     }
 
     fn answer(&self, args: Value) -> Result<Value, String> {
-        steaminstall_dispatch::rpc_steaminstall_update_prompt_answer(&[args])
+        steaminstall_dispatch::update_prompt_answer_op(&[args])
     }
 
     fn ask(&self, title: &str, message: &str, buttons: &[String]) -> Option<usize> {

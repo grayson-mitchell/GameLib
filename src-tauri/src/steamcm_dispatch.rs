@@ -10,41 +10,6 @@ use std::time::Duration;
 
 /// Bound for the EOF and exit shutdowns (cancel flows, close anon, pay owed goonline, log off).
 const STEAMCM_SHUTDOWN_BOUND: Duration = Duration::from_secs(5);
-pub(crate) fn rpc_steamcm_content_servers(args: &[Value]) -> Result<Value, String> {
-    SteamcmContentServersArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_content_servers", args)
-}
-
-pub(crate) fn rpc_steamcm_depot_key(args: &[Value]) -> Result<Value, String> {
-    SteamcmDepotKeyArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_depot_key", args)
-}
-
-pub(crate) fn rpc_steamcm_manifest_request_code(args: &[Value]) -> Result<Value, String> {
-    SteamcmManifestRequestCodeArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_manifest_request_code", args)
-}
-
-pub(crate) fn rpc_steamcm_product_info(args: &[Value]) -> Result<Value, String> {
-    SteamcmProductInfoArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_product_info", args)
-}
-
-pub(crate) fn rpc_steamcm_session_release(args: &[Value]) -> Result<Value, String> {
-    SteamcmSessionReleaseArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_session_release", args)
-}
-
-pub(crate) fn rpc_steamcm_store_appdetails(args: &[Value]) -> Result<Value, String> {
-    SteamcmStoreAppdetailsArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_store_appdetails", args)
-}
-
-pub(crate) fn rpc_steamcm_store_enrich(args: &[Value]) -> Result<Value, String> {
-    SteamcmStoreEnrichArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_store_enrich", args)
-}
-
 /// The production wrap host: opens only the two const steam:// URLs, probes Steam and process
 /// liveness natively, and reports the real local UTC offset (the late-logoff and "Logged On"
 /// fallback checks compare local-time connection_log stamps).

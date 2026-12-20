@@ -510,12 +510,7 @@ describe('gogShimSchedule', () => {
   // Phase 98 plan 98-13 (2026-12-18): `RUST_GOG_CHANGE_PINNED_STATUS`, `RUST_GOG_EXTRA_INFO` and `RUST_GOG_LAUNCH_OPTIONS`, listed here by 98-12, are
   // retired (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
-    'RUST_GOG_APPLY_MAC_ARCH',
-    'RUST_GOG_INSTALL',
-    'RUST_GOG_REDIST_QUEUE_ELEMENT',
     // 98.3-08: no shim left; the wire is on the orphan ledger until 98.3-15.
-    'RUST_GOG_REPAIR',
-    'RUST_GOG_UPDATE'
   ]
 
   it('every RUST_GOG_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
@@ -534,7 +529,9 @@ describe('gogShimSchedule', () => {
     // 98.2-20: 12 -> 11, `gog_move_install` is retired (the move is native).
     // 98.2-22: 11 -> 10, `gog_list_updateable` is retired (the update check is native).
     // 98.2-23: 10 -> 9, `gog_clear_cache` is retired (Clear Cache is native).
-    expect(channels).toHaveLength(9)
+    // 98.3-15 (2026-12-21): 9 -> 5, `gog_install`, `gog_update`, `gog_apply_mac_arch` and `gog_redist_queue_element` are retired.
+    // 98.3-15 (2026-12-21): 5 -> 4, `gog_repair` is retired (the native repair channel runs it).
+    expect(channels).toHaveLength(4)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )

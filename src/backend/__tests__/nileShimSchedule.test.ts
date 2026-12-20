@@ -470,13 +470,8 @@ describe('nileShimSchedule', () => {
   // Phase 98 plan 98-13 (2026-12-18): `RUST_NILE_CHANGE_INSTALL_PATH` and `RUST_NILE_CHANGE_VERSION_PINNED_STATUS`, listed here by 98-12, are retired
   // (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
-    'RUST_NILE_INSTALL',
     // 98.3-08: no shim left; the wire is on the orphan ledger until 98.3-15.
-    'RUST_NILE_REPAIR',
-    'RUST_NILE_UPDATE',
     // 98.3-10: no shim left; both wires are on the orphan ledger until 98.3-15.
-    'RUST_NILE_STOP',
-    'RUST_NILE_STOP_GAME'
   ]
 
   it('every RUST_NILE_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
@@ -490,7 +485,9 @@ describe('nileShimSchedule', () => {
     // 98.2-16: 12 -> 11, `nile_refresh` is retired (the refresh is native).
     // 98.2-20: 11 -> 10, `nile_move_install` is retired (the move is native).
     // 98.2-22 (2026-12-20): 10 -> 9, `nile_list_updates` is retired (the update check is native).
-    expect(channels).toHaveLength(9)
+    // 98.3-15 (2026-12-21): 9 -> 7, `nile_install` and `nile_update` are retired (the queue runs them in process).
+    // 98.3-15 (2026-12-21): 7 -> 4, `nile_repair`, `nile_stop` and `nile_stop_game` are retired (the native repair and kill channels run them).
+    expect(channels).toHaveLength(4)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
