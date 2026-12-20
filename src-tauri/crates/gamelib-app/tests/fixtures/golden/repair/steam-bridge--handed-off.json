@@ -1,0 +1,57 @@
+{
+  "case": "steam-bridge--handed-off",
+  "input": {
+    "appName": "730",
+    "runner": "steam",
+    "online": true,
+    "title": "Oracle Game",
+    "bridgeBottle": true,
+    "notifyThrows": false
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "730",
+        "runner": "steam",
+        "status": "repairing"
+      }
+    },
+    {
+      "frontend": "progressUpdate",
+      "payload": {
+        "appName": "730",
+        "runner": "steam",
+        "status": "repairing",
+        "progress": {
+          "percent": 0,
+          "bytes": "0.00MB",
+          "eta": ""
+        }
+      }
+    },
+    {
+      "verify": "730",
+      "reply": {
+        "stdout": "",
+        "stderr": "",
+        "handedOffToSteam": true
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "Verify handed to Steam"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "730",
+        "runner": "steam",
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved"
+}
