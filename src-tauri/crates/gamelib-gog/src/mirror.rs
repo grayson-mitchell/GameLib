@@ -255,6 +255,9 @@ struct Queue {
     registrant: Option<Registrant>,
     /// How many times the queue collapsed to the resend-full flag (diagnostics and tests).
     overflows: u64,
+    /// Set by [`fail_next_writer_spawn`], taken by the next spawn.
+    #[cfg(feature = "testing")]
+    fail_next_spawn: bool,
 }
 
 /// The queue every clone of one context shares.
@@ -281,6 +284,8 @@ impl Default for MirrorState {
                 closed: false,
                 registrant: None,
                 overflows: 0,
+                #[cfg(feature = "testing")]
+                fail_next_spawn: false,
             }),
             idle: Condvar::new(),
         }
@@ -324,9 +329,17 @@ fn push(ctx: &GogCtx, ui: std::sync::Arc<dyn EngineUi>, frame: Option<GogMirrorF
         let writer_ctx = ctx.clone();
         let log = ctx.launch.log_sink.clone();
         let token = shutdown.token();
-        let spawned = std::thread::Builder::new()
-            .name("gog-mirror".to_string())
-            .spawn(move || run_writer(writer_ctx, ui, log, token));
+        #[cfg(feature = "testing")]
+        let forced_failure = std::mem::take(&mut q.fail_next_spawn);
+        #[cfg(not(feature = "testing"))]
+        let forced_failure = false;
+        let spawned = if forced_failure {
+            Err(std::io::Error::other("forced writer spawn failure"))
+        } else {
+            std::thread::Builder::new()
+                .name("gog-mirror".to_string())
+                .spawn(move || run_writer(writer_ctx, ui, log, token))
+        };
         if spawned.is_err() {
             // No writer: nothing is sent and nothing is held (the next write tries again).
             q.running = false;
@@ -458,6 +471,13 @@ pub fn resend_full(ctx: &GogCtx) {
     if let Some(ui) = ctx.ui() {
         push(ctx, ui, None);
     }
+}
+
+/// test seam, 92-REVIEW IN-04: the next writer spawn fails
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub fn fail_next_writer_spawn(ctx: &GogCtx) {
+    ctx.mirror().lock().fail_next_spawn = true;
 }
 
 /// Waits until every queued frame has been handed to the UI, or `bound` passes. Returns whether the queue emptied. For tests and
