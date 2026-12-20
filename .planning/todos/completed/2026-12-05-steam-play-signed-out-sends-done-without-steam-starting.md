@@ -18,3 +18,7 @@ Source: 90.2-04 quirk 9; case `adoption--play-signed-out-opens-steam`. Filed by 
 ## Fix
 
 Send `steam-starting` before the open, as the restart path does; re-record the case.
+
+## Resolution 2026-12-21: fixed in 90.5-05
+
+The signed-out Play (`PlayDecision::OpenSteam`) now sends `steam-starting` before it opens Steam, then `done`, as Restart does; `adoption--play-signed-out-opens-steam` re-recorded (D-04).

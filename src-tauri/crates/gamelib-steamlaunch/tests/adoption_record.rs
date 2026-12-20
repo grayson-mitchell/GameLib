@@ -448,3 +448,47 @@ fn a_malformed_stored_record_is_replaced_at_install_end_with_steam_stopped() {
     .expect("the malformed value was replaced by a valid record");
     assert_eq!(stored.steam_pid, None);
 }
+
+/// A stored record whose baseline lacks `stateFlags` or `buildid` is malformed (90.5-05, todo 25, D-05:
+/// no code reads or fills in an older shape).
+#[test]
+fn a_record_without_state_flags_or_buildid_is_malformed() {
+    let record = |baseline: Value| {
+        adoption::PendingRecord::parse(&json!({
+            "steamPid": 4242,
+            "manifestPath": "/x/steamapps/appmanifest_900200.acf",
+            "baseline": baseline,
+            "recordedAt": 5,
+        }))
+    };
+    assert!(
+        record(json!({ "mtimeMs": 1, "content": "a", "stateFlags": 4, "buildid": "9" })).is_some()
+    );
+    assert!(record(json!({ "mtimeMs": 1, "content": "a", "buildid": "9" })).is_none());
+    assert!(record(json!({ "mtimeMs": 1, "content": "a", "stateFlags": 4 })).is_none());
+    assert!(record(json!({ "mtimeMs": 1, "content": "a" })).is_none());
+    assert!(
+        record(json!({ "mtimeMs": 1, "content": "a", "stateFlags": "4", "buildid": "9" }))
+            .is_none()
+    );
+}
+
+/// The baseline's `stateFlags` (a number or null), `buildid` and `rustReadFailed` survive a read and a
+/// write-back.
+#[test]
+fn parse_keeps_state_flags_and_buildid() {
+    for baseline in [
+        json!({ "mtimeMs": 1000, "content": "a", "stateFlags": 4, "buildid": "100" }),
+        json!({ "mtimeMs": 1000, "content": "a", "stateFlags": null, "buildid": "", "rustReadFailed": true }),
+    ] {
+        let stored = json!({
+            "steamPid": null,
+            "manifestPath": "/x/steamapps/appmanifest_900200.acf",
+            "baseline": baseline,
+            "recordedAt": 5,
+        });
+        let parsed = adoption::PendingRecord::parse(&stored).expect("a full record parses");
+        assert_eq!(parsed.baseline, baseline);
+        assert_eq!(parsed.to_json(), stored);
+    }
+}

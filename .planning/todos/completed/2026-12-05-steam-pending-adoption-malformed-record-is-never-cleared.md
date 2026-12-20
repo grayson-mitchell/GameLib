@@ -18,3 +18,7 @@ Source: 90.2-04 quirk 5; case `adoption--status-malformed-record`. Filed by 90.2
 ## Fix
 
 Clear a record that fails to parse when it is read (it can never become valid), and re-record the case.
+
+## Resolution 2026-12-21: fixed in 90.5-05
+
+`read_pending` now clears a stored value that does not parse on its first read (info log naming the app id); `adoption--status-malformed-record` re-recorded (D-04) with its delta line.

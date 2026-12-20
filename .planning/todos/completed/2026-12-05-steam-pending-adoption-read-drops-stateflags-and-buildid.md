@@ -18,3 +18,7 @@ Source: 90.2-04 quirk 8; no single case (the stored shape is in every `adoption-
 ## Fix
 
 Read the stored `stateFlags` and `buildid` and use them in the fallback comparison; add a golden case.
+
+## Resolution 2026-12-21: fixed in 90.5-05
+
+`PendingRecord::parse` now requires and keeps the baseline's `stateFlags` and `buildid` (and `rustReadFailed`), so a resumed record is not thinned; a record without them is malformed and cleared on read (D-05, no migration). `is_steam_adopted_acf` reads an ACF whose text, stateFlags and buildid equal the baseline's and only its mtime moved as a touch, not adoption. New case `adoption--status-mtime-only-touch-not-adopted` pins it (a play-gate case: the status op never reads the ACF).

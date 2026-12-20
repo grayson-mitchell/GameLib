@@ -74,10 +74,7 @@
           "steamRunning": null
         },
         "terminals": [],
-        "record": {
-          "steamPid": "not-a-pid",
-          "manifestPath": "<HOME>/Library/Application Support/Steam/steamapps/appmanifest_900200.acf"
-        },
+        "record": null,
         "status": {
           "pending": false,
           "steamSignedIn": null,
