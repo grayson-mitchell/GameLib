@@ -1,0 +1,40 @@
+{
+  "case": "nile--success",
+  "input": {
+    "appName": "amzn1.adg.product.oracle",
+    "runner": "nile",
+    "host": "darwin",
+    "native": null,
+    "abortFound": false
+  },
+  "effects": [
+    {
+      "abort": "amzn1.adg.product.oracle",
+      "ifMissing": "info",
+      "found": false
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "No abort controller for amzn1.adg.product.oracle - nothing to abort"
+      }
+    },
+    {
+      "rust": "nile_stop",
+      "args": [
+        "amzn1.adg.product.oracle"
+      ],
+      "reply": null
+    },
+    {
+      "rust": "nile_stop_game",
+      "args": [
+        "amzn1.adg.product.oracle",
+        true
+      ],
+      "reply": null
+    }
+  ],
+  "settle": "resolved"
+}

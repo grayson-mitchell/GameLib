@@ -15,6 +15,7 @@
 //! - [`install_reconcile`]: the focus reconcile and its macOS 32-bit check over ports (98.2-17); the shell adapts it in
 //!   `steam_reconcile.rs`.
 //! - [`import`]: the import orchestration over ports (98.2-12); the shell adapts it in `import_native.rs`.
+//! - [`kill`]: Stop for every store over ports (98.3-09), and the Steam cascade the download queue shares.
 //! - [`move_game`]: the move orchestration over ports (98.2-18, 98.2-19): the handler and every runner's move; the shell
 //!   adapts it in `move_native.rs`.
 //! - [`refresh`]: the library refresh orchestration over a per-runner port (98.2-15); the shell adapts it in `refresh_native.rs`.
@@ -31,6 +32,7 @@ pub mod files;
 pub mod game;
 pub mod import;
 pub mod install_reconcile;
+pub mod kill;
 pub mod launch;
 pub mod move_game;
 pub mod refresh;

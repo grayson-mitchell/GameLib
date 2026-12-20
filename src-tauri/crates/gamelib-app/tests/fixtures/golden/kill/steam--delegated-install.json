@@ -1,0 +1,37 @@
+{
+  "case": "steam--delegated-install",
+  "input": {
+    "appName": "730",
+    "runner": "steam",
+    "host": "darwin",
+    "native": null,
+    "abortFound": false
+  },
+  "effects": [
+    {
+      "rust": "steampoll_status",
+      "args": [],
+      "reply": {
+        "installs": [
+          {
+            "appId": "730",
+            "delegatedToSteamClient": true
+          }
+        ]
+      }
+    },
+    {
+      "rust": "steamlaunch_stop",
+      "args": [
+        {
+          "appId": "730",
+          "phase": "before-bridge"
+        }
+      ],
+      "reply": {
+        "stopped": "delegated-cancelled"
+      }
+    }
+  ],
+  "settle": "resolved"
+}

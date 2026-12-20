@@ -1,0 +1,76 @@
+{
+  "case": "legendary--wine-bottle-not-exited",
+  "input": {
+    "appName": "Quail",
+    "runner": "legendary",
+    "host": "darwin",
+    "native": false,
+    "abortFound": false
+  },
+  "effects": [
+    {
+      "abort": "Quail",
+      "ifMissing": "info",
+      "found": false
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "No abort controller for Quail - nothing to abort"
+      }
+    },
+    {
+      "rust": "launch_tracked_kill",
+      "args": [
+        {
+          "runner": "legendary",
+          "key": "Quail"
+        }
+      ],
+      "reply": null
+    },
+    {
+      "rust": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "legendary:Quail",
+          "stored": {}
+        }
+      ],
+      "reply": {
+        "wineCrossoverBottle": "Oracle Bottle",
+        "winePrefix": "/prefix",
+        "wineVersion": {
+          "type": "crossover",
+          "name": "CrossOver",
+          "bin": "/cx/bin/wine",
+          "wineserver": "/cx/bin/wineserver"
+        }
+      }
+    },
+    {
+      "rust": "engine_bottle_kill_wineserver",
+      "args": [
+        {
+          "bottleName": "Oracle Bottle",
+          "wineserverBin": "/cx/bin/wineserver",
+          "extraEnv": {
+            "CX_ROOT": "/cx",
+            "CX_BOTTLE": "Oracle Bottle"
+          },
+          "timeoutMs": 15000
+        }
+      ],
+      "reply": false
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Backend",
+        "message": "The CrossOver bottle wineserver kill did not run to an exit"
+      }
+    }
+  ],
+  "settle": "resolved"
+}

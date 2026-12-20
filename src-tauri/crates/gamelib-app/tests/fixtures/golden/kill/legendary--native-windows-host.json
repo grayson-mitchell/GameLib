@@ -1,0 +1,35 @@
+{
+  "case": "legendary--native-windows-host",
+  "input": {
+    "appName": "Quail",
+    "runner": "legendary",
+    "host": "win32",
+    "native": true,
+    "abortFound": false
+  },
+  "effects": [
+    {
+      "abort": "Quail",
+      "ifMissing": "info",
+      "found": false
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "No abort controller for Quail - nothing to abort"
+      }
+    },
+    {
+      "rust": "launch_tracked_kill",
+      "args": [
+        {
+          "runner": "legendary",
+          "key": "Quail"
+        }
+      ],
+      "reply": null
+    }
+  ],
+  "settle": "resolved"
+}
