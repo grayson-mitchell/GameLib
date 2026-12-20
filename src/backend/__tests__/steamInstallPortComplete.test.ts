@@ -216,7 +216,8 @@ const SELF = join(__dirname, 'steamInstallPortComplete.test.ts')
 // 1176 -> 1173 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
 // tests are deleted. Measured 1173.
 // 1173 -> 1172 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` and `common/types/ipc/shellFiles.ts` are deleted; measured 1172.
-const SCANNED_FILES_FLOOR = 1172
+// 98.3-07 (2026-12-21): 1172 -> 1171, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 1171.
+const SCANNED_FILES_FLOOR = 1171
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

@@ -59,7 +59,9 @@ describe('phase 98 row census (98-13, SC3)', () => {
     const withRows = texts.filter(({ text }) => ownLineRows(text) > 0).length
     expect(withRows).toBeGreaterThanOrEqual(12)
     const total = texts.reduce((n, { text }) => n + ownLineRows(text), 0)
-    expect(total).toBeGreaterThanOrEqual(200)
+    // 200 -> 198 at 98.3-07 (2026-12-21): the hand-off, router update and update driver rows left the two Steam
+    // schedules with their code; measured 198.
+    expect(total).toBeGreaterThanOrEqual(198)
     for (const f of Object.keys(PHASE_98_FIXTURES)) {
       expect({
         f,

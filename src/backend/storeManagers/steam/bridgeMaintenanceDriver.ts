@@ -1,22 +1,20 @@
 /**
- * The TypeScript drivers of the bridge maintenance ops (Phase 95.3, 95.3-14): the verify and the update of a bridge game,
- * one driver per op over its Rust channel. The uninstall is Rust's alone since 98.2-11 (`uninstall_native.rs`). Scheduled
- * `deletedBy: 98.3`, with the router members that call them.
+ * The TypeScript driver of the bridge verify op (Phase 95.3, 95.3-14) over `steambridge_verify`. The uninstall is Rust's
+ * alone since 98.2-11 (`uninstall_native.rs`) and the update since 98.3-07 (`orchestrate::run_update`, run by the
+ * download queue). Scheduled `deletedBy: 98.3`, with the router's `repair` member.
  *
- * Rust does the work (`steambridge_verify`, `steambridge_update`): the verify and update contexts, estimates, depot jobs
- * and follow-ups, and for an update the one `done` and the toast through the owed finish. What stays TS, and why:
+ * Rust does the work: the verify context, the depot job and the follow-ups. What stays TS, and why:
  *
  * - the facts only TS holds or asks for: whether the game runs (Rust's answer: a bridged session's phase or a launch head
  *   in flight) and the in-flight table (`nativeInstallsInFlight`);
  * - the engine settings for the redist pass (OD-B), decided before the op (`resolveInstallEngineSettings`) and sent as
  *   `bottleSettings` or, with no usable engine (or a game that runs), as `redistSkipped`;
- * - the abort registration: a live signal the download queue registered is reused, an abort sends `steaminstall_cancel`
- *   fire and forget, and `signal.aborted` is checked synchronously right before the op call. A cancel between that check
- *   and Rust's `track_op` is still lost (todo `2026-12-04-steam-cancel-before-op-registers-is-lost-in-rust`, `ready:
- *   blocked`): the owner kept that window open, and nothing here claims it fixed;
- * - the join over a live run of the same app (an update joins, T-23-12; a verify refuses through `busy`) and the DRM tail
- *   (D-03): Rust answers `drmPrefetch` and TS only asks the prefetch op (`steambridge_drm_prefetch`) to run the downloads, whatever the outcome;
- * - the auto-update attempt marker (CR-02), recorded before an unattended update runs.
+ * - the abort registration: a live signal is reused, an abort sends `steaminstall_cancel` fire and forget, and
+ *   `signal.aborted` is checked synchronously right before the op call. A cancel between that check and Rust's `track_op`
+ *   is still lost (todo `2026-12-04-steam-cancel-before-op-registers-is-lost-in-rust`, `ready: blocked`): the owner kept
+ *   that window open, and nothing here claims it fixed;
+ * - the refusal over a live run of the same app (through `busy`) and the DRM tail (D-03): Rust answers `drmPrefetch` and
+ *   TS only asks the prefetch op (`steambridge_drm_prefetch`) to run the downloads, whatever the outcome.
  *
  * Log lines name the app id and an outcome word only: no path, no bottle name, no error text from Rust.
  *
@@ -25,32 +23,21 @@
 import type { ExecResult } from 'common/types'
 import type { InstallResult } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import { sendGameStatusUpdate } from 'backend/utils'
 import type { SteamGameHandle } from './router/steamGameHandle'
 import { bridgeBottleNameFor } from './bridgeBottle'
 import { resolveInstallEngineSettings } from './bridgeInstallDriver'
-import { runJoinedInstallFlight } from './installFlight'
 import {
   steambridgeDrmPrefetch,
-  steambridgeInstallFinish,
   steambridgeSessionPhase,
-  steambridgeUpdate,
   steambridgeVerify
 } from './session/bridgeShims'
 import {
   parseBridgeRunningReply,
-  parseBridgeUpdateReply,
   parseBridgeVerifyReply,
   parseDrmPrefetchReply,
-  parseInstallFinishReply,
-  type BridgeDrmPrefetch,
-  type BridgeInstallReply
+  type BridgeDrmPrefetch
 } from './session/bridgeReplies'
-import { parseInstallReply } from './session/installReplies'
 import { steaminstallCancel } from './session/installShims'
-
-/** What a rejection of the update op carries when it panicked: Rust's terminal guard sent the one `done`. */
-const UPDATE_PANIC = 'steambridge_update:panic'
 
 /** What a rejection of an op carries when the app is quitting: nothing ran. */
 const SHUTTING_DOWN = 'steambridge:shutting-down'
@@ -89,15 +76,6 @@ async function bridgeGameRunning(steamGame: SteamGameHandle): Promise<boolean> {
     parseBridgeRunningReply,
     parseBridgeRunningReply
   )
-}
-
-/** The one terminal `done` that settles a tile whose update ended on a path Rust did not run. */
-function sendDone(steamGame: SteamGameHandle): void {
-  sendGameStatusUpdate(steamGame.deps, {
-    appName: steamGame.appId,
-    runner: 'steam',
-    status: 'done'
-  })
 }
 
 /**
@@ -284,97 +262,4 @@ async function runVerify(
       deps.aborts.delete(appId)
     }
   }
-}
-
-/**
- * The reply for an update op that did not answer: a refusal before the flow ran (`steambridge:not-ready`,
- * `steambridge:shutting-down`, `steambridge_update:bad-args`, `steambridge_update:not-macos`, a transport rejection) or
- * the panic word. Rust sent no `done` for a refusal, so this sends the one; for a panic Rust's terminal guard sent it, so
- * this sends none. The app quitting ends the update quietly as an abort; every other word is the generic install error
- * with no DRM prefetch.
- */
-function updateNotAnswered(
-  steamGame: SteamGameHandle,
-  error: unknown
-): BridgeInstallReply {
-  const word = rejectionWord(error)
-  logWarning(
-    `SteamGame: the Rust bridge update did not answer for appId ${steamGame.appId} (${word})`,
-    LogPrefix.Steam
-  )
-  if (word !== UPDATE_PANIC) sendDone(steamGame)
-  return {
-    result:
-      word === SHUTTING_DOWN
-        ? { status: 'abort' }
-        : parseInstallReply({}).result,
-    drmPrefetch: null
-  }
-}
-
-/**
- * Updates a bridge game over the Rust op, with the rules `updateBridgeAnswer` kept: an opt-in DLC change runs with Rust's
- * ids and never unattended; an unattended update records its attempt before the run (CR-02, so every early return is
- * covered); a user update runs as is. A live update of the same app is joined (T-23-12), a run tearing down settles first
- * (T-23-15), and the download queue's live abort signal is reused, not replaced. Inside the flight: the engine settings
- * for the redist pass are decided (a running game decides nothing and is sent as `running`), a cancel that landed during
- * that is answered `abort` with one `done` and no op call, the op runs, then the DRM tail, and the owed finish is sent in
- * a `finally` so it is attempted even if the tail throws (Rust then invalidates the update state and sends the one `done`
- * and the one toast).
- */
-export async function driveBridgeUpdate(
-  steamGame: SteamGameHandle,
-  opts: { unattended: boolean; optInDlc: string[] | null },
-  collab: MaintenanceCollaborators = defaultCollaborators
-): Promise<InstallResult> {
-  const { deps, appId } = steamGame
-  const optInDlc = opts.optInDlc
-  const unattended = optInDlc === null && opts.unattended
-  const running = await bridgeGameRunning(steamGame)
-
-  return runJoinedInstallFlight(
-    steamGame,
-    undefined,
-    async () => {
-      const redist: RedistArgs = running
-        ? { redistSkipped: 'game running' }
-        : await redistArgs(steamGame, collab)
-      // The WR-02 shape: a cancel that landed while the settings were read stops here, synchronously before the op is
-      // called, and Rust sent nothing. The window between this check and Rust registering the op stays open (todo:
-      // steam-cancel-before-op-registers-is-lost-in-rust).
-      if (deps.aborts.getSignal(appId)?.aborted) {
-        sendDone(steamGame)
-        return { status: 'abort' }
-      }
-      let result: InstallResult | undefined
-      try {
-        const reply = await steambridgeUpdate(deps, {
-          appId,
-          running,
-          unattended,
-          optInDlc,
-          ...redist
-        }).then(parseBridgeUpdateReply, (error: unknown) =>
-          updateNotAnswered(steamGame, error)
-        )
-        ;({ result } = reply)
-        await runDrmTail(steamGame, reply.drmPrefetch)
-        return result
-      } finally {
-        // Rust's owed finish (the update state forgotten, the one `done` and the one toast): attempted even if the tail
-        // threw. Idempotent, and `sent: false` is the normal answer where nothing was owed (an error, an abort).
-        const sent = await steambridgeInstallFinish(deps, { appId }).then(
-          parseInstallFinishReply,
-          parseInstallFinishReply
-        )
-        if (!sent && result?.status === 'done') {
-          logWarning(
-            `SteamGame: the owed update finish was not confirmed for appId ${appId}`,
-            LogPrefix.Steam
-          )
-        }
-      }
-    },
-    { reuseLiveSignal: true }
-  )
 }

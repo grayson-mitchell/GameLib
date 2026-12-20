@@ -13,20 +13,11 @@ import {
   installBottleOrBridge,
   removeDemotedNativeOrphan
 } from 'backend/storeManagers/steam/bottleInstallRoute'
-import {
-  driveBridgeUpdate,
-  driveBridgeVerify
-} from 'backend/storeManagers/steam/bridgeMaintenanceDriver'
-import {
-  registerSteamDownloadHandOff,
-  type HandOffCollaborators
-} from 'backend/storeManagers/steam/downloadHandOff'
+import { driveBridgeVerify } from 'backend/storeManagers/steam/bridgeMaintenanceDriver'
 import type { SteamGameHandle } from 'backend/storeManagers/steam/router/steamGameHandle'
 import type { InstallArgs } from 'common/types'
-import type { InstallResult } from 'common/types/game_manager'
 import type { EnginePin } from 'common/types/engine'
 import {
-  RUST_DOWNLOADS_RUN_SETTLED,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_CANCEL,
   RUST_ENGINE_DECIDE_CREATION,
@@ -41,7 +32,6 @@ import {
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_SESSION_PHASE,
-  RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMLIB_BRIDGE_FAILED,
@@ -926,19 +916,11 @@ const REFUSED = {
   drmPrefetch: null
 }
 const DRM = { drmWrapper: 'steamstub', cegMarkers: ['.bind'] }
-const UPDATED = { result: { status: 'done' }, drmPrefetch: null }
-const UPDATE_ERROR = {
-  result: { status: 'error', error: 'The depot download failed.' },
-  drmPrefetch: null
-}
 
 interface MaintenanceCase {
   id: string
-  op: 'verify' | 'update'
-  opts?: { unattended: boolean; optInDlc: string[] | null }
   appId?: string
   arrange?: (rig: DriverRig) => void
-  runs?: number
   terminal: { driverDone: number; rust: RustOwner }
 }
 
@@ -962,13 +944,6 @@ const running =
 const verifyAnswers = (reply: unknown) => (rig: DriverRig) =>
   rig.script(RUST_STEAMBRIDGE_VERIFY, reply)
 
-const updateAnswers =
-  (reply: unknown, sent = false) =>
-  (rig: DriverRig) => {
-    rig.script(RUST_STEAMBRIDGE_UPDATE, reply)
-    rig.script(RUST_STEAMBRIDGE_INSTALL_FINISH, { sent })
-  }
-
 const engineUnavailable = (rig: DriverRig) =>
   rig.script(RUST_ENGINE_DECIDE_LAUNCH, {
     kind: 'unavailable',
@@ -981,22 +956,8 @@ const verify = (
   arrange?: (rig: DriverRig) => void
 ): MaintenanceCase => ({
   id: `verify--${id}`,
-  op: 'verify',
   arrange,
   terminal: BY_NOBODY
-})
-
-const update = (
-  id: string,
-  terminal: MaintenanceCase['terminal'],
-  arrange?: (rig: DriverRig) => void,
-  opts: MaintenanceCase['opts'] = { unattended: false, optInDlc: null }
-): MaintenanceCase => ({
-  id: `update--${id}`,
-  op: 'update',
-  opts,
-  arrange,
-  terminal
 })
 
 const MAINTENANCE_CASES: MaintenanceCase[] = [
@@ -1065,7 +1026,6 @@ const MAINTENANCE_CASES: MaintenanceCase[] = [
   verify('engine-unavailable', engineUnavailable),
   {
     id: 'verify--no-per-game-bottle',
-    op: 'verify',
     appId: 'not-numeric',
     terminal: BY_NOBODY
   },
@@ -1093,108 +1053,60 @@ const MAINTENANCE_CASES: MaintenanceCase[] = [
   verify('drm-prefetch-rejection-is-logged', (rig) => {
     rig.script(RUST_STEAMBRIDGE_VERIFY, { ...VERIFIED, drmPrefetch: DRM })
     rig.script(RUST_STEAMBRIDGE_DRM_PREFETCH, rejects('steambridge:not-ready'))
-  }),
-
-  update('user', OWNED_BY_FINISH),
-  update('unattended', OWNED_BY_FINISH, undefined, {
-    unattended: true,
-    optInDlc: null
-  }),
-  update('opt-in-dlc-is-never-unattended', OWNED_BY_FINISH, undefined, {
-    unattended: true,
-    optInDlc: ['731']
-  }),
-  update('game-running', OWNED_BY_FINISH, running('running', false)),
-  update('session-phase-unreadable', OWNED_BY_FINISH, (rig) =>
-    rig.script(RUST_STEAMBRIDGE_SESSION_PHASE, rejects('steambridge:not-ready'))
-  ),
-  update('joins-a-live-run', BY_NOBODY, (rig) => holdSlot(rig, false)),
-  update('waits-for-a-run-tearing-down', OWNED_BY_FINISH, (rig) =>
-    holdSlot(rig, true)
-  ),
-  { ...update('second-update-joins-the-first', OWNED_BY_FINISH), runs: 2 },
-  update('cancelled-while-reading-settings', BY_DRIVER, (rig) =>
-    rig.script(
-      RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
-      cancelDuring(rig, CROSSOVER_SETTINGS)
-    )
-  ),
-  update('cancelled-during-the-op', OWNED_BY_OP, (rig) => {
-    updateAnswers(cancelDuring(rig, ABORTED))(rig)
-  }),
-  update('queue-signal-is-reused-and-kept', OWNED_BY_OP, (rig) => {
-    const queued = rig.deps.aborts.create(APP_ID)
-    updateAnswers(() => {
-      queued.abort()
-      return ABORTED
-    })(rig)
-  }),
-  update('error-result', OWNED_BY_OP, updateAnswers(UPDATE_ERROR)),
-  update('unreadable-reply', BY_NOBODY, updateAnswers({})),
-  update(
-    'op-panics',
-    OWNED_BY_OP,
-    updateAnswers(rejects('steambridge_update:panic'))
-  ),
-  update(
-    'op-refused-not-ready',
-    BY_DRIVER,
-    updateAnswers(rejects('steambridge:not-ready'))
-  ),
-  update(
-    'op-refused-shutting-down',
-    BY_DRIVER,
-    updateAnswers(rejects('steambridge:shutting-down'))
-  ),
-  update('drm-prefetch', OWNED_BY_FINISH, (rig) =>
-    rig.script(RUST_STEAMBRIDGE_UPDATE, { ...UPDATED, drmPrefetch: DRM })
-  ),
-  update('drm-prefetch-rejection-is-logged', OWNED_BY_FINISH, (rig) => {
-    rig.script(RUST_STEAMBRIDGE_UPDATE, { ...UPDATED, drmPrefetch: DRM })
-    rig.script(RUST_STEAMBRIDGE_DRM_PREFETCH, rejects('steambridge:not-ready'))
-  }),
-  update('finish-not-confirmed-is-logged', BY_NOBODY, (rig) =>
-    rig.script(RUST_STEAMBRIDGE_INSTALL_FINISH, { sent: false })
-  ),
-  update('engine-unavailable', OWNED_BY_FINISH, engineUnavailable)
+  })
 ]
+
+/**
+ * The update half of the family, recorded from `driveBridgeUpdate` before it was deleted (98.3-07). The crate replays
+ * these goldens; no TypeScript records them, so only their ids are held here, for the family's manifest check.
+ */
+const RETIRED_UPDATE_IDS = [
+  'user',
+  'unattended',
+  'opt-in-dlc-is-never-unattended',
+  'game-running',
+  'session-phase-unreadable',
+  'joins-a-live-run',
+  'waits-for-a-run-tearing-down',
+  'second-update-joins-the-first',
+  'cancelled-while-reading-settings',
+  'cancelled-during-the-op',
+  'queue-signal-is-reused-and-kept',
+  'error-result',
+  'unreadable-reply',
+  'op-panics',
+  'op-refused-not-ready',
+  'op-refused-shutting-down',
+  'drm-prefetch',
+  'drm-prefetch-rejection-is-logged',
+  'finish-not-confirmed-is-logged',
+  'engine-unavailable'
+].map((id) => `update--${id}`)
 
 async function recordMaintenance(spec: MaintenanceCase): Promise<GoldenCase> {
   return withDriverRig(async (rig) => {
     scriptHappy(rig)
     rig.script(RUST_STEAMBRIDGE_VERIFY, VERIFIED)
-    rig.script(RUST_STEAMBRIDGE_UPDATE, UPDATED)
     rig.seedReadyBottle()
     spec.arrange?.(rig)
     const handle = {
       ...rig.handle,
       appId: spec.appId ?? APP_ID
     } as unknown as SteamGameHandle
-    const opts = spec.opts ?? { unattended: false, optInDlc: null }
-    const runs = spec.runs ?? 1
-
-    const answers = await Promise.all(
-      Array.from({ length: runs }, () =>
-        (spec.op === 'verify'
-          ? driveBridgeVerify(handle)
-          : driveBridgeUpdate(handle, opts)
-        ).catch((error: unknown) => ({
-          threw: error instanceof Error ? error.message : String(error)
-        }))
-      )
-    )
+    const answers = [
+      await driveBridgeVerify(handle).catch((error: unknown) => ({
+        threw: error instanceof Error ? error.message : String(error)
+      }))
+    ]
     await tick()
 
-    const terminal = terminalOf(
-      rig,
-      spec.op === 'verify' ? RUST_STEAMBRIDGE_VERIFY : RUST_STEAMBRIDGE_UPDATE
-    )
+    const terminal = terminalOf(rig, RUST_STEAMBRIDGE_VERIFY)
     expect(terminal).toEqual(spec.terminal)
     expect(rig.notifies).toEqual([])
 
     const step = rig.step(
-      spec.op,
-      spec.op === 'verify' ? {} : { ...opts, runs },
+      'verify',
+      {},
       {
         answers,
         terminal,
@@ -1212,367 +1124,6 @@ async function recordMaintenance(spec: MaintenanceCase): Promise<GoldenCase> {
     )
   })
 }
-
-// ---------------------------------------------------------------------------------------------
-// queue_handoff
-// ---------------------------------------------------------------------------------------------
-
-type HandOffMode = 'router' | 'install' | 'update' | 'settle'
-
-const RUN_TOKEN = 'run-1'
-
-const ELEMENT = {
-  params: {
-    appName: APP_ID,
-    runner: 'steam',
-    path: "/Applications/Steam's",
-    platformToInstall: 'Windows',
-    installLanguage: 'en-US',
-    sdlList: [''],
-    installDlcs: []
-  }
-}
-
-function handOffFrame(
-  mode: HandOffMode,
-  result: InstallResult,
-  nativeOrphan: boolean
-): Record<string, unknown> {
-  const answer = {
-    router: null,
-    install: {
-      route: 'bridge',
-      forceWindowsViaBottle: false,
-      nativeOrphan
-    },
-    update: { unattended: true, optInDlc: null },
-    settle: { result }
-  }[mode]
-  return { runToken: RUN_TOKEN, mode, element: ELEMENT, answer }
-}
-
-interface HandOffCase {
-  id: string
-  mode: HandOffMode
-  /** What the run's driver answers. */
-  outcome: InstallResult['status'] | 'throws'
-  /** The queue cancels the run while its driver is working. */
-  cancel?: 'driver' | 'orphan-removal'
-  nativeOrphan?: boolean
-  stopThrows?: boolean
-  settleRejects?: boolean
-  gameThrows?: boolean
-  settled: InstallResult['status']
-  stopped: boolean
-}
-
-const handOff = (
-  mode: HandOffMode,
-  outcome: HandOffCase['outcome'],
-  settled: InstallResult['status'],
-  stopped: boolean,
-  extra: Partial<HandOffCase> = {}
-): HandOffCase => ({
-  id: [mode, outcome, ...(extra.cancel ? ['cancelled'] : [])].join('-'),
-  mode,
-  outcome,
-  settled,
-  stopped,
-  ...extra
-})
-
-const HAND_OFF_CASES: HandOffCase[] = [
-  handOff('router', 'done', 'done', false),
-  handOff('router', 'error', 'error', true),
-  handOff('router', 'abort', 'abort', true),
-  handOff('router', 'throws', 'error', true),
-  handOff('router', 'done', 'done', true, { cancel: 'driver' }),
-  handOff('router', 'error', 'abort', true, { cancel: 'driver' }),
-  handOff('install', 'done', 'done', true),
-  handOff('install', 'error', 'error', true),
-  handOff('install', 'throws', 'error', true),
-  handOff('install', 'done', 'done', true, { cancel: 'driver' }),
-  handOff('install', 'error', 'abort', true, { cancel: 'driver' }),
-  handOff('install', 'done', 'done', true, {
-    id: 'install-removes-the-native-orphan-first',
-    nativeOrphan: true
-  }),
-  handOff('install', 'done', 'abort', true, {
-    id: 'install-cancelled-during-orphan-removal',
-    nativeOrphan: true,
-    cancel: 'orphan-removal'
-  }),
-  handOff('update', 'done', 'done', false),
-  handOff('update', 'error', 'error', false),
-  handOff('update', 'abort', 'abort', false),
-  handOff('update', 'throws', 'error', false),
-  handOff('update', 'done', 'done', true, { cancel: 'driver' }),
-  handOff('update', 'error', 'abort', true, { cancel: 'driver' }),
-  handOff('settle', 'done', 'done', false),
-  handOff('settle', 'error', 'error', true),
-  handOff('settle', 'abort', 'abort', true),
-  handOff('settle', 'done', 'done', true, { cancel: 'driver' }),
-  handOff('router', 'error', 'error', true, {
-    id: 'stop-failure-is-logged',
-    stopThrows: true
-  }),
-  handOff('router', 'done', 'error', false, {
-    id: 'game-constructor-throws',
-    gameThrows: true
-  }),
-  handOff('router', 'done', 'done', false, {
-    id: 'settle-not-taken-is-logged',
-    settleRejects: true
-  })
-]
-
-/** The listeners, over an IPC that only remembers them. */
-function listen(rig: DriverRig, collab: HandOffCollaborators) {
-  const listeners = new Map<string, (...args: unknown[]) => void>()
-  registerSteamDownloadHandOff(
-    {
-      on: (channel: string, listener: (...args: unknown[]) => void) => {
-        listeners.set(channel, listener)
-      }
-    } as unknown as Parameters<typeof registerSteamDownloadHandOff>[0],
-    {
-      managerDeps: () => rig.deps,
-      requestRustInvoke: rig.requestRustInvoke
-    },
-    collab
-  )
-  const send = (channel: string, frame: unknown) =>
-    listeners.get(channel)!({}, frame)
-  return {
-    run: (frame: unknown) => send('downloadsBridgeRun', frame),
-    cancel: (frame: unknown = { runToken: RUN_TOKEN }) =>
-      send('downloadsBridgeCancel', frame)
-  }
-}
-
-/** A cancel from the queue while a driver that registered its controller is working. */
-function cancelARegisteredRun(rig: DriverRig, cancel: () => void): void {
-  const signal = rig.deps.aborts.create(APP_ID).signal
-  cancel()
-  rig.note('abort_seen', [signal.aborted])
-  rig.deps.aborts.delete(APP_ID)
-}
-
-interface HandOffScript {
-  outcome: HandOffCase['outcome']
-  during?: () => void | Promise<void>
-  duringOrphanRemoval?: () => void
-  stopThrows?: boolean
-  gameThrows?: boolean
-}
-
-/** Collaborators that record what ran, in the order it ran, and answer what the case says. */
-function collaborators(
-  rig: DriverRig,
-  script: HandOffScript
-): HandOffCollaborators {
-  const answer = async (
-    name: string,
-    args: unknown[]
-  ): Promise<InstallResult> => {
-    rig.note(name, args)
-    await script.during?.()
-    if (script.outcome === 'throws') throw new Error(`${name} failed`)
-    return { status: script.outcome }
-  }
-  const game = (appId: string) => {
-    if (script.gameThrows) throw new Error('no such game')
-    return {
-      appId,
-      deps: rig.deps,
-      install: (args: unknown) => answer('router_install', [args]),
-      stop: (parent: boolean) => {
-        rig.note('router_stop', [parent])
-        return script.stopThrows
-          ? Promise.reject(new Error('stop failed'))
-          : Promise.resolve()
-      }
-    }
-  }
-  return {
-    game,
-    removeDemotedNativeOrphan: () => {
-      rig.note('remove_demoted_native_orphan', [APP_ID])
-      script.duringOrphanRemoval?.()
-      return Promise.resolve()
-    },
-    installBottleOrBridge: (_game: unknown, args: unknown, routed: unknown) =>
-      answer('install_bottle_or_bridge', [args, routed]),
-    driveBridgeUpdate: (_game: unknown, opts: unknown) =>
-      answer('drive_bridge_update', [opts]),
-    settleInstallAnswer: (_game: unknown, routed: unknown) =>
-      answer('settle_install_answer', [routed])
-  } as unknown as HandOffCollaborators
-}
-
-/** The result the shell was handed, from the recorded call. */
-function settledOf(rig: DriverRig): InstallResult | undefined {
-  const calls = rig.rust.filter((e) => e.channel === RUST_DOWNLOADS_RUN_SETTLED)
-  expect(calls.length).toBeLessThanOrEqual(1)
-  return (calls[0]?.args[0] as { result: InstallResult } | undefined)?.result
-}
-
-const stopsOf = (rig: DriverRig) =>
-  rig.rust.filter((e) => e.channel === 'router_stop').length
-
-/** Scripts the settle call, and answers a promise that resolves once it was made and recorded. */
-function settleSignal(rig: DriverRig, refuses = false): Promise<void> {
-  return new Promise<void>((resolve) => {
-    rig.script(RUST_DOWNLOADS_RUN_SETTLED, () => {
-      setImmediate(resolve)
-      if (refuses) throw new Error('downloads:unknown-run')
-      return true
-    })
-  })
-}
-
-function handOffGolden(
-  rig: DriverRig,
-  caseId: string,
-  op: string,
-  input: unknown
-): GoldenCase {
-  const settled = settledOf(rig) ?? null
-  const step = rig.step(op, input, {
-    settled,
-    warnings: [...rig.warnings]
-  })
-  return rig.goldenCase('queue_handoff', caseId, { appId: APP_ID }, [step])
-}
-
-async function recordHandOff(spec: HandOffCase): Promise<GoldenCase> {
-  return withDriverRig(async (rig) => {
-    let cancel: () => void = () => undefined
-    const cancelNow = () => cancelARegisteredRun(rig, cancel)
-    const ipc = listen(
-      rig,
-      collaborators(rig, {
-        outcome: spec.outcome,
-        during: spec.cancel === 'driver' ? cancelNow : undefined,
-        duringOrphanRemoval:
-          spec.cancel === 'orphan-removal' ? cancelNow : undefined,
-        stopThrows: spec.stopThrows,
-        gameThrows: spec.gameThrows
-      })
-    )
-    cancel = () => ipc.cancel()
-    const settled = settleSignal(rig, spec.settleRejects)
-    const frame = handOffFrame(
-      spec.mode,
-      { status: spec.outcome === 'throws' ? 'error' : spec.outcome },
-      spec.nativeOrphan ?? false
-    )
-    ipc.run(frame)
-    await settled
-
-    expect(settledOf(rig)?.status).toBe(spec.settled)
-    expect(stopsOf(rig)).toBe(spec.stopped ? 1 : 0)
-    return handOffGolden(rig, spec.id, spec.mode, {
-      frame,
-      cancel: spec.cancel ?? null
-    })
-  })
-}
-
-/** The listener's own edges, which no driver outcome reaches. */
-const HAND_OFF_EDGES: [string, () => Promise<GoldenCase>][] = [
-  [
-    'bad-run-frame-is-dropped',
-    () =>
-      withDriverRig(async (rig) => {
-        const ipc = listen(rig, collaborators(rig, { outcome: 'done' }))
-        const frame = {
-          ...handOffFrame('router', { status: 'done' }, false),
-          extra: true
-        }
-        ipc.run(frame)
-        await tick()
-        expect(rig.rust).toEqual([])
-        return handOffGolden(rig, 'bad-run-frame-is-dropped', 'router', {
-          frame,
-          cancel: null
-        })
-      })
-  ],
-  [
-    'bad-cancel-frame-is-dropped',
-    () =>
-      withDriverRig(async (rig) => {
-        const ipc = listen(rig, collaborators(rig, { outcome: 'done' }))
-        const frame = { runToken: RUN_TOKEN, extra: true }
-        ipc.cancel(frame)
-        await tick()
-        expect(rig.rust).toEqual([])
-        return handOffGolden(rig, 'bad-cancel-frame-is-dropped', 'cancel', {
-          frame
-        })
-      })
-  ],
-  [
-    'cancel-of-an-unknown-run-is-ignored',
-    () =>
-      withDriverRig(async (rig) => {
-        const ipc = listen(rig, collaborators(rig, { outcome: 'done' }))
-        const signal = rig.deps.aborts.create(APP_ID).signal
-        const frame = { runToken: 'run-unknown' }
-        ipc.cancel(frame)
-        await tick()
-        expect(signal.aborted).toBe(false)
-        rig.note('abort_seen', [signal.aborted])
-        return handOffGolden(
-          rig,
-          'cancel-of-an-unknown-run-is-ignored',
-          'cancel',
-          { frame }
-        )
-      })
-  ],
-  [
-    'late-controller-is-aborted-again',
-    () =>
-      withDriverRig(async (rig) => {
-        let cancel: () => void = () => undefined
-        const ipc = listen(
-          rig,
-          collaborators(rig, {
-            outcome: 'abort',
-            during: async () => {
-              // Cancelled before any controller exists; the driver registers one afterwards.
-              cancel()
-              const signal = rig.deps.aborts.create(APP_ID).signal
-              rig.note('abort_seen', [signal.aborted])
-              await new Promise<void>((resolve) =>
-                signal.addEventListener('abort', () => resolve(), {
-                  once: true
-                })
-              )
-              rig.note('abort_seen', [signal.aborted])
-            }
-          })
-        )
-        cancel = () => ipc.cancel()
-        const settled = settleSignal(rig)
-        const frame = handOffFrame('install', { status: 'abort' }, false)
-        ipc.run(frame)
-        await settled
-        expect(settledOf(rig)?.status).toBe('abort')
-        return handOffGolden(
-          rig,
-          'late-controller-is-aborted-again',
-          'install',
-          {
-            frame,
-            cancel: 'before-registration'
-          }
-        )
-      })
-  ]
-]
 
 // ---------------------------------------------------------------------------------------------
 // native_orphan
@@ -1742,40 +1293,36 @@ async function recordOrphan(spec: OrphanCase): Promise<GoldenCase> {
 // ---------------------------------------------------------------------------------------------
 
 const MAINTENANCE_FLOOR = 42
-const HAND_OFF_FLOOR = 30
 const ORPHAN_FLOOR = 14
 
-const FAMILIES: [string, number, [string, () => Promise<GoldenCase>][]][] = [
+/** A family: its floor, its recorded cases, and the ids of committed goldens nothing records any more. */
+const FAMILIES: [
+  string,
+  number,
+  [string, () => Promise<GoldenCase>][],
+  string[]
+][] = [
   [
     'bridge_maintenance',
     MAINTENANCE_FLOOR,
-    MAINTENANCE_CASES.map((spec) => [spec.id, () => recordMaintenance(spec)])
-  ],
-  [
-    'queue_handoff',
-    HAND_OFF_FLOOR,
-    [
-      ...HAND_OFF_CASES.map((spec): [string, () => Promise<GoldenCase>] => [
-        spec.id,
-        () => recordHandOff(spec)
-      ]),
-      ...HAND_OFF_EDGES
-    ]
+    MAINTENANCE_CASES.map((spec) => [spec.id, () => recordMaintenance(spec)]),
+    RETIRED_UPDATE_IDS
   ],
   [
     'native_orphan',
     ORPHAN_FLOOR,
-    ORPHAN_CASES.map((spec) => [spec.id, () => recordOrphan(spec)])
+    ORPHAN_CASES.map((spec) => [spec.id, () => recordOrphan(spec)]),
+    []
   ]
 ]
 
-describe.each(FAMILIES)('%s goldens', (family, floor, cases) => {
+describe.each(FAMILIES)('%s goldens', (family, floor, cases, retired) => {
   it.each(cases)('%s', async (id, record) => {
     writeOrCompareGolden(family, id, await record(), goldenOptions())
   })
 
   it('holds its floor', () => {
-    const ids = cases.map(([id]) => id)
+    const ids = [...cases.map(([id]) => id), ...retired]
     syncManifest(family, ids, floor, goldenOptions())
     assertManifest(family, ids, floor, goldenOptions())
     expectEmptyCasesToFail(family, floor, goldenOptions())

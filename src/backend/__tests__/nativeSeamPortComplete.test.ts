@@ -113,7 +113,8 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
 // 1175 -> 1172 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
 // tests are deleted. Measured 1172.
 // 1172 -> 1171 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` and `common/types/ipc/shellFiles.ts` are deleted; measured 1171.
-const SCANNED_FILES_FLOOR = 1171
+// 98.3-07 (2026-12-21): 1171 -> 1170, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 1170.
+const SCANNED_FILES_FLOOR = 1170
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

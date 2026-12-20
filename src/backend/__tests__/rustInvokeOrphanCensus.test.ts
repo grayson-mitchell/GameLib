@@ -78,6 +78,13 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
     'the Steam install-size and remove-all-copies channels went native (98.3-03): retired by 98.3-15',
     ['RUST_STEAMBRIDGE_REMOVE_ALL_COPIES', 'RUST_STEAMCM_STORE_APPDETAILS']
   ),
+  // 98.3-07 (2026-12-21): the download queue runs bridge updates in the shell (`orchestrate::run_update`), so the
+  // router's update member, its route shim and the update driver are deleted and neither wire has a TypeScript sender.
+  ...owned(
+    '98.3',
+    'the queue runs Steam updates in the shell (98.3-07): retired by 98.3-15',
+    ['RUST_STEAMBRIDGE_UPDATE', 'RUST_STEAMLAUNCH_UPDATE']
+  ),
   // No sender before Phase 98 and no owner's TypeScript left to wait for: 98.5 removes the sidecar, which ends the wire.
   ...owned(
     '98.5',
@@ -204,7 +211,8 @@ describe('rustInvoke orphan census (98-13)', () => {
     // 98.2-20 (2026-12-20): 196 -> 190, the move, Steam helper and Steam reconcile channels retired; the census reads 191.
     // 98.2-22 (2026-12-20): 190 -> 186, the four update-list channels retired; the census reads 187.
     // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache channels retired; the census reads 183.
-    expect(channels.length).toBeGreaterThan(182)
+    // 98.3-07 (2026-12-21): 182 -> 181, downloads_run_settled retired; the census reads 182.
+    expect(channels.length).toBeGreaterThan(181)
     expect(sources.length).toBeGreaterThan(500)
   })
 

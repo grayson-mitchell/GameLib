@@ -201,7 +201,6 @@ pub(crate) enum RustInvokeChannel {
     DownloadsInfo,
     DownloadsIsRunning,
     DownloadsMarkQuitting,
-    DownloadsRunSettled,
     WindowsShellFolderRead,
     AppUninstall,
 }
@@ -387,7 +386,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::DownloadsInfo,
         RustInvokeChannel::DownloadsIsRunning,
         RustInvokeChannel::DownloadsMarkQuitting,
-        RustInvokeChannel::DownloadsRunSettled,
         RustInvokeChannel::WindowsShellFolderRead,
         RustInvokeChannel::AppUninstall,
     ];
@@ -573,7 +571,6 @@ impl RustInvokeChannel {
             "downloads_info" => Some(RustInvokeChannel::DownloadsInfo),
             "downloads_is_running" => Some(RustInvokeChannel::DownloadsIsRunning),
             "downloads_mark_quitting" => Some(RustInvokeChannel::DownloadsMarkQuitting),
-            "downloads_run_settled" => Some(RustInvokeChannel::DownloadsRunSettled),
             "windows_shell_folder_read" => Some(RustInvokeChannel::WindowsShellFolderRead),
             "app_uninstall" => Some(RustInvokeChannel::AppUninstall),
             _ => None,
@@ -761,7 +758,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::DownloadsInfo => "downloads_info",
             RustInvokeChannel::DownloadsIsRunning => "downloads_is_running",
             RustInvokeChannel::DownloadsMarkQuitting => "downloads_mark_quitting",
-            RustInvokeChannel::DownloadsRunSettled => "downloads_run_settled",
             RustInvokeChannel::WindowsShellFolderRead => "windows_shell_folder_read",
             RustInvokeChannel::AppUninstall => "app_uninstall",
         }
@@ -4682,18 +4678,6 @@ pub(crate) struct DownloadsMarkQuittingArgs;
 impl DownloadsMarkQuittingArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct DownloadsRunSettledArgs {
-    pub(crate) request: Value,
-}
-
-impl DownloadsRunSettledArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "downloads_run_settled:bad-args".to_string())?.clone()).map_err(|_| "downloads_run_settled:bad-args".to_string())?;
-        Ok(Self { request })
     }
 }
 

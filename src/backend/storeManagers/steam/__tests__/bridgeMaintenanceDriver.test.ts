@@ -1,7 +1,8 @@
 /**
- * bridgeMaintenanceDriver.ts (95.3-14): the TS drivers over the Rust bridge maintenance ops.
+ * bridgeMaintenanceDriver.ts (95.3-14): the TS driver over the Rust bridge verify op. The update's driver is deleted
+ * (98.3-07): the download queue runs `orchestrate::run_update` in the shell.
  *
- * Over a scripted `requestRustInvoke` and the real test deps (no module mocks): the arguments each op is sent, the
+ * Over a scripted `requestRustInvoke` and the real test deps (no module mocks): the arguments the op is sent, the
  * mapping of each typed answer to the result the router reads, the TS notices that stay TS (OD-F), and the TS-only state
  * the drivers keep.
  */
@@ -22,7 +23,6 @@ import type { ManagerDeps } from 'backend/services/types'
 import type { GameInfo } from 'common/types'
 import type { SteamGameInfo } from 'common/types/steam'
 import {
-  driveBridgeUpdate,
   driveBridgeVerify,
   type MaintenanceCollaborators
 } from '../bridgeMaintenanceDriver'
@@ -57,7 +57,6 @@ interface Harness {
   deps: ManagerDeps
   game: SteamGameHandle
   calls: Call[]
-  sent: [string, unknown][]
   /** Every Rust channel called and every DRM tail run, in order. */
   events: string[]
   prefetches: unknown[]
@@ -72,7 +71,6 @@ function makeHarness(
   const root = mkdtempSync(join(tmpdir(), 'gamelib-bridge-maintenance-'))
   const paths = createTestAppPaths(root)
   const calls: Call[] = []
-  const sent: [string, unknown][] = []
   const events: string[] = []
   const prefetches: unknown[] = []
   const phaseAsks: unknown[][] = []
@@ -128,10 +126,7 @@ function makeHarness(
     paths,
     config: createTestGlobalConfig({ defaultSteamPath: "'/steam'" }),
     libraryManagers,
-    requestRustInvoke,
-    sendFrontendMessage: ((name: string, payload: unknown) => {
-      sent.push([name, payload])
-    }) as ManagerDeps['sendFrontendMessage']
+    requestRustInvoke
   })
   steamLibraryTestHandle(deps.steamSession.libraryState).set(APP_ID, {
     runner: 'steam',
@@ -151,19 +146,14 @@ function makeHarness(
     getGameInfo: () => deps.steamSession.libraryState.library.get(APP_ID),
     findGameInfo: () => undefined
   } as unknown as SteamGameHandle
-  return { root, deps, game, calls, sent, events, prefetches, phaseAsks }
+  return { root, deps, game, calls, events, prefetches, phaseAsks }
 }
 
 const of = (h: Harness, channel: string) =>
   h.calls.filter((c) => c.channel === channel)
-const messages = (h: Harness, name: string): unknown[] =>
-  h.sent.filter(([n]) => n === name).map(([, payload]) => payload)
-const statuses = (h: Harness): string[] =>
-  messages(h, 'gameStatusUpdate').map((p) => (p as { status: string }).status)
 
 beforeAll(() => initHeadless())
 
-const DONE = { status: 'done' }
 const STEAMSTUB = { drmWrapper: 'steamstub', cegMarkers: ['.bind'] }
 const SETTINGS = { wineCrossoverBottle: BOTTLE }
 
@@ -192,457 +182,6 @@ function cancellingEngine(h: () => Harness) {
     }
   } as unknown as MaintenanceCollaborators
 }
-
-const updateOk = (drmPrefetch: unknown = null) => ({
-  steambridge_update: { result: DONE, drmPrefetch },
-  steambridge_install_finish: { sent: true }
-})
-
-describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
-  let h: Harness
-  afterEach(() => {
-    rmSync(h.root, { recursive: true, force: true })
-  })
-  const USER = { unattended: false, optInDlc: null }
-
-  it('a user update sends the app id, the flags and the engine settings, then the owed finish, and answers the result', async () => {
-    h = makeHarness(updateOk())
-
-    const result = await driveBridgeUpdate(h.game, USER, engineOf().collab)
-
-    expect(result).toEqual(DONE)
-    expect(h.events).toEqual([
-      'steambridge_update',
-      'steambridge_install_finish'
-    ])
-    expect(of(h, 'steambridge_update')[0]?.args).toEqual([
-      {
-        appId: APP_ID,
-        running: false,
-        unattended: false,
-        optInDlc: null,
-        bottleSettings: SETTINGS
-      }
-    ])
-    expect(of(h, 'steambridge_install_finish')[0]?.args).toEqual([
-      { appId: APP_ID }
-    ])
-    // Rust sends the one `done` and the one toast through the finish: the driver sends nothing.
-    expect(statuses(h)).toEqual([])
-  })
-
-  it('an unattended update sends unattended', async () => {
-    h = makeHarness(updateOk())
-
-    await driveBridgeUpdate(
-      h.game,
-      { unattended: true, optInDlc: null },
-      engineOf().collab
-    )
-
-    expect(
-      (of(h, 'steambridge_update')[0]?.args[0] as { unattended: boolean })
-        .unattended
-    ).toBe(true)
-  })
-
-  it('an opt-in DLC change sends its ids and is never unattended', async () => {
-    h = makeHarness(updateOk())
-
-    await driveBridgeUpdate(
-      h.game,
-      { unattended: true, optInDlc: ['1001', '1002'] },
-      engineOf().collab
-    )
-
-    expect(of(h, 'steambridge_update')[0]?.args[0]).toMatchObject({
-      unattended: false,
-      optInDlc: ['1001', '1002']
-    })
-  })
-
-  it('an empty opt-in set is still an opt-in change (the user switched every DLC off)', async () => {
-    h = makeHarness(updateOk())
-
-    await driveBridgeUpdate(
-      h.game,
-      { unattended: false, optInDlc: [] },
-      engineOf().collab
-    )
-
-    expect(
-      (of(h, 'steambridge_update')[0]?.args[0] as { optInDlc: unknown })
-        .optInDlc
-    ).toEqual([])
-  })
-
-  it.each([
-    ['a skip reason', { skipped: 'engine unavailable: none' }],
-    ['a throw', new Error('decision exploded')]
-  ])(
-    'no usable engine (%s) sends redistSkipped, never settings, and the op still runs',
-    async (_label, decision) => {
-      h = makeHarness(updateOk())
-
-      const result = await driveBridgeUpdate(
-        h.game,
-        USER,
-        engineOf(decision).collab
-      )
-
-      expect(result).toEqual(DONE)
-      const args = of(h, 'steambridge_update')[0]?.args[0] as Record<
-        string,
-        unknown
-      >
-      expect(typeof args.redistSkipped).toBe('string')
-      expect('bottleSettings' in args).toBe(false)
-      expect('wineserverBinDir' in args).toBe(false)
-    }
-  )
-
-  it('a skip reason is cut to the longest the op takes', async () => {
-    h = makeHarness(updateOk())
-
-    await driveBridgeUpdate(
-      h.game,
-      USER,
-      engineOf({ skipped: 'x'.repeat(2000) }).collab
-    )
-
-    expect(
-      (of(h, 'steambridge_update')[0]?.args[0] as { redistSkipped: string })
-        .redistSkipped
-    ).toHaveLength(512)
-  })
-
-  it('a launch still in its Rust head (no session yet) decides nothing: running with redistSkipped, and the op refuses first', async () => {
-    const refusal = {
-      status: 'error',
-      error: 'Quit Avernum 4 before updating it.'
-    }
-    h = makeHarness(
-      {
-        steambridge_update: { result: refusal, drmPrefetch: null },
-        steambridge_install_finish: { sent: false }
-      },
-      { sessionLaunching: true }
-    )
-    const engine = engineOf()
-
-    const result = await driveBridgeUpdate(h.game, USER, engine.collab)
-
-    expect(result).toEqual(refusal)
-    expect(engine.calls).toEqual([])
-    const args = of(h, 'steambridge_update')[0]?.args[0] as Record<
-      string,
-      unknown
-    >
-    expect(args.running).toBe(true)
-    expect(typeof args.redistSkipped).toBe('string')
-    expect('bottleSettings' in args).toBe(false)
-  })
-
-  it.each(['starting', 'running'] as const)(
-    'a live Rust bridged session (%s) decides nothing: running with redistSkipped, and the op refuses first (96.2-18)',
-    async (sessionPhase) => {
-      const refusal = {
-        status: 'error',
-        error: 'Quit Avernum 4 before updating it.'
-      }
-      h = makeHarness(
-        {
-          steambridge_update: { result: refusal, drmPrefetch: null },
-          steambridge_install_finish: { sent: false }
-        },
-        { sessionPhase }
-      )
-      const engine = engineOf()
-
-      const result = await driveBridgeUpdate(h.game, USER, engine.collab)
-
-      expect(result).toEqual(refusal)
-      expect(h.phaseAsks).toEqual([[{ appId: APP_ID }]])
-      expect(engine.calls).toEqual([])
-      const args = of(h, 'steambridge_update')[0]?.args[0] as Record<
-        string,
-        unknown
-      >
-      expect(args.running).toBe(true)
-      expect(typeof args.redistSkipped).toBe('string')
-      expect('bottleSettings' in args).toBe(false)
-    }
-  )
-
-  it('an unreadable Rust phase answer reads as running, never idle: the update goes to the op with running (96.2 WR-02)', async () => {
-    const refusal = {
-      status: 'error',
-      error: 'Quit Avernum 4 before updating it.'
-    }
-    h = makeHarness(
-      {
-        steambridge_update: { result: refusal, drmPrefetch: null },
-        steambridge_install_finish: { sent: false }
-      },
-      { sessionPhaseRejects: true }
-    )
-    const engine = engineOf()
-
-    const result = await driveBridgeUpdate(h.game, USER, engine.collab)
-
-    expect(result).toEqual(refusal)
-    expect(engine.calls).toEqual([])
-    const args = of(h, 'steambridge_update')[0]?.args[0] as Record<
-      string,
-      unknown
-    >
-    expect(args.running).toBe(true)
-  })
-
-  it('two concurrent updates make one op call and the joiner gets the same result', async () => {
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    h = makeHarness({
-      steambridge_update: async () => {
-        await gate
-        return { result: DONE, drmPrefetch: null }
-      },
-      steambridge_install_finish: { sent: true }
-    })
-    const engine = engineOf()
-
-    const first = driveBridgeUpdate(h.game, USER, engine.collab)
-    const second = driveBridgeUpdate(h.game, USER, engine.collab)
-    release()
-
-    await expect(Promise.all([first, second])).resolves.toEqual([DONE, DONE])
-    expect(of(h, 'steambridge_update')).toHaveLength(1)
-    expect(of(h, 'steambridge_install_finish')).toHaveLength(1)
-    expect(
-      h.deps.steamSession.gameSession.nativeInstallsInFlight.has(APP_ID)
-    ).toBe(false)
-  })
-
-  it('a queue-registered live signal is reused, not replaced, and survives the run', async () => {
-    let during: AbortSignal | undefined
-    h = makeHarness({
-      ...updateOk(),
-      steambridge_update: () => {
-        during = h.deps.aborts.getSignal(APP_ID)
-        return { result: DONE, drmPrefetch: null }
-      }
-    })
-    const queue = h.deps.aborts.create(APP_ID)
-
-    await driveBridgeUpdate(h.game, USER, engineOf().collab)
-
-    expect(during).toBe(queue.signal)
-    expect(h.deps.aborts.getSignal(APP_ID)).toBe(queue.signal)
-  })
-
-  it("an abort on the queue's signal during the op sends steaminstall_cancel by app id", async () => {
-    h = makeHarness({
-      ...updateOk(),
-      steaminstall_cancel: true,
-      steambridge_update: () => {
-        h.deps.aborts.call(APP_ID)
-        return { result: { status: 'abort' }, drmPrefetch: null }
-      }
-    })
-    h.deps.aborts.create(APP_ID)
-
-    const result = await driveBridgeUpdate(h.game, USER, engineOf().collab)
-
-    expect(result).toEqual({ status: 'abort' })
-    expect(of(h, 'steaminstall_cancel')).toHaveLength(1)
-    expect(of(h, 'steaminstall_cancel')[0]?.args).toEqual([{ appId: APP_ID }])
-  })
-
-  it('with no signal registered it creates its own for the run and removes it after', async () => {
-    let during: AbortSignal | undefined
-    h = makeHarness({
-      ...updateOk(),
-      steambridge_update: () => {
-        during = h.deps.aborts.getSignal(APP_ID)
-        return { result: DONE, drmPrefetch: null }
-      }
-    })
-
-    await driveBridgeUpdate(h.game, USER, engineOf().collab)
-
-    expect(during).toBeDefined()
-    expect(during?.aborted).toBe(false)
-    expect(h.deps.aborts.has(APP_ID)).toBe(false)
-  })
-
-  it('a stale aborted controller is replaced, and the replacement is removed after', async () => {
-    let during: AbortSignal | undefined
-    h = makeHarness({
-      ...updateOk(),
-      steambridge_update: () => {
-        during = h.deps.aborts.getSignal(APP_ID)
-        return { result: DONE, drmPrefetch: null }
-      }
-    })
-    const stale = h.deps.aborts.create(APP_ID)
-    stale.abort()
-
-    await expect(
-      driveBridgeUpdate(h.game, USER, engineOf().collab)
-    ).resolves.toEqual(DONE)
-
-    expect(during).not.toBe(stale.signal)
-    expect(during?.aborted).toBe(false)
-    expect(h.deps.aborts.has(APP_ID)).toBe(false)
-  })
-
-  it('a SteamStub drmPrefetch runs the prefetch op once between the op and the finish', async () => {
-    h = makeHarness(updateOk(STEAMSTUB))
-
-    const result = await driveBridgeUpdate(h.game, USER, engineOf().collab)
-
-    expect(result).toEqual(DONE)
-    expect(h.events).toEqual([
-      'steambridge_update',
-      'tail',
-      'steambridge_install_finish'
-    ])
-    expect(h.prefetches).toEqual([
-      { appId: APP_ID, drmWrapper: 'steamstub', cegMarkers: ['.bind'] }
-    ])
-  })
-
-  it('a prefetch that answers error is one warning and the update still sends the finish and answers its result', async () => {
-    const warn = jest
-      .spyOn(logger, 'logWarning')
-      .mockImplementation(() => undefined)
-    try {
-      h = makeHarness(updateOk(STEAMSTUB), {
-        prefetch: () =>
-          Promise.resolve({
-            status: 'error',
-            step: 'component',
-            cause: 'cdn down'
-          })
-      })
-
-      await expect(
-        driveBridgeUpdate(h.game, USER, engineOf().collab)
-      ).resolves.toEqual(DONE)
-      expect(h.events).toEqual([
-        'steambridge_update',
-        'tail',
-        'steambridge_install_finish'
-      ])
-      expect(warn).toHaveBeenCalledTimes(1)
-      expect(JSON.stringify(warn.mock.calls[0])).toContain('component')
-    } finally {
-      warn.mockRestore()
-    }
-  })
-
-  it('a throwing tail still sends the finish and answers the update result', async () => {
-    h = makeHarness(updateOk(STEAMSTUB), {
-      prefetch: () => Promise.reject(new Error('cdn down'))
-    })
-
-    await expect(
-      driveBridgeUpdate(h.game, USER, engineOf().collab)
-    ).resolves.toEqual(DONE)
-    expect(h.events).toEqual([
-      'steambridge_update',
-      'tail',
-      'steambridge_install_finish'
-    ])
-  })
-
-  it('a prefetch beside an error result is refused by the narrower, so no tail runs', async () => {
-    h = makeHarness({
-      steambridge_update: {
-        result: { status: 'error', error: 'x' },
-        drmPrefetch: STEAMSTUB
-      },
-      steambridge_install_finish: { sent: false }
-    })
-
-    const result = await driveBridgeUpdate(h.game, USER, engineOf().collab)
-
-    expect(result.status).toBe('error')
-    expect(h.prefetches).toEqual([])
-  })
-
-  it('a finish that rejects does not fail the update', async () => {
-    h = makeHarness({
-      steambridge_update: { result: DONE, drmPrefetch: null },
-      steambridge_install_finish: new Error('steambridge:shutting-down')
-    })
-
-    await expect(
-      driveBridgeUpdate(h.game, USER, engineOf().collab)
-    ).resolves.toEqual(DONE)
-  })
-
-  it.each(['error', 'abort'])(
-    'an %s from the op passes through with no TS done (Rust sent its own)',
-    async (status) => {
-      h = makeHarness({
-        steambridge_update: {
-          result: status === 'abort' ? { status } : { status, error: 'no' },
-          drmPrefetch: null
-        },
-        steambridge_install_finish: { sent: false }
-      })
-
-      const result = await driveBridgeUpdate(h.game, USER, engineOf().collab)
-
-      expect(result.status).toBe(status)
-      expect(statuses(h)).toEqual([])
-    }
-  )
-
-  it('a cancel that lands while the settings are read answers abort with one done and calls neither op', async () => {
-    h = makeHarness({ ...updateOk(), steaminstall_cancel: true })
-    h.deps.aborts.create(APP_ID)
-
-    const result = await driveBridgeUpdate(
-      h.game,
-      USER,
-      cancellingEngine(() => h)
-    )
-
-    expect(result).toEqual({ status: 'abort' })
-    expect(of(h, 'steambridge_update')).toEqual([])
-    expect(of(h, 'steambridge_install_finish')).toEqual([])
-    expect(statuses(h)).toEqual(['done'])
-  })
-
-  it.each([
-    ['steambridge:not-ready', 'error', 1],
-    ['steambridge_update:bad-args', 'error', 1],
-    ['steambridge_update:not-macos', 'error', 1],
-    ['a transport failure at /Users/someone/secret', 'error', 1],
-    ['steambridge:shutting-down', 'abort', 1],
-    ['steambridge_update:panic', 'error', 0]
-  ])(
-    'an op that did not answer (%s) answers %s with %i done',
-    async (word, status, dones) => {
-      h = makeHarness({
-        steambridge_update: new Error(word),
-        steambridge_install_finish: { sent: false }
-      })
-
-      const result = await driveBridgeUpdate(h.game, USER, engineOf().collab)
-
-      expect(result.status).toBe(status)
-      expect(statuses(h).filter((s) => s === 'done')).toHaveLength(dones)
-      expect(h.deps.steamSession.gameSession.nativeInstallsInFlight.size).toBe(
-        0
-      )
-    }
-  )
-})
 
 const verified = (repaired: boolean, drmPrefetch: unknown = null) => ({
   outcome: 'verified',
@@ -891,34 +430,6 @@ describe('bridgeMaintenanceDriver.driveBridgeVerify', () => {
     ).toBe(false)
   })
 
-  it('an update asked for during a verify joins the verify instead of racing it', async () => {
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    h = makeHarness({
-      steambridge_verify: async () => {
-        await gate
-        return verified(false)
-      },
-      steambridge_update: updateOk().steambridge_update,
-      steambridge_install_finish: { sent: true }
-    })
-    const verify = driveBridgeVerify(h.game, engineOf().collab)
-    await new Promise((resolve) => setImmediate(resolve))
-
-    const update = driveBridgeUpdate(
-      h.game,
-      { unattended: false, optInDlc: null },
-      engineOf().collab
-    )
-    release()
-    await verify
-
-    await expect(update).resolves.toEqual({ status: 'done' })
-    expect(of(h, 'steambridge_update')).toEqual([])
-  })
-
   it('a queue-registered live signal is reused and survives; an abort sends steaminstall_cancel', async () => {
     let during: AbortSignal | undefined
     h = makeHarness({
@@ -987,6 +498,102 @@ describe('bridgeMaintenanceDriver.driveBridgeVerify', () => {
       ])
     }
   )
+
+  it.each([
+    ['a skip reason', { skipped: 'engine unavailable: none' }],
+    ['a throw', new Error('decision exploded')]
+  ])(
+    'no usable engine (%s) sends redistSkipped, never settings, and the op still runs',
+    async (_label, decision) => {
+      h = makeHarness({ steambridge_verify: verified(false) })
+
+      await driveBridgeVerify(h.game, engineOf(decision).collab)
+
+      const args = of(h, 'steambridge_verify')[0]?.args[0] as Record<
+        string,
+        unknown
+      >
+      expect(typeof args.redistSkipped).toBe('string')
+      expect('bottleSettings' in args).toBe(false)
+      expect('wineserverBinDir' in args).toBe(false)
+    }
+  )
+
+  it('a skip reason is cut to the longest the op takes', async () => {
+    h = makeHarness({ steambridge_verify: verified(false) })
+
+    await driveBridgeVerify(
+      h.game,
+      engineOf({ skipped: 'x'.repeat(2000) }).collab
+    )
+
+    expect(
+      (of(h, 'steambridge_verify')[0]?.args[0] as { redistSkipped: string })
+        .redistSkipped
+    ).toHaveLength(512)
+  })
+
+  it('a stale aborted controller is replaced, and the replacement is removed after', async () => {
+    let during: AbortSignal | undefined
+    h = makeHarness({
+      steambridge_verify: () => {
+        during = h.deps.aborts.getSignal(APP_ID)
+        return verified(false)
+      }
+    })
+    const stale = h.deps.aborts.create(APP_ID)
+    stale.abort()
+
+    await driveBridgeVerify(h.game, engineOf().collab)
+
+    expect(during).not.toBe(stale.signal)
+    expect(during?.aborted).toBe(false)
+    expect(h.deps.aborts.has(APP_ID)).toBe(false)
+  })
+
+  it('a prefetch that answers error is one warning and the verify still answers', async () => {
+    const warn = jest
+      .spyOn(logger, 'logWarning')
+      .mockImplementation(() => undefined)
+    try {
+      h = makeHarness(
+        { steambridge_verify: verified(true, STEAMSTUB) },
+        {
+          prefetch: () =>
+            Promise.resolve({
+              status: 'error',
+              step: 'component',
+              cause: 'cdn down'
+            })
+        }
+      )
+
+      await expect(
+        driveBridgeVerify(h.game, engineOf().collab)
+      ).resolves.toMatchObject({ repaired: true })
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(warn.mock.calls[0])).toContain('component')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('an unreadable Rust phase answer reads as running, never idle (96.2 WR-02)', async () => {
+    h = makeHarness(
+      { steambridge_verify: verified(false) },
+      { sessionPhaseRejects: true }
+    )
+    const engine = engineOf()
+
+    await driveBridgeVerify(h.game, engine.collab)
+
+    expect(engine.calls).toEqual([])
+    const args = of(h, 'steambridge_verify')[0]?.args[0] as Record<
+      string,
+      unknown
+    >
+    expect(args.running).toBe(true)
+  })
 
   it('a failing tail never fails the verify', async () => {
     h = makeHarness(

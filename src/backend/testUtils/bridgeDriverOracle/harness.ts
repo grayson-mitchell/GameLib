@@ -1,8 +1,8 @@
 /**
  * The recorder of the Phase 98.3 bridge driver goldens (98.3-01).
  *
- * The test beside it drives the real TypeScript drivers (the bridge install, verify, update, the download hand-off and
- * the demoted native orphan) through this rig and records what each did under
+ * The test beside it drives the real TypeScript drivers (the bridge install, the verify and the demoted native orphan)
+ * through this rig and records what each did under
  * `src-tauri/crates/gamelib-steambridge/tests/fixtures/golden/<family>/<case>.json`; the Rust orchestrator is held to
  * those recordings. No golden is typed by hand: `GAMELIB_WRITE_BRIDGE_DRIVER_GOLDEN=1` writes them from the TypeScript,
  * and every other run compares. Temporary: each family's part is deleted in the plan that deletes its TypeScript.
@@ -10,8 +10,7 @@
  * The case shape is the crate loader's (`tests/common/mod.rs`): `{ family, case, tag, platform, seed: { config, library,
  * stores, files }, steps: [{ op, input, result, rust, emits, bus, opens, spawns, files, atMs, notifies? }] }`.
  * `rust` is one ordered list: the rustInvoke calls with their args and replies, and between them the pseudo-entries for
- * what the driver asked of something that is not a channel (`lease_acquire`, `lease_release`, `restore_pin_engine`, the
- * hand-off's collaborators and Stop). Paths under the profile are spelled `<HOME>`, random cancel ids `<id-N>` and the
+ * what the driver asked of something that is not a channel (`lease_acquire`, `lease_release`, `restore_pin_engine`). Paths under the profile are spelled `<HOME>`, random cancel ids `<id-N>` and the
  * current built-in engine pin `<CURRENT_PIN>`.
  *
  * Two-profile rule: isolated only. Every case runs on a fresh `createFakeHomeProfile()` with every `AppPaths` root under

@@ -193,24 +193,6 @@ parserTable(
 )
 
 parserTable(
-  'parseUpdateAnswer',
-  replies.parseUpdateAnswer,
-  'steamlaunch_update',
-  [
-    { result: RESULT_DONE },
-    { result: { status: 'abort' } },
-    { route: 'bridge', unattended: true, optInDlc: null },
-    { route: 'bridge', unattended: false, optInDlc: ['401', '402'] }
-  ],
-  [
-    { route: 'bridge', unattended: true },
-    { route: 'bridge', unattended: false, optInDlc: [401] },
-    { route: 'bridge', unattended: false, optInDlc: ['4a'] },
-    { route: 'bottle', unattended: false, optInDlc: null }
-  ]
-)
-
-parserTable(
   'parseEnrichAnswer',
   replies.parseEnrichAnswer,
   'steamlaunch_enrich',

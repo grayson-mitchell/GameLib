@@ -637,7 +637,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // retired (the move is native). Measured 190.
     // 98.2-22 (2026-12-20): 190 -> 186, the four update-list arms retired (the update check is native). Measured 186.
     // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache arms retired (Clear Cache is native). Measured 182.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(182)
+    // 98.3-07 (2026-12-21): 182 -> 181, the downloads_run_settled arm is retired with the hand-off. Measured 181.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(181)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1125,9 +1126,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'downloads_info',
       'downloads_is_running',
       'downloads_mark_quitting',
-      // Phase 93 plan 14: the bridge hand-off's answer (`steam/downloadHandOff.ts`, deleted in Phase 98). PROVEN:
-      // `downloads_handoff::tests` drives the arm's strict decode, the unknown-token refusal and a waiting run's answer.
-      'downloads_run_settled',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',

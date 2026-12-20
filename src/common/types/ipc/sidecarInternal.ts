@@ -351,58 +351,6 @@ const gogMacArchVerdictFrame = z.strictObject({
   appName: nonEmptyString(256)
 })
 
-// Phase 93 (93-14, D-17): the two one-way frames of the Rust download manager's temporary hand-off to the TypeScript bridge
-// drivers, deleted in Phase 98. `downloadsBridgeRun` starts one run; the listener answers it with the `downloads_run_settled`
-// op, naming the frame's `runToken`. `downloadsBridgeCancel` aborts that run, which then settles as `abort`. The element is the
-// queue's own, checked here only for the app it names; the listener takes the install arguments out of it. Keep in lockstep
-// with `downloads_handoff.rs`. Never renderer-reachable.
-const downloadsBridgeRunToken = nonEmptyString(64)
-const downloadsBridgeElement = z.looseObject({
-  params: z.looseObject({
-    appName: z.string().regex(/^\d{1,20}$/),
-    runner: z.literal('steam')
-  })
-})
-const downloadsBridgeRunFrame = z.discriminatedUnion('mode', [
-  z.strictObject({
-    runToken: downloadsBridgeRunToken,
-    mode: z.literal('router'),
-    element: downloadsBridgeElement,
-    answer: z.null()
-  }),
-  z.strictObject({
-    runToken: downloadsBridgeRunToken,
-    mode: z.literal('install'),
-    element: downloadsBridgeElement,
-    answer: z.strictObject({
-      route: z.literal('bridge'),
-      forceWindowsViaBottle: z.boolean(),
-      nativeOrphan: z.boolean()
-    })
-  }),
-  z.strictObject({
-    runToken: downloadsBridgeRunToken,
-    mode: z.literal('update'),
-    element: downloadsBridgeElement,
-    answer: z.strictObject({
-      unattended: z.boolean(),
-      optInDlc: z.array(z.string().regex(/^\d+$/)).nullable()
-    })
-  }),
-  z.strictObject({
-    runToken: downloadsBridgeRunToken,
-    mode: z.literal('settle'),
-    element: downloadsBridgeElement,
-    answer: z.strictObject({
-      // The Rust install's own InstallResult, which may also carry `timedOut`; it is answered back as it came.
-      result: z.looseObject({ status: z.enum(['done', 'abort', 'error']) })
-    })
-  })
-])
-const downloadsBridgeCancelFrame = z.strictObject({
-  runToken: downloadsBridgeRunToken
-})
-
 const noArgs = z.tuple([])
 
 export const sidecarInternalInvokeArgs = {
@@ -440,11 +388,7 @@ export const sidecarInternalSendArgs = {
   gogMacArchVerdict: z.tuple([gogMacArchVerdictFrame]),
   // Shell-originated (92.3-01, D-14): one rev of Rust's Amazon library state, for the sidecar's read-only mirror. Never
   // renderer-reachable.
-  nileLibraryChanged: z.tuple([nileLibraryChanged]),
-  // Shell-originated (93-14, D-17): a queued Steam run for the TS bridge drivers, and its cancel. Deleted in Phase 98. Never
-  // renderer-reachable.
-  downloadsBridgeRun: z.tuple([downloadsBridgeRunFrame]),
-  downloadsBridgeCancel: z.tuple([downloadsBridgeCancelFrame])
+  nileLibraryChanged: z.tuple([nileLibraryChanged])
 }
 
 /** Channels only the Rust shell invokes; the 67-19 relay allow-list excludes them. */
@@ -463,13 +407,9 @@ export const sidecarInternalCallers = {
   legendaryLibraryChanged: 'shell',
   gogLibraryChanged: 'shell',
   gogMacArchVerdict: 'shell',
-  nileLibraryChanged: 'shell',
-  downloadsBridgeRun: 'shell',
-  downloadsBridgeCancel: 'shell'
+  nileLibraryChanged: 'shell'
 } as const
 
-/** One `downloadsBridgeRun` frame, as validated off the wire. */
-export type DownloadsBridgeRunFrame = z.infer<typeof downloadsBridgeRunFrame>
 /** One `runnerOutput` frame, as validated off the wire. */
 export type RunnerOutputFrame = z.infer<typeof runnerOutputFrame>
 /** One `runnerSpawned` frame, as validated off the wire. */

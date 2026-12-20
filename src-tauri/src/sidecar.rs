@@ -451,8 +451,6 @@ pub(crate) fn start_reader(
                 crate::gog_dispatch::on_sidecar_ready_gog();
                 // Phase 92.3 (92.3-01): and for the Amazon library mirror.
                 crate::nile_dispatch::on_sidecar_ready_nile();
-                // Phase 93 (93-14, D-17): the download manager's hand-off frames held for this.
-                crate::downloads_handoff::on_sidecar_ready_downloads();
                 // Phase 92.3 (92.3-14): and the shell's sign-in owner goes live, the one owner of the boot probe pass, the
                 // outcome map and every sign-in frame. A second READY switches nothing on again.
                 crate::signin_dispatch::activate();
@@ -672,8 +670,6 @@ pub(crate) fn start_reader(
         // Phase 90.2 (90.2-20, D-19): no caller remains for a Steam launch, stop, install, route or enrich op either; cancel
         // the session they run on (their watches and adoption waits end with it) and open a fresh one. No wait.
         steamlaunch_dispatch::on_sidecar_eof_steamlaunch();
-        // Phase 93 (93-14, T-93-28): no sidecar remains to answer a handed-off bridge run; each ends as an error. No wait.
-        crate::downloads_handoff::on_sidecar_eof_downloads();
 
         // Leases never outlive a dead sidecar; owed goonline is paid (Pitfall 1, D-03).
         // D-01/D-02: an EOF outside an intentional shutdown means the sidecar died. Tell the user.

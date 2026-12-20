@@ -50,7 +50,7 @@ function readPrefetch(raw: unknown): BridgeDrmPrefetch | undefined {
 }
 
 /**
- * The reading both `steambridge_install` and `steambridge_update` share: `{ result, drmPrefetch }` passes only when
+ * The reading of `steambridge_install`: `{ result, drmPrefetch }` passes only when
  * `result` narrows through `parseInstallReply` (the `steaminstall_install` narrowing) and `drmPrefetch` is `null` or
  * `{ drmWrapper: 'steamstub', cegMarkers: string[] }`. Every other shape, a rejection included, is
  * `{ result: <the generic install error>, drmPrefetch: null }` with one warning naming `op`, so no DRM tail runs over a
@@ -75,15 +75,6 @@ function readInstallLikeReply(raw: unknown, op: string): BridgeInstallReply {
 /** Narrows `steambridge_install`; see {@link readInstallLikeReply}. */
 export function parseBridgeInstallReply(raw: unknown): BridgeInstallReply {
   return readInstallLikeReply(raw, 'steambridge_install')
-}
-
-/**
- * Narrows `steambridge_update` (95.3): the same `{ result, drmPrefetch }` as the install, read the same way and failing
- * closed the same way (an unreadable reply or a rejection is the generic install error with no prefetch, never a done
- * update).
- */
-export function parseBridgeUpdateReply(raw: unknown): BridgeInstallReply {
-  return readInstallLikeReply(raw, 'steambridge_update')
 }
 
 /**

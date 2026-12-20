@@ -1189,8 +1189,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 178 -> 174 at 98.3-03 (2026-12-21): the route-write row left the steam launch schedule and the `invokeSteamCm`, sweep shim and
  * sweep narrower rows left the steam services schedule, all with the three small Steam bridge channels; measured 174.
+ *
+ * 174 -> 167 at 98.3-07 (2026-12-21): the two hand-off rows, the update shim row and the two `driveBridgeUpdate` rows left
+ * the steam launch schedule, and the update shim and narrower rows left the steam services schedule; measured 167.
  */
-const PHASE_97_ROWS_FLOOR = 174
+const PHASE_97_ROWS_FLOOR = 167
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

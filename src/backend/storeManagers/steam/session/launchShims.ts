@@ -3,21 +3,19 @@ import {
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_STOP,
-  RUST_STEAMLAUNCH_UPDATE
+  RUST_STEAMLAUNCH_STOP
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import {
   parseEnrichAnswer,
   parseInstallAnswer,
   parsePlayAnswer,
-  parseStopAnswer,
-  parseUpdateAnswer
+  parseStopAnswer
 } from './launchReplies'
 
 /**
  * The typed async shims over Rust's Steam launch, adoption and route ops (`gamelib-steamlaunch`, Phase 90.2, 90.2-23,
- * D-23). The Steam launch, Stop, the install, uninstall and update routes, the route reads and the metadata
+ * D-23). The Steam launch, Stop, the install and uninstall routes, the route reads and the metadata
  * enrichment are Rust's; the router (90.2-24) reaches them only through these until `LibraryManager.getGame`
  * goes (98).
  *
@@ -65,25 +63,6 @@ export async function steamlaunchInstall(
   return parseInstallAnswer(
     await rust.requestRustInvoke(RUST_STEAMLAUNCH_INSTALL, [
       { appId, args: { ...args } }
-    ])
-  )
-}
-
-/**
- * The update route of `SteamGame.update()`: the update's result, or the bridge update the TS runs. `optInDlc` is an
- * opt-in DLC change (never unattended).
- */
-export async function steamlaunchUpdate(
-  rust: RustInvokeDeps,
-  appId: string,
-  unattended: boolean,
-  optInDlc?: string[]
-) {
-  return parseUpdateAnswer(
-    await rust.requestRustInvoke(RUST_STEAMLAUNCH_UPDATE, [
-      optInDlc === undefined
-        ? { appId, unattended }
-        : { appId, unattended, optInDlc }
     ])
   )
 }
