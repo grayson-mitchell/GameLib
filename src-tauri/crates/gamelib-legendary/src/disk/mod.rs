@@ -1,6 +1,7 @@
-//! Readers over legendary's own on-disk state, and the one file this crate writes (the third-party list,
-//! [`third_party`]). Each reader is a function over the paths of [`crate::ctx::LegendaryPaths`]; the library
-//! module ([`crate::library`]) puts what they read into the in-memory state.
+//! Readers over legendary's own on-disk state, the one file this crate writes (the third-party list,
+//! [`third_party`]) and the one it deletes (a cancelled install's resume file, [`resume`]). Each reader is a
+//! function over the paths of [`crate::ctx::LegendaryPaths`]; the library module ([`crate::library`]) puts what
+//! they read into the in-memory state.
 //!
 //! The documents are read as the store crate's ordered [`Json`], not as typed structs: the TypeScript copies
 //! parsed JSON into the `LegendaryGameInfo` the renderer reads, so a key keeps its place and a number keeps its
@@ -11,6 +12,7 @@
 pub mod assets;
 pub mod installed;
 pub mod metadata;
+pub mod resume;
 pub mod third_party;
 pub mod user;
 

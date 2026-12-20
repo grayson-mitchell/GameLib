@@ -111,6 +111,9 @@ pub(crate) trait HostStores: Send + Sync + 'static {
 
     /// Runs one `steaminstall_*` op to its answer. Blocks, so it is called from a plain thread.
     fn steam_install_op(&self, op: &'static str, args: Value) -> Result<Value, String>;
+
+    /// Legendary's on-disk layout, `None` before the legendary context exists.
+    fn legendary_paths(&self) -> Option<gamelib_legendary::ctx::LegendaryPaths>;
 }
 
 /// [`HostStores`] over the process's installed contexts.
@@ -236,6 +239,10 @@ impl HostStores for InstalledStores {
         let ctx = steaminstall_dispatch::op_ctx();
         let settings = steaminstall_dispatch::op_settings().unwrap_or_default();
         gamelib_steaminstall::ops::dispatch(op, ctx.as_ref(), &settings, &[args])
+    }
+
+    fn legendary_paths(&self) -> Option<gamelib_legendary::ctx::LegendaryPaths> {
+        legendary_dispatch::legendary_ctx().map(|ctx| ctx.paths.clone())
     }
 }
 
@@ -910,6 +917,7 @@ mod tests {
         /// What a `steaminstall_*` op answers; unset is an error.
         steam_answer: Option<Value>,
         steam_ops: Mutex<Vec<(&'static str, Value)>>,
+        legendary_paths: Option<gamelib_legendary::ctx::LegendaryPaths>,
     }
 
     impl HostStores for FakeStores {
@@ -952,6 +960,9 @@ mod tests {
             self.steam_answer
                 .clone()
                 .ok_or_else(|| "steaminstall:not-ready".to_owned())
+        }
+        fn legendary_paths(&self) -> Option<gamelib_legendary::ctx::LegendaryPaths> {
+            self.legendary_paths.clone()
         }
     }
 
@@ -1213,6 +1224,34 @@ mod tests {
             CancelDelete::Done
         );
         assert!(rig.stores.steam_ops.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_legendary_cancel_delete_also_removes_its_resume_file() {
+        let (rig, games) = delete_rig("Game", Some(Vec::new()));
+        let paths = gamelib_legendary::ctx::LegendaryPaths::derive(
+            rig.home.root(),
+            &rig.home.root().join("tools"),
+            None,
+        );
+        let tmp = paths.config_dir.join("tmp");
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(tmp.join("app.resume"), b"x").unwrap();
+        std::fs::write(tmp.join("other.resume"), b"x").unwrap();
+        let host = ShellHost {
+            stores: Arc::new(FakeStores {
+                game_info: Some(json!({ "folder_name": "Game" })),
+                known: Some(Vec::new()),
+                legendary_paths: Some(paths),
+                ..FakeStores::default()
+            }),
+            ..rig.host.clone()
+        };
+        let element = element("legendary", &games.to_string_lossy(), "Windows");
+        assert_eq!(block(host.cancel_delete(element)), CancelDelete::Done);
+        assert!(!games.join("Game").exists());
+        assert!(!tmp.join("app.resume").exists());
+        assert!(tmp.join("other.resume").exists());
     }
 
     #[test]
