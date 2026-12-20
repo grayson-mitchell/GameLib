@@ -1960,3 +1960,47 @@ fn the_production_signer_check_is_unchecked_off_windows() {
     let answer = runtime.block_on(installer.signer(&rig.root.join("any.exe")));
     assert_eq!(answer, Err("unchecked".to_string()));
 }
+
+/// The production seam refuses a file Windows finds no signature on.
+#[cfg(windows)]
+#[test]
+fn the_production_signer_check_refuses_an_unsigned_file() {
+    use gamelib_legendary::ctx::LaunchInstaller;
+    let golden = golden_of(TRACER).to_value();
+    let rig = rig(&golden, false);
+    let file = rig.root.join("unsigned-installer.exe");
+    std::fs::write(&file, "MZ not a signed program").unwrap();
+    let installer = LaunchInstaller::new(rig.ctx.launch.clone());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    assert_eq!(
+        runtime.block_on(installer.signer(&file)),
+        Err("unsigned".to_string())
+    );
+}
+
+/// The production seam reads the signer of an embedded-signed program. Nothing here can say that the CI image's copy
+/// is one, so it is run by hand on a Windows host.
+#[cfg(windows)]
+#[test]
+#[ignore = "Windows host only: run with --ignored in Phase 99"]
+fn the_production_signer_check_reads_a_signed_program() {
+    use gamelib_legendary::ctx::LaunchInstaller;
+    let program = Path::new(r"C:\Program Files\PowerShell\7\pwsh.exe");
+    if !program.exists() {
+        return;
+    }
+    let golden = golden_of(TRACER).to_value();
+    let rig = rig(&golden, false);
+    let installer = LaunchInstaller::new(rig.ctx.launch.clone());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    assert_eq!(
+        runtime.block_on(installer.signer(program)),
+        Ok("Microsoft Corporation".to_string())
+    );
+}

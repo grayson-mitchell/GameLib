@@ -160,6 +160,23 @@ impl ThirdPartyInstaller for LaunchInstaller {
         })
     }
 
+    #[cfg(windows)]
+    fn signer<'a>(&'a self, program: &'a Path) -> SeamFuture<'a, Result<String, String>> {
+        let program = program.to_path_buf();
+        Box::pin(async move {
+            // It hashes the whole file (Ubisoft's is about 263 MB). No `Registrant`, on purpose: bounded work the op
+            // awaits, with no child process (Rust shutdown contract, rule 2).
+            let checked = tokio::task::spawn_blocking(move || {
+                crate::game::signature::authenticode_signer(&program)
+            });
+            match checked.await {
+                Ok(signer) => signer.map_err(str::to_string),
+                Err(_) => Err("unchecked".to_string()),
+            }
+        })
+    }
+
+    #[cfg(not(windows))]
     fn signer<'a>(&'a self, _program: &'a Path) -> SeamFuture<'a, Result<String, String>> {
         // Fails closed: nothing is verified here, so nothing is run on the strength of it.
         Box::pin(async { Err("unchecked".to_string()) })

@@ -13,6 +13,8 @@ pub mod install;
 pub mod move_install;
 pub mod repair;
 pub mod save_path;
+#[cfg(windows)]
+pub(crate) mod signature;
 pub mod sync_saves;
 pub mod uninstall;
 pub mod update;
