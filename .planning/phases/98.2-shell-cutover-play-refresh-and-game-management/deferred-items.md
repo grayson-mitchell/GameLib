@@ -64,3 +64,15 @@ router's `AppOp::Relaunch`. They and their `lifecycleStub` cases are left for th
 `guardedRemoveTree` and `removeTree` (`safety/rustSafety.ts`), `pushRemovalRefusal` (`safety/refusal.ts`) and
 `titleForKnownKey` (`safety/knownInstalls.ts`) have had no production caller since the same plan; only their tests, the
 fake safety Rust and the known-installs oracle use them. `pnpm find-deadcode` passes. They go with the TS safety layer.
+
+## From 98.2-25 (2026-12-20)
+
+`gamelib-depot/tests/fetch.rs` has two tests that fail when the build folder is large:
+`a_long_outage_after_fetching_began_demotes_no_host` and
+`errors_before_any_success_still_demote_a_dead_host_after_a_late_start`. Their outage window is 200 ms and it starts
+before the process's first fetch, which takes longer as the folder holding the test binary fills. The same binary passes
+when copied to an empty folder, and failed once of three runs when copied beside 215,000 empty files. After one full
+test build `target/debug/deps` held 214,715 entries, 207,099 of them `*.rcgu.o` objects (macOS keeps them for debug
+info). `gamelib-depot` is unchanged from `main`. Not fixed here. Two follow-ups: warm the HTTP client before the clock
+starts in those tests, and stop keeping the objects (`split-debuginfo` or `debug` in the dev profile; neither was
+tried).

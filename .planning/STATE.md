@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "98.2"
 current_phase_name: Shell cutover — Play, refresh and game management
-status: executing
-stopped_at: Completed 98.2-24-PLAN.md
-last_updated: "2026-12-19T23:04:04.269Z"
+status: verifying
+stopped_at: Completed 98.2-25-PLAN.md
+last_updated: "2026-12-20T03:01:50.157Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: 5bcf193bd78de42ea990ae102b2d0fac0d76b16b
+state_head: c6619f22fd546e0d350c724e5674c1ee3f67358a
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 973
-  completed_plans: 965
+  completed_plans: 966
   percent: 66
 ---
 
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
 Plan: 25 of 25
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
@@ -1073,6 +1073,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.2 P22 | 81min | 2 tasks | 114 files |
 | Phase 98.2 P23 | 100min | 3 tasks | 104 files |
 | Phase 98.2 P24 | 45min | 2 tasks | 75 files |
+| Phase 98.2 P25 | about 4h over two sessions | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -2608,6 +2609,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.2]: 98.2-23: the version-change cache clear waits at most 24 h for a connection (run_once_when_online), holding a shutdown registrant
 - [Phase 98.2]: 98.2-23: a failed Amazon clear is logged and Clear Cache continues; nile_library and nile_install_info are Rust-only stores
 - [Phase 98.2]: 98.2-24: resetHeroic is the Rust router's send; it removes config.json and GamesConfig/ behind the safety guard, sends the sidecar a dropped event per document and restarts. dropAllSettingsDocs did not survive.
+- [Phase 98.2]: both 98.2 census survivors had lost their subject, so they were deleted and none re-dated; isGameAvailable left the Game interface and all five routers
+- [Phase 98.2]: gamelib-depot's two 200 ms outage-window fetch tests fail when the folder holding the test binary is large; recorded in deferred-items, not fixed
 
 ### Pending Todos
 
@@ -3073,8 +3076,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-19T23:03:35.048Z
-Stopped at: Completed 98.2-24-PLAN.md
+Last session: 2026-12-20T03:01:19.618Z
+Stopped at: Completed 98.2-25-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

@@ -3009,7 +3009,7 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 24/25 plans executed
+**Plans:** 25/25 plans executed
 
 Plans:
 **Wave 1**
@@ -3061,7 +3061,7 @@ Plans:
 **Wave 24**
 - [x] 98.2-24-PLAN.md — Native Reset GameLib (D-08) over temp-dir-tested paths; the TS reset and the shell-files module deleted
 **Wave 25**
-- [ ] 98.2-25-PLAN.md — Close-out census (recorders included), resolved todos closed, whole suite once
+- [x] 98.2-25-PLAN.md — Close-out census (recorders included), resolved todos closed, whole suite once
 
 ### Phase 98.3: Shell cutover — bridge install and maintenance orchestrator (INSERTED)
 
