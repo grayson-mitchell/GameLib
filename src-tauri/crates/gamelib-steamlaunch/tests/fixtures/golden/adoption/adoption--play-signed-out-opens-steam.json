@@ -123,12 +123,30 @@
             {
               "appName": "900200",
               "runner": "steam",
+              "status": "steam-starting"
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "900200",
+              "runner": "steam",
               "status": "done"
             }
           ]
         }
       ],
       "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "900200",
+            "runner": "steam",
+            "status": "steam-starting"
+          }
+        },
         {
           "event": "gameStatusUpdate",
           "payload": {
