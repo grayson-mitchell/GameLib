@@ -21,7 +21,9 @@
 //!   `Progress for` log line is built by the parser, which now divides by the exact total and clamps it, so it moves by
 //!   0.01 at some reports; `golden_progress` holds it, and this replay leaves it out of both sides;
 //! - `legendary-bus-events-are-observer-calls`: each backend bus `progressUpdate-<app>` is one install observer call
-//!   frame to the sidecar, and the bus `gameStatusUpdate`, which only a test listens to, is not sent.
+//!   frame to the sidecar, and the bus `gameStatusUpdate`, which only a test listens to, is not sent;
+//! - `legendary-third-party-installer-is-checked-before-it-runs`: an EA or Ubisoft case whose installer was already on
+//!   disk also expects its download, and every installer run is preceded by one signer check.
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -1393,6 +1395,7 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         "legendary-install-retry-carries-the-prefix",
         "legendary-repair-logs-its-end",
         "legendary-third-party-install-reads-the-exit-code",
+        "legendary-third-party-installer-is-checked-before-it-runs",
         "legendary-update-abort-answers-abort",
         "legendary-update-always-clears-updating",
         "legendary-update-logs-its-end",

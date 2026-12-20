@@ -2252,6 +2252,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-run-under-a-claimed-id-never-displaces-the-claim",
             "legendary-sync-saves-arg-can-name-any-legendary-flag",
             "legendary-third-party-install-reads-the-exit-code",
+            "legendary-third-party-installer-is-checked-before-it-runs",
             "legendary-thrown-validation-is-bad-args",
             "legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it",
             "legendary-update-abort-answers-abort",

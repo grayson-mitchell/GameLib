@@ -11,20 +11,20 @@
 //! then refreshes the installed list and checks the one title's arch here, under the op's await
 //! ([`library::check_installed_mac_arch`], 91.2-24, D-48 batch B).
 //!
-//! EA and Ubisoft titles download their launcher's installer to `<toolsPath>/redist/legendary` when it is absent, run
-//! it on Windows and record the title in `third-party-installed.json` when the installer exited 0 (exit code 3 is an
-//! abort; any other code, or an installer a signal or a timeout ended, answers an error naming the code and records
-//! nothing). On macOS and Linux no installer runs here (the launch's setup step runs the downloaded installer in the
-//! prefix, `launch/setup.rs`) and the title is recorded as before.
-//!
-//! Quirks copied as the TypeScript has them (91-09 "D-20 candidates"; todos in `.planning/todos/pending`):
-//! - the installer is downloaded over a fixed HTTPS URL and run unchecked (no signature or hash, as the TS; Phase 99's, D-54).
+//! EA and Ubisoft titles remove whatever installer their launcher has in `<toolsPath>/redist/legendary` and download it
+//! fresh over its fixed HTTPS URL, every time. On Windows it runs only when its Authenticode signature verifies and its
+//! signer is one of the launcher's (`signature.rs`), and the title is recorded in `third-party-installed.json` when the
+//! installer exited 0 (exit code 3 is an abort; any other code, or an installer a signal or a timeout ended, answers an
+//! error naming the code and records nothing). On macOS and Linux no installer runs here (the launch's setup step runs
+//! the downloaded installer in the prefix, `launch/setup.rs`) and the title is recorded as before.
 //!
 //! Fixed under D-15 (a delta in `golden/flows/deltas.json` each): an install or update of an app whose install or update is
 //! in flight is refused with `legendary_install:already-running` / `legendary_update:already-running`, the abort id
 //! claimed under the runner's abort-table lock for the whole op, the retry run included
 //! (`legendary-install-refuses-an-app-in-flight`, D-48 B); the EA and Ubisoft installer's exit code is read before the
-//! title is recorded (`legendary-third-party-install-reads-the-exit-code`); the MemoryError retry reads what the failed run
+//! title is recorded (`legendary-third-party-install-reads-the-exit-code`), and that installer is removed, downloaded
+//! again and checked for its signer before it runs (`legendary-third-party-installer-is-checked-before-it-runs`, D-54);
+//! the MemoryError retry reads what the failed run
 //! printed on stderr, not the result's `stderr`, which the runner replaces with the exit text when the exit is not zero
 //! (`legendary-install-memory-error-retry-reads-the-run-output`); it runs once per install; and the retry's run carries
 //! the first run's `Installing <app>` log message prefix, which the TS gave it none (`legendary-install-retry-carries-the-prefix`).
