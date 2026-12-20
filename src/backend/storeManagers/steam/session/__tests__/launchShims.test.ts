@@ -41,20 +41,6 @@ const CASES: ReadonlyArray<{
     reply: false
   },
   {
-    name: 'steamlaunchStop',
-    call: (rust) => shims.steamlaunchStop(rust, '400', 'before-bridge'),
-    channel: 'steamlaunch_stop',
-    args: [{ appId: '400', phase: 'before-bridge' }],
-    reply: { stopped: null }
-  },
-  {
-    name: 'steamlaunchStop',
-    call: (rust) => shims.steamlaunchStop(rust, '400', 'after-bridge'),
-    channel: 'steamlaunch_stop',
-    args: [{ appId: '400', phase: 'after-bridge' }],
-    reply: { outcome: { kind: 'no-folder' }, doneSent: false }
-  },
-  {
     name: 'steamlaunchInstall',
     call: (rust) =>
       shims.steamlaunchInstall(rust, '400', {

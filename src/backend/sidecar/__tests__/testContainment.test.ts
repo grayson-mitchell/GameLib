@@ -359,8 +359,8 @@ describe('Block A: env-simulating containment proof (34.2 gap cycle 2, plan 34.2
 // covered are served by the Rust native router, and every case it held moved to the native tests
 // in `src-tauri/src/log_upload.rs` / `log_dispatch.rs` or to the gamelib-log golden. Block B then
 // gates three suites and Block C has no phantom entry.
+// 98.3-10 (2026-12-21): 3 -> 2. `gameDetailsFlows.test.ts` is deleted with the sidecar's game-details registrations.
 const IN_SCOPE_SUITES = [
-  'gameDetailsFlows.test.ts',
   'enrichmentFlows.test.ts',
   'sidecarRejectionGuard.test.ts'
 ]
@@ -544,9 +544,9 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'wineReleasesListener.test.ts'
 ]
 
-describe('Block B: declared-list source gate over the in-scope suites (34.2 gap cycle 2, plan 34.2-18; three since 84-06)', () => {
-  it('anti-vacuity: the declared in-scope list has exactly 3 entries and every file exists', () => {
-    expect(IN_SCOPE_SUITES).toHaveLength(3)
+describe('Block B: declared-list source gate over the in-scope suites (34.2 gap cycle 2, plan 34.2-18; two since 98.3-10)', () => {
+  it('anti-vacuity: the declared in-scope list has exactly 2 entries and every file exists', () => {
+    expect(IN_SCOPE_SUITES).toHaveLength(2)
     for (const name of IN_SCOPE_SUITES) {
       const filePath = join(__dirname, name)
       expect(existsSync(filePath)).toBe(true)

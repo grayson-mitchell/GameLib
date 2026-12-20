@@ -66,10 +66,10 @@ import { dirname, join, relative, resolve } from 'path'
 const REPO_ROOT = resolve(join(__dirname, '../../../..'))
 
 const ENTRY_POINTS = [
-  join(REPO_ROOT, 'src/backend/gamedetails/dispatch.ts'),
+  // 98.3-10 (2026-12-21): `gamedetails/dispatch.ts` and `sidecar/gameDetailsFlowRegistration.ts` were entry points here; both are deleted
+  // (`kill`, the last game-details channel, is native).
   // Phase 98 Plan 10 (2026-12-18): gamedetails/overrides.ts was an entry point here; it is deleted -- `setGameMetadataOverride` is a native
   // `app-shell` send of the Rust router.
-  join(REPO_ROOT, 'src/backend/sidecar/gameDetailsFlowRegistration.ts'),
   // 98.1-10 (2026-12-19): enrichmentFlowRegistration.ts is deleted (the compatibility-mark channels are native); its entry line is gone.
   // Phase 98.2 Plan 24 / 98.2-24 (2026-12-20): shellFilesFlowRegistration.ts was an entry point here; it is deleted -- its
   // last channel, `resetHeroic`, is a native `app-shell` send of the Rust router.
@@ -547,7 +547,8 @@ function computeElectronReach(
 // 224 -> 221 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted, with what only it reached; measured 221.
 // 98.3-03 (2026-12-21): 221 -> 213, steamAuthFlowRegistration.ts is deleted, with what only it reached; measured 213.
 // 98.3-08 (2026-12-21): 213 -> 211, `dispatch.repair` and the maintenance driver are deleted (Verify is native); measured 211.
-const VISITED_FILES_FLOOR = 211
+// 211 -> 203 at 98.3-10 (2026-12-21), the two game-details entry points are deleted; measured 203.
+const VISITED_FILES_FLOOR = 203
 
 describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-02)', () => {
   let reachResult: ElectronReachResult
@@ -714,29 +715,13 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
     // 223 -> 220 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted, with what only it reached; measured 220.
     // 220 -> 212 at 98.3-03 (2026-12-21), with the floor above.
     // 212 -> 210 at 98.3-08, with the floor above.
-    expect(reachResult.visitedFiles.size).toBeGreaterThan(210)
+    // 210 -> 202 at 98.3-10 (2026-12-21): `dispatch.ts` and `gameDetailsFlowRegistration.ts` are deleted, with what only they
+    // reached; measured 203.
+    expect(reachResult.visitedFiles.size).toBeGreaterThan(202)
   }, 30000)
 
-  // 98.3-08: dispatch.ts's own `notify` import went with `repair`; the walk still reaches dialog.ts from the other entry points.
-  it('the gap-#3 edge is pinned as a known, documented fact: dispatch.ts reaches dialog.ts, which imports electron directly', () => {
-    const dispatchPath = resolve(
-      REPO_ROOT,
-      'src/backend/gamedetails/dispatch.ts'
-    )
-    const dialogPath = resolve(REPO_ROOT, 'src/backend/dialog/dialog.ts')
-
-    // dispatch.ts is one of the four entry points, so it is always visited;
-    // the real assertion is that the walk reached dialog.ts FROM it.
-    expect(reachResult.visitedFiles.has(dispatchPath)).toBe(true)
-    expect(reachResult.visitedFiles.has(dialogPath)).toBe(true)
-    // INVERTED by plan 35-15, same reasoning as the anti-degradation gate above. The gap-#3
-    // edge (dispatch.ts -> dialog.ts -> `import ... from 'electron'`) was pinned as a known,
-    // documented fact while it existed. dialog.ts now imports `backend/platform`, so the edge
-    // is gone -- pinning its ABSENCE keeps the fact recorded and still catches a regression.
-    expect(
-      reachResult.electronImportingFiles.has('src/backend/dialog/dialog.ts')
-    ).toBe(false)
-  }, 30000)
+  // 98.3-10 (2026-12-21): the gap-#3 case (`gamedetails/dispatch.ts` reaching `dialog.ts`, which imported electron) went with
+  // `dispatch.ts`. `dialog.ts` stays in the anti-degradation list above, so a returning electron import still fails.
 
   describe('cannot pass vacuously (D-05)', () => {
     it('a walk with no entry points visits nothing and fails the visited-files floor', () => {

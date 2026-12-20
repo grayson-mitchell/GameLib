@@ -94,7 +94,9 @@ import { dirname, join } from 'path'
 // 98.3-03 (2026-12-21): 300 -> 297, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 297.
 // 98.3-07 (2026-12-21): 297 -> 296, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
-const BACKEND_FILES_FLOOR = 295
+// 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native): `gamedetails/dispatch.ts`, `gameDetailsFlowRegistration.ts`,
+// `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
+const BACKEND_FILES_FLOOR = 287
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 // 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
@@ -112,7 +114,8 @@ const GOGRUST_FILES_FLOOR = 2
 // 98.2-22 (2026-12-20): 14 -> 13, the update-list shim row is deleted; measured 13.
 // 98.2-23 (2026-12-20): 13 -> 12, the `gogClearCache` row is deleted with its shim; measured 12.
 // 98.3-08 (2026-12-21): 12 -> 11, the `gogRepair` row is deleted with its shim; measured 11.
-const SCHEDULE_ROWS_FLOOR = 11
+// 98.3-10 (2026-12-21): 11 -> 10, the kill helper row is deleted with its file; measured 10.
+const SCHEDULE_ROWS_FLOOR = 10
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
@@ -128,17 +131,14 @@ const MIRROR_FILE = `${MIRROR_DIR}/GogLibraryMirror.ts`
 const MIRROR_FRAMES_FILE = `${MIRROR_DIR}/oneWayFrames.ts`
 const HANDLERS_FILE = 'src/backend/sidecar/handlers.ts'
 const GOG_RUNTIME_FILE = 'src/backend/storeManagers/gog/gogRuntime.ts'
-const BEST_EFFORT_KILL_FILE = 'src/backend/storeManagers/bestEffortKill.ts'
-const LEGENDARY_ROUTER_GAME_FILE =
-  'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts'
 
 /**
  * Directories outside `gogrust/` whose every exported value the schedule must list (the thin router and the mirror, added by the plans
  * that create them: 92.1-06 `storeManagers/gog/mirror/`, 92.1-07 `storeManagers/gog/router/`).
  */
 const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR, ROUTER_DIR]
-/** Single files outside those directories whose every exported value the schedule must list (92.3-04: the relocated kill helper). */
-const SURVIVOR_FILES: readonly string[] = [BEST_EFFORT_KILL_FILE]
+/** Single files outside those directories whose every exported value the schedule must list. None since 98.3-10 deleted the kill helper. */
+const SURVIVOR_FILES: readonly string[] = []
 
 /** The thin router pair's callers: the one file each shim row below is called from (92.1-07). */
 const GAME_CALLERS = [ROUTER_GAME_FILE] as const
@@ -269,15 +269,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 92.1-16: `library.gog` is typed `GogRouterLibrary` in the service types, the Epic router's shape.
     callers: [SERVICE_TYPES_FILE, STORE_MANAGERS_FILE],
     deletedBy: 98.5
-  },
-  // 92.3-04 (Decision G): the shared best-effort kill helper, moved out of `storeManagerCommon/` before 92.3-16 and 92.3-18 delete it. The GOG and
-  // Epic router games' `stop()` keep it until the kill channel is native (98.3, D-13); the nile and sideload game files that called it are deleted (92.3-18 and 92.3-16).
-  {
-    name: 'bestEffortTrackedKill',
-    file: BEST_EFFORT_KILL_FILE,
-    shape: 'relocated',
-    callers: [ROUTER_GAME_FILE, LEGENDARY_ROUTER_GAME_FILE],
-    deletedBy: 98.3
   },
   // 92.1-06 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the cross-runner router members,
   // which go in 98.4; 98-03: the mirror and its pull go after them (98.5).
@@ -577,7 +568,7 @@ describe('gogShimSchedule', () => {
       'gogSyncSaves'
     ])
     expect(byPhase(98.3)).toEqual([
-      'bestEffortTrackedKill',
+      // 98.3-10: `bestEffortTrackedKill` left with the router's stop().
       'gogInstallInfo',
       'registerGogMacArchVerdictListener'
     ])
@@ -612,7 +603,6 @@ describe('gogShimSchedule', () => {
       'GogLibraryMirror',
       'GogRouterGame',
       'GogRouterLibrary',
-      'bestEffortTrackedKill',
       'hydrateGogLibraryMirror',
       'registerGogLibraryChangedListener',
       'registerGogMacArchVerdictListener'

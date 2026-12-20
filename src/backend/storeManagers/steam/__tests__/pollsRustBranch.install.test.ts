@@ -6,7 +6,6 @@ import {
   pollRootsFor,
   titleFor
 } from '../pollRust/rustSteamPoll'
-import { isDelegatedInstallPolling } from '../library/installPolling'
 import { stopInstallPolling } from '../library/installStop'
 
 beforeEach(() => {
@@ -77,20 +76,5 @@ describe('rust branch', () => {
     expect(calls).toEqual([
       { channel: 'steampoll_install_stop', args: [{ appId: '10' }] }
     ])
-  })
-
-  it('isDelegatedInstallPolling reads steampoll_status', async () => {
-    const status = {
-      installs: [
-        { appId: '10', delegatedToSteamClient: true },
-        { appId: '11', delegatedToSteamClient: false }
-      ],
-      uninstalls: []
-    }
-    const { deps, calls } = makeDeps(status)
-    expect(await isDelegatedInstallPolling(deps, '10')).toBe(true)
-    expect(await isDelegatedInstallPolling(deps, '11')).toBe(false)
-    expect(await isDelegatedInstallPolling(deps, '12')).toBe(false)
-    expect(calls[0]?.channel).toBe('steampoll_status')
   })
 })

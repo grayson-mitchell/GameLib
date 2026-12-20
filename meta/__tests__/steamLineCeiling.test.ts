@@ -158,7 +158,7 @@ describe('steamLineCeiling parseArgs', () => {
     expect(parseArgs([])).toEqual({
       root: undefined,
       baseline: undefined,
-      minFiles: 72
+      minFiles: 70
     })
     expect(
       parseArgs(['--root', 'r', '--baseline', 'b.json', '--min-files', '3'])

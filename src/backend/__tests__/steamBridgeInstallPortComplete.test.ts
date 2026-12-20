@@ -677,7 +677,8 @@ const SELF = join(__dirname, 'steamBridgeInstallPortComplete.test.ts')
 // tests are deleted. Measured 1173.
 // 1173 -> 1172 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` and `common/types/ipc/shellFiles.ts` are deleted; measured 1172.
 // 98.3-07 (2026-12-21): 1172 -> 1171, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 1171.
-const SCANNED_FILES_FLOOR = 1171
+// 98.3-10 (2026-12-21): 1171 -> 1163, the TS Stop surface and its recorder are deleted with their tests (`kill` is native); measured 1163.
+const SCANNED_FILES_FLOOR = 1163
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

@@ -13,8 +13,7 @@ import {
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
-  RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_STOP
+  RUST_STEAMLAUNCH_PLAY
 } from 'common/types/sidecarTransport'
 import * as environment from 'backend/constants/environment'
 import * as logger from 'backend/logger'
@@ -22,7 +21,6 @@ import { SteamRouterGame } from '../steamRouter'
 import * as bottleInstallRoute from '../../bottleInstallRoute'
 import * as acfState from '../../library/acfState'
 import * as uninstallPolling from '../../library/uninstallPolling'
-import * as bridgeStopProbe from '../../bridge/bridgeStopProbe'
 
 const APP = '70'
 const FLIGHT = '0123456789abcdef0123456789abcdef'
@@ -108,7 +106,6 @@ let installBottleOrBridge: jest.SpyInstance
 let removeDemotedNativeOrphan: jest.SpyInstance
 let removeSteamInstallCopy: jest.SpyInstance
 let pollUninstallOnce: jest.SpyInstance
-let stopBridgeSession: jest.SpyInstance
 
 beforeEach(() => {
   jest.replaceProperty(environment, 'isMac', true)
@@ -129,9 +126,6 @@ beforeEach(() => {
     .mockResolvedValue({ status: 'removed' } as never)
   pollUninstallOnce = jest
     .spyOn(uninstallPolling, 'pollUninstallOnce')
-    .mockResolvedValue(undefined as never)
-  stopBridgeSession = jest
-    .spyOn(bridgeStopProbe, 'stopBridgeSession')
     .mockResolvedValue(undefined as never)
 })
 
@@ -275,45 +269,5 @@ describe('SteamRouterGame.install', () => {
     expect(passed).toBe(args)
     expect(routeAnswer).toEqual(answer)
     expect(r.rust()).toHaveLength(1)
-  })
-})
-
-describe('SteamRouterGame.stop', () => {
-  const stopArgs = (phase: string) => [{ appId: APP, phase }]
-
-  it.each(['install-aborted', 'delegated-cancelled', 'direct-killed'])(
-    "Rust's before-bridge phase stopping it (%s) ends the cascade there",
-    async (stopped) => {
-      const r = scripted({ [RUST_STEAMLAUNCH_STOP]: { stopped } })
-      await new SteamRouterGame(APP, r.deps).stop()
-      expect(r.rust()).toEqual([
-        { channel: RUST_STEAMLAUNCH_STOP, args: stopArgs('before-bridge') }
-      ])
-      expect(stopBridgeSession).not.toHaveBeenCalled()
-    }
-  )
-
-  it("the bridge's own stop ends the cascade before Rust's after-bridge phase", async () => {
-    stopBridgeSession.mockResolvedValue(true)
-    const r = scripted({ [RUST_STEAMLAUNCH_STOP]: { stopped: null } })
-    const game = new SteamRouterGame(APP, r.deps)
-    await game.stop()
-    expect(stopBridgeSession).toHaveBeenCalledWith(game)
-    expect(r.rust().map((c) => c.args)).toEqual([stopArgs('before-bridge')])
-  })
-
-  it("nothing stopped before or by the bridge runs Rust's after-bridge phase, in that order", async () => {
-    stopBridgeSession.mockResolvedValue(false)
-    const r = scripted({
-      [RUST_STEAMLAUNCH_STOP]: (args: unknown[]) =>
-        (args[0] as { phase: string }).phase === 'before-bridge'
-          ? { stopped: null }
-          : { outcome: { kind: 'no-folder' }, doneSent: false }
-    })
-    await new SteamRouterGame(APP, r.deps).stop()
-    expect(r.rust().map((c) => c.args)).toEqual([
-      stopArgs('before-bridge'),
-      stopArgs('after-bridge')
-    ])
   })
 })

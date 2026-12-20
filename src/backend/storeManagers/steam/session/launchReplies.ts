@@ -37,46 +37,6 @@ export function parsePlayAnswer(reply: unknown): z.infer<typeof playAnswer> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Stop
-// ---------------------------------------------------------------------------------------------------------------------
-
-/** How a Steam-launched stop ended (`stop.rs` `StopOutcome::to_json`). */
-const stopOutcome = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('no-folder') }),
-  z.strictObject({ kind: z.literal('no-process'), folder: z.string() }),
-  z.strictObject({
-    kind: z.literal('not-permitted'),
-    folder: z.string(),
-    pids: z.array(z.number().int().nonnegative())
-  }),
-  z.strictObject({
-    kind: z.literal('stopped'),
-    folder: z.string(),
-    termed: z.array(z.number().int().nonnegative()),
-    killed: z.array(z.number().int().nonnegative())
-  }),
-  z.strictObject({ kind: z.literal('failed'), error: z.string() })
-])
-
-/**
- * What one Stop phase answers (`stop.rs` `PhaseResult::to_json`): before the bridge, `{ stopped: <by> }` (stopped here)
- * or `{ stopped: null }` (run the bridge half, then the after phase); after it, `{ outcome, doneSent }`.
- */
-const stopAnswer = z.union([
-  z.strictObject({
-    stopped: z
-      .enum(['install-aborted', 'delegated-cancelled', 'direct-killed'])
-      .nullable()
-  }),
-  z.strictObject({ outcome: stopOutcome, doneSent: z.boolean() })
-])
-
-/** Parses `steamlaunch_stop`. */
-export function parseStopAnswer(reply: unknown): z.infer<typeof stopAnswer> {
-  return strict('steamlaunch_stop', stopAnswer, reply)
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
 // The install, uninstall and update routes
 // ---------------------------------------------------------------------------------------------------------------------
 

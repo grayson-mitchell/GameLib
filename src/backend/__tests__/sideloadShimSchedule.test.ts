@@ -86,10 +86,12 @@ import { join } from 'path'
 // 98.3-03 (2026-12-21): 300 -> 297, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 297.
 // 98.3-07 (2026-12-21): 297 -> 296, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
-const BACKEND_FILES_FLOOR = 295
-const SIDELOADRUST_FILES_FLOOR = 1
+// 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native): `gamedetails/dispatch.ts`, `gameDetailsFlowRegistration.ts`,
+// `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
+const BACKEND_FILES_FLOOR = 287
 // 5 -> 4 at 98.2-11 (2026-12-19): the uninstall shim row is deleted; measured 4.
-const SCHEDULE_ROWS_FLOOR = 4
+// 98.3-10 (2026-12-21): 4 -> 3, the stop shim row is deleted; measured 3.
+const SCHEDULE_ROWS_FLOOR = 3
 const SIDELOADRUST_DIR = 'src/backend/sideloadrust'
 const CHANNEL_PREFIXES = ['RUST_SIDELOAD_'] as const
 const LIBRARY_SHIM_FILE = `${SIDELOADRUST_DIR}/libraryShims.ts`
@@ -131,8 +133,7 @@ interface ScheduleRow {
 }
 
 /**
- * One router-called shim row. Its caller is the thin sideload router game (92.3-09); the row goes with the sub-phase that deletes the
- * router member calling it (98-03: `uninstall` 98.2, `stop` 98.3).
+ * One router-called shim row, kept for the planted fixtures: the schedule's own last shim row went with `stop` (98.3-10).
  */
 const routerShim = (
   name: string,
@@ -153,9 +154,8 @@ const routerShim = (
  * The router (92.3-09) adds its own file to the `callers` of the rows it calls.
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
-  // 98-03 (2026-12-18): re-dated by last caller. `stop` is run by the kill channel, which cannot go native until the Steam arms do (D-13), so
-  // `sideloadStop` is 98.3; `sideloadUninstall` went with the TS uninstaller (98.2-11).
-  routerShim('sideloadStop', 'RUST_SIDELOAD_STOP', [ROUTER_GAME_FILE], 98.3),
+  // 98.3-10 (2026-12-21): the `sideloadStop` row is deleted with `sideloadrust/` (the native `kill` channel runs the op in
+  // process); the wire is on the orphan ledger until 98.3-15.
   // 92.3-09 (D-21, Decision F): the thin router pair and the read-only `sideloadedStore` view. 92.3-12 constructs `SideloadRouterLibrary` in
   // `createStoreManagers` (`storeManagers/index.ts`) and `SideloadRouterGame` is built by its `getGame`. 98-03: the pair and the view go in 98.4,
   // the largest sub-phase among the functions that reach them (`protocol.ts` deep-link lookups and the quit handler's `gameTitle` read
@@ -334,16 +334,11 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 const allWalk = walkStripped(['src', 'meta'], { ext: /\.tsx?$/ })
 
 describe('sideloadShimSchedule', () => {
-  it('anti-vacuity: the walk read a real src/backend tree, the sideloadrust directory and the schedule', () => {
+  it('anti-vacuity: the walk read a real src/backend tree and the schedule', () => {
     assertAtOrAboveFloor(
       'sideloadShimSchedule src/backend files',
       backendWalk.count,
       BACKEND_FILES_FLOOR
-    )
-    assertAtOrAboveFloor(
-      'sideloadShimSchedule sideloadrust files',
-      allWalk.files.filter((f) => inShimDir(f.path)).length,
-      SIDELOADRUST_FILES_FLOOR
     )
     assertAtOrAboveFloor(
       'sideloadShimSchedule rows',
@@ -359,17 +354,22 @@ describe('sideloadShimSchedule', () => {
     })
   })
 
-  it('every RUST_SIDELOAD_ channel has exactly one shim row, and every row names a real channel', () => {
+  // 98.3-10: no shim left; the wire is on the orphan ledger until 98.3-15.
+  const SHIMLESS_CHANNELS: readonly string[] = ['RUST_SIDELOAD_STOP']
+
+  it('every RUST_SIDELOAD_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_SIDELOAD_')
     )
     // 98.2-11: 2 -> 1, `sideload_uninstall` is retired (`uninstall_native` calls the op in process).
     expect(channels).toHaveLength(1)
     const rowChannels = SHIM_ROWS.map((r) => r.channel)
-    expect([...rowChannels].sort()).toEqual([...channels].sort())
+    expect([...rowChannels, ...SHIMLESS_CHANNELS].sort()).toEqual(
+      [...channels].sort()
+    )
   })
 
-  it('the shim, the router pair and the view are scheduled by last caller (98.3 stop, 98.4 the router pair and the view)', () => {
+  it('the router pair and the view are scheduled by last caller (98.4), and no shim is left', () => {
     expect(
       SCHEDULE.filter((r) => r.deletedBy === 98.4)
         .map((r) => r.name)
@@ -381,7 +381,7 @@ describe('sideloadShimSchedule', () => {
     ])
     expect(
       SCHEDULE.filter((r) => r.deletedBy === 98.3).map((r) => r.name)
-    ).toEqual(['sideloadStop'])
+    ).toEqual([])
     expect(
       SCHEDULE.filter((r) => r.deletedBy === 98.2).map((r) => r.name)
     ).toEqual([])
@@ -449,6 +449,9 @@ describe('sideloadShimSchedule', () => {
 describe('sideloadShimSchedule detector (planted fixtures)', () => {
   const SHIM =
     'export async function sideloadStop(deps, a) { return deps.requestRustInvoke(RUST_SIDELOAD_STOP, [a]) }'
+  const PLANTED_ROWS: readonly ScheduleRow[] = [
+    routerShim('sideloadStop', 'RUST_SIDELOAD_STOP', [ROUTER_GAME_FILE])
+  ]
 
   it('a shim that is not scheduled is found, and a row whose export is missing is orphaned', () => {
     const files = [
@@ -464,7 +467,7 @@ describe('sideloadShimSchedule detector (planted fixtures)', () => {
       key(LIBRARY_SHIM_FILE, 'sideloadStop')
     ])
     const rows = [
-      ...SHIM_ROWS,
+      ...PLANTED_ROWS,
       routerShim('sideloadGone', 'RUST_SIDELOAD_STOP', [ROUTER_GAME_FILE])
     ]
     expect(diff(found, scheduledKeys(rows))).toEqual({
@@ -493,7 +496,7 @@ describe('sideloadShimSchedule detector (planted fixtures)', () => {
     const files = [planted(LIBRARY_SHIM_FILE, SHIM), importer]
     expect(
       callerProblems(
-        SHIM_ROWS.map((r) => ({ ...r, callers: [] })),
+        PLANTED_ROWS.map((r) => ({ ...r, callers: [] })),
         files
       )
     ).toEqual([

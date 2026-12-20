@@ -9,7 +9,7 @@
  * below for the `uncaughtException` guard's own provenance (D-35-10-01).
  *
  * The sidecar owns several `void`-ed fire-and-forget async calls (e.g. `send`-kind IPC
- * bodies in `gameDetailsFlowRegistration.ts`/`appShellFlowRegistration.ts`), and on
+ * bodies in `appShellFlowRegistration.ts`), and on
  * Node >= 15 the process-wide default is `--unhandled-rejections=throw` — a single
  * rejected promise with no attached handler kills the entire backend process. This module
  * installs a log-only, process-level `unhandledRejection` listener as DEFENCE-IN-DEPTH.

@@ -936,7 +936,8 @@ describe('shadowing: a per-suite os mock is INERT (quick task 260905-jg4)', () =
     // 13 -> 12 at 98.2-17 (2026-12-20): `steamFocusRefreshWire.test.ts`, one of the declarers, is deleted with the focus
     // frame; measured 12.
     // 12 -> 11 at 98.2-24 (2026-12-20): `shellFilesFlows.test.ts`, one of the declarers, is deleted with its module; measured 11.
-    expect(declarers.length).toBeGreaterThanOrEqual(11)
+    // 11 -> 10 at 98.3-10 (2026-12-21): `gameDetailsFlows.test.ts`, one of the declarers, is deleted with its module; measured 10.
+    expect(declarers.length).toBeGreaterThanOrEqual(10)
 
     // ...and every one of them is genuinely shadowed, because none of them IS
     // the effective registration. The effective one is not a `*.test.ts` file

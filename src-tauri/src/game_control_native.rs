@@ -505,8 +505,6 @@ where
 }
 
 /// `kill`: the renderer's Stop (98.3-10). It resolves once the game's run has been ended.
-// Task 2 of 98.3-10 routes it; the allowance goes with the route.
-#[allow(dead_code)]
 pub(crate) fn kill(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
         kill_channel(&args, |request| async move {

@@ -535,13 +535,9 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
   [`${LIB}/rustRefresh.ts`]: { disposition: 'deleted' },
   [`${LIB}/refresh.ts`]: { disposition: 'deleted' },
   // D-30 poll controls: the polls run in Rust; these start, stop and read them for Phase 90 TS callers.
-  // 90.2-14 (H7): `isDelegatedInstallPolling` is split out of this file's `startInstallPolling` row into its own row
-  // (gamedetails/dispatch.ts kill(), 98). 90.2-25: `startInstallPolling` is deleted with its last caller, the install
-  // route shell, so the file carries one row.
-  [`${LIB}/installPolling.ts`]: {
-    disposition: 'survivor',
-    rows: ['isDelegatedInstallPolling']
-  },
+  // 98.3-10 (2026-12-21): `installPolling.ts` is deleted; its one export, `isDelegatedInstallPolling`, lost its last caller with
+  // the TS Stop.
+  [`${LIB}/installPolling.ts`]: { disposition: 'deleted' },
   // 90.1-24 (2026-12-04): `startUninstallPolling` is deleted with its last caller (`gameUninstall.ts`); what is left is
   // `pollUninstallOnce`, one tick through the owner's `steamlibUninstallObserve` shim (its row, 96, is the shim's).
   [`${LIB}/uninstallPolling.ts`]: {
@@ -637,11 +633,6 @@ const CENSUS_DIRS = [LIB, `${STEAM}/pollRust`]
 const D30_POLL_CONTROLS: Readonly<
   Record<string, { file: string; deletedBy: number }>
 > = {
-  // 98-03 (2026-12-18): 98 -> 98.3, `gamedetails/dispatch.ts` kill() is the Steam Stop channel (D-13).
-  isDelegatedInstallPolling: {
-    file: `${LIB}/installPolling.ts`,
-    deletedBy: 98.3
-  },
   invokeSteamPoll: {
     file: `${STEAM}/pollRust/rustSteamPoll.ts`,
     deletedBy: 101
@@ -832,12 +823,13 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     }
   })
 
-  it("D-30: each of the two surviving poll controls (two files) is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07, re-checked 90.2-14)", () => {
+  it("D-30: the one surviving poll control is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07, re-checked 90.2-14)", () => {
     // 90.2-25: 4 -> 3, startInstallPolling deleted with the install route shell.
     // 98.2-20 (2026-12-20): 3 -> 2, `readRunningAppId` is deleted with moveNative.ts.
-    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(2)
+    // 98.3-10 (2026-12-21): 2 -> 1, `isDelegatedInstallPolling` is deleted with the TS Stop.
+    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(1)
     const files = new Set(Object.values(D30_POLL_CONTROLS).map((c) => c.file))
-    expect(files.size).toBe(2)
+    expect(files.size).toBe(1)
     for (const [name, { file, deletedBy }] of Object.entries(
       D30_POLL_CONTROLS
     )) {
@@ -922,7 +914,8 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     // 14 -> 13 at the 97.3 review (CR-61): the `bridgeLaunchesInFlight` member left with its last reader.
     // 13 -> 11 at 98.2-20 (2026-12-20): the `steamlibReconcile` and `readRunningAppId` rows left with the TS move.
     // 11 -> 10 at 98.2-22 (2026-12-20): the `getLastKnownSteamUpdateState` row left with the TS auto-update marker.
-    expect(facts.length).toBeGreaterThanOrEqual(10)
+    // 10 -> 9 at 98.3-10 (2026-12-21): the `isDelegatedInstallPolling` row left with the TS Stop.
+    expect(facts.length).toBeGreaterThanOrEqual(9)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

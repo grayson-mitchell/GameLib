@@ -5,7 +5,6 @@ import type {
 } from './appShell'
 import type { DownloadQueueFrontendMessages } from './downloadQueue'
 import type { EngineAsync, EngineFrontendMessages } from './engine'
-import type { GameDetailsSync, GameDetailsAsync } from './gameDetails'
 import type { GogFrontendMessages } from './gog'
 import type { HumbleFrontendMessages } from './humble'
 import type { LegendaryFrontendMessages } from './legendary'
@@ -21,14 +20,12 @@ import type { WineToolsAsync, WineToolsFrontendMessages } from './wineTools'
 export type { SteamSyncStatus } from './steam'
 
 export type SyncIPCFunctions = AppShellSync &
-  GameDetailsSync &
   NativeSync &
   TestStubsSync &
   WindowSync
 
 export type AsyncIPCFunctions = AppShellAsync &
   EngineAsync &
-  GameDetailsAsync &
   NativeAsync &
   OauthLoginAsync &
   RunnerMiscAsync &

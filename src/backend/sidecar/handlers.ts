@@ -6,15 +6,14 @@
  * Registers the `health` invoke handler (27-02's own dispatch-path proof,
  * kept for `bootstrap.test.ts`'s Behavior 3 assertion), the curated app-shell channels
  * (`registerAppShellFlows()`, `appShellFlowRegistration.ts` — Phase 34.1 Plan
- * 04, D-03/D-08/D-09/D-13), the curated game-details/settings/override
- * channels (`registerGameDetailsFlows({ managers, stores })`,
- * `gameDetailsFlowRegistration.ts` — Phase 34.2 Plan 04, D-01/D-03/D-04), the curated
+ * 04, D-03/D-08/D-09/D-13), the curated
  * in-app store-embed channels (answered by the Rust `app-shell` slice since Phase 98 plan 98-07). The renderer's
  * store reads (the boot snapshot and the lazy fetch) are answered by the Rust shell from its
  * `StoreHost` (85-16); since 85-21 (D-03) the sidecar keeps no fallback read handler.
  * The Steam sign-in, install-size, bridge-route and remove-all-copies channels are all native: the last three went at
  * 98.3-03 with `steamAuthFlowRegistration.ts`.
  * The settings channels are the Rust `settings` slice's (98.1-07, 98.1-17); the sidecar registers none.
+ * The game page's channels are all native: the last, `kill`, went at 98.3-10 with `gameDetailsFlowRegistration.ts`.
  * The shell/files channels are all native: the last, `resetHeroic`, went at 98.2-24 with `shellFilesFlowRegistration.ts`.
  * The compatibility-mark channels are answered by Rust (98.1-10); `enrichmentFlowRegistration.ts`, which registered the last of
  * the enrichment channels, is deleted.
@@ -56,7 +55,6 @@ import {
   registerAppShellFlows,
   registerProcessShortcut
 } from './appShellFlowRegistration'
-import { registerGameDetailsFlows } from './gameDetailsFlowRegistration'
 import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
 import { registerWineReleasesListener } from './wineReleasesListener'
@@ -132,18 +130,6 @@ export function registerHandlers(deps: {
     appState: deps.services.host.appState,
     paths: deps.services.paths,
     appShell: deps.shellState.appShell
-  })
-  // Phase 34.2 Plans 04+05: the game-details/settings/override channels — no
-  // ordering constraint relative to the other calls above (own
-  // channel names, no cross-module runtime dependency at registration time),
-  // placed alongside them, before `registerStoreWriteHandlers()`.
-  registerGameDetailsFlows({
-    ipc,
-    managers: deps.services.managers,
-    aborts: deps.services.aborts,
-    stores: deps.services.stores,
-    requestRustInvoke: deps.services.host.requestRustInvoke,
-    paths: deps.services.paths
   })
   // Phase 98 (98-01): `clipboardWriteText` and `clipboardReadText` are native `app-shell` channels of the Rust router
   // (nativeChannels.json); the sidecar registers neither, so `clipboardFlowRegistration.ts` is deleted.

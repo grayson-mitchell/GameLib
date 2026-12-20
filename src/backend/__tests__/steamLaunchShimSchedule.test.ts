@@ -128,7 +128,6 @@ const HANDLE_USERS = [
   // 90.2-23: getSettings' bottle arm (96). (The update's bridge arm is gone: bridgeUpdateRoute.ts in 95.3-17, then the
   // router's update member in 98.3-07.)
   `${BRIDGE_DIR}/bottleGameSettings.ts`,
-  `${BRIDGE_DIR}/bridgeStopProbe.ts`,
   `${STEAM_DIR}/bridgeInstallDriver.ts`,
   // 95.2-12: ensureBuiltInEngineForInstall moved here from gameInstallBridge.ts (now bridgeInstallDriver.ts, 95.2-14); it takes the handle (type only).
   `${STEAM_DIR}/engine/pinnedEngine.ts`,
@@ -163,7 +162,8 @@ const BRIDGE_AND_BOTTLE_MODULES = [
  */
 // 98.2-20 (2026-12-20): 7 -> 6, `bridge/bridgeScan.ts` is deleted with its last caller, moveNative.ts; measured 6.
 // 98.3-03 (2026-12-21): 6 -> 5, `bridge/bridgeInstallForm.ts` is deleted; measured 5.
-const BRIDGE_FILES_FLOOR = 5
+// 98.3-10 (2026-12-21): 5 -> 4, `bridge/bridgeStopProbe.ts` is deleted; measured 4.
+const BRIDGE_FILES_FLOOR = 4
 
 /**
  * The steamlaunch shims (90.2-23, D-23): one per op, each a row with its channel and why. A shim no file calls yet
@@ -181,14 +181,6 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       // 98-03 (2026-12-18): 98 -> 98.2: one press of Play is the router launch member, 98.2.
       // 98.2-06 (2026-12-19): 98.2 -> 98.4: the renderer's Play is native, but `protocol.ts` plays Steam through the router.
       deletedBy: 98.4
-    },
-    {
-      name: 'steamlaunchStop',
-      channel: 'RUST_STEAMLAUNCH_STOP',
-      why: "the non-bridge halves of SteamGame.stop(), before and after the bridge's own stop",
-      usedBy: [ROUTER],
-      // 98-03 (2026-12-18): 98 -> 98.3: the router stop member, run by the kill channel (D-13), 98.3.
-      deletedBy: 98.3
     },
     {
       name: 'steamlaunchInstall',
@@ -222,7 +214,7 @@ const REPLY_ROWS: readonly ScheduleRow[] = (
   [
     // 98.2-06 (2026-12-19): 98.2 -> 98.4 with `steamlaunchPlay`: `protocol.ts` plays Steam through the router.
     ['parsePlayAnswer', "steamlaunch_play's answer, strictly", 98.4],
-    ['parseStopAnswer', "steamlaunch_stop's phase answer, strictly", 98.3],
+    // 98.3-10 (2026-12-21): `parseStopAnswer` is gone with the `steamlaunchStop` shim (Stop is the native `kill` channel).
     ['parseInstallAnswer', "steamlaunch_install's answer, strictly", 98.3],
     // 98.3-07 (2026-12-21): `parseUpdateAnswer` is gone with the `steamlaunchUpdate` shim.
     ['parseEnrichAnswer', "steamlaunch_enrich's answer, strictly", 98.4]
@@ -246,21 +238,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 97.3-09: the steamclient-layer DRM mode launch (readLaunchExeCegMarkers, launchDrmModeGame) and the TS overlay launch
   // (resolveLaunchOverlay, notifyOverlaySetupFailed, overlayInputArg, overlayProbeArg, prepareTcpOverlay) are deleted with the
   // TS bridge head that called them; their rows are gone.
-  // D-04 (90.2-16): the bridge half of SteamGame.stop(); the router's stop calls it between Rust's before-bridge and
-  // after-bridge halves (90.2-24). 96.2-18 made it a one-call adapter over the Rust session's Stop (D-03) with the bottled
-  // monitor fallback (96.3's). Its last caller is the router, which phase 98 (`### Phase 98: Shell cutover`) cuts over, so
-  // the row is re-dated from 96.4 to 98.
-  {
-    shape: 'relocated',
-    name: 'stopBridgeSession',
-    file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
-    from: `${STEAM_DIR}/games.ts`,
-    why: "the user's Stop of a bridged game as one steambridge_session_stop (the own-bottle stop, the helper, the flag and the monitors are Rust's), then a live bottled-Steam launch monitor",
-    // 90.2-24: the router's stop, between Rust's before-bridge and after-bridge phases.
-    usedBy: [ROUTER],
-    // 98-03 (2026-12-18): 98 -> 98.3: the bridge half of the router's stop, run by the kill channel (D-13), 98.3
-    deletedBy: 98.3
-  },
+  // 98.3-10 (2026-12-21): the `stopBridgeSession` row is gone with `bridgeStopProbe.ts`: the native `kill` channel stops the
+  // bridged session in process (`bridge_orchestrator::steam_stop`).
   // D-04 (90.2-19): the bottle-eligible branch of installRouteShell.ts's install(), lifted whole with its helpers. The
   // install shell calls it until the router's install member passes Rust's install_route answer (90.2-24); the bridge
   // install ports in 95 and the bottled depot install in 96.
@@ -746,14 +725,11 @@ const ROUTER_VALUE_MODULES: readonly string[] = [
   `${SESSION_DIR}/launchShims`
 ]
 
-/** The Rust shim modules: a call to a value imported from one is a Rust call (at most one per member, `stop` two). */
+/** The Rust shim modules: a call to a value imported from one is a Rust call (at most one per member). */
 const ROUTER_RUST_MODULES: readonly string[] = [
   `${STEAM_DIR}/mirror/libraryShims`,
   `${SESSION_DIR}/launchShims`
 ]
-
-/** The one member that makes two Rust calls: Rust's before-bridge and after-bridge stop phases around the bridge's stop. */
-const ROUTER_TWO_RUST_CALLS: ReadonlySet<string> = new Set(['stop'])
 
 interface RouterBranch {
   /** The bridge or bottle export the router calls. */
@@ -787,13 +763,6 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     file: `${BRIDGE_DIR}/bottleGameSettings.ts`,
     // 98-03 (2026-12-18): 98 -> 98.4: the router getSettings' bottle arm; getSettings is last called by `protocol.ts` (98.4)
     deletedBy: 98.4
-  },
-  {
-    // 96.2-18: re-dated 96.4 -> 98 with its schedule row (its last caller is the router, which 98 cuts over).
-    name: 'stopBridgeSession',
-    file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
-    // 98-03 (2026-12-18): 98 -> 98.3: the bridge half of the router's stop, run by the kill channel (D-13), 98.3
-    deletedBy: 98.3
   },
   // 98.3-07 (2026-12-21): `driveBridgeUpdate` is deleted with the router's update member.
   {
@@ -914,7 +883,7 @@ function routerMembers(sf: ts.SourceFile): { name: string; body: ts.Node }[] {
 /**
  * Why the router is not D-04's thin shape: an import from a module it may not take a value from, a banned construct (a
  * loop, a `try`, `new Map`/`new Set`) anywhere, a module-level `let`/`var`, or a member with more than one Rust call
- * (`stop`: two). Each problem names the member or the import.
+ * (98.3-10: `stop`, the one member that made two, is gone). Each problem names the member or the import.
  */
 function routerGateProblems(file: string, source: string): string[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
@@ -951,10 +920,9 @@ function routerGateProblems(file: string, source: string): string[] {
     const rustCalls = callsUnder(member.body).filter((c) =>
       rustNames.has(calleeName(c) ?? '')
     ).length
-    const limit = ROUTER_TWO_RUST_CALLS.has(member.name) ? 2 : 1
-    if (rustCalls > limit)
+    if (rustCalls > 1)
       problems.push(
-        `${member.name}: ${String(rustCalls)} Rust calls, more than ${String(limit)}`
+        `${member.name}: ${String(rustCalls)} Rust calls, more than 1`
       )
   }
   return problems
@@ -1075,17 +1043,21 @@ describe('steamLaunchShimSchedule', () => {
   })
 
   // 93-19: `steamlaunch_route` has no shim. Its last TS reader was the bridge update gate, which reads the route in Rust now.
-  it('the rust-shim rows are exactly one per steamlaunch op TS calls (RUST_STEAMLAUNCH_CHANNELS less the route read and the update)', () => {
+  it('the rust-shim rows are exactly one per steamlaunch op TS calls (RUST_STEAMLAUNCH_CHANNELS less the route read, the update and the stop)', () => {
     const channels = SCHEDULE.filter((r) => r.shape === 'rust-shim').map((r) =>
       String(r.channel)
     )
     // 98.2-04 (2026-12-19): 8 -> 6, the one-shot launch and direct-launch verdict shims are deleted with their channels.
     // 98.2-11 (2026-12-19): 6 -> 5, the uninstall shim went with the TS uninstaller.
     // 98.3-07 (2026-12-21): 5 -> 4, the update shim went with the router's update member; its channel waits for 98.3-15.
-    expect(channels).toHaveLength(4)
+    // 98.3-10 (2026-12-21): 4 -> 3, the stop shim went with the router's stop(); its channel waits for 98.3-15.
+    expect(channels).toHaveLength(3)
     expect([...channels].sort()).toEqual(
       RUST_STEAMLAUNCH_CHANNELS.filter(
-        (c) => c !== 'steamlaunch_route' && c !== 'steamlaunch_update'
+        (c) =>
+          c !== 'steamlaunch_route' &&
+          c !== 'steamlaunch_update' &&
+          c !== 'steamlaunch_stop'
       )
         .map((c) => `RUST_${c.toUpperCase()}`)
         .sort()
@@ -1117,7 +1089,7 @@ describe('steamLaunchShimSchedule', () => {
   })
 
   // D-04 (90.2-24, T-90.2-56): the router stays a router, and each bridge branch it calls is scheduled.
-  it('the router imports only shims, member reads, bridge and bottle modules and the allowed utils, holds no loop, try, new Map/Set or module-level let, and makes at most one Rust call per member (stop: two)', () => {
+  it('the router imports only shims, member reads, bridge and bottle modules and the allowed utils, holds no loop, try, new Map/Set or module-level let, and makes at most one Rust call per member', () => {
     expect(routerGateProblems(ROUTER, ROUTER_SOURCE)).toEqual([])
   })
 
@@ -1131,8 +1103,8 @@ describe('steamLaunchShimSchedule', () => {
     const names = routerMembers(sf).map((m) => m.name)
     // 98.3-07 (2026-12-21): `update` left the router; the download queue updates in the shell.
     // 98.3-08 (2026-12-21): `repair` left the router; Verify is the native channel.
-    for (const member of ['launch', 'install', 'stop'])
-      expect(names).toContain(member)
+    // 98.3-10 (2026-12-21): `stop` left the router; Stop is the native `kill` channel.
+    for (const member of ['launch', 'install']) expect(names).toContain(member)
   })
 
   it('every bridge or bottle branch the router calls is a ROUTER_BRANCHES row in 95..97, matching its schedule row', () => {
@@ -1378,8 +1350,8 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
 
   describe('the D-04 router gate', () => {
     const header = [
-      "import { steamlaunchStop, steamlaunchInstall } from '../session/launchShims'",
-      "import { stopBridgeSession } from '../bridge/bridgeStopProbe'",
+      "import { steamlaunchPlay, steamlaunchInstall } from '../session/launchShims'",
+      "import { getBottleGameSettings } from '../bridge/bottleGameSettings'",
       "import type { InstallArgs } from 'common/types'"
     ].join('\n')
     const routerOf = (body: string, preamble = ''): string =>
@@ -1387,13 +1359,12 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
     const clean = routerOf(
       [
         '  async install(args: InstallArgs) { const a = await steamlaunchInstall(this.deps, this.appId, args); return a }',
-        "  async stop() { const b = await steamlaunchStop(this.deps, this.appId, 'before-bridge'); if (b.stopped !== null) return",
-        '    if (await stopBridgeSession(this)) return',
-        "    await steamlaunchStop(this.deps, this.appId, 'after-bridge') }"
+        '  async getSettings() { return getBottleGameSettings(this) }',
+        '  async launch() { return steamlaunchPlay(this.deps, this.appId) }'
       ].join('\n')
     )
 
-    it('a thin router passes, with two Rust calls in stop', () => {
+    it('a thin router passes', () => {
       expect(routerGateProblems(ROUTER, clean)).toEqual([])
     })
 
@@ -1424,7 +1395,7 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
       ])
     })
 
-    it('a second Rust call outside stop is flagged; a value from a disallowed module is flagged; a type import is not', () => {
+    it('a second Rust call in a member is flagged; a value from a disallowed module is flagged; a type import is not', () => {
       expect(
         routerGateProblems(
           ROUTER,
@@ -1448,13 +1419,13 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
 
     it('a bridge branch with no ROUTER_BRANCHES row, a row the router does not call, and a deletedBy off its schedule row are each named', () => {
       const branch: RouterBranch = {
-        name: 'stopBridgeSession',
-        file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
+        name: 'getBottleGameSettings',
+        file: `${BRIDGE_DIR}/bottleGameSettings.ts`,
         deletedBy: 96
       }
       expect(routerBranchProblems(ROUTER, clean, [branch], [])).toEqual([])
       expect(routerBranchProblems(ROUTER, clean, [], [])).toEqual([
-        `${BRIDGE_DIR}/bridgeStopProbe.ts#stopBridgeSession: a bridge or bottle branch with no ROUTER_BRANCHES row`
+        `${BRIDGE_DIR}/bottleGameSettings.ts#getBottleGameSettings: a bridge or bottle branch with no ROUTER_BRANCHES row`
       ])
       expect(
         routerBranchProblems(
@@ -1464,7 +1435,7 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
           []
         )
       ).toEqual([
-        `${BRIDGE_DIR}/bridgeStopProbe.ts#gone: a ROUTER_BRANCHES row the router does not call`
+        `${BRIDGE_DIR}/bottleGameSettings.ts#gone: a ROUTER_BRANCHES row the router does not call`
       ])
       expect(
         routerBranchProblems(
@@ -1473,14 +1444,14 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
           [branch],
           [
             row({
-              name: 'stopBridgeSession',
-              file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
+              name: 'getBottleGameSettings',
+              file: `${BRIDGE_DIR}/bottleGameSettings.ts`,
               deletedBy: 97
             })
           ]
         )
       ).toEqual([
-        `${BRIDGE_DIR}/bridgeStopProbe.ts#stopBridgeSession: branch deletedBy 96 but its schedule row says 97`
+        `${BRIDGE_DIR}/bottleGameSettings.ts#getBottleGameSettings: branch deletedBy 96 but its schedule row says 97`
       ])
     })
   })

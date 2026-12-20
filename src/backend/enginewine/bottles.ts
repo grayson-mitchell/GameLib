@@ -2,7 +2,6 @@ import type { EngineSelection } from 'common/types/engine'
 import type { GameSettings } from 'common/types'
 import type { SafetyKnownInstall } from 'common/types/safety'
 import {
-  RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE
 } from 'common/types/sidecarTransport'
@@ -70,24 +69,6 @@ export async function prepareBottleForEngine(
   args: PrepareBottleRequest
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_ENGINE_BOTTLE_PREPARE, [args])
-}
-
-/**
- * `wineserver -k` against a per-game bottle with an explicit (non-CrossOver) wineserver, capped. Resolves `true` when
- * it ran to an exit; an unsafe bottle name spawns nothing and resolves `false`. `extraEnv` is the caller's own pairs
- * (`USER`, `CX_ROOT`); the bottle's `WINEPREFIX` is Rust's. Never rejects for a failed kill, only for an argument the
- * crate refused.
- */
-export async function killBottleWineServerWith(
-  deps: RustInvokeDeps,
-  bottleName: string,
-  wineserverBin: string,
-  extraEnv: Record<string, string>,
-  timeoutMs?: number
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_ENGINE_BOTTLE_KILL_WINESERVER, [
-    { bottleName, wineserverBin, extraEnv, timeoutMs }
-  ])
 }
 
 /**

@@ -4,12 +4,11 @@
  * (92.3-16: the sideload TypeScript manager is deleted; the sideload stop is Rust's `sideload_stop` and the router's, held by
  * `sideloadRouter.test.ts` and the crate's `stop.rs`.)
  *
- * The last TS call sites of the command runner (Phase 88.2, 88.2-22, D-02, D-07, the 82 amendment).
+ * The last TS call sites of the command runner (Phase 88.2, 88.2-22, D-02, the 82 amendment).
  *
- * - D-07: the managers' `stop()` ends a Rust-launched game through the `trackedKill` shim, with the same filters the TS
- *   `killTracked` took. The deps are the test builders', whose `runner` throws on any unscripted member, so a `stop()` that
- *   still reached the TS registry would fail here rather than pass quietly. The Steam direct launch keeps the TS
- *   `killTracked` (Phase 90's), and a source check pins that.
+ * (98.3-10: the D-07 and 88.2-30 cases went with the routers' `stop()`. Stop is Rust's `gamelib_app::kill`, held by its
+ * goldens and by `game_control_native`'s tests.)
+ *
  * - D-02: the auth runner calls pass the name of a Rust sanitizer, never a function; gog's two went to Rust with the GOG TypeScript
  *   (92.1-16) and nile's one with the nile TypeScript (92.3-18).
  * - the 82 amendment: the launcher's folder-missing prompt is Rust's (golden/funnel); gog's own deleted-folder call went to Rust with the GOG
@@ -18,111 +17,11 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-import * as logger from 'backend/logger'
-import { LogPrefix } from 'backend/logger'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
-import { createTestManagerDeps } from 'backend/testUtils/testServices'
-import type { ManagerDeps } from 'backend/services/types'
-import { LegendaryRouterGame } from 'backend/storeManagers/legendary/router/legendaryRouterGame'
 
 const BACKEND = join(__dirname, '..')
 const source = (relative: string) =>
   stripSourceComments(readFileSync(join(BACKEND, relative), 'utf8'))
-
-const WINE_SETTINGS = {
-  wineVersion: { wineserver: '/nonexistent/wineserver' },
-  winePrefix: '/nonexistent/prefix'
-}
-
-type Invoke = { channel: string; args: unknown[] }
-
-/** Manager deps whose Rust transport records every request; every other collaborator is the builders' unscripted one. */
-function rig(options: { rejectKills?: boolean } = {}) {
-  const invokes: Invoke[] = []
-  const deps = createTestManagerDeps({
-    requestRustInvoke: ((channel: string, args: unknown[]) => {
-      invokes.push({ channel, args })
-      // 88.2-30 (WR-05): the Rust round trip can time out, refuse or lose its reply.
-      if (options.rejectKills && channel === 'launch_tracked_kill')
-        return Promise.reject(new Error('launch_tracked_kill:not-ready'))
-      // launchSettingsFor asks Rust for the effective settings before it stops wine.
-      if (channel === 'engine_launch_settings_get')
-        return Promise.resolve(WINE_SETTINGS)
-      return Promise.resolve(1)
-    }) as unknown as ManagerDeps['requestRustInvoke']
-  })
-  return { deps, invokes }
-}
-
-const kills = (invokes: Invoke[]) =>
-  invokes.filter((i) => i.channel === 'launch_tracked_kill').map((i) => i.args)
-
-describe("the managers' stop() ends a Rust-launched game through trackedKill (D-07)", () => {
-  it('legendary stop sends { runner: legendary, key: appName }', async () => {
-    const { deps, invokes } = rig()
-    await new LegendaryRouterGame('app-l', deps).stop(false)
-    expect(kills(invokes)).toEqual([[{ runner: 'legendary', key: 'app-l' }]])
-  })
-
-  it('the manager files no longer reach the TS registry', () => {
-    for (const file of [
-      'storeManagers/legendary/router/legendaryRouterGame.ts',
-      'storeManagers/nile/router/nileRouterGame.ts',
-      'storeManagers/sideload/router/sideloadRouterGame.ts'
-    ]) {
-      expect(source(file)).not.toMatch(/runner\s*\.\s*killTracked/)
-    }
-  })
-
-  // 90.2-25: games.ts is deleted. The Steam stop is Rust's (`steamlaunch_stop` ends the direct launch's tracked child),
-  // so the router reaches neither the TS registry nor the tracked-kill transport.
-  it('the Steam router stop reaches neither the TS killTracked nor trackedKill (Rust stops it, 90.2-17)', () => {
-    const steam = source('storeManagers/steam/router/steamRouter.ts')
-    expect(steam).toMatch(/steamlaunchStop\(/)
-    expect(steam).not.toMatch(/runner\s*\.\s*killTracked/)
-    expect(steam).not.toMatch(/trackedKill/)
-  })
-})
-
-describe("a rejected tracked kill does not stop the managers' stop() from shutting wine down (88.2-30, WR-05)", () => {
-  afterEach(() => {
-    jest.restoreAllMocks()
-  })
-
-  const stubSpawn = (deps: ManagerDeps) => {
-    const spawnAsync = jest.fn(() =>
-      Promise.resolve({ code: 0, stdout: '', stderr: '' })
-    )
-    Object.assign(deps, { spawnAsync })
-    return spawnAsync
-  }
-
-  const wineserverKills = (spawnAsync: jest.Mock) =>
-    spawnAsync.mock.calls.filter(
-      (call) => (call as unknown[])[0] === '/nonexistent/wineserver'
-    )
-
-  it('legendary stop(true) logs the rejection and still runs the wineserver kill', async () => {
-    const { deps, invokes } = rig({ rejectKills: true })
-    const warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => {})
-    const spawnAsync = stubSpawn(deps)
-    const game = new LegendaryRouterGame('app-l', deps)
-    jest.spyOn(game, 'getGameInfo').mockReturnValue({
-      runner: 'legendary',
-      app_name: 'app-l'
-    } as never)
-    jest.spyOn(game, 'isNative').mockReturnValue(false)
-    jest.spyOn(game, 'getSettings').mockResolvedValue(WINE_SETTINGS as never)
-
-    await expect(game.stop(true)).resolves.toBeUndefined()
-
-    expect(kills(invokes)).toHaveLength(1)
-    expect(wineserverKills(spawnAsync)).toHaveLength(1)
-    expect(wineserverKills(spawnAsync)[0]?.[1]).toEqual(['-k'])
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn.mock.calls[0]?.[1]).toBe(LogPrefix.Legendary)
-  })
-})
 
 describe('the auth runner calls pass the name of a Rust sanitizer (D-02, T-88.2-33)', () => {
   it('the option type is the two names, not a function', () => {

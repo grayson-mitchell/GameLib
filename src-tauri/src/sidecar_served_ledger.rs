@@ -4,7 +4,8 @@
 //! A renderer channel is sidecar-served when it is in `RENDERER_CHANNELS` and in neither
 //! `NATIVE_INVOKE_CHANNELS` nor `NATIVE_SEND_CHANNELS`. After Phase 98 that set is exactly the 57
 //! channels below, each owned by one of the four remaining sub-phases (98.1 settings, wine and
-//! shortcuts, 98.2 launch and library, 98.3 Steam install, 98.4 app shell). Each later sub-phase deletes
+//! shortcuts, 98.2 launch and library, 98.3 Steam install, 98.4 app shell). 98.1, 98.2 and 98.3 are closed: every row
+//! left is 98.4's. Each later sub-phase deletes
 //! the rows for the channels it makes native (the equality test fails until it does, and fails the other
 //! way if a channel falls off the contract unannounced); 98.4 leaves the ledger empty, which is its close
 //! condition. No channel of a Phase 98 family (the 43 made native and the 5 deleted here) is on it.
@@ -13,7 +14,6 @@
 
 /// `(channel, owning sub-phase)`, grouped by owner then sorted by channel.
 pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
-    ("kill", "98.3"),
     ("frontendReady", "98.4"),
     ("getCurrentChangelog", "98.4"),
     ("getLatestReleases", "98.4"),
@@ -23,9 +23,9 @@ pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("quit", "98.4"),
 ];
 
-/// The sub-phases that may still own a sidecar-served channel. 98.1 and 98.2 are closed (98.2-25): a row either of them
-/// owns fails `every_owner_is_a_remaining_sub_phase`.
-const OWNERS: &[&str] = &["98.3", "98.4"];
+/// The sub-phases that may still own a sidecar-served channel. 98.1 and 98.2 are closed (98.2-25), and 98.3 with its last
+/// row (98.3-10): a row any of them owns fails `every_owner_is_a_remaining_sub_phase`.
+const OWNERS: &[&str] = &["98.4"];
 
 #[cfg(test)]
 mod tests {
@@ -93,8 +93,8 @@ mod tests {
                 .map(|(_, o)| *o)
         };
         // D-08: release check, changelog, login background and the frontend-ready handshake are 98.4;
-        // Reset GameLib was 98.2's and left the ledger at 98.2-24. D-982-01: Steam Move is 98.2's and left the ledger at 98.2-20; Verify and Stop are
-        // ported by 98.3. Verify (`repair`) left the ledger at 98.3-08.
+        // Reset GameLib was 98.2's and left the ledger at 98.2-24. D-982-01: Steam Move is 98.2's and left the ledger at 98.2-20; Verify and Stop were
+        // ported by 98.3: Verify (`repair`) left the ledger at 98.3-08 and Stop (`kill`) at 98.3-10.
         for name in [
             "getLatestReleases",
             "getCurrentChangelog",
@@ -103,7 +103,9 @@ mod tests {
         ] {
             assert_eq!(owner(name), Some("98.4"), "{name}");
         }
-        assert_eq!(owner("kill"), Some("98.3"));
+        for name in ["kill", "repair"] {
+            assert_eq!(owner(name), None, "{name}");
+        }
     }
 
     /// A ledger that still lists a channel Phase 98 made native must fail, or the equality could not.
@@ -123,10 +125,10 @@ mod tests {
         let dropped: Vec<(&'static str, &'static str)> = SIDECAR_SERVED
             .iter()
             .copied()
-            .filter(|(c, _)| *c != "kill")
+            .filter(|(c, _)| *c != "quit")
             .collect();
         let why = equality(&dropped, &served_by_contract())
             .expect_err("a served channel missing from the ledger must fail the equality");
-        assert!(why.contains("kill"), "{why}");
+        assert!(why.contains("quit"), "{why}");
     }
 }

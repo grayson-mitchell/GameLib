@@ -1,5 +1,5 @@
 /**
- * By-construction import-graph, delegation-shape and do-not-touch gates for
+ * By-construction import-graph and do-not-touch gates left by
  * the game-details/settings/overrides slice (Phase 34.2 Plan 04 —
  * REQ-34.2-01/REQ-34.2-03/REQ-34.2-10/REQ-34.2-14).
  *
@@ -80,9 +80,8 @@ function listTsFiles(dir: string): string[] {
 // 31 -> 30 at 98.1-15 (2026-12-19): `shortcutsResolvers.ts` is deleted; measured 30.
 // 30 -> 29 at 98.2-17 (2026-12-20): `steamFlowRegistration.ts` is deleted; measured 29.
 // 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted, and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 29 -> 26, measured 26.
-const SIDECAR_FILES_FLOOR = 26
-// 2 -> 1 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` deleted, so the directory holds `dispatch.ts` alone; measured 1.
-const GAMEDETAILS_FILES_FLOOR = 1
+// 98.3-10 (2026-12-21): 26 -> 25, `gameDetailsFlowRegistration.ts` is deleted; measured 25.
+const SIDECAR_FILES_FLOOR = 25
 
 describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/REQ-34.2-10/REQ-34.2-14)', () => {
   // ── Gate 1: no file directly under src/backend/sidecar/ imports the real
@@ -118,41 +117,50 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
     expect(stripped).not.toMatch(/from\s+['"]electron['"]/)
   })
 
-  // ── Gate 3: no file under src/backend/gamedetails/ reaches electron, the
-  // typed IPC layer, launcher.ts, or main_window.ts ──────────────────────────
-  it('REQ-34.2-14 Gate 3: no .ts file under src/backend/gamedetails/ matches electron, backend/ipc, ../ipc, ../launcher, or main_window', () => {
-    const gamedetailsDir = join(__dirname, '../../gamedetails')
-    const files = listTsFiles(gamedetailsDir)
-    assertAtOrAboveFloor(
-      'gameDetailsImportGate gamedetails files',
-      files.length,
-      GAMEDETAILS_FILES_FLOOR
-    )
+  // 98.3-10 (2026-12-21): Gates 3 and 4 went with their subjects, `src/backend/gamedetails/` and
+  // `gameDetailsFlowRegistration.ts`: the last game-details channel, `kill`, is native.
 
-    for (const file of files) {
-      const stripped = stripComments(
-        readFileSync(join(gamedetailsDir, file), 'utf-8')
-      )
-      expect(stripped).not.toMatch(/from\s+['"]electron['"]/)
-      expect(stripped).not.toMatch(/require\(\s*['"]electron['"]\s*\)/)
-      expect(stripped).not.toMatch(/backend\/ipc/)
-      expect(stripped).not.toMatch(/from\s+['"]\.\.\/ipc['"]/)
-      expect(stripped).not.toMatch(/\.\.\/launcher/)
-      expect(stripped).not.toMatch(/main_window/)
-    }
-  })
-
-  // ── Gate 4: gameDetailsFlowRegistration.ts's own curated-import rule —
-  // never side-effect-import a file that registers other slices' channels ────
-  it('REQ-34.2-03/D-04 Gate 4: gameDetailsFlowRegistration.ts references neither backend/ipc, ../ipc, nor any ipc_handler path', () => {
-    const source = readFileSync(
-      join(__dirname, '../gameDetailsFlowRegistration.ts'),
+  // Moved here from `gameDetailsFlows.test.ts`, which went with the sidecar's game-details registrations (98.3-10). It
+  // reads the REAL frontend wrapper and the REAL native manifest and asserts they agree on build-then-branch order.
+  it('REQ-34.5-10 source-text cross-check: the wrapper forwards build before branch, and the native manifest takes build at position 3 and branch at position 4', () => {
+    const wrapperSource = readFileSync(
+      join(__dirname, '..', '..', '..', 'frontend', 'helpers', 'index.ts'),
       'utf-8'
     )
-    const stripped = stripComments(source)
-    expect(stripped).not.toMatch(/backend\/ipc/)
-    expect(stripped).not.toMatch(/from\s+['"]\.\.\/ipc['"]/)
-    expect(stripped).not.toMatch(/ipc_handler/)
+    const manifest = JSON.parse(
+      readFileSync(
+        join(
+          __dirname,
+          '..',
+          '..',
+          '..',
+          'common',
+          'types',
+          'ipc',
+          'nativeChannels.json'
+        ),
+        'utf-8'
+      )
+    ) as { channels: Record<string, { args: { name: string }[] }> }
+
+    // Ground truth 1: frontend/helpers/index.ts's wrapper forwards
+    // (appName, runner, installPlatform, build, branch) -- build BEFORE
+    // branch -- to window.api.getInstallInfo.
+    const wrapperCallMatch = wrapperSource.match(
+      /window\.api\.getInstallInfo\(\s*appName,\s*runner,\s*handleRunnersPlatforms\([^)]*\),\s*build,\s*branch\s*\)/
+    )
+    expect(wrapperCallMatch).not.toBeNull()
+
+    // Ground truth 2: the Rust handler's manifest (the schema authority for a native channel, D-07) names position 3 `build` and
+    // position 4 `branch`; `game_native.rs`'s own unit tests pin which one each position fills.
+    const names = manifest.channels['getInstallInfo']?.args.map((a) => a.name)
+    expect(names).toEqual([
+      'appName',
+      'runner',
+      'installPlatform',
+      'build',
+      'branch'
+    ])
   })
 
   // ── Gates 5, 5-sanity and 6 (D-03 delegation shape / 19-channel census) were
@@ -321,14 +329,10 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
       try {
         const files = listTsFiles(dir)
         expect(files).toHaveLength(0)
-        for (const [label, floor] of [
-          ['gameDetailsImportGate sidecar files', SIDECAR_FILES_FLOOR],
-          ['gameDetailsImportGate gamedetails files', GAMEDETAILS_FILES_FLOOR]
-        ] as const) {
-          expect(() =>
-            assertAtOrAboveFloor(label, files.length, floor)
-          ).toThrow(new RegExp(label))
-        }
+        const label = 'gameDetailsImportGate sidecar files'
+        expect(() =>
+          assertAtOrAboveFloor(label, files.length, SIDECAR_FILES_FLOOR)
+        ).toThrow(new RegExp(label))
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }

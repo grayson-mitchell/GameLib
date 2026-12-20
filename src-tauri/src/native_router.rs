@@ -912,6 +912,9 @@ impl NativeRouter {
         // Phase 98.3 (98.3-08): the renderer's Verify for every store, `game_control_native` over `gamelib_app::repair`. It
         // rewrites a game's files; the sidecar no longer registers it (one owner).
         invoke.insert("repair", game_control_native::repair);
+        // Phase 98.3 (98.3-10): the renderer's Stop for every store, `game_control_native` over `gamelib_app::kill`. It
+        // signals processes; the sidecar no longer registers it (one owner).
+        invoke.insert("kill", game_control_native::kill);
         // Phase 98.2 (98.2-16): the renderer's library refresh, `refresh_native` over `gamelib_app::refresh`. The sidecar no
         // longer registers it (one owner).
         invoke.insert("refreshLibrary", refresh_native::refresh_library);
@@ -2033,10 +2036,10 @@ mod tests {
     #[test]
     fn the_router_does_not_claim_sidecar_channels() {
         let router = router();
-        // Phase 98 (98-08): `pathExists` moved to the native router, so the sidecar-owned examples are `kill` (an invoke) and `quit`
-        // (a send). (98-11: `getInstallInfo` was the invoke example until it went native too; 98.2-23: `clearCache` and, at
-        // 98.2-24, `resetHeroic` were the send one.)
-        assert!(router.invoke_handler("kill").is_none());
+        // Phase 98 (98-08): `pathExists` moved to the native router, so the sidecar-owned examples are `getLatestReleases` (an
+        // invoke) and `quit` (a send). (98-11: `getInstallInfo` was the invoke example until it went native too, and `kill` until
+        // 98.3-10; 98.2-23: `clearCache` and, at 98.2-24, `resetHeroic` were the send one.)
+        assert!(router.invoke_handler("getLatestReleases").is_none());
         assert!(router.send_validator("quit").is_none());
         assert!(router.route_send("quit", &[]).is_none());
         assert!(router.invoke_handler("").is_none());

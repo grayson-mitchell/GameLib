@@ -68,7 +68,6 @@ export interface Game {
     path: string,
     gogSaves?: GOGCloudSavesLocation[]
   ) => Promise<string>
-  stop: (stopWine?: boolean) => Promise<void>
 }
 
 export interface LibraryManager {

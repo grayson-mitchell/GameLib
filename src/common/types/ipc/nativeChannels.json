@@ -926,6 +926,47 @@
         ["sideload", "startup", "extra"]
       ]
     },
+    "kill": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a plain name: no `/`, `\\` or NUL byte, not `.` or `..`"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["a/b", "gog"],
+        ["a\\b", "gog"],
+        ["a\u0000b", "gog"],
+        [".", "gog"],
+        ["..", "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
     "repair": {
       "kind": "invoke",
       "slice": "app-shell",

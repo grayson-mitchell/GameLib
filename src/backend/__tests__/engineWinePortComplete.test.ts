@@ -394,7 +394,7 @@ describe('bottlesPortComplete', () => {
  * `oracle/fixtureBottles.ts`, as do `services/engineServices.ts`, `testUtils/testEngineRuntime.ts`,
  * `testUtils/testEngineState.ts` and `enginewine/intraPhase.ts`. The two census tests that guarded live code
  * (`launcherOverlayCensus` for `launcher.ts`, T-61-43, and `managerOverlayCensus` for the store managers, T-61-45) moved to
- * `src/backend/__tests__` unchanged in what they assert, and are `kept` below. The measured-importer map
+ * `src/backend/__tests__` unchanged in what they assert; both went later with their subjects (92.3-20, 98.3-10). The measured-importer map
  * (`describe('engineOutsideImporters')`) that 87-56a added to drive the switches is gone with the directory it mapped:
  * the deleted list below supersedes it, and the TS factories and builders that died are forbidden identifiers. The
  * `engineRuntime` and `engineState` boot steps and deps members, the `steam_engine_notices` TS registration (its
@@ -499,9 +499,9 @@ const ENGINE: SliceSpec = {
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/state',
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/switch',
     'src-tauri/crates/gamelib-engine/tests/fixtures/vectors',
-    'src/backend/storeManagers/steam/engine/prepareBottle.ts',
+    'src/backend/storeManagers/steam/engine/prepareBottle.ts'
     // 92.3-20: `launcherOverlayCensus.test.ts` left this list; it read only `launchAdapters.ts`, which is deleted.
-    'src/backend/__tests__/managerOverlayCensus.test.ts'
+    // 98.3-10: `managerOverlayCensus.test.ts` left it too; it read only the Epic router's stop(), which is deleted.
   ],
   forbiddenIdentifiers: [
     'createLaunchEngineState',
@@ -716,7 +716,7 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
     'getDefaultWineBinary'
   ]),
   ...rowsOf(`${ENGINEWINE}/twin.ts`, 'twin', [
-    'engineKeyFor',
+    // 98.3-10: `engineKeyFor` left with the TS Stop.
     // 98.2-13: `isWritableEngineOverride`, `importEngineSettings` and `getPerGameBottleNameFor` left with the TS import.
     'getBottleDir',
     'sanitizeBottleName',
@@ -733,12 +733,10 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
   ]),
   ...rowsOf(`${ENGINEWINE}/bottles.ts`, 'shim', [
     'prepareBottleForEngine',
-    'killBottleWineServerWith',
     // 95.1-15: the one-call shim of the bridge bottle removal op (`RUST_ENGINE_BOTTLE_REMOVE_BRIDGE`); its caller is
     // `steam/bridgeBottleLifecycle.ts`. Scheduled with `deletedBy: 96`.
     'removeBridgeBottle'
   ]),
-  ...rowsOf(`${ENGINEWINE}/launch.ts`, 'shim', ['getLaunchSettings']),
   ...rowsOf(`${ENGINEWINE}/decision.ts`, 'shim', [
     'decideLaunchEngine',
     'decideCreationEngine',
@@ -772,7 +770,6 @@ const D24_VIEWS: readonly string[] = []
 
 /** D-24 extensions, each flagged by the plan that added it (87-28, 87-55, 87-56a, 87-56b). */
 const D24_EXTENSIONS: readonly string[] = [
-  'engineKeyFor',
   'isNonCrossover',
   'crossoverBinDirSync',
   'parseEngineOverride'
@@ -867,13 +864,15 @@ describe('engineWineSurvivors', () => {
   // wiring helper any more.
   // 98.2-11 (2026-12-19): 28 -> 27 rows (`removeGameBottle` is deleted with the TS uninstaller).
   // 98.2-13 (2026-12-19): 27 -> 24 rows (the import's three twins are deleted with the TS import).
-  it('the table holds 24 rows, none of them naming a wiring helper (anti-vacuity)', () => {
+  // 98.3-10 (2026-12-21): 24 -> 21 rows (the bottle wineserver kill and launch settings shims and the `engineKeyFor` twin go with
+  // the TS Stop).
+  it('the table holds 21 rows, none of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      24
+      21
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(24)
+    expect(EXPECTED_SURVIVORS).toHaveLength(21)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual([])
@@ -952,9 +951,10 @@ describe('engineWineSurvivors', () => {
       // 98.1-06: 10 -> 9 (`enginewine/wineDiscovery.ts` is deleted; measured 9).
       // 98.1-14: 9 -> 8 (`sidecar/engineWineResolvers.ts` is deleted with `callTool`; measured 8), then 8 -> 7
       // (`enginewine/toolSettings.ts` is deleted; measured 7).
+      // 98.3-10: 7 -> 6 (`enginewine/launch.ts` is deleted; measured 6).
       'engineWineSurvivors files naming a channel constant',
       naming.length,
-      7
+      6
     )
     expect(
       unscheduledChannelFiles(
@@ -984,9 +984,10 @@ describe('engineWineSurvivors', () => {
       // 98.1-14: 14 -> 13 calls (the `callTool` resolver; measured 13), then 13 -> 11 (the two `toolSettings.ts`
       // shims; measured 11).
       // 98.2-11: 11 -> 10 calls (the per-game bottle removal shim lost its caller with the TS uninstaller; measured 10).
+      // 98.3-10: 10 -> 8 calls (`killBottleWineServerWith` and `getLaunchSettings`; measured 8).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      10
+      8
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)

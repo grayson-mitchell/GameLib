@@ -139,7 +139,6 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98 Plan 12: send 1 -> 0 -- `changeGameVersionPinnedStatus` is a native `app-shell` send.
   // Phase 98.1 Plan 07 (2026-12-19): invoke 3 -> 2 -- `getGameSettings` is a native `settings` channel.
   // Phase 98.3 Plan 08 (2026-12-21): invoke 2 -> 1 -- `repair` is a native `app-shell` channel.
-  'gameDetailsFlowRegistration.ts': { invoke: 1, send: 0 },
   // Phase 94 Plan 29 (D-16): the `humbleFlowRegistration.ts` row (invoke 13, send 1, after 94-13 made
   // `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` native) and the `humbleLoginFlowRegistration.ts` row
   // (invoke 3, send 1) are gone -- every Humble renderer channel is a native `humble` channel, so both modules
@@ -499,8 +498,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 9 -> 8 by Phase 98.3 Plan 08 / 98.3-08 (2026-12-21): `repair` went native (gameDetails invoke 2 -> 1). The floor is
  * the measured count.
+ *
+ * Lowered 8 -> 7 by Phase 98.3 Plan 10 / 98.3-10 (2026-12-21): `kill`, the last game-details channel, went native and
+ * `gameDetailsFlowRegistration.ts` is deleted. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 8
+const REGISTRATIONS_FLOOR = 7
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -597,11 +599,12 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 6 -> 5 (2026-12-20, Phase 98.2 Plan 22): `installFlowRegistration.ts` is deleted.
       // 5 -> 4 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 4.
       // 4 -> 3 at 98.3-03 (2026-12-21): `steamAuthFlowRegistration.ts` is deleted; measured 3.
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(3)
+      // 3 -> 2 at 98.3-10 (2026-12-21): `gameDetailsFlowRegistration.ts` is deleted; measured 2.
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(2)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {
-      const doc = registerFnDocstring(read('gameDetailsFlowRegistration.ts'))
+      const doc = registerFnDocstring(read('appShellFlowRegistration.ts'))
       expect(doc).toContain('Registers')
       expect(
         registerFnDocstring('export function registerNothing(): void {}')
@@ -647,7 +650,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       const sites = callSiteComments()
       // 19 -> 18 at 98.3-03 (2026-12-21): the `registerSteamAuthFlows` call is deleted; measured 18.
       // 18 -> 17 at 98.3-07 (2026-12-21): the `registerSteamDownloadHandOff` call is deleted; measured 17.
-      expect(sites.length).toBeGreaterThanOrEqual(17)
+      // 17 -> 16 at 98.3-10 (2026-12-21): the `registerGameDetailsFlows` call is deleted; measured 16.
+      expect(sites.length).toBeGreaterThanOrEqual(16)
       expect(sites.filter((s) => s.comment.length > 0).length).toBeGreaterThan(
         8
       )
@@ -703,8 +707,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
     it('a directory holding one copied *FlowRegistration.ts fails both checks', () => {
       const dir = makeTmp()
       copyFileSync(
-        join(SIDECAR_DIR, 'gameDetailsFlowRegistration.ts'),
-        join(dir, 'gameDetailsFlowRegistration.ts')
+        join(SIDECAR_DIR, 'oauthLoginFlowRegistration.ts'),
+        join(dir, 'oauthLoginFlowRegistration.ts')
       )
       expect(registrationFiles(dir)).toHaveLength(1)
       expect(registrationFiles(dir)).not.toEqual(Object.keys(EXPECTED).sort())

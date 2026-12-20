@@ -13,7 +13,6 @@ import {
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_TRACKED_KILL,
   RUST_LAUNCH_TRACKED_KILL_ALL,
   RUST_LAUNCH_WINE_COMMAND
 } from 'common/types/sidecarTransport'
@@ -29,7 +28,6 @@ import {
   gamesList,
   gamesRunning,
   spawnAsyncRun,
-  trackedKill,
   trackedKillAll,
   wineCommandRun
 } from '../runner'
@@ -354,7 +352,7 @@ describe('wineCommandRun (88.2-17)', () => {
   })
 })
 
-describe('spawnAsyncRun, trackedKill, trackedKillAll and gamesRunning (88.2-17)', () => {
+describe('spawnAsyncRun, trackedKillAll and gamesRunning (88.2-17)', () => {
   it('spawnAsyncRun sends [args] only on launch_spawn_async and answers what Rust did', async () => {
     const request: SpawnAsyncRequest = {
       streamId: 'runner-stream-3',
@@ -400,25 +398,6 @@ describe('spawnAsyncRun, trackedKill, trackedKillAll and gamesRunning (88.2-17)'
       'No such file (os error 2)'
     )
     expect(deps.calls).toHaveLength(1)
-  })
-
-  it('trackedKill sends the filter and answers the count', async () => {
-    const deps = fakeTransport(2)
-    expect(await trackedKill(deps, { runner: 'gog', key: 'k' })).toBe(2)
-    expect(await trackedKill(deps, {})).toBe(2)
-    expect(deps.calls).toEqual([
-      [RUST_LAUNCH_TRACKED_KILL, [{ runner: 'gog', key: 'k' }]],
-      [RUST_LAUNCH_TRACKED_KILL, [{}]]
-    ])
-    expect(RUST_LAUNCH_TRACKED_KILL).toBe('launch_tracked_kill')
-    const schema = rustInvokeArgs[RUST_LAUNCH_TRACKED_KILL]
-    expect(() => schema.parse([{}])).not.toThrow()
-    expect(() =>
-      schema.parse([{ runner: 'wine', key: 'prefix' }])
-    ).not.toThrow()
-    expect(() => schema.parse([{ key: 1 }])).toThrow()
-    expect(() => schema.parse([{ other: 'x' }])).toThrow()
-    expect(() => schema.parse([])).toThrow()
   })
 
   it('trackedKillAll and gamesRunning send no argument and answer what Rust did', async () => {

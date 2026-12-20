@@ -12,10 +12,7 @@
  * recorded fixtures, and the tests that use this fake assert what the TS caller sends and how it uses the answer.
  * Any other channel is refused, naming itself, so a test never silently reaches a Rust op it did not mean to.
  */
-import {
-  RUST_ENGINE_BOTTLE_KILL_WINESERVER,
-  RUST_ENGINE_CX_RESOLVE_BIN_DIR
-} from 'common/types/sidecarTransport'
+import { RUST_ENGINE_CX_RESOLVE_BIN_DIR } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 export interface FakeBottleRust extends RustInvokeDeps {
@@ -23,9 +20,7 @@ export interface FakeBottleRust extends RustInvokeDeps {
 }
 
 /** The answer each bottle channel gets when a test scripts none. */
-const DEFAULT_ANSWERS: Record<string, unknown> = {
-  [RUST_ENGINE_BOTTLE_KILL_WINESERVER]: true
-}
+const DEFAULT_ANSWERS: Record<string, unknown> = {}
 
 export function createFakeBottleRust(
   deps: {

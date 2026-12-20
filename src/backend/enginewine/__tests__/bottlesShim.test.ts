@@ -3,13 +3,10 @@
  * The shape of every shim is pinned by `engineWineShimSchedule.test.ts`; this file pins what crosses and what comes
  * back.
  */
-import {
-  RUST_ENGINE_BOTTLE_KILL_WINESERVER,
-  RUST_ENGINE_BOTTLE_PREPARE
-} from 'common/types/sidecarTransport'
+import { RUST_ENGINE_BOTTLE_PREPARE } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { EngineSelection } from 'common/types/engine'
-import { killBottleWineServerWith, prepareBottleForEngine } from '../bottles'
+import { prepareBottleForEngine } from '../bottles'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -61,34 +58,4 @@ describe('prepareBottleForEngine', () => {
       prepareBottleForEngine(deps, { key: 'x', bottleName: 'b', next: NEXT })
     ).rejects.toThrow('engine_bottle_prepare:bad-args')
   })
-})
-
-describe('the other bottle, ledger and selection shims', () => {
-  it.each([
-    [
-      'killBottleWineServerWith',
-      (d: RustInvokeDeps) =>
-        killBottleWineServerWith(
-          d,
-          'GameLib-gog-1',
-          '/engines/wineserver',
-          { USER: 'crossover' },
-          15_000
-        ),
-      RUST_ENGINE_BOTTLE_KILL_WINESERVER,
-      {
-        bottleName: 'GameLib-gog-1',
-        wineserverBin: '/engines/wineserver',
-        extraEnv: { USER: 'crossover' },
-        timeoutMs: 15_000
-      }
-    ]
-  ])(
-    '%s sends one typed call with what the caller resolved',
-    async (_n, call, channel, arg) => {
-      const deps = fakeTransport('answer')
-      expect(await call(deps)).toBe('answer')
-      expect(deps.calls).toEqual([[channel, [arg]]])
-    }
-  )
 })

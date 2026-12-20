@@ -6,14 +6,12 @@
  * rewriting those callers, so the helpers live in this one file, once (never a second TS copy), and `twinVectors.test.ts`
  * replays the shared `engine_twin.json` vectors against it while `twin_vectors.rs` replays the same file against Rust.
  *
- * Deleting phases (the schedule in `engineWineShimSchedule.test.ts`): `engineKeyFor` goes with its launch
- * callers in Phase 92.2 (gog's in 92.1). `isWritableEngineOverride`, `importEngineSettings`, `getPerGameBottleNameFor` and
+ * Deleting phases (the schedule in `engineWineShimSchedule.test.ts`): `engineKeyFor` and its clean-name rules left at
+ * 98.3-10 with its last TS callers, the routers' stop(). `isWritableEngineOverride`, `importEngineSettings`, `getPerGameBottleNameFor` and
  * the per-game bottle naming rule left with the TS import (98.2-13): Rust's are `config::is_writable_engine_override`,
  * `config::import_engine_settings` and `game_engine::per_game_bottle_name_for`.
  *
- * The Steam / clean-name rules (`STEAM_APP_ID_RE`, `isCleanAppName`, `isKnownRunner`) are private here as of 87-56c: this
- * file was their one outside user, so inlining them when `engine/gameKey.ts` went with the directory left the logic
- * once, not twice. The grammar of an engine override id is `parseEngineOverride` here (87-56b), pinned to Rust
+ * The grammar of an engine override id is `parseEngineOverride` here (87-56b), pinned to Rust
  * `ids::parse_engine_override` by `override_twin.json`.
  *
  * 87-39 (D-24) adds the bridge's sync bottle helpers: `getBottleDir`, `sanitizeBottleName`,
@@ -52,11 +50,9 @@ import {
   sep
 } from 'path'
 import enginePinsTable from 'common/enginePins.json'
-import { hasCapability, storeCapabilities } from 'common/storeCapabilities'
 import type { GameSettings } from 'common/types'
 import type { AppPaths } from 'backend/process/context'
 import type {
-  EngineKey,
   EngineOverrideId,
   EnginePin,
   EngineSelection,
@@ -64,39 +60,6 @@ import type {
   NonCrossoverSelection,
   PinnedArtifact
 } from 'common/types/engine'
-const STEAM_APP_ID_RE = /^[0-9]{1,10}$/
-
-/** A non-empty, trimmed app name of at most 255 characters with no path separator, NUL or `..` in it. */
-function isCleanAppName(appName: unknown): appName is string {
-  if (typeof appName !== 'string') return false
-  if (appName.length < 1 || appName.length > 255) return false
-  if (appName !== appName.trim()) return false
-  if (/[/\\\0]/.test(appName)) return false
-  if (appName.split(/[/\\]/).includes('..') || appName.includes('..')) {
-    return false
-  }
-  return true
-}
-
-function isKnownRunner(runner: unknown): runner is string {
-  return (
-    typeof runner === 'string' &&
-    Object.prototype.hasOwnProperty.call(storeCapabilities, runner)
-  )
-}
-
-/** `${runner}:${appName}`, or the bare app id for a store whose app name is a Steam app id. */
-export function engineKeyFor(
-  runner: string,
-  appName: unknown
-): EngineKey | null {
-  if (!isKnownRunner(runner) || !isCleanAppName(appName)) return null
-  if (hasCapability(runner, 'appNameIsSteamAppId')) {
-    return STEAM_APP_ID_RE.test(appName) ? appName : null
-  }
-  return `${runner}:${appName}`
-}
-
 /** True for a selection that is not CrossOver (the pinned fallback or a Wine Manager build). Rust: `EngineSelection::engine` is `Some`. */
 export function isNonCrossover(
   sel: EngineSelection

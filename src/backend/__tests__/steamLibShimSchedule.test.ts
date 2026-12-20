@@ -122,7 +122,9 @@ import * as ts from 'typescript'
 // 98.3-03 (2026-12-21): 300 -> 297, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 297.
 // 98.3-07 (2026-12-21): 297 -> 296, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 296.
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
-const BACKEND_FILES_FLOOR = 295
+// 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native): `gamedetails/dispatch.ts`, `gameDetailsFlowRegistration.ts`,
+// `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
+const BACKEND_FILES_FLOOR = 287
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const
@@ -364,14 +366,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // `startInstallPolling` with installRouteShell.ts, and its row.
   // `readRunningAppId` 90.2 -> 101 (ruling 7): moveNative.ts (Phase 101) reads it; its other callers die in 90.2.
 
-  {
-    name: 'isDelegatedInstallPolling',
-    file: 'src/backend/storeManagers/steam/library/installPolling.ts',
-    shape: 'survivor',
-    why: D30,
-    // 98-03 (2026-12-18): 98 -> 98.3: called by `gamedetails/dispatch.ts` kill(), and kill is the Steam Stop channel (D-13), 98.3
-    deletedBy: 98.3
-  },
   {
     name: 'invokeSteamPoll',
     file: 'src/backend/storeManagers/steam/pollRust/rustSteamPoll.ts',
@@ -750,7 +744,7 @@ describe('steamLibShimSchedule', () => {
   // file as its own row, so four.
   // 90.2-25: the adoption-state listener and startInstallPolling are deleted with their consumers, so one listener and
   // three poll controls are left.
-  it('holds the rows 89-15 schedules: the mirror, one listener, three join tables and the two surviving poll controls', () => {
+  it('holds the rows 89-15 schedules: the mirror, one listener, three join tables and the one surviving poll control', () => {
     const count = (shape: Shape) =>
       SCHEDULE.filter((r) => r.shape === shape).length
     expect(count('view')).toBe(1)
@@ -762,7 +756,8 @@ describe('steamLibShimSchedule', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
       // 98.2-20 (2026-12-20): 3 -> 2, `readRunningAppId` is deleted with moveNative.ts.
-    ).toHaveLength(2)
+      // 98.3-10 (2026-12-21): 2 -> 1, `isDelegatedInstallPolling` is deleted with the TS Stop.
+    ).toHaveLength(1)
     expect(SCHEDULE.length).toBeGreaterThanOrEqual(9)
   })
 
@@ -878,9 +873,8 @@ describe('steamLibShimSchedule', () => {
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       // 95-04 (D-06): runningPoll.ts (101) is the last caller.
       // 98.2-20 (2026-12-20): installReconcile.ts, moveNative.ts and the `readRunningAppId` row are deleted.
-      invokeSteamPoll: 101,
-      // 90.2-14 (H7): gamedetails/dispatch.ts kill() (98). 98-03: 98 -> 98.3, kill is the Steam Stop channel (D-13).
-      isDelegatedInstallPolling: 98.3
+      // 98.3-10 (2026-12-21): `isDelegatedInstallPolling` is deleted with its last caller, the TS Stop.
+      invokeSteamPoll: 101
     })
   })
 
