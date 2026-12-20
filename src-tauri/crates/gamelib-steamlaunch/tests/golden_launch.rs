@@ -840,7 +840,10 @@ fn bridge_play(hand_off: Value) -> (Result<bool, String>, Vec<Value>) {
             step.rust = case.steps[0].rust.clone();
         }
         Value::Bool(false) => step.rust.push(flight_end(json!(false))),
-        _ => step.rust.push(flight_end(json!({ "rejected": true }))),
+        // The failed head's own message rides on the settled flight (90.5-06 todo 23).
+        _ => step.rust.push(flight_end(
+            json!({ "rejected": true, "error": "not-scripted" }),
+        )),
     }
     world.scripted.begin(&step);
     let terminals = Terminals::new(&json!({ "bridge": hand_off }));
@@ -919,7 +922,9 @@ fn routed_play(hand_off: Value, preflight: Value) -> (Result<bool, String>, Vec<
             rust.push(flight_end(json!(true)));
         }
         Value::Bool(false) => rust.push(flight_end(json!(false))),
-        _ => rust.push(flight_end(json!({ "rejected": true }))),
+        _ => rust.push(flight_end(
+            json!({ "rejected": true, "error": "scripted: bottled failed" }),
+        )),
     }
     let mut step = case.steps[0].clone();
     step.rust = rust;

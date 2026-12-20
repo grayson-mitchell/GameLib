@@ -18,3 +18,7 @@ Source: 90.2-02 quirk 6; case `launch--error-joiner-sees-rejection`. Filed by 90
 ## Fix
 
 Hand the joiner the leader's own error, and re-record the case.
+
+## Resolution 2026-12-21: fixed in 90.5-06
+
+Still real at the start of the plan (the joiner answered the generic "the leader's launch rejected (rejected)"). A leader whose launch fails now settles its flight with `{rejected: true, error: <its failure text>}` (`rejected_with`), and a joiner of a rejected flight fails with that text; an unwinding leader keeps the bare marker and the joiner the generic text. The two rejection cases are re-recorded, with `launch/deltas.json` entries.

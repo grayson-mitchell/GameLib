@@ -58,6 +58,13 @@ pub fn rejected_marker() -> Value {
     json!({ "rejected": true })
 }
 
+/// What a leader whose launch failed with a known reason settles its flight with: the rejected marker
+/// carrying that reason, so a joiner fails with the leader's own message (90.5-06 todo 23). An unwinding
+/// leader has no reason and settles with [`rejected_marker`].
+pub fn rejected_with(reason: &str) -> Value {
+    json!({ "rejected": true, "error": reason })
+}
+
 // ---------------------------------------------------------------------------------------------
 // The terminals and the host
 // ---------------------------------------------------------------------------------------------
@@ -367,11 +374,11 @@ fn enter_steam_flight(ctx: &LaunchCtx, app_id: &str) -> Result<Entered, String> 
             }
             Err(reason) => return Err(reason),
         };
-        if is_only_true_member(&answer, "rejected") {
-            return Err(flight_error(
-                app_id,
-                "the leader's launch rejected (rejected)",
-            ));
+        if is_rejected(&answer) {
+            // The leader's own message when it settled with one (todo 23); the generic text otherwise.
+            return Err(rejection_reason(&answer).unwrap_or_else(|| {
+                flight_error(app_id, "the leader's launch rejected (rejected)")
+            }));
         }
         if answer != adoption::restart_flight_value() {
             return Ok(Entered::Answered(answer));
@@ -388,11 +395,18 @@ fn flight_error(app_id: &str, what: &str) -> String {
     format!("launch single flight {STEAM_RUNNER}:{app_id}: {what}")
 }
 
-/// A one-member object whose member is `true` (`isRejectedMarker`).
-fn is_only_true_member(value: &Value, member: &str) -> bool {
-    value
-        .as_object()
-        .is_some_and(|o| o.len() == 1 && o.get(member) == Some(&Value::Bool(true)))
+/// The rejected marker (`isRejectedMarker`): an object whose `rejected` member is `true`, with no member
+/// other than the optional `error` text [`rejected_with`] adds.
+fn is_rejected(value: &Value) -> bool {
+    value.as_object().is_some_and(|o| {
+        o.get("rejected") == Some(&Value::Bool(true))
+            && o.keys().all(|key| key == "rejected" || key == "error")
+    })
+}
+
+/// The leader's own failure text a rejected flight carries, when it carries one.
+fn rejection_reason(value: &Value) -> Option<String> {
+    value.get("error")?.as_str().map(str::to_string)
 }
 
 /// A joiner's answer: the leader's boolean. The TS handed any other value through as it was, which its
@@ -455,7 +469,7 @@ fn lead(
             Ok(launched)
         }
         Err(reason) => {
-            end(rejected_marker());
+            end(rejected_with(&reason));
             Err(reason)
         }
     };
