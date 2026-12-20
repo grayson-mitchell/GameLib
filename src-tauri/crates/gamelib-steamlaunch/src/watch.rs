@@ -1342,7 +1342,7 @@ impl Watch {
                 if due && !self.stopped() {
                     if let Some(offer) = hooks.on_no_successor.take() {
                         log::info!(
-                            "SteamGame.follow: appId {app_id}: nothing took the launch over; offering to play"
+                            "SteamGame.follow: appId {app_id}: no successor seen; offering to play"
                         );
                         offer();
                     }
