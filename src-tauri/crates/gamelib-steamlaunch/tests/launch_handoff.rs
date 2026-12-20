@@ -1515,7 +1515,12 @@ fn a_quit_or_a_failed_head_ends_the_flight_and_the_next_play_leads() {
     assert_eq!(flights.begins.load(Ordering::SeqCst), 3);
     assert_eq!(
         *locked(&flights.ends),
-        vec![json!(false), json!({ "rejected": true }), json!(true)]
+        // The rejected flight carries the head's own failure text (90.5-06 todo 23).
+        vec![
+            json!(false),
+            json!({ "rejected": true, "error": "steambridge:shutting-down" }),
+            json!(true)
+        ]
     );
 }
 

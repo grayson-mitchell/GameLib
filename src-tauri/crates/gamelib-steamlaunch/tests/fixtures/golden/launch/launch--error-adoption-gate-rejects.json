@@ -120,7 +120,8 @@
             {
               "flightId": "00000000000000000000000000000001",
               "result": {
-                "rejected": true
+                "rejected": true,
+                "error": "oracle: adoption gate failed"
               }
             }
           ],

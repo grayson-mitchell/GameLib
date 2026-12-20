@@ -15,7 +15,8 @@
 //! stub's and the recent game and the flight's end are the Rust Play's own. The recorded `bridge-update-gate`
 //! terminal is the shell's pre-step in front of the play op (93-19: `downloads_launch_gate`): the replay records it
 //! before the Play ([`Replay::press`]) and an aborted gate never calls the Rust. Both bridge cases are named in
-//! `launch/deltas.json` ([`DELTAS`]).
+//! `launch/deltas.json` ([`DELTAS`]). The same file also names the hand-edited 90.5-06 cases (todos 21, 22 and
+//! 23): those are replayed as they are, and the guard only checks that each names a recorded case.
 //!
 //! The multi-press steps (`play-concurrent`, `play-during-restart`) run their presses on real threads over
 //! the production `FunnelFlights` (a real `LaunchFlights` table), so a joiner truly waits for its leader.
@@ -708,20 +709,38 @@ fn delta_step(case: &GoldenCase, step: &GoldenStep) -> GoldenStep {
     step
 }
 
+/// `launch/deltas.json` holds the 97.3-08 entries, which must be exactly [`DELTAS`] (the cases this replay
+/// derives a different step for), and the 90.5-06 entries, which describe hand-edited fixtures replayed as they
+/// are: each reason starts `90.5-06 (todo ` and names a recorded case. No other key is allowed.
 #[test]
 fn the_documented_bridge_deltas_are_exactly_the_cases_this_replay_treats_differently() {
     let path = golden_root().join("launch").join("deltas.json");
     let text = std::fs::read_to_string(&path).expect("launch/deltas.json exists");
     let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
     let deltas = deltas.as_object().expect("deltas.json is an object");
-    let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    let mut keys: Vec<&str> = deltas
+        .iter()
+        .filter(|(_, why)| why.as_str().is_some_and(|why| why.starts_with("97.3-08:")))
+        .map(|(id, _)| id.as_str())
+        .collect();
     keys.sort_unstable();
     let mut wanted = DELTAS.to_vec();
     wanted.sort_unstable();
     assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
-    for id in DELTAS {
-        let why = deltas[id].as_str().unwrap_or_default();
-        assert!(why.starts_with("97.3-08:"), "{id}: {why}");
+    let (cases, _) = load_family_in(&golden_root(), "launch");
+    for (id, why) in deltas {
+        let why = why.as_str().unwrap_or_default();
+        if why.starts_with("97.3-08:") {
+            continue;
+        }
+        assert!(
+            why.starts_with("90.5-06 (todo "),
+            "{id}: the reason names neither 97.3-08 nor 90.5-06: {why}"
+        );
+        assert!(
+            cases.iter().any(|c| &c.case == id),
+            "{id}: no recorded launch case has this id"
+        );
     }
 }
 
@@ -769,6 +788,14 @@ fn one(case_id: &str) {
 #[test]
 fn mac_native_rungameid() {
     one("launch--mac-native-rungameid");
+}
+
+/// 90.5-06 todo 21: a macOS native Play whose background `open -g` exits non-zero (with no stderr) launches
+/// nothing: the `done` frame goes out, no watch starts, the recent game is not written and the Play answers
+/// `false`. No TypeScript recording; the case is a hand-edited copy of the tracer.
+#[test]
+fn a_failed_background_open_answers_false_and_starts_no_watch() {
+    one("launch--mac-native-rungameid-open-fails");
 }
 
 /// Probe STM-02-p3d: a second Play joins the first (one launch, one notice).
@@ -821,7 +848,10 @@ fn bridge_play(hand_off: Value) -> (Result<bool, String>, Vec<Value>) {
             step.rust = case.steps[0].rust.clone();
         }
         Value::Bool(false) => step.rust.push(flight_end(json!(false))),
-        _ => step.rust.push(flight_end(json!({ "rejected": true }))),
+        // The failed head's own message rides on the settled flight (90.5-06 todo 23).
+        _ => step.rust.push(flight_end(
+            json!({ "rejected": true, "error": "not-scripted" }),
+        )),
     }
     world.scripted.begin(&step);
     let terminals = Terminals::new(&json!({ "bridge": hand_off }));
@@ -900,7 +930,9 @@ fn routed_play(hand_off: Value, preflight: Value) -> (Result<bool, String>, Vec<
             rust.push(flight_end(json!(true)));
         }
         Value::Bool(false) => rust.push(flight_end(json!(false))),
-        _ => rust.push(flight_end(json!({ "rejected": true }))),
+        _ => rust.push(flight_end(
+            json!({ "rejected": true, "error": "scripted: bottled failed" }),
+        )),
     }
     let mut step = case.steps[0].clone();
     step.rust = rust;

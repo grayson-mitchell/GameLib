@@ -34,7 +34,7 @@ use crate::direct::{
     self, DirectHost, DirectLaunchKind, DirectLaunchOutcome, DirectLaunchVerdict, Verdict,
 };
 use crate::enrich::Enricher;
-use crate::ports::{EndOnDrop, FlightBegin, LaunchCtx, SpawnRequest};
+use crate::ports::{EndOnDrop, FlightBegin, LaunchCtx, SpawnOutput, SpawnRequest};
 use crate::route::{self, LaunchRoute, RouteHost};
 use crate::watch::{self, WatchHost, WatchOptions};
 
@@ -56,6 +56,13 @@ pub const ALREADY_LAUNCHING_DEFAULT: &str =
 /// (`launchrust/flights.ts`'s `REJECTED_MARKER`).
 pub fn rejected_marker() -> Value {
     json!({ "rejected": true })
+}
+
+/// What a leader whose launch failed with a known reason settles its flight with: the rejected marker
+/// carrying that reason, so a joiner fails with the leader's own message (90.5-06 todo 23). An unwinding
+/// leader has no reason and settles with [`rejected_marker`].
+pub fn rejected_with(reason: &str) -> Value {
+    json!({ "rejected": true, "error": reason })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -367,11 +374,11 @@ fn enter_steam_flight(ctx: &LaunchCtx, app_id: &str) -> Result<Entered, String> 
             }
             Err(reason) => return Err(reason),
         };
-        if is_only_true_member(&answer, "rejected") {
-            return Err(flight_error(
-                app_id,
-                "the leader's launch rejected (rejected)",
-            ));
+        if is_rejected(&answer) {
+            // The leader's own message when it settled with one (todo 23); the generic text otherwise.
+            return Err(rejection_reason(&answer).unwrap_or_else(|| {
+                flight_error(app_id, "the leader's launch rejected (rejected)")
+            }));
         }
         if answer != adoption::restart_flight_value() {
             return Ok(Entered::Answered(answer));
@@ -388,11 +395,18 @@ fn flight_error(app_id: &str, what: &str) -> String {
     format!("launch single flight {STEAM_RUNNER}:{app_id}: {what}")
 }
 
-/// A one-member object whose member is `true` (`isRejectedMarker`).
-fn is_only_true_member(value: &Value, member: &str) -> bool {
-    value
-        .as_object()
-        .is_some_and(|o| o.len() == 1 && o.get(member) == Some(&Value::Bool(true)))
+/// The rejected marker (`isRejectedMarker`): an object whose `rejected` member is `true`, with no member
+/// other than the optional `error` text [`rejected_with`] adds.
+fn is_rejected(value: &Value) -> bool {
+    value.as_object().is_some_and(|o| {
+        o.get("rejected") == Some(&Value::Bool(true))
+            && o.keys().all(|key| key == "rejected" || key == "error")
+    })
+}
+
+/// The leader's own failure text a rejected flight carries, when it carries one.
+fn rejection_reason(value: &Value) -> Option<String> {
+    value.get("error")?.as_str().map(str::to_string)
 }
 
 /// A joiner's answer: the leader's boolean. The TS handed any other value through as it was, which its
@@ -455,7 +469,7 @@ fn lead(
             Ok(launched)
         }
         Err(reason) => {
-            end(rejected_marker());
+            end(rejected_with(&reason));
             Err(reason)
         }
     };
@@ -583,7 +597,11 @@ fn native(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String>
         PlayGate::OpenedSteam | PlayGate::Refused => return Ok(Ran::Done(false)),
         PlayGate::Proceed => {}
     }
-    open_in_background(ctx, &url);
+    // 90.5-06 todo 21: an open that failed to start launches nothing, so no watch waits on it.
+    if !open_in_background(ctx, &url) {
+        send_launch_done(ctx, app_id);
+        return Ok(Ran::Done(false));
+    }
     // The launch answers only once the watch has decided on `launching` (quick 261119-p3z).
     host.terminals.launch_watch(ctx, app_id);
     Ok(Ran::Done(true))
@@ -609,38 +627,59 @@ pub fn protocol_url(platform: &str, app_id: &str) -> Option<String> {
 }
 
 /// `openExternal(url, { activate: false })`: macOS spawns a detached `/usr/bin/open -g <url>` helper
-/// (Steam is not brought forward), the other hosts hand the URL to the Rust opener. Fire and forget, as
-/// the TS was: a failure is logged and never fails the launch.
-fn open_in_background(ctx: &LaunchCtx, url: &str) {
+/// (Steam is not brought forward), the other hosts hand the URL to the Rust opener. Answers whether the
+/// open started: the TS fired and forgot, but a helper that cannot spawn or exits non-zero launched
+/// nothing, so the launch must not report one (90.5-06 todo 21). A failure is logged, never with the URL.
+fn open_in_background(ctx: &LaunchCtx, url: &str) -> bool {
     if ctx.platform == "darwin" {
         let out = ctx.spawner.spawn(SpawnRequest::helper_detached(
             OPEN_LABEL,
             vec![MAC_OPENER.to_string(), "-g".to_string(), url.to_string()],
         ));
-        if !out.stderr.is_empty() {
+        let started = background_open_started(&out);
+        if !started {
             log::warn!("[host] openExternal: background open failed");
         }
-        return;
+        return started;
     }
-    if let Err(reason) = ctx.opener.open(url) {
-        log::warn!("[host] openExternal: could not open a steam: URL: {reason}");
+    match ctx.opener.open(url) {
+        Ok(_) => true,
+        Err(reason) => {
+            log::warn!("[host] openExternal: could not open a steam: URL: {reason}");
+            false
+        }
+    }
+}
+
+/// Whether the detached `open -g` started. A non-zero `code` is a failed open even with an empty `stderr`;
+/// no `code` with a non-empty `stderr` is the spawner's did-not-run shape; anything else (a zero exit, or a
+/// helper still running at the spawner's start wait) started.
+fn background_open_started(out: &SpawnOutput) -> bool {
+    match out.code {
+        Some(code) => code == 0,
+        None => out.stderr.is_empty(),
     }
 }
 
 /// `addRecentGame(deps, game.getGameInfo())`: `{appName, title, runner}` from the library entry, each
-/// member only when the entry has it (`{}` for a game the library does not hold). Bookkeeping: a
-/// failure is logged and never turns a launch into a failure.
+/// member only when the entry has it. A game the library does not hold gets no recent entry at all (the
+/// TypeScript wrote an empty one, 90.5-06 todo 22). Bookkeeping: a failure is logged and never turns a
+/// launch into a failure.
 fn add_recent(ctx: &LaunchCtx, app_id: &str) {
+    let Some(entry) = ctx.owner.entry(app_id) else {
+        log::debug!(
+            "dispatchSteamLaunch: appId {app_id} is not in the library; no recent game written"
+        );
+        return;
+    };
     let mut args = Map::new();
-    if let Some(entry) = ctx.owner.entry(app_id) {
-        for (key, member) in [
-            ("appName", "app_name"),
-            ("title", "title"),
-            ("runner", "runner"),
-        ] {
-            if let Some(value) = entry.get(member).filter(|v| !v.is_null()) {
-                args.insert(key.to_string(), value.clone());
-            }
+    for (key, member) in [
+        ("appName", "app_name"),
+        ("title", "title"),
+        ("runner", "runner"),
+    ] {
+        if let Some(value) = entry.get(member).filter(|v| !v.is_null()) {
+            args.insert(key.to_string(), value.clone());
         }
     }
     if let Err(reason) = ctx.recent.add(Value::Object(args)) {
@@ -651,6 +690,22 @@ fn add_recent(ctx: &LaunchCtx, app_id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_background_open_fails_on_a_spawn_failure_or_a_non_zero_exit() {
+        let output = |code: Option<i32>, stderr: &str| SpawnOutput {
+            code,
+            stderr: stderr.to_string(),
+            ..SpawnOutput::default()
+        };
+        assert!(!background_open_started(&output(
+            None,
+            "steamlaunch:spawn-failed"
+        )));
+        assert!(!background_open_started(&output(Some(1), "")));
+        assert!(background_open_started(&output(Some(0), "")));
+        assert!(background_open_started(&SpawnOutput::default()));
+    }
 
     #[test]
     fn play_protocol_url_is_per_os_and_digits_only() {
