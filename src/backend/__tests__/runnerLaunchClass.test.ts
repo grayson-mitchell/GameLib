@@ -98,7 +98,8 @@ function walk(dir: string): string[] {
  * The walk reads 110 non-test files under storeManagers/ (2026-12-17). The floor sits below that so a deletion does not trip it, and
  * well above zero so a mis-rooted or empty walk cannot pass the empty-counts check (92.3 WR-10).
  */
-const MANAGER_FILES_FLOOR = 90
+// 98.3-12 (2026-12-21): 90 -> 86, the TS 32-bit recovery is deleted with its tests; measured 86.
+const MANAGER_FILES_FLOOR = 86
 
 /** The files under `root` that name `spawnClass` outside comments, with the count of each, and how many files were read. */
 function spawnClassCounts(root: string): {

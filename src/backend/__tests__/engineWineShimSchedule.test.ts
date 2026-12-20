@@ -108,7 +108,8 @@ import { dirname, join } from 'path'
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
 // 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native): `gamedetails/dispatch.ts`, `gameDetailsFlowRegistration.ts`,
 // `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
-const BACKEND_FILES_FLOOR = 287
+// 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
+const BACKEND_FILES_FLOOR = 279
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -185,7 +186,7 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
  * `meta/steamBridgeArchives.ts`, so the two scripts no longer import this schedule's files).
  */
 const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
-  'src/backend/storeManagers/steam/macArchKnownFix.ts'
+  // 98.3-12 (2026-12-21): none. `steam/macArchKnownFix.ts`, the last, is deleted (the known-fix seed is Rust's).
 ]
 /** Every non-test importer of `enginewine/bottles.ts` (the check is per file, so every row of that file lists them all). */
 const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
@@ -716,6 +717,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // (imported by `router/memberReads.ts`, which 98 cuts over) and the sideload launch oracle, and the known-fix gate admitted no 98.
     // 97.3-16 (D-03): 97 -> 98. `launchPortComplete.test.ts`'s KNOWN_FIX_DELETED_BY now admits 98 (the router layer), so the row carries its last caller's phase.
     // 98-02 (2026-12-17): 98 -> 98.5. Only non-test importer of `macArchKnownFix.ts` is `steam/mirror/oneWayFrames.ts` (a mirror, 98.5).
+    // 98.3-12 (2026-12-21): both of those files are deleted, so no non-test file imports the twin; only its vectors test does.
     deletedBy: 98.5
   }
 ]

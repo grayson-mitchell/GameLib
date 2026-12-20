@@ -130,12 +130,11 @@ const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/mirror/libraryShims.ts',
   // 89-17: the enrichment, the focus and boot reconcile, restore-local and the map fill (the Refresh apply left in 90-18).
   'src/backend/storeManagers/steam/library/index.ts',
-  'src/backend/storeManagers/steam/router/steamRouter.ts',
+  'src/backend/storeManagers/steam/router/steamRouter.ts'
   // 98.2-20 (2026-12-20): library/installReconcile.ts and moveNative.ts are deleted (the reconcile and the move are Rust's).
   // 98.2-17 (2026-12-20): sidecar/steamFlowRegistration.ts is deleted (the window-focus reconcile is the shell's).
   // 89-19: the Mac arch writers and the update-state cache's readers and writers are shims over the owner.
-  'src/backend/storeManagers/steam/library/macArch.ts',
-  'src/backend/storeManagers/steam/macArchKnownFix.ts'
+  // 98.3-12 (2026-12-21): library/macArch.ts and macArchKnownFix.ts are deleted (the verdict and the seed are Rust's).
   // 95.3-17 (2026-12-10): updateBridge.ts is deleted; the bridge update is Rust's.
   // 90.1-22 (2026-12-03): updateNative.ts is deleted (the native update hand-off is steaminstall_update_native).
   // 90.1-26 (2026-12-04): depotRust/updateEstimate.ts is deleted with depotRust/ (the estimate is Rust's).
@@ -182,14 +181,14 @@ function repoWriteHits(path: string, code: string): string[] {
   return hits
 }
 
-/** What must survive the deletions: the Rust replay's fixtures and the two frame listeners. */
+/** What must survive the deletions: the Rust replay's fixtures and the library mirror. */
 const KEPT = [
   'src-tauri/crates/gamelib-steamlib/tests/golden_poll_events.rs',
   'src-tauri/crates/gamelib-steamlib/tests/fixtures/golden/poll_events',
   'src-tauri/crates/gamelib-steampoll/tests/fixtures/timelines',
   'src-tauri/crates/gamelib-steamlib/tests/fixtures/golden/resume',
-  'src/backend/storeManagers/steam/mirror/SteamLibraryMirror.ts',
-  'src/backend/storeManagers/steam/mirror/oneWayFrames.ts'
+  'src/backend/storeManagers/steam/mirror/SteamLibraryMirror.ts'
+  // 98.3-12 (2026-12-21): mirror/oneWayFrames.ts, the verdict frame listener, is deleted with the TS 32-bit recovery.
 ]
 
 /**
@@ -578,11 +577,8 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     reason:
       'install-root and bottle-root path helpers for the Phase 90 install services'
   },
-  [`${LIB}/macArch.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      'the i386 prompt and the ground-truth probe, which call the owner through steamlibMacArch; the prompt is Phase 90 TS'
-  },
+  // Deleted in 98.3-12: the 32-bit offer and the ground-truth probe are the shell's and Rust's.
+  [`${LIB}/macArch.ts`]: { disposition: 'deleted' },
   [`${LIB}/installedMap.ts`]: {
     disposition: 'phase90-helper',
     reason:
@@ -915,7 +911,8 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     // 13 -> 11 at 98.2-20 (2026-12-20): the `steamlibReconcile` and `readRunningAppId` rows left with the TS move.
     // 11 -> 10 at 98.2-22 (2026-12-20): the `getLastKnownSteamUpdateState` row left with the TS auto-update marker.
     // 10 -> 9 at 98.3-10 (2026-12-21): the `isDelegatedInstallPolling` row left with the TS Stop.
-    expect(facts.length).toBeGreaterThanOrEqual(9)
+    // 98.3-12 (2026-12-21): 9 -> 7, the TS 32-bit recovery is deleted with its tests; measured 7.
+    expect(facts.length).toBeGreaterThanOrEqual(7)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

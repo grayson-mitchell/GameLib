@@ -249,7 +249,8 @@ describe('rustInvokeArgs', () => {
     // 98.2-22 (2026-12-20): 190 -> 186, the four update-list channels retired (the update check is native). Measured 186.
     // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache wires retired (Clear Cache is native). Measured 182.
     // 98.3-07 (2026-12-21): 182 -> 181, downloads_run_settled retired with the hand-off. Measured 181.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(181)
+    // 98.3-12 (2026-12-21): 181 -> 180, app_uninstall retired (the 32-bit recovery is the shell's). Measured 180.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(180)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

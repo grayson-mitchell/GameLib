@@ -85,7 +85,8 @@ export const RUST_FILES_FLOOR = 40
 // 98.3-10 (2026-12-21): 223 -> 215, the TS Stop surface is deleted (`kill` is native): `gamedetails/dispatch.ts`,
 // `gameDetailsFlowRegistration.ts`, `bridge/bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`,
 // `sideloadrust/libraryShims.ts`, `enginewine/launch.ts` and `library/installPolling.ts`; measured 215.
-export const BACKEND_FILES_FLOOR = 215
+// 98.3-12 (2026-12-21): 215 -> 208, the TS 32-bit recovery is deleted with its tests; measured 208.
+export const BACKEND_FILES_FLOOR = 208
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

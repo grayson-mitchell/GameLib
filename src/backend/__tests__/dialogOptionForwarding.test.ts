@@ -285,13 +285,11 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_NILE_INSTALL_INFO',
     'RUST_NILE_INSTALL',
     'RUST_NILE_UPDATE',
-    'RUST_NILE_REPAIR',
+    'RUST_NILE_REPAIR'
     // Phase 92.3 plan 06: sideload_stop stays on the generic bound (the tracked kill and the wineserver stop each carry their own).
     // 98.2-11 (2026-12-19): the store, sideload and Steam uninstall channels left both lists with the TS uninstall.
     // 98.2-13 (2026-12-19): the three runner import channels left both lists (the import is native).
-    // 98.2-10 (2026-12-19): app_uninstall runs one whole uninstall in the shell (a store run, then the guarded removals), with no
-    // time bound of its own. Temporary: 98.3 retires it with the recovery flow. Not a dialog channel.
-    'RUST_APP_UNINSTALL'
+    // 98.3-12 (2026-12-21): app_uninstall is retired with the TS 32-bit recovery.
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {

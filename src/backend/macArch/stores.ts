@@ -9,7 +9,8 @@ export function createMacArchStores(deps: StoreFamilyDeps) {
    * a unit because electron-store treats dots as path separators and appNames
    * can contain dots. Backend-only: the frontend receives `mac_arch` through the
    * GOG/Epic library stores, so it is not in `StoreStructure`'s snapshot lists; it still joins the registry, as it did
-   * when the module was imported by the sidecar's handlers.
+   * when the module was imported by the sidecar's handlers. Since 98.3-12 no TypeScript reads or writes it: Rust's Mac
+   * arch sweeps own the file, and only this registration is left.
    */
   const macArchStore = new TypeCheckedStoreBackend(
     'macArchStore',

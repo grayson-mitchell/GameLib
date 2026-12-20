@@ -202,7 +202,6 @@ pub(crate) enum RustInvokeChannel {
     DownloadsIsRunning,
     DownloadsMarkQuitting,
     WindowsShellFolderRead,
-    AppUninstall,
 }
 
 impl RustInvokeChannel {
@@ -387,7 +386,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::DownloadsIsRunning,
         RustInvokeChannel::DownloadsMarkQuitting,
         RustInvokeChannel::WindowsShellFolderRead,
-        RustInvokeChannel::AppUninstall,
     ];
 
     pub(crate) fn from_name(name: &str) -> Option<Self> {
@@ -572,7 +570,6 @@ impl RustInvokeChannel {
             "downloads_is_running" => Some(RustInvokeChannel::DownloadsIsRunning),
             "downloads_mark_quitting" => Some(RustInvokeChannel::DownloadsMarkQuitting),
             "windows_shell_folder_read" => Some(RustInvokeChannel::WindowsShellFolderRead),
-            "app_uninstall" => Some(RustInvokeChannel::AppUninstall),
             _ => None,
         }
     }
@@ -759,7 +756,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::DownloadsIsRunning => "downloads_is_running",
             RustInvokeChannel::DownloadsMarkQuitting => "downloads_mark_quitting",
             RustInvokeChannel::WindowsShellFolderRead => "windows_shell_folder_read",
-            RustInvokeChannel::AppUninstall => "app_uninstall",
         }
     }
 }
@@ -4700,37 +4696,5 @@ impl WindowsShellFolderReadArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "windows_shell_folder_read:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "windows_shell_folder_read:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct AppUninstallArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) runner: AppUninstallArgsRunner,
-    #[serde(rename = "shouldRemovePrefix")]
-    pub(crate) should_remove_prefix: bool,
-    #[serde(rename = "shouldRemoveSetting")]
-    pub(crate) should_remove_setting: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum AppUninstallArgsRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-impl AppUninstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "app_uninstall:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "app_uninstall:bad-args".to_string())
     }
 }

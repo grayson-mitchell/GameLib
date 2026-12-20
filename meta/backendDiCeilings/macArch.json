@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/macArch/__tests__/recovery.test.ts": 3
-  }
-}

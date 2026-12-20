@@ -420,8 +420,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the Steam Game: one Rust shim call and one branch per routed member, one call per other member',
     usedBy: [
       // 98.3-07 (2026-12-21): the download manager's hand-off listener, which built one too, is deleted.
-      `${STEAM_DIR}/library/index.ts`,
-      `${STEAM_DIR}/library/macArch.ts`
+      // 98.3-12 (2026-12-21): `library/macArch.ts` (the TS 32-bit reinstall) is deleted.
+      `${STEAM_DIR}/library/index.ts`
     ],
     // 98-03 (2026-12-18): 98 -> 98.4: the router class is built by `getGame`, last reached by `protocol.ts` and the quit handler's `gameTitle` (98.4)
     deletedBy: 98.4

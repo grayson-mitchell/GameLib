@@ -638,7 +638,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.2-22 (2026-12-20): 190 -> 186, the four update-list arms retired (the update check is native). Measured 186.
     // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache arms retired (Clear Cache is native). Measured 182.
     // 98.3-07 (2026-12-21): 182 -> 181, the downloads_run_settled arm is retired with the hand-off. Measured 181.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(181)
+    // 98.3-12 (2026-12-21): 181 -> 180, the app_uninstall arm retired. Measured 180.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(180)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1152,11 +1153,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'connectivity_status',
       // 98-09 (2026-12-18): the mirror's fresh offline finding (`online_monitor.ts` `recheckConnectivity`). PROVEN: `connectivity_native::tests` drives the
       // arm's two-string decode (nine malformed shapes refused, the not-ready answer) and the owner it feeds (an online status moves to check-online, any other is ignored).
-      'connectivity_recheck',
-      // 98.2-10 (2026-12-19): the macOS 32-bit recovery flow's uninstall (`macArch/recovery.ts`), temporary until 98.3. PROVEN:
-      // `uninstall_native::tests` drives the fixed bad-args, the request it builds and the not-ready answer, and the body over a
-      // temporary profile.
-      'app_uninstall'
+      'connectivity_recheck'
     ]
     const newArms = armNames.filter(
       (name) => name && !preExistingArms.includes(name)

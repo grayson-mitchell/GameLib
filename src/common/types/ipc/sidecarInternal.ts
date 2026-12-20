@@ -180,22 +180,6 @@ export const legendaryLibraryChanged = z.strictObject({
   removedInstalled: z.array(z.string().max(256)).max(legendaryLibraryMax),
   allGames: z.array(z.string().max(256)).max(legendaryLibraryMax).optional()
 })
-// Phase 89 (89-15, D-27): the one-way frame the Rust steam poll sink sends the sidecar for the state that stays TS-side
-// (the i386 recovery prompt). No ack and no reply: the owner has already applied the state, so a frame lost or dropped
-// here costs a prompt, never a state. Keep in lockstep with `gamelib-steamlib` `mac_arch.rs` (`MAC_ARCH_VERDICT_FRAME`).
-// The adoption reading (`ADOPTION_STATE_FRAME`) is handled in process by Rust's steamlaunch slice since 90.2-25.
-const steamMacArchVerdict = z.strictObject({
-  appId: steamLibraryAppId,
-  verdict: z.enum(['32', '64'])
-})
-// Phase 91.2 (91.2-08, D-48 bits32): the one-way frame the Rust Epic library sends when a native Mac title settles on a 32-bit
-// verdict, so the sidecar queues the "install the Windows version" offer the TS sweep used to queue. No ack and no reply: the
-// verdict is already recorded and applied, so a frame lost here costs an offer, never a state. Only `'32'` is ever sent (a
-// 64-bit verdict needs nothing from TS). Keep in lockstep with `gamelib-legendary` `library.rs` (`MAC_ARCH_VERDICT_FRAME`).
-const legendaryMacArchVerdict = z.strictObject({
-  appName: z.string().min(1).max(256),
-  verdict: z.literal('32')
-})
 // Phase 90 (90-14, P-10): a Steam sign-in change, sent by the Rust Steam services (`gamelib-steamsvc`'s `SignInSink`, through
 // the shell's `ShellSignInSink`), ack-less, labels only: no token, account name or SteamID. Since 92.3-14 the shell's sign-in
 // owner notes and applies it and still forwards it, because the TypeScript Steam session holds one thing the owner cannot reach:
@@ -343,14 +327,6 @@ export const nileLibraryChanged = nileLibraryFrameBase.refine(
 export const nileLibrarySnapshotReply = nileLibraryFrameBase
   .pick({ rev: true, entries: true, installed: true })
   .strict()
-// Phase 92.1 (92.1-11, D-17): the one-way frame Rust's GOG Mac arch sweep sends for each native title it recorded as 32-bit, so the
-// sidecar queues the "install the Windows version" offer. Only 32-bit is ever sent, so the frame carries the name alone. No ack: the
-// verdict is recorded and applied before the frame, so a lost frame costs an offer, never a state. Keep in lockstep with
-// `gog_dispatch.rs` (`MAC_ARCH_VERDICT_FRAME`). Never renderer-reachable.
-const gogMacArchVerdictFrame = z.strictObject({
-  appName: nonEmptyString(256)
-})
-
 const noArgs = z.tuple([])
 
 export const sidecarInternalInvokeArgs = {
@@ -364,10 +340,6 @@ export const sidecarInternalSendArgs = {
   storeMirrorEvent: z.tuple([storeMirrorEvent]),
   // Shell-originated: one rev of Rust's Steam library owner, for the sidecar's read-only mirror (89-15). Never renderer-reachable.
   steamLibraryChanged: z.tuple([steamLibraryChanged]),
-  // Shell-originated, ack-less (89-15, D-27): the Mach-O arch verdict. Never renderer-reachable.
-  steamMacArchVerdict: z.tuple([steamMacArchVerdict]),
-  // Shell-originated, ack-less (91.2-08, D-48): a 32-bit native Mac Epic title. Never renderer-reachable.
-  legendaryMacArchVerdict: z.tuple([legendaryMacArchVerdict]),
   // Shell-originated, ack-less (90-14, P-10): a Steam sign-in change from the Rust services. Never renderer-reachable.
   steamSignInChanged: z.tuple([steamSignInChanged]),
   // Shell-originated, ack-less (92.3-14, Decision D): the shell's sign-in owner set or cleared Steam's `credentialsMissing`
@@ -384,8 +356,6 @@ export const sidecarInternalSendArgs = {
   // Shell-originated (92.1-06, D-14): one rev of Rust's GOG library state, for the sidecar's read-only mirror. Never
   // renderer-reachable.
   gogLibraryChanged: z.tuple([gogLibraryChanged]),
-  // Shell-originated, ack-less (92.1-11, D-17): a native Mac GOG title settled on a 32-bit verdict. Never renderer-reachable.
-  gogMacArchVerdict: z.tuple([gogMacArchVerdictFrame]),
   // Shell-originated (92.3-01, D-14): one rev of Rust's Amazon library state, for the sidecar's read-only mirror. Never
   // renderer-reachable.
   nileLibraryChanged: z.tuple([nileLibraryChanged])
@@ -397,8 +367,6 @@ export const sidecarInternalCallers = {
   handleProtocolUrl: 'shell',
   storeMirrorEvent: 'shell',
   steamLibraryChanged: 'shell',
-  steamMacArchVerdict: 'shell',
-  legendaryMacArchVerdict: 'shell',
   steamSignInChanged: 'shell',
   steamCredentialsMissingChanged: 'shell',
   connectivityMirror: 'shell',
@@ -406,7 +374,6 @@ export const sidecarInternalCallers = {
   runnerSpawned: 'shell',
   legendaryLibraryChanged: 'shell',
   gogLibraryChanged: 'shell',
-  gogMacArchVerdict: 'shell',
   nileLibraryChanged: 'shell'
 } as const
 

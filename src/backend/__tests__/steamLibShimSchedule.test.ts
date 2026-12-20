@@ -12,8 +12,7 @@
  *   holds exactly one `requestRustInvoke` and one `applyReply`, the apply after the await, so each shim sends one call
  *   and applies one reply before it resolves (D-02). 89-17 and 89-19 add their shims as rows of this shape. A row can
  *   name another helper (`helper`): `callAndApplyFrame` applies a frame, and `callAndApplyFlag` (89-18, in
- *   `mirror/sessionShims.ts`) applies a per-app flag with `applyBridgeFailedReply`, and `callAndApplyMacArch` (89-19) is
- *   `callAndApply` for the channel whose `check` op answers a boolean.
+ *   `mirror/sessionShims.ts`) applies a per-app flag with `applyBridgeFailedReply`.
  * - push-shim (89-18): an exported async function in `mirror/sessionShims.ts` that makes exactly one `requestRustInvoke`
  *   call, naming exactly one `RUST_STEAMLIB_*` channel (the row's `channel`), and applies no reply: the owner's flag is
  *   read by the install poll, so there is nothing the mirror holds to update.
@@ -124,7 +123,8 @@ import * as ts from 'typescript'
 // 98.3-08 (2026-12-21): 296 -> 295, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 295.
 // 98.3-10 (2026-12-21): 295 -> 287, the Stop surface is deleted (the `kill` channel is native): `gamedetails/dispatch.ts`, `gameDetailsFlowRegistration.ts`,
 // `bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`, `sideloadrust/libraryShims.ts`, `enginewine/launch.ts`, `library/installPolling.ts` and the kill recorder's harness; measured 287.
-const BACKEND_FILES_FLOOR = 287
+// 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
+const BACKEND_FILES_FLOOR = 279
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const
@@ -158,11 +158,7 @@ interface ScheduleRow extends Omit<ShimRow, 'shape'> {
   /** Apply-shims and push-shims: the repo-relative non-test files (other than `file`) that call this export by name, exactly. */
   usedBy?: readonly string[]
   /** Apply-shims: the file's helper the one call goes through. `callAndApply` (an `{ rev, entry }` op) by default. */
-  helper?:
-    | 'callAndApply'
-    | 'callAndApplyFrame'
-    | 'callAndApplyFlag'
-    | 'callAndApplyMacArch'
+  helper?: 'callAndApply' | 'callAndApplyFrame' | 'callAndApplyFlag'
   /** The phase that deletes this row: an integer in 90..99, or an inserted decimal or later integer phase the roadmap declares. */
   deletedBy: number
 }
@@ -201,27 +197,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.5: a mirror whose readers are the boot wiring (`sidecar/bootstrap.ts`, `sidecar/handlers.ts`) and `steam/state.ts`; mirrors and the wiring that feeds them are 98.5
     deletedBy: 98.5
   },
-  // 89-15 (D-27): the two ack-less shell frames for the state that stays TS-side (the adoption page status and the i386
-  // recovery prompt). Each listener is deleted with the TS it feeds: 90.2 for both (90-03, D-07: `adoptionStatus.ts` and
-  // `adoptionWatch.ts` for the adoption status, `promptI386Recovery` in `library/macArch.ts` for the verdict).
-
-  // 90.2-14 (H7, D-07): the Mac arch verdict listener 90.2 -> 96. Its consumer, promptI386Recovery in library/macArch.ts,
-  // re-enters install (forceUninstall then install) once the router owns install, and the reinstall can route to the
-  // bottle (96), so the listener lives with the bottle install. The adoption state listener stays 90.2: its consumers
-  // (adoptionStatus.ts, adoptionWatch.ts) die and 90.2-25 retires the frame: Rust's steamlaunch slice handles the reading in
-  // process (`adoption::on_adoption_state`), and the listener and its row are deleted.
-  {
-    name: 'registerSteamMacArchVerdictListener',
-    file: `${MIRROR_DIR}/oneWayFrames.ts`,
-    shape: 'listener',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 96.3-18 (D-03, D-06): 96.4 -> 98. The bottled install is Rust's since 96.3-13, so "lives with the bottle install" no
-    // longer holds. The importer pass finds the boot registration (handlers.ts:406) and its consumer `promptI386Recovery`
-    // (library/macArch.ts:110, called only from oneWayFrames.ts:41), which reinstalls through `new SteamRouterGame(..)`
-    // (forceUninstall then install): the router, cut over in 98, is the last caller.
-    // 98-03 (2026-12-18): 98 -> 98.3: its consumer `promptI386Recovery` is the 32-bit reinstall prompt chain (`library/macArch.ts`), 98.3
-    deletedBy: 98.3
-  },
+  // 98.3-12 (2026-12-21): the `registerSteamMacArchVerdictListener` row (89-15, D-27) is deleted with `mirror/oneWayFrames.ts`:
+  // the 32-bit offer is the shell's (98.3-11). The other 89-15 listener, the adoption state one, went in 90.2-25.
   // 89-16 (D-01, D-02, D-10): the install and resume field groups' TS writers are typed async shims over the owner. Each
   // sends one call and applies the `{ rev, entry }` reply to the mirror before it resolves. 90-03 (D-07): each is deleted
   // in the phase that ports its last TS caller (resume 90.1, install clear 90.2 `games.ts`, bridge installed (deleted 95.2-16, the Rust
@@ -308,29 +285,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // retired in 95.3-20.
   // 98.2-22 (2026-12-20): the `getLastKnownSteamUpdateState` row is deleted with `mirror/updateShims.ts`. Its last
   // production reader, `autoUpdateAttempts.ts`, went with the TS auto-update (the attempt record is the shell's).
-  // 89-19 (D-04, D-28): the Mac arch group. `check` answers whether the Mach-O probe is needed, `verdict` and `seedKnownFix`
-  // answer the entry they left (`callAndApplyMacArch`, an `applyReply`). Rust sends the `steamMacArchVerdict` frame the i386
-  // prompt starts from (the listener, 89-15), so `verifyMacArchGroundTruth` never prompts. 90-03 (D-07): its callers
-  // `library/macArch.ts` and `macArchKnownFix.ts` are 90.2.
-  {
-    name: 'steamlibMacArch',
-    file: LIBRARY_SHIMS,
-    shape: 'apply-shim',
-    helper: 'callAndApplyMacArch',
-    channel: 'RUST_STEAMLIB_MAC_ARCH',
-    usedBy: [
-      'src/backend/storeManagers/steam/library/macArch.ts',
-      'src/backend/storeManagers/steam/macArchKnownFix.ts'
-    ],
-    // 90.2-14 (H7, D-07): 90.2 -> 96, with registerSteamMacArchVerdictListener. library/macArch.ts is the listener's
-    // consumer (96), and macArchKnownFix.ts is imported by the dying gameEligibility.ts and gameMetadata.ts and by
-    // oneWayFrames.ts (the listener, 96).
-    // 96.3-18 (D-03, D-06): 96.4 -> 98, with registerSteamMacArchVerdictListener. The importer pass finds macArch.ts (whose
-    // `promptI386Recovery` reinstalls through the router, and whose `verifyMacArchGroundTruth` installReconcile.ts calls) and
-    // macArchKnownFix.ts (router/memberReads.ts, a 98 row's file) as the callers: the router (98) is the last.
-    // 98-03 (2026-12-18): 98 -> 98.3: callers `library/macArch.ts` (the 32-bit reinstall prompts) and `macArchKnownFix.ts`, 98.3
-    deletedBy: 98.3
-  },
+  // 98.3-12 (2026-12-21): the `steamlibMacArch` row (89-19) is deleted with its shim: `library/macArch.ts` and
+  // `macArchKnownFix.ts`, its two callers, are deleted (the probe, the verdict and the known-fix seed are Rust's).
   // The per-session join tables (D-05): which installs and launches are in flight in this process. Rust holds the
   // owner's own flags; these join the TS install and launch flows to them until their TS moves. 90-03 (D-07): CENSUS
   // DIFFERENCE from the planning table (90.1): `nativeInstallsInFlight` is also read and written by `games.ts` and
@@ -574,8 +530,7 @@ const calleeNames = (root: ts.Node): string[] =>
 const APPLY_CALL = {
   callAndApply: 'applyReply',
   callAndApplyFrame: 'applyFrame',
-  callAndApplyFlag: 'applyBridgeFailedReply',
-  callAndApplyMacArch: 'applyReply'
+  callAndApplyFlag: 'applyBridgeFailedReply'
 } as const
 const APPLY_CALLS: ReadonlySet<string> = new Set(Object.values(APPLY_CALL))
 
@@ -743,12 +698,13 @@ describe('steamLibShimSchedule', () => {
   // three remain and the floor is nine. 90.2-14 (H7): `isDelegatedInstallPolling` is split out of `startInstallPolling`'s
   // file as its own row, so four.
   // 90.2-25: the adoption-state listener and startInstallPolling are deleted with their consumers, so one listener and
-  // three poll controls are left.
-  it('holds the rows 89-15 schedules: the mirror, one listener, three join tables and the one surviving poll control', () => {
+  // three poll controls are left. 98.3-12: the verdict listener is deleted too, so no listener row and a floor of eight.
+  it('holds the rows 89-15 schedules: the mirror, no listener, one join table and the one surviving poll control', () => {
     const count = (shape: Shape) =>
       SCHEDULE.filter((r) => r.shape === shape).length
     expect(count('view')).toBe(1)
-    expect(count('listener')).toBe(1)
+    // 98.3-12 (2026-12-21): 1 -> 0, the Mac arch verdict listener is deleted with its frame.
+    expect(count('listener')).toBe(0)
     // Two join tables. 96.2-22 deleted `bridgeLaunchBottles` with its last reader and writer (four became three); 97.3-13
     // deleted `bottleSettles` (the early cancel of the exit settle) with the head's launch gate (three became two);
     // the 97.3 review (CR-61) deleted `bridgeLaunchesInFlight` with its last reader (two became one).
@@ -758,7 +714,8 @@ describe('steamLibShimSchedule', () => {
       // 98.2-20 (2026-12-20): 3 -> 2, `readRunningAppId` is deleted with moveNative.ts.
       // 98.3-10 (2026-12-21): 2 -> 1, `isDelegatedInstallPolling` is deleted with the TS Stop.
     ).toHaveLength(1)
-    expect(SCHEDULE.length).toBeGreaterThanOrEqual(9)
+    // 98.3-12 (2026-12-21): 9 -> 7, the listener and Mac arch shim rows are deleted; the schedule holds seven.
+    expect(SCHEDULE.length).toBeGreaterThanOrEqual(7)
   })
 
   // One loop per check rather than `it.each`, so an empty list does not trip jest's empty-table refusal.
@@ -821,7 +778,6 @@ describe('steamLibShimSchedule', () => {
     expect(rows.map((r) => r.name).sort()).toEqual([
       'steamlibBridgeFailed',
       'steamlibInstallClear',
-      'steamlibMacArch',
       'steamlibUninstallObserve'
     ])
     // 2026-12-10 (95.3-18): steamlibUpdateInvalidate is deleted (95.3-17 removed its last caller; the channel retires in 95.3-20).
@@ -834,10 +790,8 @@ describe('steamLibShimSchedule', () => {
       // reconcile collaborator (ruling 7, 101).
       // 98-03: 98 -> 98.3, the router's forceUninstall is last called by the 32-bit reinstall in `library/macArch.ts`.
       steamlibInstallClear: 98.3,
-      // 96.3-18: the i386 listener's consumer reinstalls through the router (98), so the listener, its mac arch shim and the
-      // uninstall observe (`pollUninstallOnce`, whose one caller is the router's install pre-step) are 98 rows.
-      // 98-03: 98 -> 98.3 for both: the 32-bit reinstall prompts and the bridge install route's pre-step.
-      steamlibMacArch: 98.3,
+      // 96.3-18: the uninstall observe (`pollUninstallOnce`, whose one caller is the router's install pre-step) is a 98 row.
+      // 98-03: 98 -> 98.3, the bridge install route's pre-step. 98.3-12: the mac arch shim's row is deleted.
       // 98.2-20 (2026-12-20): `steamlibReconcile` is deleted with installReconcile.ts (the diff's callers are Rust's).
       steamlibUninstallObserve: 98.3
     })
@@ -854,20 +808,8 @@ describe('steamLibShimSchedule', () => {
     })
   })
 
-  it('every update and Mac arch shim has a schedule row with its re-scheduled deletedBy (89-19, re-scheduled 90-03 and 90.1-03, D-07)', () => {
-    // 90.1-26 (2026-12-04): observe, set-estimate and needs-PICS are deleted with updateDetection.ts.
-    // 2026-12-10 (95.3-18): invalidate is deleted with its shim (95.3-17 removed its last caller).
-    const expected: Record<string, number> = {
-      // 90.2-14 (H7): with the i386 recovery listener, 96. 96.3-18: its consumer reinstalls through the router, 98.
-      // 98-03 (2026-12-18): 98 -> 98.3, the 32-bit reinstall prompts.
-      steamlibMacArch: 98.3
-    }
-    for (const [name, deletedBy] of Object.entries(expected)) {
-      const row = SCHEDULE.find((r) => r.name === name)
-      expect({ name, deletedBy: row?.deletedBy }).toEqual({ name, deletedBy })
-    }
-  })
-
+  // 98.3-12 (2026-12-21): the "every update and Mac arch shim has a row" case is deleted with `steamlibMacArch`, the last
+  // shim it listed (observe, set-estimate and needs-PICS went in 90.1-26, invalidate in 95.3-18).
   it('the two surviving poll controls keep the phase of their last TS caller (re-scheduled 90-03, re-checked 90.1-03 and 90.2-14, D-07; startUninstallPolling deleted 90.1-24, startInstallPolling 90.2-25)', () => {
     const rows = SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({

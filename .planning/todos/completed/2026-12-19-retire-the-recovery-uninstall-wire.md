@@ -24,3 +24,8 @@ directly. In the same change delete:
 - its arm in `src-tauri/src/rust_dispatch.rs` and `rpc_app_uninstall`, `app_uninstall_over` and
   `app_uninstall_request` in `src-tauri/src/uninstall_native.rs`, with their tests;
 - the count pins the three channel censuses moved for it (dated 98.2-10).
+
+## Closed
+
+Closed by plan 98.3-12 (2026-12-21): the TS 32-bit recovery is deleted and the `app_uninstall` wire is retired on both sides.
+`uninstall_in_process` stays; the shell's 32-bit offer uses it.

@@ -33,7 +33,6 @@ import type { GogRuntime } from 'backend/storeManagers/gog/gogRuntime'
 import type { LegendaryRuntime } from 'backend/storeManagers/legendary/legendaryRuntime'
 import type { NileRuntime } from 'backend/storeManagers/nile/nileRuntime'
 import type { AppRuntime } from 'backend/appRuntime'
-import type { MiscRuntime } from 'backend/miscRuntime'
 import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
 import type { WineWindowRaiser } from 'backend/launchrust/raise'
 import type { SteamInstallRuntime } from 'backend/storeManagers/steam/steamInstallRuntime'
@@ -159,8 +158,6 @@ export interface ManagerDeps {
   aborts: AbortRegistry
   /** The boot-owned app runtime: event bus, frontend-ready flag, launch single-flight, image fetches, CrossOver index, overlay installs (66.4-17). */
   appRuntime: AppRuntime
-  /** The boot-owned misc runtime: metadata-override push, Mac arch prompt chain, ITAD rate-limit gate (66.4-18, 47). */
-  miscRuntime: MiscRuntime
   /** The boot-owned Wine window raiser: its raise timers run on the boot clock (66.4-13). */
   windowRaiser: WineWindowRaiser
   /** The boot-owned Steam sign-in session and auth-unlock state (D-66.3-13). */
@@ -267,8 +264,6 @@ export interface BootServices {
   aborts: AbortRegistry
   /** Built by the 'app-runtime' boot step, after 'abort-registry' and before 'store-managers' (66.4-17). */
   appRuntime: AppRuntime
-  /** Built by the 'misc-runtime' boot step, right after 'app-runtime' (66.4-18). */
-  miscRuntime: MiscRuntime
   /** The boot-owned Wine window raiser: its raise timers run on the boot clock (66.4-13). */
   windowRaiser: WineWindowRaiser
   /** Built by the 'steam-session-state' boot step, before 'store-managers' (D-66.3-13). */

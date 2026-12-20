@@ -1203,7 +1203,8 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  * launch settings, tracked kill, `engineKeyFor`) and the steam library schedule (the delegated-install poll read), with the
  * TS Stop; measured 150.
  */
-const PHASE_97_ROWS_FLOOR = 150
+// 98.3-12 (2026-12-21): 150 -> 148, the TS 32-bit recovery is deleted with its tests; measured 148.
+const PHASE_97_ROWS_FLOOR = 148
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

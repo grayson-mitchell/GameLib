@@ -21,7 +21,6 @@ import { createTestStoreRoot } from './testStoreRoot'
 import { createFakeClock } from './fakeClock'
 import { createTestOnlineMonitor } from './testOnlineMonitor'
 import { createTestAppRuntime } from './testAppRuntime'
-import { createTestMiscRuntime } from './testMiscRuntime'
 import { createTestSteamLaunchRuntime } from './testSteamLaunchRuntime'
 import { createTestGogRuntime } from './testGogRuntime'
 import {
@@ -215,7 +214,6 @@ export function createTestServices(
     infoCaches: overrides.infoCaches ?? createTestInfoCaches(),
     aborts: overrides.aborts ?? createTestAbortRegistry(),
     appRuntime: overrides.appRuntime ?? createTestAppRuntime(),
-    miscRuntime: overrides.miscRuntime ?? createTestMiscRuntime(),
     windowRaiser: overrides.windowRaiser ?? createTestWindowRaiser(),
     steamSession: overrides.steamSession ?? createTestSteamSession(),
     steamBottle:
@@ -291,7 +289,6 @@ export function createTestManagerDeps(
     infoCaches: overrides.infoCaches ?? createTestInfoCaches(),
     aborts: overrides.aborts ?? createTestAbortRegistry(),
     appRuntime: overrides.appRuntime ?? createTestAppRuntime(),
-    miscRuntime: overrides.miscRuntime ?? createTestMiscRuntime(),
     windowRaiser: overrides.windowRaiser ?? createTestWindowRaiser(),
     steamSession: overrides.steamSession ?? createTestSteamSession(),
     steamBottle:

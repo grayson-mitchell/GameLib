@@ -30,7 +30,6 @@ export type ManagerDepsSource = Pick<
   | 'infoCaches'
   | 'aborts'
   | 'appRuntime'
-  | 'miscRuntime'
   | 'windowRaiser'
   | 'steamSession'
   | 'steamBottle'
@@ -71,7 +70,6 @@ export function managerDepsFromServices(
     infoCaches: source.infoCaches,
     aborts: source.aborts,
     appRuntime: source.appRuntime,
-    miscRuntime: source.miscRuntime,
     windowRaiser: source.windowRaiser,
     steamSession: source.steamSession,
     steamBottle: source.steamBottle,

@@ -47,7 +47,6 @@ export interface CreateStoreManagersDeps {
   infoCaches: ManagerDeps['infoCaches']
   aborts: ManagerDeps['aborts']
   appRuntime: ManagerDeps['appRuntime']
-  miscRuntime: ManagerDeps['miscRuntime']
   windowRaiser: ManagerDeps['windowRaiser']
   steamUser: ManagerDeps['steamUser']
   loginWindowSeam: ManagerDeps['loginWindowSeam']
@@ -97,7 +96,6 @@ export function createStoreManagers(
     infoCaches: deps.infoCaches,
     aborts: deps.aborts,
     appRuntime: deps.appRuntime,
-    miscRuntime: deps.miscRuntime,
     windowRaiser: deps.windowRaiser,
     steamUser: deps.steamUser,
     loginWindowSeam: deps.loginWindowSeam

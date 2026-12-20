@@ -59,18 +59,13 @@ import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
 import { registerWineReleasesListener } from './wineReleasesListener'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
-import { registerSteamMacArchVerdictListener } from 'backend/storeManagers/steam/mirror/oneWayFrames'
 import {
   registerSteamCredentialsMissingListener,
   registerSteamLeaseDropListener
 } from 'backend/storeManagers/steam/session/signInFrames'
 import { registerRunnerOutputListener } from 'backend/launchrust/runner'
 import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/mirror/LegendaryLibraryMirror'
-import { registerLegendaryMacArchVerdictListener } from 'backend/storeManagers/legendary/mirror/oneWayFrames'
-import {
-  registerGogLibraryChangedListener,
-  registerGogMacArchVerdictListener
-} from 'backend/storeManagers/gog/mirror/oneWayFrames'
+import { registerGogLibraryChangedListener } from 'backend/storeManagers/gog/mirror/oneWayFrames'
 import { registerNileLibraryChangedListener } from 'backend/storeManagers/nile/mirror/oneWayFrames'
 import { managerDepsFromServices } from '../services/managerDeps'
 import { registerStoreWriteHandlers } from './storeWriteHandlers'
@@ -166,11 +161,6 @@ export function registerHandlers(deps: {
     ipc,
     () => deps.services.steamSession.libraryState.library
   )
-  // The ack-less frame Rust's steam poll sink sends for the state that stays TS-side (89-15, D-27); the adoption reading
-  // is Rust's since 90.2-25. Built per frame: ManagerDeps is assembled from services at call time.
-  registerSteamMacArchVerdictListener(ipc, () =>
-    managerDepsFromServices(deps.services)
-  )
   // A Steam sign-in changed in Rust (90-15, P-10): the shell's sign-in owner notes it and applies any verdict (92.3-14) and still
   // forwards it, and the TypeScript Steam session drops its leases on a sign-out. Built per frame: ManagerDeps is assembled from
   // services at call time. Both Steam listeners leave in Phase 98 with the TypeScript Steam session shim and config store.
@@ -203,16 +193,6 @@ export function registerHandlers(deps: {
   registerNileLibraryChangedListener(
     ipc,
     () => deps.services.nileRuntime.mirror
-  )
-  // The Rust GOG boot's hand-off (92.1-11, D-17): a 32-bit native Mac title goes to the Windows-reinstall offer, on the prompt
-  // chain the Epic one shares. Built per frame, as the Epic one is; registered once; it creates no timer or handle.
-  registerGogMacArchVerdictListener(ipc, () =>
-    managerDepsFromServices(deps.services)
-  )
-  // 91.2-08, D-48 bits32: Rust's sweep tells the TS prompt queue about a 32-bit Mac Epic title. Built per frame (ManagerDeps is
-  // assembled from services at call time); registered once; it creates no timer or handle.
-  registerLegendaryMacArchVerdictListener(ipc, () =>
-    managerDepsFromServices(deps.services)
   )
   // The ctrl+q/k/j/l hotkey channel moved unchanged to the app shell (94 D-27) and goes with the quit path in Phase 98.
   // The shortcut channels are native since 98.1-15.

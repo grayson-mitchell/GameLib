@@ -126,7 +126,8 @@ function violations(
 // 98.3-07 (2026-12-21): 219 -> 218, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 218.
 // 98.3-08 (2026-12-21): 218 -> 217, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 217.
 // 98.3-10 (2026-12-21): 217 -> 209, the TS Stop surface and its recorder are deleted with their tests (`kill` is native); measured 209.
-const BACKEND_FILES_FLOOR = 209
+// 98.3-12 (2026-12-21): 209 -> 202, the TS 32-bit recovery is deleted with its tests; measured 202.
+const BACKEND_FILES_FLOOR = 202
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

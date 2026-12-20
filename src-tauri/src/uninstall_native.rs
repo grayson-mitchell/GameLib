@@ -40,7 +40,7 @@ use gamelib_safety::wire::{Item, Known, Outcome, RemoveReply, Reply};
 use gamelib_shortcuts::game::{ShortcutGame, ShortcutSettings};
 use serde_json::{json, Map, Value};
 
-use crate::game_native::{app_name_arg, parse_get_game_info, ProdReads, RunnerReads};
+use crate::game_native::{parse_get_game_info, ProdReads, RunnerReads};
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::safety_dispatch::{
     census_all, census_over, inject_census_over, titles_over, CensusStores,
@@ -673,67 +673,6 @@ where
 /// `uninstall`: the renderer's Uninstall (98.2-11). It resolves once the whole body has run.
 pub(crate) fn uninstall(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move { uninstall_channel(&args, uninstall_in_process).await })
-}
-
-// ---------------------------------------------------------------------------------------------
-// The recovery wire (temporary, 98.3 retires it)
-// ---------------------------------------------------------------------------------------------
-
-/// The members of the one `app_uninstall` object; any other is refused.
-const APP_UNINSTALL_MEMBERS: [&str; 4] = [
-    "appName",
-    "runner",
-    "shouldRemovePrefix",
-    "shouldRemoveSetting",
-];
-
-/// The request of an `app_uninstall` call, decoded as strictly as the renderer's `uninstall` (T-98.2-26, review IN-02):
-/// exactly one object with exactly those members, and a plain app name of 1 to 4096 UTF-16 units. Anything else is the
-/// fixed `app_uninstall:bad-args`. The generated decoder alone ignores extra arguments and unknown keys.
-fn app_uninstall_request(args: &[Value]) -> Result<UninstallRequest, String> {
-    let bad = || "app_uninstall:bad-args".to_string();
-    let [Value::Object(object)] = args else {
-        return Err(bad());
-    };
-    if object
-        .keys()
-        .any(|key| !APP_UNINSTALL_MEMBERS.contains(&key.as_str()))
-    {
-        return Err(bad());
-    }
-    let name = app_name_arg(object.get("appName")).map_err(|_| bad())?;
-    if !is_plain_app_name(&name) {
-        return Err(bad());
-    }
-    let args = AppUninstallArgs::from_args(args)?;
-    Ok(UninstallRequest {
-        app_name: args.app_name,
-        runner: match args.runner {
-            AppUninstallArgsRunner::Gog => Runner::Gog,
-            AppUninstallArgsRunner::Legendary => Runner::Legendary,
-            AppUninstallArgsRunner::Nile => Runner::Nile,
-            AppUninstallArgsRunner::Sideload => Runner::Sideload,
-            AppUninstallArgsRunner::Steam => Runner::Steam,
-        },
-        should_remove_prefix: args.should_remove_prefix,
-        should_remove_setting: args.should_remove_setting,
-    })
-}
-
-fn app_uninstall_over(
-    args: &[Value],
-    run: impl FnOnce(UninstallRequest) -> Result<(), String>,
-) -> Result<Value, String> {
-    run(app_uninstall_request(args)?)?;
-    Ok(Value::Null)
-}
-
-/// `app_uninstall`: the macOS 32-bit recovery flow's uninstall (`backend/macArch/recovery.ts`), answered `null` once the
-/// body has finished. It runs on the `rustInvoke` call's own thread, which is not a runtime thread.
-pub(crate) fn rpc_app_uninstall(args: &[Value]) -> Result<Value, String> {
-    app_uninstall_over(args, |request| {
-        tauri::async_runtime::block_on(uninstall_in_process(request))
-    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1418,77 +1357,6 @@ mod tests {
         );
         assert!(rig.shell.called("legendary_uninstall").is_empty());
         assert!(rig.statuses().is_empty());
-    }
-
-    #[test]
-    fn uninstall_native_the_recovery_wire_refuses_a_malformed_request_and_runs_nothing() {
-        let whole = json!({
-            "appName": "g1", "runner": "gog",
-            "shouldRemovePrefix": false, "shouldRemoveSetting": false
-        });
-        let without = |field: &str| {
-            let mut request = whole.clone();
-            request.as_object_mut().unwrap().remove(field);
-            request
-        };
-        let mut unknown_runner = whole.clone();
-        unknown_runner["runner"] = json!("itch");
-        let with = |field: &str, value: Value| {
-            let mut request = whole.clone();
-            request[field] = value;
-            vec![request]
-        };
-        for args in [
-            // T-98.2-26: one object with these four members and nothing else.
-            vec![whole.clone(), json!("again")],
-            with("trustRoot", json!("/")),
-            // IN-02: the app name the renderer's channel refuses is refused here too.
-            with("appName", json!("")),
-            with("appName", json!("a/b")),
-            with("appName", json!("a\\b")),
-            with("appName", json!("a\0b")),
-            with("appName", json!(".")),
-            with("appName", json!("..")),
-            with("appName", json!("a".repeat(4097))),
-            vec![],
-            vec![json!("g1")],
-            vec![unknown_runner],
-            vec![without("appName")],
-            vec![without("runner")],
-            vec![without("shouldRemovePrefix")],
-            vec![without("shouldRemoveSetting")],
-        ] {
-            assert_eq!(
-                app_uninstall_over(&args, |_| panic!("a malformed request ran")),
-                Err("app_uninstall:bad-args".to_string()),
-                "{args:?}"
-            );
-            assert_eq!(
-                rpc_app_uninstall(&args),
-                Err("app_uninstall:bad-args".to_string())
-            );
-        }
-    }
-
-    #[test]
-    fn uninstall_native_the_recovery_wire_runs_the_body_once_and_answers_null() {
-        let args = [json!({
-            "appName": "g1", "runner": "gog",
-            "shouldRemovePrefix": true, "shouldRemoveSetting": false
-        })];
-        let mut ran = None;
-        let answer = app_uninstall_over(&args, |request| {
-            ran = Some(request);
-            Ok(())
-        });
-        assert_eq!(answer, Ok(Value::Null));
-        let ran = ran.expect("the body ran");
-        assert_eq!(ran.app_name, "g1");
-        assert_eq!(ran.runner, Runner::Gog);
-        assert!(ran.should_remove_prefix);
-        assert!(!ran.should_remove_setting);
-        // Without an installed engine context the production body refuses before anything runs.
-        assert_eq!(rpc_app_uninstall(&args), Err(NOT_READY.to_string()));
     }
 
     #[test]

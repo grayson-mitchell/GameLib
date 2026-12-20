@@ -193,33 +193,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [libraryFrame({ removed: Array(20001).fill('1') })]
     ]
   },
-  // 89-15 (D-27): the Mach-O arch verdict, ack-less
-  steamMacArchVerdict: {
-    valid: [
-      [{ appId: '220', verdict: '32' }],
-      [{ appId: '220', verdict: '64' }]
-    ],
-    invalid: [
-      [],
-      [{ appId: '220' }],
-      [{ appId: '220', verdict: '16' }],
-      [{ appId: '', verdict: '32' }],
-      [{ appId: '220', verdict: '32', extra: 1 }]
-    ]
-  },
-  // 91.2-08 (D-48 bits32): a 32-bit native Mac Epic title, ack-less; only '32' is ever sent
-  legendaryMacArchVerdict: {
-    valid: [[{ appName: 'Fortnite', verdict: '32' }]],
-    invalid: [
-      [],
-      [{ appName: 'Fortnite' }],
-      [{ appName: 'Fortnite', verdict: '64' }],
-      [{ appName: 'Fortnite', verdict: '16' }],
-      [{ appName: '', verdict: '32' }],
-      [{ appName: 'Fortnite', verdict: '32', extra: 1 }],
-      [{ appName: 'Fortnite', verdict: '32' }, 1]
-    ]
-  },
   // 90-14 (P-10): a Steam sign-in change from the Rust services, ack-less; a verdict carries its outcome, no other kind does
   steamSignInChanged: {
     valid: [
@@ -481,19 +454,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [nileLibraryFrame(), 1]
     ]
   },
-  // 92.1-11 (D-17): a native Mac GOG title settled on a 32-bit verdict; only the name is sent
-  gogMacArchVerdict: {
-    valid: [[{ appName: '1207658930' }]],
-    invalid: [
-      [],
-      [{}],
-      [{ appName: '' }],
-      [{ appName: 'a'.repeat(257) }],
-      [{ appName: '1207658930', verdict: '32' }],
-      [{ appName: 1207658930 }],
-      [{ appName: '1207658930' }, 1]
-    ]
-  },
   // 85-10 store_dispatch.rs send_mirror_event: one answer per sidecar store frame
   storeMirrorEvent: {
     valid: [
@@ -564,14 +524,12 @@ describe('sidecarInternal schemas', () => {
   // 98.2-01 (2026-12-19): 20 -> 19, the manager-hook channel is retired.
   // 98.2-07 (2026-12-19): 19 -> 18, the tray's runner lookup channel is retired.
   // 98.2-17 (2026-12-20): 18 -> 17, the window-focus frame is retired (the reconcile is the shell's).
-  it('registers the seventeen channels with the right kind and caller', () => {
+  it('registers the twelve channels with the right kind and caller', () => {
     const shell = [
       'health',
       'handleProtocolUrl',
       'storeMirrorEvent',
       'steamLibraryChanged',
-      'steamMacArchVerdict',
-      'legendaryMacArchVerdict',
       'steamSignInChanged',
       'steamCredentialsMissingChanged',
       'connectivityMirror',
@@ -579,7 +537,6 @@ describe('sidecarInternal schemas', () => {
       'runnerSpawned',
       'legendaryLibraryChanged',
       'gogLibraryChanged',
-      'gogMacArchVerdict',
       'nileLibraryChanged'
     ]
     for (const k of Object.keys(sidecarInternalInvokeArgs)) {
@@ -616,10 +573,11 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-17 (93-22): 26 -> 20, the four progress frames and the two awaiting-user frames are deleted (the install stall
     // watchdog is Rust and reads the in-process install observer).
     // 2026-12-21 (98.3-07): 17 -> 15, downloadsBridgeRun and downloadsBridgeCancel are deleted with the hand-off.
+    // 2026-12-21 (98.3-12): 15 -> 12, the three Mac arch verdict frames are deleted (the 32-bit offer is the shell's).
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(15) // 17 -> 15, 98.3-07 (2026-12-21): the two hand-off frames are deleted; 18 -> 17, 98.2-17 (2026-12-20): `shellWindowFocused` is deleted; 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
+    ).toBe(12) // 15 -> 12, 98.3-12 (2026-12-21): the three Mac arch verdict frames are deleted; 17 -> 15, 98.3-07 (2026-12-21): the two hand-off frames are deleted; 18 -> 17, 98.2-17 (2026-12-20): `shellWindowFocused` is deleted; 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
   })
 
   it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {
