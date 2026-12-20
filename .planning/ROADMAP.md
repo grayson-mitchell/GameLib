@@ -1568,7 +1568,7 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 **Goal:** Fix the Steam behaviour quirks that the Rust ports carried over from the old TypeScript, and settle the two that need a behaviour decision. Fix each in the Rust code with its golden case re-recorded; first check it is still real, and close the ones that are not.
 **Requirements**: TBD
 **Depends on:** Phase 90
-**Plans:** 8/13 plans executed
+**Plans:** 10/13 plans executed
 
 Source todos (`.planning/todos/pending/`):
 
@@ -1587,8 +1587,8 @@ Plans:
 - [x] 90.5-08-PLAN.md — Enrich: the metadata write rolled back by compare-and-set when the library apply does not land
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 90.5-09-PLAN.md — Route: the scan-miss answer names only uncovered symbols, a missing install_path gets its own refusal, the opt-in DLC edges pinned; two stale route todos closed (D-03)
-- [ ] 90.5-10-PLAN.md — D-07 Rust, part 1: the early-exit follow pushes offer-play at the grace, or at the window end for a declared launcher (D-10), for Mac-native games only (D-08)
+- [x] 90.5-09-PLAN.md — Route: the scan-miss answer names only uncovered symbols, a missing install_path gets its own refusal, the opt-in DLC edges pinned; two stale route todos closed (D-03)
+- [x] 90.5-10-PLAN.md — D-07 Rust, part 1: the early-exit follow pushes offer-play at the grace, or at the window end for a declared launcher (D-10), for Mac-native games only (D-08)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 90.5-11-PLAN.md — D-07 frontend: the early-exit dialog store, routing and dialog (D-09) with its copy (after 90.5-10 and 90.5-09)
