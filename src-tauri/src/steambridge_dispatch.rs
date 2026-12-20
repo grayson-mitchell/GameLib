@@ -75,7 +75,7 @@ fn built_bridge_shim(app: &AppHandle, file: &str) -> PathBuf {
 }
 
 /// The context over `home` and the two built shim paths. Pure: no file is touched and nothing is read.
-fn bridge_ctx(home: &Path, built_shim86: PathBuf, built_shim64: PathBuf) -> BridgeCtx {
+pub(crate) fn bridge_ctx(home: &Path, built_shim86: PathBuf, built_shim64: PathBuf) -> BridgeCtx {
     BridgeCtx {
         store: Arc::new(OwnerBridgeStore),
         paths: BridgePaths {
@@ -249,7 +249,7 @@ pub(crate) fn maintenance_depot_port() -> SteaminstallMaintenance {
 /// does nothing until an op uses it, no file is touched and nothing is read. The depot ports and the copies read
 /// the shell's per-call `op_ctx` (the profile-language catalog), never the boot context, so a classified depot
 /// failure and every rendered copy are in the user's language wherever the op was started.
-fn maintenance_ctx() -> MaintenanceCtx {
+pub(crate) fn maintenance_ctx() -> MaintenanceCtx {
     MaintenanceCtx {
         depot: Arc::new(maintenance_depot_port()),
         library: Arc::new(OwnerMaintenanceLibrary),
@@ -267,7 +267,7 @@ fn maintenance_ctx() -> MaintenanceCtx {
 /// nothing until the install op uses it, no file is touched and nothing is read. The depot install runs over the
 /// shell's per-call install-crate context (the profile-language catalog) and its settings read at the call, the steampoll ops by name, the
 /// owner's library, the bridge crate's own resolve, place and redist steps, and the engine's removal.
-fn install_ctx(
+pub(crate) fn install_ctx(
     frontend: Arc<dyn Frontend>,
     notifier: Arc<dyn Notifier>,
     home: &Path,
@@ -1254,7 +1254,7 @@ impl gamelib_steambridge::bottled::BottledLibrary for ShellBottledLibrary {
 /// What `getFactoryDefaults()` reads from process state the engine context does not carry (the same facts the Epic
 /// path reads). The Steam root is left unset: the bottle's wine launch reads `winePrefix`, `wineVersion` and the
 /// launch settings, none of which depends on it, and discovering it would be boot work for nothing.
-fn bottled_settings_facts() -> gamelib_engine::config::SettingsFacts {
+pub(crate) fn bottled_settings_facts() -> gamelib_engine::config::SettingsFacts {
     gamelib_engine::config::SettingsFacts {
         is_flatpak: std::env::var("FLATPAK_ID").is_ok_and(|value| !value.is_empty()),
         steam_root_default: None,
@@ -2375,6 +2375,8 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
         ),
     }
     let maintenance = gamelib_steambridge::maintenance::install(Arc::new(maintenance_ctx()));
+    // 98.3-06: the bridge orchestrator over the contexts installed here. Pure: handles only.
+    crate::bridge_orchestrator::install_orchestrator(Path::new(&home), user_data);
     shell_eprintln!(
         "[shell] steambridge maintenance: {}",
         if maintenance {
