@@ -402,9 +402,8 @@ pub fn log_prefix_updated(ctx: &GogCtx, crossover_bottle: bool) {
 ///   warning names the category and the launch continues to the game.
 /// - This future was dropped mid-setup (GameLib quits): the mark is taken back on drop.
 /// - The setup returned after shutdown began, whatever it answered: the mark is taken back, [`GogCtx::failed_setups`] is
-///   neither read nor written and the answer passes through. The drop is not the only way a quit reaches this hook: GOG's
-///   production `run_wine_command` drops the command's result, so a step the quit cut short can answer `Ok`, and a cut-short
-///   prefix check answers `Step`.
+///   neither read nor written and the answer passes through. The drop is not the only way a quit reaches this hook: a
+///   Wine step ([`crate::setup::wine_step_answer`]) or a prefix check the quit cut short answers `Step`.
 pub async fn prefix_updated_hook(
     ctx: &GogCtx,
     steps: &dyn SetupSteps,

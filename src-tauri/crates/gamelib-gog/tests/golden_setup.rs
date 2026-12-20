@@ -21,7 +21,8 @@
 //! recorded ones is its own test ([`golden_setup_keys_are_the_recorded_keys_and_all_ship`]).
 //!
 //! **Deltas** (`golden/install/deltas.json`): `gog-setup-bus-events-are-observer-calls` (the awaiting-user wait is a
-//! sidecar frame, not an event on the app's bus, and the frames are compared here, true then false on every path), and
+//! sidecar frame, not an event on the app's bus, and the frames are compared here, true then false on every path),
+//! `gog-setup-wine-step-not-run-is-a-failed-step` (a Wine step that did not run or finish fails the setup), and
 //! the replay-side facts that are not behaviour: `EngineUi::notify` cannot throw, so the case whose notification threw
 //! runs with no notification surface, which the TS reads as the same warning; the recording's `type` and `cancelId` of
 //! a dialog are the native box's, which the question seam does not carry.
@@ -1384,6 +1385,17 @@ fn golden_setup_deltas_json_names_the_redist_abort_delta() {
         deltas["gog-update-abort-answers-abort"].is_string(),
         "the game update's delta stays"
     );
+}
+
+/// `golden/install/deltas.json` names the failed Wine step delta with its reason.
+#[test]
+fn golden_setup_deltas_json_names_the_failed_wine_step_delta() {
+    let text = std::fs::read_to_string(golden_dir("install").join("deltas.json")).unwrap();
+    let deltas: Value = serde_json::from_str(&text).unwrap();
+    let reason = deltas["gog-setup-wine-step-not-run-is-a-failed-step"]
+        .as_str()
+        .expect("the failed Wine step delta is named");
+    assert!(reason.len() > 80, "the reason says why: {reason:?}");
 }
 
 /// Every golden case this file compares, in one count against the floor.
