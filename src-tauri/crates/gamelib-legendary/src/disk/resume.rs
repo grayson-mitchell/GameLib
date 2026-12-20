@@ -73,4 +73,35 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         assert_eq!(remove_resume_file(&paths(root.path()), "app"), Ok(false));
     }
+
+    #[test]
+    fn an_unsafe_app_name_names_no_file_and_removes_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = paths(root.path());
+        std::fs::create_dir_all(paths.config_dir.join("tmp")).unwrap();
+        // Where `tmp/../x.resume` would land.
+        let sentinel = paths.config_dir.join("x.resume");
+        std::fs::write(&sentinel, b"x").unwrap();
+        for name in ["", "../x", "a/b", "a\\b", "a\0b"] {
+            assert_eq!(resume_file(&paths, name), None, "{name:?}");
+            assert_eq!(
+                remove_resume_file(&paths, name),
+                Err("unsafe-app-name".to_owned()),
+                "{name:?}"
+            );
+        }
+        assert!(sentinel.exists());
+    }
+
+    #[test]
+    fn a_removal_that_fails_answers_a_fixed_category_without_a_path() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = paths(root.path());
+        let directory = paths.config_dir.join("tmp").join("app.resume");
+        std::fs::create_dir_all(&directory).unwrap();
+        let category = remove_resume_file(&paths, "app").unwrap_err();
+        assert!(!category.is_empty());
+        assert!(!category.contains(&*root.path().to_string_lossy()));
+        assert!(directory.is_dir());
+    }
 }
