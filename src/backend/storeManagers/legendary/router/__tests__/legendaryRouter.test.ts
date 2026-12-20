@@ -351,7 +351,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 305 -> 301 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
 // tests are deleted. Measured 301.
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
-const FILES_FLOOR = 300
+// 300 -> 297 at 98.3-03 (2026-12-21): the three Steam bridge channels are native and their TS is deleted; measured 297.
+const FILES_FLOOR = 297
 
 describe('member-surface guard (T-91.2-24)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {
