@@ -834,6 +834,14 @@ impl MoveSpawner for LifecycleMover {
         })
     }
 
+    fn copy_complete<'a>(
+        &'a self,
+        _source: &'a str,
+        _destination: &'a str,
+    ) -> MoveFuture<'a, bool> {
+        Box::pin(async { true })
+    }
+
     fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, SafetyReply> {
         Box::pin(async move {
             self.recorder.event("rust safety_check_removal".to_string());

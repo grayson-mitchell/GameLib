@@ -1912,6 +1912,7 @@ fn deltas_names_the_replay_differences() {
             "move-start-failure-text",
             "move-windows-destination-is-win32",
             "move-windows-robocopy-bounds-its-retries",
+            "move-windows-robocopy-checks-the-copy-before-the-delete",
             "move-windows-robocopy-copies-then-deletes-through-safety",
             "move-windows-robocopy-copies-without-purging",
             "move-windows-robocopy-exit-code-is-read-by-its-bits",

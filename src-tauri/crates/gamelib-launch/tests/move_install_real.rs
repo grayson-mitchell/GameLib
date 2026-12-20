@@ -607,6 +607,10 @@ impl MoveSpawner for FakeRobocopyMover {
         self.inner.tree_size(path)
     }
 
+    fn copy_complete<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool> {
+        self.inner.copy_complete(source, destination)
+    }
+
     fn check_removal<'a>(
         &'a self,
         request: &'a gamelib_safety::wire::Request,
@@ -982,4 +986,34 @@ fn a_recorded_rsync_move_completes_into_what_it_left() {
     assert!(!tree.old.exists());
     assert!(destination.join("data").join("pak0.bin").is_file());
     assert!(!record.file().exists());
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The copy is checked before the source goes (98.2 review WR-02)
+// ---------------------------------------------------------------------------------------------------------
+
+/// A robocopy that answers success with a file not copied (a mismatch of a file against a folder, which it reports as
+/// exit bit 4, or a run ended from outside with code 1) must not cost that file: the old folder is kept whole.
+#[test]
+fn a_windows_move_that_did_not_copy_every_file_keeps_the_old_folder() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    let destination = tree.new_base.join("Oracle");
+    // A folder stands where the install has a file, so that file never arrives.
+    fs::create_dir_all(destination.join("Game.sh")).unwrap();
+    MoveRecord {
+        app_folder: &tree.app_folder,
+        runner: "legendary",
+        app_name: "oracle",
+        from: tree.old.to_str().unwrap(),
+        to: &destination.to_str().unwrap().replace('/', "\\"),
+    }
+    .write()
+    .unwrap();
+
+    let (got, _) = windows_move(&rig, &tree);
+
+    assert!(matches!(got, MoveOutcome::Error { .. }), "{got:?}");
+    assert!(tree.old.join("Game.sh").is_file(), "the file is gone");
+    assert!(tree.old.join("data").join("pak0.bin").is_file());
 }

@@ -90,6 +90,10 @@ pub const DESTINATION_OCCUPIED: &str =
 pub const RECORD_UNWRITABLE: &str =
     "GameLib won't move this game: it could not record the move in its data folder.";
 
+/// The answer to a Windows move whose copy does not hold every file of the install.
+pub const COPY_INCOMPLETE: &str =
+    "GameLib kept the old install folder: not every file arrived at the destination.";
+
 /// `RSYNC_PROBE_TIMEOUT_MS`.
 pub const RSYNC_PROBE_TIMEOUT: Duration = Duration::from_millis(5_000);
 
@@ -147,6 +151,10 @@ pub trait MoveSpawner: Send + Sync {
     fn tree_size<'a>(&'a self, _path: &'a str) -> MoveFuture<'a, Option<u64>> {
         Box::pin(async { None })
     }
+
+    /// Whether every file under `source` is at `destination` with the same size ([`copy_is_complete`]), asked before the
+    /// Windows move removes what it copied (WR-02). `false` keeps the source.
+    fn copy_complete<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool>;
 
     /// `gamelib_safety::remove::check_removal`: read-only.
     fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply>;
@@ -418,6 +426,48 @@ pub fn walk_size(root: &Path, cap: u64, cancel: &AtomicBool) -> Option<u64> {
         }
     }
     Some(total)
+}
+
+/// Whether every file under `source` is at `destination` as a file of the same size, and every folder as a folder. A link
+/// in the source is not followed (the delete unlinks it and never reaches what it names), but where what it names can be
+/// reached something must stand at the destination. A link at the destination does not stand in for a file or a folder:
+/// it could name the source itself. `false` for anything that cannot be read, and for a walk `cancel` stopped.
+pub fn copy_is_complete(source: &Path, destination: &Path, cancel: &AtomicBool) -> bool {
+    let mut pending = vec![(source.to_path_buf(), destination.to_path_buf())];
+    while let Some((from, to)) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&from) else {
+            return false;
+        };
+        for entry in entries {
+            if cancel.load(Ordering::Relaxed) {
+                return false;
+            }
+            let Ok(entry) = entry else {
+                return false;
+            };
+            let Ok(kind) = entry.file_type() else {
+                return false;
+            };
+            let there = to.join(entry.file_name());
+            let arrived = std::fs::symlink_metadata(&there);
+            let present = if kind.is_dir() {
+                let folder = arrived.is_ok_and(|there| there.is_dir());
+                pending.push((entry.path(), there));
+                folder
+            } else if kind.is_file() {
+                let Ok(metadata) = entry.metadata() else {
+                    return false;
+                };
+                arrived.is_ok_and(|there| there.is_file() && there.len() == metadata.len())
+            } else {
+                arrived.is_ok() || std::fs::metadata(entry.path()).is_err()
+            };
+            if !present {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// Stops a [`walk_size`] when the future that started it is dropped (the op was aborted).
@@ -955,6 +1005,21 @@ pub async fn move_on_windows(
         sink.log(Level::Error, Prefix::Backend, &format!("Error: {error}"));
         return Ok(MoveOutcome::Error { error });
     }
+    // WR-02: the exit code alone does not say every file arrived (bit 4 is a mismatch that was skipped, and a run ended
+    // from outside exits with whatever code its killer passed), so the source goes only when the copy holds it all.
+    if !spawner
+        .copy_complete(install_path, &arrival.host.to_string_lossy())
+        .await
+    {
+        sink.log(
+            Level::Error,
+            Prefix::Backend,
+            "Error: the copy does not hold every file; the old folder is kept",
+        );
+        return Ok(MoveOutcome::Error {
+            error: COPY_INCOMPLETE.to_string(),
+        });
+    }
     sink.log(
         Level::Info,
         Prefix::Backend,
@@ -1067,6 +1132,18 @@ impl MoveSpawner for LaunchMover {
                 .await
                 .ok()
                 .flatten()
+        })
+    }
+
+    fn copy_complete<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool> {
+        Box::pin(async move {
+            let cancel = Arc::new(AtomicBool::new(false));
+            let _stop = CancelOnDrop(Arc::clone(&cancel));
+            let source = PathBuf::from(source);
+            let destination = PathBuf::from(destination);
+            tokio::task::spawn_blocking(move || copy_is_complete(&source, &destination, &cancel))
+                .await
+                .unwrap_or(false)
         })
     }
 
@@ -1203,6 +1280,8 @@ pub mod scripted {
         removal: ScriptedRemoval,
         /// What `tree_size` answers; the size walk is not a recorded call.
         source_size: Option<u64>,
+        /// What `copy_complete` answers; like the size walk, not a recorded call.
+        incomplete_copy: bool,
     }
 
     fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -1215,7 +1294,14 @@ pub mod scripted {
                 state: Mutex::new(State::default()),
                 removal: ScriptedRemoval::default(),
                 source_size: None,
+                incomplete_copy: false,
             }
+        }
+
+        /// The copy check finds a file missing at the destination (by default the copy holds everything).
+        pub fn with_incomplete_copy(mut self) -> ScriptedMover {
+            self.incomplete_copy = true;
+            self
         }
 
         /// The source tree's size, as the Windows move's progress sees it (none by default: the bytes stay blank).
@@ -1337,6 +1423,15 @@ pub mod scripted {
         fn tree_size<'a>(&'a self, _path: &'a str) -> MoveFuture<'a, Option<u64>> {
             let size = self.source_size;
             Box::pin(async move { size })
+        }
+
+        fn copy_complete<'a>(
+            &'a self,
+            _source: &'a str,
+            _destination: &'a str,
+        ) -> MoveFuture<'a, bool> {
+            let complete = !self.incomplete_copy;
+            Box::pin(async move { complete })
         }
 
         fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {
@@ -2252,6 +2347,14 @@ mod tests {
             self.inner.spawn(command, args, on_data)
         }
 
+        fn copy_complete<'a>(
+            &'a self,
+            source: &'a str,
+            destination: &'a str,
+        ) -> MoveFuture<'a, bool> {
+            self.inner.copy_complete(source, destination)
+        }
+
         fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {
             self.inner.check_removal(request)
         }
@@ -2345,5 +2448,85 @@ mod tests {
             want
         );
         assert_eq!(mover.calls().len(), 1, "the probe only");
+    }
+
+    /// WR-02: an exit below 8 with a file not at the destination keeps the source and records nothing.
+    #[test]
+    fn an_incomplete_copy_answers_an_error_and_never_reaches_the_delete() {
+        let guard = guard();
+        let folders = folders();
+        for code in [Some(1), Some(4), Some(5)] {
+            let recorded = Arc::new(Recorded::default());
+            let sink: Arc<dyn MoveSink> = recorded.clone();
+            let mover = ScriptedMover::new()
+                .spawning(ScriptedRun::exiting(code))
+                .with_incomplete_copy();
+            let got = block_on(move_on_windows(&mover, &sink, &folders.input(&guard))).unwrap();
+            assert_eq!(
+                got,
+                MoveOutcome::Error {
+                    error: COPY_INCOMPLETE.to_string()
+                },
+                "{code:?}"
+            );
+            assert_eq!(mover.calls().len(), 1, "{code:?}: nothing is deleted");
+            assert_eq!(
+                *recorded.logs.lock().unwrap(),
+                [(
+                    Level::Error,
+                    Prefix::Backend,
+                    "Error: the copy does not hold every file; the old folder is kept".to_string()
+                )]
+            );
+        }
+    }
+
+    #[test]
+    fn a_copy_is_complete_only_when_every_file_is_there_with_its_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source");
+        let destination = dir.path().join("destination");
+        for root in [&source, &destination] {
+            std::fs::create_dir_all(root.join("data").join("empty")).unwrap();
+            std::fs::write(root.join("game.bin"), "12345").unwrap();
+            std::fs::write(root.join("data").join("pak"), "123").unwrap();
+        }
+        // More at the destination than in the source is fine.
+        std::fs::write(destination.join("extra"), "x").unwrap();
+        let go = AtomicBool::new(false);
+        let complete = || copy_is_complete(&source, &destination, &go);
+        assert!(complete());
+
+        std::fs::write(destination.join("data").join("pak"), "12").unwrap();
+        assert!(!complete(), "a file of another size");
+        std::fs::remove_file(destination.join("data").join("pak")).unwrap();
+        assert!(!complete(), "a missing file");
+        std::fs::create_dir(destination.join("data").join("pak")).unwrap();
+        assert!(!complete(), "a folder where the file should be");
+        std::fs::remove_dir(destination.join("data").join("pak")).unwrap();
+        std::fs::write(destination.join("data").join("pak"), "123").unwrap();
+        std::fs::remove_dir(destination.join("data").join("empty")).unwrap();
+        assert!(!complete(), "a missing folder");
+        std::fs::create_dir(destination.join("data").join("empty")).unwrap();
+        assert!(complete());
+
+        #[cfg(unix)]
+        {
+            // A link at the destination is not a copy: this one names the source itself.
+            std::fs::remove_file(destination.join("game.bin")).unwrap();
+            std::os::unix::fs::symlink(source.join("game.bin"), destination.join("game.bin"))
+                .unwrap();
+            assert!(!complete(), "a link where the file should be");
+        }
+        assert!(!copy_is_complete(
+            &dir.path().join("absent"),
+            &destination,
+            &go
+        ));
+        assert!(!copy_is_complete(
+            &source,
+            &destination,
+            &AtomicBool::new(true)
+        ));
     }
 }
