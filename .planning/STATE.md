@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "98.2"
-current_phase_name: Shell cutover — Play, refresh and game management
-status: verifying
+current_phase: "98.3"
+current_phase_name: Shell cutover — bridge install and maintenance orchestrator
+status: executing
 stopped_at: Completed 98.2-25-PLAN.md
-last_updated: "2026-12-20T03:01:50.157Z"
+last_updated: "2026-12-20T10:48:08.657Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 98.2 execution started
-state_head: c6619f22fd546e0d350c724e5674c1ee3f67358a
+state_head: cf44e9ae5401c1257c3efda4a5a17f27cc3bfa11
 progress:
   total_phases: 47
   completed_phases: 32
-  total_plans: 988
+  total_plans: 1004
   completed_plans: 981
   percent: 68
 ---
@@ -76,9 +76,9 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 98.2 (Shell cutover — Play, refresh and game management) — EXECUTING
+Phase: 98.3 (Shell cutover — bridge install and maintenance orchestrator) — READY TO EXECUTE
 Plan: 25 of 25
-Status: Phase complete — ready for verification
+Status: Ready to execute
 Last activity: 2026-12-19 — Phase 98.2 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main

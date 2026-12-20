@@ -3104,10 +3104,54 @@ Plans:
   3. Steam Verify and Stop behave as they do today (the bridge-DLL-only Verify is ported unchanged, D-13; Phase 101 replaces it). Steam Move is ported in 98.2 (D-982-01)
   4. The 32-bit reinstall offers, including `gogMacArchVerdict`, are served from Rust
 
-**Plans:** 0 plans
+**Plans:** 16 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98.3 to break down)
+**Wave 1**
+- [ ] 98.3-01-PLAN.md — Bridge driver goldens recorded from the real TS (install, maintenance, queue hand-off, native orphan)
+
+**Wave 2** *(parallel: disjoint files)*
+- [ ] 98.3-02-PLAN.md — Orchestrator core in gamelib-steambridge: ports, cancel registry (token before first op), run_install
+- [ ] 98.3-03-PLAN.md — Small channels native (install size, user route, remove all copies) and their TS deleted
+
+**Wave 3**
+- [ ] 98.3-04-PLAN.md — Bottle provisioning in the orchestrator (fallback, DXVK retry, discard only what the run created)
+
+**Wave 4**
+- [ ] 98.3-05-PLAN.md — Maintenance in the orchestrator: run_verify (D-13 unchanged) and run_update
+
+**Wave 5**
+- [ ] 98.3-06-PLAN.md — Shell production fills for every orchestrator port, the three-step Steam Stop, Refresh sees orchestrator runs
+
+**Wave 6**
+- [ ] 98.3-07-PLAN.md — Queue bridge runs in process; the download hand-off deleted on both sides
+
+**Wave 7**
+- [ ] 98.3-08-PLAN.md — Native `repair` for every runner; TS repair and the maintenance driver deleted
+
+**Wave 8**
+- [ ] 98.3-09-PLAN.md — Kill goldens and Rust body; one shared wine shutdown in gamelib-launch
+
+**Wave 9**
+- [ ] 98.3-10-PLAN.md — Native `kill` for every runner; TS Stop surface deleted; no 98.3 ledger row left
+
+**Wave 10**
+- [ ] 98.3-11-PLAN.md — 32-bit reinstall offers in Rust (GOG, Legendary, Steam), held until the frontend is ready
+
+**Wave 11**
+- [ ] 98.3-12-PLAN.md — TS 32-bit recovery and the recovery uninstall wire deleted
+
+**Wave 12**
+- [ ] 98.3-13-PLAN.md — TS bridge install route and the sidecar-EOF settle hook deleted
+
+**Wave 13**
+- [ ] 98.3-14-PLAN.md — Steam credentials flag written by Rust; the Steam sign-in frame listeners deleted
+
+**Wave 14**
+- [ ] 98.3-15-PLAN.md — Every rustInvoke wire owned by 98.3 retired on both sides
+
+**Wave 15**
+- [ ] 98.3-16-PLAN.md — Close-out: 98.3 row census, todos, live checks for the 98.5 gate, full suite once
 
 ### Phase 98.4: Shell cutover — sign-in capture, links, quit and boot (INSERTED)
 
