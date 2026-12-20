@@ -611,6 +611,12 @@ export interface NativeAsync {
   // Phase 92.3 (92.3-14): this launch's sign-in probe outcomes, read by a renderer that mounted after the `signInProbeOutcomes` push.
   // A pure getter over the shell's sign-in owner: it can never start a probe (P3, T-49-11), and the map holds labels only.
   getSignInProbeOutcomes: () => Promise<SignInProbeOutcomeMap>
+  // Quick 261220-gt0: the bytes under `<installPath>/<folderName>`, the folder the cancel dialog's "Delete Files" removes. 0 when it
+  // is empty; null when it is missing, refused or cannot be walked. Answered by the Rust `app-shell` slice.
+  getInstallFolderSize: (
+    installPath: string,
+    folderName: string
+  ) => Promise<number | null>
 }
 
 export interface NativeSync {

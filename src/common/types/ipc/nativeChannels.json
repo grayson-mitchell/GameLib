@@ -4053,6 +4053,46 @@
         ["abc", "gog", [], "extra"]
       ]
     },
+    "getInstallFolderSize": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "installPath",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "the install dialog's install base folder; the answer is null unless it is absolute, NUL-free and has no `..` segment"
+        },
+        {
+          "name": "folderName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "the game's `folder_name`; the answer is null for an absolute name or one with `..`"
+        }
+      ],
+      "returns": "number | null",
+      "valid": [
+        ["/nonexistent-gamelib-install-size-probe", "Game"],
+        ["/nonexistent-gamelib-install-size-probe", "Alan Wake"],
+        ["relative/path", "Game"],
+        ["/nonexistent-gamelib-install-size-probe", "../escape"]
+      ],
+      "invalid": [
+        [],
+        ["/nonexistent-gamelib-install-size-probe"],
+        ["/nonexistent-gamelib-install-size-probe", "Game", "extra"],
+        ["", "Game"],
+        ["/nonexistent-gamelib-install-size-probe", ""],
+        [1, "Game"],
+        ["/nonexistent-gamelib-install-size-probe", 1],
+        [null, "Game"],
+        ["/nonexistent-gamelib-install-size-probe", null]
+      ]
+    },
     "addNewApp": {
       "kind": "send",
       "slice": "sideload",
