@@ -573,8 +573,11 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
     let scan_miss = scan.is_some_and(|s| {
         s.status == ScanStatus::Miss && !is_scan_verdict_now_covered(s.arch, &s.missing_symbols)
     });
+    // 90.5-09 (todo 2026-12-05 steam-route-scan-miss-notice-lists-covered-symbols): rows 5, 6 and 7 name only
+    // the symbols the shim still lacks, in scan order. The TypeScript passed the whole stored miss list through,
+    // covered symbols included; the rows 6 and 7 goldens are documented deltas (`route/deltas.json`).
     let missing = match scan {
-        Some(s) if scan_miss => s.missing_symbols.clone(),
+        Some(s) if scan_miss => uncovered(s.arch, &s.missing_symbols),
         _ => Vec::new(),
     };
     // 5.
@@ -587,12 +590,11 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
         // D-12 (97-04): the answer is the bridge, not the bottle. The install shows the one-time notice naming
         // the missing symbols and the launch fails at placement with the head's `win64-no-shim` frame
         // (`fallbackAvailable: true`), so the player may still choose the bottle; nothing reroutes silently.
-        let still_missing = scan.map_or_else(Vec::new, |s| uncovered(s.arch, &missing));
         return to(
             Route::Bridge,
             RouteReason::Win64NoShim,
             known_bad_reason,
-            still_missing,
+            missing,
             !acknowledged(verdict, RouteReason::Win64NoShim),
         );
     }
@@ -884,6 +886,12 @@ pub fn bottle_eligibility_verdict(
 pub const ERROR_NOT_SIGNED_IN: &str = "gamelib:steam.download.error.notSignedIn";
 /// The error a bottled install without CrossOver answers (`crossoverRequiredError`), an i18n key.
 pub const ERROR_CROSSOVER_REQUIRED: &str = "gamelib:steam.install.crossoverRequired";
+
+/// The refusal an uninstall answers when the library entry records no install folder (90.5-09), an i18n key.
+pub const NO_INSTALL_PATH_KEY: &str = "gamelib:steam.uninstall.noInstallPath";
+/// The English default of [`NO_INSTALL_PATH_KEY`]; equals the `en` catalog value.
+pub const NO_INSTALL_PATH_DEFAULT: &str =
+    "Refused to uninstall: no install folder is recorded for appId {{appId}}.";
 
 /// The frame a user notice is sent on.
 pub const NOTICE_CHANNEL: &str = "steamBridgeRouteNotice";
@@ -1286,6 +1294,18 @@ pub fn uninstall_route(
             .as_str()
             .map(str::to_string)
     });
+    // 90.5-09 (todo 2026-12-05 steam-uninstall-missing-install-path-uses-outside-known-roots-text): an entry with
+    // no recorded install folder is refused as that, not as a path outside every known root.
+    if install_path.as_deref().is_none_or(|p| p.trim().is_empty()) {
+        log::warn!("SteamGame: uninstall() refused for appId {app_id} — no install_path recorded");
+        let mut params = Map::new();
+        params.insert("appId".to_string(), json!(app_id));
+        return UninstallRoute::Refused {
+            stderr: ctx
+                .catalog
+                .t_unescaped(NO_INSTALL_PATH_KEY, NO_INSTALL_PATH_DEFAULT, &params),
+        };
+    }
     match resolve_install_root(ctx, host, install_path.as_deref()) {
         Some(InstallRoot::Bottle) => UninstallRoute::Bottle,
         Some(InstallRoot::Native) if !numeric_app_id(app_id) => UninstallRoute::Refused {
