@@ -38,6 +38,11 @@ import {
   releasesPlayClicked,
   releasesPlayClickedForFrame
 } from './playClickedLatch'
+import {
+  createStopClickLatch,
+  releasesStopClicked,
+  type StopClickLatch
+} from './stopClickedLatch'
 import { CachedImage, UpdateComponent, TabPanel } from 'frontend/components/UI'
 
 import {
@@ -165,6 +170,11 @@ const GamePageContent = React.memo(function GamePageContent({
     message: unknown
   }>({ error: false, message: '' })
   const [playClicked, setPlayClicked] = useState(false)
+  const [stopClicked, setStopClicked] = useState(false)
+  const stopLatchRef = useRef<StopClickLatch | null>(null)
+  if (stopLatchRef.current === null) {
+    stopLatchRef.current = createStopClickLatch(setStopClicked)
+  }
 
   const anticheatInfo = hasAnticheatInfo(gameInfo)
 
@@ -389,6 +399,16 @@ const GamePageContent = React.memo(function GamePageContent({
     // once we receive a "launching" or "playing" status update we can safely unset this state
     if (releasesPlayClicked(status)) setPlayClicked(false)
   }, [status])
+
+  // quick 261220-gsz: the status leaving 'playing' shows that a Stop landed
+  useEffect(() => {
+    if (releasesStopClicked(status)) stopLatchRef.current?.release()
+  }, [status])
+
+  // quick 261220-gsz: a Stop hold never outlives the page or follows to another game
+  useEffect(() => {
+    return () => stopLatchRef.current?.cancel()
+  }, [appName, runner])
 
   // 87-73 (RF2): the rendered status can miss a `launching` that a `done` followed at once (a refused launch),
   // so this game's own backend frames release the latch as well. Subscribed for the page's life, not from the
@@ -639,6 +659,7 @@ const GamePageContent = React.memo(function GamePageContent({
                           <MainButton
                             gameInfo={gameInfo}
                             handlePlay={handlePlay}
+                            stopping={stopClicked}
                             handleInstall={handleInstall}
                           />
                           {isStore(runner, 'steam') && (
@@ -788,8 +809,17 @@ const GamePageContent = React.memo(function GamePageContent({
   return <UpdateComponent />
 
   async function handlePlay(gameInfo: GameInfo) {
+    // quick 261220-gsz: a click while a Stop is still latched does nothing, so
+    // the second half of a double-click on Stop cannot relaunch the game
+    if (stopLatchRef.current?.isHeld()) return
+
     if (isPlaying || isUpdating) {
-      return sendKill(appName, gameInfo.runner)
+      stopLatchRef.current?.hold()
+      try {
+        return await sendKill(appName, gameInfo.runner)
+      } finally {
+        stopLatchRef.current?.release()
+      }
     }
 
     setPlayClicked(true)
