@@ -452,9 +452,17 @@ impl AdoptionReading {
     }
 }
 
-/// `readPendingAdoption`: the valid stored record of `app_id`, or `None`.
+/// `readPendingAdoption`: the valid stored record of `app_id`, or `None`. A stored value that does not
+/// parse is cleared on this first read (90.5-05, todo 24): nothing can use it, and left stored it sat there
+/// forever. The recorded TypeScript left it stored.
 pub fn read_pending(ctx: &LaunchCtx, app_id: &str) -> Option<PendingRecord> {
-    PendingRecord::parse(&ctx.store.pending_adoption(app_id)?)
+    let stored = ctx.store.pending_adoption(app_id)?;
+    let parsed = PendingRecord::parse(&stored);
+    if parsed.is_none() {
+        log::info!("[Steam] cleared a malformed pending adoption record for {app_id}");
+        clear_record(ctx, app_id);
+    }
+    parsed
 }
 
 /// `isSteamExperimentalInstallAppEnabled`: macOS only, the `steamExperimentalInstallApp` setting `true`.
