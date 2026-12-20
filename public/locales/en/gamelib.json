@@ -1300,6 +1300,7 @@
             "directConfirmNoSize": "Uninstall \"{{title}}\"? This deletes its files from your Steam library.",
             "failed": "Couldn't finish uninstalling {{game}}. Some files may remain; try uninstalling again.",
             "gameRunning": "{{game}} is running. Quit it, then uninstall again.",
+            "noInstallPath": "Refused to uninstall: no install folder is recorded for appId {{appId}}.",
             "notStarted": "Steam didn't start the uninstall. Make sure Steam is signed in, then try again.",
             "refusedInstalling": "{{game}} is being installed or updated, so it was not uninstalled. Try again when that finishes.",
             "refusedUnverified": "GameLib couldn't confirm {{game}}'s install folder is safe to remove, so nothing was deleted.",

@@ -187,6 +187,35 @@ pub fn derive_install_prescreen_x64_notice(case: &mut GoldenCase) {
     frame.args[0]["route"] = json!("bridge");
 }
 
+/// The id of the `route` case [`derive_uninstall_no_install_path`] derives.
+pub const UNINSTALL_NO_INSTALL_PATH: &str = "route--uninstall-refused-no-install-path";
+
+/// 90.5-09 (todo 2026-12-05 steam-uninstall-missing-install-path-uses-outside-known-roots-text): an uninstall of an
+/// entry that records no install folder refuses with its own text, not the out-of-known-roots one the recording
+/// holds. The expected stderr is the Rust default with the recorded appId substituted; the replay's catalog holds
+/// none of the key, so the default is what renders. Nothing else in the step differs. Shared by `golden_route.rs`
+/// and `golden_install_route.rs`, which both replay the case.
+pub fn derive_uninstall_no_install_path(case: &mut GoldenCase) {
+    let id = UNINSTALL_NO_INSTALL_PATH;
+    assert_eq!(case.case, id, "the case this delta derives");
+    assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+    let step = &mut case.steps[0];
+    assert_eq!(step.op, "uninstall-route", "{id}: the recorded op");
+    let app_id = step.input["appId"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{id}: the recorded appId"))
+        .to_string();
+    assert_eq!(
+        step.result["answer"]["stderr"],
+        format!(
+            "Refused to uninstall: install_path does not resolve inside any known root for appId {app_id}"
+        ),
+        "{id}: the recorded refusal"
+    );
+    step.result["answer"]["stderr"] =
+        json!(gamelib_steamlaunch::route::NO_INSTALL_PATH_DEFAULT.replace("{{appId}}", &app_id));
+}
+
 /// A rustInvoke call the TS made and what it answered: `reply`, or `reject` when it rejected.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]

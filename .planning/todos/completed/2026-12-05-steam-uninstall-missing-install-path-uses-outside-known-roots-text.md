@@ -18,3 +18,12 @@ Source: 90.2-01 quirk 9; case `route--uninstall-refused-no-install-path`. Filed 
 ## Fix
 
 Give the missing-path refusal its own copy (a catalog key), and re-record the case.
+
+## Resolution 2026-12-21: fixed in 90.5-09
+
+Re-checked first (D-06): an entry with no `install_path` still reached the known-root refusal. `uninstall_route` now
+refuses it before resolving any root, logging "no install_path recorded" and answering with the catalog text
+`gamelib:steam.uninstall.noInstallPath` ("Refused to uninstall: no install folder is recorded for appId {{appId}}.";
+en key added, presence baseline regenerated). A path outside every root keeps its own text. The golden
+`route--uninstall-refused-no-install-path` is derived from its recording (`common::derive_uninstall_no_install_path`)
+with a `route/deltas.json` entry.

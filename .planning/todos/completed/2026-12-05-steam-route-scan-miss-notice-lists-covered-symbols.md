@@ -18,3 +18,10 @@ Source: 90.2-01 quirk 3; case `route--row7-scan-miss-order-kept`. Filed by 90.2-
 ## Fix
 
 Name only the uncovered symbols in the notice payload (keep scan order), and re-record the case.
+
+## Resolution 2026-12-21: fixed in 90.5-09
+
+Re-checked first (D-06): the `missing` binding in `route.rs` still cloned the whole stored miss list for a scan miss.
+It is now `uncovered(s.arch, &s.missing_symbols)`, so rows 5, 6 and 7 name only the symbols the shim still lacks, in scan
+order (row 5 reuses the binding; its answer is unchanged). The golden `route--row7-scan-miss-order-kept` is derived from
+its recording in `golden_route.rs` (the recorded list through `uncovered`) with a `route/deltas.json` entry.
