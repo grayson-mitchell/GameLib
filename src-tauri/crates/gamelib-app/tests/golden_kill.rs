@@ -215,7 +215,7 @@ impl KillPorts for Scripted<'_> {
             .and_then(|effect| effect["reject"].as_str().map(str::to_string));
         match unavailable {
             Some(error) => {
-                self.call("steamlaunch_stop");
+                let _ = self.call("steamlaunch_stop");
                 Err(error)
             }
             None => {

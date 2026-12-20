@@ -96,6 +96,45 @@ pub trait KillPorts {
 
 /// Stops the game. `Err` only when the Steam Stop could not run or a GOG or Epic game's launch settings could not be
 /// read, as the TypeScript `kill` rejected; every other failed step is a warning and stopping goes on.
-pub fn kill<P: KillPorts>(_request: &KillRequest, _ports: &P) -> Result<(), String> {
+pub fn kill<P: KillPorts>(request: &KillRequest, ports: &P) -> Result<(), String> {
+    if !ports.abort() {
+        ports.log(&KillLine {
+            level: KillLevel::Info,
+            source: KillSource::App,
+            message: format!(
+                "No abort controller for {} - nothing to abort",
+                request.app_name
+            ),
+        });
+    }
+    match request.runner {
+        Runner::Steam => {
+            // Only Steam has bridge runs, and they are keyed by app id: a GOG id is also a number.
+            ports.cancel_bridge_run();
+            ports.steam_stop()?;
+        }
+        Runner::Gog | Runner::Legendary => {
+            best_effort(ports, ports.tracked_kill());
+            if !ports.is_native() {
+                ports.shutdown_wine()?;
+            }
+        }
+        Runner::Nile => {
+            best_effort(ports, ports.nile_stop());
+            best_effort(ports, ports.nile_stop_game());
+        }
+        Runner::Sideload => best_effort(ports, ports.sideload_stop()),
+    }
     Ok(())
+}
+
+/// A step that fails is a warning, and stopping goes on.
+fn best_effort<P: KillPorts>(ports: &P, step: Result<(), String>) {
+    if let Err(error) = step {
+        ports.log(&KillLine {
+            level: KillLevel::Warning,
+            source: KillSource::Store,
+            message: format!("Ending the tracked run failed; stopping goes on: {error}"),
+        });
+    }
 }

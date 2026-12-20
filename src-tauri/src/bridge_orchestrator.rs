@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use gamelib_app::kill::{stop_cascade, StopSteps};
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::{self, Shutdown};
 use gamelib_downloads::ports::CancellationToken;
@@ -71,30 +72,6 @@ use crate::uninstall_native::{CensusProvider, InstalledStores};
 /// The op name a Stop is tracked under, so a sidecar EOF and the exit reach it.
 const STOP_OP: &str = "downloads-steam-stop";
 
-/// The steps of a Steam Stop, in the order of the TypeScript `stop` (`steamRouter.ts`).
-pub(crate) trait StopSteps {
-    /// Rust's before-bridge phase. `true` when it stopped something.
-    fn before_bridge(&self) -> bool;
-    /// The bridge session's own Stop. `true` when it ended a session, `Err` when it could not answer.
-    fn session_stop(&self) -> Result<bool, String>;
-    /// Rust's after-bridge phase.
-    fn after_bridge(&self);
-}
-
-/// Each step that stopped something ends the cascade. A session Stop that could not answer stopped nothing, as
-/// `parseSessionStopReply` read a rejection.
-pub(crate) fn stop_cascade(steps: &dyn StopSteps) {
-    if steps.before_bridge() {
-        return;
-    }
-    match steps.session_stop() {
-        Ok(true) => return,
-        Ok(false) => {}
-        Err(word) => shell_eprintln!("[shell] steambridge session stop: rejected ({word})"),
-    }
-    steps.after_bridge();
-}
-
 /// [`StopSteps`] over the installed launch path and session context, for one app, on the Stop's plain thread.
 struct ProdStopSteps<'a> {
     ctx: &'a LaunchCtx,
@@ -127,6 +104,10 @@ impl StopSteps for ProdStopSteps<'_> {
             tauri::async_runtime::block_on(stop_session(&session, self.app_id)).stopped
         }))
         .map_err(|_| "steambridge_session_stop:panic".to_string())
+    }
+
+    fn session_stop_rejected(&self, word: &str) {
+        shell_eprintln!("[shell] steambridge session stop: rejected ({word})");
     }
 
     fn after_bridge(&self) {
@@ -944,6 +925,9 @@ mod tests {
             self.call("session-stop");
             self.session.clone()
         }
+        fn session_stop_rejected(&self, _word: &str) {
+            self.call("session-stop-rejected");
+        }
         fn after_bridge(&self) {
             self.call("after-bridge");
         }
@@ -982,7 +966,12 @@ mod tests {
     fn a_session_stop_that_could_not_answer_stopped_nothing() {
         assert_eq!(
             cascade(false, Err("steambridge:not-ready".to_string())),
-            ["before-bridge", "session-stop", "after-bridge"]
+            [
+                "before-bridge",
+                "session-stop",
+                "session-stop-rejected",
+                "after-bridge"
+            ]
         );
     }
 
