@@ -22,10 +22,10 @@ function readFlatpakRuntimeVersion() {
 
 export const isMac = process.platform === 'darwin'
 // quick-260821-le0: POSITIVE Apple Silicon host probe. A demoted 32-bit
-// Steam title's native install is only ever auto-removed (games.ts's
-// removeDemotedNativeOrphan) when this host is POSITIVELY confirmed Apple
-// Silicon, never merely "not detected as Intel" — the probe is deliberately
-// expressed this way rather than as a negation of an Intel check.
+// Steam title's native install is only ever auto-removed (by the shell,
+// `bridge_orchestrator.rs`, under the same rule) when the host is POSITIVELY
+// confirmed Apple Silicon, never merely "not detected as Intel" — the probe is
+// deliberately expressed this way rather than as a negation of an Intel check.
 // `process.arch === 'arm64'` covers a native arm64 process; Rosetta reports
 // `process.arch === 'x64'` with a `VirtualApple @ ...` CPU model, so a
 // case-insensitive `apple|virtualapple` match on `cpus()[0]?.model` also

@@ -9,19 +9,18 @@
 //! An owed record holds a shutdown registrant for as long as it is owed (D-03, the Rust shutdown contract: work
 //! that must finish before exit holds one), released when the finish is sent or the record is dropped.
 //!
-//! Nothing may keep the record owed past a quit or the sidecar's death (95.2-10, T-95.2-20, T-95.2-21). Each
-//! record carries an [`OwedWatch`] on the app-wide shutdown token: when a quit begins the watch settles the
-//! record at once, with the finalized marker and the one `done` and no toast (the user is leaving), and drops the
-//! registrant, so the exit drain waits for nothing. A sidecar EOF does the same for every record
-//! ([`settle_all_owed`]), because no caller remains to send the finish and the renderer would otherwise show
-//! "Finishing install" forever. A new install of an app supersedes its stale record ([`supersede`]): dropped with
-//! no frame, since the new install sends its own. Whoever takes a record first settles it; the others find
-//! nothing and send nothing, so no path sends two `done` frames.
+//! Nothing may keep the record owed past a quit (95.2-10, T-95.2-20). Each record carries an [`OwedWatch`] on the
+//! app-wide shutdown token: when a quit begins the watch settles the record at once, with the finalized marker and
+//! the one `done` and no toast (the user is leaving), and drops the registrant, so the exit drain waits for
+//! nothing. A sidecar EOF settles nothing: since 98.3-13 no TypeScript caller can owe a bridge finish. A new
+//! install of an app supersedes its stale record ([`supersede`]): dropped with no frame, since the new install
+//! sends its own. Whoever takes a record first settles it; the others find nothing and send nothing, so no path
+//! sends two `done` frames.
 //!
 //! The record carries a kind (95.3-06, OD-C): an [`OwedKind::Install`] finish is as above; an
 //! [`OwedKind::Update`] finish, in the TypeScript order, forgets the update state (`update_invalidate`, a failure
 //! logged and swallowed), sends the one `done` and one toast (`Update finished`, or `Optional content updated`
-//! for an opt-in DLC run), and sets no finalized marker. A quit or a sidecar EOF settles an update record with
+//! for an opt-in DLC run), and sets no finalized marker. A quit settles an update record with
 //! its one `done` alone: no toast, no invalidate, no marker. The kind lives in the record, so a caller of the
 //! finish channel cannot choose what is sent.
 
@@ -172,7 +171,7 @@ fn settle_at_quit(ctx: &InstallCtx, app_id: &str) {
 }
 
 /// Settles a taken record with no toast: for an install the finalized marker and the one `done`, for an update
-/// the one `done` alone (no invalidate, no marker: the user is leaving or the sidecar is gone). Then the record
+/// the one `done` alone (no invalidate, no marker: the user is leaving). Then the record
 /// (and with it the registrant) is dropped, after the sends. The table is not held.
 fn settle_quietly(ctx: &InstallCtx, app_id: &str, owed: Owed) {
     if matches!(owed.kind, OwedKind::Install) {
@@ -180,22 +179,6 @@ fn settle_quietly(ctx: &InstallCtx, app_id: &str, owed: Owed) {
     }
     send_status(ctx, app_id, "done", None);
     drop(owed);
-}
-
-/// Settles every finish owed the way a quit does (the finalized marker and one `done` each, no toast), for a
-/// sidecar that is gone: no caller remains to send them. Answers how many were settled. A record a racing
-/// [`finish`] or watch already took is not counted and sends nothing.
-pub fn settle_all_owed(ctx: &InstallCtx) -> usize {
-    // Taken whole under the lock and released before any send: a send never runs with the table held.
-    let taken = std::mem::take(&mut *table());
-    let count = taken.len();
-    for (app_id, owed) in taken {
-        let settled = catch_unwind(AssertUnwindSafe(|| settle_quietly(ctx, &app_id, owed)));
-        if settled.is_err() {
-            log::error!("steambridge_install: settling an owed install finish failed");
-        }
-    }
-    count
 }
 
 /// Drops the finish owed for `app_id`, if any, with no frame: a new install of the app sends its own. Answers
@@ -646,10 +629,9 @@ mod tests {
     }
 
     #[test]
-    fn the_eof_settle_of_a_taken_record_sends_one_done_for_an_update_and_the_marker_too_for_an_install(
+    fn the_quiet_settle_of_a_taken_record_sends_one_done_for_an_update_and_the_marker_too_for_an_install(
     ) {
-        // `settle_all_owed` empties the whole process table, which would take the parallel tests' records; it
-        // settles each taken record through `settle_quietly`, so that is what this exercises, record by record.
+        // The quit watch settles a taken record through `settle_quietly`; this exercises it record by record.
         let fake = Fake::new();
         let library = CountingLibrary::new(&fake, false);
         let ctx = fake.ctx("darwin");
