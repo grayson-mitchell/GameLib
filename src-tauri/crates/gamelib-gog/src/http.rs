@@ -232,7 +232,10 @@ pub fn galaxy_releases_request(
     access_token: &str,
     page_token: Option<&str>,
 ) -> Request {
-    let mut url = format!("https://galaxy-library.gog.com/users/{user_id}/releases");
+    let mut url = format!(
+        "https://galaxy-library.gog.com/users/{}/releases",
+        encode_uri_component(user_id)
+    );
     if let Some(token) = page_token {
         url.push_str("?page_token=");
         url.push_str(&search_param(token));
@@ -253,7 +256,11 @@ pub fn gamesdb_request(
 ) -> Request {
     let mut request = client_get(
         ctx,
-        format!("https://gamesdb.gog.com/platforms/{store}/external_releases/{game_id}"),
+        format!(
+            "https://gamesdb.gog.com/platforms/{}/external_releases/{}",
+            encode_uri_component(store),
+            encode_uri_component(game_id)
+        ),
     );
     if let Some(etag) = etag.filter(|e| !e.is_empty()) {
         request = request.header("If-None-Match", etag);
@@ -273,7 +280,8 @@ pub fn remote_config_request(ctx: &GogCtx, client_id: &str) -> Request {
     client_get(
         ctx,
         format!(
-            "https://remote-config.gog.com/components/galaxy_client/clients/{client_id}?component_version=2.0.45"
+            "https://remote-config.gog.com/components/galaxy_client/clients/{}?component_version=2.0.45",
+            encode_uri_component(client_id)
         ),
     )
 }
@@ -288,7 +296,9 @@ pub fn builds_request(
     access_token: Option<&str>,
 ) -> Request {
     let mut url = format!(
-        "https://content-system.gog.com/products/{app_name}/os/{platform}/builds?generation=2&_version=2"
+        "https://content-system.gog.com/products/{}/os/{}/builds?generation=2&_version=2",
+        encode_uri_component(app_name),
+        encode_uri_component(platform)
     );
     if let Some(password) = password.filter(|p| !p.is_empty()) {
         url.push_str("&password=");
@@ -322,7 +332,8 @@ pub fn product_request(
     access_token: Option<&str>,
 ) -> Request {
     let mut url = format!(
-        "https://api.gog.com/products/{app_name}?locale={}",
+        "https://api.gog.com/products/{}?locale={}",
+        encode_uri_component(app_name),
         search_param(locale)
     );
     if !expand.is_empty() {
@@ -336,13 +347,17 @@ pub fn product_request(
     request
 }
 
-/// `getGamesData` (library.ts 1401): `GET api.gog.com/v2/games/<id>?locale=<lang or en-US>`. The locale is written as
-/// the template does, unencoded. `axiosClient`.
+/// `getGamesData` (library.ts 1401): `GET api.gog.com/v2/games/<id>?locale=<lang or en-US>`. The locale is encoded as
+/// a search-param value. `axiosClient`.
 pub fn games_v2_request(ctx: &GogCtx, app_name: &str, lang: Option<&str>) -> Request {
     let lang = lang.filter(|l| !l.is_empty()).unwrap_or("en-US");
     client_get(
         ctx,
-        format!("https://api.gog.com/v2/games/{app_name}?locale={lang}"),
+        format!(
+            "https://api.gog.com/v2/games/{}?locale={}",
+            encode_uri_component(app_name),
+            search_param(lang)
+        ),
     )
 }
 
@@ -366,7 +381,11 @@ pub fn achievements_request(
 ) -> Request {
     client_get(
         ctx,
-        format!("https://gameplay.gog.com/clients/{app_id}/users/{user_id}/achievements"),
+        format!(
+            "https://gameplay.gog.com/clients/{}/users/{}/achievements",
+            encode_uri_component(app_id),
+            encode_uri_component(user_id)
+        ),
     )
     .header("Authorization", &bearer(access_token))
     .header("X-Gog-Lc", lang)
@@ -375,7 +394,9 @@ pub fn achievements_request(
 /// `getGOGPlaytime` (games.ts 1852): `GET gameplay.gog.com/games/<id>/users/<galaxy id>/sessions`, bare `axios`.
 pub fn sessions_get_request(app_id: &str, galaxy_user_id: &str, access_token: &str) -> Request {
     bare_get(format!(
-        "https://gameplay.gog.com/games/{app_id}/users/{galaxy_user_id}/sessions"
+        "https://gameplay.gog.com/games/{}/users/{}/sessions",
+        encode_uri_component(app_id),
+        encode_uri_component(galaxy_user_id)
     ))
     .header("Authorization", &bearer(access_token))
 }
@@ -391,7 +412,11 @@ pub fn sessions_post_request(
 ) -> Request {
     Request::new(
         Method::Post,
-        format!("https://gameplay.gog.com/games/{app_id}/users/{galaxy_user_id}/sessions"),
+        format!(
+            "https://gameplay.gog.com/games/{}/users/{}/sessions",
+            encode_uri_component(app_id),
+            encode_uri_component(galaxy_user_id)
+        ),
         BARE_AXIOS_TIMEOUT,
     )
     .header("Authorization", &bearer(access_token))
@@ -433,7 +458,10 @@ pub fn presence_post_request(
     let body = serde_json::to_vec(payload).unwrap_or_default();
     Request::new(
         Method::Post,
-        format!("https://presence.gog.com/users/{user_id}/status"),
+        format!(
+            "https://presence.gog.com/users/{}/status",
+            encode_uri_component(user_id)
+        ),
         AXIOS_CLIENT_TIMEOUT,
     )
     .header("User-Agent", &gamelib_user_agent(ctx))
@@ -446,7 +474,10 @@ pub fn presence_post_request(
 pub fn presence_delete_request(ctx: &GogCtx, user_id: &str, access_token: &str) -> Request {
     Request::new(
         Method::Delete,
-        format!("https://presence.gog.com/users/{user_id}/status"),
+        format!(
+            "https://presence.gog.com/users/{}/status",
+            encode_uri_component(user_id)
+        ),
         AXIOS_CLIENT_TIMEOUT,
     )
     .header("User-Agent", &gamelib_user_agent(ctx))

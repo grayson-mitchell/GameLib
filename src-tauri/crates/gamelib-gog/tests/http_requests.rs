@@ -732,10 +732,7 @@ fn every_interpolated_identifier_is_encoded() {
     );
     let status = "https://presence.gog.com/users/u%2F1/status";
     let payload = PresencePayload::online("1", None);
-    assert_eq!(
-        presence_post_request(ctx, "u/1", "t", &payload).url,
-        status
-    );
+    assert_eq!(presence_post_request(ctx, "u/1", "t", &payload).url, status);
     assert_eq!(presence_delete_request(ctx, "u/1", "t").url, status);
 }
 
