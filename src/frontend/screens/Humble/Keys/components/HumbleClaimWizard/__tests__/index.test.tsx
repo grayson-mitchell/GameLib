@@ -302,6 +302,16 @@ describe('HumbleClaimWizard', () => {
     expect(confirmBody).toContain('Activate this key on Steam?')
     expect(confirmBody).toContain('reveals the key')
     expect(confirmBody).toContain("There's no undo")
+    // 261220-gsx: where the reveal happens, which account, and that the key
+    // is not shown when Steam accepts it.
+    expect(confirmBody).toContain('reveals the key on Humble')
+    expect(confirmBody).toContain('the Steam account GameLib is signed in to')
+    expect(confirmBody).toContain("shown only if Steam doesn't accept it")
+    expect(
+      textContent(
+        findByClassNamePart(initial, 'humbleClaimWizardActivateButton')
+      )
+    ).toBe('Activate')
     expect(mockApi.humbleRevealKey).not.toHaveBeenCalled()
 
     findByClassNamePart(
@@ -626,9 +636,19 @@ describe('HumbleClaimWizard', () => {
       outcome: 'success'
     })
 
-    clickActivate(mount({ humbleKey, entryMode: 'finish', onDone }))
+    const initial = mount({ humbleKey, entryMode: 'finish', onDone })
+    // 261220-gsx: only the Steam half is new, so no reveal is promised.
+    const confirmBody = textContent(initial)
+    expect(confirmBody).toContain('using the key you already revealed')
+    expect(confirmBody).toContain('the Steam account GameLib is signed in to')
+    expect(confirmBody).toContain("There's no undo")
+    expect(confirmBody).not.toContain('reveals the key')
+
+    clickActivate(initial)
     await flushPromises()
 
+    // The copy says the key is copied either way: pin it for this mode too.
+    expect(mockApi.clipboardWriteText).toHaveBeenCalledWith('ALREADY-REVEALED')
     expect(mockApi.humbleGetRevealedKeyValue).toHaveBeenCalledWith({
       gamekey: humbleKey.gamekey,
       machineName: humbleKey.machineName
