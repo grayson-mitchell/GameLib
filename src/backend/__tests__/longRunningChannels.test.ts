@@ -67,12 +67,11 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   'installWineVersion',
   'downloadRuntime',
   // 98.1 (98.1-11): `syncSaves` left this list; the Rust native router answers it.
-  'syncGOGSaves',
+  'syncGOGSaves'
   // 98.2 (98.2-06): `launch` left this list; the Rust native router answers it.
   // 98.2 (98.2-20): `moveInstall` left this list; the Rust native router answers it.
-  // Phase 100 CR-02: steamRemoveAllCopies deletes every recorded install root. (`changeInstallPath` left at Phase 98 plan 98-12: it is a
-  // native `app-shell` invoke, so no sidecar bound applies to it.)
-  'steamRemoveAllCopies'
+  // (`changeInstallPath` left at Phase 98 plan 98-12: it is a native `app-shell` invoke, so no sidecar bound applies to it.)
+  // 98.3 (98.3-03): `steamRemoveAllCopies` left this list; the Rust native router answers it.
   // 98.2 (98.2-01): the Rust-to-sidecar manager-hook channel left this list; the launch funnel's hooks are all Rust.
 ]
 
@@ -483,8 +482,8 @@ describe('REQ-34.2-12 main.rs LONG_RUNNING_CHANNELS exemption list (D-10)', () =
     expect(extractLongRunningChannels()).not.toContain('changeInstallPath')
   })
 
-  test('Phase 100 CR-02 steamRemoveAllCopies is a member — it deletes every recorded Steam install root in turn', () => {
-    expect(extractLongRunningChannels()).toContain('steamRemoveAllCopies')
+  test('98.3-03 steamRemoveAllCopies is NOT a member — it is a native invoke, so no sidecar bound applies', () => {
+    expect(extractLongRunningChannels()).not.toContain('steamRemoveAllCopies')
   })
 
   // Phase 91.2 (91.2-06, gap 3): `readConfig` is a native `legendary` channel, so it no longer reaches the sidecar and has no

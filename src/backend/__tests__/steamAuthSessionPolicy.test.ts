@@ -140,8 +140,9 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
   // 95.2-14 renamed gameInstallBridge.ts to bridgeInstallDriver.ts, which the game*.ts walk no longer finds, leaving 9.
   // 97.3-09 deleted gameBridgeLaunch.ts, gameBridgeLaunchGate.ts, gameBridgeWineLaunch.ts (the TS bridge launch head) and gameEngineDialogs.ts, leaving 5.
   // 97.3-14 deleted gameDrmLaunch.ts (the TS DRM mode), leaving 4.
+  // 98.3-03 deleted gameRequirements.ts (the pre-install size), leaving 3.
   it('floor: every game*.ts module is discovered (anti-vacuity)', () => {
-    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(4)
+    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(3)
   })
 
   it('floor: the install driver (outside game*.ts) is in the scanned set (95.2-14)', () => {

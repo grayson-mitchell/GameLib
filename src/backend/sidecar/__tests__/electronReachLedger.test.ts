@@ -89,7 +89,8 @@ const ENTRY_POINTS = [
   // read at plan time. Adding all three is what makes the committed baseline
   // below a trustworthy Phase 35 cutover work-list rather than a partial one.
   // 94-29: humbleFlowRegistration.ts is deleted (every Humble channel is native); its entry line is gone.
-  join(REPO_ROOT, 'src/backend/sidecar/steamAuthFlowRegistration.ts'),
+  // 98.3-03 (2026-12-21): steamAuthFlowRegistration.ts is deleted (its last three channels are native); its entry line
+  // is gone.
   // 98.1-17 (2026-12-19): settingsFlowRegistration.ts is deleted (every settings channel is native); its entry line is gone.
   // Phase 34.4.1 Plan 06 (REQ-34.4.1-06/09/11, D-08): this phase's two new
   // sidecar registration modules -- the embedded-browser login seam
@@ -544,7 +545,8 @@ function computeElectronReach(
 // 225 -> 224 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
 // tests are deleted. Measured 224.
 // 224 -> 221 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted, with what only it reached; measured 221.
-const VISITED_FILES_FLOOR = 221
+// 98.3-03 (2026-12-21): 221 -> 213, steamAuthFlowRegistration.ts is deleted, with what only it reached; measured 213.
+const VISITED_FILES_FLOOR = 213
 
 describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-02)', () => {
   let reachResult: ElectronReachResult
@@ -709,7 +711,8 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
     )
     // 224 -> 223 with the floor above (98.2-23).
     // 223 -> 220 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted, with what only it reached; measured 220.
-    expect(reachResult.visitedFiles.size).toBeGreaterThan(220)
+    // 220 -> 212 at 98.3-03 (2026-12-21), with the floor above.
+    expect(reachResult.visitedFiles.size).toBeGreaterThan(212)
   }, 30000)
 
   it('the gap-#3 edge is pinned as a known, documented fact: dispatch.ts reaches dialog.ts, which imports electron directly', () => {

@@ -161,7 +161,7 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // invokes (`getUploadedLogFiles`, `deleteUploadedLogFile`) moved to the Rust native router
   // (`nativeChannels.json`, slice `logger`) and the module registered nothing, so it was deleted
   // (84-05 had already moved its other five channels: send 3 -> 0, invoke 3 -> 2).
-  'oauthLoginFlowRegistration.ts': { invoke: 1, send: 0 },
+  'oauthLoginFlowRegistration.ts': { invoke: 1, send: 0 }
   // `runnerAuthFlowRegistration.ts` is deleted (Phase 92.3 Plan 15, D-21): its last five channels are native `nile` and `legendary` channels.
   // Phase 34.6 Plan 10 (2026-08-24): invoke 11 -> 14 -- getAchievements/getDefaultSavePath/
   // getPlaytimeFromRunner ported byte-equivalently from main.ts (D-14); send count unchanged.
@@ -221,7 +221,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // `steamlaunch` slice).
   // Phase 96.3 (96.3-09, 2026-12-12): invoke 7 -> 3 -- steamBottleProvision, steamBottleStatus and
   // persistBottleWineVersion went native (the `steamlaunch` slice) and the provisioned-read channel was retired.
-  'steamAuthFlowRegistration.ts': { invoke: 3, send: 0 }
+  // 98.3-03 (2026-12-21): the `steamAuthFlowRegistration.ts` row is gone -- invoke 3 -> 0 (getSteamInstallSize,
+  // setSteamBridgeUserRoute and steamRemoveAllCopies are native `steamlaunch` channels) and the module is deleted.
   // `steamFlowRegistration.ts` is deleted (Phase 98.2 Plan 17 / 98.2-17, 2026-12-20): its invokes had all gone native by
   // 98.2-16, and its last registration, the window-focus send listener, went with the frame (the reconcile is the
   // shell's, `steam_reconcile.rs`).
@@ -237,15 +238,13 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
  * Modules whose `register*Flows()` docstring deliberately states no total.
  * Listing them makes "no claim" a visible choice rather than an omission: a
  * module that quietly loses its count lands here only by someone editing this
- * list. `steamAuth` describes its channels as named trios, so it states
- * no number.
+ * list.
  */
 const NO_COUNT_CLAIM = new Set([
   // Phase 94 Plan 22: the file holds `registerProcessShortcut`'s one send channel next to `registerAppShellFlows`'s
   // 19, so the registration function's docstring states its own 19 (6 invoke + 13 send) in words that are not a
   // file-wide total, and the file's census total is the EXPECTED row above.
-  'appShellFlowRegistration.ts',
-  'steamAuthFlowRegistration.ts'
+  'appShellFlowRegistration.ts'
   // 66.4-19 (D-66.4-01): runnerAuth/shortcuts/wineTools lost their `let registered` latch, so
   // their docstrings are adjacent to the function again and their stated totals are gated.
 ])
@@ -493,8 +492,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 13 -> 12 by Phase 98.2 Plan 24 / 98.2-24 (2026-12-20): `resetHeroic` went native and
  * `shellFilesFlowRegistration.ts` is deleted. The floor is the measured count.
+ *
+ * Lowered 12 -> 9 by Phase 98.3 Plan 03 / 98.3-03 (2026-12-21): the last three `steamAuth` channels went native and
+ * `steamAuthFlowRegistration.ts` is deleted. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 12
+const REGISTRATIONS_FLOOR = 9
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -590,7 +592,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 7 -> 6 (2026-12-20, Phase 98.2 Plan 17): `steamFlowRegistration.ts` is deleted.
       // 6 -> 5 (2026-12-20, Phase 98.2 Plan 22): `installFlowRegistration.ts` is deleted.
       // 5 -> 4 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 4.
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(4)
+      // 4 -> 3 at 98.3-03 (2026-12-21): `steamAuthFlowRegistration.ts` is deleted; measured 3.
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(3)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {
@@ -638,7 +641,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
 
     it('callSiteComments finds every register*Flows() call with its comment block attached', () => {
       const sites = callSiteComments()
-      expect(sites.length).toBeGreaterThanOrEqual(19)
+      // 19 -> 18 at 98.3-03 (2026-12-21): the `registerSteamAuthFlows` call is deleted; measured 18.
+      expect(sites.length).toBeGreaterThanOrEqual(18)
       expect(sites.filter((s) => s.comment.length > 0).length).toBeGreaterThan(
         8
       )

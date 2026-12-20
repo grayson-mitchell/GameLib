@@ -1,0 +1,51 @@
+{
+  "family": "small_channels",
+  "case": "route--set-and-acknowledge-no-entry",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "route",
+      "input": {
+        "args": {
+          "appId": "730",
+          "userRoute": "bridge",
+          "acknowledgeReason": "scan-miss"
+        }
+      },
+      "result": {
+        "answer": {
+          "ok": true
+        },
+        "writes": 2,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "bridge": {
+            "userRoute": "bridge",
+            "noticeAcknowledgedFor": "scan-miss"
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

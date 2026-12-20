@@ -122,7 +122,8 @@ function violations(
 // 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 233 -> 228, measured 228.
 // 228 -> 224 at 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their tests are deleted; measured 224.
 // 224 -> 223 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 223.
-const BACKEND_FILES_FLOOR = 223
+// 98.3-03 (2026-12-21): 223 -> 219, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 219.
+const BACKEND_FILES_FLOOR = 219
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

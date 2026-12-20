@@ -1,0 +1,40 @@
+{
+  "family": "small_channels",
+  "case": "route--no-app-id",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "route",
+      "input": {
+        "args": {
+          "userRoute": "bridge"
+        }
+      },
+      "result": {
+        "answer": {
+          "ok": false,
+          "error": "invalid-appId"
+        },
+        "writes": 0,
+        "entry": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -165,7 +165,8 @@ const BRIDGE_AND_BOTTLE_MODULES = [
  * walk reads 7 after.
  */
 // 98.2-20 (2026-12-20): 7 -> 6, `bridge/bridgeScan.ts` is deleted with its last caller, moveNative.ts; measured 6.
-const BRIDGE_FILES_FLOOR = 6
+// 98.3-03 (2026-12-21): 6 -> 5, `bridge/bridgeInstallForm.ts` is deleted; measured 5.
+const BRIDGE_FILES_FLOOR = 5
 
 /**
  * The steamlaunch shims (90.2-23, D-23): one per op, each a row with its channel and why. A shim no file calls yet
@@ -481,24 +482,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.4: the router getSettings' bottle arm; getSettings is last called by `protocol.ts` (98.4)
     deletedBy: 98.4
   },
-  // 90.2-25 (D-08): the install form's two bridge-and-bottle writes, moved unchanged out of installFormIpc.ts (its read,
-  // isSteamBottleEligible, is Rust's since 90.2-22). 96.3-09 moved the first (the bottle engine write) to Rust, so its
-  // row is gone; the second goes with the verdict store it writes.
-  {
-    shape: 'relocated',
-    name: 'handleSetSteamBridgeUserRoute',
-    file: `${BRIDGE_DIR}/bridgeInstallForm.ts`,
-    from: `${STEAM_DIR}/installFormIpc.ts`,
-    why: "the setSteamBridgeUserRoute channel: the user's bridge or bottle override and the notice acknowledgement, validated (T-51-30); its one caller is the setSteamBridgeUserRoute registration, which goes with the verdict store (97)",
-    usedBy: [`src/backend/sidecar/steamAuthFlowRegistration.ts`],
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds one caller, the setSteamBridgeUserRoute registration in
-    // sidecar/steamAuthFlowRegistration.ts; the channel writes the verdict store 97 owns (RESEARCH section E), so the
-    // registration and this row go with the verdict store, not with the sidecar's boot glue (98).
-    // 97.3-16 (D-03): 97 -> 98. The importer pass finds `sidecar/steamAuthFlowRegistration.ts` (the setSteamBridgeUserRoute registration) as the
-    // one caller; the channel stays on the sidecar (`native_router.rs`), so the registration and this row go with the 98 boot glue.
-    // 98-03 (2026-12-18): 98 -> 98.3: the setSteamBridgeUserRoute registration, listed with the bridge work (98.3)
-    deletedBy: 98.3
-  },
+  // 98.3-03 (2026-12-21): the `handleSetSteamBridgeUserRoute` row is gone with `bridge/bridgeInstallForm.ts` -- the
+  // setSteamBridgeUserRoute channel is native (`steam_bridge_native.rs`).
   // 90.2-24 (SC3, D-04): the Steam Game itself. LibraryManager.getGame answers it; it goes with getGame (98). The D-04
   // source gate below holds it thin.
   {

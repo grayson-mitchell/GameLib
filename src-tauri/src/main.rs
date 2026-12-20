@@ -185,6 +185,7 @@ mod sidecar_served_ledger;
 mod sideload_dispatch;
 mod signin_dispatch;
 mod single_instance;
+mod steam_bridge_native;
 mod steam_reconcile;
 mod steam_refresh_facts;
 // Wired by the services assembly (`steamsvc_dispatch`, 90-14). The dev-vault and keyring constructors the
@@ -316,12 +317,8 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     // Phase 98 (98-12): `changeInstallPath` left this list. It is a native `app-shell` invoke now (the Rust
     // `game_native::change_install_path`: Epic and Amazon record the path through their crates in process, the other runners change
     // nothing), so no sidecar transport bound applies to it.
-    // Phase 100 CR-02. `removeAllSteamInstallCopies` (`storeManagers/steam/uninstallBottle.ts`)
-    // deletes every recorded install root in turn and then polls once. That is the `uninstall`
-    // shape (deleting a large directory) multiplied by the number of roots. The danger zone gains
-    // an inline failure for it in plan 100-14, and a 60s rejection there would be false. Added on
-    // shape, not timed.
-    "steamRemoveAllCopies",
+    // 98.3 (98.3-03): `steamRemoveAllCopies` left this list. It is a native `steamlaunch` invoke now
+    // (`steam_bridge_native::steam_remove_all_copies`), so no sidecar transport bound applies to it.
 ];
 
 /// Cap on `SidecarState::abandoned`, oldest-dropped past this bound.
@@ -2620,6 +2617,7 @@ mod tests {
         "steaminstall_dispatch.rs",
         "steamlaunch_dispatch.rs",
         "steamlib_dispatch.rs",
+        "steam_bridge_native.rs",
         "steam_reconcile.rs",
         "steam_refresh_facts.rs",
         "steam_secrets.rs",
@@ -2740,6 +2738,7 @@ mod tests {
         include_str!("steaminstall_dispatch.rs"),
         include_str!("steamlaunch_dispatch.rs"),
         include_str!("steamlib_dispatch.rs"),
+        include_str!("steam_bridge_native.rs"),
         include_str!("steam_reconcile.rs"),
         include_str!("steam_refresh_facts.rs"),
         include_str!("steam_secrets.rs"),
@@ -3388,14 +3387,15 @@ mod tests {
     }
 
     #[test]
-    fn install_location_and_remove_all_copies_channels_are_exempt() {
-        // Phase 100 CR-02 (plan 100-11): each awaits work with no wall-clock ceiling of its own,
-        // so a 60s rejection would be a false failure in the danger zone.
+    fn native_install_location_and_remove_all_copies_channels_are_not_listed() {
+        // Phase 100 CR-02 (plan 100-11) exempted these from the 60s sidecar bound. Each is a native invoke now, with no
+        // sidecar transport bound, so the list names none of them.
         // 98.2 (98.2-20): `moveInstall` is a native invoke now, so the list no longer names it.
         assert!(!LONG_RUNNING_CHANNELS.contains(&"moveInstall"));
         // Phase 98 (98-12): `changeInstallPath` is a native invoke now, so the list no longer names it.
         assert!(!LONG_RUNNING_CHANNELS.contains(&"changeInstallPath"));
-        assert_eq!(timeout_for("steamRemoveAllCopies"), None);
+        // 98.3 (98.3-03): so is `steamRemoveAllCopies`.
+        assert!(!LONG_RUNNING_CHANNELS.contains(&"steamRemoveAllCopies"));
     }
 
     #[test]

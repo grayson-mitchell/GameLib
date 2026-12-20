@@ -1,0 +1,38 @@
+{
+  "family": "small_channels",
+  "case": "route--string-payload",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "route",
+      "input": {
+        "args": "bridge"
+      },
+      "result": {
+        "answer": {
+          "ok": false,
+          "error": "invalid-payload"
+        },
+        "writes": 0,
+        "entry": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

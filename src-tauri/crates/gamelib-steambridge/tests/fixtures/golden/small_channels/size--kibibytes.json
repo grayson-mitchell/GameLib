@@ -1,0 +1,48 @@
+{
+  "family": "small_channels",
+  "case": "size--kibibytes",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "size",
+      "input": {
+        "appId": "730",
+        "store": {
+          "reply": {
+            "ok": true,
+            "result": {
+              "storageBytes": 1536
+            }
+          }
+        }
+      },
+      "result": "1.5 KiB",
+      "rust": [
+        {
+          "channel": "steamcm_store_appdetails",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ]
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

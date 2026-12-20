@@ -46,6 +46,7 @@ use crate::settings_native;
 use crate::shortcuts_native;
 use crate::sideload_dispatch;
 use crate::signin_dispatch;
+use crate::steam_bridge_native;
 use crate::steaminstall_dispatch;
 use crate::steamlaunch_dispatch;
 use crate::steamsvc_dispatch;
@@ -1497,6 +1498,21 @@ impl NativeRouter {
             "getSteamDeleteRoute",
             steamlaunch_dispatch::get_steam_delete_route,
         );
+        // Phase 98.3 (98.3-03): the three small Steam bridge channels, `steam_bridge_native`: the pre-install size, the
+        // bridge or bottle override and the remove-all-copies sweep (it deletes files). The sidecar no longer registers
+        // any of them (one owner).
+        invoke.insert(
+            "getSteamInstallSize",
+            steam_bridge_native::get_steam_install_size,
+        );
+        invoke.insert(
+            "setSteamBridgeUserRoute",
+            steam_bridge_native::set_steam_bridge_user_route,
+        );
+        invoke.insert(
+            "steamRemoveAllCopies",
+            steam_bridge_native::steam_remove_all_copies,
+        );
         invoke.insert("getLogContent", log_dispatch::get_log_content);
         invoke.insert("uploadLogFile", log_upload::upload_log_file);
         invoke.insert("getUploadedLogFiles", log_upload::get_uploaded_log_files);
@@ -2625,6 +2641,10 @@ mod tests {
         "listSteamLibraryTargets",
         "getSteamInstallAppTargets",
         "getSteamDeleteRoute",
+        // 98.3-03: the three small Steam bridge channels (`steam_bridge_native`).
+        "getSteamInstallSize",
+        "setSteamBridgeUserRoute",
+        "steamRemoveAllCopies",
     ];
 
     #[test]

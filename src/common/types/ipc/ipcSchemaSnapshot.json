@@ -1152,19 +1152,15 @@
     {
       "channel": "getSteamInstallSize",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "pattern": "^\\d{1,10}$"
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; anything but a string of 1 to 10 digits answers '?? MB' and makes no call"
+        }
+      ],
+      "returns": "string"
     },
     {
       "channel": "getSteamOptInDlc",
@@ -2471,58 +2467,16 @@
     {
       "channel": "setSteamBridgeUserRoute",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appId": {
-                "type": "string",
-                "pattern": "^\\d{1,10}$"
-              },
-              "userRoute": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "bottle",
-                      "bridge"
-                    ]
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "acknowledgeReason": {
-                "type": "string",
-                "enum": [
-                  "seed",
-                  "scan-clean",
-                  "pending-scan",
-                  "no-steam-api",
-                  "user-forced-bridge",
-                  "scan-miss",
-                  "known-bad",
-                  "win64-no-shim",
-                  "user-forced-bottle",
-                  "failed-this-session"
-                ]
-              }
-            },
-            "required": [
-              "appId",
-              "userRoute"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "args",
+          "type": "{ appId: string (1 to 10 digits), userRoute: 'bottle' | 'bridge' | null, acknowledgeReason?: a notice reason }",
+          "strict": true,
+          "note": "a payload that is not exactly this answers { ok: false, error } and writes nothing"
+        }
+      ],
+      "returns": "{ ok: boolean, error?: string }"
     },
     {
       "channel": "shortcutsExists",
@@ -2777,20 +2731,15 @@
     {
       "channel": "steamRemoveAllCopies",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "note": "renderer input; anything but a string of 1 to 64 digits answers 'invalid appId' and removes nothing"
+        }
+      ],
+      "returns": "{ removed: number, refused: number, error?: string }"
     },
     {
       "channel": "steamStartCredentials",

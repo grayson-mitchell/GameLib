@@ -225,56 +225,12 @@ export function setBridgeSteamApiPrescreen(
   })
 }
 
-/**
- * D-51-10/11: persists (or removes) the user's own bridge/bottle override.
- * Passing `undefined` REMOVES the `userRoute` key entirely (via object
- * destructuring, not a stored `undefined` value) -- distinct from never
- * having set it only in that a removal is an explicit user action, but the
- * resulting read is identical: `readBridgeVerdict(appId)?.userRoute` is
- * `undefined` either way.
- */
-export function setBridgeUserRoute(
-  deps: SteamStoresDeps,
-  appId: string,
-  userRoute: SteamBridgeVerdict['userRoute'] | undefined
-): void {
-  if (rejectNonNumeric('setBridgeUserRoute', appId)) return
-
-  const existing = getOrCreateEntryForWrite(deps, appId)
-  const { userRoute: _existingUserRoute, ...restBridge } = existing.bridge ?? {}
-  deps.stores.steam.steamMetadataStore.set(appId, {
-    ...existing,
-    bridge: userRoute === undefined ? restBridge : { ...restBridge, userRoute }
-  })
-}
-
 /** The persisted bridge mode, or undefined when never recorded. */
 export function readBridgeModeVerdict(
   deps: SteamStoresDeps,
   appId: string
 ): 'steamclient-layer' | 'tcp' | undefined {
   return readBridgeVerdict(deps, appId)?.mode
-}
-
-/**
- * D-51-08: records which `SteamBridgeRouteReason` the user acknowledged
- * when they last dismissed/accepted a route-related dialog.
- */
-export function setBridgeNoticeAcknowledged(
-  deps: SteamStoresDeps,
-  appId: string,
-  reason: string
-): void {
-  if (rejectNonNumeric('setBridgeNoticeAcknowledged', appId)) return
-
-  const existing = getOrCreateEntryForWrite(deps, appId)
-  deps.stores.steam.steamMetadataStore.set(appId, {
-    ...existing,
-    bridge: {
-      ...existing.bridge,
-      noticeAcknowledgedFor: reason
-    }
-  })
 }
 
 /**

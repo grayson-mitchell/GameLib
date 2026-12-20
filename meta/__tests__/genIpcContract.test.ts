@@ -601,11 +601,13 @@ describe('IPC schema snapshot (83-05, D-06)', () => {
       `ipc schema snapshot: scanned 0 renderer channels, below the floor ${SNAPSHOT_CHANNELS_FLOOR}`
     )
   })
-  it('a truncated channel input (the real entries cut to 10) throws the floor error', () => {
+  // 98.3-03 (2026-12-21): cut to 10 -> 5. The sidecar-side schema holds 9 renderer channels once the three `steamAuth`
+  // channels went native, so "10" no longer truncates it.
+  it('a truncated channel input (the real entries cut to 5) throws the floor error', () => {
     const truncated = Object.fromEntries(
       Object.entries(channelSchemas)
         .filter(([, e]) => e.caller === 'renderer')
-        .slice(0, 10)
+        .slice(0, 5)
     )
     expect(() =>
       renderIpcSchemaSnapshot({
@@ -613,7 +615,7 @@ describe('IPC schema snapshot (83-05, D-06)', () => {
         native: noNative,
         floor: SNAPSHOT_CHANNELS_FLOOR
       })
-    ).toThrow(/scanned 10 renderer channels, below the floor/)
+    ).toThrow(/scanned 5 renderer channels, below the floor/)
   })
   it('the real tree clears the floor', () => {
     // The real native manifest, not a one-channel stand-in: the floor counts renderer channels

@@ -116,7 +116,8 @@ import { join } from 'path'
 // 305 -> 301 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
 // tests are deleted. Measured 301.
 // 301 -> 300 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 300.
-const BACKEND_FILES_FLOOR = 300
+// 98.3-03 (2026-12-21): 300 -> 297, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 297.
+const BACKEND_FILES_FLOOR = 297
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -475,19 +476,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
     deletedBy: 98.4
   },
-  {
-    shape: 'relocated',
-    name: 'invokeSteamCm',
-    file: `${SESSION_DIR}/leaseClient.ts`,
-    from: `${STEAM_DIR}/cm/rustSteamCm.ts`,
-    why: 'the one typed rustInvoke call for the CM channels; gameMetadata.ts and gameRequirements.ts call it for the store channels',
-    // 90.2-14 (D-07): 90.2 -> 98. gameMetadata.ts dies with the Rust enrichment (90.2-09), but gameRequirements.ts's
-    // getSteamInstallSize (steamcm_store_appdetails) survives: the download queue (downloadqueue.ts, 93) and the sidecar's
-    // getSteamInstallSize channel (steamAuthFlowRegistration.ts, which Phase 98 SC4 replaces with every remaining
-    // sidecar registration) call it, and 98 is the later.
-    // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
-    deletedBy: 98.4
-  },
+  // 98.3-03 (2026-12-21): the `invokeSteamCm` row is gone -- `gameRequirements.ts`, its last outside caller (the store
+  // channel of the pre-install size, native now), is deleted, and the function is private to `leaseClient.ts`.
   // 90-19 (D-08, SC3): types the deleted userTypes.ts, cm/steamCmTypes.ts and tokenStore.ts still supplied. A type is not an
   // export value, so each row is a member row (the word must appear in the file). Each deletedBy is the phase of the row's
   // last caller, read at HEAD.
@@ -631,27 +621,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
     deletedBy: 98.3
   },
-  // 96.3-12: the remove-all-copies sweep's shim and narrower. Their one caller is the steamRemoveAllCopies handler's body
-  // (sweepInstallCopies.ts), a thin facts-gathering call: a native channel cannot read the other stores' known installs, the
-  // protected roots or the bottle settings, so it moves native with those gatherers in 98 (PD-06).
-  {
-    shape: 'shim',
-    name: 'steambridgeRemoveAllCopies',
-    file: `${SESSION_DIR}/bridgeShims.ts`,
-    channel: 'RUST_STEAMBRIDGE_REMOVE_ALL_COPIES',
-    why: "sweeps every install copy of one Steam title in Rust (the safety pre-check, the copy removal, the app's own per-game bottle and the owner's one observation), with the removal facts and the poll roots the TS gathered; the steamRemoveAllCopies handler body in sweepInstallCopies.ts calls it until 98 moves its facts gatherer (collectKnownInstalls, protectedRootsFor) into Rust",
-    // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
-    deletedBy: 98.3
-  },
-  {
-    shape: 'survivor',
-    name: 'parseRemoveAllCopiesReply',
-    file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: "narrows steambridge_remove_all_copies to { removed, refused, error? } with the sweep's two error words, failing closed to a zero tally with sweep failed so an unreadable answer is never a clean sweep; the steamRemoveAllCopies handler body (sweepInstallCopies.ts) reads it until 98",
-    usedBy: [`${STEAM_DIR}/sweepInstallCopies.ts`],
-    // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
-    deletedBy: 98.3
-  },
+  // 98.3-03 (2026-12-21): the `steambridgeRemoveAllCopies` shim and `parseRemoveAllCopiesReply` rows are gone with
+  // `sweepInstallCopies.ts` -- the steamRemoveAllCopies channel is native (`steam_bridge_native.rs`) and runs the sweep
+  // in process.
   {
     shape: 'shim',
     name: 'steambridgeUpdate',

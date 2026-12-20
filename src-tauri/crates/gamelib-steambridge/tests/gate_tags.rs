@@ -28,7 +28,9 @@ use common::{load_family_in, print_line, GOLDEN_ROOT};
 /// A family added later must be named here too.
 /// Phase 98.3-01 adds the driver-level `bridge_install`, `bridge_maintenance`, `queue_handoff` and `native_orphan`
 /// families (`golden_orchestrate_families.rs`).
-const FAMILIES: [&str; 49] = [
+/// Phase 98.3-03 adds `small_channels`: the pre-install size, the route write and the remove-all-copies handler, recorded from
+/// the TS before it was deleted and replayed by the shell's `steam_bridge_native.rs` tests.
+const FAMILIES: [&str; 50] = [
     "bottle_game_settings",
     "bottle_lifecycle",
     "bottle_remove",
@@ -73,6 +75,7 @@ const FAMILIES: [&str; 49] = [
     "remove_all_copies",
     "session_monitor",
     "session_reactions",
+    "small_channels",
     "uninstall_flow",
     "update_flow",
     "verdict",

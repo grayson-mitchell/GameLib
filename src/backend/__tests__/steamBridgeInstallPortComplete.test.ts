@@ -556,6 +556,9 @@ const KEPT = [
   // The walk, originals and coverage golden families recorded from the TS (95-05); each MANIFEST.json holds its floor.
   // The coverage family also holds the interface-version cases `steamBridgeCoverage.oracle.test.ts` recorded (95-15).
   `${GOLDEN}/walk/MANIFEST.json`,
+  // 98.3-03: the install size, the route write and the sweep's handler, recorded from the TS before it was deleted and
+  // replayed by the shell's `steam_bridge_native.rs` tests.
+  `${GOLDEN}/small_channels/MANIFEST.json`,
   `${GOLDEN}/originals/MANIFEST.json`,
   `${GOLDEN}/coverage/MANIFEST.json`,
   // The place golden family (95-06), the SC2 layout oracle.

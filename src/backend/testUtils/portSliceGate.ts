@@ -79,7 +79,8 @@ export const RUST_FILES_FLOOR = 40
 // 98.2-23 (2026-12-20): 234 -> 230, `info/wiki.ts`, `gogrust/cacheShims.ts`, `legendaryrust/cacheShims.ts` and `nile/stores.ts`
 // are deleted with the TS Clear Cache; measured 230.
 // 230 -> 229 at 98.2-24 (2026-12-20): `sidecar/shellFilesFlowRegistration.ts` is deleted; measured 229.
-export const BACKEND_FILES_FLOOR = 229
+// 98.3-03 (2026-12-21): 229 -> 225, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 225.
+export const BACKEND_FILES_FLOOR = 225
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

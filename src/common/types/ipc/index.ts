@@ -14,7 +14,6 @@ import type { NativeAsync, NativeSync } from './native'
 import type { OauthLoginAsync } from './oauthLogin'
 import type { RunnerMiscAsync } from './runnerMisc'
 import type { SteamFrontendMessages } from './steam'
-import type { SteamAuthAsync } from './steamAuth'
 import type { TestStubsSync, TestStubsAsync } from './testStubs'
 import type { WindowSync, WindowAsync } from './window'
 import type { WineToolsAsync, WineToolsFrontendMessages } from './wineTools'
@@ -33,7 +32,6 @@ export type AsyncIPCFunctions = AppShellAsync &
   NativeAsync &
   OauthLoginAsync &
   RunnerMiscAsync &
-  SteamAuthAsync &
   TestStubsAsync &
   WindowAsync &
   WineToolsAsync
