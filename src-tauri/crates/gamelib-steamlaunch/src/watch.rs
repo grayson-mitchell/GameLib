@@ -665,11 +665,20 @@ pub struct Handoff {
     /// when no successor has shown by the grace (no declared launcher) or by the start window's end (a
     /// declared launcher, D-10); never after a Stop. Dropped uncalled on every other end.
     pub on_no_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
+    /// Called at most once, on the first pass whose RunningAppID claim is true, whether or not the game's
+    /// processes showed first (90.5-12, D-07). Only for a follow the caller armed; never after a Stop.
+    pub on_claim: Option<Box<dyn FnOnce() + Send + 'static>>,
+    /// Called at most once, on the first pass where a follow that has seen no successor sees the game's
+    /// (or the declared launcher's) processes with no claim: another process took the launch over (90.5-12,
+    /// D-07). Only for a follow the caller armed; never after a Stop.
+    pub on_other_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
 }
 
 /// What the follow itself calls, taken out of the [`Handoff`] so the loop owns it (90.5-10).
 struct FollowHooks {
     on_no_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
+    on_claim: Option<Box<dyn FnOnce() + Send + 'static>>,
+    on_other_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
 }
 
 /// The follow (90.2-34, G-90.2-4-WATCH): after a game launched without Steam has lost its leader process
@@ -690,7 +699,10 @@ struct FollowHooks {
 /// never does). An owed offer to play ([`Handoff::on_no_successor`]) is dropped when any successor shows
 /// before it is due and is called once, from inside the follow loop, when it is due with none seen: at
 /// `noSuccessorGraceMs` for a game with no declared launcher (the follow then keeps looking), at the start
-/// window's end for a game that declares one (D-10). A Stop or cancel calls nothing.
+/// window's end for a game that declares one (D-10). A Stop or cancel calls nothing. The other two hooks
+/// ([`Handoff::on_claim`], [`Handoff::on_other_successor`], 90.5-12) are called from the same loop, each at
+/// most once and never after a Stop: the claim's on the first claimed pass (even when pids showed first),
+/// the takeover's on the first unclaimed pass that sees pids with nothing seen before.
 ///
 /// `AlreadyWatching` (a watch for the appId is running, left in place) and `NotStarted` mean no follow runs
 /// and the caller owes the `done` (and any notice it deferred into the [`Handoff`]).
@@ -1178,6 +1190,8 @@ impl Watch {
         }
         let hooks = FollowHooks {
             on_no_successor: handoff.on_no_successor,
+            on_claim: handoff.on_claim,
+            on_other_successor: handoff.on_other_successor,
         };
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.follow(folder, kind, launcher, hooks)
@@ -1315,6 +1329,23 @@ impl Watch {
                         "SteamGame.follow: appId {app_id}: a successor took the launch over; no offer to play"
                     );
                     hooks.on_no_successor = None;
+                }
+                // 90.5-12 (D-07): Steam's claim fires its hook on the first claimed pass (even when pids
+                // showed first); a process takeover fires its hook on the first unclaimed pass that sees
+                // pids. Each is taken, so it runs at most once; `stopped()` was checked above this pass.
+                if claim {
+                    hooks.on_other_successor = None;
+                    if let Some(on_claim) = hooks.on_claim.take() {
+                        log::info!(
+                            "SteamGame.follow: appId {app_id}: Steam claimed the launch; reporting it"
+                        );
+                        on_claim();
+                    }
+                } else if let Some(other) = hooks.on_other_successor.take() {
+                    log::info!(
+                        "SteamGame.follow: appId {app_id}: another process took the launch over; reporting it"
+                    );
+                    other();
                 }
                 seen = true;
                 by_claim = claim;
