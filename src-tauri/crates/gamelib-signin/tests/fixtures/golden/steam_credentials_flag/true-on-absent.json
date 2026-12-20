@@ -1,0 +1,29 @@
+{
+  "description": "true sets the key and keeps the other keys",
+  "seed": {
+    "isLoggedIn": true,
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 1
+      }
+    },
+    "userData": {
+      "steamId": "76561190000000001",
+      "username": "oracle-user"
+    }
+  },
+  "credentialsMissing": true,
+  "config": {
+    "isLoggedIn": true,
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 1
+      }
+    },
+    "userData": {
+      "steamId": "76561190000000001",
+      "username": "oracle-user"
+    },
+    "credentialsMissing": true
+  }
+}

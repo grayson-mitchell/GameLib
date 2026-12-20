@@ -128,7 +128,8 @@ function violations(
 // 98.3-10 (2026-12-21): 217 -> 209, the TS Stop surface and its recorder are deleted with their tests (`kill` is native); measured 209.
 // 98.3-12 (2026-12-21): 209 -> 202, the TS 32-bit recovery is deleted with its tests; measured 202.
 // 98.3-13 (2026-12-21): 202 -> 190, the TS bridge install route is deleted with its tests; measured 190.
-const BACKEND_FILES_FLOOR = 190
+// 98.3-14 (2026-12-21): 190 -> 185, the session shim's lease side is deleted; measured 185.
+const BACKEND_FILES_FLOOR = 185
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

@@ -1247,20 +1247,14 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     {
       name: 'steam-user',
       // Builds the one Steam session shim of this boot (D-05, D-66.3-16, P-01): the `steamUser` slot
-      // name is kept, the class is gone. The shim holds only the lease table; the session, token and
+      // name is kept, the class is gone. The shim holds no lease (98.3-14) and reads one config key; the session, token and
       // sign-in policy are Rust's (`gamelib-steamsvc`). Before 'store-managers' and 'rpc-server'.
       // Construction connects nothing and arms no timer: the Rust CM session is lazy.
       run: (_ctx, _io, state) => {
         const { stores } = state.services
         if (!stores) throw new Error('boot: stores step must run first')
         state.services.steamUser =
-          prebuilt.steamUser ??
-          createSteamSessionShim({
-            stores,
-            rustInvoke: {
-              requestRustInvoke: requireHost(state).requestRustInvoke
-            }
-          })
+          prebuilt.steamUser ?? createSteamSessionShim({ stores })
       }
     },
     {

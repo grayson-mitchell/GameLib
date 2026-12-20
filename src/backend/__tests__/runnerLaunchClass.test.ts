@@ -100,7 +100,8 @@ function walk(dir: string): string[] {
  */
 // 98.3-12 (2026-12-21): 90 -> 86, the TS 32-bit recovery is deleted with its tests; measured 86.
 // 98.3-13 (2026-12-21): 86 -> 76, the TS bridge install route is deleted with its tests; measured 76.
-const MANAGER_FILES_FLOOR = 76
+// 98.3-14 (2026-12-21): 76 -> 72, the session shim's lease side (`leaseClient.ts`, `sessionTypes.ts`, `steamCmTypes.ts`, `signInFrames.ts`) is deleted; measured 72.
+const MANAGER_FILES_FLOOR = 72
 
 /** The files under `root` that name `spawnClass` outside comments, with the count of each, and how many files were read. */
 function spawnClassCounts(root: string): {

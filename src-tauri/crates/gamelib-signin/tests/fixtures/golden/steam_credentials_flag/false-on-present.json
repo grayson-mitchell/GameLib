@@ -1,0 +1,29 @@
+{
+  "description": "false removes the key, it never stores false",
+  "seed": {
+    "isLoggedIn": true,
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 1
+      }
+    },
+    "userData": {
+      "steamId": "76561190000000001",
+      "username": "oracle-user"
+    },
+    "credentialsMissing": true
+  },
+  "credentialsMissing": false,
+  "config": {
+    "isLoggedIn": true,
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 1
+      }
+    },
+    "userData": {
+      "steamId": "76561190000000001",
+      "username": "oracle-user"
+    }
+  }
+}

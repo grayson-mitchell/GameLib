@@ -211,11 +211,6 @@ beforeEach(() => {
   rustHandlers.clear()
   rustCalls.length = 0
   ;(getSteamLibraries as jest.Mock).mockResolvedValue([NATIVE_LIB])
-  jest.mocked(steamUser.acquireAuthenticated).mockResolvedValue({
-    ok: true,
-    client: {},
-    release: jest.fn()
-  } as never)
 })
 
 // ── Task 1: isAppleSiliconMac host gate ──────────────────────────────────────

@@ -1,14 +1,6 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_STEAMSVC_SESSION_ACQUIRE
-} from 'common/types/sidecarTransport'
+import { RUST_STEAMSVC_NOTE_AUTH_TRIGGER } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import type { SteamCmLicense } from './steamCmTypes'
-import type {
-  AcquireAuthenticatedOpts,
-  AuthSessionRefusal
-} from './sessionTypes'
 
 /**
  * The typed async shims over Rust's Steam services (`gamelib-steamsvc`, Phase 90, P-01, D-07). The Steam session policy
@@ -22,46 +14,16 @@ import type {
  *
  * None of these takes or returns a refresh token (T-90-49): the stored credential never leaves Rust. A shim answers
  * `Promise<unknown>`, the type of the transport; the reply shape each channel documents is named beside it, and the
- * caller that reads it narrows it (`sessionShim.ts` does so for the acquire pair).
+ * caller that reads it narrows it. (98.3-14 deleted the session acquire shim with the lease side of the session shim.)
  *
  * Each shim is a row in `steamServicesShimSchedule.test.ts` with the phase that deletes it. No timer, no handle and
  * nothing at load (the sidecar exit contract).
  */
 
-/** The ok reply of `steamsvc_session_acquire`. */
-type SteamsvcAcquireGrant = {
-  ok: true
-  leaseId: number
-  /** The account's 64-bit SteamID as a decimal string. */
-  steamId: string
-  /** null when the licence list could not be read: unknown, never "owns nothing" (79 C1/WR-05). */
-  licenses: SteamCmLicense[] | null
-}
-
-/** The refusal reply: `refusal` is absent when Rust named none. Rust also names the failure of a `logon-rejected`, which nothing in TS reads. */
-type SteamsvcAcquireRefusal = {
-  ok: false
-  refusal?: AuthSessionRefusal
-}
-
-/** What `steamsvc_session_acquire` answers. */
-export type SteamsvcAcquireReply = SteamsvcAcquireGrant | SteamsvcAcquireRefusal
-
 /** One of the six triggers a TS caller may note; `boot-probe` is not one (only the probe op notes it, T-49-16). */
 export type SteamsvcAuthTrigger = RustInvokeArgsOf<
   typeof RUST_STEAMSVC_NOTE_AUTH_TRIGGER
 >[0]['trigger']
-
-/**
- * Leases an authenticated CM session, opening it when it is not already open. Answers a
- * {@link SteamsvcAcquireReply}: `{ ok: true, leaseId, steamId, licenses }` or `{ ok: false, refusal }`.
- */
-export async function steamsvcSessionAcquire(
-  rust: RustInvokeDeps,
-  opts: AcquireAuthenticatedOpts
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMSVC_SESSION_ACQUIRE, [opts])
-}
 
 /** Notes a Steam trigger: it sets the label the next keyring read logs (a label only). Answers `{}`. */
 export async function steamsvcNoteAuthTrigger(

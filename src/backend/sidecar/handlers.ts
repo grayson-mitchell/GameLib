@@ -59,15 +59,10 @@ import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
 import { registerWineReleasesListener } from './wineReleasesListener'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
-import {
-  registerSteamCredentialsMissingListener,
-  registerSteamLeaseDropListener
-} from 'backend/storeManagers/steam/session/signInFrames'
 import { registerRunnerOutputListener } from 'backend/launchrust/runner'
 import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/mirror/LegendaryLibraryMirror'
 import { registerGogLibraryChangedListener } from 'backend/storeManagers/gog/mirror/oneWayFrames'
 import { registerNileLibraryChangedListener } from 'backend/storeManagers/nile/mirror/oneWayFrames'
-import { managerDepsFromServices } from '../services/managerDeps'
 import { registerStoreWriteHandlers } from './storeWriteHandlers'
 
 /**
@@ -161,17 +156,8 @@ export function registerHandlers(deps: {
     ipc,
     () => deps.services.steamSession.libraryState.library
   )
-  // A Steam sign-in changed in Rust (90-15, P-10): the shell's sign-in owner notes it and applies any verdict (92.3-14) and still
-  // forwards it, and the TypeScript Steam session drops its leases on a sign-out. Built per frame: ManagerDeps is assembled from
-  // services at call time. Both Steam listeners leave in Phase 98 with the TypeScript Steam session shim and config store.
-  registerSteamLeaseDropListener(ipc, () =>
-    managerDepsFromServices(deps.services)
-  )
-  // The shell's sign-in owner latched or cleared Steam's `credentialsMissing` flag (92.3-14, Decision D): the TypeScript Steam
-  // config store follows through one ordered frame until Phase 98. Built per frame, as the lease drop is.
-  registerSteamCredentialsMissingListener(ipc, () =>
-    managerDepsFromServices(deps.services)
-  )
+  // 98.3-14: the two Steam sign-in frame listeners are gone. The shell's sign-in owner consumes `steamSignInChanged` (no TypeScript
+  // takes a Steam lease, so there is nothing to drop) and writes Steam's `credentialsMissing` flag into the config file itself.
   // The runner's output and spawn frames (88.2-21, D-02): the shell sends `runnerOutput` and `runnerSpawned` on the sidecar's
   // stdin ahead of a watched call's reply, and the one stream table the runner and spawnAsync adapters opened their streams in
   // hands each to the caller that asked. Registered once; it creates no timer or handle.

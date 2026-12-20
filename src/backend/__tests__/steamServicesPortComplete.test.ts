@@ -44,7 +44,14 @@ const DELETED = [
   `${STEAM}/library/refresh.ts`,
   `${STEAM}/library/rustRefresh.ts`,
   `${STEAM}/library/macSteamPathFlag.ts`,
-  'src/backend/sidecar/steamCmConfigGate.ts'
+  'src/backend/sidecar/steamCmConfigGate.ts',
+  // 98.3-14 (2026-12-21): the lease side of the session shim and the two Steam sign-in frame listeners.
+  `${STEAM}/session/signInFrames.ts`,
+  `${STEAM}/session/leaseClient.ts`,
+  `${STEAM}/session/steamCmTypes.ts`,
+  `${STEAM}/session/sessionTypes.ts`,
+  `${STEAM}/session/__tests__/signInFrames.test.ts`,
+  `${STEAM}/session/__tests__/leaseClient.test.ts`
 ]
 
 // Module specifiers are matched as import/require/mock specifiers, so a word that is also a manager id or a boot step name
@@ -150,11 +157,6 @@ const KEPT = [
   `${STEAM}/session/sessionShim.ts`,
   `${STEAM}/session/steamsvcShims.ts`,
   `${STEAM}/session/authTriggerShim.ts`,
-  `${STEAM}/session/signInFrames.ts`,
-  `${STEAM}/session/leaseClient.ts`,
-  `${STEAM}/session/steamCmTypes.ts`,
-  `${STEAM}/session/sessionTypes.ts`,
-  `${STEAM}/session/__tests__/leaseClient.test.ts`,
   'src/backend/sidecar/tokenStoreTypes.ts'
 ]
 
@@ -210,7 +212,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 98.3-10 (2026-12-21): 1042 -> 1034, the TS Stop surface and its recorder are deleted with their tests (`kill` is native); measured 1034.
 // 98.3-12 (2026-12-21): 1034 -> 1026, the TS 32-bit recovery is deleted with its tests; measured 1026.
 // 98.3-13 (2026-12-21): 1026 -> 1013, the TS bridge install route is deleted with its tests; measured 1013.
-const SCANNED_FILES_FLOOR = 1013
+// 98.3-14 (2026-12-21): 1013 -> 1008, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 1008.
+const SCANNED_FILES_FLOOR = 1008
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
