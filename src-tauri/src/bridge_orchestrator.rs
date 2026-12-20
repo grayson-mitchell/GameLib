@@ -10,6 +10,7 @@
 //!
 //! Secret hygiene (T-28-04): no type here derives `Debug`, and a log line holds fixed words only.
 
+use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,22 +20,31 @@ use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::{self, Shutdown};
 use gamelib_downloads::ports::CancellationToken;
 use gamelib_engine::ctx::EngineCtx;
+use gamelib_engine::decision::creation::{decide_creation_engine, CX_CREATE_CAP_MS};
+use gamelib_engine::fallback::ensure::{ensure_pinned_engine, EnsureArgs, PinnedEngineResult};
+use gamelib_engine::pins::pins;
 use gamelib_i18n::Catalog;
+use gamelib_steambridge::bottle::provision::{
+    cancel as cancel_provision, discard, provision, ProvisionAnswer, ProvisionRequest,
+};
 use gamelib_steambridge::bottle::BottleCtx;
 use gamelib_steambridge::drm::prefetch::prefetch_op;
 use gamelib_steambridge::head::prod::{ProdEnginePorts, ProdSettingsSource};
 use gamelib_steambridge::install::{
     finish_op_with, install_op_with, FinishArgs, InstallArgs, InstallCtx,
 };
+use gamelib_steambridge::maintenance::update::{update_op_with, UpdateArgs};
+use gamelib_steambridge::maintenance::verify::{verify_op_with, VerifyArgs};
 use gamelib_steambridge::maintenance::MaintenanceCtx;
 use gamelib_steambridge::orchestrate::ports::{
     BottleSettings, Bottles, EngineCreation, EngineDownload, FanOut, InstallOps, LeaseAnswer,
     Leases, MaintenanceOps, RemovalRead, RemovalSource, RunEvents, RunVerdicts, SessionPhases,
 };
-use gamelib_steambridge::orchestrate::{self, OrchestrateCtx};
+use gamelib_steambridge::orchestrate::{self, cancel, OrchestrateCtx};
 use gamelib_steambridge::ports::BridgeCtx;
 use gamelib_steambridge::prod::OwnerBridgeStore;
 use gamelib_steambridge::session::stop::stop_session;
+use gamelib_steaminstall::bridge_facts::is_bridge_bottle_ready;
 use gamelib_steaminstall::ports::{Acquired, InstallCm};
 use gamelib_steaminstall::prod::{ServicesInstallCm, CLIENT_NOT_READY};
 use gamelib_steamlaunch::ctx::Installed;
@@ -444,8 +454,12 @@ impl RunVerdicts for ProdVerdicts {
     }
 }
 
-/// Where a cancel of a run reaches: the install crate's registries.
-struct ProdFanOut;
+/// Where a cancel of a run reaches: the install crate's registries, the bottle creation and the engine download.
+struct ProdFanOut {
+    bottle: Lookup<BottleCtx>,
+    engine: Lookup<EngineCtx>,
+    shutdown: Shutdown,
+}
 
 impl FanOut for ProdFanOut {
     fn cancel_depot_run(&self, app_id: &str) {
@@ -456,9 +470,190 @@ impl FanOut for ProdFanOut {
         gamelib_steaminstall::ops::cancel_tracked_app(app_id);
     }
 
-    fn cancel_provision(&self, _cancel_id: &str) {}
+    fn cancel_provision(&self, cancel_id: &str) {
+        let (bottle, cancel_id) = (Arc::clone(&self.bottle), cancel_id.to_string());
+        // The cancel asks the engine, so it runs off the caller's thread and its answer is not waited for.
+        drop(plain("bridge-run-cancel", &self.shutdown, move || {
+            if let Some(bottle) = bottle() {
+                cancel_provision(&bottle, &cancel_id);
+            }
+        }));
+    }
 
-    fn cancel_engine_download(&self, _cancel_id: &str) {}
+    fn cancel_engine_download(&self, cancel_id: &str) {
+        if let Some(engine) = (self.engine)() {
+            engine.cancels.cancel(cancel_id);
+        }
+    }
+}
+
+/// Runs `work` as a task of the shell's runtime, started now, holding `name` as a shutdown registrant until it
+/// ends.
+fn spawned<T: Send + 'static>(
+    name: &'static str,
+    shutdown: &Shutdown,
+    work: impl Future<Output = T> + Send + 'static,
+) -> BoxFuture<Result<T, String>> {
+    let registrant = shutdown.register(name);
+    let task = tauri::async_runtime::spawn(async move {
+        let _registrant = registrant;
+        work.await
+    });
+    Box::pin(async move { task.await.map_err(|_| format!("{name}:panic")) })
+}
+
+/// The session's answer for a title, and `tearing-down` while a cancelled run of it has not settled.
+struct ProdPhases {
+    phase: PhaseRead,
+}
+
+impl SessionPhases for ProdPhases {
+    fn read(&self, app_id: &str) -> BoxFuture<Result<Value, String>> {
+        // Two in-memory reads, made at the call. An unreadable session stays unknown: the driver takes it as running.
+        ready((self.phase)(app_id).map(|read| {
+            if cancel::is_tearing_down(app_id) {
+                json!({ "phase": "tearing-down", "launching": false })
+            } else {
+                read
+            }
+        }))
+    }
+}
+
+/// Verify and update over the installed bridge, install and maintenance contexts.
+struct ProdMaintenance {
+    bridge: Lookup<BridgeCtx>,
+    install: Lookup<InstallCtx>,
+    maintenance: Lookup<MaintenanceCtx>,
+    fan_out: Arc<dyn FanOut>,
+    shutdown: Shutdown,
+}
+
+impl MaintenanceOps for ProdMaintenance {
+    fn verify(
+        &self,
+        args: VerifyArgs,
+        cancel: CancellationToken,
+    ) -> BoxFuture<Result<Value, String>> {
+        let (bridge, install) = (Arc::clone(&self.bridge), Arc::clone(&self.install));
+        let maintenance = Arc::clone(&self.maintenance);
+        let app_id = args.app_id.clone();
+        let reply = plain_op("bridge-run-verify", &self.shutdown, move || {
+            verify_op_with(
+                &*installed(&bridge)?,
+                &*installed(&install)?,
+                &*installed(&maintenance)?,
+                &args,
+            )
+        });
+        reissuing(Arc::clone(&self.fan_out), app_id, cancel, reply)
+    }
+
+    fn update(
+        &self,
+        args: UpdateArgs,
+        cancel: CancellationToken,
+    ) -> BoxFuture<Result<Value, String>> {
+        let (bridge, install) = (Arc::clone(&self.bridge), Arc::clone(&self.install));
+        let maintenance = Arc::clone(&self.maintenance);
+        let app_id = args.app_id.clone();
+        let reply = plain_op("bridge-run-update", &self.shutdown, move || {
+            update_op_with(
+                &*installed(&bridge)?,
+                &*installed(&install)?,
+                &*installed(&maintenance)?,
+                &args,
+            )
+        });
+        reissuing(Arc::clone(&self.fan_out), app_id, cancel, reply)
+    }
+}
+
+/// Which engine a new bottle is created with, and the built-in engine's download.
+struct ProdCreation {
+    engine: Lookup<EngineCtx>,
+    shutdown: Shutdown,
+}
+
+impl EngineCreation for ProdCreation {
+    fn decide_creation(&self, app_id: &str) -> BoxFuture<Result<Value, String>> {
+        let (engine, app_id) = (Arc::clone(&self.engine), app_id.to_string());
+        let decided = spawned("bridge-run-decide", &self.shutdown, async move {
+            let engine = installed(&engine)?;
+            let decision = decide_creation_engine(&engine, &app_id, None).await?;
+            Ok::<Value, String>(json!({
+                "decision": decision.to_value(),
+                "createCapMs": CX_CREATE_CAP_MS,
+            }))
+        });
+        Box::pin(async move { decided.await.and_then(|decided| decided) })
+    }
+
+    fn current_pin_id(&self) -> String {
+        // The embedded pin table. Unreadable, no pin has an empty id, so the download is refused.
+        pins()
+            .map(|table| table.current.id.clone())
+            .unwrap_or_default()
+    }
+
+    fn ensure(&self, pin_id: &str, app_id: &str, cancel_id: &str) -> BoxFuture<EngineDownload> {
+        let engine = Arc::clone(&self.engine);
+        let args = EnsureArgs {
+            pin_id: pin_id.to_string(),
+            app_name: app_id.to_string(),
+            runner: "steam".to_string(),
+            cancel_id: Some(cancel_id.to_string()),
+        };
+        let ensured = spawned("bridge-run-engine", &self.shutdown, async move {
+            let engine = installed(&engine)?;
+            ensure_pinned_engine(&engine, &args).await
+        });
+        Box::pin(async move { engine_download(ensured.await.and_then(|ensured| ensured)) })
+    }
+}
+
+/// How the engine's answer reads to the run, as the launch head reads it: a call that was rejected never reached
+/// the download, so nothing closed its status.
+fn engine_download(ensured: Result<PinnedEngineResult, String>) -> EngineDownload {
+    match ensured {
+        Ok(PinnedEngineResult::Ready(engine)) => EngineDownload::Ready(engine),
+        Ok(PinnedEngineResult::Failed { aborted: true, .. }) => EngineDownload::Aborted,
+        Ok(PinnedEngineResult::Failed { reason, .. }) => EngineDownload::Failed {
+            reason: reason.as_str().to_string(),
+            close_status: false,
+        },
+        Err(_) => EngineDownload::Failed {
+            reason: "download-failed".to_string(),
+            close_status: true,
+        },
+    }
+}
+
+/// The bridge bottles: whether one is there, its creation and its removal.
+struct ProdBottles {
+    bottle: Lookup<BottleCtx>,
+    user_home: PathBuf,
+    shutdown: Shutdown,
+}
+
+impl Bottles for ProdBottles {
+    fn is_ready(&self, bottle: &str) -> bool {
+        is_bridge_bottle_ready(&self.user_home, bottle)
+    }
+
+    fn provision(&self, request: ProvisionRequest) -> BoxFuture<Result<ProvisionAnswer, String>> {
+        let bottle = Arc::clone(&self.bottle);
+        plain_op("bridge-run-provision", &self.shutdown, move || {
+            Ok(provision(&*installed(&bottle)?, &request))
+        })
+    }
+
+    fn discard(&self, name: &str) -> BoxFuture<Result<bool, String>> {
+        let (bottle, name) = (Arc::clone(&self.bottle), name.to_string());
+        plain_op("bridge-run-discard", &self.shutdown, move || {
+            Ok(discard(&*installed(&bottle)?, &name))
+        })
+    }
 }
 
 /// The context over `sources`. The catalogue is the inline English until a run takes [`run_ctx`].
@@ -467,17 +662,20 @@ fn ctx_over(sources: Sources) -> OrchestrateCtx {
         cm,
         bridge,
         install,
+        maintenance,
+        bottle,
         engine,
+        phase,
         census,
-        user_home: _,
+        user_home,
         user_data,
         shutdown,
-        maintenance: _,
-        bottle: _,
-        phase: _,
     } = sources;
-    let fan_out: Arc<dyn FanOut> = Arc::new(ProdFanOut);
-    let unwired = Arc::new(Unwired);
+    let fan_out: Arc<dyn FanOut> = Arc::new(ProdFanOut {
+        bottle: Arc::clone(&bottle),
+        engine: Arc::clone(&engine),
+        shutdown: shutdown.clone(),
+    });
     let engine_facts = Arc::clone(&engine);
     let settings = Arc::clone(&engine);
     OrchestrateCtx {
@@ -486,13 +684,19 @@ fn ctx_over(sources: Sources) -> OrchestrateCtx {
             shutdown: shutdown.clone(),
         }),
         ops: Arc::new(ProdOps {
-            bridge,
+            bridge: Arc::clone(&bridge),
             install: Arc::clone(&install),
             fan_out: Arc::clone(&fan_out),
             shutdown: shutdown.clone(),
         }),
-        maintenance: unwired.clone(),
-        phases: unwired.clone(),
+        maintenance: Arc::new(ProdMaintenance {
+            bridge,
+            install: Arc::clone(&install),
+            maintenance,
+            fan_out: Arc::clone(&fan_out),
+            shutdown: shutdown.clone(),
+        }),
+        phases: Arc::new(ProdPhases { phase }),
         engine: Arc::new(ProdEnginePorts::new(
             move || engine_facts(),
             Arc::new(OwnerBridgeStore),
@@ -504,8 +708,15 @@ fn ctx_over(sources: Sources) -> OrchestrateCtx {
         bottle_settings: Arc::new(ProdBottleSettings {
             shutdown: shutdown.clone(),
         }),
-        creation: unwired.clone(),
-        bottles: unwired,
+        creation: Arc::new(ProdCreation {
+            engine: Arc::clone(&engine),
+            shutdown: shutdown.clone(),
+        }),
+        bottles: Arc::new(ProdBottles {
+            bottle,
+            user_home,
+            shutdown: shutdown.clone(),
+        }),
         removal: Arc::new(ProdRemoval {
             census,
             engine,
@@ -550,66 +761,6 @@ pub(crate) fn run_ctx() -> Option<OrchestrateCtx> {
     Some(ctx)
 }
 
-/// A port with no production fill yet: it answers that nothing is installed.
-struct Unwired;
-
-fn not_ready<T: Send + 'static>() -> BoxFuture<Result<T, String>> {
-    ready(Err(gamelib_steambridge::ops::NOT_READY.to_string()))
-}
-
-impl MaintenanceOps for Unwired {
-    fn verify(
-        &self,
-        _args: gamelib_steambridge::maintenance::verify::VerifyArgs,
-        _cancel: CancellationToken,
-    ) -> BoxFuture<Result<Value, String>> {
-        not_ready()
-    }
-    fn update(
-        &self,
-        _args: gamelib_steambridge::maintenance::update::UpdateArgs,
-        _cancel: CancellationToken,
-    ) -> BoxFuture<Result<Value, String>> {
-        not_ready()
-    }
-}
-
-impl SessionPhases for Unwired {
-    fn read(&self, _app_id: &str) -> BoxFuture<Result<Value, String>> {
-        not_ready()
-    }
-}
-
-impl EngineCreation for Unwired {
-    fn decide_creation(&self, _app_id: &str) -> BoxFuture<Result<Value, String>> {
-        not_ready()
-    }
-    fn current_pin_id(&self) -> String {
-        String::new()
-    }
-    fn ensure(&self, _pin: &str, _app: &str, _cancel: &str) -> BoxFuture<EngineDownload> {
-        ready(EngineDownload::Failed {
-            reason: "download-failed".to_string(),
-            close_status: true,
-        })
-    }
-}
-
-impl Bottles for Unwired {
-    fn is_ready(&self, _bottle: &str) -> bool {
-        false
-    }
-    fn provision(
-        &self,
-        _request: gamelib_steambridge::bottle::provision::ProvisionRequest,
-    ) -> BoxFuture<Result<gamelib_steambridge::bottle::provision::ProvisionAnswer, String>> {
-        not_ready()
-    }
-    fn discard(&self, _bottle: &str) -> BoxFuture<Result<bool, String>> {
-        not_ready()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -621,12 +772,8 @@ mod tests {
     use gamelib_engine::fetch::{
         DownloadOutcome, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse, Progress,
     };
-    use gamelib_steambridge::bottle::provision::{ProvisionAnswer, ProvisionRequest};
     use gamelib_steambridge::install::ports::Notifier;
     use gamelib_steambridge::install::RemovalFacts;
-    use gamelib_steambridge::maintenance::update::UpdateArgs;
-    use gamelib_steambridge::maintenance::verify::VerifyArgs;
-    use gamelib_steambridge::orchestrate::cancel;
     use gamelib_steambridge::orchestrate::install::{run_install, RunArgs};
     use gamelib_steambridge::ports::BridgeEngine;
     use gamelib_steaminstall::ports::Frontend;
@@ -849,9 +996,8 @@ mod tests {
         }
         fn provision(
             &self,
-            _request: gamelib_steambridge::bottle::provision::ProvisionRequest,
-        ) -> BoxFuture<Result<gamelib_steambridge::bottle::provision::ProvisionAnswer, String>>
-        {
+            _request: ProvisionRequest,
+        ) -> BoxFuture<Result<ProvisionAnswer, String>> {
             panic!("no bottle is missing")
         }
         fn discard(&self, _bottle: &str) -> BoxFuture<Result<bool, String>> {
@@ -991,6 +1137,10 @@ mod tests {
         let ops = Arc::new(RecordedOps::default());
         ctx.ops = ops.clone();
         ctx.bottles = Arc::new(ReadyBottles);
+        // The redist settings stay unreadable: the launch decision over a real engine context would probe this
+        // machine's CrossOver.
+        ctx.engine = Arc::new(ProdEnginePorts::new(|| None, Arc::new(OwnerBridgeStore)));
+        ctx.settings = Arc::new(ProdSettingsSource::new(|| None, bottled_settings_facts));
         let run = cancel::begin(app);
         assert_eq!(
             run_install(&ctx, &run, run_args()).await,

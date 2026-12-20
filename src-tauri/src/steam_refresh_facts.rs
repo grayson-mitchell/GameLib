@@ -275,10 +275,13 @@ fn in_flight(queue: &[Json], installs: Vec<String>, bridge_ops: Vec<String>) -> 
 /// The apps a Refresh must not flip, read now. Before the download manager is booted its queue holds nothing.
 pub(crate) fn in_flight_now() -> Vec<String> {
     let queue = crate::downloads_dispatch::handle().map(|handle| handle.snapshot().elements);
+    let mut bridge_ops = gamelib_steambridge::flight::apps_in_flight();
+    // The orchestrator's runs too (98.3): a run is in flight from before its first op until after its last.
+    bridge_ops.extend(gamelib_steambridge::orchestrate::cancel::apps_in_flight());
     in_flight(
         &queue.unwrap_or_default(),
         gamelib_steaminstall::install::apps_in_flight(),
-        gamelib_steambridge::flight::apps_in_flight(),
+        bridge_ops,
     )
 }
 

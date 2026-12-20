@@ -103,13 +103,7 @@ pub fn session_stop_op(args: &[Value]) -> Result<Value, String> {
 /// `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`.
 pub fn session_phase_op(args: &[Value]) -> Result<Value, String> {
     let app_id = decode_app_id(SESSION_PHASE_OP, args)?;
-    let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
-    if ctx.shutdown.token().is_cancelled() {
-        return Err(SHUTTING_DOWN.to_string());
-    }
-    // The head first: a run that settles between the two reads has put its session in the registry by then.
-    let launching = crate::head::launching(&app_id);
-    Ok(json!({ "phase": ctx.registry.monitor_phase(&app_id), "launching": launching }))
+    phase_read(&app_id)
 }
 
 /// What `steambridge_session_phase` answers for a validated app id, for the bridge orchestrator (98.3): the op's own
@@ -119,8 +113,14 @@ pub fn phase_read(app_id: &str) -> Result<Value, String> {
 }
 
 /// [`phase_read`] over a launch head the caller names.
-fn phase_over(_app_id: &str, _launching: impl FnOnce(&str) -> bool) -> Result<Value, String> {
-    Err("unimplemented".to_string())
+fn phase_over(app_id: &str, launching: impl FnOnce(&str) -> bool) -> Result<Value, String> {
+    let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
+    if ctx.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    // The head first: a run that settles between the two reads has put its session in the registry by then.
+    let launching = launching(app_id);
+    Ok(json!({ "phase": ctx.registry.monitor_phase(app_id), "launching": launching }))
 }
 
 #[cfg(test)]
