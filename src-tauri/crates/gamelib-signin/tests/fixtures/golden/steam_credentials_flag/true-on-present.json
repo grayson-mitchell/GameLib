@@ -1,0 +1,30 @@
+{
+  "description": "true over a latched flag leaves it latched",
+  "seed": {
+    "isLoggedIn": true,
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 1
+      }
+    },
+    "userData": {
+      "steamId": "76561190000000001",
+      "username": "oracle-user"
+    },
+    "credentialsMissing": true
+  },
+  "credentialsMissing": true,
+  "config": {
+    "isLoggedIn": true,
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 1
+      }
+    },
+    "userData": {
+      "steamId": "76561190000000001",
+      "username": "oracle-user"
+    },
+    "credentialsMissing": true
+  }
+}

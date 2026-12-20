@@ -1268,6 +1268,39 @@ pub(crate) mod tests {
         assert_eq!(flags.expired(VerdictStore::Steam), Some(true));
     }
 
+    /// 98.3-14: every file the TypeScript flag listener left (`steam_credentials_flag`, recorded from it before it was deleted)
+    /// is what the flag store leaves over the same seed: `true` sets the key, `false` removes it, every other key stays.
+    #[test]
+    fn signin_dispatch_the_steam_flag_write_replays_every_recorded_file() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/gamelib-signin/tests/fixtures/golden/steam_credentials_flag");
+        let read = |path: &std::path::Path| -> Value {
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        let manifest = read(&dir.join("MANIFEST.json"));
+        let mut compared = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.file_name().is_some_and(|name| name == "MANIFEST.json") {
+                continue;
+            }
+            let case = read(&path);
+            let home = FakeHome::new("signin-shell-steam-flag-");
+            let file = home.root().join("steam_store/config.json");
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, serde_json::to_string(&case["seed"]).unwrap()).unwrap();
+            let flags = ShellFlagStore::new(temp_open(&home), recording_frames().0);
+            flags.set_expired(
+                VerdictStore::Steam,
+                case["credentialsMissing"].as_bool().unwrap(),
+            );
+            assert_eq!(read(&file), case["config"], "{}", path.display());
+            compared += 1;
+        }
+        assert_eq!(compared, manifest["count"].as_u64().unwrap());
+        assert!(compared >= 4, "below the floor: {compared}");
+    }
+
     /// GOG's and Amazon's flags live in their own config stores and latch and clear independently.
     #[test]
     fn signin_dispatch_the_flag_store_latches_and_clears_each_store_on_its_own() {
