@@ -225,7 +225,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 98.1: Shell cutover — settings, engine facts and shortcuts** — planned (17 plans)
 - [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — planned (25 plans)
 - [x] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — complete 2026-12-21 (16 plans; live checks wait for the 98.5 gate)
-- [ ] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — planned (13 plans)
+- [x] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — complete 2026-12-21 (13 plans; live checks wait for the 98.5 gate)
 - [ ] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — not planned
 - [ ] **Phase 99: Sidecar deletion** — not planned
 - [ ] **Phase 100: Game page without the ⋮ menu**
