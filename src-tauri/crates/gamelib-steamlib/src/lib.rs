@@ -51,18 +51,11 @@
 //! A string longer than 4096 code points is truncated at a char boundary, never rejected (D-08): a
 //! corrupt ACF must still move install state.
 //!
-//! ## The mirror protocol (D-01, D-02, `mirror.rs`)
+//! ## The revision and the snapshot
 //!
-//! The sidecar keeps a read-only copy of the library, because the sync readers (`SteamGame.getGameInfo()` and
-//! the rest) must stay sync until Phase 90 ports them. Every op that moves `rev` queues one `MirrorFrame`
-//! (`steamLibraryChanged`) under the owner lock; one writer thread, holding no owner lock, sends them in
-//! `rev` order. The queue is bounded (`MIRROR_QUEUE_CAP`): an overflow drops what is queued and queues one
-//! `full: true` frame at the current `rev`. `Owner::resend_full` does the same when the sidecar says READY, since
-//! a frame sent before it existed was dropped, and the TS boot pull (`steamlib_snapshot`, bounded at
-//! `STEAM_LIBRARY_PULL_BOUND_MS`) fills the mirror before the first frame can. Every write op answers
-//! `{ rev, entry }` and the TS shim applies that reply to the mirror before its promise resolves (D-02), so a
-//! caller that awaits a write reads it back. The mirror has no writer of its own: `steamLibraryStore` and
-//! `steamSyncStore` are deleted (D-28 leaves `steam_metadata` and `macArchStore` for 97 and 92).
+//! Every op that changes what the library holds moves `rev`, under the owner lock. A write op answers
+//! `{ rev, entry }` (or its group's reply), and `steamlib_snapshot` answers the whole state at one `rev`
+//! ([`owner::Snapshot`]). The reconcile reads `rev` to tell whether a pass changed anything.
 //!
 //! ## The session flags and the token registers (D-03 group 2, D-26, `session.rs`)
 //!
@@ -106,9 +99,8 @@
 //! `steamAdoptionState` (`sink::ADOPTION_STATE_FRAME`, `[{appId, adopted, signedIn, steamRunning}]`) and
 //! `steamMacArchVerdict` (`mac_arch::MAC_ARCH_VERDICT_FRAME`) go to the owner host with no ack, retry or outbox.
 //! The first feeds the adoption page status: the shell's host hands it in process to the steamlaunch slice
-//! (90.2-25), which retired the sidecar's listener. The second starts the i386 recovery prompt, which the shell's
-//! host runs in process (98.3-11). Nothing in the shell or the sidecar waits on
-//! either.
+//! (90.2-25). The second starts the i386 recovery prompt, which the shell's
+//! host runs in process (98.3-11). Nothing waits on either.
 //!
 //! ## What the polls call (D-10, D-26, `sink.rs`)
 //!
@@ -120,7 +112,7 @@
 //!
 //! ## The D-26 join tables and what Phase 90 plugs into
 //!
-//! Phase 90 deletes the shims and the mirror with the TS callers they serve (`nativeInstallsInFlight` in 90, the
+//! Phase 90 deletes the shims with the TS callers they serve (`nativeInstallsInFlight` in 90, the
 //! two bridge tables in 96), and calls the field-group ops, `PersistClass::Immediate` and `RunLedger::begin_run`
 //! directly. The poll controls (`installPolling`, `uninstallPolling`, `runningPoll`, `rustSteamPoll`) are the
 //! only poll TS left (D-30) and go the same way.
@@ -131,7 +123,6 @@ pub mod entry;
 pub mod groups;
 pub mod mac_arch;
 pub mod metadata;
-pub mod mirror;
 pub mod owner;
 pub mod persist;
 pub mod reconcile;

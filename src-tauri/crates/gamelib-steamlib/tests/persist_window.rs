@@ -242,9 +242,7 @@ async fn a_failing_store_logs_once_per_kind_and_writes_on_the_next_success() {
     assert!(lines[0].contains("PermissionDenied"));
     assert!(!lines[0].contains("/fake"), "no path in a log line");
     assert_eq!(owner.persist_writes(), 0);
-    // A store that cannot be written does not hold the exit open. (The mirror writer holds its own
-    // registrant for the moment a frame is queued, so let it finish first.)
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
+    // A store that cannot be written does not hold the exit open.
     assert!(
         shutdown.drain(Duration::ZERO).is_empty(),
         "no registrant is held after a failed write"
@@ -276,9 +274,7 @@ async fn a_pending_write_holds_a_registrant_until_it_lands() {
     let owner = fx.open_with_shutdown(Handle::current(), shutdown.clone());
     owner.install_set("1000", &fields(4), PersistClass::Coalesced);
 
-    // Draining cancels the token and reports what is still held at a zero deadline. The mirror writer
-    // holds its own registrant while the frame is queued, so let it hand the frame over first.
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
+    // Draining cancels the token and reports what is still held at a zero deadline.
     let held = shutdown.drain(Duration::ZERO);
     assert_eq!(held, vec!["steamlib-persist"]);
 
@@ -312,7 +308,6 @@ async fn a_coalesced_change_after_the_shutdown_token_is_written_before_its_op_re
         fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
         fx.open_with_shutdown(Handle::current(), shutdown.clone())
     };
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
     // The drain cancels the token. Nothing is pending, so it holds nothing.
     assert!(shutdown.drain(Duration::ZERO).is_empty());
     // Let the coalescer see the token and end.
@@ -327,7 +322,6 @@ async fn a_coalesced_change_after_the_shutdown_token_is_written_before_its_op_re
     );
     assert!(!owner.is_dirty());
     assert_eq!(owner.persist_writes(), 1);
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
     assert!(
         shutdown.drain(Duration::ZERO).is_empty(),
         "and the exit has nothing to wait for"
@@ -359,7 +353,6 @@ async fn an_enrichment_after_the_shutdown_token_is_written_before_its_op_returns
     let shutdown = Shutdown::new();
     fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
     let owner = fx.open_with_shutdown(Handle::current(), shutdown.clone());
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
     assert!(shutdown.drain(Duration::ZERO).is_empty());
     tokio::time::sleep(Duration::from_millis(100)).await;
 
@@ -371,7 +364,6 @@ async fn an_enrichment_after_the_shutdown_token_is_written_before_its_op_returns
         "the enriched entry is on disk when the op returns"
     );
     assert!(!owner.is_dirty());
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
     assert!(
         shutdown.drain(Duration::ZERO).is_empty(),
         "and the exit has nothing to wait for"

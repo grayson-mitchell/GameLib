@@ -555,7 +555,7 @@ mod tests {
                 .unwrap()
                 .push((title.to_string(), body.to_string()));
         }
-        fn send_to_sidecar(&self, _channel: &str, _args: Vec<Value>) {}
+        fn send_shell_frame(&self, _channel: &str, _args: Vec<Value>) {}
     }
 
     impl Recording {
@@ -900,7 +900,7 @@ mod tests {
                     .get("order-1:sometitle_steam")
                     .and_then(|entry| expiration_of(&entry));
             }
-            fn send_to_sidecar(&self, _channel: &str, _args: Vec<Value>) {}
+            fn send_shell_frame(&self, _channel: &str, _args: Vec<Value>) {}
         }
         let home = FakeHome::new("humble-alerts-order-");
         let probe = Arc::new(Probe {

@@ -330,7 +330,7 @@ impl EngineUi for TraceUi {
         lock(&self.trace).push(json!({"op": "raiseMainWindow"}));
     }
 
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
         lock(&self.trace).push(json!({"op": "sendToSidecar", "channel": channel, "args": args}));
     }
 }

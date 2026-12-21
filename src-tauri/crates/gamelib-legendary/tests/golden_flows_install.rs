@@ -867,16 +867,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         })
         .map(|m| m["payload"].clone())
         .collect();
-    // The library's own mirror frames (91.1-14) are Rust-only and have no TS golden.
-    let got_frames: Vec<UiEvent> = rig
-        .ui
-        .events()
-        .into_iter()
-        .filter(|e| {
-            !matches!(e, UiEvent::SendToSidecar { channel, .. }
-                if channel == gamelib_legendary::mirror::LEGENDARY_MIRROR_FRAME_CHANNEL)
-        })
-        .collect();
+    let got_frames: Vec<UiEvent> = rig.ui.events();
     check(got_frames.is_empty(), || {
         format!("the run reached the UI seam: {got_frames:?}")
     })?;

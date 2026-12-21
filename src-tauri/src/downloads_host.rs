@@ -873,7 +873,7 @@ mod tests {
         fn raise_main_window(&self) {
             self.0.push("raise".to_owned());
         }
-        fn send_to_sidecar(&self, channel: &str, _args: Vec<Value>) {
+        fn send_shell_frame(&self, channel: &str, _args: Vec<Value>) {
             self.0.push(format!("sidecar {channel}"));
         }
     }

@@ -138,7 +138,17 @@ impl<'a> Scripted<'a> {
         Scripted {
             name,
             input,
-            remaining: RefCell::new(effects.as_array().unwrap().iter().cloned().collect()),
+            // `dropSettingsDoc` is left out of every recording: the port has no such call since 98.5-08. It dropped the
+            // TypeScript's cached copy of a deleted settings document; the shell's copy goes with the removal's eviction.
+            remaining: RefCell::new(
+                effects
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|effect| effect.get("dropSettingsDoc").is_none())
+                    .cloned()
+                    .collect(),
+            ),
             ran: Cell::new(false),
             host: Host::default(),
         }
@@ -380,10 +390,6 @@ impl UninstallPorts for Scripted<'_> {
 
     fn remove_steam_shortcut(&self, game: &Self::Game) -> Result<(), String> {
         self.shortcuts("shortcuts_steam_remove", game)
-    }
-
-    fn drop_settings_doc(&self, path: &str) {
-        self.next(json!({ "dropSettingsDoc": path }));
     }
 
     fn forget_game_config(&self, app_name: &str) {

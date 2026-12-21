@@ -963,7 +963,7 @@ impl Owner {
     }
 
     /// Re-pushes the entry as held when the owner holds one, and does nothing otherwise. Nothing in the entry
-    /// changed, so `rev`, the mirror and `steam_library` are untouched (quick 261204-nnf).
+    /// changed, so `rev` and `steam_library` are untouched (quick 261204-nnf).
     pub(crate) fn push_held(&self, app_id: &str) {
         if let Some(entry) = self.get(app_id) {
             self.emit("pushGameToLibrary", vec![entry.to_value()]);

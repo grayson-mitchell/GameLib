@@ -13,7 +13,7 @@
 //! after the run: `installState(app, false)` sets a property of `undefined`, so legendary has removed the install and
 //! the renderer is never told to refresh (91.1-18, `golden/flows/deltas.json`,
 //! `legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it`). Rust treats such a title as
-//! already not installed: it drops it from the installed set, through the mirror-committing write, and carries on to
+//! already not installed: it drops it from the installed set, through a library write, and carries on to
 //! the refresh.
 //!
 //! What the TS did after that mark stays in the TS caller until 91.1 (`golden/flows/deltas.json`,
@@ -39,7 +39,6 @@ use crate::command::LegendaryCommand;
 use crate::ctx::LegendaryCtx;
 use crate::disk::third_party;
 use crate::library;
-use crate::mirror::{self, Change};
 use crate::runner::{run_legendary, RunOptions};
 
 /// The fixed text of an uninstall the TS would have thrown out of: a metadata file it could not read, a third-party
@@ -55,14 +54,11 @@ fn refresh_library(ctx: &LegendaryCtx) {
 }
 
 /// A title the library never loaded, uninstalled: there is no entry to mark `is_installed: false`, so the installed
-/// set is all there is to change. The write goes through [`mirror::commit`], so the mirror feed hears of it.
+/// set is all there is to change. The write moves `rev` like every other library write.
 fn forget_installed(ctx: &LegendaryCtx, app_name: &str) {
     let mut state = ctx.library();
-    let mut change = Change::default();
-    if state.installed_games.shift_remove(app_name).is_some() {
-        change.removed_installed.push(app_name.to_string());
-    }
-    mirror::commit(ctx, &mut state, change);
+    let changed = state.installed_games.shift_remove(app_name).is_some();
+    state.commit(changed);
 }
 
 /// `LegendaryGame.uninstall`. `Err` is where the TS rejected (see [`FAILED`]) or a run that could not start (a fixed

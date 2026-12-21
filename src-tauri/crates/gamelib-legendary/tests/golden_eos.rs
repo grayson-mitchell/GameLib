@@ -917,23 +917,17 @@ fn replay_case(id: &str, recorded: &Value) -> Result<(), String> {
     check(got_observed == want_observed, || {
         format!("observed progress differs.\nRust:   {got_observed:?}\ngolden: {want_observed:?}")
     })?;
-    // The library's own mirror frames (91.1-14) are Rust-only and have no TS golden: the recorded frames are the
-    // progress ones.
     let (got_dialogs, got_frames): (Vec<UiEvent>, Vec<UiEvent>) = rig
         .ui
         .events()
         .into_iter()
-        .filter(|e| {
-            !matches!(e, UiEvent::SendToSidecar { channel, .. }
-                if channel == gamelib_legendary::mirror::LEGENDARY_MIRROR_FRAME_CHANNEL)
-        })
         .partition(|e| matches!(e, UiEvent::RaiseMainWindow | UiEvent::ShowDialog { .. }));
     let want_dialogs = declined_prefix_dialogs(id);
     check(got_dialogs == want_dialogs, || {
         format!("dialogs differ.\nRust:   {got_dialogs:?}\ngolden: {want_dialogs:?}")
     })?;
     check(got_frames.is_empty(), || {
-        format!("the run sent the sidecar a frame: {got_frames:?}")
+        format!("the run sent the shell a frame: {got_frames:?}")
     })?;
     let progress_updates = got_frontend
         .iter()

@@ -29,7 +29,6 @@ use super::{app_name_of, is_online, log, stored_games, write_failed, LibraryEven
 use crate::auth::user;
 use crate::command::{GogdlCommand, InfoArgs};
 use crate::ctx::GogCtx;
-use crate::mirror::{self, Change};
 use crate::parse::output::{self, InstallInfo};
 use crate::runner::{run_gogdl, RunOptions};
 use crate::stores::{cache, GogCache};
@@ -389,9 +388,9 @@ pub async fn install_info_for(
             assign(fields, "folder_name", folder_name);
             assign(fields, "gog_save_location", save_location);
         }
-        let mut change = Change::default();
-        state.set_game(&mut change, app_name, entry);
-        mirror::commit(ctx, &mut state, change);
+        let mut changed = false;
+        state.set_game(&mut changed, app_name, entry);
+        state.commit(changed);
     }
 
     let available: Vec<&str> = gog_info

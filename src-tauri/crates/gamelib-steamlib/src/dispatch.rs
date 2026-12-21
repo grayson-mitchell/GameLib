@@ -8,7 +8,7 @@
 //! owner is looked up, so a bad call answers bad-args whether or not an owner is installed.
 //!
 //! Every write op answers `{ rev, entry }` (or the reply struct of its own group): the owner's `rev`
-//! after the op and the entry it left, so the TS mirror can apply the reply before the call resolves
+//! after the op and the entry it left
 //! (D-02). A reply that carries entries (a Refresh) carries them whole, in order.
 //!
 //! The wire is `serde_json::Value`, whose objects sort their keys, so an entry that arrives from the

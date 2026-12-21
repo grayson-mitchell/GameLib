@@ -727,43 +727,6 @@ fn max_args(op: &str) -> usize {
     }
 }
 
-/// The ops that change the GOG library state, so queue a mirror frame when they do. Each replies only after the mirror writer has
-/// handed its frames to the sidecar ([`wait_for_mirror_frames`]), so a reader that awaits one of these and then reads the mirror
-/// sees the library after the op, never before it.
-const LIBRARY_CHANGING_OPS: &[&str] = &[
-    "gog_apply_mac_arch",
-    "gog_change_pinned_status",
-    "gog_clear_cache",
-    "gog_import",
-    "gog_install",
-    "gog_move_install",
-    "gog_refresh",
-    "gog_refresh_installed",
-    "gog_repair",
-    "gog_uninstall",
-    "gog_update",
-];
-
-/// The longest a reply waits for the mirror writer to go idle. The writer sends to the sidecar's stdin; a stalled pipe must not
-/// withhold an op's own result, so past this the reply goes out and one fixed warning line says so.
-const MIRROR_REPLY_BOUND: Duration = Duration::from_secs(2);
-
-/// The one fixed line logged when [`MIRROR_REPLY_BOUND`] passes: no title, path or argument.
-const MIRROR_WAIT_WARNING: &str = "gog library mirror: reply sent before the writer went idle";
-
-/// Before a library-changing op replies, waits (bounded by [`MIRROR_REPLY_BOUND`]) until every frame queued so far is out, so the
-/// frame reaches the sidecar ahead of the reply on the one ordered pipe. Reads and every other op do not wait.
-pub(crate) fn wait_for_mirror_frames(ctx: &GogCtx, op: &str) {
-    if !LIBRARY_CHANGING_OPS.contains(&op) {
-        return;
-    }
-    if !gamelib_gog::mirror::wait_idle(ctx, MIRROR_REPLY_BOUND) {
-        ctx.launch
-            .log_sink
-            .general(Prefix::Gog, Level::Warning, MIRROR_WAIT_WARNING);
-    }
-}
-
 /// The global `disableLogs` setting as stored (the factory default, `false`, when nothing is stored): the `Games List` log's switch.
 /// `gog_refresh` takes it from here, never from the sidecar (92-18 owed line, T-92.1-03).
 fn stored_disable_logs(ctx: &GogCtx) -> bool {
@@ -798,8 +761,7 @@ fn prepare_call(
 /// The body of the GOG arms over a given context and host: `op` is the op the arm names (a string literal the parity test
 /// holds equal to the arm's own name), `args` are what the sidecar sent. The generated decode and the arity run first, so a
 /// bad call is the same fixed `<op>:bad-args` before and after the install, then `<op>:not-ready` without a context, then the
-/// crate over [`prepare_call`]'s arguments. A library-changing op replies only after the mirror writer went idle (or the bound
-/// passed). `host` is the shell's own facts, taken only once the context is there. These arms run on the dispatcher's worker thread
+/// crate over [`prepare_call`]'s arguments. `host` is the shell's own facts, taken only once the context is there. These arms run on the dispatcher's worker thread
 /// for this one request, never inside a runtime, so the crate's own `dispatch_sync` drives the op there.
 pub(crate) fn rpc_gog_op_over(
     ctx: Option<&Arc<GogCtx>>,
@@ -813,9 +775,7 @@ pub(crate) fn rpc_gog_op_over(
     }
     let ctx = ctx.ok_or_else(|| [op, ":not-ready"].concat())?;
     let call = prepare_call(ctx, op, args, host);
-    let answer = gamelib_gog::dispatch_sync(op, &call, ctx);
-    wait_for_mirror_frames(ctx, op);
-    answer
+    gamelib_gog::dispatch_sync(op, &call, ctx)
 }
 
 /// The GOG `rustInvoke` arms: one shared body for every op the 92.1 router calls, each arm of the router naming its own op.
@@ -867,7 +827,7 @@ pub(crate) mod tests {
     use gamelib_launch::runner::stream::OutputSink;
 
     use crate::legendary_dispatch::tests::{
-        launch_over, launch_over_with, sidecar_recording_ui, sidecar_recording_ui_after, SeenFrames,
+        launch_over, launch_over_with, sidecar_recording_ui, SeenFrames,
     };
 
     /// The ops whose app channel is native (the `gog` slice, `gog_native.rs`): they are in the crate's `ops`, and no `rustInvoke` arm
@@ -931,7 +891,7 @@ pub(crate) mod tests {
             .collect();
         keys.sort_unstable();
         assert_eq!(keys, ["games", "installed", "missingInstallFolders", "rev"]);
-        assert_eq!(answer, gamelib_gog::mirror::snapshot(&ctx).to_value());
+        assert_eq!(answer, gamelib_gog::library::snapshot(&ctx).to_value());
     }
 
     #[test]
@@ -972,23 +932,20 @@ pub(crate) mod tests {
         }
     }
 
-    /// A context over a fake home whose UI is the recording sidecar sink (`before` runs ahead of each frame: a slow or stalled
-    /// pipe) and whose log sink is `sink`, with `installed.json` seeded with `apps` (so the first `gog_refresh_installed` gains
-    /// them and queues one frame). Every record's install folder is the system temp folder, which an op that deletes must never
-    /// be pointed at: [`mirror_ctx_with_records`] takes the records.
-    fn mirror_ctx_with_installed(
+    /// A context over a fake home whose UI is the recording sink and whose log sink is `sink`.
+    fn recording_ctx(
         home: &FakeHome,
         seen: &SeenFrames,
         sink: &Arc<RecordingLogSink>,
-        before: impl Fn() + Send + Sync + 'static,
-        apps: &[&str],
     ) -> Arc<GogCtx> {
-        let folder = std::env::temp_dir().to_string_lossy().into_owned();
-        let records = apps
-            .iter()
-            .map(|app| installed_record(app, &folder))
-            .collect();
-        mirror_ctx_with_records(home, seen, sink, before, records)
+        let launch = Arc::try_unwrap(launch_over_with(
+            home.root(),
+            Some(sidecar_recording_ui(seen)),
+        ))
+        .ok()
+        .expect("the launch context has one owner")
+        .with_log_sink(sink.clone());
+        Arc::new(build_ctx(Arc::new(launch), Platform::Linux))
     }
 
     /// One `installed.json` entry for `app` installed at `folder`.
@@ -1006,38 +963,6 @@ pub(crate) mod tests {
             "installedDLCs": [],
             "installedWithDLCs": false
         })
-    }
-
-    /// [`mirror_ctx_with_installed`] over given `installed.json` records.
-    fn mirror_ctx_with_records(
-        home: &FakeHome,
-        seen: &SeenFrames,
-        sink: &Arc<RecordingLogSink>,
-        before: impl Fn() + Send + Sync + 'static,
-        records: Vec<Value>,
-    ) -> Arc<GogCtx> {
-        let launch = Arc::try_unwrap(launch_over_with(
-            home.root(),
-            Some(sidecar_recording_ui_after(seen, before)),
-        ))
-        .ok()
-        .expect("the launch context has one owner")
-        .with_log_sink(sink.clone());
-        let ctx = Arc::new(build_ctx(Arc::new(launch), Platform::Linux));
-        store(&ctx, GogStore::Installed)
-            .expect("the installed store")
-            .set("installed", Json::from(Value::Array(records)))
-            .expect("the write");
-        ctx
-    }
-
-    fn gog_frames(seen: &SeenFrames) -> Vec<Value> {
-        seen.lock()
-            .unwrap()
-            .iter()
-            .filter(|(channel, _)| channel == "gogLibraryChanged")
-            .filter_map(|(_, args)| args.first().cloned())
-            .collect()
     }
 
     #[test]
@@ -1431,27 +1356,23 @@ pub(crate) mod tests {
         }
     }
 
-    /// An uninstall that deletes an install folder replies only after the library frame it queued is out (`gog_uninstall` is a
-    /// library-changing op). The folder is under the fake home, never a shared one.
+    /// An uninstall over an installed game deletes the install folder and moves the library's `rev`. The folder is under the
+    /// fake home, never a shared one.
     #[test]
-    fn gog_dispatch_uninstall_replies_after_the_installed_list_frame_was_handed_to_the_ui() {
+    fn gog_dispatch_uninstall_deletes_the_install_folder_and_moves_rev() {
         let home = FakeHome::new("gog-shell-uninstall-order-");
         let folder = home.root().join("Games").join("Uninstall Me");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("data.bin"), b"x").unwrap();
-        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::new(RecordingLogSink::default());
-        let ctx = mirror_ctx_with_records(
-            &home,
-            &seen,
-            &sink,
-            || std::thread::sleep(Duration::from_millis(100)),
-            vec![installed_record("1000000009", &folder.to_string_lossy())],
-        );
-        // The installed map holds the game (and that first frame is out) before the uninstall removes it.
+        let ctx = bare_ctx(&home);
+        let record = installed_record("1000000009", &folder.to_string_lossy());
+        store(&ctx, GogStore::Installed)
+            .expect("the installed store")
+            .set("installed", Json::from(Value::Array(vec![record])))
+            .expect("the write");
+        // The installed map holds the game before the uninstall removes it.
         gamelib_gog::library::overlay::refresh_installed(&ctx);
-        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
-        let before = gog_frames(&seen).len();
+        let before = gamelib_gog::library::snapshot(&ctx).rev;
         let args = uninstall_args("1000000009", json!({ "knownInstalls": [] }));
         let answer = rpc_gog_op_over(Some(&ctx), "gog_uninstall", &args, host).unwrap();
         assert!(
@@ -1459,12 +1380,7 @@ pub(crate) mod tests {
             "the uninstall ran: {answer:?}"
         );
         assert!(!folder.exists(), "the install folder was deleted");
-        let frames = gog_frames(&seen);
-        assert!(
-            frames.len() > before,
-            "the frame was out before the reply: {frames:?}"
-        );
-        assert!(LIBRARY_CHANGING_OPS.contains(&"gog_uninstall"));
+        assert!(gamelib_gog::library::snapshot(&ctx).rev > before);
     }
 
     /// `gog_sync_saves` with `locations: null` (or left out) is the TS `undefined`: the crate decodes both as no locations, and a list
@@ -1499,27 +1415,8 @@ pub(crate) mod tests {
         );
     }
 
-    /// Install, update, move, repair, import and force-uninstall change the installed list, so each replies only after the mirror writer
-    /// went idle; the reads and the save and probe ops do not wait.
-    #[test]
-    fn gog_dispatch_the_write_ops_are_library_changing_and_the_save_and_probe_ops_are_not() {
-        for op in [
-            "gog_install",
-            "gog_update",
-            "gog_move_install",
-            "gog_repair",
-            "gog_import",
-            "gog_uninstall",
-        ] {
-            assert!(LIBRARY_CHANGING_OPS.contains(&op), "{op}");
-        }
-        for op in ["gog_sync_saves", "gog_probe_session"] {
-            assert!(!LIBRARY_CHANGING_OPS.contains(&op), "{op}");
-        }
-    }
-
     /// `gog_clear_cache` reaches the crate over an installed context: the four caches are emptied, the answer is `null`, a member the
-    /// contract does not name is the crate's fixed `bad-args`, and it replies after the mirror writer went idle (it is library-changing).
+    /// contract does not name is the crate's fixed `bad-args`.
     #[test]
     fn gog_dispatch_clear_cache_empties_the_caches_answers_null_and_refuses_an_extra_member() {
         use gamelib_gog::stores::{cache, GogCache};
@@ -1561,7 +1458,6 @@ pub(crate) mod tests {
         .unwrap_err();
         assert_eq!(err, "gog_clear_cache:bad-args");
         assert!(!err.contains(secret));
-        assert!(LIBRARY_CHANGING_OPS.contains(&"gog_clear_cache"));
     }
 
     /// The presence, achievements and playtime channels: the optional arguments (`lang`, `appName`) may be left out or `null`, and the
@@ -1591,122 +1487,8 @@ pub(crate) mod tests {
         assert_eq!(call, vec![json!("123"), host()]);
     }
 
-    /// A library-changing op replies only after its frame is out. The sidecar sink is slow (100 ms a frame), so a reply that did not
-    /// wait would find the recording empty; the test never calls `wait_idle` itself.
-    #[test]
-    fn gog_dispatch_a_library_changing_op_replies_after_its_frame_was_handed_to_the_ui() {
-        let home = FakeHome::new("gog-shell-reply-order-");
-        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::new(RecordingLogSink::default());
-        let ctx = mirror_ctx_with_installed(
-            &home,
-            &seen,
-            &sink,
-            || std::thread::sleep(Duration::from_millis(100)),
-            &["1000000001"],
-        );
-        let answer = rpc_gog_op_over(Some(&ctx), "gog_refresh_installed", &[], || {
-            panic!("gog_refresh_installed takes no runner host")
-        })
-        .unwrap();
-        assert_eq!(answer, Value::Null);
-        let frames = gog_frames(&seen);
-        assert_eq!(
-            frames.len(),
-            1,
-            "the frame was out before the reply: {frames:?}"
-        );
-        assert_eq!(frames[0]["rev"], json!(1));
-        assert!(sink.lines.lock().unwrap().is_empty(), "nothing was logged");
-    }
-
-    /// A read op does not wait: a writer held busy by the UI (a pipe that stalled) does not delay `gog_launch_options`.
-    #[test]
-    fn gog_dispatch_a_read_op_does_not_wait_for_the_mirror_writer() {
-        let home = FakeHome::new("gog-shell-read-nowait-");
-        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::new(RecordingLogSink::default());
-        let gate = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
-        let held = Arc::clone(&gate);
-        let ctx = mirror_ctx_with_installed(
-            &home,
-            &seen,
-            &sink,
-            move || {
-                let mut open = held.0.lock().unwrap();
-                while !*open {
-                    open = held.1.wait(open).unwrap();
-                }
-            },
-            &["1000000001"],
-        );
-        // The write queues a frame and the writer blocks inside the sink on it.
-        gamelib_gog::library::overlay::refresh_installed(&ctx);
-        let started = Instant::now();
-        let _ = rpc_gog_op_over(
-            Some(&ctx),
-            "gog_launch_options",
-            &[json!("1000000001")],
-            || panic!("gog_launch_options takes no runner host"),
-        );
-        let waited = started.elapsed();
-        assert!(
-            !gamelib_gog::mirror::wait_idle(&ctx, Duration::from_millis(10)),
-            "the writer is still held, so the read really ran against a busy writer"
-        );
-        // Let the writer finish before the context goes away.
-        *gate.0.lock().unwrap() = true;
-        gate.1.notify_all();
-        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
-        assert!(
-            waited < MIRROR_REPLY_BOUND / 2,
-            "a read waited {waited:?} for the writer"
-        );
-    }
-
-    /// A writer that never goes idle does not withhold the op's own answer: the reply goes out after [`MIRROR_REPLY_BOUND`], with
-    /// one fixed line in the log.
-    #[test]
-    fn gog_dispatch_a_stalled_writer_delays_the_reply_by_the_bound_and_logs_one_fixed_line() {
-        let home = FakeHome::new("gog-shell-stalled-writer-");
-        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::new(RecordingLogSink::default());
-        let gate = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
-        let held = Arc::clone(&gate);
-        let ctx = mirror_ctx_with_installed(
-            &home,
-            &seen,
-            &sink,
-            move || {
-                let mut open = held.0.lock().unwrap();
-                while !*open {
-                    open = held.1.wait(open).unwrap();
-                }
-            },
-            &["1000000001"],
-        );
-        let started = Instant::now();
-        let answer = rpc_gog_op_over(Some(&ctx), "gog_refresh_installed", &[], || {
-            panic!("gog_refresh_installed takes no runner host")
-        });
-        let waited = started.elapsed();
-        *gate.0.lock().unwrap() = true;
-        gate.1.notify_all();
-        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
-        assert!(
-            answer.is_ok(),
-            "the op's own result is never withheld: {answer:?}"
-        );
-        assert!(waited >= MIRROR_REPLY_BOUND, "waited only {waited:?}");
-        assert!(waited < MIRROR_REPLY_BOUND * 3, "waited {waited:?}");
-        assert_eq!(
-            *sink.lines.lock().unwrap(),
-            vec![MIRROR_WAIT_WARNING.to_string()]
-        );
-    }
-
-    /// The UI behind the mirror must be a real `send_to_sidecar`, because a headless context only bumps `rev`. A test cannot run
-    /// `run_setup`, so the call sites are pinned in the source.
+    /// The context's UI must be the shell's real sink, so its sign-in frames reach the owner. A test cannot run `run_setup`, so
+    /// the call sites are pinned in the source.
     #[test]
     fn gog_dispatch_run_setup_installs_the_context_over_the_real_sink() {
         let main = include_str!("main.rs");
@@ -1731,9 +1513,8 @@ pub(crate) mod tests {
         // The arm appends the shell's runner host, never one the sidecar sent.
         assert!(source.contains("launch_dispatch::runner_host"));
         assert!(source.contains("GogLibrarySnapshotArgs::from_args(args)"));
-        // `gog_refresh`'s `disableLogs` is the stored global setting's, and the library-changing ops wait for the mirror writer.
+        // `gog_refresh`'s `disableLogs` is the stored global setting's.
         assert!(source.contains("\"disableLogs\": stored_disable_logs(ctx)"));
-        assert!(source.contains("LIBRARY_CHANGING_OPS.contains(&op)"));
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -1890,7 +1671,7 @@ pub(crate) mod tests {
     }
 
     fn game_names(ctx: &GogCtx) -> Vec<String> {
-        gamelib_gog::mirror::snapshot(ctx)
+        gamelib_gog::library::snapshot(ctx)
             .games
             .iter()
             .filter_map(|game| game.get("app_name").and_then(Json::as_str))
@@ -1947,7 +1728,6 @@ pub(crate) mod tests {
                 "the library lacks {expected}: {names:?}"
             );
         }
-        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
     }
 
     /// A boot whose init cannot end inside its bound: the task ends at the bound (not later), releases its registrants and
@@ -2563,7 +2343,7 @@ pub(crate) mod tests {
         let home = FakeHome::new("gog-shell-handoff-redist-handle-");
         let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::new(RecordingLogSink::default());
-        let ctx = mirror_ctx_with_installed(&home, &seen, &sink, || {}, &[]);
+        let ctx = recording_ctx(&home, &seen, &sink);
         let gate = leaked_gate();
         let (handle, mut ends) = redist_handle();
         let element = redist_element("gog-redist");
@@ -2655,7 +2435,7 @@ pub(crate) mod tests {
         let home = FakeHome::new("gog-shell-handoff-redist-cap-");
         let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::new(RecordingLogSink::default());
-        let ctx = mirror_ctx_with_installed(&home, &seen, &sink, || {}, &[]);
+        let ctx = recording_ctx(&home, &seen, &sink);
         let redist = RedistHandOff::new();
         let dropped = || {
             let lines = sink.lines.lock().unwrap();

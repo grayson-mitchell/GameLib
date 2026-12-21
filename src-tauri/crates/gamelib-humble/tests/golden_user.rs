@@ -263,7 +263,7 @@ impl HumbleUi for RecordingUi {
     fn notify(&self, _title: &str, _body: &str) {
         self.activity.bump();
     }
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
         self.activity.bump();
         assert_eq!(args.len(), 1, "{channel}: one payload");
         locked(&self.frames).push((channel.to_string(), args[0].clone()));

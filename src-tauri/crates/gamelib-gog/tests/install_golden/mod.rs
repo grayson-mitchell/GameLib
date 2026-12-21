@@ -304,7 +304,7 @@ impl EngineUi for Recorder {
 
     fn raise_main_window(&self) {}
 
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
         self.sidecar
             .lock()
             .unwrap()

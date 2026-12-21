@@ -35,8 +35,7 @@
 //! - the helper path's spawn seam does not report a spawn, so its header is written with the first chunk or,
 //!   for a command that printed nothing, when it ends (and not at all for a command that never started);
 //! - `onSpawn` is a TS callback with a child handle and has no wire form: the game path reports the pid to the
-//!   output sink (`runnerSpawned`), the helper path reports it to [`OutputSink::helper_spawned`] (96.2-13), which the
-//!   `runnerSpawned` sink leaves alone.
+//!   output sink ([`OutputSink::spawned`]), the helper path reports it to [`OutputSink::helper_spawned`] (96.2-13).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -81,7 +80,7 @@ const WINESERVER_WAIT: Duration = Duration::from_secs(30 * 60);
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LaunchWineCommandArgs {
-    /// Names the output frames (`runnerOutput`) of a call that observes the stream.
+    /// The id `launch_runner_kill` cancels this run by.
     #[serde(default)]
     pub stream_id: String,
     #[serde(default)]
@@ -113,7 +112,7 @@ pub struct LaunchWineCommandArgs {
     /// not a bad argument.
     #[serde(default)]
     pub log_message_prefix: Option<String>,
-    /// The caller watches the stream (`options.onOutput`): `runnerOutput` frames carry each chunk.
+    /// The caller watches the stream (`options.onOutput`): its sink is handed each chunk.
     #[serde(default)]
     pub observe: bool,
     /// `game` for the sideload wine launch; everything else is a helper.

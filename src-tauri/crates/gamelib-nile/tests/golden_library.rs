@@ -67,7 +67,6 @@ const DELTAS: &[&str] = &[
     "nile-init-does-not-migrate-a-global-nile-config",
     "nile-install-info-errors-are-fixed-words",
     "nile-latch-clear-is-the-shell-owners",
-    "nile-library-mirror-is-new",
     "nile-list-updates-errors-are-fixed-words",
     "nile-refresh-is-single-flight",
     "nile-sync-error-line-is-not-a-proven-session",
@@ -142,7 +141,7 @@ impl EngineUi for Frames {
 
     fn raise_main_window(&self) {}
 
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
         self.sent.lock().unwrap().push(json!([
             channel,
             args.first().cloned().unwrap_or(Value::Null)
@@ -898,8 +897,6 @@ fn rust_expects(name: &str, case: &Value) -> Result<Expect, String> {
         };
     }
 
-    // delta nile-library-mirror-is-new
-    log.retain(|line| !line.starts_with("INFO Nile: nile library mirror: full frame sent"));
     // delta nile-verdict-log-line-is-the-ts-owners
     log.retain(|line| !line.starts_with("INFO Backend: [signInProbe] nile verdict="));
     // delta nile-corrupt-installed-json-log-has-no-parser-text

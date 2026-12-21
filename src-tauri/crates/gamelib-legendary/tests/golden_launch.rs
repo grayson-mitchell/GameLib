@@ -225,7 +225,7 @@ impl EngineUi for Ui {
             .push("appState.raiseMainWindowForInAppDialog".to_string());
     }
 
-    fn send_to_sidecar(&self, _channel: &str, _args: Vec<Value>) {}
+    fn send_shell_frame(&self, _channel: &str, _args: Vec<Value>) {}
 }
 
 /// Wraps the scripted runner: notes each call on the timeline when it is made, and answers the TS rig's `runnerThrows`

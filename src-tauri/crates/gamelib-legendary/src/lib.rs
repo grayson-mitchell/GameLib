@@ -20,7 +20,6 @@ pub mod extra;
 pub mod game;
 pub mod launch;
 pub mod library;
-pub mod mirror;
 pub mod parse;
 pub mod progress_sink;
 pub mod runner;
@@ -246,10 +245,10 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             Ok(Value::Null)
         }
         // The whole library state at its current `rev` (91.1-14): `{ rev, allGames, games, installed }` in the state's
-        // own order, `installed` as `{ appName, info }` pairs. Arguments `[]`. The mirror's boot pull (91.1-17).
+        // own order, `installed` as `{ appName, info }` pairs. Arguments `[]`.
         "legendary_library_snapshot" => {
             decode::<NoArgs>(op, args)?;
-            Ok(mirror::snapshot(ctx).to_value())
+            Ok(library::snapshot(ctx).to_value())
         }
         // `getGameInfo(appName, forceReload)`. Arguments `[{ appName, forceReload? }]`. Answers the
         // `LegendaryGameInfo`, or `null` for a game that is not in the account (with the TS warning) or whose

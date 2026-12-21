@@ -5,7 +5,6 @@
 mod common;
 
 use std::sync::{Mutex, MutexGuard};
-use std::time::Duration;
 
 use common::*;
 use gamelib_core::shutdown::Shutdown;
@@ -251,17 +250,6 @@ async fn install_set_replies_with_the_rev_and_the_entry_and_queues_one_frame() {
         json!("/games/steamapps/common/Test")
     );
     assert_eq!(reply["entry"]["install"]["version"], json!("9000"));
-
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
-    let frames = fx.recording.take_mirror_frames();
-    assert_eq!(frames.len(), 1, "one op, one frame");
-    assert_eq!(
-        frames[0]["rev"], reply["rev"],
-        "the frame carries the reply's rev"
-    );
-    assert_eq!(frames[0]["full"], json!(false));
-    assert_eq!(frames[0]["upserts"], json!([reply["entry"].clone()]));
-    assert_eq!(frames[0]["removed"], json!([]));
 }
 
 #[tokio::test]
@@ -274,11 +262,6 @@ async fn install_set_for_an_entry_the_owner_does_not_hold_fabricates_none() {
 
     let reply = dispatch("steamlib_install_set", &install_args("200")).expect("answers");
     assert_eq!(reply, json!({ "rev": before, "entry": null }));
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
-    assert!(
-        fx.recording.take_mirror_frames().is_empty(),
-        "no change, no frame"
-    );
 }
 
 #[test]
@@ -339,8 +322,6 @@ async fn a_bad_argument_leaves_the_owner_untouched() {
     args[0]["surprise"] = json!(1);
     assert!(dispatch("steamlib_install_set", &args).is_err());
     assert_eq!(owner.rev(), before);
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
-    assert!(fx.recording.take_mirror_frames().is_empty());
 }
 
 #[test]
@@ -370,7 +351,7 @@ fn opened(games: &[&str]) -> (Fixture, Owner, FacadeGuard) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_install_and_resume_ops_answer_the_rev_and_the_entry_and_each_queues_a_frame() {
-    let (fx, owner, _guard) = opened(&["100"]);
+    let (_fx, owner, _guard) = opened(&["100"]);
     let mut revs = vec![owner.rev()];
     let mut step = |op: &str, args: Value| {
         let reply = call(op, args);
@@ -429,15 +410,6 @@ async fn the_install_and_resume_ops_answer_the_rev_and_the_entry_and_each_queues
         absent,
         json!({ "rev": *revs.last().unwrap(), "entry": null })
     );
-
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
-    let frames = fx.recording.take_mirror_frames();
-    let frame_revs: Vec<u64> = frames.iter().map(|f| f["rev"].as_u64().unwrap()).collect();
-    assert_eq!(
-        frame_revs,
-        revs[1..].to_vec(),
-        "one frame per op, carrying the op's rev"
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -489,7 +461,7 @@ async fn the_snapshot_answers_the_library_with_or_without_an_empty_object() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refresh_and_an_enrichment_apply_the_entries_they_carry() {
-    let (fx, owner, _guard) = opened(&["100"]);
+    let (_fx, owner, _guard) = opened(&["100"]);
     let before = owner.rev();
     let entry = |id: &str| game(id).to_value();
     let refreshed = call(
@@ -512,13 +484,6 @@ async fn a_refresh_and_an_enrichment_apply_the_entries_they_carry() {
         json!({ "appId": "300", "game": { "title": "Nobody" } }),
     );
     assert_eq!(absent["entry"], json!(null));
-
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
-    assert_eq!(
-        fx.recording.take_mirror_frames().len(),
-        2,
-        "the Refresh and the enrichment"
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

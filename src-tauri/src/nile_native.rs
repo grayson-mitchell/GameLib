@@ -826,7 +826,7 @@ mod tests {
             false
         }
         fn raise_main_window(&self) {}
-        fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+        fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
             if self.tap.observe(channel, &args) == Forward::Yes {
                 self.forwarded.lock().unwrap().push(channel.to_string());
             }

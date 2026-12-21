@@ -68,7 +68,7 @@ async fn a_session_is_never_persisted_nor_in_the_snapshot_and_does_not_move_the_
     let rev = owner.rev();
     assert_eq!(owner.bridge_session("206060", true), Some(true));
     assert_eq!(owner.running_bridged_app_id(), 206060);
-    assert_eq!(owner.rev(), rev, "nothing the mirror holds changed");
+    assert_eq!(owner.rev(), rev, "nothing the owner holds changed");
 
     // A write that persists: the document it leaves carries no trace of the set.
     owner.bridge_installed("100", "/bottle/100", PersistClass::Immediate);
