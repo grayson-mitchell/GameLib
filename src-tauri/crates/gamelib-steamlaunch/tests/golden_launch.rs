@@ -155,6 +155,27 @@ impl PlayTerminals for Terminals {
         }
     }
 
+    fn adoption_gate_without_steam(
+        &self,
+        _ctx: &LaunchCtx,
+        app_id: &str,
+    ) -> Result<PlayGate, String> {
+        // 90.5-14: no recording scripts it, so an unscripted gate records nothing and proceeds; only the tests
+        // below script `handOffs.withoutSteamGate`.
+        let Some(word) = self.scripted("withoutSteamGate").and_then(Value::as_str) else {
+            return Ok(PlayGate::Proceed);
+        };
+        self.record("adoption-gate-without-steam", app_id);
+        match word {
+            "proceed" => Ok(PlayGate::Proceed),
+            "launched" => Ok(PlayGate::Launched),
+            "opened-steam" => Ok(PlayGate::OpenedSteam),
+            "refused" => Ok(PlayGate::Refused),
+            "throw" => Err("scripted: gate failed".to_string()),
+            other => panic!("handOffs.withoutSteamGate {other} is not scripted"),
+        }
+    }
+
     fn launch_watch(&self, _ctx: &LaunchCtx, app_id: &str) {
         // The oracle's stub was handed `(deps, appId)` and recorded the appId.
         self.record("launch-watch", app_id);
@@ -1021,6 +1042,65 @@ fn once_without_steam_joins_a_play_in_flight() {
 fn without_steam_setting_launches_direct() {
     one("launch--without-steam-setting-direct");
     one("launch--without-steam-setting-direct-fails");
+}
+
+/// 90.5-14 (G-90.5-1): the recorded without-Steam case with the adoption step answering `gate` (`proceed`,
+/// `launched`, `opened-steam`, `refused` or `throw`). `proceed` and `launched` keep the recorded Rust calls
+/// (the recent game, the flight ended true), `opened-steam` and `refused` end the flight false, and a failed
+/// gate ends it rejected with the gate's message.
+fn without_steam_play(gate: &str) -> (Result<bool, String>, Vec<Value>) {
+    let (cases, _) = load_family_in(&golden_root(), "launch");
+    let case = cases
+        .iter()
+        .find(|c| c.case == "launch--without-steam-setting-direct")
+        .expect("the without-Steam case");
+    let world = Replay::new(case);
+    let mut step = case.steps[0].clone();
+    let flight_end = |result: Value| RustCall {
+        channel: "launch_flight_end".to_string(),
+        args: vec![json!({ "flightId": "00000000000000000000000000000001", "result": result })],
+        reply: json!(true),
+        reject: None,
+    };
+    match gate {
+        "proceed" | "launched" => {}
+        "opened-steam" | "refused" => {
+            step.rust.truncate(1);
+            step.rust.push(flight_end(json!(false)));
+        }
+        _ => {
+            step.rust.truncate(1);
+            step.rust.push(flight_end(
+                json!({ "rejected": true, "error": "scripted: gate failed" }),
+            ));
+        }
+    }
+    world.scripted.begin(&step);
+    let terminals = Terminals::new(&json!({ "withoutSteamGate": gate }));
+    let host = world.host(&terminals);
+    let answer = play::play(&world.ctx, &host, "900200");
+    let seen = terminals.take();
+    if let Err(lines) = world.scripted.finish() {
+        panic!("{}", lines.join("\n"));
+    }
+    (answer, seen)
+}
+
+fn gate_call() -> Value {
+    json!({ "name": "adoption-gate-without-steam", "args": { "appId": "900200" } })
+}
+
+fn direct_call() -> Value {
+    json!({ "name": "direct-launch", "args": { "appId": "900200" } })
+}
+
+/// 90.5-14: a refused adoption step launches nothing: the direct launch is never called, the flight ends false
+/// and no recent game is written.
+#[test]
+fn a_pending_adoption_gate_that_refuses_launches_nothing_without_steam() {
+    let (answer, seen) = without_steam_play("refused");
+    assert!(answer == Ok(false), "{answer:?}");
+    assert_eq!(seen, vec![gate_call()]);
 }
 
 /// Every recorded case, every op.
