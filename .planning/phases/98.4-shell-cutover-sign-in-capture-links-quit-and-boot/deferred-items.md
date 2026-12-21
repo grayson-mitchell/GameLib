@@ -23,3 +23,13 @@ plan does not mistake them for regressions): `appRootResolution.test.ts` and `bo
 `gamelib-shell` exit 101 (missing `build/bin/x64/win32/*`, missing `build/sidecar` or `dist`). Known flaky, passed this run:
 `store_frame_queue_high_water_is_logged_once_per_crossing_and_never_drops_a_frame`. Known pre-existing lint: clippy
 `too_many_arguments` at `engine_dispatch.rs build_ctx` (belongs to `gamelib-shell`'s own clippy run, not run here).
+
+## Found during 98.4-02 (out of scope, not fixed)
+
+- `pnpm find-deadcode` reports two knip findings in 98.4-01's recorders: `DialogAnswer` exported from
+  `src/backend/testUtils/linksOracle/harness.ts` and from `src/backend/testUtils/quitOracle/harness.ts` (unused exports; the
+  fix is to drop the `export` keyword or tag it `@public`). 98.4-02's own recorders add none. Both recorders are deleted with
+  their TypeScript (98.4-08), so the cheapest fix is the keyword.
+- Fresh-worktree reds seen again in `npx jest src/backend/sidecar src/backend/__tests__`: `bootstrap.test.ts` (asset-root
+  healthy arm) and `appRootResolution.test.ts` (the git-ignored `build/bin/` runner binaries are absent in a fresh worktree).
+  Same two as the 98.4-01 baseline above; every other suite there passed (231).
