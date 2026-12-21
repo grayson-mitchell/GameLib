@@ -37,6 +37,13 @@ jest.mock('frontend/state/SteamRequestNotice', () => ({
     sel({ latest: requestState })
 }))
 
+const mockUndoSet = jest.fn()
+jest.mock('frontend/state/launchWithoutSteamSetting', () => ({
+  liveLaunchWithoutSteamSetting: {
+    set: (...a: unknown[]) => mockUndoSet(...a)
+  }
+}))
+
 jest.mock('react', () => {
   const rt = {
     states: [] as unknown[],
@@ -810,6 +817,80 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
       // A second click on the leaving notice does nothing.
       actionOf(leaving)?.props.onClick?.()
       expect(launchOnce).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  // 90.5-18, D-12 case (a): Steam started the game and GameLib turned the setting off.
+  describe('90.5 D-12: the took-over notice', () => {
+    const took = (over: Record<string, unknown> = {}) =>
+      req({
+        appId: '264160',
+        title: 'WazHack',
+        kind: 'direct-launch-exit-steam-took-over',
+        turnedOff: true,
+        ...over
+      })
+    const actionOf = (out: ReactNode) =>
+      find(out, (e) => cls(e).includes('noticeStackAction'))
+    const logError = jest.fn()
+    beforeEach(() => {
+      mockUndoSet.mockReset().mockResolvedValue(true)
+      logError.mockReset()
+      ;(
+        globalThis as unknown as { window: Record<string, unknown> }
+      ).window.api = { logError }
+    })
+
+    it('turned off: names the game, says so, and carries one Undo action', () => {
+      requestState = took()
+      const out = render()
+      expect(text(out)).toContain(
+        'WazHack Steam started WazHack, so Launch without Steam is now off for this game.'
+      )
+      expect(text(actionOf(out))).toBe('Undo')
+    })
+
+    it('clicking Undo writes on for that game once and starts the leave', () => {
+      requestState = took()
+      const out = render()
+      actionOf(out)?.props.onClick?.()
+      expect(mockUndoSet).toHaveBeenCalledTimes(1)
+      expect(mockUndoSet).toHaveBeenCalledWith('264160', true)
+      const leaving = render()
+      expect(cls(toast(leaving))).toContain('noticeStackToast--leaving')
+      actionOf(leaving)?.props.onClick?.()
+      expect(mockUndoSet).toHaveBeenCalledTimes(1)
+    })
+
+    it('an Undo that answers false logs one line naming the app id only', async () => {
+      mockUndoSet.mockResolvedValue(false)
+      requestState = took()
+      actionOf(render())?.props.onClick?.()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(logError).toHaveBeenCalledTimes(1)
+      const line = String(logError.mock.calls[0]?.[0])
+      expect(line).toContain('264160')
+      expect(line).not.toContain('WazHack')
+    })
+
+    it('an Undo that rejects logs once too', async () => {
+      mockUndoSet.mockRejectedValue(new Error('C:\\secret\\path'))
+      requestState = took()
+      actionOf(render())?.props.onClick?.()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(logError).toHaveBeenCalledTimes(1)
+      expect(String(logError.mock.calls[0]?.[0])).not.toContain('secret')
+    })
+
+    it('turned off false: the failed copy and no action', () => {
+      requestState = took({ turnedOff: false })
+      const out = render()
+      expect(text(out)).toContain(
+        "Steam started WazHack, but GameLib couldn't turn off Launch without Steam for it. Turn it off in its settings: Run > Launch without Steam."
+      )
+      expect(actionOf(out)).toBeUndefined()
     })
   })
 

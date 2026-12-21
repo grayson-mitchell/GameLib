@@ -15,6 +15,7 @@ import type { IconDefinition } from '@fortawesome/free-solid-svg-icons'
 
 import { useEngineState } from 'frontend/state/EngineState'
 import { useSteamRequestNotice } from 'frontend/state/SteamRequestNotice'
+import { liveLaunchWithoutSteamSetting } from 'frontend/state/launchWithoutSteamSetting'
 import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
@@ -875,6 +876,23 @@ export default function SteamEngineLaunchNotice() {
     }
   }
 
+  // 90.5 D-12 case (a): the took-over notice's Undo. Starts the leave, then writes the setting on.
+  const undoTookOver = () => {
+    if (!shownRequest) return
+    const appId = shownRequest.appId
+    setShownRequest({ ...shownRequest, phase: 'leaving' })
+    const logFailure = () =>
+      window.api.logError(
+        `Undo could not turn Launch without Steam back on for app ${appId}`
+      )
+    const undo = liveLaunchWithoutSteamSetting.set(shownRequest.appId, true)
+    undo
+      .then((ok) => {
+        if (!ok) logFailure()
+      })
+      .catch(logFailure)
+  }
+
   const requestNode = shownRequest
     ? renderSlot({
         slotKey: 'request',
@@ -909,6 +927,18 @@ export default function SteamEngineLaunchNotice() {
                   )
                   setShownRequest({ ...shownRequest, phase: 'leaving' })
                 }
+              }
+            }
+          : {}),
+        // 90.5 D-12 case (a), T-90.5-45: Undo writes Launch without Steam back on for the
+        // notice's own game, on a click only. A failed Undo leaves the setting off (the game
+        // runs through Steam) and logs the app id alone: no title, no error text.
+        ...(shownRequest.kind === 'direct-launch-exit-steam-took-over' &&
+        shownRequest.turnedOff
+          ? {
+              action: {
+                label: t('steam.directLaunch.tookOver.undo', 'Undo'),
+                onClick: undoTookOver
               }
             }
           : {}),
