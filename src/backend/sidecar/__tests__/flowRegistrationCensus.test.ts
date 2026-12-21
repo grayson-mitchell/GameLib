@@ -36,14 +36,13 @@
  * generator rather than a gate. Gate 2 reads one specific position instead:
  * the token immediately after `Registers` in the `register*Flows()` docstring.
  */
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { defined } from 'backend/testUtils/indexed'
 import {
-  copyFileSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync
+  rmSync,
+  writeFileSync
 } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -164,7 +163,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // invokes (`getUploadedLogFiles`, `deleteUploadedLogFile`) moved to the Rust native router
   // (`nativeChannels.json`, slice `logger`) and the module registered nothing, so it was deleted
   // (84-05 had already moved its other five channels: send 3 -> 0, invoke 3 -> 2).
-  'oauthLoginFlowRegistration.ts': { invoke: 1, send: 0 }
+  // 98.4-10 (2026-12-21): the `oauthLoginFlowRegistration.ts` row is gone -- `oauthCaptureLogin` is a native `app-shell` invoke, so the module
+  // registered nothing and is deleted. The family is EMPTY: the sidecar registers no renderer channel (98.4 SC5).
   // `runnerAuthFlowRegistration.ts` is deleted (Phase 92.3 Plan 15, D-21): its last five channels are native `nile` and `legendary` channels.
   // Phase 34.6 Plan 10 (2026-08-24): invoke 11 -> 14 -- getAchievements/getDefaultSavePath/
   // getPlaytimeFromRunner ported byte-equivalently from main.ts (D-14); send count unchanged.
@@ -236,18 +236,6 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // registered nothing and was deleted. Its history: 7 invokes at 87-34 (the DXVK toggles resolved), 2 at 87-35
   // (the Winetricks family resolved or native), 1 at the start of 87-36 (`runWineCommandForGame` resolved).
 }
-
-/**
- * Modules whose `register*Flows()` docstring deliberately states no total.
- * Listing them makes "no claim" a visible choice rather than an omission: a
- * module that quietly loses its count lands here only by someone editing this
- * list.
- */
-const NO_COUNT_CLAIM = new Set<string>([
-  // 98.4-09: `appShellFlowRegistration.ts`, the one module that stated no file-wide total, is deleted.
-  // 66.4-19 (D-66.4-01): runnerAuth/shortcuts/wineTools lost their `let registered` latch, so
-  // their docstrings are adjacent to the function again and their stated totals are gated.
-])
 
 const NUMBER_WORDS: Record<string, number> = {
   single: 1,
@@ -381,134 +369,11 @@ function callSiteComments(): { call: string; comment: string }[] {
   return out
 }
 
-/**
- * Floor on registrations counted across the family (D-05); the self-test asserts it too. Lowered 151 -> 140 by 90.2-22
- * (2026-12-05): eight Steam channels went native (the `steamlaunch` slice), so the family counts 150 at that plan and
- * keeps shrinking as the sidecar retires; 140 still fails a scan that silently returns nothing.
- *
- * Lowered 140 -> 122 by 94-29 (2026-12-07): the two Humble registrations (13 + 1 and 3 + 1 registrations, 18) are deleted
- * with every Humble renderer channel native, so the family counts 132 and the floor keeps the same 10-wide margin.
- *
- * Lowered 122 -> 108 by 91.1-22 (2026-12-09): the family counts 118 after 91.1-20 to 91.1-22 made the Epic sign-in reads, the game
- * overrides, SDL and sync toggle, and all eight EOS overlay channels native `legendary` channels; the floor keeps the 10-wide margin.
- *
- * Lowered 108 -> 97 by 92.1-13 (2026-12-14): the family counts 107 after 92.1-04 to 92.1-13 made the GOG-only channels (the
- * version, installer languages, branch password, discounts, save sync, REDmod and the sign-in pair) native `gog` channels; the floor
- * keeps the 10-wide margin.
- *
- * Lowered 97 -> 84 by 92.3-15 (2026-12-17): the family counts 94 after `getAmazonLoginData` and `getNileVersion` (the nile slice) and the
- * five channels of the deleted `runnerAuthFlowRegistration.ts` went native; the floor keeps the 10-wide margin.
- *
- * Lowered 84 -> 82 by Phase 98 Plan 01 (2026-12-18): the family counts 82 after `clipboardReadText`, `clipboardWriteText`, `getMaxCpus`,
- * `getAppManagementStatus` and `openAppManagementSettings` (five registrations, 87 -> 82) went native; the floor is the measured count.
- *
- * Lowered 82 -> 69 by Phase 98 Plan 05 (2026-12-18): `openKofiPage`, `openLoginPage`, `openWinePrefixFAQ`, `openSidInfoPage`, `notify`, `lock`,
- * `unlock`, `openWebviewPage` and `relaunchApp` went native (nine registrations) and `getWebviewPreloadPath`, `setTitleBarOverlay`,
- * `devSweepEpicCookieDomain`, `getCometVersion` and `getShellPath` were deleted (D-10). The floor is the measured count.
- *
- * Lowered 69 -> 67 by Phase 98 Plan 06 (2026-12-18): `openDialog` and `dialogDisplayed` went native (`dialogFlowRegistration.ts` is deleted). The
- * floor is the measured count.
- *
- * Lowered 67 -> 57 by Phase 98 Plan 07 (2026-12-18): the ten store-embed channels (nine invokes and the bounds send) went native. The
- * floor is the measured count.
- *
- * Lowered 57 -> 56 by Phase 98 Plan 08 (2026-12-18): `showConfigFileInFolder` went native. The floor is the measured count.
- *
- * Lowered 56 -> 53 by Phase 98 Plan 08 (2026-12-18): `openFolder`, `showItemInFolder` and `pathExists` went native. The floor is the measured count.
- *
- * Lowered 53 -> 52 by Phase 98 Plan 08 (2026-12-18): `checkDiskSpace` went native (shellFiles invoke 1 -> 0). The floor is the measured count.
- *
- * Lowered 52 -> 51 by Phase 98 Plan 10 (2026-12-18): `getGameInfo` went native (gameDetails invoke 9 -> 8). The floor is the measured count.
- *
- * Lowered 51 -> 50 by Phase 98 Plan 10 (2026-12-18): `setGameMetadataOverride` went native (gameDetails send 2 -> 1). The floor is the measured count.
- *
- * Lowered 50 -> 49 by Phase 98 Plan 11 (2026-12-18): `getExtraInfo` went native (gameDetails invoke 8 -> 7). The floor is the measured count.
- *
- * Lowered 49 -> 48 by Phase 98 Plan 11 (2026-12-18): `getInstallInfo` went native (gameDetails invoke 7 -> 6). The floor is the measured count.
- *
- * Lowered 48 -> 47 by Phase 98 Plan 11 (2026-12-18): `getLaunchOptions` went native (gameDetails invoke 6 -> 5). The floor is the measured count.
- *
- * Lowered 47 -> 43 by Phase 98 Plan 12 (2026-12-18): `isNative` (settings invoke 6 -> 5), `isGameAvailable` and `changeInstallPath` (gameDetails invoke 5 -> 3) and
- * `changeGameVersionPinnedStatus` (gameDetails send 1 -> 0) went native. The floor is the measured count.
- *
- * Lowered 43 -> 41 by Phase 98.1 Plan 07 (2026-12-19): `requestAppSettings` (settings invoke 5 -> 4) and `setSetting` (settings
- * send 1 -> 0) went native. The floor is the measured count.
- *
- * Lowered 41 -> 39 by Phase 98.1 Plan 07 (2026-12-19): `requestGameSettings` (settings invoke 4 -> 3) and `getGameSettings`
- * (gameDetails invoke 3 -> 2) went native. The floor is the measured count.
- *
- * Lowered 39 -> 38 by Phase 98.1 Plan 17 / 98.1-17 (2026-12-19): `writeConfig` (settings invoke 3 -> 2) went native. The floor is
- * the measured count.
- *
- * Lowered 38 -> 36 by Phase 98.1 Plan 17 / 98.1-17 (2026-12-19): `showUpdateSetting` and `hasExecutable` went native and
- * `settingsFlowRegistration.ts` is deleted. The floor is the measured count.
- *
- * Lowered 36 -> 34 by Phase 98.1 Plan 09 (2026-12-19): `changeTrayColor` and `changeLanguage` (app-shell send 6 -> 4) went
- * native. The floor is the measured count.
- *
- * Lowered 34 -> 33 by Phase 98.1 Plan 10 (2026-12-19): `getRunsForMeMap` (enrichment invoke 3 -> 2) went native. The floor is the
- * measured count.
- *
- * Lowered 33 -> 31 by Phase 98.1 Plan 10 (2026-12-19): `setRunsForMe` and `getCrossoverIndex` went native and
- * `enrichmentFlowRegistration.ts` is deleted. The floor is the measured count.
- *
- * Lowered 31 -> 27 by Phase 98.1 Plan 11 (2026-12-19): the four runner channels went native and
- * `runnerMiscFlowRegistration.ts` is deleted. The floor is the measured count.
- *
- * Lowered 27 -> 26 by Phase 98.2 Plan 04 / 98.2-04 (2026-12-19): `steamDirectLaunchVerdict` went native. The floor is the
- * measured count.
- *
- * Lowered 26 -> 24 by Phase 98.2 Plan 04 / 98.2-04 (2026-12-19): `steamLaunchWithoutSteamOnce` and `steamPlayHere` went
- * native. The floor is the measured count.
- *
- * Lowered 24 -> 22 by Phase 98.2 Plan 04 / 98.2-04 (2026-12-19): `abort` and `clearAchievementCache` went native. The floor
- * is the measured count.
- *
- * Lowered 22 -> 21 by Phase 98.2 Plan 06 / 98.2-06 (2026-12-19): `launch` went native. The floor is the measured count.
- *
- * Lowered 21 -> 20 by Phase 98.2 Plan 07 / 98.2-07 (2026-12-19): `trayResolveRunner` is deleted. The floor is the measured
- * count.
- *
- * Lowered 20 -> 19 by Phase 98.2 Plan 11 / 98.2-11 (2026-12-19): `uninstall` went native. The floor is the measured
- * count.
- *
- * Lowered 19 -> 18 by Phase 98.2 Plan 13 / 98.2-13 (2026-12-19): `importGame` went native. The floor is the measured
- * count.
- *
- * Lowered 18 -> 17 by Phase 98.2 Plan 16 / 98.2-16 (2026-12-20): `refreshLibrary` went native. The floor is the measured
- * count.
- *
- * Lowered 17 -> 16 by Phase 98.2 Plan 17 / 98.2-17 (2026-12-20): the window-focus listener is deleted with
- * `steamFlowRegistration.ts`. The floor is the measured count.
- *
- * Lowered 16 -> 15 by Phase 98.2 Plan 20 / 98.2-20 (2026-12-20): `moveInstall` went native. The floor is the measured
- * count.
- *
- * Lowered 15 -> 14 by Phase 98.2 Plan 22 / 98.2-22 (2026-12-20): `checkGameUpdates` went native. The floor is the
- * measured count.
- *
- * Lowered 14 -> 13 by Phase 98.2 Plan 23 / 98.2-23 (2026-12-20): `clearCache` went native. The floor is the measured
- * count.
- *
- * Lowered 13 -> 12 by Phase 98.2 Plan 24 / 98.2-24 (2026-12-20): `resetHeroic` went native and
- * `shellFilesFlowRegistration.ts` is deleted. The floor is the measured count.
- *
- * Lowered 12 -> 9 by Phase 98.3 Plan 03 / 98.3-03 (2026-12-21): the last three `steamAuth` channels went native and
- * `steamAuthFlowRegistration.ts` is deleted. The floor is the measured count.
- *
- * Lowered 9 -> 8 by Phase 98.3 Plan 08 / 98.3-08 (2026-12-21): `repair` went native (gameDetails invoke 2 -> 1). The floor is
- * the measured count.
- *
- * Lowered 8 -> 7 by Phase 98.3 Plan 10 / 98.3-10 (2026-12-21): `kill`, the last game-details channel, went native and
- * `gameDetailsFlowRegistration.ts` is deleted. The floor is the measured count.
- *
- * Lowered 7 -> 5 by Phase 98.4 Plan 06 / 98.4-06 (2026-12-21): `quit` went native and `processShortcut` is deleted (appShell send
- * 3 -> 1). The floor is the measured count.
- *
- * Lowered 5 -> 1 by Phase 98.4 Plan 09 / 98.4-09 (2026-12-21): `appShellFlowRegistration.ts` is deleted (its last four channels went
- * native), leaving `oauthLoginFlowRegistration.ts`'s one. The floor is the measured count.
+/*
+ * 98.4-10 (2026-12-21): the registrations floor (151 at the start, lowered plan by plan to 1 at 98.4-09) is retired with the family it
+ * measured. `assertAtOrAboveFloor` refuses a floor of zero, and the family is empty by design, so the census now asserts the emptiness
+ * itself (no `*FlowRegistration.ts` on disk) and keeps its parsers honest against fixture modules instead of a real one.
  */
-const REGISTRATIONS_FLOOR = 1
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -517,41 +382,41 @@ function totalRegistrations(dir: string): number {
     .reduce((n, c) => n + c.invoke + c.send, 0)
 }
 
+/** A fixture module shaped like the registrations this census once counted: two invokes, one send and a docstring claiming three. */
+const FIXTURE_REGISTRATION = `/**
+ * Registers the three fixture channels.
+ */
+export function registerFixtureFlows(deps: { ipc: Ipc }): void {
+  deps.ipc.handle('fixtureOne', async () => 1)
+  deps.ipc.handle('fixtureTwo', async () => 2)
+  deps.ipc.on('fixtureSend', () => undefined)
+}
+`
+
 describe('sidecar flow-registration census (IN-01)', () => {
-  // ── Gate 1: the table is the whole family, and it is accurate ──────────
-  it('IN-01 the EXPECTED table names exactly the *FlowRegistration.ts modules on disk', () => {
-    expect(registrationFiles()).toEqual(Object.keys(EXPECTED).sort())
-    assertAtOrAboveFloor(
-      'flowRegistrationCensus modules',
-      registrationFiles().length,
-      Object.keys(EXPECTED).length
-    )
+  // ── Gate 1: the family is empty, as the table says ─────────────────────
+  it('IN-01 the sidecar holds no *FlowRegistration.ts module (98.4 SC5: it registers no renderer channel)', () => {
+    expect(Object.keys(EXPECTED)).toEqual([])
+    expect(registrationFiles()).toEqual([])
+    expect(totalRegistrations(SIDECAR_DIR)).toBe(0)
   })
 
-  it.each(registrationFiles())(
-    'IN-01 %s registers exactly the invoke/send counts the table declares',
-    (file) => {
-      expect(countRegistrations(read(file))).toEqual(EXPECTED[file])
-    }
-  )
-
-  // ── Gate 2: each module docstring's total matches its own registrations ─
-  it.each(registrationFiles())(
-    'IN-01 %s: the register*Flows() docstring total matches the actual registration count',
-    (file) => {
-      const source = read(file)
-      const doc = registerFnDocstring(source)
-      const { invoke, send } = countRegistrations(source)
-
-      if (NO_COUNT_CLAIM.has(file)) {
-        expect(doc === null || claimedTotal(doc) === null).toBe(true)
-        return
-      }
-
-      expect(doc).not.toBeNull()
-      expect(claimedTotal(doc as string)).toBe(invoke + send)
-    }
-  )
+  // ── Gate 2 (parsers): the count and docstring checks bite on a fixture ──
+  it('IN-01 a fixture registration is counted and its docstring total matches the count', () => {
+    const { invoke, send } = countRegistrations(FIXTURE_REGISTRATION)
+    expect({ invoke, send }).toEqual({ invoke: 2, send: 1 })
+    const doc = registerFnDocstring(FIXTURE_REGISTRATION)
+    expect(doc).not.toBeNull()
+    expect(claimedTotal(doc as string)).toBe(invoke + send)
+    // A docstring that disagrees with the count is what Gate 2 reds on.
+    expect(
+      claimedTotal(
+        registerFnDocstring(
+          FIXTURE_REGISTRATION.replace('the three', 'the five')
+        ) as string
+      )
+    ).not.toBe(invoke + send)
+  })
 
   // ── Gate 3: handlers.ts states no counts at all ────────────────────────
   //
@@ -580,77 +445,19 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=27 registrations, >=7 modules with at least one)', () => {
-      const totals = registrationFiles().map((f) => {
-        const { invoke, send } = countRegistrations(read(f))
-        return invoke + send
+    it('the registration counter finds registrations in a fixture and none in an empty source', () => {
+      expect(countRegistrations(FIXTURE_REGISTRATION)).toEqual({
+        invoke: 2,
+        send: 1
       })
-      assertAtOrAboveFloor(
-        'flowRegistrationCensus registrations',
-        totals.reduce((a, b) => a + b, 0),
-        REGISTRATIONS_FLOOR
-      )
-      expect(totals.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(
-        REGISTRATIONS_FLOOR
-      )
-      // 15 -> 14 (2026-12-17, Phase 92.3 Plan 15): `runnerAuthFlowRegistration.ts` is deleted.
-      // 14 -> 13 (2026-12-17, Phase 93 Plan 17): `downloadQueueFlowRegistration.ts` is deleted.
-      // 13 -> 12 (2026-12-18, Phase 98 Plan 01): `clipboardFlowRegistration.ts` is deleted.
-      // 12 -> 11 (2026-12-18, Phase 98 Plan 06): `dialogFlowRegistration.ts` is deleted (`openDialog` is native).
-      // 11 -> 10 (2026-12-18, Phase 98 Plan 07): `storeEmbedFlowRegistration.ts` is deleted (its ten channels are native).
-      // 10 -> 9 (2026-12-19, Phase 98.1 Plan 17): `settingsFlowRegistration.ts` is deleted (every settings channel is native).
-      // 9 -> 8 (2026-12-19, Phase 98.1 Plan 10): `enrichmentFlowRegistration.ts` is deleted (its last two channels are native).
-      // 8 -> 7 at Phase 98.1 Plan 11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted.
-      // 7 -> 6 (2026-12-20, Phase 98.2 Plan 17): `steamFlowRegistration.ts` is deleted.
-      // 6 -> 5 (2026-12-20, Phase 98.2 Plan 22): `installFlowRegistration.ts` is deleted.
-      // 5 -> 4 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 4.
-      // 4 -> 3 at 98.3-03 (2026-12-21): `steamAuthFlowRegistration.ts` is deleted; measured 3.
-      // 3 -> 2 at 98.3-10 (2026-12-21): `gameDetailsFlowRegistration.ts` is deleted; measured 2.
-      // 2 -> 1 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts` is deleted; measured 1.
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(1)
-    })
-
-    it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {
-      const doc = registerFnDocstring(read('oauthLoginFlowRegistration.ts'))
-      expect(doc).toContain('Registers')
+      expect(countRegistrations('export const x = 1\n')).toEqual({
+        invoke: 0,
+        send: 0
+      })
+      // Identifier-based channel names (an imported shared constant) count too, with the trailing comma the matcher requires.
       expect(
-        registerFnDocstring('export function registerNothing(): void {}')
-      ).toBeNull()
-    })
-
-    it('claimedTotal reads numerals, number-words and "single", and returns null for a non-numeric token', () => {
-      expect(claimedTotal('Registers the 19 game-details channels')).toBe(19)
-      expect(claimedTotal('Registers the five install-slice handlers')).toBe(5)
-      expect(claimedTotal("Registers this module's 20 shell channels")).toBe(20)
-      expect(claimedTotal('Registers the single `x` handle channel')).toBe(1)
-      expect(claimedTotal('Registers the QR-login trio')).toBeNull()
-    })
-
-    it('COUNT_CLAIM matches the exact wording IN-01 found, and does not fire on the wording that replaced it', () => {
-      // The five stale claims, verbatim from handlers.ts before the fix.
-      expect('the 18 app-shell channels (themes, version/changelog').toMatch(
-        COUNT_CLAIM
-      )
-      expect(
-        'the 15 invoke-kind game-details/settings/override channels'
-      ).toMatch(COUNT_CLAIM)
-      expect('the 15 send-kind shell/link-opener channels').toMatch(COUNT_CLAIM)
-      expect('the single `logError` send channel, ported early').toMatch(
-        COUNT_CLAIM
-      )
-      expect('the 10 library/sync + key-state Humble channels').toMatch(
-        COUNT_CLAIM
-      )
-
-      // The count-free replacements, and a phase reference, must NOT fire --
-      // a matcher that flagged "Phase 34.1 Plan 04" would be unusable here.
-      expect('the app-shell channels').not.toMatch(COUNT_CLAIM)
-      expect('Phase 34.2 Plan 06: the enrichment channels').not.toMatch(
-        COUNT_CLAIM
-      )
-      expect('REQ-34.3-01/-02/-13: the shell/link-opener and').not.toMatch(
-        COUNT_CLAIM
-      )
+        countRegistrations('deps.ipc.on(SHELL_WINDOW_FOCUSED, () => 1)')
+      ).toEqual({ invoke: 0, send: 1 })
     })
 
     it('callSiteComments finds every register*Flows() call with its comment block attached', () => {
@@ -662,9 +469,10 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 98.3-14 (2026-12-21): 13 -> 11, the two Steam sign-in listener registrations are deleted; measured 11.
       // 98.4-06 (2026-12-21): 11 -> 10, the `registerProcessShortcut` call is deleted; measured 10.
       // 98.4-09 (2026-12-21): 10 -> 9, the `registerAppShellFlows` call is deleted; measured 9.
-      expect(sites.length).toBeGreaterThanOrEqual(9)
+      // 98.4-10 (2026-12-21): 9 -> 7, the `registerLoginWindowSeam` and `registerOAuthLoginFlows` calls are deleted; measured 7.
+      expect(sites.length).toBeGreaterThanOrEqual(7)
       expect(sites.filter((s) => s.comment.length > 0).length).toBeGreaterThan(
-        8
+        6
       )
     })
   })
@@ -682,50 +490,30 @@ describe('sidecar flow-registration census (IN-01)', () => {
       return d
     }
 
-    /** The two checks a census run makes: the module list and the registrations floor. */
+    /** The check a census run makes: the module list equals the (empty) table. */
     function checkFamily(dir: string): void {
-      const files = registrationFiles(dir)
-      expect(files).toEqual(Object.keys(EXPECTED).sort())
-      assertAtOrAboveFloor(
-        'flowRegistrationCensus modules',
-        files.length,
-        Object.keys(EXPECTED).length
-      )
-      assertAtOrAboveFloor(
-        'flowRegistrationCensus registrations',
-        totalRegistrations(dir),
-        REGISTRATIONS_FLOOR
-      )
+      expect(registrationFiles(dir)).toEqual(Object.keys(EXPECTED).sort())
     }
 
-    it('the real sidecar dir passes both checks', () => {
+    it('the real sidecar dir passes the check', () => {
       expect(() => checkFamily(SIDECAR_DIR)).not.toThrow()
     })
 
-    it('an empty directory fails both the module-list check and the registrations floor', () => {
-      const dir = makeTmp()
-      expect(registrationFiles(dir)).not.toEqual(Object.keys(EXPECTED).sort())
-      expect(() => checkFamily(dir)).toThrow()
-      expect(() =>
-        assertAtOrAboveFloor(
-          'flowRegistrationCensus registrations',
-          totalRegistrations(dir),
-          REGISTRATIONS_FLOOR
-        )
-      ).toThrow(/flowRegistrationCensus registrations/)
-    })
-
-    // 98.4-09 (2026-12-21): the census names ONE module now, so a directory holding a copy of it under its own name passes by design; the
-    // one-file case that still has to fail is a registration module the table does not name.
+    // 98.4-10 (2026-12-21): the census names NO module now, so an empty directory passes by design; the case that still has to fail is a
+    // registration module the table does not name, which is what brings a sidecar-served renderer channel back.
     it('a directory holding a *FlowRegistration.ts the EXPECTED table does not name fails the module list', () => {
       const dir = makeTmp()
-      copyFileSync(
-        join(SIDECAR_DIR, 'oauthLoginFlowRegistration.ts'),
-        join(dir, 'strayFlowRegistration.ts')
-      )
+      writeFileSync(join(dir, 'strayFlowRegistration.ts'), FIXTURE_REGISTRATION)
       expect(registrationFiles(dir)).toHaveLength(1)
       expect(registrationFiles(dir)).not.toEqual(Object.keys(EXPECTED).sort())
       expect(() => checkFamily(dir)).toThrow()
+      expect(totalRegistrations(dir)).toBe(3)
+    })
+
+    it('an empty directory is the empty family', () => {
+      const dir = makeTmp()
+      expect(registrationFiles(dir)).toEqual([])
+      expect(() => checkFamily(dir)).not.toThrow()
     })
   })
 })

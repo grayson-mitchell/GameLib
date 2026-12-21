@@ -123,7 +123,6 @@ describe('sidecar bootstrap (headless boot)', () => {
         'host',
         'infoCaches',
         'legendaryRuntime',
-        'loginWindowSeam',
         'nileRuntime',
         'onlineMonitor',
         'paths',

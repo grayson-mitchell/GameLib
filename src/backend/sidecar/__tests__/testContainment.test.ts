@@ -511,7 +511,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'legacyZoomDataCleanup.test.ts',
   'nativeChannelOwnership.test.ts',
   'nativeImageShim.test.ts',
-  'oauthLoginCapture.test.ts',
   'onlineMonitorWiring.test.ts',
   'openPolicy.test.ts',
   'outboundHttpRegistry.test.ts',

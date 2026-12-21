@@ -394,6 +394,37 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [1, 2]]
     },
+    "oauthCaptureLogin": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ runner: string, url: string }",
+          "strict": true
+        }
+      ],
+      "returns": "OAuthCaptureOutcome",
+      "valid": [
+        [
+          { "runner": "legendary", "url": "https://www.epicgames.com/id/login" }
+        ],
+        [{ "runner": "gog", "url": "https://auth.gog.com/auth?client_id=1" }],
+        [{ "runner": "nile", "url": "https://www.amazon.com/ap/signin" }],
+        [{ "runner": "steam", "url": "https://example.com/" }],
+        [{ "runner": "gog", "url": "http://example.com/" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["gog"],
+        [{ "runner": "gog" }],
+        [{ "url": "https://example.com/" }],
+        [{ "runner": 1, "url": "https://example.com/" }],
+        [{ "runner": "gog", "url": "https://example.com/", "extra": 1 }],
+        [{ "runner": "gog", "url": "https://example.com/" }, 2]
+      ]
+    },
     "getAppManagementStatus": {
       "kind": "invoke",
       "slice": "app-shell",

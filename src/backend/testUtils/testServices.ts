@@ -36,7 +36,6 @@ import { createTestSteamInstallRuntime } from './testSteamInstallRuntime'
 import { createTestSteamSession } from './testSteamSession'
 import { createTestSteamBottle } from './testSteamBottle'
 import { createInertTestSteamUser } from './testSteamUser'
-import { createLoginWindowSeamSlot } from '../login/loginWindowSeam'
 import { createTestAppPaths } from './testAppPaths'
 import type { Runner } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
@@ -158,9 +157,6 @@ export function createTestServices(
   const stores = overrides.stores ?? createTestStores({}, storeRoot)
   const config = overrides.config ?? createTestGlobalConfig()
   const steamUser = overrides.steamUser ?? createInertTestSteamUser()
-  // One seam slot per services bundle (94-04).
-  const loginWindowSeam =
-    overrides.loginWindowSeam ?? createLoginWindowSeamSlot()
   return {
     stores,
     storeRegistry: overrides.storeRegistry ?? createStoreRegistry(),
@@ -197,8 +193,7 @@ export function createTestServices(
     steamSession: overrides.steamSession ?? createTestSteamSession(),
     steamBottle:
       overrides.steamBottle ?? createTestSteamBottle({ stores, config }),
-    steamUser,
-    loginWindowSeam
+    steamUser
   }
 }
 
@@ -271,7 +266,6 @@ export function createTestManagerDeps(
     steamSession: overrides.steamSession ?? createTestSteamSession(),
     steamBottle:
       overrides.steamBottle ?? createTestSteamBottle({ stores, config }),
-    steamUser: overrides.steamUser ?? createInertTestSteamUser(),
-    loginWindowSeam: overrides.loginWindowSeam ?? createLoginWindowSeamSlot()
+    steamUser: overrides.steamUser ?? createInertTestSteamUser()
   }
 }

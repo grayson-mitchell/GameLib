@@ -113,7 +113,8 @@ import { dirname, join } from 'path'
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
 // 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts`, `launchrust/funnel.ts`, `testShellState.ts` and the app-shell oracle's harness are deleted; floor 224 -> 218, measured 218.
-const BACKEND_FILES_FLOOR = 218 // 224 -> 218 (98.4-09: the app-shell TypeScript is deleted; measured 218); 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
+// 218 -> 211 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; `testUtils/ipcViews.ts`, the helper only the deleted capture test imported, goes too; measured 211.
+const BACKEND_FILES_FLOOR = 211 // 224 -> 218 (98.4-09: the app-shell TypeScript is deleted; measured 218); 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds

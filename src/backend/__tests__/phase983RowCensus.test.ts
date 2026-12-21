@@ -236,7 +236,8 @@ describe('phase 98.3 row census (98.3-16, SC1, SC2)', () => {
     const product = productTypeScript(ROOT, 'src')
     // A walk that read a handful of files would pass vacuously.
     // 800 -> 798 at 98.4-09 (2026-12-21): the app-shell flow module and its helpers are deleted; measured 799.
-    expect(product.length).toBeGreaterThan(798)
+    // 799 -> 793 at 98.4-10 (2026-12-21): the OAuth capture and login seam family are deleted; measured 793.
+    expect(product.length).toBeGreaterThan(792)
     expect(filesNaming(ROOT, product, DELETED_FRAMES)).toEqual([])
     expect(existsSync(src)).toBe(true)
   })

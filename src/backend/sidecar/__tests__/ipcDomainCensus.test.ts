@@ -257,7 +257,8 @@ function ownerlessChannels(
 // `native.ts`, net 0); 3 -> 2, measured 2.
 // 98.4-09 (2026-12-21): `appShellFlowRegistration.ts` is deleted (its channels are native, `frontendReady` and the three invokes into native.ts,
 // net 0); 2 -> 1, measured 1 (`oauthLoginFlowRegistration.ts`).
-const FILES_FLOOR = 1
+// 98.4-10 (2026-12-21): `oauthLoginFlowRegistration.ts` and `ipc/oauthLogin.ts` are deleted (`oauthCaptureLogin` moved to native.ts, net 0);
+// 1 -> 0. The files floor is retired with the family: `assertAtOrAboveFloor` refuses a zero floor, so the scan asserts the family is empty.
 
 const DECLARATIONS_FLOOR = 284
 
@@ -272,8 +273,7 @@ function declarationTotal(domains: Record<string, DomainPart[]>): number {
  * The vacuous-scan guard shared by the real run and the negative cases below, so the negative
  * cases exercise the same code the census does.
  */
-function checkCensusNotVacuous(scan: { files: number; total: number }): void {
-  assertAtOrAboveFloor('ipcDomainCensus files', scan.files, FILES_FLOOR)
+function checkCensusNotVacuous(scan: { total: number }): void {
   assertAtOrAboveFloor(
     'ipcDomainCensus declarations',
     scan.total,
@@ -286,29 +286,12 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   const domains = parsedDomains()
 
   it('(a) every channel a FlowRegistration registers is declared in its paired ipc/<domain>.ts', () => {
-    const files = registrationFiles()
-    assertAtOrAboveFloor('ipcDomainCensus files', files.length, FILES_FLOOR)
-    expect(files.length).toBe(1) // 2 before 98.4-09 deleted appShellFlowRegistration.ts, 3 before 98.3-10 deleted gameDetailsFlowRegistration.ts, 4 before 98.3-03 deleted steamAuthFlowRegistration.ts, 5 before 98.2-24 deleted shellFilesFlowRegistration.ts, 6 before 98.2-22 deleted installFlowRegistration.ts, 7 before 98.2-17 deleted steamFlowRegistration.ts, 8 before 98.1-11 deleted runnerMiscFlowRegistration.ts, 9 before 98.1-10 deleted enrichmentFlowRegistration.ts, 10 before 98.1-17 deleted settingsFlowRegistration.ts, 11 before 98-07 deleted storeEmbedFlowRegistration.ts, 12 before 98-06 deleted dialogFlowRegistration.ts, 13 before 98-01 deleted clipboardFlowRegistration.ts, 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
-    for (const f of files) {
-      const domain = f.replace('FlowRegistration.ts', '')
-      const source = readFileSync(join(SIDECAR_DIR, f), 'utf-8')
-      const registered = registeredChannels(source, constants)
-      expect(Object.keys(domains)).toContain(domain)
-      expect(registered.length).toBeGreaterThan(0)
-      // Shared-transport constants that are not part of the typed IPC contract are exempt
-      // only when no domain declares them at all.
-      const allDeclared = new Set(
-        Object.values(domains).flatMap((ps) => ps.flatMap((p) => p.keys))
-      )
-      const mustPair = registered.filter((c) => allDeclared.has(c))
-      expect(
-        undeclaredChannels(
-          source,
-          defined(domains[domain], 'domain'),
-          constants
-        ).filter((c) => mustPair.includes(c))
-      ).toEqual([])
-    }
+    // 98.4-10 (2026-12-21): the sidecar holds no `*FlowRegistration.ts` (the last, `oauthLoginFlowRegistration.ts`, is deleted with
+    // `oauthCaptureLogin` going native), so no registration is left to pair. A module that appears again fails here first; the
+    // near-miss tests below keep the pairing logic itself honest. History of the count: 1 before 98.4-10, 2 before 98.4-09, 3 before
+    // 98.3-10, 4 before 98.3-03, 5 before 98.2-24, 6 before 98.2-22, 7 before 98.2-17, 8 before 98.1-11, 9 before 98.1-10, 10 before
+    // 98.1-17, 11 before 98-07, 12 before 98-06, 13 before 98-01, 14 before 93-17, 15 before 92.3-15, 16 before 91.1-22.
+    expect(registrationFiles()).toEqual([])
   })
 
   it('(b) per umbrella kind, a channel is declared in exactly one domain file', () => {
@@ -415,7 +398,7 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // 290 -> 284 and the parse-miss margin stays the same 6.
     // A parse miss in either declaration form (interface or const-args) turns this red instead of
     // silently shrinking the census.
-    checkCensusNotVacuous({ files: registrationFiles().length, total })
+    checkCensusNotVacuous({ total })
     expect(total).toBeGreaterThanOrEqual(DECLARATIONS_FLOOR)
   })
 
@@ -542,66 +525,41 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   })
 
   describe('cannot pass vacuously (D-05)', () => {
-    it('the real tree clears both floors', () => {
+    it('the real tree clears the declarations floor', () => {
       expect(() =>
-        checkCensusNotVacuous({
-          files: registrationFiles().length,
-          total: declarationTotal(domains)
-        })
+        checkCensusNotVacuous({ total: declarationTotal(domains) })
       ).not.toThrow()
     })
 
-    it('fails on empty input: zero registration files and zero declarations', () => {
-      expect(() => checkCensusNotVacuous({ files: 0, total: 0 })).toThrow(
-        /ipcDomainCensus files/
-      )
+    it('fails on empty input: zero declarations', () => {
       expect(declarationTotal({})).toBe(0)
       expect(() =>
-        checkCensusNotVacuous({
-          files: FILES_FLOOR,
-          total: declarationTotal({})
-        })
+        checkCensusNotVacuous({ total: declarationTotal({}) })
       ).toThrow(/ipcDomainCensus declarations/)
-    })
-
-    // 98.4-09 (2026-12-21): the files floor is 1 now (one registration module is left), so the scan that fails it is the empty one.
-    it('fails on a zero-file scan', () => {
-      const [first] = Object.entries(domains)
-      expect(first).toBeDefined()
-      const one = Object.fromEntries([defined(first, 'first domain')])
-      expect(() =>
-        checkCensusNotVacuous({ files: 0, total: declarationTotal(one) })
-      ).toThrow(/ipcDomainCensus files/)
     })
 
     it('fails on truncated input: all but the first domain dropped', () => {
       const [first] = Object.entries(domains)
       const truncated = Object.fromEntries([defined(first, 'first domain')])
       expect(() =>
-        checkCensusNotVacuous({
-          files: FILES_FLOOR,
-          total: declarationTotal(truncated)
-        })
+        checkCensusNotVacuous({ total: declarationTotal(truncated) })
       ).toThrow(/ipcDomainCensus declarations/)
     })
 
     it('fails on truncated input: about two thirds of the declarations survive', () => {
       const keep = Math.floor((declarationTotal(domains) * 2) / 3)
       expect(keep).toBeLessThan(DECLARATIONS_FLOOR)
-      expect(() =>
-        checkCensusNotVacuous({ files: FILES_FLOOR, total: keep })
-      ).toThrow(/ipcDomainCensus declarations/)
+      expect(() => checkCensusNotVacuous({ total: keep })).toThrow(
+        /ipcDomainCensus declarations/
+      )
     })
 
     it('fails when one declaration short of the floor (the adjacent boundary)', () => {
       expect(() =>
-        checkCensusNotVacuous({
-          files: FILES_FLOOR,
-          total: DECLARATIONS_FLOOR - 1
-        })
+        checkCensusNotVacuous({ total: DECLARATIONS_FLOOR - 1 })
       ).toThrow(/ipcDomainCensus declarations/)
       expect(() =>
-        checkCensusNotVacuous({ files: FILES_FLOOR, total: DECLARATIONS_FLOOR })
+        checkCensusNotVacuous({ total: DECLARATIONS_FLOOR })
       ).not.toThrow()
     })
   })

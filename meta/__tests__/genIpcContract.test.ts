@@ -605,19 +605,22 @@ describe('IPC schema snapshot (83-05, D-06)', () => {
   // channels went native, so "10" no longer truncates it.
   // 98.4-09 (2026-12-21): cut to 5 -> 1. The sidecar-side schema holds ONE renderer channel (`oauthCaptureLogin`) once the app-shell channels
   // went native, so "5" no longer truncates it; the real entries are all that is left to cut to.
-  it('a truncated channel input (the real entries cut to 1) throws the floor error', () => {
+  // 98.4-10 (2026-12-21): cut to 1 -> 0. `oauthCaptureLogin` is native, so the sidecar-side schema holds NO renderer channel (98.4 SC5): the
+  // truncated input is the empty one, and the floor error names the zero it scanned.
+  it('a truncated channel input (the real entries cut to 0) throws the floor error', () => {
     const truncated = Object.fromEntries(
       Object.entries(channelSchemas)
         .filter(([, e]) => e.caller === 'renderer')
-        .slice(0, 1)
+        .slice(0, 0)
     )
+    expect(Object.keys(truncated)).toEqual([])
     expect(() =>
       renderIpcSchemaSnapshot({
         entries: truncated,
         native: noNative,
         floor: SNAPSHOT_CHANNELS_FLOOR
       })
-    ).toThrow(/scanned 1 renderer channels, below the floor/)
+    ).toThrow(/scanned 0 renderer channels, below the floor/)
   })
   it('the real tree clears the floor', () => {
     // The real native manifest, not a one-channel stand-in: the floor counts renderer channels

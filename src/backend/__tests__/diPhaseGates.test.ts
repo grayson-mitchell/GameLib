@@ -183,7 +183,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.4-08 (2026-12-21): 151 -> 149, `steam/session/launchShims.ts` and `launchReplies.ts` are deleted with their only callers; measured 149.
     // 98.4-08 (2026-12-21): 149 -> 147, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted with the Steam router's last callers; measured 147.
     // 98.4-09 (2026-12-21): 147 -> 143, `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `launchrust/funnel.ts` are deleted; measured 143.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 143)
+    // 98.4-10 (2026-12-21): 143 -> 138, the OAuth capture, its registration, the login seam, its install and the user agent helper are deleted; measured 138.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 138)
   })
 
   const FORBIDDEN = [
@@ -368,7 +369,9 @@ describe('66.1 end state: no direct child_process', () => {
     // 5 -> 4 at 98.3-03 (2026-12-21): `sidecar/steamAuthFlowRegistration.ts` is deleted; measured 4.
     // 4 -> 3 at 98.3-10 (2026-12-21): `sidecar/gameDetailsFlowRegistration.ts` is deleted; measured 3.
     // 3 -> 2 at 98.4-09 (2026-12-21): `sidecar/appShellFlowRegistration.ts` is deleted; measured 2.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 2)
+    // 2 -> 0 at 98.4-10 (2026-12-21): `oauthLoginFlowRegistration.ts` and `loginSeamRegistration.ts` are deleted; measured 0. The sidecar
+    // registers no renderer channel, and `assertAtOrAboveFloor` refuses a zero floor, so the scan asserts the family is empty instead.
+    expect(registrations).toEqual([])
   })
 
   // 98.4-08 (2026-12-21): `launchrust/launcher.ts` is deleted, so the launcher is no longer in the list.
@@ -451,8 +454,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     'src/backend/sidecar/processGuards.ts',
     'src/backend/storeManagers/steam/gameSessionState.ts',
     'src/backend/storeManagers/steam/state.ts',
-    'src/backend/storeManagers/steam/bottle.ts',
-    'src/backend/login/loginWindowSeam.ts'
+    'src/backend/storeManagers/steam/bottle.ts'
   ] as const
 
   it('scans a full backend tree', () => {
@@ -516,7 +518,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.4-08 (2026-12-21): 151 -> 149, the two steamlaunch shim files are deleted; measured 149.
     // 98.4-08 (2026-12-21): 149 -> 147, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted; measured 147.
     // 98.4-09 (2026-12-21): 147 -> 143, see the 66.1 floor above; measured 143.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 143)
+    // 98.4-10 (2026-12-21): 143 -> 138, see the 66.1 floor above; measured 138.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 138)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -549,7 +552,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     expect(callsStaticConfigGet('gameConfigs.get(appName)')).toBe(false)
   })
 
-  it('OWNED_66_3 lists the 9 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
+  it('OWNED_66_3 lists the 8 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
     // 66.3-17 deleted humble/humbleStores.ts outright (its holder had no remaining reader), so it
     // leaves the owned list: the file went away, it did not move.
     // Phase 86 plan 86-15 (2026-11-23): 28 -> 26. The SteamGridDB secret store and its sidecar
@@ -566,7 +569,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // Phase 95 Plan 14: 14 -> 13. bridge/shimCoverage.ts was deleted (the coverage tables are gamelib-steambridge's).
     // Phase 96 Plan 21: 13 -> 12. bridge/helperRegistry.ts was deleted (the helper registry is gamelib-steambridge's).
     // Phase 92.3 Plan 19: 12 -> 9. The three `signInProbe/` modules were deleted (the Rust sign-in owner holds the pass, the outcomes and the epochs).
-    expect(OWNED_66_3).toHaveLength(9)
+    // Phase 98.4 Plan 10: 9 -> 8. login/loginWindowSeam.ts was deleted with the OAuth capture and the login seam.
+    expect(OWNED_66_3).toHaveLength(8)
     const root = join(BACKEND, '..', '..')
     const sanctioned = [
       'src/backend/logger/index.ts',

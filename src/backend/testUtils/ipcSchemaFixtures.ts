@@ -13,7 +13,7 @@ interface Fixtures {
 
 export type FixtureTable<A extends ArgsMap> = { [K in keyof A]: Fixtures }
 
-export function roundTrip<T>(value: T): unknown {
+function roundTrip<T>(value: T): unknown {
   return JSON.parse(JSON.stringify(value))
 }
 

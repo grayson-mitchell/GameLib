@@ -34,7 +34,6 @@ import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
 import type { WineWindowRaiser } from 'backend/launchrust/raise'
 import type { SteamInstallRuntime } from 'backend/storeManagers/steam/steamInstallRuntime'
 import type { SteamSessionShim } from 'backend/storeManagers/steam/session/sessionShim'
-import type { LoginWindowSeamSlot } from 'backend/login/loginWindowSeam'
 import type { SteamBottle } from 'backend/storeManagers/steam/bottle'
 import type { AuthTriggerShim } from 'backend/storeManagers/steam/session/authTriggerShim'
 import type { SteamLibraryState } from 'backend/storeManagers/steam/state'
@@ -135,8 +134,6 @@ export interface ManagerDeps {
   steamBottle: SteamBottle
   /** The boot-owned authenticated Steam session, as the slice the managers call (D-66.3-16). */
   steamUser: SteamUserSlice
-  /** The boot-owned login-window seam slot the store user modules wipe cookies through (D-66.3-17). */
-  loginWindowSeam: Pick<LoginWindowSeamSlot, 'getOrThrow'>
   /** The boot-owned connectivity monitor, as the slice managers read (D-66.3-11). */
   onlineMonitor: Pick<
     OnlineMonitor,
@@ -237,11 +234,4 @@ export interface BootServices {
    * one line, `steamGridSecrets` above and the matching members of `EnrichmentFlowDeps`.
    */
   itadSecrets?: undefined
-  /**
-   * Built by the 'humble-services' boot step (94-04, D-03): the one login-window seam slot of this
-   * boot, installed by `registerLoginWindowSeam` and read by the GOG, Epic and Amazon sign-in
-   * flows. A scheduled survivor, deleted by Phase 92. The Humble user, library and fence that
-   * shared it are Rust's (94-30, D-23).
-   */
-  loginWindowSeam: LoginWindowSeamSlot
 }

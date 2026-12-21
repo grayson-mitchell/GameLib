@@ -46,6 +46,7 @@ import type {
   WinetricksComponent
 } from '../../types'
 import type { OpenDialogOptions } from '../hostTypes'
+import type { OAuthCaptureOutcome, OAuthRunner } from '../oauthLogin'
 import type {
   StoreEmbedBounds,
   StoreEmbedNavEvent,
@@ -219,6 +220,14 @@ export interface NativeAsync {
   getCurrentChangelog: () => Promise<Release | null>
   // Phase 98.4 (98.4-09): always an empty list: the update notice stays off until GameLib has its own release pipeline.
   getLatestReleases: () => Promise<Release[]>
+  // Phase 98.4 (98.4-10, D-08): the Epic, GOG and Amazon sign-in capture, run by the Rust `app-shell` slice over `gamelib_app::oauth_capture`.
+  // It opens a visible login window on the https `url` and resolves a typed outcome (a captured redirect code, a closed window or an app
+  // shutdown as `cancelled`, a 300 s `timeout`, or an `error`); it never rejects for a failure of the sign-in itself. It captures a
+  // redirect, it does not authenticate. A native invoke has no transport bound, so the person's wait is the capture's own deadline.
+  oauthCaptureLogin: (params: {
+    runner: OAuthRunner
+    url: string
+  }) => Promise<OAuthCaptureOutcome>
   // Phase 98 (98-06): the OS open dialog (a file or a folder by `properties`), shown by the Rust `app-shell` slice on the blocking pool and
   // answering the first chosen path, or `false` when cancelled, empty or failed. A native invoke has no transport bound, so a picker left
   // open for minutes is not dropped.

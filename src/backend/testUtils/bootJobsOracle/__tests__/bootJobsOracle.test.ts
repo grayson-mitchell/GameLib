@@ -418,8 +418,7 @@ const SERVICE_NAMES = [
   'windowRaiser',
   'steamSession',
   'steamBottle',
-  'steamUser',
-  'loginWindowSeam'
+  'steamUser'
 ] as const
 
 type Step = {
