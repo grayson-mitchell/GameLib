@@ -9,17 +9,67 @@ import { createHash } from 'crypto'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { gunzipSync } from 'zlib'
-import {
-  goldenDir,
-  loadCases
-} from '../../src/backend/testUtils/engineWineOracle/harness'
-import type {
-  ArchiveCase,
-  FileSpec
-} from '../../src/backend/__tests__/oracle/knownFixOverlay.cases'
 import { buildOverlayTarGz, readOverlayTarGz } from '../steamBridgeArchives'
 
 const CRATE = 'gamelib-knownfix'
+
+/** The step shapes of `golden/overlay_archive/cases.json`, the hand-kept list the Rust replay reads too. */
+interface FileSpec {
+  path: string
+  text?: string
+  base64?: string
+}
+
+type ArchiveStep =
+  | { op: 'build'; label?: string; files: FileSpec[] }
+  | { op: 'buildPair'; files: FileSpec[] }
+  | { op: 'buildHeader'; files: FileSpec[] }
+  | {
+      op: 'roundTrip'
+      files: FileSpec[]
+      expected: Record<string, number>
+      cap: number
+    }
+  | {
+      op: 'read'
+      label: string
+      archiveBase64: string
+      expected: Record<string, number>
+      cap: number
+    }
+
+interface ArchiveCase {
+  id: string
+  steps: ArchiveStep[]
+}
+
+const goldenDir = (crate: string, slice: string): string =>
+  join(
+    __dirname,
+    '..',
+    '..',
+    'src-tauri',
+    'crates',
+    crate,
+    'tests',
+    'fixtures',
+    'golden',
+    slice
+  )
+
+/** The hand-authored cases of a slice. Throws when the file is missing or not a list. */
+function loadCases<T extends { id: string }>(
+  crate: string,
+  slice: string
+): T[] {
+  const parsed: unknown = JSON.parse(
+    readFileSync(join(goldenDir(crate, slice), 'cases.json'), 'utf8')
+  )
+  if (!Array.isArray(parsed)) {
+    throw new Error(`${slice}: cases.json must be a list`)
+  }
+  return parsed as T[]
+}
 
 describe('buildOverlayTarGz and readOverlayTarGz against golden/overlay_archive (88-14)', () => {
   const SLICE = 'overlay_archive'

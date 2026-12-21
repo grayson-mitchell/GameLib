@@ -1,6 +1,7 @@
 /**
- * Phase 80 (plan 18): the gamelib-steampoll OPS, the RUST_STEAMPOLL_* channel constants, the TS
- * STEAMPOLL_OPS mirror and the shell handlers must not drift. Static reads only, no spawn.
+ * Phase 80 (plan 18): the gamelib-steampoll OPS, the RUST_STEAMPOLL_* channel constants and the shell
+ * handlers must not drift. Static reads only, no spawn. The TS `STEAMPOLL_OPS` mirror this also compared was
+ * deleted with the backend in 98.5-09.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,7 +11,6 @@ import {
   RUST_INVOKE_CHANNELS,
   RUST_STEAMPOLL_CHANNELS
 } from '../../common/types/sidecarTransport'
-import { STEAMPOLL_OPS } from '../storeManagers/steam/pollRust/steamPollTypes'
 
 const ROOT = join(__dirname, '..', '..', '..')
 const dispatchRs = readFileSync(
@@ -55,9 +55,8 @@ describe('steampoll channel parity (plan 80-18)', () => {
     expect(() => extractOps('nothing here')).toThrow('OPS not found')
   })
 
-  it('RUST_STEAMPOLL_CHANNELS and STEAMPOLL_OPS equal the crate OPS', () => {
+  it('RUST_STEAMPOLL_CHANNELS equals the crate OPS that have a channel', () => {
     expect([...RUST_STEAMPOLL_CHANNELS].sort()).toEqual([...WIRE_OPS].sort())
-    expect([...STEAMPOLL_OPS].sort()).toEqual([...OPS].sort())
   })
 
   it('every in-process-only entry is a crate op with no channel, so the table cannot go stale', () => {

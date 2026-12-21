@@ -4155,22 +4155,16 @@ mod tests {
     }
 
     #[test]
-    fn the_helper_context_reads_its_two_facts_the_way_the_ts_does() {
-        // The state root is the TS `steamBridgeHelperStateDir`: `join(appFolder, 'steam-bridge')`, and the shell's
-        // `user_data` is `appFolder` (`GamesConfig`'s folder).
-        let ts = include_str!("../../src/backend/process/appPaths.ts");
-        assert!(
-            ts.contains("steamBridgeHelperStateDir: join(appFolder, 'steam-bridge')"),
-            "the TS formula moved"
-        );
+    fn the_helper_context_reads_its_two_facts() {
+        // The state root is `<user data>/steam-bridge`, where the deleted TS `steamBridgeHelperStateDir` also put it
+        // (`GamesConfig`'s folder).
         let ctx = inert_helper_ctx(None, Path::new("/gamelib-steambridge-test-user-data"));
         assert_eq!(
             ctx.state_root,
             PathBuf::from("/gamelib-steambridge-test-user-data/steam-bridge")
         );
         // The other-session switch (`GAMELIB_STEAM_OTHER_SESSION_CHECK`, `off` turns it off, anything else leaves it
-        // on) has no TS twin to compare with since 96-24 deleted `otherSessionPlaying.ts`; the closure in
-        // `helper_ctx_over` is its only reader, and `golden_other_session.rs` holds the recorded cases.
+        // on) has one reader, the closure in `helper_ctx_over`, and `golden_other_session.rs` holds the recorded cases.
     }
 
     /// 96.2-11: `steambridge_session_phase` over the wire from the shell's handler. The generated decode refuses a
