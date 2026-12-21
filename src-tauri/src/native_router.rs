@@ -34,6 +34,7 @@ use crate::ipc_contract::{IPC_INVALID_ARGS, IPC_INVALID_ARGS_MARKER};
 use crate::knownfix_dispatch;
 use crate::launch_native;
 use crate::legendary_native;
+use crate::links_native;
 use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
 use crate::move_native;
@@ -119,6 +120,9 @@ pub(crate) struct NativeCtx {
     /// The one quit in flight. Production shares the process's flight with the OS gestures (`quit_native::flight`); a test
     /// gets its own, so one test's accepted exit does not drop the next test's quit.
     pub(crate) quit_flight: Arc<quit_native::QuitFlight>,
+    /// What a `gamelib://` link reads and launches (98.4-07): the library lookups, the settings reads and the launch. Production is
+    /// `DispatchLinkHost`; a test hands a fake, so a link runs with no sidecar and no engine.
+    pub(crate) link_host: Arc<dyn links_native::LinkHost>,
 }
 
 #[cfg(test)]
@@ -142,6 +146,7 @@ impl NativeCtx {
             settings_queue: Default::default(),
             quit_reads: Arc::new(quit_native::IdleQuitReads),
             quit_flight: Arc::new(quit_native::QuitFlight::new()),
+            link_host: Arc::new(links_native::NullLinkHost),
         }
     }
 }
@@ -426,6 +431,9 @@ pub(crate) enum AppOp {
     TraySetIcon,
     /// `app_lifecycle::rpc_main_window_hide` (98.2-05): no args; hides GameLib for a Steam game's Play.
     HideMainWindow,
+    /// `app_lifecycle::rpc_main_window_raise` (98.4-07): no args; brings GameLib forward (unminimizes, shows and focuses the main
+    /// window, and clears the "hidden by GameLib" mark). A link that wants the person to see something raises first.
+    RaiseMainWindow,
     /// `dialogs::rpc_dialog_message` (98.4-05): one `{ title, message, buttons }` object; shows the native message box and answers the
     /// index of the button pressed, or null when it was dismissed. It blocks until the person answers, so the quit runs it on its
     /// own thread and never a slice worker.
@@ -481,6 +489,7 @@ impl NativeHost for AppNativeHost {
             AppOp::StoreEmbed(op) => crate::store_embed_native::run_op(op, &args, &self.0),
             AppOp::OpenPath => crate::shell_open::shell_open_path(&self.0, &args),
             AppOp::HideMainWindow => crate::app_lifecycle::rpc_main_window_hide(&self.0),
+            AppOp::RaiseMainWindow => crate::app_lifecycle::rpc_main_window_raise(&self.0),
             AppOp::DialogMessage => crate::dialogs::rpc_dialog_message(&args, &self.0),
             AppOp::ExitApp => crate::app_lifecycle::rpc_app_exit(&self.0),
             AppOp::TraySetIcon => {

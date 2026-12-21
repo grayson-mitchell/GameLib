@@ -275,6 +275,48 @@ async fn launch_in_process_over(
     run_launch(ctx, request, deps).await
 }
 
+/// The request a link launch hands [`run_launch`]: the five members the renderer's Play carries, `launchArguments` only when the
+/// link named an `altExe` (already resolved inside the install folder by `gamelib_app::links`).
+pub(crate) fn link_launch_request(request: &gamelib_app::links::LaunchRequest) -> Value {
+    let mut body = json!({
+        "appName": request.app_name,
+        "runner": request.runner.as_str(),
+        "skipVersionCheck": request.skip_version_check,
+        "args": request.args,
+    });
+    if let Some(executable) = &request.alt_exe {
+        body["launchArguments"] = json!({ "type": "altExe", "executable": executable });
+    }
+    body
+}
+
+/// A launch a `gamelib://` link asked for, after `gamelib_app::links` placed it and the person confirmed it (98.4-07, D-06). The
+/// request is held to the same bounds as the renderer's Play first (a link is attacker-authored), then runs [`run_launch`]; it
+/// resolves when the launch is over, with the launch's `status` (`None` when it answered none). The refusal names the zod path
+/// and code only, never a value.
+pub(crate) async fn launch_link(
+    ctx: Arc<NativeCtx>,
+    request: &gamelib_app::links::LaunchRequest,
+) -> Result<Option<String>, String> {
+    launch_link_over(ctx, request, LaunchDeps::shell()).await
+}
+
+/// [`launch_link`] over given deps.
+async fn launch_link_over(
+    ctx: Arc<NativeCtx>,
+    request: &gamelib_app::links::LaunchRequest,
+    deps: LaunchDeps,
+) -> Result<Option<String>, String> {
+    let body = link_launch_request(request);
+    parse_launch(std::slice::from_ref(&body))
+        .map_err(|(path, code)| format!("launch link refused: {path} {code}"))?;
+    let answer = run_launch(ctx, body, deps).await?;
+    Ok(answer
+        .get("status")
+        .and_then(Value::as_str)
+        .map(str::to_string))
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::Ordering;
@@ -289,7 +331,10 @@ mod tests {
     use gamelib_testutil::FakeHome;
     use serde_json::{json, Value};
 
-    use super::{launch_in_process_over, launch_over, parse_launch, run_launch, LaunchDeps};
+    use super::{
+        launch_in_process_over, launch_link_over, launch_over, link_launch_request, parse_launch,
+        run_launch, LaunchDeps,
+    };
     use crate::native_router::{AppOp, NativeCtx, NativeHost, NativeRouter, NativeSendJob};
     use crate::settings_native::{barrier_probe_ctx, parse_set_setting, slow_set_setting_ctx};
 
@@ -711,5 +756,67 @@ mod tests {
         release.send(()).expect("the launch is still held");
         let answer = tauri::async_runtime::block_on(launch).expect("the task joins");
         assert_eq!(answer, Ok(json!({ "status": "done" })));
+    }
+
+    fn link_request(alt_exe: Option<&str>, args: &[&str]) -> gamelib_app::links::LaunchRequest {
+        gamelib_app::links::LaunchRequest {
+            app_name: "Alpha".to_string(),
+            runner: gamelib_app::uninstall::Runner::Gog,
+            skip_version_check: true,
+            args: args.iter().map(ToString::to_string).collect(),
+            alt_exe: alt_exe.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn a_link_launch_carries_its_args_and_alt_exe_to_the_funnel() {
+        let log = Seen::default();
+        let ctx = ctx_over(&log);
+        let request = link_request(Some("/games/Alpha/other.exe"), &["--one", "two"]);
+        let answer = tauri::async_runtime::block_on(launch_link_over(
+            Arc::clone(&ctx),
+            &request,
+            deps(&log, None, json!({ "status": "done" })),
+        ));
+        assert_eq!(answer, Ok(Some("done".to_string())));
+        let funnel = seen(&log)
+            .into_iter()
+            .find(|line| line.starts_with("funnel "))
+            .expect("the funnel ran");
+        let sent: Value = serde_json::from_str(&funnel["funnel ".len()..]).unwrap();
+        assert_eq!(sent["appName"], "Alpha");
+        assert_eq!(sent["runner"], "gog");
+        assert_eq!(sent["skipVersionCheck"], true);
+        assert_eq!(sent["args"], json!(["--one", "two"]));
+        assert_eq!(
+            sent["launchArguments"],
+            json!({ "type": "altExe", "executable": "/games/Alpha/other.exe" })
+        );
+    }
+
+    #[test]
+    fn a_link_launch_without_an_alt_exe_names_no_launch_option() {
+        let body = link_launch_request(&link_request(None, &[]));
+        assert!(body.get("launchArguments").is_none());
+        assert_eq!(body["args"], json!([]));
+    }
+
+    #[test]
+    fn a_link_launch_over_the_renderer_bounds_is_refused_before_the_funnel() {
+        let log = Seen::default();
+        let ctx = ctx_over(&log);
+        let long = "x".repeat(super::ARG_MAX + 1);
+        let request = link_request(None, &[long.as_str()]);
+        let answer = tauri::async_runtime::block_on(launch_link_over(
+            ctx,
+            &request,
+            deps(&log, None, json!({ "status": "done" })),
+        ));
+        let error = answer.expect_err("an oversized argument is refused");
+        assert!(
+            !error.contains('x'),
+            "the refusal never echoes a value: {error}"
+        );
+        assert!(seen(&log).iter().all(|line| !line.starts_with("funnel ")));
     }
 }

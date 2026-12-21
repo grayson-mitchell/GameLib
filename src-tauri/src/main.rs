@@ -128,6 +128,7 @@ mod dialogs;
 mod engine_dispatch;
 mod engine_log;
 mod files_native;
+mod frontend_ready_native;
 // 98.3-08: the game page's control channels (`repair`), over `gamelib_app::repair`.
 mod game_control_native;
 mod game_native;
@@ -157,6 +158,8 @@ mod launch_native;
 mod legendary_dispatch;
 mod legendary_hooks;
 mod legendary_native;
+// 98.4-07: every `gamelib://` link, decided in Rust over `gamelib_app::links`.
+mod links_native;
 mod log_dispatch;
 mod log_upload;
 mod login_window;
@@ -1196,18 +1199,14 @@ fn spawn_sidecar_state(
 }
 
 /// Spawns the primary's deep-link accept loop on the single-instance listener.
-fn start_single_instance_accept_loop(
-    app: &tauri::App,
-    state: &Arc<SidecarState>,
-    primary_listener: Option<PrimaryListener>,
-) {
+fn start_single_instance_accept_loop(app: &tauri::App, primary_listener: Option<PrimaryListener>) {
     // Deep-link accept loop (Phase 34.5 gap cycle 6 plan 44, D-44-A): the primary's
     // warm-delivery path for a launch received while this instance is already
-    // running. Spawned AFTER `app.manage(state)` below would be too late for the
-    // clone captured here -- clone first, manage the original.
+    // running. 98.4-07: a link is decided in Rust (`links_native::dispatch_from_app`),
+    // over the managed `NativeRouter`'s context, which `run_setup` has managed before it
+    // starts this loop, so the loop needs no sidecar state.
     #[cfg(unix)]
     if let Some(listener) = primary_listener {
-        let accept_state = state.clone();
         let accept_app_handle = app.handle().clone();
         thread::spawn(move || {
             for incoming in listener.incoming() {
@@ -1282,16 +1281,7 @@ fn start_single_instance_accept_loop(
                 // directory.
                 match protocol_url_arg(&[trimmed.to_string()]) {
                     Some(url) => {
-                        match accept_state
-                            .invoke("handleProtocolUrl".to_string(), vec![Value::String(url)])
-                        {
-                            Ok(_) => shell_eprintln!(
-                                "[shell] delivered single-instance deep link to sidecar: ok"
-                            ),
-                            Err(e) => shell_eprintln!(
-                                "[shell] delivered single-instance deep link to sidecar: err={e}"
-                            ),
-                        }
+                        links_native::dispatch_from_app(&accept_app_handle, url, "second instance");
                     }
                     None => {
                         // T-34.5-G6-25: the REASON and byte count only, never the
@@ -1306,20 +1296,15 @@ fn start_single_instance_accept_loop(
         });
     }
     // Windows counterpart to the `#[cfg(unix)]` accept-loop thread above (Phase 46 plan
-    // 46-03, REQ-46-04). Spawned here for the identical reason: AFTER `app.manage(state)`
-    // below would be too late for the clone captured here -- clone first, manage the
-    // original. The thread is never joined, exactly like the Unix thread above.
+    // 46-03, REQ-46-04). The thread is never joined, exactly like the Unix thread above.
     #[cfg(windows)]
     if let Some(primary) = primary_listener {
-        let accept_state = state.clone();
         let accept_app_handle = app.handle().clone();
-        thread::spawn(move || {
-            run_windows_single_instance_accept_loop(primary, accept_state, accept_app_handle)
-        });
+        thread::spawn(move || run_windows_single_instance_accept_loop(primary, accept_app_handle));
     }
 
     #[cfg(not(any(unix, windows)))]
-    let _ = (&primary_listener, app, state);
+    let _ = (&primary_listener, app);
 }
 
 /// Per-platform `gamelib://` scheme registration (Linux `register_all`, Windows self-heal).
@@ -2090,6 +2075,8 @@ fn run_setup(
         // 98.4-06: the renderer's `quit` asks over the same in-process reads and the same one flight as the OS gestures.
         quit_reads: Arc::new(quit_native::DispatchQuitReads),
         quit_flight: Arc::clone(quit_native::flight()),
+        // 98.4-07: what a `gamelib://` link reads and launches, in process.
+        link_host: Arc::new(links_native::DispatchLinkHost),
     });
     // 98.2-10: an uninstall asked from inside this process waits on the same settings queue as the renderer's channels.
     uninstall_native::install(Arc::clone(&native_ctx));
@@ -2103,8 +2090,10 @@ fn run_setup(
     updates_native::install(Arc::clone(&native_ctx));
     app.manage(NativeRouter::new(native_ctx));
     let state = spawn_sidecar_state(app, store_boot_env.as_deref())?;
-    start_single_instance_accept_loop(app, &state, primary_listener);
-    install_os_deep_link_handler(app, &state);
+    // 98.4-07: every `gamelib://` link is decided in Rust, so the three sources that can deliver one while this process runs start only
+    // now that the native router (and so the link context) exists.
+    start_single_instance_accept_loop(app, primary_listener);
+    install_os_deep_link_handler(app);
     register_os_deep_link_scheme(app);
     manage_sidecar_state(app, state);
 
@@ -2197,6 +2186,8 @@ fn main() {
     // reach the crypto provider, the single-instance guard, the Tauri builder or AppKit (it would
     // otherwise show a second app in the Dock). A reaper panic is still written to
     // gamelib-shell-panic.log because the hook is already in place.
+    // 98.4-07: the clock a link's "started under 15 s ago" is measured from.
+    links_native::note_process_start();
     install_panic_hook();
     gamelib_proc::reaper::dispatch_if_requested();
     // gamelib-proc's own diagnostics (job creation, group-signal failures, reaper wiring) go
@@ -2366,8 +2357,8 @@ fn main() {
         });
 }
 
-/// OS deep-link delivery: validated URLs go through one worker thread to the sidecar.
-fn install_os_deep_link_handler(app: &tauri::App, state: &Arc<SidecarState>) {
+/// OS deep-link delivery: validated URLs go through one worker thread to `links_native::dispatch_from_app` (98.4-07).
+fn install_os_deep_link_handler(app: &tauri::App) {
     // Stays BELOW `fn main`: the REQ-46-08 gate in tauriShellSource.test.ts pins `.setup(move |app|`
     // before `on_open_url(` in source order.
     // ---- OS deep-link delivery (Phase 35 plan 07, D-07/D-05, REQ-35-05/REQ-35-16) ----
@@ -2380,9 +2371,9 @@ fn install_os_deep_link_handler(app: &tauri::App, state: &Arc<SidecarState>) {
     // `run_windows_single_instance_accept_loop`). It is NOT an exception to the
     // validation the other three perform: every URL goes through `deep_link_decision` ->
     // `protocol_url_arg`, this file's single input-validation choke point (ASVS V5),
-    // before it can reach the sidecar. Defence in depth (T-34.5-G6-20) -- the socket
-    // path's own comment above establishes the rule this follows: never trust a source
-    // because it is "internal", and the OS is not even internal. Anyone adding a FIFTH
+    // before it can reach `links_native::dispatch_from_app`. Defence in depth (T-34.5-G6-20) --
+    // the socket path's own comment above establishes the rule this follows: never trust a
+    // source because it is "internal", and the OS is not even internal. Anyone adding a FIFTH
     // source: put it through the same function, not through a new copy of the checks.
     //
     // Platform reality (the plugin's own README): the event fires on macOS only. On
@@ -2399,54 +2390,31 @@ fn install_os_deep_link_handler(app: &tauri::App, state: &Arc<SidecarState>) {
     // `RunEvent::Opened` handler, which fires AFTER setup. `on_open_url` below does
     // receive the cold-start URL (measured: fires in the same second as setup). See
     // `.planning/debug/deep-link-open-url-abort.md`.
-    // ---- The invoke runs OFF the main thread. ----
+    // ---- The hand-off runs OFF the main thread. ----
     //
-    // `SidecarState::invoke` BLOCKS until the sidecar answers or `timeout_for` expires,
-    // and `handleProtocolUrl` is deliberately not on `LONG_RUNNING_CHANNELS`, so that
-    // bound is the full `INVOKE_TIMEOUT`. This callback runs on the macOS main thread
-    // inside AppKit's AppleEvent handler (`-[NSApplication _handleAEGetURLEvent:]` ->
-    // tao's `application_open_urls`), so calling `invoke` here directly froze the entire
-    // UI for as long as the sidecar took. Measured 2026-08-29: 671ms / 1010ms / 1191ms
-    // on a cold start, 1-2ms warm, worst case 60s.
-    //
-    // It was also the ONLY `invoke` call site that blocked the main thread — the
-    // renderer-facing `sidecar_invoke` command has always wrapped it in
-    // `tauri::async_runtime::spawn_blocking` for exactly this reason. Blocking here is
-    // additionally hazardous rather than merely slow: tao holds BOTH its
-    // `HANDLER.callback` `Mutex` (`app_state.rs:204`, a `.lock().unwrap()`) and the
-    // `RefCell` behind it (`app_state.rs:77`, `callback.borrow_mut()`) for the whole
-    // dispatch, and a panic on the main thread inside this `extern "C"` callback cannot
-    // unwind — it becomes an immediate `SIGABRT` via `panic_cannot_unwind`, taking the
-    // app down and orphaning the sidecar. One such abort was captured on 2026-08-29
-    // (`.planning/debug/deep-link-open-url-abort.md`); its cause was never proven
-    // because the panic message went to a stderr LaunchServices discards, which is what
-    // `install_panic_hook` now fixes. This change closes the window regardless.
+    // This callback runs on the macOS main thread inside AppKit's AppleEvent handler
+    // (`-[NSApplication _handleAEGetURLEvent:]` -> tao's `application_open_urls`). Before
+    // 98.4-07 it blocked there on a sidecar round-trip (671ms / 1010ms / 1191ms on a cold
+    // start, worst case 60s), which froze the UI. A panic on the main thread inside this
+    // `extern "C"` callback cannot unwind: it becomes an immediate `SIGABRT` via
+    // `panic_cannot_unwind`, taking the app down and orphaning the sidecar (one such abort
+    // was captured on 2026-08-29, `.planning/debug/deep-link-open-url-abort.md`). So the
+    // callback only validates and enqueues; the worker below hands each URL to
+    // `links_native::dispatch_from_app`, which starts the link's own thread and returns, so
+    // neither the callback nor the worker ever waits on a dialog or a launch.
     //
     // A SINGLE worker thread fed by a channel, not `thread::spawn` per URL:
-    //   - URLs stay FIFO, so two deep links cannot interleave their sidecar round-trips.
-    //   - Thread count is bounded at one. A page firing `gamelib://` in a loop is a
-    //     realistic input, and thread-per-URL would let it spawn without limit.
+    //   - URLs stay FIFO, so two deep links start in the order they arrived.
+    //   - Thread count is bounded at one here. A page firing `gamelib://` in a loop is a
+    //     realistic input; `links_native` caps the links in flight on top of this.
     // Validation stays on the main thread: `deep_link_decision` is pure and fast, and
     // keeping it here means an unvalidated URL is never enqueued at all.
-    let deep_link_state = state.clone();
+    let deep_link_app = app.handle().clone();
     let (deep_link_tx, deep_link_rx) = mpsc_channel::<String>();
     thread::spawn(move || {
         // Ends only when the sender is dropped, i.e. at process exit.
         for url in deep_link_rx {
-            let started = std::time::Instant::now();
-            let outcome =
-                deep_link_state.invoke("handleProtocolUrl".to_string(), vec![Value::String(url)]);
-            let elapsed_ms = started.elapsed().as_millis();
-            match outcome {
-                Ok(_) => shell_log(&format!(
-                    "delivered OS deep link to sidecar: ok ({elapsed_ms}ms)"
-                )),
-                // The RPC error is stderr-only detail: it can echo the URL the OS handed us.
-                Err(e) => shell_log_detail(
-                    &format!("delivered OS deep link to sidecar: err ({elapsed_ms}ms)"),
-                    &e,
-                ),
-            }
+            links_native::dispatch_from_app(&deep_link_app, url, "OS deep link");
         }
     });
 
@@ -2463,8 +2431,7 @@ fn install_os_deep_link_handler(app: &tauri::App, state: &Arc<SidecarState>) {
                 // Reached only after `protocol_url_arg` accepted the URL -- same
                 // allow-list, same guarantees, as the argv and socket paths.
                 DeepLinkDecision::Dispatch(url) => {
-                    // Hand off and return immediately; the worker does the blocking
-                    // round-trip and logs its own outcome. `SendError`'s Display is a
+                    // Hand off and return immediately; the worker starts the link. `SendError`'s Display is a
                     // fixed string ("sending on a closed channel") and does NOT carry
                     // the payload, but it is not formatted here at all so that no future
                     // edit can turn this into a URL leak (T-34.5-G6-25 / T-35-26).
@@ -2574,6 +2541,7 @@ mod tests {
         "engine_dispatch.rs",
         "engine_log.rs",
         "files_native.rs",
+        "frontend_ready_native.rs",
         "game_native.rs",
         "gog_dispatch.rs",
         "gog_native.rs",
@@ -2594,6 +2562,7 @@ mod tests {
         "legendary_dispatch.rs",
         "legendary_hooks.rs",
         "legendary_native.rs",
+        "links_native.rs",
         "log_dispatch.rs",
         "log_upload.rs",
         "move_native.rs",
@@ -2698,6 +2667,7 @@ mod tests {
         include_str!("engine_dispatch.rs"),
         include_str!("engine_log.rs"),
         include_str!("files_native.rs"),
+        include_str!("frontend_ready_native.rs"),
         include_str!("game_native.rs"),
         include_str!("gog_dispatch.rs"),
         include_str!("gog_native.rs"),
@@ -2718,6 +2688,7 @@ mod tests {
         include_str!("legendary_dispatch.rs"),
         include_str!("legendary_hooks.rs"),
         include_str!("legendary_native.rs"),
+        include_str!("links_native.rs"),
         include_str!("log_dispatch.rs"),
         include_str!("log_upload.rs"),
         include_str!("move_native.rs"),

@@ -108,7 +108,7 @@ impl QuitReads for DispatchQuitReads {
 type CatalogOfTheMoment = Arc<dyn Fn() -> Arc<Catalog> + Send + Sync>;
 
 /// The profile's catalogue now, or the empty one (every text its English default) before the install ops are up.
-fn production_catalog() -> Arc<Catalog> {
+pub(crate) fn production_catalog() -> Arc<Catalog> {
     crate::steaminstall_dispatch::op_catalog().unwrap_or_default()
 }
 

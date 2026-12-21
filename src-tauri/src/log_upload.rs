@@ -661,6 +661,7 @@ mod tests {
             settings_queue: Default::default(),
             quit_reads: Arc::new(crate::quit_native::IdleQuitReads),
             quit_flight: Arc::new(crate::quit_native::QuitFlight::new()),
+            link_host: Arc::new(crate::links_native::NullLinkHost),
         });
         Rig {
             _home: home,
