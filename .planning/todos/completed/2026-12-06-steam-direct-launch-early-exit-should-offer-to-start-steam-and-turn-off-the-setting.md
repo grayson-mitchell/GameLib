@@ -63,3 +63,10 @@ before code. Do not show it when a launcher hand-off was running (see
 
 **Not done here:** the live check of WazHack (264160) and Stellaris on this Mac against a real Steam client
 (VALIDATION's manual row) is owed to verify-work.
+
+## Amended 2026-12-21 (D-12, 90.5-17 to 90.5-19)
+
+Case (a) is no longer a dialog: when Steam takes the launch over, GameLib turns Launch without Steam off for that game
+itself and shows a notice with Undo. Case (b)'s dialog (the offer to play) now brings GameLib to the front when it
+appears. D-09 (the Turn off variant that only closed) is superseded and its dialog kind is gone. The live check is UAT
+items 3 and 4 of `90.5-UAT.md`.
