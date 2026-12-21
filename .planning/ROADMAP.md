@@ -3166,7 +3166,7 @@ Plans:
   4. OAuth capture and the remaining app-shell features, including the D-08 release check and changelog, login background and Snap warning, are served by Rust
   5. No renderer channel is served by the sidecar
 
-**Plans:** 7/13 plans executed
+**Plans:** 8/13 plans executed
 
 Plans:
 
@@ -3188,7 +3188,7 @@ Plans:
 - [x] 98.4-07-PLAN.md — every gamelib:// link source handled in Rust (links_native, held pushes, D-05 message)
 
 **Wave 6**
-- [ ] 98.4-08-PLAN.md — protocol.ts, handleProtocolUrl and the routers only links used deleted; engine-facts todo closed
+- [x] 98.4-08-PLAN.md — protocol.ts, handleProtocolUrl and the routers only links used deleted; engine-facts todo closed
 
 **Wave 7**
 - [ ] 98.4-09-PLAN.md — frontendReady, login background, changelog and releases native; appShellFlowRegistration.ts deleted
