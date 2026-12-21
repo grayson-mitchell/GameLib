@@ -29,13 +29,10 @@ const DELETED = [
   'src/backend/logger/sanitizeRendererLogMessage.ts',
   'src/backend/logger/uploader.ts',
   'src/backend/logger/stores.ts',
-  'src/backend/sidecar/loggerFlowRegistration.ts',
   'src/backend/testUtils/settleLogFile.ts',
   'src/backend/logger/__tests__/logWriter.test.ts',
   'src/backend/logger/__tests__/sanitizeRendererLogMessage.test.ts',
-  'src/backend/logger/__tests__/logGolden.test.ts',
-  'src/backend/sidecar/__tests__/loggerFlows.test.ts',
-  'src/backend/sidecar/__tests__/loggerCallSiteGuard.test.ts'
+  'src/backend/logger/__tests__/logGolden.test.ts'
 ]
 
 const GOLDEN = 'src-tauri/crates/gamelib-log/tests/fixtures/golden'

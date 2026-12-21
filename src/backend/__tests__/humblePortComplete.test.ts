@@ -47,12 +47,7 @@ const FORBIDDEN_FLAG = 'GAMELIB_HUMBLE'
  * `humbleSignInChanged` frame, which is not a manifest channel.
  */
 const REGISTRATIONS: SliceSpec = {
-  deleted: [
-    'src/backend/sidecar/humbleFlowRegistration.ts',
-    'src/backend/sidecar/humbleLoginFlowRegistration.ts',
-    'src/backend/sidecar/__tests__/humbleFlows.test.ts',
-    'src/backend/sidecar/__tests__/humbleLoginFlows.test.ts'
-  ],
+  deleted: [],
   forbiddenIdentifiers: ['registerHumbleFlows', 'registerHumbleLoginFlows'],
   identifierRoot: 'src/backend',
   flag: FORBIDDEN_FLAG,
@@ -126,8 +121,6 @@ const SERVICES: SliceSpec = {
     'src/backend/humble/syncFence.ts',
     'src/backend/humble/user.ts',
     'src/backend/humble/validation.ts',
-    'src/backend/sidecar/__tests__/humbleSecretStore.test.ts',
-    'src/backend/sidecar/humbleSecretStore.ts',
     'src/backend/testUtils/humbleOracle/__tests__/harImport.test.ts',
     'src/backend/testUtils/humbleOracle/__tests__/wireRecorder.test.ts',
     'src/backend/testUtils/humbleOracle/harImport.ts',

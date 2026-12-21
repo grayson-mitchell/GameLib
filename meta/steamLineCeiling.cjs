@@ -43,7 +43,9 @@ const DEFAULT_BASELINE = path.join(__dirname, 'steamLineCeilingBaseline.json')
 // 98.4-08 (2026-12-21): 48 -> 35, the Steam router, `memberReads.ts`, `steamGameHandle.ts`, `library/index.ts`, `bottleGameSettings.ts`,
 // `steamEngineDeps.ts`, `gameMaintenance.ts`, `titleSettings.ts`, `metadataCapture.ts`, `launchShims.ts`, `launchReplies.ts` and the router and
 // launch tests under `steam/` are deleted; measured 35.
-const DEFAULT_MIN_FILES = 35
+// 98.5-11 (2026-12-22): 35 -> 1, the sidecar backend is deleted on purpose; the one steam file left is the types module
+// `localFiles/steamFilesTypes.ts` (measured 1). A mis-rooted or empty scan still reads 0 and fails.
+const DEFAULT_MIN_FILES = 1
 const CODE_EXT = new Set(['.ts', '.tsx', '.cjs', '.mjs', '.js'])
 const SKIP_DIRS = new Set(['__tests__', '__mocks__', 'node_modules'])
 // Paths relative to DEFAULT_ROOT (POSIX). Applies to the default scan only.

@@ -4,103 +4,30 @@
 //
 // Every rule runs at severity 'error' with a zero count; there is no baseline file and
 // `pnpm boundaries` runs without `--ignore-known` (D-15).
-
-const STEAM = '^src/backend/storeManagers/steam/'
-const DEPOT_SUBTREE = `${STEAM}depot(\\.ts$|/)`
+//
+// 98.5-11 (2026-12-22): the rules about store managers, the launcher, the steam library and depot
+// subtrees and the process runner went with those trees when the sidecar backend was deleted
+// (meta/__tests__/sidecarBackendAbsent.test.ts keeps them deleted). One rule is left.
 
 module.exports = {
   forbidden: [
     {
-      // A store manager never reaches into a sibling manager. Tests are exempt: they may
-      // exercise cross-store interplay without being production coupling.
-      name: 'no-cross-store-manager',
-      severity: 'error',
-      comment:
-        'Store managers (steam|gog|legendary|nile|sideload) must not import each other.',
-      from: {
-        path: '^src/backend/storeManagers/(steam|gog|legendary|nile|sideload)/',
-        pathNot: ['/__tests__/', '/__mocks__/', '\\.test\\.ts$']
-      },
-      to: {
-        path: '^src/backend/storeManagers/(steam|gog|legendary|nile|sideload)/',
-        pathNot: '^src/backend/storeManagers/$1/'
-      }
-    },
-    {
-      // Static, dynamic and type-only imports all count. 88.3-17: the rule followed the launcher from
-      // src/backend/launcher.ts (deleted) to its boot module, src/backend/launchrust/launcher.ts.
-      name: 'launcher-only-via-store-managers-index',
-      severity: 'error',
-      comment:
-        'launchrust/launcher.ts reaches store managers only through storeManagers/index.ts.',
-      from: { path: '^src/backend/launchrust/launcher\\.ts$' },
-      to: {
-        path: '^src/backend/storeManagers/',
-        pathNot: '^src/backend/storeManagers/index\\.ts$'
-      }
-    },
-    {
-      // Phase 65 D-05: steam/library/ holds SteamLibraryManager in index.ts; its sibling
-      // modules must never import it back.
-      name: 'no-library-index-back-edge',
-      severity: 'error',
-      comment:
-        'steam/library/*.ts siblings must not import steam/library/index.ts (or steam/library).',
-      from: { path: `${STEAM}library/(?!index\\.ts$)[^/]+\\.ts$` },
-      to: { path: `${STEAM}library/index\\.ts$` }
-    },
-    {
-      // Scoped to the depot subtree on purpose: games.ts <-> library.ts is an existing cycle
-      // the games.ts split cannot remove.
-      name: 'no-circular-depot',
-      severity: 'error',
-      comment:
-        'No import cycle made up only of modules in the steam depot subtree.',
-      from: { path: DEPOT_SUBTREE },
-      to: { circular: true, viaOnly: { path: DEPOT_SUBTREE } }
-    },
-    {
-      // Guards against cycles back into games.ts while it is split.
-      name: 'games-split-modules-are-leaves',
-      severity: 'error',
-      comment:
-        'Modules split out of steam/games.ts must not runtime-import games.ts.',
-      from: {
-        path: `${STEAM}(game(Constants|SessionState|Requirements|ProtocolUrl|DrmLaunch|Eligibility|Launch|LaunchOverlay|BridgeLaunch|Maintenance|Uninstall|InstallBridge|BridgeWineLaunch|BridgeLaunchGate|Metadata)|bridgeInstallState|installRouteShell|installFlight|uninstallRouteShell|uninstallBridge|uninstallBottle)\\.ts$`
-      },
-      to: {
-        path: `${STEAM}games\\.ts$`,
-        dependencyTypesNot: ['type-only']
-      }
-    },
-    {
-      // Phase 66 D-11 / RESEARCH Pitfall 1: the process runner is a leaf. Importing
-      // logger/config/utils would re-form the logger -> config -> spawn cycle.
-      name: 'runner-is-a-leaf',
-      severity: 'error',
-      comment:
-        'src/backend/process/ may import only files inside src/backend/process/.',
-      from: { path: '^src/backend/process/', pathNot: ['/__tests__/'] },
-      to: { path: '^src/', pathNot: '^src/backend/process/' }
-    },
-    {
-      // 66 D-13 / 66.2 C-05: only the runner may import child_process. Static
+      // 66 D-13 / 66.2 C-05: what is left of src/backend imports no child_process. Static
       // imports, require() and import() with literal specifiers are seen here;
       // computed specifiers and process.getBuiltinModule are covered by the AST
       // census in meta/backendDiCeilings.cjs.
-      name: 'no-child-process-outside-runner',
+      name: 'no-child-process-in-backend',
       severity: 'error',
       comment:
-        'Only src/backend/process/runner.ts may import child_process (66 D-13, 66.2 C-05).',
+        'No src/backend file may import child_process (66 D-13, 66.2 C-05).',
       from: {
         path: '^src/backend/',
         pathNot: [
           '/__tests__/',
           '/__mocks__/',
-          // src/backend/testUtils is NOT exempt: production value-imports
+          // src/backend/testUtils is NOT exempt: meta scripts and tests value-import
           // testUtils/fakeHomeProfile, so it ships (66.2 WR-02).
-          '^src/backend/jest\\.',
-          '^src/backend/process/runner\\.ts$'
+          '^src/backend/jest\\.'
         ]
       },
       // A core module resolves to its bare name. An installed npm package
@@ -109,24 +36,6 @@ module.exports = {
       // packages that are not installed (couldNotResolve keeps the specifier).
       to: {
         path: '^(node:)?child_process$|^(execa|cross-spawn|shelljs|node-pty)($|/)|(^|/)node_modules/(execa|cross-spawn|shelljs|node-pty)/'
-      }
-    },
-    {
-      // Phase 66 D-11 / RESEARCH Pitfall 1: no npm package either; Node builtins only.
-      name: 'runner-no-npm',
-      severity: 'error',
-      comment:
-        'src/backend/process/ imports Node builtins only, no npm package.',
-      from: { path: '^src/backend/process/', pathNot: ['/__tests__/'] },
-      to: {
-        dependencyTypes: [
-          'npm',
-          'npm-dev',
-          'npm-optional',
-          'npm-peer',
-          'npm-no-pkg',
-          'npm-unknown'
-        ]
       }
     }
   ],

@@ -114,10 +114,7 @@ const SPEC: SliceSpec = {
     `${CRATE}/tests/login_stub.rs`,
     'src/backend/__tests__/nileFixtureRedaction.test.ts',
     'meta/nileRedact.ts',
-    'meta/captureNileTranscripts.ts',
-    'src/backend/storeManagers/nile/mirror/NileLibraryMirror.ts',
-    'src/backend/nilerust',
-    'src/backend/storeManagers/nile/nileRuntime.ts'
+    'meta/captureNileTranscripts.ts'
   ],
   forbiddenIdentifiers: [
     'NileGameManager',

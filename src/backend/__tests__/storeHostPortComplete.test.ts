@@ -89,7 +89,6 @@ const DELETED = [
   'src/backend/migration/index.ts',
   'src/backend/migration/stores.ts',
   'src/backend/migration/migrations/legendary.ts',
-  'src/backend/sidecar/__tests__/migrationsWiring.test.ts',
   // 85-21 Task 2: the store flag, the ownership file and the TS owner path (D-03). The oracle's
   // goldens and vectors stay (KEPT); the conf-backed store's versioning cases are the Rust
   // engine_golden and corpus tests (85-07).
@@ -101,7 +100,6 @@ const DELETED = [
   'src/backend/__tests__/storeBackendVersioning.test.ts',
   // 85-24 Task 1: the TS read-only notice path. The frontendReady flow sends only Rust's notice
   // (85-16); the shell's own read-only stores are the whole notice.
-  'src/backend/sidecar/readOnlyStoresNotice.ts',
   // 85-24 Task 2: the TS versioning engine and the TS migration chains, with their tests and
   // fixtures (D-03, SC5). The Rust `gamelib-store` engine and its migrate/ chains replace them; the
   // two survivors moved (KEPT below). Every file is listed so a partial restore also fails.
@@ -115,21 +113,15 @@ const DELETED = [
   'src/backend/testUtils/fakeBottleGateRust.ts'
 ]
 
-/** What the mirror and the Rust tests still need; deleting one of these is a regression. */
+/**
+ * What the Rust tests still need; deleting one of these is a regression. 98.5-11 (2026-12-22): the TS mirror modules
+ * that were also listed here are deleted with the sidecar backend.
+ */
 const KEPT = [
   `${STORE_FIXTURES}/golden`,
   `${STORE_FIXTURES}/vectors`,
   `${STORE_FIXTURES}/corpus`,
-  `${STORE_FIXTURES}/corpus-expected`,
-  'src/backend/stores/mirrorCell.ts',
-  'src/backend/stores/dotPath.ts',
-  'src/backend/stores/storeFrames.ts',
-  'src/backend/stores/settingsDocs.ts',
-  // 85-24 Task 2: the two survivors of storeVersioning/* and storeMigrations/*. rustRefresh.ts
-  // strips the Steam library to its schema (until Phase 89); the store classes declare their kind.
-  'src/backend/utils/schemaStrip.ts',
-  'src/backend/utils/__tests__/schemaStrip.test.ts',
-  'src/backend/stores/types.ts'
+  `${STORE_FIXTURES}/corpus-expected`
 ]
 
 /**

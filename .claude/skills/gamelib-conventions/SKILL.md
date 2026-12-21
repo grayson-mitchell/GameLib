@@ -280,7 +280,7 @@ section stays as it is until Phase 99 retires the sidecar; this one governs ever
 the orphan harness: a stand-in parent, a SIGKILL or a graceful quit, then probes from outside that
 helpers and grandchildren are gone and the game tree is not. That proves the **mechanism**.
 `83-HUMAN-UAT.md` proves the live app once. `run_exit`'s deadline is unit-tested in core, and the
-TS source-text gates (`quitTeardownWiring`, `sidecarShutdownFlagSource`, `tauriShellSource`) pin
+TS source-text gates (`quitTeardownWiring`, `tauriShellSource`) pin
 `handle_exit`'s shape. **Nothing checks that a new call site uses `gamelib-proc`**, and nothing
 fails when an exit drain forgets its registrant. This section is most of the enforcement for that
 half; do not read it as stronger than it is.

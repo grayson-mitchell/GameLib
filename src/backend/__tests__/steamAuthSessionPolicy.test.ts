@@ -3,13 +3,10 @@
  * policy, enforced structurally.
  *
  * What it proves: no steam-user logon (authenticated or anonymous) or construction exists any
- * more (79-39), the lease entry points are called only from an allow-list, the launch path calls
- * none of them, `.relog(` is gone, and `allowLogon: true` appears in no TS file
+ * more (79-39), no file calls a lease entry point, `.relog(` is gone, and `allowLogon: true` appears in no TS file
  * (the one redist grant is Rust's).
  *
- * What it does NOT prove: runtime behaviour (authSessionLifecycle.test.ts,
- * steamStartupKeyringDeferral.test.ts covers
- * that), nor that the Friends list stays signed in -- only the Mac UAT can.
+ * What it does NOT prove: that the Friends list stays signed in -- only the Mac UAT can.
  *
  * Every match runs on COMMENT-STRIPPED source. Known limitation: a trailing
  * `//` comment on a code line is not stripped (see stripSourceComments).
@@ -43,36 +40,10 @@ const TEST_FILE = /\.test\.(ts|tsx|js)$/
  */
 const MIN_FILES_SCANNED = 420
 
-const S = 'src/backend/storeManagers/steam/'
-// Phase 90 (90-17): user.ts, userSignIn.ts, userSignInState.ts, userRedeem.ts and anonymousClient.ts are deleted. The
-// session is Rust's; the one TS face of it is the shim below. 97.3-09 deleted session/anonPics.ts, the anonymous PICS view.
-// 90.2-25: games.ts is deleted; the Steam Game was the router (90.2-24), deleted in turn at 98.4-08 with `memberReads.ts`.
-// 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts. 90.1-22 deleted
-// gameInstall.ts and gameInstallDepot.ts: the native install's lease is Rust's (steaminstall_install).
-// 95.2-14: gameInstallBridge.ts renamed to bridgeInstallDriver.ts. 98.3-13 (2026-12-21): the driver, the last TS caller of
-// acquireAuthenticated, is deleted (the bridge install's lease is Rust's).
-// 90.1-22: the install route shell kept the bridge prescreen's own `prescreen` lease (user ruling 1); 90.2-19 moved
-// the prescreen, its lease with it, unchanged into bridge/bridgeInstallPrescreen.ts, and 90.2-25 deleted it with the
-// install route shell, its last caller (Rust's route.rs prescreens).
-
-// Every game*.ts module (the 62 split lifted games.ts into these), discovered
-// from the directory so a module dropping out of the walk fails must-scan.
-const GAME_MODULES = readdirSync(join(REPO_ROOT, S))
-  .filter((f) => /^game.*\.ts$/.test(f))
-  .map((f) => `${S}${f}`)
-
-// Phase 90 (90-16): session/sessionShim.ts is the scheduled TS face of the Rust-owned session and holds no policy. It defined
-// acquireAuthenticated (one steamsvc call) until 98.3-14 deleted the lease side with its last caller, so the allow-list is empty.
-const ACQUIRE_AUTH_ALLOW: string[] = [
-  // 90.1-26 (2026-12-04): depot/plan.ts, depot/sharedRedist.ts and the depotRust/ entry points (install,
-  // secondary, updateEstimate, verify) left this list with depot/ and depotRust/: the depot lease is Rust's
-  // (gamelib-steaminstall). 98.3-13 (2026-12-21): the bridge install driver left the list with its file. 98.3-14 (2026-12-21):
-  // sessionShim.ts, the last definition, left it with `acquireAuthenticated`.
-]
-// 97.3-16: acquireOpenAuthenticated is deleted (no production caller since 95-13); Rule F now says it appears nowhere.
-// 90.1-26 (2026-12-04): installLocation.ts left this list when it was deleted (the install target is Rust's).
-// 97.3-09: bridge/launchTarget.ts and session/anonPics.ts are deleted.
-const LAUNCH_PATH = [`${S}platformCapture.ts`, `${S}session/authTriggerShim.ts`]
+// 98.5-11 (2026-12-22): the sidecar backend is deleted, so the per-module rules (the game*.ts discovery walk, the
+// launch-path rule G and the acquireAuthenticated allow-list) went with their files. The rules below say "nowhere in src".
+// Two live files, one per side of the tree, prove the walk reached it.
+const MUST_SCAN = ['src/backend/schemas.ts', 'src/frontend/helpers/index.ts']
 
 function toRepoRel(abs: string): string {
   return relative(REPO_ROOT, abs).split(sep).join('/')
@@ -115,38 +86,13 @@ function filesMatching(re: RegExp): Map<string, number> {
   return out
 }
 
-function offendersOutside(
-  re: RegExp,
-  allow: readonly string[],
-  rule: string
-): string[] {
-  return [...filesMatching(re).keys()]
-    .filter((f) => !allow.includes(f))
-    .map((f) => `${f} (${rule})`)
-}
-
 describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
   it('floor: scans at least MIN_FILES_SCANNED files', () => {
     expect(scannedRelPaths.length).toBeGreaterThanOrEqual(MIN_FILES_SCANNED)
   })
 
-  // 90.2-25: games.ts, gameLaunch.ts, gameEligibility.ts, gameMetadata.ts and gameProtocolUrl.ts are deleted, leaving 10;
-  // 95.2-14 renamed gameInstallBridge.ts to bridgeInstallDriver.ts, which the game*.ts walk no longer finds, leaving 9.
-  // 97.3-09 deleted gameBridgeLaunch.ts, gameBridgeLaunchGate.ts, gameBridgeWineLaunch.ts (the TS bridge launch head) and gameEngineDialogs.ts, leaving 5.
-  // 97.3-14 deleted gameDrmLaunch.ts (the TS DRM mode), leaving 4.
-  // 98.3-03 deleted gameRequirements.ts (the pre-install size), leaving 3.
-  // 98.4-08 (2026-12-21): 3 -> 2, gameMaintenance.ts is deleted with the Steam router that called it.
-  it('floor: every game*.ts module is discovered (anti-vacuity)', () => {
-    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(2)
-  })
-
-  it('must-scan: every allow-listed and launch-path file is in the scanned set', () => {
-    const must = new Set([
-      ...GAME_MODULES,
-      ...ACQUIRE_AUTH_ALLOW,
-      ...LAUNCH_PATH
-    ])
-    const missing = [...must].filter((f) => !scannedRelPaths.includes(f))
+  it('must-scan: the walk reached the backend and the frontend', () => {
+    const missing = MUST_SCAN.filter((f) => !scannedRelPaths.includes(f))
     expect(missing).toEqual([])
   })
 
@@ -168,12 +114,8 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect([...filesMatching(/\bensureConnected\(/).keys()]).toEqual([])
   })
 
-  it('Rule E: acquireAuthenticated( appears only in its allow-list (empty since 98.3-14: it appears nowhere)', () => {
-    const re = /\bacquireAuthenticated\(/
-    for (const f of ACQUIRE_AUTH_ALLOW) {
-      expect({ f, n: countIn(f, re) > 0 }).toEqual({ f, n: true })
-    }
-    expect(offendersOutside(re, ACQUIRE_AUTH_ALLOW, 'E')).toEqual([])
+  it('Rule E: acquireAuthenticated( appears nowhere (its allow-list emptied at 98.3-14)', () => {
+    expect([...filesMatching(/\bacquireAuthenticated\(/).keys()]).toEqual([])
   })
 
   it('Rule F: acquireOpenAuthenticated( appears nowhere (the member is deleted, 97.3-16)', () => {
@@ -186,14 +128,6 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect([
       ...filesMatching(/\bacquireAuthenticatedWithToken\(/).keys()
     ]).toEqual([])
-  })
-
-  it('Rule G: launch-path files call neither acquireAuthenticated( nor ensureConnected(', () => {
-    const re = /\b(?:acquireAuthenticated|ensureConnected)\(/
-    const offenders = LAUNCH_PATH.filter((f) => countIn(f, re) > 0).map(
-      (f) => `${f} (G)`
-    )
-    expect(offenders).toEqual([])
   })
 
   it('Rule H: no steam-user library client is constructed anywhere (79-39)', () => {

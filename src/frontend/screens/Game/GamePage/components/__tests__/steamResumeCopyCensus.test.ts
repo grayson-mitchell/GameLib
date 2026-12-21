@@ -140,20 +140,17 @@ describe('steamResumeCopyCensus (quick-260819-ch5): zero residual "Finish in Ste
   })
 
   it('comment prose that merely discusses the old label does not trip the gate', () => {
-    // The backend steam library manager legitimately quotes the OLD label
-    // in explanatory comment prose (WR-01, 21-17) — a naive text match would
-    // report the documentation itself as the defect. stripSourceComments
-    // removes it before matching, so these files are not offenders even
-    // though they mention "Resume Install"/history of the retired string in
-    // comments elsewhere in the repo.
-    const libraryTs = scanned.find((f) =>
-      f.path.endsWith(
-        join('storeManagers', 'steam', 'library', 'acfUpdateState.ts')
-      )
-    )
-    expect(libraryTs).toBeDefined()
-    expect(libraryTs?.stripped.includes('Finish in Steam')).toBe(false)
-    expect(libraryTs?.stripped.includes('steamFinishInSteam')).toBe(false)
+    // Explanatory prose may quote the OLD label (WR-01, 21-17); a naive text match would report the documentation itself
+    // as the defect. 98.5-11 (2026-12-22): the backend file this case read is deleted, so the prose is planted here.
+    const commented = [
+      "// the button used to say 'Finish in Steam' (status.steamFinishInSteam)",
+      "/* 'Finish in Steam' */",
+      'const a = 1'
+    ].join('\n')
+    const stripped = stripSourceComments(commented)
+    expect(stripped).toContain('const a = 1')
+    expect(stripped).not.toContain('Finish in Steam')
+    expect(stripped).not.toContain('steamFinishInSteam')
   })
 })
 

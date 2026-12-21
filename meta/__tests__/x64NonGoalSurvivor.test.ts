@@ -24,7 +24,10 @@
  *                                     is removed from
  *                                     `meta/downloadHelperBinaries.ts`.
  *   3.  runtime x64 fallback       -- the `x64Path` box64 affordance for
- *                                     Linux ARM at `src/backend/utils.ts`.
+ *                                     Linux ARM. 98.5-11 (2026-12-22): the TS
+ *                                     resolver is deleted; the fallback is pinned
+ *                                     in its Rust twin, `resolve_runner_bin` in
+ *                                     `gamelib-info`'s `sysinfo/versions.rs`.
  *
  * This project's record is that a sweep audited only for *under*-reach
  * misses *over*-reach entirely (D-08). A bare `x64` grep hit during a later
@@ -79,8 +82,8 @@ const DOWNLOAD_HELPER_BINARIES_SOURCE = readFileSync(
   'utf-8'
 )
 
-const BACKEND_UTILS_SOURCE = readFileSync(
-  join(ROOT, 'src', 'backend', 'utils.ts'),
+const RUNNER_BIN_SOURCE = readFileSync(
+  join(ROOT, 'src-tauri/crates/gamelib-info/src/sysinfo/versions.rs'),
   'utf-8'
 )
 
@@ -108,11 +111,10 @@ describe('D-07/D-08: x64 non-goal survivor gate', () => {
     expect(DOWNLOAD_HELPER_BINARIES_SOURCE).toContain('nile_windows_x86_64.exe')
   })
 
-  it('category 3 -- runtime x64 fallback: src/backend/utils.ts keeps the x64Path box64 affordance for Linux ARM (Deferred Ideas: removing its darwin arm was offered and declined -- the branch is inert, not harmful)', () => {
-    expect(BACKEND_UTILS_SOURCE).toContain('x64Path')
-    expect(BACKEND_UTILS_SOURCE).toContain(
-      "join(publicDir, 'bin', 'x64', process.platform"
-    )
+  it('category 3 -- runtime x64 fallback: resolve_runner_bin keeps the x64 arm for a compatibility layer (box64 on Linux ARM)', () => {
+    expect(RUNNER_BIN_SOURCE).toContain('pub fn resolve_runner_bin(')
+    expect(RUNNER_BIN_SOURCE).toContain('let x64 = under("x64");')
+    expect(RUNNER_BIN_SOURCE).toContain('if exists(&x64) {')
   })
 
   it("category 2' -- surviving comet/helper literals (relocated here, quick-260901-i8i, so this pin lives in a file the Intel-Mac-drop sweep does not edit): all seven survivors present individually", () => {
