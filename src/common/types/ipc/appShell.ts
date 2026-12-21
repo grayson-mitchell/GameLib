@@ -19,7 +19,6 @@ import type {
 import type { RunsForMeState } from '../../runsForMe'
 import type { SignInProbeOutcomeMap } from '../../signInState'
 import {
-  nonEmptyString,
   runnerArg,
   type InvokeFns,
   type PushFns,
@@ -29,8 +28,7 @@ import {
 const noArgs = z.tuple([])
 
 export const appShellSyncArgs = {
-  // The ctrl+q/k/j/l hotkey. Moved here from the shortcuts domain with its handler (Phase 94 Plan 22, D-27).
-  processShortcut: z.tuple([nonEmptyString(1024)]),
+  // Phase 98.4 (98.4-06): `processShortcut` (the ctrl+q/k/j/l hotkey) is deleted; the renderer serves the keys (`shortcuts.ts`).
   // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router
   // (nativeChannels.json); so is `dialogDisplayed` (98-06).
   frontendReady: noArgs

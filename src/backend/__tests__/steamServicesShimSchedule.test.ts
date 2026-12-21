@@ -228,7 +228,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'createSteamSessionShim',
     file: `${SESSION_DIR}/sessionShim.ts`,
-    why: "builds the SteamSessionShim that ManagerDeps.steamUser holds (the sidecar boot builds it, 90-17); it holds no lease since 98.3-14 (the bridge install is Rust's), and the shim object goes with the quit handler's `releaseForShutdown` call (98.4)",
+    why: "builds the SteamSessionShim that ManagerDeps.steamUser holds (the sidecar boot builds it, 90-17); it holds no lease since 98.3-14 (the bridge install is Rust's), and the shim object keeps only `isLoggedIn`",
     usedBy: [
       'src/backend/sidecar/bootstrap.ts',
       'src/backend/testUtils/testSteamUser.ts'
@@ -310,17 +310,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 94
   },
   // 98.3-14 (2026-12-21): the `dropLeases` member row is gone with the member and its one caller, the lease-drop listener.
-  {
-    shape: 'survivor',
-    name: 'releaseForShutdown',
-    file: `${SESSION_DIR}/sessionShim.ts`,
-    member: true,
-    why: 'stdin EOF: a no-op since 98.3-14 (no lease is held; the shell owns the teardown). The sidecar bootstrap calls it through stdinEofRelease; it goes with the shim object (98.4)',
-    usedBy: ['src/backend/sidecar/bootstrap.ts'],
-    // 97.3-16 (D-03): 97 -> 98, last caller `sidecar/bootstrap.ts`, the boot shutdown wiring.
-    // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
-    deletedBy: 98.4
-  },
+  // 98.4-06 (2026-12-21): the `releaseForShutdown` member row is gone with the member and its one caller, the TS quit handler.
   // 98.3-14 (2026-12-21): the relocated rows of `leaseClient.ts` (`createRustCmClient`), `steamCmTypes.ts` (`SteamCmOpResult`,
   // `RawContentServer`) and `sessionTypes.ts` (`AuthSessionReason`, `AuthSessionRefusal`, `AcquireAuthenticatedOpts`,
   // `AuthenticatedLease`) are gone with those files: the lease client's one builder was `acquireAuthenticated`.
@@ -350,7 +340,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'the one helper over a store with or without readToken; the keyring slot store tests drive it, and it goes with the Humble stores (94)',
     deletedBy: 94
-  },
+  }
   // 98.3-03 (2026-12-21): the `steambridgeRemoveAllCopies` shim and `parseRemoveAllCopiesReply` rows are gone with
   // `sweepInstallCopies.ts` -- the steamRemoveAllCopies channel is native (`steam_bridge_native.rs`) and runs the sweep
   // in process.
@@ -358,25 +348,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // `driveBridgeUpdate` -- the download queue runs `orchestrate::run_update` in the shell.
   // 98.3-08 (2026-12-21): the `steambridgeVerify` shim, `parseBridgeVerifyReply` and `parseBridgeRunningReply` rows are gone
   // with the maintenance driver (Verify runs `orchestrate::run_verify` in the shell).
-  // 96-17: the native helper's shims (D-02, D-03).
-  {
-    shape: 'shim',
-    name: 'steambridgeHelperHosting',
-    file: `${SESSION_DIR}/bridgeShims.ts`,
-    channel: 'RUST_STEAMBRIDGE_HELPER_HOSTING',
-    why: "asks Rust whether any native helper hosts a bridged game, the quit dialog's bridged-session question (SC3); the sidecar's quit wiring in sidecar/bootstrap.ts is its one caller until 98 moves the quit wiring into the shell",
-    // 98-03 (2026-12-18): 98 -> 98.4: read by the quit handler's isBridgeHosting dep in `sidecar/bootstrap.ts`, quit is 98.4
-    deletedBy: 98.4
-  },
-  {
-    shape: 'survivor',
-    name: 'parseHelperHostingReply',
-    file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_helper_hosting to a boolean that is false only for exactly { hosting: false }, so a failed or unreadable read makes the quit dialog ask; the sidecar quit wiring reads it until 98',
-    usedBy: ['src/backend/sidecar/bootstrap.ts'],
-    // 98-03 (2026-12-18): 98 -> 98.4: read by the quit handler's isBridgeHosting dep in `sidecar/bootstrap.ts`, quit is 98.4
-    deletedBy: 98.4
-  }
+  // 98.4-06 (2026-12-21): the `steambridgeHelperHosting` shim and `parseHelperHostingReply` rows are gone with `bridgeShims.ts` and
+  // `bridgeReplies.ts`: the quit's bridged-session read is Rust's (`quit_native.rs`).
   // 95-14 (SC4, D-06): bridgeScan.ts, shimOriginals.ts and importScan.ts shrank to what 96, 97 and 101 still import. A raw
   // importer pass (comments intact) found each caller below; the importer-PE walk, the managed scan, the arch read, the
   // served families, the backup and restore writers and the objdump wrapper are Rust's now.

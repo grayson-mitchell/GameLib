@@ -15,10 +15,7 @@ function makeShim() {
 describe('createSteamSessionShim', () => {
   it('has exactly the two members left after the lease side went (98.3-14)', () => {
     const { shim } = makeShim()
-    expect(Object.keys(shim).sort()).toEqual([
-      'isLoggedIn',
-      'releaseForShutdown'
-    ])
+    expect(Object.keys(shim).sort()).toEqual(['isLoggedIn'])
   })
 
   it('isLoggedIn reads the config mirror synchronously', () => {
@@ -28,10 +25,5 @@ describe('createSteamSessionShim', () => {
     stores.steam.configStore.set('isLoggedIn', true)
     expect(shim.isLoggedIn()).toBe(true)
     stores.steam.configStore.delete('isLoggedIn')
-  })
-
-  it('releaseForShutdown resolves and holds nothing to drop', async () => {
-    const { shim } = makeShim()
-    await expect(shim.releaseForShutdown()).resolves.toBeUndefined()
   })
 })

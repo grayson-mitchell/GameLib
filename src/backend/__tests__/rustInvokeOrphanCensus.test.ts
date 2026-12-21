@@ -62,6 +62,21 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_STEAM_WINDOW_RAISE'
     ]
   ),
+  // 98.4-06 (2026-12-21): the wires the TypeScript quit handler alone sent. The handler and its shims are deleted (the quit is
+  // `quit_native.rs`, which reads Rust in process), so none has a TypeScript sender; the arms and their schemas stay until
+  // 98.4-12 retires the wires with the last of the sidecar's quit-side TypeScript.
+  ...owned(
+    '98.4',
+    'its one sender was the TypeScript quit handler, deleted at 98.4-06: 98.4-12 retires the wire',
+    [
+      'RUST_STEAMBRIDGE_HELPER_HOSTING',
+      'RUST_LAUNCH_TRACKED_KILL_ALL',
+      'RUST_LAUNCH_GAMES_RUNNING',
+      'RUST_LAUNCH_GAMES_LIST',
+      'RUST_DOWNLOADS_IS_RUNNING',
+      'RUST_DOWNLOADS_MARK_QUITTING'
+    ]
+  ),
   // 98.3-12 (2026-12-21): the poll ops that had no sender before Phase 98 either, unseen until `steamPollTypes.ts`
   // stopped counting as a caller.
   ...owned(

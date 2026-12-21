@@ -244,28 +244,12 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: ['src/backend/sidecar/loginSeamRegistration.ts'],
     // 98-02 (2026-12-17): 98 -> 98.4. Only caller `loginSeamRegistration.ts` (98.4).
     deletedBy: 98.4
-  },
+  }
   // 94-22, the store managers' same-signature resolvers (D-04). 98.2-13 (2026-12-19): the last one, `addShortcuts`, is
   // deleted with `humbleshortcuts/shortcuts.ts`: its callers were the router games' `addShortcuts` members, run by the TS
   // import alone by then, and the native import adds the shortcuts itself.
-  // 94-22, D-27: the ctrl+q/k/j/l hotkey channel `processShortcut` is not a game-shortcut channel and is not ported: it
-  // quits through the quit path or asks the renderer to open a screen. It moved UNCHANGED from the deleted
-  // `shortcutsFlowRegistration.ts` to the app shell, where the quit path lives, and goes with it in Phase 98.
-  {
-    name: 'registerProcessShortcut',
-    file: 'src/backend/sidecar/appShellFlowRegistration.ts',
-    shape: 'relocated',
-    // The file's non-test importers: handlers.ts calls the function; the boot, the service types and the test
-    // shell state import the app-shell state the file also exports.
-    callers: [
-      'src/backend/services/types.ts',
-      'src/backend/sidecar/bootstrap.ts',
-      'src/backend/sidecar/handlers.ts',
-      'src/backend/testUtils/testShellState.ts'
-    ],
-    // 98-02 (2026-12-17): 98 -> 98.4. `processShortcut` goes with the quit path (94 D-27; `processShortcut` and `quitHandler.ts` are 98.4).
-    deletedBy: 98.4
-  }
+  // 98.4-06 (2026-12-21): the `registerProcessShortcut` row is gone with the function: `processShortcut` is deleted and the ctrl+q/k/j/l
+  // keys are the renderer's (`frontend/helpers/shortcuts.ts`).
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`

@@ -170,7 +170,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // lowers `steamEngineDeps.test.ts`'s jestMock baseline (3 -> 1: the suite keeps the stored-override cases only).
 // 98.3-14 (2026-12-21): 190 -> 185, the session shim's lease side, the two Steam sign-in listeners and `services/managerDeps.ts` (no caller left) are deleted; measured 185.
 // 98.3-16 (2026-12-21): 185 -> 178 (then `safeSteamRemove.ts` and `safety/protectedRoots.ts` went too), `bridge/bridgeVerdict.ts`, `bridge/bridgeRoute.ts`, `library/acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` (no production importer left) are deleted; measured 178.
-const DEFAULT_MIN_BACKEND_FILES = 178
+// 98.4-06 (2026-12-21): 178 -> 175, `quitHandler.ts`, `session/bridgeShims.ts` and `session/bridgeReplies.ts` are deleted; measured 175.
+const DEFAULT_MIN_BACKEND_FILES = 175
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

@@ -632,7 +632,6 @@ pub(crate) const RENDERER_CHANNELS: &[&str] = &[
     "pathExists",
     "pauseCurrentDownload",
     "persistBottleWineVersion",
-    "processShortcut",
     "quit",
     "readConfig",
     "redeemSteamKey",

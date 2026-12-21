@@ -62,7 +62,7 @@ describe('createTestStores', () => {
 })
 
 describe('createTestServices', () => {
-  it('throws unscripted for launcher, command runner, spawnAsync and quit', () => {
+  it('throws unscripted for launcher, command runner and spawnAsync', () => {
     const services = createTestServices()
     expect(() =>
       (services.launcher.launchEventCallback as unknown as () => void)()
@@ -71,7 +71,6 @@ describe('createTestServices', () => {
       (services.commandRunner.runWineCommand as unknown as () => void)()
     ).toThrow('unscripted command runner call: runWineCommand')
     expect(() => services.spawnAsync('x', [])).toThrow('unscripted spawnAsync')
-    expect(() => services.quit.handleExit()).toThrow('unscripted quit')
   })
 
   it('takes overrides by reference', () => {

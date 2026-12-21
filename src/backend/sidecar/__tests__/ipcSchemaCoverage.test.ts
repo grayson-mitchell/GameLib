@@ -229,8 +229,8 @@ describe('IPC schema coverage (D-15)', () => {
     // 17 -> 15 at 98.3-07 (2026-12-21): the two bridge hand-off frames are deleted; measured 16.
     // 98.3-12 (2026-12-21): 15 -> 12, the TS 32-bit recovery is deleted with its tests; measured 12.
     // 98.3-14 (2026-12-21): 12 -> 10, `steamSignInChanged` and `steamCredentialsMissingChanged` are deleted; measured 11.
-    // 98.4-06 (2026-12-21): 10 -> 9, `quit` went native; measured 10.
-    expect(reg.send.size).toBeGreaterThan(9)
+    // 98.4-06 (2026-12-21): 10 -> 8, `quit` went native and `processShortcut` is deleted; measured 9.
+    expect(reg.send.size).toBeGreaterThan(8)
     expect(reg.push.size).toBeGreaterThan(30)
   })
 })

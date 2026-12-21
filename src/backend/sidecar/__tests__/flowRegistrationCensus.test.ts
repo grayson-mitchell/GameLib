@@ -91,8 +91,9 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98.1 Plan 09 (2026-12-19): send 6 -> 4 -- `changeTrayColor` and `changeLanguage` are native `settings` sends.
   // Phase 98.2 Plan 04 (2026-12-19): send 4 -> 3 -- `abort` is a native `app-shell` send of the Rust router.
   // Phase 98.2 Plan 07 / 98.2-07 (2026-12-19): invoke 4 -> 3 -- `trayResolveRunner` is deleted, the tray names the runner itself.
-  // Phase 98.4 Plan 06 (2026-12-21): send 3 -> 2 -- `quit` is a native `app-shell` send of the Rust router.
-  'appShellFlowRegistration.ts': { invoke: 3, send: 2 },
+  // Phase 98.4 Plan 06 (2026-12-21): send 3 -> 1 -- `quit` is a native `app-shell` send of the Rust router and `processShortcut` is deleted
+  // (the renderer serves the keys).
+  'appShellFlowRegistration.ts': { invoke: 3, send: 1 },
   // Phase 88.1 Plan 10 (D-19): send 2 -> 1 -- `copySystemInfoToClipboard` is a native `info` send.
   // `clipboardFlowRegistration.ts` is deleted (Phase 98 Plan 01, 2026-12-18): its last two channels, `clipboardReadText` and
   // `clipboardWriteText`, are native `app-shell` channels of the Rust router.
@@ -503,10 +504,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Lowered 8 -> 7 by Phase 98.3 Plan 10 / 98.3-10 (2026-12-21): `kill`, the last game-details channel, went native and
  * `gameDetailsFlowRegistration.ts` is deleted. The floor is the measured count.
  *
- * Lowered 7 -> 6 by Phase 98.4 Plan 06 / 98.4-06 (2026-12-21): `quit` went native (appShell send 3 -> 2). The floor is the
- * measured count.
+ * Lowered 7 -> 5 by Phase 98.4 Plan 06 / 98.4-06 (2026-12-21): `quit` went native and `processShortcut` is deleted (appShell send
+ * 3 -> 1). The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 6
+const REGISTRATIONS_FLOOR = 5
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -657,7 +658,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 17 -> 16 at 98.3-10 (2026-12-21): the `registerGameDetailsFlows` call is deleted; measured 16.
       // 98.3-12 (2026-12-21): 16 -> 13, the TS 32-bit recovery is deleted with its tests; measured 13.
       // 98.3-14 (2026-12-21): 13 -> 11, the two Steam sign-in listener registrations are deleted; measured 11.
-      expect(sites.length).toBeGreaterThanOrEqual(11)
+      // 98.4-06 (2026-12-21): 11 -> 10, the `registerProcessShortcut` call is deleted; measured 10.
+      expect(sites.length).toBeGreaterThanOrEqual(10)
       expect(sites.filter((s) => s.comment.length > 0).length).toBeGreaterThan(
         8
       )

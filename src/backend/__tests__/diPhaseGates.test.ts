@@ -176,7 +176,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.3-13 (2026-12-21): 201 -> 189, the TS bridge install route is deleted with its tests; measured 189.
     // 98.3-14 (2026-12-21): 189 -> 184, the session shim's lease side is deleted; measured 184.
     // 98.3-16 (2026-12-21): 184 -> 177, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 177.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 177)
+    // 98.4-06 (2026-12-21): 177 -> 174, `quitHandler.ts`, `bridgeShims.ts` and `bridgeReplies.ts` are deleted; measured 174.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 174)
   })
 
   const FORBIDDEN = [
@@ -366,7 +367,6 @@ describe('66.1 end state: no direct child_process', () => {
     const files = [
       join(BACKEND, 'launchrust', 'launcher.ts'),
       join(BACKEND, 'spawnAsync.ts'),
-      join(BACKEND, 'quitHandler.ts'),
       ...registrations
     ]
     const offenders = files
@@ -505,7 +505,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.3-13 (2026-12-21): 201 -> 189, the TS bridge install route is deleted with its tests; measured 189.
     // 98.3-14 (2026-12-21): 189 -> 184, the session shim's lease side is deleted; measured 184.
     // 98.3-16 (2026-12-21): 184 -> 177, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 177.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 177)
+    // 98.4-06 (2026-12-21): 177 -> 174, `quitHandler.ts`, `bridgeShims.ts` and `bridgeReplies.ts` are deleted; measured 174.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 174)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

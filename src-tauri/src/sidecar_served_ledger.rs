@@ -19,7 +19,6 @@ pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("getLatestReleases", "98.4"),
     ("getLoginBackground", "98.4"),
     ("oauthCaptureLogin", "98.4"),
-    ("processShortcut", "98.4"),
 ];
 
 /// The sub-phases that may still own a sidecar-served channel. 98.1 and 98.2 are closed (98.2-25), and 98.3 with its last

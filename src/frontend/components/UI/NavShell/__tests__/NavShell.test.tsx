@@ -24,7 +24,8 @@ type MockPortalContextValue = { filled: boolean }
 let contextValue: MockPortalContextValue = { filled: false }
 let pathname = '/'
 let search = ''
-let effectCleanup: void | (() => void)
+// Every effect's cleanup, in the order the effects ran (the shell has more than one).
+let effectCleanups: (void | (() => void))[] = []
 
 jest.mock('../index.scss', () => ({}))
 jest.mock('frontend/assets/gamelib-icon.png', () => 'mock-icon.png')
@@ -33,7 +34,7 @@ jest.mock('react', () => ({
   ...jest.requireActual<typeof import('react')>('react'),
   useContext: () => contextValue,
   useEffect: (effect: () => void | (() => void)) => {
-    effectCleanup = effect()
+    effectCleanups.push(effect())
   }
 }))
 
@@ -81,6 +82,7 @@ import SettingsPanel from '../components/SettingsPanel'
 import HeroicVersion from '../components/HeroicVersion'
 import NavShellTour from '../components/NavShellTour'
 import NavShell from '../index'
+import { handleShortcutKey } from '../../../../helpers/shortcuts'
 import {
   resolveTabTarget,
   resetTabLocationMemoryForTests
@@ -147,7 +149,7 @@ beforeEach(() => {
   contextValue = { filled: false }
   pathname = '/'
   search = ''
-  effectCleanup = undefined
+  effectCleanups = []
   navigateMock.mockClear()
   handleGoToScreenMock.mockClear()
   handleGoToScreenMock.mockReturnValue(jest.fn())
@@ -350,7 +352,30 @@ describe('NavShell', () => {
     callNavShell()
 
     expect(handleGoToScreenMock).toHaveBeenCalledTimes(1)
-    expect(effectCleanup).toBe(unsubscribe)
+    expect(effectCleanups).toContain(unsubscribe)
+  })
+
+  it('registers the shortcut navigator, so Ctrl+K, J and L navigate with { state: { fromGameCard: false } } (98.4-06)', () => {
+    callNavShell()
+
+    handleShortcutKey({ ctrlKey: true, metaKey: false, key: 'k' })
+    handleShortcutKey({ ctrlKey: true, metaKey: false, key: 'j' })
+    handleShortcutKey({ ctrlKey: false, metaKey: true, key: 'l' })
+
+    expect(navigateMock.mock.calls).toEqual([
+      ['/settings/general', { state: { fromGameCard: false } }],
+      ['/download-manager', { state: { fromGameCard: false } }],
+      ['/library', { state: { fromGameCard: false } }]
+    ])
+  })
+
+  it('unregisters the shortcut navigator with the shell, so a key pressed after it unmounts does nothing (98.4-06)', () => {
+    callNavShell()
+    for (const cleanup of effectCleanups) cleanup?.()
+
+    handleShortcutKey({ ctrlKey: true, metaKey: false, key: 'k' })
+
+    expect(navigateMock).not.toHaveBeenCalled()
   })
 
   it('navigates with { state: { fromGameCard: false } } when the go-to-screen handler fires', () => {

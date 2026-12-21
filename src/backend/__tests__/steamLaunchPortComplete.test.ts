@@ -1209,7 +1209,8 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
 // 98.3-13 (2026-12-21): 148 -> 108, the TS bridge install route's rows left the four schedules with their code; measured 108.
 // 98.3-14 (2026-12-21): 108 -> 96, the lease half of the session shim left the services schedule (the acquire shim, `acquireAuthenticated`, `dropLeases`, the lease client and the relocated type rows) and the two listener rows left it with their code; measured 96.
 // 98.3-16 (2026-12-21): 96 -> 95, the `removeBridgeBottle` row left the engine schedule with `enginewine/bottles.ts`; measured 95.
-const PHASE_97_ROWS_FLOOR = 95
+// 98.4-06 (2026-12-21): 95 -> 88, the seven rows of the deleted quit-side shims left the schedules; measured 88.
+const PHASE_97_ROWS_FLOOR = 88
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

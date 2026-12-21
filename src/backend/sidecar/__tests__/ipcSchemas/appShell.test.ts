@@ -13,11 +13,7 @@ import {
 const noArgs = { valid: [[]], invalid: [['x']] }
 
 const syncTable: FixtureTable<typeof appShellSyncArgs> = {
-  // Phase 94 Plan 22 (D-27): moved here from the shortcuts domain with its handler.
-  processShortcut: {
-    valid: [['ctrl+r'], ['ctrl+shift+i']],
-    invalid: [[''], [5], []]
-  },
+  // Phase 98.4 (98.4-06): `processShortcut` is deleted; the renderer serves the keys.
   // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router;
   // their vectors are pinned in `nativeChannels.json`, and so are `dialogDisplayed`'s (98-06).
   frontendReady: noArgs

@@ -932,14 +932,15 @@ describe('commandRunnerSurvivors', () => {
     (RUNNER_SURVIVOR_FILES as readonly string[]).includes(r.file)
   )
 
-  it('anti-vacuity: the runner shim file is read and 7 rows are scheduled, and the glue table names 4 survivors in 3 files', () => {
+  it('anti-vacuity: the runner shim file is read and 4 rows are scheduled, and the glue table names 4 survivors in 3 files', () => {
     // 10 rows (runnerCall, runnerKill, runnerAbort, wineCommandRun, winePathGet, spawnAsyncRun, trackedKill, trackedKillAll,
     // gamesRunning, askForceUninstall) and two wiring helpers; `scriptRun` left in 88.3-19 (was 11, measured 2026-11-27).
     // 92.1-17: 9, `winePathGet` and `askForceUninstall` were deleted with the GOG TypeScript, their last caller (measured 2026-12-13;
     // the `registerLaunchManagerHooks` wiring moved to the `trackedKill` row).
     // 98.2-02 (2026-12-19): 9 -> 8, the `runnerCall` row is deleted with the `launch_runner_call` channel (measured 8).
     // 98.3-10 (2026-12-21): 8 -> 7, the `trackedKill` row is deleted with its shim (measured 7).
-    assertAtOrAboveFloor('runner shim rows', shimRows.length, 7)
+    // 98.4-06 (2026-12-21): 7 -> 4, the `trackedKillAll`, `gamesRunning` and `gamesList` rows are deleted with their shims (measured 4).
+    assertAtOrAboveFloor('runner shim rows', shimRows.length, 4)
     for (const file of RUNNER_SURVIVOR_FILES) {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
       expect(shimRows.some((r) => r.file === file)).toBe(true)
@@ -1214,7 +1215,7 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 5 shim files are read, 12 rows are scheduled in them, and the glue table names the exports in its files', () => {
+  it('anti-vacuity: 5 shim files are read, 9 rows are scheduled in them, and the glue table names the exports in its files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     // 97.3-09: 12 -> 11 files and 44 -> 43 rows (`launchrust/flights.ts` and its one row, `launchFlightEnd`, are deleted).
@@ -1235,7 +1236,8 @@ describe('launchSurvivors', () => {
     // 98.2-02 (2026-12-19): 16 -> 15 (the `runnerCall` row; measured 15).
     // 98.2-13 (2026-12-19): 15 -> 14 (the `isEpicServiceOffline` row; measured 14).
     // 98.3-10 (2026-12-21): 14 -> 12 (the `trackedKill` and `getLaunchSettings` rows; measured 12).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 12)
+    // 98.4-06 (2026-12-21): 12 -> 9 (the `trackedKillAll`, `gamesRunning` and `gamesList` rows; measured 9).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 9)
     // 97.3-15: 17 -> 15 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted).
     // 92.3-20: 15 -> 5 (`launchAdapters.ts`, `knownFixLaunchReply.ts` and the `launchBuilderReply.ts` settlers are deleted; measured 5).
     // 98.2-01 (2026-12-19): 5 -> 4 (the `answerFunnelHook` glue row is deleted with its file; measured 4).

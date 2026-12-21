@@ -89,7 +89,8 @@ export const RUST_FILES_FLOOR = 40
 // 98.3-13 (2026-12-21): 208 -> 196, the TS bridge install route is deleted with its tests; measured 196.
 // 98.3-14 (2026-12-21): 196 -> 191, the session shim's lease side is deleted; measured 191.
 // 98.3-16 (2026-12-21): 191 -> 184, the five dead bridge and ACF files are deleted; measured 184.
-export const BACKEND_FILES_FLOOR = 184
+// 98.4-06 (2026-12-21): 184 -> 181, `quitHandler.ts`, `bridgeShims.ts` and `bridgeReplies.ts` are deleted; measured 181.
+export const BACKEND_FILES_FLOOR = 181
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

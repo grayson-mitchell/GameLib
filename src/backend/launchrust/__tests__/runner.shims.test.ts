@@ -8,12 +8,9 @@
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
 import {
-  RUST_LAUNCH_GAMES_LIST,
-  RUST_LAUNCH_GAMES_RUNNING,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_TRACKED_KILL_ALL,
   RUST_LAUNCH_WINE_COMMAND
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -25,10 +22,7 @@ import {
   registerRunnerOutputListener,
   runnerAbort,
   runnerKill,
-  gamesList,
-  gamesRunning,
   spawnAsyncRun,
-  trackedKillAll,
   wineCommandRun
 } from '../runner'
 import type { SpawnAsyncRequest, WineCommandRequest } from '../runner'
@@ -352,7 +346,7 @@ describe('wineCommandRun (88.2-17)', () => {
   })
 })
 
-describe('spawnAsyncRun, trackedKillAll and gamesRunning (88.2-17)', () => {
+describe('spawnAsyncRun (88.2-17; the quit reads trackedKillAll, gamesRunning and gamesList went with the TS quit, 98.4-06)', () => {
   it('spawnAsyncRun sends [args] only on launch_spawn_async and answers what Rust did', async () => {
     const request: SpawnAsyncRequest = {
       streamId: 'runner-stream-3',
@@ -398,48 +392,5 @@ describe('spawnAsyncRun, trackedKillAll and gamesRunning (88.2-17)', () => {
       'No such file (os error 2)'
     )
     expect(deps.calls).toHaveLength(1)
-  })
-
-  it('trackedKillAll and gamesRunning send no argument and answer what Rust did', async () => {
-    const killed = fakeTransport(3)
-    expect(await trackedKillAll(killed)).toBe(3)
-    expect(killed.calls).toEqual([[RUST_LAUNCH_TRACKED_KILL_ALL, []]])
-    expect(RUST_LAUNCH_TRACKED_KILL_ALL).toBe('launch_tracked_kill_all')
-
-    const running = fakeTransport(true)
-    expect(await gamesRunning(running)).toBe(true)
-    expect(running.calls).toEqual([[RUST_LAUNCH_GAMES_RUNNING, []]])
-    expect(RUST_LAUNCH_GAMES_RUNNING).toBe('launch_games_running')
-
-    for (const channel of [
-      RUST_LAUNCH_TRACKED_KILL_ALL,
-      RUST_LAUNCH_GAMES_RUNNING
-    ]) {
-      const schema = rustInvokeArgs[channel]
-      expect(() => schema.parse([])).not.toThrow()
-      expect(() => schema.parse([{}])).toThrow()
-    }
-  })
-
-  it('gamesList sends no argument and resolves what Rust answered, unchanged (quick 261204-l6w)', async () => {
-    const reply = [{ runner: 'gog', key: 'g1' }]
-    const listed = fakeTransport(reply)
-    expect(await gamesList(listed)).toBe(reply)
-    expect(listed.calls).toEqual([[RUST_LAUNCH_GAMES_LIST, []]])
-    expect(RUST_LAUNCH_GAMES_LIST).toBe('launch_games_list')
-
-    const schema = rustInvokeArgs[RUST_LAUNCH_GAMES_LIST]
-    expect(() => schema.parse([])).not.toThrow()
-    for (const bad of [[{}], [null], ['x'], [1, 2], [[]]]) {
-      expect(() => schema.parse(bad)).toThrow()
-    }
-  })
-
-  it('a rejected registry call rejects the caller, with no fallback', async () => {
-    const down = fakeTransport(new Error('launch_games_running:not-ready'))
-    await expect(gamesRunning(down)).rejects.toThrow('not-ready')
-    await expect(trackedKillAll(down)).rejects.toThrow('not-ready')
-    await expect(gamesList(down)).rejects.toThrow('not-ready')
-    expect(down.calls).toHaveLength(3)
   })
 })

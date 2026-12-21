@@ -34,8 +34,7 @@ export function createInertTestSteamUser(
   overrides: Partial<Record<keyof SteamSessionShim, unknown>> = {}
 ): SteamSessionShim {
   const inert: Record<keyof SteamSessionShim, unknown> = {
-    isLoggedIn: () => false,
-    releaseForShutdown: () => Promise.resolve()
+    isLoggedIn: () => false
   }
   return { ...inert, ...overrides } as unknown as SteamSessionShim
 }

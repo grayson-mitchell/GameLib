@@ -68,31 +68,4 @@ describe('createRustQueueClient', () => {
     const { queue } = client(() => Promise.resolve(answer))
     await expect(queue.info()).rejects.toThrow('unexpected answer shape')
   })
-
-  it.each([true, false])('isRunning() resolves %s', async (running) => {
-    const { queue, requestRustInvoke } = client(() => Promise.resolve(running))
-    await expect(queue.isRunning()).resolves.toBe(running)
-    expect(requestRustInvoke).toHaveBeenCalledWith('downloads_is_running', [])
-  })
-
-  it('isRunning() rejects an answer that is not a boolean', async () => {
-    const { queue } = client(() => Promise.resolve('yes'))
-    await expect(queue.isRunning()).rejects.toThrow('unexpected answer shape')
-  })
-
-  it('markQuitting() calls downloads_mark_quitting with no argument', async () => {
-    const { queue, requestRustInvoke } = client(() => Promise.resolve(null))
-    await expect(queue.markQuitting()).resolves.toBeUndefined()
-    expect(requestRustInvoke).toHaveBeenCalledWith(
-      'downloads_mark_quitting',
-      []
-    )
-  })
-
-  it('markQuitting() rejects when the op rejects', async () => {
-    const { queue } = client(() =>
-      Promise.reject(new Error('downloads_mark_quitting:not-ready'))
-    )
-    await expect(queue.markQuitting()).rejects.toThrow('not-ready')
-  })
 })

@@ -190,7 +190,6 @@ exports	src/preload/api/misc.ts	Misc.openFolder
 exports	src/preload/api/misc.ts	Misc.openKofiPage
 exports	src/preload/api/misc.ts	Misc.openWebviewPage
 exports	src/preload/api/misc.ts	Misc.pathExists
-exports	src/preload/api/misc.ts	Misc.processShortcut
 exports	src/preload/api/misc.ts	Misc.refreshLibrary
 exports	src/preload/api/misc.ts	Misc.relaunchApp
 exports	src/preload/api/misc.ts	Misc.resetHeroic

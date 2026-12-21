@@ -132,7 +132,6 @@ describe('sidecar bootstrap (headless boot)', () => {
         'nileRuntime',
         'onlineMonitor',
         'paths',
-        'quit',
         'runner',
         'runnerStreams',
         'spawnAsync',

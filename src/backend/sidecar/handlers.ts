@@ -51,10 +51,7 @@
 import type { LogSink } from '../process/types'
 import type { BootServices, ShellState } from '../services/types'
 
-import {
-  registerAppShellFlows,
-  registerProcessShortcut
-} from './appShellFlowRegistration'
+import { registerAppShellFlows } from './appShellFlowRegistration'
 import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
 import { registerWineReleasesListener } from './wineReleasesListener'
@@ -178,13 +175,7 @@ export function registerHandlers(deps: {
     ipc,
     () => deps.services.nileRuntime.mirror
   )
-  // The ctrl+q/k/j/l hotkey channel moved unchanged to the app shell (94 D-27) and goes with the quit path in Phase 98.
-  // The shortcut channels are native since 98.1-15.
-  registerProcessShortcut({
-    ipc,
-    quit: deps.services.quit,
-    sendFrontendMessage: deps.services.host.sendFrontendMessage
-  })
+  // Phase 98.4 (98.4-06): the ctrl+q/k/j/l hotkeys are the renderer's (`frontend/helpers/shortcuts.ts`); `processShortcut` is deleted.
   // Phase 98 plan 98-07: the in-app store-embed channels (Phase 40 Plan 05) are answered by the Rust `app-shell` slice; nothing registers here.
   // The store layer last: the root's change channel bound to the one renderer push site and the
   // shell's mirror-event answers routed to the root's cells (85-21: the renderer's writes are

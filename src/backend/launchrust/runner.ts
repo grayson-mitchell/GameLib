@@ -1,10 +1,7 @@
 import {
   RUST_LAUNCH_RUNNER_ABORT,
-  RUST_LAUNCH_GAMES_LIST,
-  RUST_LAUNCH_GAMES_RUNNING,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_TRACKED_KILL_ALL,
   RUST_LAUNCH_WINE_COMMAND
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -95,30 +92,6 @@ export async function spawnAsyncRun(
   args: SpawnAsyncRequest
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_LAUNCH_SPAWN_ASYNC, [args])
-}
-
-/**
- * `killAllTracked` (88.2-17, D-07): ends every registered run, games through their own handles and helpers through their
- * tokens, and resolves how many it ended, as `unknown`. It waits up to the exit budget's child grace, so it is bounded.
- */
-export async function trackedKillAll(deps: RustInvokeDeps): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LAUNCH_TRACKED_KILL_ALL, [])
-}
-
-/**
- * Whether a game run is registered in Rust (88.2-17, D-07), the answer the quit check reads, as `unknown` (a boolean). A
- * registry read, so it stays bounded.
- */
-export async function gamesRunning(deps: RustInvokeDeps): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LAUNCH_GAMES_RUNNING, [])
-}
-
-/**
- * The running games in Rust as `[{ runner, key }]` (quick 261204-l6w), the names the quit dialog reads, resolved as
- * `unknown`. A shim is one returned call, so the caller validates the reply. A registry read, so it stays bounded.
- */
-export async function gamesList(deps: RustInvokeDeps): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LAUNCH_GAMES_LIST, [])
 }
 
 /**

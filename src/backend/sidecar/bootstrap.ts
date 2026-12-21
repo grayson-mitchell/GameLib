@@ -154,23 +154,12 @@ import { checkRosettaInstall } from '../utils'
 import { createRunnerAdapter } from '../runnerAdapter'
 import { createRunnerStreams } from '../runnerStream'
 import { createSpawnAsync } from '../spawnAsync'
-import { createQuitHandler } from '../quitHandler'
-import { tOrFallback } from '../i18nFallback'
 import {
   createRustQueueClient,
   type DownloadQueueClient
 } from '../downloads/queueClient'
 import { createSteamSessionShim } from '../storeManagers/steam/session/sessionShim'
-import { steambridgeHelperHosting } from '../storeManagers/steam/session/bridgeShims'
-import { parseHelperHostingReply } from '../storeManagers/steam/session/bridgeReplies'
-// The quit handler reads the Rust running-game registry and ends its trees on Yes (D-07, D-27).
-import {
-  gamesList,
-  gamesRunning,
-  runnerAbort,
-  runnerKill,
-  trackedKillAll
-} from '../launchrust/runner'
+import { runnerAbort, runnerKill } from '../launchrust/runner'
 import { crossoverBinDirSync } from '../enginewine/twin'
 import { createAbortRegistry } from '../utils/aborthandler/aborthandler'
 import { createRustWindowRaiser } from '../launchrust/raise'
@@ -370,7 +359,6 @@ function requireServices(state: BootState): BootServices {
     runner,
     clock,
     spawnAsync,
-    quit,
     host,
     config,
     gameConfigs,
@@ -402,7 +390,6 @@ function requireServices(state: BootState): BootServices {
     !runner ||
     !clock ||
     !spawnAsync ||
-    !quit ||
     !host ||
     !config ||
     !gameConfigs ||
@@ -435,7 +422,6 @@ function requireServices(state: BootState): BootServices {
         'runner',
         'clock',
         'spawnAsync',
-        'quit',
         'host',
         'config',
         'gameConfigs',
@@ -470,7 +456,6 @@ function requireServices(state: BootState): BootServices {
     runner,
     clock,
     spawnAsync,
-    quit,
     host,
     config,
     gameConfigs,
@@ -1197,54 +1182,6 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
               return requireHost(state).requestRustInvoke
             },
             streams: runnerStreams
-          })
-        state.services.quit =
-          prebuilt.quit ??
-          createQuitHandler({
-            runner: ctx.runner,
-            isLocked: () => existsSync(join(ctx.paths.gamesConfigPath, 'lock')),
-            // Read lazily: the host these reach the shell through is read when they fire.
-            isRunning: () => queueClientFor(state).isRunning(),
-            markQuitting: () => queueClientFor(state).markQuitting(),
-            // Rust answers whether a native helper hosts a bridged game (96-17); the host is read lazily like its
-            // siblings, and the narrower reads anything but `{ hosting: false }` as hosting.
-            isBridgeHosting: () =>
-              steambridgeHelperHosting(requireHost(state)).then(
-                parseHelperHostingReply,
-                parseHelperHostingReply
-              ),
-            // Read the host lazily like the other deps. Only a boolean true is a running game; a rejected read
-            // is the handler's to treat as running.
-            isGameRunning: () =>
-              gamesRunning({
-                requestRustInvoke: requireHost(state).requestRustInvoke
-              }).then((v) => v === true),
-            // The running-game list the dialog names (quick 261204-l6w), read lazily like its siblings; the handler
-            // validates the reply.
-            runningGames: () =>
-              gamesList({
-                requestRustInvoke: requireHost(state).requestRustInvoke
-              }),
-            // The handler owns the try and the blank check; no app-name fallback.
-            gameTitle: (runner, key) =>
-              requireServices(state)
-                .managers.library[runner].getGame(key)
-                .getGameInfo().title,
-            killTrackedRust: () =>
-              trackedKillAll({
-                requestRustInvoke: requireHost(state).requestRustInvoke
-              }).then(Number),
-            logError: (message) => logError(message, LogPrefix.Backend),
-            showMessageBox: (opts) =>
-              requireHost(state).dialogs.showMessageBox(opts),
-            t: tOrFallback,
-            abortAll: () => aborts.abortAll(),
-            // The anonymous PICS source holds no teardown (the shell exit hook owns the Rust anon session); the
-            // session shim drops its leases.
-            releaseSteam: async () => {
-              await state.services.steamUser?.releaseForShutdown()
-            },
-            exit: () => requireHost(state).appState.exit()
           })
       }
     },
