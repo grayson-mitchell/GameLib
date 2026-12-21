@@ -11,318 +11,317 @@
 //! a comment cannot satisfy a pin. Every pin is a pure function over text, and a planted-text self-test feeds it a reordered
 //! or renamed copy to prove it can fail.
 //!
-//! Test-only: nothing in this module ships.
-
-use crate::ipc_contract::{NATIVE_INVOKE_CHANNELS, NATIVE_SEND_CHANNELS, RENDERER_CHANNELS};
-use crate::sidecar_served_ledger::SIDECAR_SERVED;
-
-/// `src` up to (not including) its own `mod tests`, so a test's fixture text cannot satisfy a pin over production code.
-fn production(src: &str) -> &str {
-    match src.find("\n#[cfg(test)]\nmod tests") {
-        Some(at) => &src[..at],
-        None => src,
-    }
-}
-
-/// `text` without its comment lines (a `//` line, doc or plain), so a comment cannot satisfy a pin.
-fn without_comments(text: &str) -> String {
-    text.lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// The production code of `src` with comments dropped.
-fn code(src: &str) -> String {
-    without_comments(production(src))
-}
-
-/// The body of the top-level `fn` that starts at `signature` in `code`: up to the next column-0 `}`. `Err` when absent.
-fn fn_body<'a>(code: &'a str, signature: &str) -> Result<&'a str, String> {
-    let start = code
-        .find(signature)
-        .ok_or_else(|| format!("`{signature}` is not in the source"))?;
-    let rest = &code[start..];
-    let end = rest.find("\n}\n").unwrap_or(rest.len());
-    Ok(&rest[..end])
-}
-
-// ---- Pin 1: the five native modules never name the sidecar state. ----
-
-/// The type the five modules must not reach for. Built in pieces so this file's own text does not name it either.
-fn sidecar_state_name() -> String {
-    ["Sidecar", "State"].concat()
-}
-
-fn check_no_sidecar_state(modules: &[(&str, &str)]) -> Result<(), String> {
-    let needle = sidecar_state_name();
-    let offenders: Vec<&str> = modules
-        .iter()
-        .filter(|(_, src)| code(src).contains(&needle))
-        .map(|(name, _)| *name)
-        .collect();
-    if offenders.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("{offenders:?} name `{needle}`"))
-    }
-}
-
-fn native_modules() -> [(&'static str, &'static str); 5] {
-    [
-        ("quit_native.rs", include_str!("quit_native.rs")),
-        ("links_native.rs", include_str!("links_native.rs")),
-        (
-            "frontend_ready_native.rs",
-            include_str!("frontend_ready_native.rs"),
-        ),
-        ("oauth_native.rs", include_str!("oauth_native.rs")),
-        ("boot_native.rs", include_str!("boot_native.rs")),
-    ]
-}
-
-// ---- Pin 2: every quit route calls the Rust quit path. ----
-
-/// `Ok` when `haystack` contains `needle`; the error names which route lost its call.
-fn route_calls(route: &str, haystack: &str, needle: &str) -> Result<(), String> {
-    if haystack.contains(needle) {
-        Ok(())
-    } else {
-        Err(format!("{route}: no `{needle}`"))
-    }
-}
-
-fn check_quit_routes(main: &str, veto: &str, router: &str, quit: &str) -> Result<(), String> {
-    let (main, veto, router, quit) = (code(main), code(veto), code(router), code(quit));
-    route_calls(
-        "tray Quit",
-        &main,
-        "\"quit\" => quit_native::quit_from_app(app_handle, \"tray Quit\")",
-    )?;
-    route_calls(
-        "window close",
-        &main,
-        "quit_native::quit_from_app(&close_app_handle, \"window close\")",
-    )?;
-    route_calls(
-        "app menu (Cmd+Q)",
-        &veto,
-        "quit_from_app(app_handle, \"Cmd+Q\")",
-    )?;
-    route_calls("Dock Quit", &veto, "quit_from_app(app, \"Dock Quit\")")?;
-    route_calls(
-        "the `quit` channel",
-        &router,
-        "(\"quit\", SendPayload::Quit) => quit_native::run_quit_send(ctx)",
-    )?;
-    // The gestures and the channel meet in one function: both end in `request_quit(`.
-    route_calls(
-        "quit_from_app",
-        fn_body(&quit, "fn quit_from_app(")?,
-        "request_quit(",
-    )?;
-    route_calls(
-        "run_quit_send",
-        fn_body(&quit, "fn run_quit_send(")?,
-        "request_quit(",
-    )?;
-    Ok(())
-}
-
-// ---- Pin 3: every link source dispatches in Rust. ----
-
-fn check_link_sources(main: &str, pipe: &str) -> Result<(), String> {
-    let (main, pipe) = (code(main), code(pipe));
-    let call = "links_native::dispatch_from_app(";
-    for (name, haystack, source) in [
-        (
-            "second instance (unix accept loop)",
-            &main,
-            "\"second instance\"",
-        ),
-        ("OS deep link worker", &main, "\"OS deep link\""),
-        ("cold start argv", &main, "\"cold start\""),
-        ("Windows pipe", &pipe, "\"windows pipe\""),
-    ] {
-        // The call and its source label sit on one statement, so a call that is kept under another label still fails here.
-        let ok = haystack.match_indices(call).any(|(at, _)| {
-            let statement_end = haystack[at..].find(';').map_or(haystack.len(), |e| at + e);
-            haystack[at..statement_end].contains(source)
-        });
-        if !ok {
-            return Err(format!("{name}: no `{call}` labelled {source}"));
-        }
-    }
-    Ok(())
-}
-
-// ---- Pin 4: run_setup's ordering. ----
-
-/// The position of `needle` in `body`, which must hold it exactly once.
-fn once(body: &str, needle: &str) -> Result<usize, String> {
-    let n = body.matches(needle).count();
-    if n == 1 {
-        Ok(body.find(needle).expect("counted once"))
-    } else {
-        Err(format!(
-            "`{needle}` appears {n} times in run_setup, not once"
-        ))
-    }
-}
-
-fn check_run_setup_order(main: &str) -> Result<(), String> {
-    let main = code(main);
-    let body = fn_body(&main, "fn run_setup(")?;
-    let connectivity = once(body, "connectivity_native::start_connectivity(")?;
-    let router = once(body, "app.manage(NativeRouter::new(")?;
-    let activate = once(body, "signin_dispatch::activate()")?;
-    let boot = once(body, "boot_native::start(")?;
-    let spawn = once(body, "spawn_sidecar_state(app")?;
-    let accept_loop = once(body, "start_single_instance_accept_loop(")?;
-    let deep_link = once(body, "install_os_deep_link_handler(")?;
-    let cold = once(body, "dispatch_cold_start_link(")?;
-    let before = |a: usize, b: usize, why: &str| {
-        if a < b {
-            Ok(())
-        } else {
-            Err(why.to_string())
-        }
-    };
-    before(
-        connectivity,
-        boot,
-        "the connectivity owner starts before the boot jobs",
-    )?;
-    before(
-        connectivity,
-        activate,
-        "the connectivity owner starts before the sign-in activation",
-    )?;
-    before(boot, spawn, "the boot jobs start before the sidecar spawn")?;
-    before(
-        activate,
-        spawn,
-        "the sign-in activation is before the sidecar spawn",
-    )?;
-    before(
-        connectivity,
-        spawn,
-        "the connectivity owner starts before the sidecar spawn",
-    )?;
-    for (name, at) in [
-        ("the single-instance accept loop", accept_loop),
-        ("the OS deep-link handler", deep_link),
-        ("the cold-start link", cold),
-    ] {
-        before(
-            router,
-            at,
-            &format!("the native router is managed before {name} can deliver a link"),
-        )?;
-    }
-    Ok(())
-}
-
-// ---- Pin 5: the sidecar serves no renderer channel. ----
-
-fn channels_left_on_the_sidecar() -> Vec<&'static str> {
-    RENDERER_CHANNELS
-        .iter()
-        .copied()
-        .filter(|c| !NATIVE_INVOKE_CHANNELS.contains(c) && !NATIVE_SEND_CHANNELS.contains(c))
-        .collect()
-}
-
-// ---- Pin 6: the phase kept its sidecar-absent tests. ----
-
-/// Test functions named `sidecar_absent_*` in `src`, counted on code lines (a comment naming one does not count).
-fn count_absent_tests(src: &str) -> usize {
-    let prefix = ["fn sidecar_", "absent_"].concat();
-    without_comments(src)
-        .lines()
-        .filter(|l| l.trim_start().starts_with(&prefix))
-        .count()
-}
-
-/// `(name, source, floor)`: what each plan wrote.
-fn absent_floors() -> [(&'static str, &'static str, usize); 6] {
-    [
-        (
-            "quit_native.rs (98.4-05)",
-            include_str!("quit_native.rs"),
-            4,
-        ),
-        (
-            "native_router.rs, the quit channel (98.4-06)",
-            include_str!("native_router.rs"),
-            2,
-        ),
-        (
-            "links_native.rs (98.4-07)",
-            include_str!("links_native.rs"),
-            4,
-        ),
-        (
-            "frontend_ready_native.rs (98.4-09)",
-            include_str!("frontend_ready_native.rs"),
-            3,
-        ),
-        (
-            "oauth_native.rs (98.4-10)",
-            include_str!("oauth_native.rs"),
-            4,
-        ),
-        (
-            "boot_native.rs (98.4-11)",
-            include_str!("boot_native.rs"),
-            5,
-        ),
-    ]
-}
-
-fn check_absent_floors(floors: &[(&str, &str, usize)]) -> Result<(), String> {
-    let short: Vec<String> = floors
-        .iter()
-        .filter_map(|(name, src, floor)| {
-            let n = count_absent_tests(src);
-            (n < *floor).then(|| format!("{name}: {n} < {floor}"))
-        })
-        .collect();
-    if short.is_empty() {
-        Ok(())
-    } else {
-        Err(short.join("; "))
-    }
-}
-
-/// Every `.rs` file under the shell's `src/`, read at run time, so a sidecar-absent test added anywhere counts.
-fn absent_tests_in_the_shell() -> usize {
-    fn walk(dir: &std::path::Path, total: &mut usize) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                walk(&path, total);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                if let Ok(text) = std::fs::read_to_string(&path) {
-                    *total += count_absent_tests(&text);
-                }
-            }
-        }
-    }
-    let mut total = 0;
-    walk(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut total,
-    );
-    total
-}
+//! Test-only: nothing in this module ships. All of it sits in `mod tests` so the TypeScript source-text gates, which read the
+//! shell's production text with test modules stripped, do not read these pins' needles as shell code.
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::ipc_contract::{NATIVE_INVOKE_CHANNELS, NATIVE_SEND_CHANNELS, RENDERER_CHANNELS};
+    use crate::sidecar_served_ledger::SIDECAR_SERVED;
+
+    /// `src` up to (not including) its own `mod tests`, so a test's fixture text cannot satisfy a pin over production code.
+    fn production(src: &str) -> &str {
+        match src.find("\n#[cfg(test)]\nmod tests") {
+            Some(at) => &src[..at],
+            None => src,
+        }
+    }
+
+    /// `text` without its comment lines (a `//` line, doc or plain), so a comment cannot satisfy a pin.
+    fn without_comments(text: &str) -> String {
+        text.lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// The production code of `src` with comments dropped.
+    fn code(src: &str) -> String {
+        without_comments(production(src))
+    }
+
+    /// The body of the top-level `fn` that starts at `signature` in `code`: up to the next column-0 `}`. `Err` when absent.
+    fn fn_body<'a>(code: &'a str, signature: &str) -> Result<&'a str, String> {
+        let start = code
+            .find(signature)
+            .ok_or_else(|| format!("`{signature}` is not in the source"))?;
+        let rest = &code[start..];
+        let end = rest.find("\n}\n").unwrap_or(rest.len());
+        Ok(&rest[..end])
+    }
+
+    // ---- Pin 1: the five native modules never name the sidecar state. ----
+
+    /// The type the five modules must not reach for. Built in pieces so this file's own text does not name it either.
+    fn sidecar_state_name() -> String {
+        ["Sidecar", "State"].concat()
+    }
+
+    fn check_no_sidecar_state(modules: &[(&str, &str)]) -> Result<(), String> {
+        let needle = sidecar_state_name();
+        let offenders: Vec<&str> = modules
+            .iter()
+            .filter(|(_, src)| code(src).contains(&needle))
+            .map(|(name, _)| *name)
+            .collect();
+        if offenders.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{offenders:?} name `{needle}`"))
+        }
+    }
+
+    fn native_modules() -> [(&'static str, &'static str); 5] {
+        [
+            ("quit_native.rs", include_str!("quit_native.rs")),
+            ("links_native.rs", include_str!("links_native.rs")),
+            (
+                "frontend_ready_native.rs",
+                include_str!("frontend_ready_native.rs"),
+            ),
+            ("oauth_native.rs", include_str!("oauth_native.rs")),
+            ("boot_native.rs", include_str!("boot_native.rs")),
+        ]
+    }
+
+    // ---- Pin 2: every quit route calls the Rust quit path. ----
+
+    /// `Ok` when `haystack` contains `needle`; the error names which route lost its call.
+    fn route_calls(route: &str, haystack: &str, needle: &str) -> Result<(), String> {
+        if haystack.contains(needle) {
+            Ok(())
+        } else {
+            Err(format!("{route}: no `{needle}`"))
+        }
+    }
+
+    fn check_quit_routes(main: &str, veto: &str, router: &str, quit: &str) -> Result<(), String> {
+        let (main, veto, router, quit) = (code(main), code(veto), code(router), code(quit));
+        route_calls(
+            "tray Quit",
+            &main,
+            "\"quit\" => quit_native::quit_from_app(app_handle, \"tray Quit\")",
+        )?;
+        route_calls(
+            "window close",
+            &main,
+            "quit_native::quit_from_app(&close_app_handle, \"window close\")",
+        )?;
+        route_calls(
+            "app menu (Cmd+Q)",
+            &veto,
+            "quit_from_app(app_handle, \"Cmd+Q\")",
+        )?;
+        route_calls("Dock Quit", &veto, "quit_from_app(app, \"Dock Quit\")")?;
+        route_calls(
+            "the `quit` channel",
+            &router,
+            "(\"quit\", SendPayload::Quit) => quit_native::run_quit_send(ctx)",
+        )?;
+        // The gestures and the channel meet in one function: both end in `request_quit(`.
+        route_calls(
+            "quit_from_app",
+            fn_body(&quit, "fn quit_from_app(")?,
+            "request_quit(",
+        )?;
+        route_calls(
+            "run_quit_send",
+            fn_body(&quit, "fn run_quit_send(")?,
+            "request_quit(",
+        )?;
+        Ok(())
+    }
+
+    // ---- Pin 3: every link source dispatches in Rust. ----
+
+    fn check_link_sources(main: &str, pipe: &str) -> Result<(), String> {
+        let (main, pipe) = (code(main), code(pipe));
+        let call = "links_native::dispatch_from_app(";
+        for (name, haystack, source) in [
+            (
+                "second instance (unix accept loop)",
+                &main,
+                "\"second instance\"",
+            ),
+            ("OS deep link worker", &main, "\"OS deep link\""),
+            ("cold start argv", &main, "\"cold start\""),
+            ("Windows pipe", &pipe, "\"windows pipe\""),
+        ] {
+            // The call and its source label sit on one statement, so a call that is kept under another label still fails here.
+            let ok = haystack.match_indices(call).any(|(at, _)| {
+                let statement_end = haystack[at..].find(';').map_or(haystack.len(), |e| at + e);
+                haystack[at..statement_end].contains(source)
+            });
+            if !ok {
+                return Err(format!("{name}: no `{call}` labelled {source}"));
+            }
+        }
+        Ok(())
+    }
+
+    // ---- Pin 4: run_setup's ordering. ----
+
+    /// The position of `needle` in `body`, which must hold it exactly once.
+    fn once(body: &str, needle: &str) -> Result<usize, String> {
+        let n = body.matches(needle).count();
+        if n == 1 {
+            Ok(body.find(needle).expect("counted once"))
+        } else {
+            Err(format!(
+                "`{needle}` appears {n} times in run_setup, not once"
+            ))
+        }
+    }
+
+    fn check_run_setup_order(main: &str) -> Result<(), String> {
+        let main = code(main);
+        let body = fn_body(&main, "fn run_setup(")?;
+        let connectivity = once(body, "connectivity_native::start_connectivity(")?;
+        let router = once(body, "app.manage(NativeRouter::new(")?;
+        let activate = once(body, "signin_dispatch::activate()")?;
+        let boot = once(body, "boot_native::start(")?;
+        let spawn = once(body, "spawn_sidecar_state(app")?;
+        let accept_loop = once(body, "start_single_instance_accept_loop(")?;
+        let deep_link = once(body, "install_os_deep_link_handler(")?;
+        let cold = once(body, "dispatch_cold_start_link(")?;
+        let before = |a: usize, b: usize, why: &str| {
+            if a < b {
+                Ok(())
+            } else {
+                Err(why.to_string())
+            }
+        };
+        before(
+            connectivity,
+            boot,
+            "the connectivity owner starts before the boot jobs",
+        )?;
+        before(
+            connectivity,
+            activate,
+            "the connectivity owner starts before the sign-in activation",
+        )?;
+        before(boot, spawn, "the boot jobs start before the sidecar spawn")?;
+        before(
+            activate,
+            spawn,
+            "the sign-in activation is before the sidecar spawn",
+        )?;
+        before(
+            connectivity,
+            spawn,
+            "the connectivity owner starts before the sidecar spawn",
+        )?;
+        for (name, at) in [
+            ("the single-instance accept loop", accept_loop),
+            ("the OS deep-link handler", deep_link),
+            ("the cold-start link", cold),
+        ] {
+            before(
+                router,
+                at,
+                &format!("the native router is managed before {name} can deliver a link"),
+            )?;
+        }
+        Ok(())
+    }
+
+    // ---- Pin 5: the sidecar serves no renderer channel. ----
+
+    fn channels_left_on_the_sidecar() -> Vec<&'static str> {
+        RENDERER_CHANNELS
+            .iter()
+            .copied()
+            .filter(|c| !NATIVE_INVOKE_CHANNELS.contains(c) && !NATIVE_SEND_CHANNELS.contains(c))
+            .collect()
+    }
+
+    // ---- Pin 6: the phase kept its sidecar-absent tests. ----
+
+    /// Test functions named `sidecar_absent_*` in `src`, counted on code lines (a comment naming one does not count).
+    fn count_absent_tests(src: &str) -> usize {
+        let prefix = ["fn sidecar_", "absent_"].concat();
+        without_comments(src)
+            .lines()
+            .filter(|l| l.trim_start().starts_with(&prefix))
+            .count()
+    }
+
+    /// `(name, source, floor)`: what each plan wrote.
+    fn absent_floors() -> [(&'static str, &'static str, usize); 6] {
+        [
+            (
+                "quit_native.rs (98.4-05)",
+                include_str!("quit_native.rs"),
+                4,
+            ),
+            (
+                "native_router.rs, the quit channel (98.4-06)",
+                include_str!("native_router.rs"),
+                2,
+            ),
+            (
+                "links_native.rs (98.4-07)",
+                include_str!("links_native.rs"),
+                4,
+            ),
+            (
+                "frontend_ready_native.rs (98.4-09)",
+                include_str!("frontend_ready_native.rs"),
+                3,
+            ),
+            (
+                "oauth_native.rs (98.4-10)",
+                include_str!("oauth_native.rs"),
+                4,
+            ),
+            (
+                "boot_native.rs (98.4-11)",
+                include_str!("boot_native.rs"),
+                5,
+            ),
+        ]
+    }
+
+    fn check_absent_floors(floors: &[(&str, &str, usize)]) -> Result<(), String> {
+        let short: Vec<String> = floors
+            .iter()
+            .filter_map(|(name, src, floor)| {
+                let n = count_absent_tests(src);
+                (n < *floor).then(|| format!("{name}: {n} < {floor}"))
+            })
+            .collect();
+        if short.is_empty() {
+            Ok(())
+        } else {
+            Err(short.join("; "))
+        }
+    }
+
+    /// Every `.rs` file under the shell's `src/`, read at run time, so a sidecar-absent test added anywhere counts.
+    fn absent_tests_in_the_shell() -> usize {
+        fn walk(dir: &std::path::Path, total: &mut usize) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, total);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    if let Ok(text) = std::fs::read_to_string(&path) {
+                        *total += count_absent_tests(&text);
+                    }
+                }
+            }
+        }
+        let mut total = 0;
+        walk(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut total,
+        );
+        total
+    }
 
     const MAIN: &str = include_str!("main.rs");
     const VETO: &str = include_str!("terminate_veto.rs");
