@@ -260,6 +260,11 @@ impl World {
         locked(&self.order).clone()
     }
 
+    /// How many times GameLib's window was asked to come to the front (90.5-17).
+    fn raises(&self) -> usize {
+        locked(&self.order).iter().filter(|e| *e == "raise").count()
+    }
+
     fn scans_made(&self) -> u64 {
         self.scan_count.load(Ordering::SeqCst)
     }
@@ -381,6 +386,9 @@ impl Frontend for World {
         }
     }
     fn bus(&self, _event: &str, _payload: Value) {}
+    fn raise_main_window(&self) {
+        locked(&self.order).push("raise".to_string());
+    }
 }
 
 impl Opener for World {
@@ -1046,6 +1054,16 @@ fn no_successor_offers_play_at_the_grace_and_ends_done_at_the_window() {
         .position(|e| e == "status:done")
         .expect("done was sent");
     assert!(notice < done, "the offer comes before the done: {order:?}");
+    assert_eq!(
+        rig.world.raises(),
+        1,
+        "one raise for the one offer: {order:?}"
+    );
+    let raise = order.iter().position(|e| e == "raise").unwrap();
+    assert!(
+        notice < raise,
+        "the raise comes after the offer's frame: {order:?}"
+    );
 }
 
 /// D-07: a successor that shows up after the grace is still followed; the offer already went out and is
@@ -1065,6 +1083,11 @@ fn a_successor_after_the_grace_is_still_followed() {
     let origin = rig.world.elapsed();
     rig.wait_follow_over("910031");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.raises(),
+        1,
+        "the one raise came with the offer, the claim adds none"
+    );
     assert_eq!(
         rig.notice_kinds(),
         vec![
@@ -1131,13 +1154,14 @@ fn stop_during_the_follow_offers_nothing_more() {
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
     assert_eq!(rig.notice_kinds(), Vec::<String>::new());
+    assert_eq!(rig.world.raises(), 0, "a Stop raises nothing");
 }
 
-/// D-07 case (a), through Steam's game log (the macOS signal, the poller silent): Steam claims the game on
-/// the first pass after the early exit while Launch without Steam is still on: the dialog is offered
-/// turning the setting off, once, however long the claim lasts.
+/// D-12 case (a), through Steam's game log (the macOS signal, the poller silent): Steam claims the game on
+/// the first pass after the early exit while Launch without Steam is still on: the took-over notice goes
+/// out once, however long the claim lasts, with no dialog and no raise of GameLib.
 #[test]
-fn claim_with_the_setting_on_offers_turning_it_off() {
+fn claim_with_the_setting_on_turns_it_off_with_no_dialog() {
     let rig = rig_with(
         "910040",
         vec![vec![]],
@@ -1151,15 +1175,16 @@ fn claim_with_the_setting_on_offers_turning_it_off() {
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910040");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
     assert_eq!(
         rig.notice_kinds(),
-        vec!["direct-launch-exit-offer-setting-off"],
-        "one turn-off offer, no offer to play"
+        vec!["direct-launch-exit-steam-took-over"],
+        "one took-over notice, no offer to play"
     );
 }
 
-/// D-07: Windows and Linux still see Steam's claim through the RunningAppID poller, with Steam's game log
-/// silent: the turn-off offer is made the same way, once.
+/// D-12: Windows and Linux still see Steam's claim through the RunningAppID poller, with Steam's game log
+/// silent: the took-over notice is pushed the same way, once, with no raise.
 #[test]
 fn a_poller_reported_claim_still_counts() {
     let rig = rig_with(
@@ -1173,18 +1198,19 @@ fn a_poller_reported_claim_still_counts() {
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910047");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
     assert_eq!(
         rig.notice_kinds(),
-        vec!["direct-launch-exit-offer-setting-off"],
-        "one turn-off offer, no offer to play"
+        vec!["direct-launch-exit-steam-took-over"],
+        "one took-over notice, no offer to play"
     );
 }
 
 /// D-11, D-07 (90.5-15): on macOS Steam writes no RunningAppID, so the poller stays silent for the whole
 /// run; Steam's own game log shows it launched the game (a tracked-process line with a launch command,
-/// appended after the launch) and logs its removal, and the claim still offers turning the setting off.
+/// appended after the launch) and logs its removal, and the claim still pushes the took-over notice (D-12).
 #[test]
-fn a_steam_launch_in_steams_game_log_offers_turning_it_off_with_the_poller_silent() {
+fn a_steam_launch_in_steams_game_log_turns_it_off_with_the_poller_silent() {
     let rig = rig_with(
         "910050",
         vec![vec![]],
@@ -1198,10 +1224,11 @@ fn a_steam_launch_in_steams_game_log_offers_turning_it_off_with_the_poller_silen
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910050");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
     assert_eq!(
         rig.notice_kinds(),
-        vec!["direct-launch-exit-offer-setting-off"],
-        "one turn-off offer, no offer to play"
+        vec!["direct-launch-exit-steam-took-over"],
+        "one took-over notice, no offer to play"
     );
     let lines = lines_for("910050");
     assert!(has(&lines, "Steam's game log shows"), "{lines:?}");
@@ -1217,9 +1244,9 @@ fn a_steam_launch_in_steams_game_log_offers_turning_it_off_with_the_poller_silen
     }
 }
 
-/// D-07: the game's processes showed before the claim; the claim still offers turning the setting off.
+/// D-12: the game's processes showed before the claim; the claim still pushes the took-over notice.
 #[test]
-fn pids_then_claim_still_offers_turning_it_off() {
+fn pids_then_claim_still_turns_it_off() {
     let rig = rig_with(
         "910041",
         vec![vec![77], vec![]],
@@ -1233,16 +1260,18 @@ fn pids_then_claim_still_offers_turning_it_off() {
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910041");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
     assert_eq!(
         rig.notice_kinds(),
-        vec!["direct-launch-exit-offer-setting-off"]
+        vec!["direct-launch-exit-steam-took-over"]
     );
 }
 
-/// D-07: the offer to play went out at the grace; then Steam claims the game with the setting still on, so
-/// the dialog switches to offering turning it off.
+/// D-12: the offer to play went out at the grace; then Steam claims the game with the setting still on, so
+/// the took-over notice follows (the frontend closes the shown offer itself). The one raise came with the
+/// offer; the claim adds none.
 #[test]
-fn claim_after_the_offer_switches_to_turning_it_off() {
+fn claim_after_the_offer_closes_it_and_turns_the_setting_off() {
     let rig = rig_with(
         "910042",
         vec![vec![]],
@@ -1257,15 +1286,20 @@ fn claim_after_the_offer_switches_to_turning_it_off() {
     rig.wait_follow_over("910042");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
     assert_eq!(
+        rig.world.raises(),
+        1,
+        "the one raise came with the offer, the claim adds none"
+    );
+    assert_eq!(
         rig.notice_kinds(),
         vec![
             "direct-launch-exit-offer-play",
-            "direct-launch-exit-offer-setting-off"
+            "direct-launch-exit-steam-took-over"
         ]
     );
 }
 
-/// D-07: the offer to play is shown, the user's turn-off is already made (the setting reads off when the
+/// D-12: the offer to play is shown, the user's turn-off is already made (the setting reads off when the
 /// claim fires), and Steam then claims the game: the shown offer is retracted. With nothing shown, a claim
 /// with the setting off pushes nothing.
 #[test]
@@ -1282,6 +1316,11 @@ fn claim_after_the_offer_with_the_setting_off_retracts() {
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910043");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.raises(),
+        1,
+        "the one raise came with the offer, the claim adds none"
+    );
     assert_eq!(
         rig.notice_kinds(),
         vec![
@@ -1306,10 +1345,11 @@ fn claim_after_the_offer_with_the_setting_off_retracts() {
         Vec::<String>::new(),
         "nothing was shown, so nothing is retracted"
     );
+    assert_eq!(quiet.world.raises(), 0, "nothing offered, nothing raised");
 }
 
 /// D-11: a tracked-process line with no launch command is the game attaching through the Steam API, never
-/// Steam launching it: no claim, so the offer to play goes out at the grace and no turn-off offer follows.
+/// Steam launching it: no claim, so the offer to play goes out at the grace and no took-over notice follows.
 #[test]
 fn a_tracked_line_without_a_launch_command_is_no_claim() {
     let rig = rig_with(
@@ -1365,10 +1405,10 @@ fn another_apps_launch_line_is_no_claim() {
     assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);
 }
 
-/// D-07: Steam launched the game and removed it again between two looks (a game that exits at once): the
+/// D-12: Steam launched the game and removed it again between two looks (a game that exits at once): the
 /// claim still fires, once, and the follow ends with its one `done`.
 #[test]
-fn a_launch_and_removal_between_two_looks_still_offers_turning_it_off_once() {
+fn a_launch_and_removal_between_two_looks_still_turns_it_off_once() {
     let rig = rig_with(
         "910055",
         vec![vec![]],
@@ -1382,10 +1422,11 @@ fn a_launch_and_removal_between_two_looks_still_offers_turning_it_off_once() {
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910055");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
     assert_eq!(
         rig.notice_kinds(),
-        vec!["direct-launch-exit-offer-setting-off"],
-        "one turn-off offer, no offer to play"
+        vec!["direct-launch-exit-steam-took-over"],
+        "one took-over notice, no offer to play"
     );
 }
 
@@ -1413,10 +1454,15 @@ fn a_launch_line_split_across_two_reads_counts_once_it_is_whole() {
     rig.wait_follow_over("910056");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
     assert_eq!(
+        rig.world.raises(),
+        1,
+        "the one raise came with the offer, the claim adds none"
+    );
+    assert_eq!(
         rig.notice_kinds(),
         vec![
             "direct-launch-exit-offer-play",
-            "direct-launch-exit-offer-setting-off"
+            "direct-launch-exit-steam-took-over"
         ],
         "the cut line was no claim; the whole line was one"
     );
@@ -1442,7 +1488,7 @@ fn an_unreadable_steam_log_reads_as_no_claim() {
 }
 
 /// D-07: a claim lasts as long as Steam's run: when Steam logs the removal the follow ends with its one
-/// `done` (before the window would have), and no offer to play follows the turn-off offer.
+/// `done` (before the window would have), and no offer to play follows the took-over notice.
 #[test]
 fn a_steam_removal_ends_the_follow_with_one_done() {
     let rig = rig_with(
@@ -1459,9 +1505,10 @@ fn a_steam_removal_ends_the_follow_with_one_done() {
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910058");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
     assert_eq!(
         rig.notice_kinds(),
-        vec!["direct-launch-exit-offer-setting-off"],
+        vec!["direct-launch-exit-steam-took-over"],
         "the removal brings no offer to play"
     );
     let at = rig.world.elapsed();
@@ -1483,6 +1530,7 @@ fn a_late_exit_with_a_steam_launch_pushes_no_notice() {
     rig.leader_exits(20_000, false);
     rig.wait_follow_over("910059");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a late exit raises nothing");
     assert_eq!(rig.notice_kinds(), Vec::<String>::new());
 }
 
@@ -1502,6 +1550,7 @@ fn another_process_before_the_grace_offers_nothing() {
     rig.wait_follow_over("910045");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
     assert_eq!(rig.notice_kinds(), Vec::<String>::new());
+    assert_eq!(rig.world.raises(), 0, "nothing offered, nothing raised");
 }
 
 /// D-07: the offer to play went out at the grace, then another process takes the launch over: the shown
@@ -1520,6 +1569,11 @@ fn another_process_after_the_offer_retracts() {
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910046");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.raises(),
+        1,
+        "the one raise came with the offer, the claim adds none"
+    );
     assert_eq!(
         rig.notice_kinds(),
         vec![
@@ -1553,6 +1607,9 @@ fn a_follow_that_cannot_start_offers_play_at_once() {
     let done = order.iter().position(|e| e == "status:done");
     let notice = order.iter().position(|e| e == "channel:steamRequestNotice");
     assert!(done < notice, "done, then the offer: {order:?}");
+    assert_eq!(rig.world.raises(), 1, "one raise with the offer: {order:?}");
+    let raise = order.iter().position(|e| e == "raise");
+    assert!(notice < raise, "the raise follows the offer: {order:?}");
     assert_eq!(rig.world.scans_made(), 0, "no follow ran");
 }
 

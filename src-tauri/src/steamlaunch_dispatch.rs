@@ -98,6 +98,14 @@ impl LaunchFrontendPort for LaunchFrontend {
     }
 
     fn bus(&self, _event: &str, _payload: Value) {}
+
+    /// The renderer cannot raise its own window (the `main` capability grants no `set-focus`), so the
+    /// launch crate asks the shell, through the raise the bridge-notice dialogs use (90.5-17, D-12).
+    fn raise_main_window(&self) {
+        if let Err(e) = crate::app_lifecycle::rpc_main_window_raise(&self.emitter.0) {
+            shell_eprintln!("[shell] steamlaunch: raising the main window failed: {e}");
+        }
+    }
 }
 
 /// Opens a `steam://` URL through the vetted opener (`open_external`'s scheme allowlist). The opener's own
