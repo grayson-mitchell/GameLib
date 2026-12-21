@@ -430,7 +430,7 @@ describe('legendaryShimSchedule detector (planted fixtures)', () => {
     shape: 'shim',
     channel: 'RUST_LEGENDARY_X',
     callers: [],
-    deletedBy: 98.4,
+    deletedBy: 98.5,
     ...over
   })
 

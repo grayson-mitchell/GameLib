@@ -290,7 +290,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // `GlobalConfig.getSettings` calls). 98.1 made `GlobalConfig` a read-only slice (98.1-06) but its readers stay:
     // `protocol.ts` (deleted 98.4-08), `appshell/releases.ts` and `appshell/themes.ts` (deleted 98.4-09) and the sidecar boot, so 98.4 deletes `config.ts`
     // (`82-STATE-OWNERSHIP.md`, `global-config`, "TS mirror deleted: 98.4").
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. `config.ts` stays (`sidecar/bootstrap.ts`, `game_config.ts` and `utils.ts` import it, and `getFactoryDefaults` builds on this twin); the sidecar boot goes with the sidecar in 98.5.
+    deletedBy: 98.5
   },
   // 87-28 (D-24 extended, for the checker and the operator): the non-bridge sync pure helpers of the engine
   // configuration, each living once in `enginewine/twin.ts`, pinned to Rust by the shared `engine_twin.json` vectors that
@@ -458,7 +459,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: RUNNER_SHIM_IMPORTERS,
     // 98.3-10 (2026-12-21): 98.3 -> 98.4. `shutdownWine` is deleted; `runnerStream.ts`, `spawnAsync.ts` and the `command-runner` boot
     // wiring still call it, so it goes with that TypeScript command transport.
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. `runnerStream.ts` and `spawnAsync.ts` still call it, and `sidecar/bootstrap.ts` builds both; they go with the sidecar boot in 98.5.
+    deletedBy: 98.5
   },
   {
     name: 'runnerAbort',
@@ -485,7 +487,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 97.3-16 (D-03): 97 -> 98, last caller `runnerAdapter.ts` (`runWineCommand`), kept: nile/setup.ts, storeManagerCommon/games.ts and utils.ts shutdownWine still call it through `commandRunner`.
     // 98.3-10 (2026-12-21): 98.3 -> 98.4. `shutdownWine` is deleted; `runWineCommand` in `runnerAdapter.ts` still calls it, wired into the
     // `commandRunner` service by `createCommandRunner`, which no production code reads any more: 98.4 drops the service with it.
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. `runnerAdapter.ts` is the one caller; `sidecar/bootstrap.ts` builds that adapter into the `commandRunner` service, which no production code reads, so only the boot wiring keeps it until 98.5 removes the boot.
+    deletedBy: 98.5
   },
   // 88.2-17 (D-02, D-07, D-19): spawnAsync, the tracked kills and the running-game query. `spawnAsyncRun` is `spawnAsync` over a
   // stream, and goes with the shell cutover in 98. `trackedKill` is `killTracked`, the managers' stop (nile and sideload leave in 92.3, but `legendaryRouterGame.ts` and `gogRouterGame.ts` keep it until 98). One file, so the same `callers`.
@@ -497,7 +500,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: RUNNER_SHIM_IMPORTERS,
     // 98.3-10 (2026-12-21): 98.3 -> 98.4. `shutdownWine` is deleted; `spawnAsync.ts` still calls it, for `bridgeBottleLifecycle.ts`,
     // `utils.ts` and the `spawnAsync` service wiring.
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. `spawnAsync.ts` is the caller; `utils.ts` takes the `spawnAsync` service (`deps.spawnAsync`) and `sidecar/bootstrap.ts` builds it, so it stays until 98.5 removes the sidecar boot.
+    deletedBy: 98.5
   },
   // 98.4-06 (2026-12-21): the `trackedKillAll`, `gamesRunning` and `gamesList` rows are gone with the shims: the quit handler that read them is
   // deleted and `quit_native.rs` reads the Rust registry in process.

@@ -632,7 +632,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
     shape: 'shim',
     channel: 'RUST_GOG_X',
     callers: [],
-    deletedBy: 98.4,
+    deletedBy: 98.5,
     ...over
   })
 
@@ -867,7 +867,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       shape: 'listener',
       callers: ['src/backend/h.ts'],
       wiring: ['src/backend/h.ts'],
-      deletedBy: 98.4,
+      deletedBy: 98.5,
       ...over
     })
     const file = planted(FILE, 'export function registerX(ipc) { ipc.on("x") }')
@@ -930,7 +930,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       file: `${GOGRUST_DIR}/keep.ts`,
       shape: 'relocated',
       callers: ['src/backend/a.ts'],
-      deletedBy: 98.4
+      deletedBy: 98.5
     }
 
     it('a row whose file exists and exports its name passes; a missing file or export fails', () => {

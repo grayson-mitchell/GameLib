@@ -226,7 +226,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 97.3-16 (D-03): 97 -> 98, last caller `sidecar/bootstrap.ts`, the boot wiring.
     // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
     // 98.3-14 (2026-12-21): the drivers and the lease side are deleted; the shim keeps `isLoggedIn` and `releaseForShutdown`.
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. The quit handler is gone, but `sidecar/bootstrap.ts` still builds this shim into the `steamUser` service; no production code calls its `isLoggedIn`, so only the boot wiring keeps it until 98.5 removes the sidecar boot.
+    deletedBy: 98.5
   },
   {
     shape: 'survivor',
@@ -238,7 +239,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 97.3-16 (D-03): 97 -> 98, last caller `services/types.ts` and `signInProbe/pass.ts`, the manager deps and the sign-in probe.
     // 92.3-19: `signInProbe/pass.ts` is deleted; `services/types.ts` is the one caller left.
     // 98-03 (2026-12-18): 98 -> 98.4: the session shim object lives until the quit handler stops calling `releaseForShutdown` (`sidecar/bootstrap.ts` quit deps, 98.4); its drivers go in 98.3
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. `services/types.ts` types the `steamUser` service with it; it goes with its factory and the boot in 98.5.
+    deletedBy: 98.5
   },
   // 98.3-14 (2026-12-21): the `acquireAuthenticated` member row is gone with the member.
   // 92.3-20 (2026-12-17): the `steamsvcProbeCredential` shim row and the `probeCredentialPresence` member row are deleted with their
@@ -256,7 +258,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${SESSION_DIR}/authTriggerShim.ts`],
     // 90.1-03 (D-07): 90.2 -> 98 with its one caller, the noteSteamAuthTrigger member below (library/index.ts is last).
     // 98-03 (2026-12-18): 98 -> 98.4: the Steam library's boot `init` notes the 'startup' trigger (`library/index.ts`), a boot-time consumer, 98.4; the 'game-page' note goes with 98-11
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. `authTriggerShim.ts` is the one caller and `sidecar/bootstrap.ts` builds that shim into `steamSession.authTrigger`; nothing in production calls the slot's `noteSteamAuthTrigger`, so the boot wiring alone keeps the wire's one sender until 98.5.
+    deletedBy: 98.5
   },
   // 90-18 (D-10): the auth-trigger slot. The gate and the grant are Rust's; this is two calls over the steamsvc_note_* channels.
   {
@@ -269,7 +272,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/testUtils/testSteamSession.ts'
     ],
     // 98-03 (2026-12-18): 98 -> 98.4: the Steam library's boot `init` notes the 'startup' trigger (`library/index.ts`), a boot-time consumer, 98.4; the 'game-page' note goes with 98-11
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. `sidecar/bootstrap.ts` builds the slot (`createAuthTriggerShim`); no production code reads it, so the boot wiring alone keeps it until 98.5 removes the boot.
+    deletedBy: 98.5
   },
   {
     shape: 'survivor',
@@ -287,7 +291,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.1-03 (D-07): 90.2 -> 98. The deciding caller was `library/index.ts` (the manager class, ported in 98), which
     // notes 'startup' at init; gameInstall.ts (90.1) and gameLaunch.ts and games.ts (90.2) leave first.
     // 98-03 (2026-12-18): 98 -> 98.4: the Steam library's boot `init` notes the 'startup' trigger (`library/index.ts`), a boot-time consumer, 98.4; the 'game-page' note goes with 98-11
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. The slot's one member; it leaves with `authTriggerShim.ts` and the boot in 98.5.
+    deletedBy: 98.5
   },
   // 90-18 (SC1, P-02, P-03, P-04): the manager's side of a Refresh.
   // 90.1-26 (2026-12-04): the getPersistedSteamId64 member is deleted with its last callers (depot/plan.ts and
@@ -689,8 +694,9 @@ describe('steamServicesShimSchedule', () => {
       // 97.3-16: `getClient` and `acquireOpenAuthenticated` are deleted (no production caller).
       // 90.2-26 (2026-12-05): steamsvcEnsureClientReady (90.1) is deleted with its shim and channel.
       // 98-03 (2026-12-18): 98 -> 98.4, the Steam library's boot `init` (a boot-time consumer) is the last caller.
-      steamsvcNoteAuthTrigger: 98.4,
-      noteSteamAuthTrigger: 98.4
+      // 98.4-12 (2026-12-21): 98.4 -> 98.5, the boot wiring in `sidecar/bootstrap.ts` is the only thing keeping the slot.
+      steamsvcNoteAuthTrigger: 98.5,
+      noteSteamAuthTrigger: 98.5
       // 98.3-14 (2026-12-21): the `acquireAuthenticated` and `RawContentServer` rows are deleted with the lease side of the session shim.
     })
   })

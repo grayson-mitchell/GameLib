@@ -277,7 +277,9 @@ const DELETED_IN_PHASE_98_1: ReadonlySet<string> = new Set(['runsForMeStore'])
 const SCHEDULE: Readonly<Record<string, number>> = {
   // 98-02 (2026-12-17): the cells that said 98 name the 98 sub-phase that deletes the last TS reader (97 D-03, the 98 family split);
   // `82-STATE-OWNERSHIP.md` moved with them. configStore: the sign-in frames (`steam/session`) and the boot read it until 98.4.
-  configStore: 98.4,
+  // 98.4-12 (2026-12-21): 98.4 -> 98.5. The sign-in frames are deleted; `sessionShim.ts` still reads it (`isLoggedIn`) and
+  // `sidecar/bootstrap.ts` builds the registry that holds it, so it goes with the sidecar boot (98.5).
+  configStore: 98.5,
   timestampStore: 88,
   // R2: steamConfigStore and steamBottleConfigStore are one file; the file's mirror lives to 96.
   // D-07: its TS consumers end with the bottle helper's.
@@ -320,7 +322,9 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   // 98-02: the readers are `bridge/bridgeVerdict.ts` and `bottleInstallRoute.ts` (Steam bridge, 98.3).
   // 98.3-16 (2026-12-21): 98.3 -> 98.4. `bridgeVerdict.ts` is deleted; the one reader left is the Steam router's `memberReads.ts`,
   // whose last caller is `protocol.ts` (98.4).
-  steam_metadata: 98.4,
+  // 98.4-12 (2026-12-21): 98.4 -> 98.5. `protocol.ts` and `memberReads.ts` are deleted and no code reads the store, but
+  // `steam/stores.ts` still constructs it; it goes with `steam/stores.ts` and the mirrors (98.5).
+  steam_metadata: 98.5,
   steam_sync: 89,
   steam_pending_adoption: 90.2,
   steam_update_prompt_ack: 90.1,
@@ -366,8 +370,10 @@ const SCHEDULE: Readonly<Record<string, number>> = {
 const SETTINGS_SCHEDULE: Readonly<Record<string, number>> = {
   // 98-02: the readers are config.ts and game_config.ts importers up to `protocol.ts`, `appshell/releases.ts`, `appshell/themes.ts`
   // and the boot (98.4).
-  'settings/global': 98.4,
-  'GamesConfig/*': 98.4
+  // 98.4-12 (2026-12-21): 98.4 -> 98.5. Those readers are deleted; `sidecar/bootstrap.ts` still builds `createGlobalConfig` and
+  // `createGameConfigs` (the config.json and GamesConfig mirrors), so they go with the sidecar boot (98.5).
+  'settings/global': 98.5,
+  'GamesConfig/*': 98.5
 }
 
 /** The ownership table's row name for each settings document. */
@@ -722,7 +728,7 @@ describe('TS-mirror deletion schedule (D-19)', () => {
     const fake = new Set(['configStore', 'migrationsStore'])
     expect(
       scheduleViolations(
-        { configStore: 98.4, gogConfigStore: 92, migrationsStore: 85 },
+        { configStore: 98.5, gogConfigStore: 92, migrationsStore: 85 },
         fake,
         CURRENT_PHASE
       )
@@ -753,19 +759,19 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       '',
       '| store | kind | TS mirror deleted | notes |',
       '| --- | --- | --- | --- |',
-      '| `configStore` | user-state | 98.4 | x |',
+      '| `configStore` | user-state | 98.5 | x |',
       '',
       '### Persisted state outside the store registry',
       '',
       '| state | notes |',
       '| --- | --- |',
-      '| `global-config` | TS mirror deleted: 98.4 (R3) |',
+      '| `global-config` | TS mirror deleted: 98.5 (R3) |',
       '',
       '## In-memory owners'
     ].join('\n')
-    expect(ownershipDocSchedule(fixture)).toEqual({ configStore: 98.4 })
+    expect(ownershipDocSchedule(fixture)).toEqual({ configStore: 98.5 })
     expect(outsideRegistryNotes(fixture, 'global-config')).toBe(
-      'TS mirror deleted: 98.4 (R3)'
+      'TS mirror deleted: 98.5 (R3)'
     )
   })
 })
