@@ -3166,7 +3166,7 @@ Plans:
   4. OAuth capture and the remaining app-shell features, including the D-08 release check and changelog, login background and Snap warning, are served by Rust
   5. No renderer channel is served by the sidecar
 
-**Plans:** 12/13 plans executed
+**Plans:** 13/13 plans executed
 
 Plans:
 
@@ -3203,7 +3203,7 @@ Plans:
 - [x] 98.4-12-PLAN.md — 98.4 orphan wires retired on both sides; the 98.4 row census with every row resolved
 
 **Wave 11**
-- [ ] 98.4-13-PLAN.md — the sidecar-absent proof module, todos, live checks for the 98.5 gate, full suite once
+- [x] 98.4-13-PLAN.md — the sidecar-absent proof module, todos, live checks for the 98.5 gate, full suite once
 
 ### Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate (INSERTED)
 
