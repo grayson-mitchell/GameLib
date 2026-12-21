@@ -3879,7 +3879,7 @@ describe('Phase 46 Windows single-instance guard (REQ-46-01/03/04/07/08, U-34.5-
     const validateIdx = region.indexOf(
       'protocol_url_arg(&[trimmed.to_string()])'
     )
-    const dispatchIdx = region.indexOf('"handleProtocolUrl"')
+    const dispatchIdx = region.indexOf('links_native::dispatch_from_app(')
     const validatesBeforeDispatch =
       validateIdx > -1 && dispatchIdx > -1 && validateIdx < dispatchIdx
     return { region, hasAllTokens, validatesBeforeDispatch }
@@ -3893,12 +3893,9 @@ describe('Phase 46 Windows single-instance guard (REQ-46-01/03/04/07/08, U-34.5-
 
   test('self-test (RED proof): a loop that dispatches before validating fails the order check', () => {
     const regressed =
-      'fn run_windows_single_instance_accept_loop(primary: WindowsPrimaryPipe, accept_state: Arc<SidecarState>, accept_app_handle: AppHandle) {\n' +
+      'fn run_windows_single_instance_accept_loop(primary: WindowsPrimaryPipe, accept_app_handle: AppHandle) {\n' +
       '    let mut reader = BufReader::new(file.take(4096));\n' +
-      '    match accept_state.invoke("handleProtocolUrl".to_string(), vec![Value::String(trimmed.to_string())]) {\n' +
-      '        Ok(_) => {}\n' +
-      '        Err(_) => {}\n' +
-      '    }\n' +
+      '    links_native::dispatch_from_app(&accept_app_handle, trimmed.to_string(), "windows pipe");\n' +
       '    let _ = protocol_url_arg(&[trimmed.to_string()]);\n' +
       '    eprintln!("bytes={}", trimmed.len());\n' +
       '    let _ = wait_for_pipe_client(&current);\n' +
@@ -6260,5 +6257,105 @@ describe('dialog_message: a custom-label box on macOS is an in-process NSAlert, 
     expect(customLabelBoxProblems(rfdFirst).join('\n')).toContain(
       'reachable on macOS'
     )
+  })
+})
+
+// 98.4-07: every `gamelib://` link is decided in Rust. Four sources reach this process (the cold-start argument, a second
+// instance over the unix socket, the Windows named pipe, an OS deep link); each hands its already validated URL to
+// `links_native::dispatch_from_app`, and none of them (nor the forwarded sidecar arguments) names the sidecar's
+// `handleProtocolUrl` any more.
+describe('98.4-07 links are handled in Rust from all four sources', () => {
+  const code = loadMainRsCode()
+  const body = (name: string): string => readTopLevelFnBody(code, name, 3)
+
+  test.each([
+    ['start_single_instance_accept_loop', '"second instance"'],
+    ['run_windows_single_instance_accept_loop', '"windows pipe"'],
+    ['install_os_deep_link_handler', '"OS deep link"'],
+    ['dispatch_cold_start_link', '"cold start"']
+  ])(
+    '%s hands its URL to links_native::dispatch_from_app as %s',
+    (name, source) => {
+      const text = body(name)
+      expect(text).toContain('links_native::dispatch_from_app(')
+      expect(text).toContain(source)
+    }
+  )
+
+  test('each source validates through protocol_url_arg or deep_link_decision before the dispatch', () => {
+    for (const [name, validator] of [
+      ['start_single_instance_accept_loop', 'protocol_url_arg('],
+      ['run_windows_single_instance_accept_loop', 'protocol_url_arg('],
+      ['install_os_deep_link_handler', 'deep_link_decision('],
+      ['dispatch_cold_start_link', 'protocol_url_arg(']
+    ] as const) {
+      const text = body(name)
+      const validated = text.indexOf(validator)
+      const dispatched = text.indexOf('links_native::dispatch_from_app(')
+      expect(validated).toBeGreaterThan(-1)
+      // The OS deep link validates on the callback's thread and dispatches from the worker, which sits earlier in the text.
+      if (name !== 'install_os_deep_link_handler') {
+        expect(validated).toBeLessThan(dispatched)
+      }
+    }
+  })
+
+  test('the cold-start link is dispatched from run_setup once, after the NativeRouter is managed', () => {
+    const setup = body('run_setup')
+    const managed = setup.indexOf('app.manage(NativeRouter::new(')
+    const cold = setup.indexOf('dispatch_cold_start_link(app)')
+    const accept = setup.indexOf('start_single_instance_accept_loop(app,')
+    const deepLink = setup.indexOf('install_os_deep_link_handler(app)')
+    expect(managed).toBeGreaterThan(-1)
+    expect(cold).toBeGreaterThan(managed)
+    expect(accept).toBeGreaterThan(managed)
+    expect(deepLink).toBeGreaterThan(managed)
+    expect(setup.split('dispatch_cold_start_link(app)').length - 1).toBe(1)
+  })
+
+  test('sidecar_forward_args forwards the --no-gui flag only, never the URL', () => {
+    const text = body('sidecar_forward_args')
+    expect(text).toContain('NO_GUI_FLAG')
+    expect(text).not.toContain('protocol_url_arg')
+    expect(text).not.toContain('url')
+  })
+
+  test('no shell source outside the relay deny test names the sidecar handleProtocolUrl channel', () => {
+    expect(readTauriShellProductionSource()).not.toContain('handleProtocolUrl')
+  })
+
+  test('links_native and frontend_ready_native never name the sidecar state', () => {
+    const name = ['Sidecar', 'State'].join('')
+    for (const file of ['links_native.rs', 'frontend_ready_native.rs']) {
+      const text = loadMainRsCode(
+        readFileSync(
+          join(__dirname, '..', '..', '..', 'src-tauri', 'src', file),
+          'utf8'
+        )
+      )
+      expect(text).not.toContain(name)
+    }
+  })
+
+  test('the relay releases the held pushes when the renderer reports frontendReady', () => {
+    const relay = loadMainRsCode(
+      readFileSync(
+        join(
+          __dirname,
+          '..',
+          '..',
+          '..',
+          'src-tauri',
+          'src',
+          'relay_commands.rs'
+        ),
+        'utf8'
+      )
+    )
+    const ready = relay.indexOf('channel == "frontendReady"')
+    expect(ready).toBeGreaterThan(-1)
+    expect(
+      relay.indexOf('frontend_ready_native::mark_ready()', ready)
+    ).toBeGreaterThan(ready)
   })
 })

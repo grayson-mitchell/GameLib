@@ -2091,9 +2091,10 @@ fn run_setup(
     app.manage(NativeRouter::new(native_ctx));
     let state = spawn_sidecar_state(app, store_boot_env.as_deref())?;
     // 98.4-07: every `gamelib://` link is decided in Rust, so the three sources that can deliver one while this process runs start only
-    // now that the native router (and so the link context) exists.
+    // now that the native router (and so the link context) exists, and the cold-start link is dispatched from here, once.
     start_single_instance_accept_loop(app, primary_listener);
     install_os_deep_link_handler(app);
+    dispatch_cold_start_link(app);
     register_os_deep_link_scheme(app);
     manage_sidecar_state(app, state);
 
@@ -2366,7 +2367,7 @@ fn install_os_deep_link_handler(app: &tauri::App) {
     // `app.setAsDefaultProtocolClient('gamelib')`, which die with the Electron build.
     //
     // This callback is the FOURTH source of a `gamelib://` URL into this process, after
-    // argv (`sidecar_forward_args`), the Unix single-instance socket accept loop above,
+    // argv (`dispatch_cold_start_link`), the Unix single-instance socket accept loop above,
     // and the Windows single-instance pipe accept loop above (Phase 46,
     // `run_windows_single_instance_accept_loop`). It is NOT an exception to the
     // validation the other three perform: every URL goes through `deep_link_decision` ->
@@ -2451,6 +2452,18 @@ fn install_os_deep_link_handler(app: &tauri::App) {
             }
         }
     });
+}
+
+/// The cold-start `gamelib://` link (98.4-07): the URL this process was started with, if any, taken from its own arguments
+/// through `protocol_url_arg` (the same choke point as every other source) and dispatched once, with source "cold start".
+/// Called from `run_setup` after the `NativeRouter` is managed, so the link has its context; `dispatch_from_app` starts the
+/// link's own thread and returns, so setup is not held. The URL is no longer forwarded to the sidecar
+/// (`sidecar_forward_args` keeps `--no-gui` only), so a cold link is handled exactly once.
+fn dispatch_cold_start_link(app: &tauri::App) {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(url) = protocol_url_arg(&argv) {
+        links_native::dispatch_from_app(app.handle(), url, "cold start");
+    }
 }
 
 /// Behavioral tests over `timeout_for()` (Phase 34.2 gap cycle 3, plan 22) — closes the warning
@@ -5156,13 +5169,6 @@ mod tests {
         );
         assert!(record.contains("   0: some::frame"), "{record}");
         assert!(record.ends_with("==== end panic ====\n"), "{record}");
-    }
-
-    #[test]
-    fn handle_protocol_url_channel_is_bounded_at_invoke_timeout() {
-        // Pins Task 2's design constraint: handleProtocolUrl must answer immediately and must
-        // never await the game launch, so it deliberately stays OFF LONG_RUNNING_CHANNELS.
-        assert_eq!(timeout_for("handleProtocolUrl"), Some(INVOKE_TIMEOUT));
     }
 
     /// Pins STRUCTURE, not GTK behaviour: `linux_store_embed_layout::apply_bounds` must call
