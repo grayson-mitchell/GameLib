@@ -3,9 +3,9 @@
 //! One body, [`reset_with`], removes exactly two things, the per-game settings folder (`GamesConfig/`) and `config.json`,
 //! through the `gamelib-safety` guard, with the app folder as their trust root, the kind `app-data`, the census of every
 //! installed game and the protected roots. Every other file in the app folder (sign-ins, stores, caches) is left alone.
-//! A refused or failed removal sends `removalRefusedNotice` with kind `reset` and nothing restarts. After a removal the
-//! sidecar's mirror is told to forget the settings documents (the shell's own copies are dropped by
-//! `safety_dispatch`'s eviction), and about a second later the app restarts through the relaunch latch.
+//! A refused or failed removal sends `removalRefusedNotice` with kind `reset` and nothing restarts. A removal drops the
+//! shell's copies of the settings documents (`safety_dispatch`'s eviction), and about a second later the app restarts
+//! through the relaunch latch.
 //!
 //! Every path, the census, the protected-roots inputs, the restart and the renderer push come in through [`ResetEnv`], so
 //! a test runs the whole body over a temporary directory. This file deletes nothing itself. No log line names a path or
@@ -82,8 +82,6 @@ pub(crate) trait ResetShell: Send + Sync {
     fn check_removal(&self, args: &[Value]) -> Result<Value, String>;
     /// `safety_remove_tree`, with its pause and eviction.
     fn remove_tree(&self, args: &[Value]) -> Result<Value, String>;
-    /// Sends one frame to the sidecar, if there is one.
-    fn send_sidecar(&self, channel: &str, args: Vec<Value>);
 }
 
 /// Everything a reset reads and every way it answers.
@@ -100,7 +98,7 @@ pub(crate) struct ResetEnv {
     pub(crate) settings: Option<Value>,
     /// The census source.
     pub(crate) census: Arc<dyn ResetCensus>,
-    /// The guard and the sidecar.
+    /// The guard.
     pub(crate) shell: Arc<dyn ResetShell>,
     /// The renderer push.
     pub(crate) emitter: Arc<dyn FrontendEmitter>,
@@ -216,23 +214,6 @@ fn guarded_remove(shell: &dyn ResetShell, request: &SafetyRequest) -> Removal {
     }
 }
 
-/// The mirror's store names of the settings documents: the global one, and one per file in the per-game folder.
-fn settings_documents(games_config_dir: &Path) -> Vec<String> {
-    let mut games: Vec<String> = std::fs::read_dir(games_config_dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            Some(format!("GamesConfig/{}", name.strip_suffix(".json")?))
-        })
-        .collect();
-    games.sort();
-    let mut documents = vec!["settings/global".to_string()];
-    documents.append(&mut games);
-    documents
-}
-
 /// Sends the notice of a removal that did not happen, or did not finish.
 fn push_reset_refusal(env: &ResetEnv, outcome: &'static str, blocked: Blocked) {
     let other_title = blocked
@@ -260,19 +241,8 @@ fn remove_settings(env: &ResetEnv) -> bool {
     if env.shutdown.token().is_cancelled() {
         return false;
     }
-    let documents = settings_documents(&env.games_config_dir);
     match guarded_remove(env.shell.as_ref(), &reset_request(env)) {
-        Removal::Removed => {
-            // The shell's copies went with the removal's eviction. The sidecar's mirror still holds its own and would go
-            // on serving them, so it is told to forget each one. Their revs restart at 1, hence `dropped`.
-            for store in documents {
-                env.shell.send_sidecar(
-                    STORE_MIRROR_EVENT_CHANNEL,
-                    vec![json!({ "store": store, "rev": 0, "op": "dropped" })],
-                );
-            }
-            true
-        }
+        Removal::Removed => true,
         Removal::Refused(blocked) => {
             push_reset_refusal(env, "refused", blocked);
             false
@@ -312,9 +282,7 @@ pub(crate) fn parse_reset(args: &[Value]) -> Result<SendPayload, &'static str> {
 // The running app
 // ---------------------------------------------------------------------------------------------
 
-struct ProdShell {
-    engine: Arc<EngineCtx>,
-}
+struct ProdShell;
 
 impl ResetShell for ProdShell {
     fn check_removal(&self, args: &[Value]) -> Result<Value, String> {
@@ -323,12 +291,6 @@ impl ResetShell for ProdShell {
 
     fn remove_tree(&self, args: &[Value]) -> Result<Value, String> {
         crate::safety_dispatch::rpc_safety_remove_tree(args)
-    }
-
-    fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
-        if let Some(ui) = &self.engine.ui {
-            ui.send_to_sidecar(channel, args);
-        }
     }
 }
 
@@ -344,7 +306,7 @@ fn production_env(engine: Arc<EngineCtx>, native: &NativeCtx) -> ResetEnv {
         settings: Some(Value::Object(global_settings_merged(&engine, &facts))),
         census: Arc::new(InstalledStores),
         emitter: Arc::clone(&engine.emitter),
-        shell: Arc::new(ProdShell { engine }),
+        shell: Arc::new(ProdShell),
         relaunch: Box::new(move || {
             if app_shell_native::run_relaunch_app(&host, relaunch_latch()).is_err() {
                 shell_log("reset: the app could not be restarted");
@@ -428,7 +390,6 @@ mod tests {
     struct TestShell {
         guard: Guard,
         calls: Mutex<Vec<(&'static str, Value)>>,
-        sidecar: Mutex<Vec<(String, Value)>>,
         shutdown: Shutdown,
         held_during_removal: Mutex<Vec<&'static str>>,
     }
@@ -438,7 +399,6 @@ mod tests {
             Arc::new(TestShell {
                 guard,
                 calls: Mutex::new(Vec::new()),
-                sidecar: Mutex::new(Vec::new()),
                 shutdown: Shutdown::new(),
                 held_during_removal: Mutex::new(Vec::new()),
             })
@@ -468,13 +428,6 @@ mod tests {
                 Guard::Real => crate::safety_dispatch::rpc_safety_remove_tree(args),
                 Guard::Scripted { remove, .. } => TestShell::scripted(remove),
             }
-        }
-
-        fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
-            self.sidecar
-                .lock()
-                .unwrap()
-                .push((channel.to_string(), args[0].clone()));
         }
     }
 
@@ -658,11 +611,6 @@ mod tests {
                 notice => vec![notice.clone()],
             };
             assert_eq!(notices, expected, "{name}: the notice");
-            assert_eq!(
-                !rig.shell.sidecar.lock().unwrap().is_empty(),
-                result["settingsDropped"].as_bool().unwrap(),
-                "{name}: the settings drop"
-            );
             let scheduled = !result["relaunch"].is_null();
             assert_eq!(
                 rig.restarts(),
@@ -741,7 +689,6 @@ mod tests {
                         "otherTitle": "GOG One" })
             )]
         );
-        assert!(rig.shell.sidecar.lock().unwrap().is_empty());
         assert_eq!(rig.restarts(), 0);
         assert!(rig.shell.shutdown.drain(Duration::ZERO).is_empty());
     }
@@ -761,10 +708,9 @@ mod tests {
     }
 
     /// Research A3. The guard is the real one, so the eviction is the process-wide store host's: after the removal a
-    /// settings read in Rust misses, an open copy serves and writes nothing, and the sidecar is told to drop its cell of
-    /// every removed document (`settingsDocs.test.ts` holds what those frames do to the mirror).
+    /// settings read in Rust misses and an open copy serves and writes nothing.
     #[test]
-    fn after_a_reset_the_settings_read_as_missing_and_the_mirror_is_told_to_drop_them() {
+    fn after_a_reset_the_settings_read_as_missing_and_no_open_copy_writes_them_back() {
         let rig = Rig::new(Guard::Real);
         let config = rig.write(
             "config.json",
@@ -805,16 +751,6 @@ mod tests {
                 .is_err());
         }
         assert!(!config.exists() && !game.exists());
-        let dropped = |store: &str| {
-            (
-                STORE_MIRROR_EVENT_CHANNEL.to_string(),
-                json!({ "store": store, "rev": 0, "op": "dropped" }),
-            )
-        };
-        assert_eq!(
-            *rig.shell.sidecar.lock().unwrap(),
-            vec![dropped("settings/global"), dropped("GamesConfig/480")]
-        );
     }
 
     /// The census the running app uses, over the five fixture stores.

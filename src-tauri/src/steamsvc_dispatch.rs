@@ -114,7 +114,7 @@ impl ShellSignInSink {
 impl SignInSink for ShellSignInSink {
     fn changed(&self, change: SignInChange) {
         shell_eprintln!("[shell] steamsvc sign-in change: {}", sign_in_label(change));
-        engine_dispatch::send_frame_to_sidecar(SIGN_IN_FRAME, vec![sign_in_payload(change)]);
+        engine_dispatch::observe_shell_frame(SIGN_IN_FRAME, vec![sign_in_payload(change)]);
     }
 
     /// One `showDialog` push in the user's language. No acknowledgement id and no window raise: the user just

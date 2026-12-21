@@ -15,7 +15,7 @@
 //!
 //! D-20 seams: the context also carries the crate's [`HumbleUi`] ([`ShellHumbleUi`]: the OS notification
 //! through `notification_show::show_notification` and a `send` frame through
-//! `engine_dispatch::send_frame_to_sidecar`, the same delivery paths the engine uses) and the i18n
+//! `engine_dispatch::observe_shell_frame`, the same delivery paths the engine uses) and the i18n
 //! [`Catalog`], loaded once at install from the bundled `locales` folder in the user's language.
 //!
 //! T-28-04 / T-94-23 / T-94-24: nothing here formats an argument into a log line or an error.
@@ -80,27 +80,27 @@ impl HumbleLog for ShellHumbleLog {
     }
 }
 
-/// One way the shell reaches the operator or the sidecar, as a plain function so a test can record
+/// One way the shell reaches the operator or takes an op's frame, as a plain function so a test can record
 /// what the [`ShellHumbleUi`] did without an `AppHandle`.
 type NotifySink = Box<dyn Fn(&str, &str) + Send + Sync>;
-type SidecarSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
+type FrameSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
 
 /// The shell's [`HumbleUi`] (D-20): what a Humble op says to the operator and to the sign-in owner.
 ///
 /// - `notify` is the OS notification through `notification_show::show_notification`, the one delivery
 ///   path `Notification.show()`, the steampoll host and the engine share, with the title and body
 ///   unchanged.
-/// - `send_to_sidecar` hands a `send` frame to `engine_dispatch::send_frame_to_sidecar`: the sign-in
+/// - `send_to_sidecar` hands a `send` frame to `engine_dispatch::observe_shell_frame`: the sign-in
 ///   owner observes it, or it is dropped.
 ///
 /// Nothing here logs a title, a body or an argument (a title can carry a game name).
 pub(crate) struct ShellHumbleUi {
     notify: NotifySink,
-    sidecar: SidecarSink,
+    frames: FrameSink,
 }
 
 impl ShellHumbleUi {
-    /// The production sinks over the app handle and the sidecar's state.
+    /// The production sinks over the app handle.
     pub(crate) fn for_app(app: &AppHandle) -> ShellHumbleUi {
         let notify_app = app.clone();
         ShellHumbleUi {
@@ -111,14 +111,14 @@ impl ShellHumbleUi {
                     shell_log("humble notification could not be shown");
                 }
             }),
-            sidecar: Box::new(engine_dispatch::send_frame_to_sidecar),
+            frames: Box::new(engine_dispatch::observe_shell_frame),
         }
     }
 
     /// A UI whose sinks are the given functions, for a test.
     #[cfg(test)]
-    pub(crate) fn with_sinks(notify: NotifySink, sidecar: SidecarSink) -> ShellHumbleUi {
-        ShellHumbleUi { notify, sidecar }
+    pub(crate) fn with_sinks(notify: NotifySink, frames: FrameSink) -> ShellHumbleUi {
+        ShellHumbleUi { notify, frames }
     }
 }
 
@@ -128,7 +128,7 @@ impl HumbleUi for ShellHumbleUi {
     }
 
     fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
-        (self.sidecar)(channel, args);
+        (self.frames)(channel, args);
     }
 }
 
@@ -630,22 +630,22 @@ mod tests {
             Box::new(move |channel, args| {
                 sent.lock()
                     .unwrap()
-                    .push(format!("sidecar {channel} {}", Value::Array(args)));
+                    .push(format!("frame {channel} {}", Value::Array(args)));
             }),
         );
         (ui, calls)
     }
 
     #[test]
-    fn the_shell_ui_passes_a_notification_and_a_sidecar_frame_to_its_sinks_unchanged() {
+    fn the_shell_ui_passes_a_notification_and_a_sign_in_frame_to_its_sinks_unchanged() {
         let (ui, calls) = recording_ui();
         ui.notify("Humble Bundle", "A key expires soon");
-        ui.send_to_sidecar("humbleKeysUpdated", vec![json!([{ "n": 1 }])]);
+        ui.send_to_sidecar("humbleSignInChanged", vec![json!({ "n": 1 })]);
         assert_eq!(
             *calls.lock().unwrap(),
             [
                 "notify Humble Bundle|A key expires soon",
-                "sidecar humbleKeysUpdated [[{\"n\":1}]]"
+                "frame humbleSignInChanged [{\"n\":1}]"
             ]
         );
     }

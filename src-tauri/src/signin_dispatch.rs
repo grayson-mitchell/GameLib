@@ -12,7 +12,7 @@
 //!   calls its op in process through the dispatcher that owns it, on a short-lived thread of its own (the crates' synchronous
 //!   entry points refuse a thread inside a runtime), and ends its run by the abort id `gamelib-signin` names (Humble and Steam
 //!   run no abortable child).
-//! - [`observe_frame`] is the tap in `engine_dispatch::send_frame_to_sidecar`: every sign-in frame Rust sends passes it. The GOG,
+//! - [`observe_frame`] is the tap in `engine_dispatch::observe_shell_frame`: every sign-in frame Rust sends passes it. The GOG,
 //!   Amazon, Humble and Steam frames are always consumed (the sidecar has no schema or listener for them: since 92.3-14 for the
 //!   first three, since 98.3-14 for Steam's, whose only listener dropped TypeScript leases that no TypeScript takes any more; a
 //!   forwarded one would be refused as `no_schema`, 92.3 WR-01). While the owner is inactive (or not built) nothing is recorded: the first pass at [`activate`] re-derives the
@@ -843,7 +843,7 @@ pub(crate) fn observe_connectivity(status: &str) {
     }
 }
 
-/// The tap `engine_dispatch::send_frame_to_sidecar` hands every frame to. Answers whether the owner left the frame unconsumed, and
+/// The tap `engine_dispatch::observe_shell_frame` hands every frame to. Answers whether the owner left the frame unconsumed, and
 /// an unconsumed frame is dropped. With no owner yet, as with an inactive one, nothing is recorded and the GOG, Amazon, Humble and
 /// Steam frames are consumed all the same.
 pub(crate) fn observe_frame(channel: &str, args: &[Value]) -> Forward {
@@ -1349,7 +1349,7 @@ pub(crate) mod tests {
     }
 
     /// An owner switched on without a pass (92.3-15): the proof seam for a test that drives a real Rust op into the tap, as
-    /// `engine_dispatch::send_frame_to_sidecar` does, and reads what `getSignInProbeOutcomes` answers.
+    /// `engine_dispatch::observe_shell_frame` does, and reads what `getSignInProbeOutcomes` answers.
     pub(crate) struct ActiveTap {
         owner: SignInOwner,
     }

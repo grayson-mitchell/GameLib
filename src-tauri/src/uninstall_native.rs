@@ -109,8 +109,6 @@ pub(crate) trait UninstallShell: Send + Sync {
     fn next_notice_seq(&self) -> u64;
     /// Shows an OS notification.
     fn notify(&self, title: &str, body: &str);
-    /// Sends one frame to the sidecar, if there is one.
-    fn send_sidecar(&self, channel: &str, args: Vec<Value>);
 }
 
 /// Everything an uninstall reads before it deletes anything, and the sinks it answers through.
@@ -544,18 +542,8 @@ impl UninstallPorts for ProdPorts<'_> {
         )
     }
 
-    // The removal's eviction (`safety_dispatch`) has dropped the shell's own copy of the document. The sidecar's mirror
-    // still holds it and would go on serving it, so it is told to forget the store.
-    fn drop_settings_doc(&self, _path: &str) {
-        self.env.shell.send_sidecar(
-            STORE_MIRROR_EVENT_CHANNEL,
-            vec![json!({
-                "store": format!("GamesConfig/{}", self.app_name()),
-                "rev": 0,
-                "op": "dropped",
-            })],
-        );
-    }
+    // The removal's eviction (`safety_dispatch`) has already dropped the shell's copy of the document, the only one there is.
+    fn drop_settings_doc(&self, _path: &str) {}
 
     // The shell holds no per-game settings object: every read goes to the store host, which the eviction cleared.
     fn forget_game_config(&self, _app_name: &str) {}
@@ -782,12 +770,6 @@ impl UninstallShell for ProdShell {
             (None, None) => {}
         }
     }
-
-    fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
-        if let Some(ui) = &self.engine.ui {
-            ui.send_to_sidecar(channel, args);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -965,10 +947,6 @@ mod tests {
 
         fn notify(&self, title: &str, body: &str) {
             self.record("notify", json!([title, body]));
-        }
-
-        fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
-            self.record("sidecar", json!([channel, args]));
         }
     }
 
@@ -1243,7 +1221,6 @@ mod tests {
         assert!(rig.shell.called("legendary_uninstall").is_empty());
         assert!(prefix.join("drive_c/save.dat").is_file());
         assert!(rig.root().join("GamesConfig/l1.json").is_file());
-        assert!(rig.shell.called("sidecar").is_empty());
     }
 
     #[test]
@@ -1315,14 +1292,6 @@ mod tests {
         assert!(!fixes.join("l1-epic.json").exists());
         assert!(fixes.join("l1-gog.json").is_file());
         assert_eq!(rig.statuses(), ["uninstalling", "done"]);
-        // The sidecar's mirror is told to forget the removed document, in the shape its channel schema takes.
-        assert_eq!(
-            rig.shell.called("sidecar"),
-            [json!([
-                "storeMirrorEvent",
-                [{ "store": "GamesConfig/l1", "rev": 0, "op": "dropped" }]
-            ])]
-        );
     }
 
     #[test]
