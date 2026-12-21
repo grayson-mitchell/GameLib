@@ -96,3 +96,12 @@ Updated by 98-13 (2026-12-18).
   live gate in 98.5.
 - **Phase 99:** check 4 (the finished list survives an upgrade) went to `2026-12-17-phase-99-finished-list-survives-an-upgrade.md` in
   98-02 (D-12).
+
+## Closed 2026-12-21 (Phase 98.3, plan 98.3-16): re-homed
+
+The live checks above (checks 1, 2, 3, 5 and 6, the "Also check" items and the cancel dialog) are items 1 to 3 of
+`.planning/phases/98.3-shell-cutover-bridge-install-and-maintenance-orchestrator/98.3-UAT.md`, awaiting the Phase 98.5 live
+gate. Check 4 stays with `2026-12-17-phase-99-finished-list-survives-an-upgrade.md`. The code the todo lists for 98 is done:
+the bridge hand-off, both frames, the `downloads_run_settled` op and the fourteen orphaned channels are deleted
+(98.3-07, 98.3-15), and the queue's 32-bit offer is the shell's (98.3-11, 98.3-12).
+

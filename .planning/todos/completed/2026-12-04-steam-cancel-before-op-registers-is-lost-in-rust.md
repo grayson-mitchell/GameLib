@@ -47,3 +47,12 @@ The remaining window is the TS bridge update and verify callers, until Phase 98 
 `src/backend/storeManagers/steam/bridgeMaintenanceDriver.ts` (`updateBridge.ts` and `verifyBridge.ts` above no longer
 exist). This includes an update the queue has already handed off to the TS. The bridge install driver sends its
 `steaminstall_cancel` through the same one-shot listener in `installFlight.ts`, so it has the same shape.
+
+## Closed 2026-12-21 (Phase 98.3, plan 98.3-16)
+
+Closed. The remaining window was the TypeScript bridge update and verify callers and the bridge install driver's one-shot
+`steaminstall_cancel` listener. 98.3 removed all of them: the bridge runs (install, update, Verify) are Rust's
+`gamelib_steambridge::orchestrate`, which owns the run's cancel token before its first op (98.3-02's test "a cancel before
+the first op is not lost"), and no TypeScript sends `steaminstall_cancel` any more (98.3-13 deleted the install driver, the
+flight and the maintenance driver; 98.3-15 retired the wire). The Option A, B and C choice is moot.
+
