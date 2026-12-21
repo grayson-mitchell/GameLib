@@ -227,7 +227,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — planned (25 plans)
 - [x] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — complete 2026-12-21 (16 plans; live checks wait for the 98.5 gate)
 - [x] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — complete 2026-12-21 (13 plans; live checks wait for the 98.5 gate)
-- [ ] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — not planned
+- [ ] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — planned (13 plans)
 - [ ] **Phase 99: Sidecar deletion** — not planned
 - [ ] **Phase 100: Game page without the ⋮ menu**
 - [ ] **Phase 101: Steam Verify & Move install**
@@ -3266,10 +3266,32 @@ Plans:
   4. `protocol.ts`, `quitHandler`, the TS boot sequence, `processGuards` and all remaining `sidecar/` registrations are replaced or deleted, with unreachable leftovers (`legacyZoomDataCleanup`, `devEpicCookieSweep`, `nativeImageShim`) deleted
   5. The single operator live gate (D-11, D-12) passes on the final tree
 
-**Plans:** 0 plans
+**Plans:** 13 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98.5 to break down)
+- Wave 1
+  - [ ] 98.5-01-PLAN.md — Sidecar spawn off: relay fails closed, exit stage cut, no-spawn pin, dead Rust cascade, shell plugin removed
+  - [ ] 98.5-02-PLAN.md — frontendReady waits (bounded) for the dialog listener (98.4 warning 2)
+- Wave 2
+  - [ ] 98.5-03-PLAN.md — TS source gates and the dev script follow the spawn-free shell
+  - [ ] 98.5-04-PLAN.md — Dev vault compiled out of release builds, proved by a release-binary needle check (RET-04)
+- Wave 3
+  - [ ] 98.5-05-PLAN.md — Rust frames nobody reads deleted; the sign-in seam renamed; orphaned crate items deleted
+- Wave 4
+  - [ ] 98.5-06-PLAN.md — Stub entry, census, and the TS backend deleted down to its survivors
+- Wave 5
+  - [ ] 98.5-07-PLAN.md — rustInvoke contract retired on both sides
+- Wave 6
+  - [ ] 98.5-08-PLAN.md — Absence test; every jest gate and ratchet reconciled to the smaller tree
+- Wave 7
+  - [ ] 98.5-09-PLAN.md — Close-out: one local packaged build needle-checked, full suite and ratchets once, leftovers todo closed
+  - [ ] 98.5-10-PLAN.md — Live gate contract authored (consolidated checklist, capture helper, seven-test review, Phase 99 todos)
+- Wave 8
+  - [ ] 98.5-11-PLAN.md — Live gate run 1 (blocking human)
+- Wave 9
+  - [ ] 98.5-12-PLAN.md — Live gate run 2, packaged app and desk review (blocking human)
+- Wave 10
+  - [ ] 98.5-13-PLAN.md — Gate results written back into the 98-family UAT and verification files
 
 ### Phase 99: Sidecar deletion
 
