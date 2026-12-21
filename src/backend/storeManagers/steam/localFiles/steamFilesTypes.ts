@@ -35,7 +35,7 @@ interface AcfDepot {
   dlcAppId: string | null
 }
 
-export interface AcfRecord {
+interface AcfRecord {
   appid: string | null
   name: string | null
   installdir: string | null
@@ -54,14 +54,14 @@ export interface AcfRecord {
   installedDepots: AcfDepot[]
 }
 
-export interface AcfReadResult {
+interface AcfReadResult {
   exists: boolean
   parsed: boolean
   readError: string | null
   record: AcfRecord | null
 }
 
-export interface ScannedAcf {
+interface ScannedAcf {
   steamappsDir: string
   fileName: string
   record: AcfRecord
@@ -85,7 +85,7 @@ interface FindAcfResult {
   record: AcfRecord | null
 }
 
-export interface LibraryFoldersResult {
+interface LibraryFoldersResult {
   exists: boolean
   parsed: boolean
   readError: string | null

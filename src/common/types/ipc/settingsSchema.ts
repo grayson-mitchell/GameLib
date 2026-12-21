@@ -8,7 +8,7 @@
  */
 import { z } from 'zod'
 
-import type { AppSettings, LaunchOption, WineInstallation } from '../../types'
+import type { LaunchOption, WineInstallation } from '../../types'
 
 import { nonEmptyString, wineInstallationArg } from './schemaTypes'
 
@@ -52,7 +52,7 @@ const dlcLaunchOption = z.strictObject({
 })
 
 // z.union, not discriminatedUnion: the base arm's `type` is optional.
-export const launchOptionSchema = z.union([
+const launchOptionSchema = z.union([
   baseLaunchOption,
   altExeLaunchOption,
   dlcLaunchOption
@@ -73,7 +73,7 @@ const gamescopeSchema = z.strictObject({
   additionalOptions: prose()
 })
 
-export const gameSettingsShape = {
+const gameSettingsShape = {
   autoInstallDxvk: z.boolean(),
   autoInstallVkd3d: z.boolean(),
   autoInstallDxvkNvapi: z.boolean(),
@@ -196,8 +196,3 @@ export const appSettingsShape = {
 
 export const gameSettingsSchema = z.strictObject(gameSettingsShape)
 export const appSettingsSchema = z.strictObject(appSettingsShape)
-
-/** Every key of AppSettings; the parity test proves the tuple covers `keyof AppSettings`. */
-export const settingKey = z.enum(
-  Object.keys(appSettingsShape) as [keyof AppSettings, ...(keyof AppSettings)[]]
-)

@@ -194,7 +194,7 @@ describe('Block D: structural containment gate -- gates BOTH the load-bearing os
 // true today, hand-maintained, and previously UNENFORCED: nothing failed if
 // a `meta` or `preload` suite started importing `backend/logger` tomorrow.
 // This block enforces that assumption AT DEPTH 1: if a
-// frontend/common/preload/meta test file ever imports one of the four
+// frontend/common/preload/meta test file ever imports one of the
 // containment-relevant module specifiers below DIRECTLY, it would run WITHOUT
 // the containment `setupFiles` entry (that entry is registered on the Backend
 // jest project only), reopening the destruction path in a project nobody is
@@ -231,9 +231,9 @@ describe('Block D: structural containment gate -- gates BOTH the load-bearing os
  * `jest.setupContainment.ts` exists to contain (`os.homedir()` /
  * `resolveAppDataDir()`). */
 const CONTAINMENT_MODULE_SPECIFIERS = [
-  'backend/logger',
-  'backend/constants/paths',
-  'backend/sidecar/pathShim'
+  // 98.5-11 (2026-12-22): `backend/constants/paths` and `backend/sidecar/pathShim` are deleted with the sidecar
+  // backend; the logger is the one module left that reaches the home directory.
+  'backend/logger'
 ]
 
 /**
@@ -367,12 +367,9 @@ describe('Block E: cross-project containment scope gate (plan 34.2-29, CR-02 sec
     expect(importsContainmentModule(synthetic, 'backend/logger')).toBe(false)
   })
 
-  it('self-test: a relative-form import (../../../backend/constants/paths) is detected the same as the bare form', () => {
-    const synthetic =
-      "import { appFolder } from '../../../backend/constants/paths'\n"
-    expect(importsContainmentModule(synthetic, 'backend/constants/paths')).toBe(
-      true
-    )
+  it('self-test: a relative-form import (../../../backend/logger) is detected the same as the bare form', () => {
+    const synthetic = "import { logInfo } from '../../../backend/logger'\n"
+    expect(importsContainmentModule(synthetic, 'backend/logger')).toBe(true)
   })
 })
 

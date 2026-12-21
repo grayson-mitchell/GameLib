@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/sidecar/__tests__/devSecretVault.test.ts": 2
-  }
-}

@@ -13,6 +13,9 @@
  * pass) and copies its `extractBracedBlock` brace-matcher, but is authored as a new
  * sibling rather than appended to that 2600+ line file.
  *
+ * 98.5-11 (2026-12-22): the two pins that read `sidecar/bootstrap.ts` (no TS quit handler, no TS presence delete) went
+ * with that file; the Rust halves stay.
+ *
  * Also carries a raw-source (unstripped) gate: the target of that one assertion IS a
  * comment, so stripping it away would make the assertion trivially vacuous instead.
  *
@@ -26,8 +29,7 @@ import { join } from 'node:path'
 
 import {
   stripSourceComments,
-  stripTrailingLineComment,
-  stripTrailingLineCommentTs
+  stripTrailingLineComment
 } from '../testUtils/stripSourceComments'
 
 const CARGO_TOML_PATH = join(
@@ -215,34 +217,7 @@ describe('Layer A -- comet registration on the process runner teardown registry 
   })
 })
 
-describe("The quit is Rust's: no TypeScript quit handler is built (98.4-06, was 88.2-19, D-27)", () => {
-  /** A TypeScript source with comments and whole-line comments stripped, so prose that names a token is not a use of it. */
-  const strip = (relative: string) =>
-    stripSourceComments(readFileSync(join(__dirname, '..', relative), 'utf-8'))
-      .split('\n')
-      .filter((line) => !line.trim().startsWith('//'))
-      .map(stripTrailingLineCommentTs)
-      .join('\n')
-
-  test('quitHandler.ts is deleted and bootstrap builds no quit handler, quit service or quit deps', () => {
-    expect(() =>
-      readFileSync(join(__dirname, '..', 'quitHandler.ts'), 'utf-8')
-    ).toThrow(/ENOENT/)
-    const code = strip('sidecar/bootstrap.ts')
-    for (const gone of [
-      'createQuitHandler',
-      'quitHandler',
-      'state.services.quit',
-      'trackedKillAll',
-      'gamesRunning',
-      'gamesList',
-      'steambridgeHelperHosting',
-      'parseHelperHostingReply'
-    ]) {
-      expect(code).not.toContain(gone)
-    }
-  })
-
+describe("The quit is Rust's (98.4-06, was 88.2-19, D-27)", () => {
   test("the Rust quit reads the running games, the download queue and the bridge host in process and kills through the launch crate's own route", () => {
     // `quit_native.rs`'s `DispatchQuitReads` calls the same dispatch functions the sidecar's quit reached over the bridge.
     const rust = stripSourceComments(
@@ -277,21 +252,6 @@ describe("The GOG presence delete at quit is Rust's exit drain (92.1-11, D-17)",
     )
     // A drain that ends after the children stage began would delete after the helpers were signalled.
     expect(call).toBeLessThan(body.indexOf('let children = |grace'))
-  })
-
-  test('bootstrap has no deletePresence dep and no longer imports the GOG presence module (the TS quit teardown is deleted, 98.4-06)', () => {
-    const strip = (relative: string) =>
-      stripSourceComments(
-        readFileSync(join(__dirname, '..', relative), 'utf-8')
-      )
-        .split('\n')
-        .filter((line) => !line.trim().startsWith('//'))
-        .map(stripTrailingLineCommentTs)
-        .join('\n')
-    const bootstrap = strip('sidecar/bootstrap.ts')
-    expect(bootstrap).not.toMatch(/deletePresence/)
-    expect(bootstrap).not.toMatch(/storeManagers\/gog\/presence'/)
-    expect(bootstrap).not.toMatch(/gogPresenceDeps/)
   })
 })
 

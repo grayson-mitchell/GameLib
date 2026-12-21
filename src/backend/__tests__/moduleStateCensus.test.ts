@@ -30,11 +30,9 @@ const ceilings = require('../../../meta/backendDiCeilings.cjs') as {
  * boot entry keeps its one-shot latch. Growth in a listed file fails the same as a new file.
  */
 const SANCTIONED: Readonly<Record<string, number>> = Object.freeze({
-  'src/backend/process/runner.ts': 0,
-  'src/backend/logger/index.ts': 2,
-  // 92.3-19: the Humble signed-in view (`humbleshortcuts/humbleSignIn.ts`, 94-29) is deleted with the TypeScript sign-in probe pass, so its
-  // one sanctioned process-lifetime boolean is gone and this list is two files.
-  'src/backend/sidecar/bootstrap.ts': 1
+  // 98.5-11 (2026-12-22): the runner and the sidecar boot entry are deleted with the sidecar backend; the logger is the one
+  // file left with process-lifetime state.
+  'src/backend/logger/index.ts': 2
 })
 
 /** Pure: every way `found` (file -> site count) departs from `sanctioned`. */
@@ -133,7 +131,9 @@ function violations(
 // 98.4-06 (2026-12-21): 178 -> 175, `quitHandler.ts`, `bridgeShims.ts` and `bridgeReplies.ts` are deleted; measured 175.
 // 148 -> 144 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `testShellState.ts` are deleted; measured 144.
 // 144 -> 139 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; measured 139.
-const BACKEND_FILES_FLOOR = 134 // 139 -> 134 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 134); 175 -> 148 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 148)
+// 134 -> 9 at 98.5-11 (2026-12-22): the sidecar backend is deleted on purpose; the walk reads the logger's six files, the two
+// type and schema survivors and one fixture scanner (measured 10).
+const BACKEND_FILES_FLOOR = 9 // was 139 -> 134 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 134); 175 -> 148 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 148)
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -198,8 +198,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       throw new Error(`${bad.join('\n')}\nsites:\n${rows.join('\n')}`)
     }
     expect(current.moduleState).toEqual({
-      'src/backend/logger/index.ts': 2,
-      'src/backend/sidecar/bootstrap.ts': 1
+      'src/backend/logger/index.ts': 2
     })
   })
 
@@ -219,19 +218,16 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       ),
       expect.stringContaining(
         'src/backend/x.ts: 1 site(s), not a sanctioned file'
-      ),
+      )
+    ])
+    // A sanctioned file with fewer sites than sanctioned is reported too, so the list cannot stay stale.
+    expect(violations({}, SANCTIONED)).toEqual([
       expect.stringContaining(
-        'src/backend/sidecar/bootstrap.ts: 0 sites < sanctioned 1'
+        'src/backend/logger/index.ts: 0 sites < sanctioned 2'
       )
     ])
     expect(
-      violations(
-        {
-          'src/backend/logger/index.ts': 2,
-          'src/backend/sidecar/bootstrap.ts': 1
-        },
-        SANCTIONED
-      )
+      violations({ 'src/backend/logger/index.ts': 2 }, SANCTIONED)
     ).toEqual([])
   })
 

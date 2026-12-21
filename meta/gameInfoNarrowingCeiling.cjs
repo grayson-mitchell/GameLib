@@ -34,8 +34,9 @@ const ts = require('typescript')
 const REPO_ROOT = path.join(__dirname, '..')
 const DEFAULT_BASELINE = path.join(__dirname, 'gameInfoNarrowingBaseline.json')
 const SCAN_DIRS = ['src/frontend', 'src/backend', 'src/common']
-// 90 percent (rounded down) of the 783 files measured at 70-02.
-const DEFAULT_MIN_FILES = 704
+// 90 percent (rounded down) of the files measured. 783 at 70-02 (floor 704); 98.5-11 (2026-12-22): the Node sidecar
+// backend is deleted (98.5-09/98.5-10) and 584 files are scanned, floor 525.
+const DEFAULT_MIN_FILES = 525
 const CODE_EXT = new Set(['.ts', '.tsx'])
 const SKIP_DIRS = new Set([
   '__tests__',

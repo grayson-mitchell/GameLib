@@ -30,7 +30,9 @@ import type { StrippedFile } from 'backend/testUtils/infoPortGate'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-export const SCANNED_FILES_FLOOR = 800
+// 800 -> 600 at Phase 98.5 plan 98.5-11 (2026-12-22): 98.5-09 and 98.5-10 deleted the Node sidecar backend and the
+// rustInvoke contract with their tests, about 400 files; the src/ and meta/ walk read 750 afterwards.
+export const SCANNED_FILES_FLOOR = 600
 export const RUST_FILES_FLOOR = 40
 // 400 -> 380 at the merge of main into phase/95 (2026-12-11): the Phase 91.2 Epic TypeScript deletion and the Phase
 // 95-96.2 bridge deletions together left the engineWine survivors walk reading 390 production backend files.
@@ -98,7 +100,9 @@ export const RUST_FILES_FLOOR = 40
 // 98.4-09 (2026-12-21): 154 -> 150, `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `launchrust/funnel.ts` are deleted; measured 150.
 // 150 -> 145 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam, its install and the user agent helper are deleted; measured 145; 145 -> 144 the same day, `testUtils/ipcViews.ts` (only the deleted capture test imported it) goes too; measured 144.
 // 144 -> 140 at 98.4-11 (2026-12-21): the releases fetch, the wine releases listener, the wine manager shim and the Epic sign-in shim are deleted; measured 140.
-export const BACKEND_FILES_FLOOR = 140
+// 140 -> 20 at Phase 98.5 plan 98.5-11 (2026-12-22): 98.5-09 cut src/backend to the census KEEP list (29 code files,
+// see meta/__tests__/sidecarBackendAbsent.test.ts, which pins the exact set); this walk reads 27 of them.
+export const BACKEND_FILES_FLOOR = 20
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

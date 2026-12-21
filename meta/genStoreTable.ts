@@ -3,8 +3,8 @@
  *
  * One table names every persisted store, for both sides: `src/common/types/ipc/storeTable.json` is read
  * by the Rust `gamelib-store` crate (`include_str!`) and by the TS drift test. It is built from the
- * registrations the TS stack makes (`registeredStores.json`, the fixture `storeKinds.test.ts` keeps
- * current) plus the rows no TS construction reaches, so a store added on either side without the other
+ * registrations the TS stack made (`registeredStores.json`) plus the rows no TS construction reached, and
+ * `storeKinds.test.ts` holds every renderer mirror to a row, so a mirror added without a row
  * fails a test instead of silently missing its migration or its read-only handling.
  *
  * The file is `{ generatedBy, chainVersions, rows }`. `chainVersions` maps every chain key that moves a

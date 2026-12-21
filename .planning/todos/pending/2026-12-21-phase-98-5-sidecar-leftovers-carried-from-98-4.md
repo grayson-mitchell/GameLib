@@ -21,25 +21,27 @@ sidecar boot, so these go with it. Nothing here is a defect today; losing the li
 
 ## Delete together with the sidecar boot (98.5)
 
-- `src/backend/downloads/queueClient.ts` (`createRustQueueClient`). Unreferenced in production, but it is the only TS sender of
-  `RUST_DOWNLOADS_ENQUEUE` and `RUST_DOWNLOADS_INFO`, so deleting it orphans both wires and turns
-  `rustInvokeOrphanCensus.test.ts` red until both wires go too (TS constant, zod entry, channel-list entry, Rust contract
-  entry, dispatch arm, `rpc_` wrapper). Also drop the `getQueueClient` member in `src/backend/services/types.ts` and
-  `src/backend/testUtils/testServices.ts`.
-- `src/backend/session/authTriggerShim.ts`, `steamsvcNoteAuthTrigger` and `RUST_STEAMSVC_NOTE_AUTH_TRIGGER`, the
-  `noteSteamAuthTrigger` service member and the steamUser `isLoggedIn` member. Nothing in production reads them; `bootstrap.ts`
-  builds each.
-- The `commandRunner` service (built by `bootstrap.ts`, read by nothing in production).
-- The rows 98.4-12 re-dated to 98.5, each now pointing at its surviving caller: the `utils/compatibility_layers.ts` twin,
-  `runnerKill`, `wineCommandRun`, `spawnAsyncRun` (engine wine schedule); `createRunnerAdapter`, `settleWineCommandResult`,
-  `createRunnerStreams`, `createSpawnAsync` (launch port-complete); `createSteamSessionShim`, `SteamSessionShim`,
-  `steamsvcNoteAuthTrigger`, `createAuthTriggerShim`, `noteSteamAuthTrigger` (steam services schedule); `configStore`,
-  `steam_metadata`, `settings/global`, `GamesConfig/*` (store-mirror schedule, with `82-STATE-OWNERSHIP.md`).
-- `src/backend/sidecar/rendererPathGuard.ts` is imported by `sidecar/openPolicy.ts`, which has no production caller (it is the
-  parity twin of Rust's policy, read by `testUtils/filesOracle/harness.ts` and its tests). Decide at 98.5 whether the twin
-  stays as an oracle; it is not a 98.4 row.
+Checked against the tree at 98.5-11 (2026-12-22):
+
+- [x] `createRustQueueClient` (`downloads/queueClient.ts`), the `getQueueClient` member and `testServices.ts`: deleted in
+  98.5-09; the TS side of `RUST_DOWNLOADS_ENQUEUE` / `RUST_DOWNLOADS_INFO` in 98.5-10; the Rust dispatch arms and wrapper
+  table in 98.5-02 (`rpc_downloads_enqueue` / `rpc_downloads_info` stay, they have native callers).
+- [x] `session/authTriggerShim.ts`, `noteSteamAuthTrigger` and the steamUser `isLoggedIn` member: deleted in 98.5-09; the
+  `RUST_STEAMSVC_NOTE_AUTH_TRIGGER` constant in 98.5-10; the Rust dispatch arm in 98.5-02
+  (`rpc_steamsvc_note_auth_trigger` stays, `game_native.rs` calls it).
+- [x] The `commandRunner` service and `sidecar/bootstrap.ts`, which built it: deleted in 98.5-09.
+- [x] Engine wine schedule rows (`utils/compatibility_layers.ts` twin, `runnerKill`, `wineCommandRun`, `spawnAsyncRun`):
+  subjects and schedule deleted in 98.5-09.
+- [x] Launch port-complete rows (`createRunnerAdapter`, `settleWineCommandResult`, `createRunnerStreams`,
+  `createSpawnAsync`): subjects deleted in 98.5-09, the rows in 98.5-09 / 98.5-11.
+- [x] Steam services schedule rows (`createSteamSessionShim`, `SteamSessionShim`, `steamsvcNoteAuthTrigger`,
+  `createAuthTriggerShim`, `noteSteamAuthTrigger`): subjects deleted in 98.5-09, the schedule's last test in 98.5-11.
+- [x] Store-mirror schedule rows (`configStore`, `steam_metadata`, `settings/global`, `GamesConfig/*`): the TS mirrors were
+  deleted in 98.5-09 and `storeMirrorSchedule.test.ts` in 98.5-11. `82-STATE-OWNERSHIP.md` stays as the record.
+- [x] `sidecar/rendererPathGuard.ts`, `sidecar/openPolicy.ts` and the oracle `testUtils/filesOracle/harness.ts`: deleted in
+  98.5-09 (the twin did not stay as an oracle; the Rust policy and its goldens remain).
 
 ## Also waiting for 98.5
 
-The 98.4 live checks are `98.4-UAT.md` (18 items, all `[pending]`), run at the 98.5 gate with the 98.0 to 98.3 ones (D-11).
+The 98.4 live checks are `98.4-UAT.md` (21 items, all `[pending]`), run at the 98.5 gate with the 98.0 to 98.3 ones (D-11).
 `sidecar_absent_proof.rs` holds the sidecar-absent claim for links, quit, sign-in capture and boot until then.

@@ -200,8 +200,6 @@ const STEAMGRID: SliceSpec = {
     'src/backend/steamgrid/utils.ts',
     'src/backend/steamgrid/secretStore.ts',
     'src/backend/steamgrid/secureKey.ts',
-    'src/backend/sidecar/steamgridSecretStore.ts',
-    'src/backend/sidecar/__tests__/steamgridSecretStore.test.ts',
     'src/backend/info/__tests__/oracle/steamgrid.oracle.test.ts'
   ],
   kept: [
@@ -231,18 +229,8 @@ const STEAMGRID_CHANNELS = [
 ]
 
 /**
- * `steamGridSecrets` is gone from every owner and consumer. Three files still name an inert
- * `steamGridSecrets?: undefined` member, because `sidecar/handlers.ts` (a file another session had
- * uncommitted edits in when 86-15 ran) still passes it on. The exception is exactly those three paths
- * and can only shrink: delete the member, the handlers.ts line and the enrichment deps member, then
- * empty this list.
+ * `steamGridSecrets` is gone from every owner and consumer (the last inert members went with the sidecar backend).
  */
-const STEAMGRID_SECRETS_EXEMPT = [
-  'src/backend/services/types.ts',
-  'src/backend/sidecar/enrichmentFlowRegistration.ts',
-  'src/backend/sidecar/handlers.ts'
-]
-
 describe('steamgridPortComplete', () => {
   runSlice(STEAMGRID)
 
@@ -271,22 +259,12 @@ describe('steamgridPortComplete', () => {
     expect(hits).toEqual([])
   })
 
-  it('steamGridSecrets is named only in the three files that still carry the inert member', () => {
+  it('no file under src/backend names steamGridSecrets', () => {
     const hits = findIdentifiers(
       tsWalk.files.filter((f) => f.path.startsWith('src/backend/')),
       ['steamGridSecrets']
     ).map((h) => h.slice(0, h.indexOf(': ')))
-    expect(hits.filter((p) => !STEAMGRID_SECRETS_EXEMPT.includes(p))).toEqual(
-      []
-    )
-  })
-
-  it("the dev vault's TS slot set no longer holds steamGridDbApiKey (Rust owns that slot)", () => {
-    const vault = tsWalk.files.find(
-      (f) => f.path === 'src/backend/sidecar/devSecretVault.ts'
-    )
-    expect(vault).toBeDefined()
-    expect(vault?.code).not.toContain('steamGridDbApiKey')
+    expect(hits).toEqual([])
   })
 
   it('the migration is wired in Rust at boot and the TS one is gone', () => {
@@ -320,7 +298,6 @@ const STORE_SEARCH: SliceSpec = {
     'src/backend/storeSearch/handlers.ts',
     'src/backend/storeSearch/stores.ts',
     'src/backend/storeSearch',
-    'src/backend/sidecar/itadSecretStore.ts',
     'src/backend/info/__tests__/oracle/storeSearch.oracle.test.ts'
   ],
   kept: [
@@ -350,18 +327,8 @@ const STORE_SEARCH_CHANNELS = [
 ]
 
 /**
- * `itadSecrets` is gone from every owner and consumer. Three files still name an inert
- * `itadSecrets?: undefined` member, because `sidecar/handlers.ts` (a file another session had uncommitted
- * edits in when 86-17 ran) still passes it on. The exception is exactly those three paths and can only
- * shrink: delete the member, the handlers.ts line and the enrichment deps member, then empty this list
- * (together with `STEAMGRID_SECRETS_EXEMPT`; OWED once handlers.ts is clean).
+ * `itadSecrets` is gone from every owner and consumer (the last inert members went with the sidecar backend).
  */
-const ITAD_SECRETS_EXEMPT = [
-  'src/backend/services/types.ts',
-  'src/backend/sidecar/enrichmentFlowRegistration.ts',
-  'src/backend/sidecar/handlers.ts'
-]
-
 describe('storeSearchPortComplete', () => {
   runSlice(STORE_SEARCH)
 
@@ -381,20 +348,12 @@ describe('storeSearchPortComplete', () => {
     expect(findIdentifiers(tsWalk.files, ['__ITAD_API_KEY__'])).toEqual([])
   })
 
-  it('itadSecrets is named only in the three files that still carry the inert member', () => {
+  it('no file under src/backend names itadSecrets', () => {
     const hits = findIdentifiers(
       tsWalk.files.filter((f) => f.path.startsWith('src/backend/')),
       ['itadSecrets']
     ).map((h) => h.slice(0, h.indexOf(': ')))
-    expect(hits.filter((p) => !ITAD_SECRETS_EXEMPT.includes(p))).toEqual([])
-  })
-
-  it("the dev vault's TS slot set no longer holds itadApiKey (Rust owns that slot)", () => {
-    const vault = tsWalk.files.find(
-      (f) => f.path === 'src/backend/sidecar/devSecretVault.ts'
-    )
-    expect(vault).toBeDefined()
-    expect(vault?.code).not.toContain('itadApiKey')
+    expect(hits).toEqual([])
   })
 
   it('the two cache rows keep their cache kind and renderer names after the TS stores went (EXTRA_ROWS)', () => {
@@ -769,12 +728,7 @@ describe('crossoverPortComplete', () => {
     ).toEqual([])
   })
 
-  it('the AppRuntime carries no crossover member and the store table keeps the cache row', () => {
-    const runtime = tsWalk.files.find(
-      (f) => f.path === 'src/backend/appRuntime.ts'
-    )
-    expect(runtime).toBeDefined()
-    expect(runtime?.code).not.toMatch(/crossover/i)
+  it('the store table keeps the crossover cache row', () => {
     const row = storeTable.rows.find(
       (r) => r.key === 'store_cache/crossover_index'
     )

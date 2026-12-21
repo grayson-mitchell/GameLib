@@ -3,11 +3,11 @@
  * trigger, client setup and configure gate live only in Rust (`crates/gamelib-steamsvc`, driven through `steamsvc_*`
  * rustInvoke channels). Fails if a deleted TS file comes back, if a forbidden symbol reappears in non-test source, if a
  * rustInvoke channel that carried session policy or a token (P-11) is registered again, or if a kept path (the crate, its
- * golden manifests, the scheduled shim layer) goes missing.
+ * golden manifests) goes missing.
  *
  * The shape is `steamCmPortComplete.test.ts`'s (Phase 79): DELETED, `spec()`, FORBIDDEN, KEPT, SELF, a scan floor and a
- * planted empty walk that fails (82 D-05). The scheduled shim layer under `steam/session/` is not forbidden: it is the
- * thin TS the later phases call until their own slice ports, and `steamServicesShimSchedule.test.ts` owns its rows.
+ * planted empty walk that fails (82 D-05). 98.5-11 (2026-12-22): the scheduled TS shim layer under `steam/session/` and its
+ * schedule are deleted with the sidecar backend.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
@@ -44,7 +44,6 @@ const DELETED = [
   `${STEAM}/library/refresh.ts`,
   `${STEAM}/library/rustRefresh.ts`,
   `${STEAM}/library/macSteamPathFlag.ts`,
-  'src/backend/sidecar/steamCmConfigGate.ts',
   // 98.3-14 (2026-12-21): the lease side of the session shim and the two Steam sign-in frame listeners.
   `${STEAM}/session/signInFrames.ts`,
   `${STEAM}/session/leaseClient.ts`,
@@ -152,12 +151,8 @@ const KEPT = [
   'src-tauri/crates/gamelib-steamcm/tests/fixtures/expected.json',
   'src-tauri/crates/gamelib-steamcm/tests/fixtures/rust-results.json',
   'src-tauri/crates/gamelib-steamcm-cli/Cargo.toml',
-  'meta/gamelibSteamcmCli.ts',
+  'meta/gamelibSteamcmCli.ts'
   // The scheduled shim layer (D-07) and the types the survivors still use: each is a row in steamServicesShimSchedule.
-  `${STEAM}/session/sessionShim.ts`,
-  `${STEAM}/session/steamsvcShims.ts`,
-  `${STEAM}/session/authTriggerShim.ts`,
-  'src/backend/sidecar/tokenStoreTypes.ts'
 ]
 
 // This file names every forbidden symbol by design.
@@ -216,7 +211,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 98.3-16 (2026-12-21): 1008 -> 999, five non-test files are deleted (the carry-forward dead bridge and ACF TypeScript); measured 999.
 // 971 -> 965 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 965.
 // 965 -> 957 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; `testUtils/ipcViews.ts`, the helper only the deleted capture test imported, goes too; measured 957.
-const SCANNED_FILES_FLOOR = 951 // 957 -> 951 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 951); // 999 -> 971 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 971)
+// 951 -> 700 at 98.5-11 (2026-12-22): the sidecar backend and the rustInvoke contract are deleted; the walk read 774.
+const SCANNED_FILES_FLOOR = 700 // 957 -> 951 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 951); // 999 -> 971 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 971)
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

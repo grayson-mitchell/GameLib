@@ -67,8 +67,7 @@ const SPEC: SliceSpec = {
       `${GOLDEN}/${family}/deltas.json`
     ]),
     `${GOLDEN}/uninstall/MANIFEST.json`,
-    `${CRATE}/tests/uninstall_safety.rs`,
-    'src/backend/storeManagers/sideload/stores.ts'
+    `${CRATE}/tests/uninstall_safety.rs`
     // 98.3-10 (2026-12-21): `sideloadrust/` left this list; its one shim went with the router's stop().
   ],
   forbiddenIdentifiers: ['SideloadLibraryManager', 'SideloadGame'],

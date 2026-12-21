@@ -39,7 +39,7 @@
  * pins that; the 66.3 zero flip and code review cover it. `containerCallResidual()`
  * is that pin: it lists every top-level `const x = create*()/make*()/build*()` or
  * `*Registry/*Cache/*Queue/*Emitter/*Map/*Set()` call in non-test src/backend. It never
- * feeds census() counts. It is empty (asserted by the 66.3 end-state block in diPhaseGates).
+ * feeds census() counts. It was empty at the 66.3 end state.
  *
  * Baselines live in sharded files meta/backendDiCeilings/*.json (any name),
  * so parallel plans each own a shard. A path may appear in only one shard per
@@ -178,8 +178,11 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 98.4-09 (2026-12-21): 148 -> 144, `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `testShellState.ts` are deleted; measured 144.
 // 144 -> 139 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam, its install and the user agent helper are deleted; measured 139.
 // 139 -> 134 at 98.4-11 (2026-12-21): `utils/releases.ts`, `sidecar/wineReleasesListener.ts`, `sidecar/appFolderStep.ts`, `enginewine/wineManager.ts` and `legendaryrust/auth.ts` are deleted; measured 134.
-const DEFAULT_MIN_BACKEND_FILES = 134
-const DEFAULT_MIN_SRC_FILES = 1637
+// 134 -> 10 and 1637 -> 1280 at 98.5-11 (2026-12-22): 98.5-09 deleted the Node sidecar backend (393 files) and 98.5-10 the
+// rustInvoke contract; measured, the census walk reads 10 non-test backend files and the src walk 1280. `process/runner.ts`
+// went with the backend, so no sanctioned child_process site is left. The floors track the tree the phase shrank.
+const DEFAULT_MIN_BACKEND_FILES = 10
+const DEFAULT_MIN_SRC_FILES = 1280
 
 const SECTIONS = ['childProcess', 'jestMock']
 const SHARD_KEYS = new Set([...SECTIONS, 'sanctioned'])

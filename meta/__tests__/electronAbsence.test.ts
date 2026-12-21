@@ -63,17 +63,9 @@
  * deleting keeps `content.split('\n')[i]` aligned with the ORIGINAL file's line `i + 1` for
  * every reported hit.
  *
- * ONE DOCUMENTED, SURGICAL EXCEPTION (not a file-level exclusion):
- * `src/backend/sidecar/__tests__/externalDynamicImportGate.test.ts` line 190 is the sole
- * non-comment, non-filename hit anywhere under `src/` at the time this gate was authored. It is
- * the "known-good control" fixture for THAT file's own Gate 3 (a `ts-morph`/TS-compiler-API AST
- * scan for forbidden dynamic `import('electron')`): a template-literal string containing
- * `import { app } from 'electron'` as fixture SOURCE TEXT handed to `ts.createSourceFile()`, not
- * a real import of this test file itself. Excluding the whole FILE would be too broad -- a real
- * `import ... from 'electron'` added anywhere else in that file must still be caught. Instead,
- * `TOLERATED_HITS` below allowlists this one exact (file, trimmed-line-content) pair. If that
- * fixture's content ever changes, the hit reappears here and must be re-added deliberately,
- * mirroring this repo's SHA256 re-pin convention for other gates.
+ * NO TOLERATED HIT: `TOLERATED_HITS` below is empty. It held one (file, trimmed-line) pair, the fixture line of the
+ * sidecar's dynamic-import gate; 98.5-11 (2026-12-22) deleted that gate with the sidecar, so any hit under `src/` now fails.
+ * A new entry would name one exact line, never a whole file.
  */
 
 import { readFileSync, readdirSync } from 'node:fs'
@@ -129,12 +121,7 @@ function collectTsFiles(root: string): string[] {
  * EXCEPTION" section. Keyed by the file's repo-relative path and the EXACT trimmed content of
  * the tolerated line, so any drift in that fixture's text un-tolerates it automatically.
  */
-const TOLERATED_HITS: Array<{ file: string; trimmedContent: string }> = [
-  {
-    file: 'src/backend/sidecar/__tests__/externalDynamicImportGate.test.ts',
-    trimmedContent: "import { app } from 'electron'"
-  }
-]
+const TOLERATED_HITS: Array<{ file: string; trimmedContent: string }> = []
 
 function isTolerated(file: string, content: string): boolean {
   const relPath = relative(join(__dirname, '..', '..'), file)
@@ -261,9 +248,9 @@ describe('D-03: electron package absence -- mechanized, mutation-proven gate', (
   it('vacuity control: a token that MUST survive under src/ is still found by the same scan mechanism', () => {
     // Without this control, a broken SRC_ROOT (typo, wrong join depth, CI working-directory
     // drift) or a broken collectTsFiles() would make every assertion above pass vacuously
-    // against an empty or near-empty file set. `backend/platform` is the module the whole
-    // migration this gate guards points AT, so it is guaranteed to appear widely.
-    const hits = findHits(/backend\/platform/)
+    // against an empty or near-empty file set. 98.5-11 (2026-12-22): `backend/platform`, the old
+    // control token, is deleted with the sidecar backend; `common/` imports appear widely.
+    const hits = findHits(/from 'common\//)
     expect(hits.length).toBeGreaterThan(0)
   })
 })

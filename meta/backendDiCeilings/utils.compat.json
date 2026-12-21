@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/utils/__tests__/compatibility_layers.test.ts": 1
-  }
-}

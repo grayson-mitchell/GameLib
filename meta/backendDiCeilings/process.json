@@ -1,9 +1,0 @@
-{
-  "sanctioned": {
-    "src/backend/process/runner.ts": {
-      "kind": "runner",
-      "childProcess": 1,
-      "reason": "D-11: the one module allowed to import child_process; every backend spawn goes through it"
-    }
-  }
-}

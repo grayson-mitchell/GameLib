@@ -189,15 +189,6 @@ const connectivityMirror = z.strictObject({
   epoch: z.string().min(1).max(128),
   seq: z.number().int().nonnegative()
 })
-/** The answer to `steamlib_snapshot`, validated by the boot pull before the mirror takes it. */
-export const steamLibrarySnapshotReply = z.strictObject({
-  rev: steamLibraryRev,
-  games: z.array(steamGameInfoSchema).max(steamLibraryMax),
-  syncedAt: steamLibraryCount.nullable(),
-  bridgeFailed: z.array(steamLibraryAppId).max(steamLibraryMax),
-  updates: z.array(steamUpdateState).max(steamLibraryMax)
-})
-
 // Phase 88.2 (88.2-15, D-02): output of a runner call that watches its stream, and the spawn of its child. The shell sends
 // them on the sidecar's stdin before the call's reply, so they reach the stream that asked in order; `seq` numbers a
 // stream's chunks from 0 and the stream table delivers by it. `chunk` is bounded by the largest read of a child (64 KiB)
@@ -243,21 +234,11 @@ const gogLibraryFrameBase = z.strictObject({
     .max(gogLibraryMax)
     .optional()
 })
-export const gogLibraryChanged = gogLibraryFrameBase.refine(
+const gogLibraryChanged = gogLibraryFrameBase.refine(
   ({ full, missingInstallFolders }) =>
     !full || missingInstallFolders !== undefined,
   'a full frame carries the missing install folders'
 )
-/**
- * The answer to `gog_library_snapshot`, validated by the boot pull before the mirror takes it: the frame's own member schemas,
- * so the two cannot drift, but strict and with `missingInstallFolders` required (a snapshot is the whole picture).
- */
-export const gogLibrarySnapshotReply = gogLibraryFrameBase
-  .pick({ rev: true, games: true, installed: true })
-  .extend({
-    missingInstallFolders: z.array(z.string().max(256)).max(gogLibraryMax)
-  })
-  .strict()
 // Phase 92.3 (92.3-01, D-14): what Rust's Amazon library state tells the sidecar's read-only mirror. Keep in lockstep with
 // `gamelib-nile` `mirror.rs` (`NileMirrorFrame::to_value`, `NileSnapshot::to_value`). A `nileLibraryChanged` frame is one library
 // `rev`: `entries` are whole library entries as a read answers them (the strict nile GameInfo schema, installed overlay included),
@@ -289,7 +270,7 @@ const nileLibraryFrameBase = z.strictObject({
     .max(nileLibraryMax),
   removed: z.array(z.string().max(256)).max(nileLibraryMax)
 })
-export const nileLibraryChanged = nileLibraryFrameBase.refine(
+const nileLibraryChanged = nileLibraryFrameBase.refine(
   ({ kind, entries, installed, removed }) =>
     kind === 'full'
       ? removed.length === 0
@@ -298,13 +279,6 @@ export const nileLibraryChanged = nileLibraryFrameBase.refine(
         : true,
   'a full frame has no removals and a removed frame has no entries'
 )
-/**
- * The answer to `nile_library_snapshot`, validated by the boot pull before the mirror takes it: the frame's own member schemas, so the
- * two cannot drift, but strict (a snapshot is the whole picture, so it has no `kind` or `removed`).
- */
-export const nileLibrarySnapshotReply = nileLibraryFrameBase
-  .pick({ rev: true, entries: true, installed: true })
-  .strict()
 const noArgs = z.tuple([])
 
 export const sidecarInternalInvokeArgs = {
@@ -344,8 +318,3 @@ export const sidecarInternalCallers = {
   gogLibraryChanged: 'shell',
   nileLibraryChanged: 'shell'
 } as const
-
-/** One `runnerOutput` frame, as validated off the wire. */
-export type RunnerOutputFrame = z.infer<typeof runnerOutputFrame>
-/** One `runnerSpawned` frame, as validated off the wire. */
-export type RunnerSpawnedFrame = z.infer<typeof runnerSpawnedFrame>
