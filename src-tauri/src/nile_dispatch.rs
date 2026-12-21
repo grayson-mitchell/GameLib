@@ -21,8 +21,7 @@
 //!
 //! **Ordering with the mirror (D-14).** An op that changes the library replies only after the mirror writer handed its frames to
 //! the sidecar ([`wait_for_mirror_frames`], bounded at [`MIRROR_REPLY_BOUND`]), so a reader that awaits the op and then reads the
-//! mirror sees the library after it. At the sidecar's READY line ([`on_sidecar_ready_nile`]) the shell queues one full
-//! `nileLibraryChanged` frame, because every frame sent before the sidecar existed was dropped.
+//! mirror sees the library after it.
 //!
 //! What the shell supplies and the crate never reads: the platform (`cfg!(target_os)`), the app folder, user-data folder and tools
 //! path (the launch context's engine paths, which are the ones `appPaths.ts` derives) and, per call, the runner host (the
@@ -249,21 +248,6 @@ pub(crate) fn rpc_nile_op(op: &'static str, args: &[Value]) -> Result<Value, Str
         launch_dispatch::runner_host,
         launch_dispatch::prepare_host,
     )
-}
-
-/// Sidecar READY (92.3-01, D-14): queues one full mirror frame at the library's current `rev`, because every frame sent before the
-/// sidecar existed was dropped. Does nothing without a context. Never blocks: the mirror's writer thread sends it, through the
-/// context's `EngineUi` (the shell's `ShellEngineUi`, whose `send_to_sidecar` writes the sidecar's stdin). The crate's writer logs
-/// `nile library mirror: full frame sent rev=<n> entries=<n>` when it hands the frame over.
-pub(crate) fn on_sidecar_ready_nile() {
-    on_sidecar_ready_nile_over(nile_ctx());
-}
-
-/// [`on_sidecar_ready_nile`] over a given context.
-pub(crate) fn on_sidecar_ready_nile_over(ctx: Option<&Arc<NileCtx>>) {
-    if let Some(ctx) = ctx {
-        gamelib_nile::mirror::resend_full(ctx);
-    }
 }
 
 /// The whole boot init, and then the sync, each must end inside this (shutdown contract rule 4: boot work is bounded). It is the
@@ -767,58 +751,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// READY asks for the whole picture again: exactly one `nileLibraryChanged` frame at the library's current `rev`, not one per
-    /// entry, through the context's real sidecar sink (a headless context only bumps `rev`).
-    #[test]
-    fn nile_dispatch_sidecar_ready_resends_one_full_mirror_frame_through_the_contexts_ui() {
-        let home = FakeHome::new("nile-shell-ready-");
-        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::new(RecordingLogSink::default());
-        let ctx = mirror_ctx(&home, &seen, &sink, || {});
-        seed_installed(&ctx, &["amzn1.adg.product.0001", "amzn1.adg.product.0002"]);
-        // Before the sidecar existed a library write sent a frame that went nowhere.
-        gamelib_nile::library::load::refresh_installed(&ctx);
-        assert!(gamelib_nile::mirror::wait_idle(
-            &ctx,
-            Duration::from_secs(5)
-        ));
-        let before = nile_frames(&seen).len();
-
-        on_sidecar_ready_nile_over(Some(&ctx));
-        assert!(gamelib_nile::mirror::wait_idle(
-            &ctx,
-            Duration::from_secs(5)
-        ));
-        let frames = nile_frames(&seen);
-        assert_eq!(frames.len(), before + 1, "one frame, not one per entry");
-        let frame = frames.last().unwrap();
-        assert_eq!(frame["kind"], json!("full"));
-        assert_eq!(frame["installed"].as_array().unwrap().len(), 2);
-        assert_eq!(
-            frame["rev"],
-            gamelib_nile::mirror::snapshot(&ctx).to_value()["rev"],
-            "a full frame at the library's current rev"
-        );
-        // The crate's writer logs the counts of the full frame it handed over.
-        assert!(
-            sink.lines
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|line| line.starts_with(gamelib_nile::mirror::FULL_FRAME_LOG)),
-            "the full frame line was not logged"
-        );
-    }
-
-    /// A READY before `install` (no context): nothing to resend and nothing to panic over.
-    #[test]
-    fn nile_dispatch_sidecar_ready_with_no_context_sends_nothing() {
-        on_sidecar_ready_nile_over(None);
-        // The process-wide context is unset in a unit test, so the production entry is the same no-op.
-        on_sidecar_ready_nile();
-        assert!(nile_ctx().is_none());
-    }
-
     /// The boot task reads nile's two files into the library (one mirror frame) and, signed out, the sync after it is a no-op that
     /// spawns nothing; it leaves no registrant behind.
     #[test]
@@ -901,21 +833,6 @@ pub(crate) mod tests {
         assert!(
             !nile_frames(&seen).is_empty(),
             "the boot's load queued a frame"
-        );
-        // The sidecar's READY then asks for the whole picture: the first full frame, at the rev the boot reached, is the one the
-        // crate's writer logs (`nile library mirror: full frame sent rev=<n> entries=<n>`).
-        on_sidecar_ready_nile_over(Some(&ctx));
-        assert!(gamelib_nile::mirror::wait_idle(
-            &ctx,
-            Duration::from_secs(5)
-        ));
-        assert!(
-            sink.lines
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|line| line.starts_with(gamelib_nile::mirror::FULL_FRAME_LOG)),
-            "the first full frame after the boot was not logged"
         );
         let budget = gamelib_core::shutdown::ExitBudget::DEFAULT.drain_budget();
         assert_eq!(

@@ -3009,7 +3009,7 @@ mod tests {
         }
     }
 
-    /// A router over `NativeCtx::for_tests` (no `SidecarState` anywhere) whose quit reads are `reads`.
+    /// A router over `NativeCtx::for_tests` (no process or pipe behind it) whose quit reads are `reads`.
     fn quit_router(
         answer: Value,
         reads: Option<Arc<dyn quit_native::QuitReads>>,

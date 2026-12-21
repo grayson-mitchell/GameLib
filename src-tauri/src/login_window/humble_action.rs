@@ -17,8 +17,7 @@
 //! `humble_action_open:redirected:<host>`: a sign-in redirect means the session is gone.
 //! The window closes on an explicit close, after `ACTION_IDLE_TTL` without a post, or when GameLib
 //! exits. Phase 94's Rust adapter calls `open_action_session` / `post_action` /
-//! `close_action_session` directly; the three `humble_action_*` rustInvoke channels expose the same
-//! three operations to TypeScript callers.
+//! `close_action_session` directly.
 //!
 //! RETURN CHANNEL. The in-page script reports through a `location.href` assignment to the
 //! non-resolvable `gamelib.invalid` host, which `on_navigation` cancels and reads (the same
@@ -118,9 +117,6 @@ pub(crate) struct ActionOpenRequest {
 /// What `open` returns.
 pub(crate) struct ActionOpened {
     pub(crate) session_id: String,
-    /// Where the page really landed, so a caller can tell a redirect to a login page from the
-    /// requested page.
-    pub(crate) landed_url: String,
 }
 
 pub(crate) enum ActionBody {
@@ -868,10 +864,7 @@ pub(crate) fn open_action_session(
     }
     spawn_action_idle_watch(label.clone());
     crate::shell_log("humble_action_open: page loaded, session open");
-    Ok(ActionOpened {
-        session_id: label,
-        landed_url,
-    })
+    Ok(ActionOpened { session_id: label })
 }
 
 /// Runs one POST in the session's page and waits for the result. A non-2xx status, Cloudflare's
@@ -926,30 +919,6 @@ pub(crate) fn post_action(req: &ActionPostRequest) -> Result<Value, String> {
             Err("humble_action_post:session-closed".to_string())
         }
     }
-}
-
-// ---- rustInvoke arms ----
-
-/// `humble_action_open`: `[{ pageUrl, userAgent? }]` to `{ sessionId, landedUrl }`.
-pub(crate) fn rpc_humble_action_open(args: &[Value], app: &AppHandle) -> Result<Value, String> {
-    let parsed = action_open_args(args)?;
-    let opened = open_action_session(app, &parsed)?;
-    Ok(serde_json::json!({
-        "sessionId": opened.session_id,
-        "landedUrl": opened.landed_url,
-    }))
-}
-
-/// `humble_action_post`: one in-page POST to `{ status, body, contentType, url, redirected, type }`.
-pub(crate) fn rpc_humble_action_post(args: &[Value]) -> Result<Value, String> {
-    let parsed = action_post_args(args)?;
-    post_action(&parsed)
-}
-
-/// `humble_action_close`: `[{ sessionId }]` to `Bool(existed)`.
-pub(crate) fn rpc_humble_action_close(args: &[Value]) -> Result<Value, String> {
-    let parsed = HumbleActionCloseArgs::from_args(args)?;
-    Ok(Value::Bool(close_action_session(&parsed.session_id)))
 }
 
 #[cfg(test)]

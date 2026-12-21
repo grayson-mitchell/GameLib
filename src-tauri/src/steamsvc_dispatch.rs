@@ -891,7 +891,7 @@ pub(crate) fn start_steamsvc_boot_jobs() {
     }
 }
 
-/// Exit and sidecar EOF (`SteamUser.releaseForShutdown`'s parity): a late acquire opens no new session. A flag and
+/// Exit (`SteamUser.releaseForShutdown`'s parity): a late acquire opens no new session. A flag and
 /// no wait, so it adds nothing to the exit budget; the steamcm drain that follows closes the session itself.
 pub(crate) fn steamsvc_mark_shutting_down() {
     if let Some(svc) = services::current() {

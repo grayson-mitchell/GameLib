@@ -8,12 +8,12 @@
 //!
 //! What the guard is asked is composed here the way the TypeScript composed it:
 //!
-//! - a runner op that deletes an install folder gets the census `safety_dispatch::inject_census` builds, as a `rustInvoke`
-//!   arm does before the crate reads it (an in-process call skips that unless the caller runs it);
+//! - a runner op that deletes an install folder gets the census `safety_dispatch::inject_census_over` builds, before
+//!   the crate reads it (an in-process call skips that unless the caller runs it);
 //! - the prefix pre-check, the guarded prefix removal and the per-game bottle removal carry the census of every OTHER game
 //!   (`census_for(runner, appName)`) and the game's own key (`selfKey`); an unreadable census is sent as `null`, which the
 //!   guard refuses;
-//! - every tree removal goes through `safety_dispatch`, which pauses the store workers, runs the `gamelib-safety` guard and
+//! - every tree removal goes through `safety_dispatch`, which runs the `gamelib-safety` guard and
 //!   evicts what it deleted. This file deletes nothing itself.
 //!
 //! No log line names a path or a title.
@@ -60,9 +60,6 @@ const BAD_APP_NAME: &str = "uninstall:bad-app-name";
 
 /// What an uninstall answers once exit has begun: nothing destructive starts then.
 const SHUTTING_DOWN: &str = "uninstall:shutting-down";
-
-/// How long the presence check of an app-data file waits for the sidecar's queued store writes.
-const STORE_WRITES_WAIT: Duration = Duration::from_secs(2);
 
 // ---------------------------------------------------------------------------------------------
 // The env
@@ -112,8 +109,6 @@ pub(crate) trait UninstallShell: Send + Sync {
     fn next_notice_seq(&self) -> u64;
     /// Shows an OS notification.
     fn notify(&self, title: &str, body: &str);
-    /// Waits, bounded, for the store writes the sidecar has queued.
-    fn settle_store_writes(&self);
     /// Sends one frame to the sidecar, if there is one.
     fn send_sidecar(&self, channel: &str, args: Vec<Value>);
 }
@@ -397,7 +392,6 @@ impl UninstallPorts for ProdPorts<'_> {
     }
 
     fn app_data_present(&self, path: &str) -> bool {
-        self.env.shell.settle_store_writes();
         Path::new(path).exists()
     }
 
@@ -789,10 +783,6 @@ impl UninstallShell for ProdShell {
         }
     }
 
-    fn settle_store_writes(&self) {
-        let _ = crate::store_dispatch::wait_idle(STORE_WRITES_WAIT);
-    }
-
     fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
         if let Some(ui) = &self.engine.ui {
             ui.send_to_sidecar(channel, args);
@@ -976,8 +966,6 @@ mod tests {
         fn notify(&self, title: &str, body: &str) {
             self.record("notify", json!([title, body]));
         }
-
-        fn settle_store_writes(&self) {}
 
         fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
             self.record("sidecar", json!([channel, args]));

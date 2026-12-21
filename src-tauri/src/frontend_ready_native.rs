@@ -654,7 +654,7 @@ mod tests {
         }
     }
 
-    /// A router over `NativeCtx::for_tests` (no `SidecarState` anywhere) whose ready host is `host`.
+    /// A router over `NativeCtx::for_tests` (no process or pipe behind it) whose ready host is `host`.
     fn ready_router(host: &Arc<RecordingReadyHost>) -> (NativeRouter, Arc<Frames>) {
         let frames = Arc::new(Frames(Mutex::new(Vec::new())));
         let mut ctx = NativeCtx::for_tests(Arc::new(NoHost), None);

@@ -823,21 +823,6 @@ pub(crate) fn rpc_gog_op(op: &'static str, args: &[Value]) -> Result<Value, Stri
     rpc_gog_op_over(gog_ctx(), op, args, launch_dispatch::runner_host)
 }
 
-/// Sidecar READY (92.1-01, 92-18 owed line): queues one full mirror frame at the library's current `rev`, because every frame sent
-/// before the sidecar existed was dropped. Does nothing without a context. Never blocks: the mirror's writer thread sends it,
-/// through the context's `EngineUi` (the shell's `ShellEngineUi`, whose `send_to_sidecar` writes the sidecar's stdin). The crate's
-/// writer logs `gog library mirror: full frame sent rev=<n> games=<n>` when it hands the frame over.
-pub(crate) fn on_sidecar_ready_gog() {
-    on_sidecar_ready_gog_over(gog_ctx());
-}
-
-/// [`on_sidecar_ready_gog`] over a given context.
-pub(crate) fn on_sidecar_ready_gog_over(ctx: Option<&Arc<GogCtx>>) {
-    if let Some(ctx) = ctx {
-        gamelib_gog::mirror::resend_full(ctx);
-    }
-}
-
 /// The `gog-presence` exit drain (92.1-11, D-17, 92-20 first owed line): the quit-time presence DELETE, which the TS quit teardown's
 /// `deletePresence` used to run. It takes the bound `handle_exit` hands it (`ExitBudget::DEFAULT`'s drain budget) and adds no wait
 /// of its own (Rust shutdown contract rule 3): the crate runs the delete under that bound, and a delete still running at it is
@@ -1720,53 +1705,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// READY asks for the whole picture again: exactly one `gogLibraryChanged` frame at the library's current `rev`, not one per
-    /// entry, through the context's real sidecar sink (a headless context only bumps `rev`).
-    #[test]
-    fn gog_dispatch_sidecar_ready_resends_one_full_mirror_frame_through_the_contexts_ui() {
-        let home = FakeHome::new("gog-shell-ready-");
-        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::new(RecordingLogSink::default());
-        let ctx =
-            mirror_ctx_with_installed(&home, &seen, &sink, || {}, &["1000000001", "1000000002"]);
-        // Before the sidecar existed a library write sent a frame that went nowhere.
-        gamelib_gog::library::overlay::refresh_installed(&ctx);
-        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
-        let before = gog_frames(&seen).len();
-
-        on_sidecar_ready_gog_over(Some(&ctx));
-        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
-        let frames = gog_frames(&seen);
-        assert_eq!(frames.len(), before + 1, "one frame, not one per entry");
-        let frame = frames.last().unwrap();
-        assert_eq!(frame["full"], json!(true));
-        assert_eq!(frame["games"], json!([]));
-        assert_eq!(frame["installed"].as_array().unwrap().len(), 2);
-        assert_eq!(
-            frame["rev"],
-            gamelib_gog::mirror::snapshot(&ctx).to_value()["rev"],
-            "a full frame at the library's current rev"
-        );
-        // The crate's writer logs the counts of the full frame it handed over.
-        assert!(
-            sink.lines
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|line| line.starts_with(gamelib_gog::mirror::FULL_FRAME_LOG)),
-            "the full frame line was not logged"
-        );
-    }
-
-    /// A READY before `install` (no context): nothing to resend and nothing to panic over.
-    #[test]
-    fn gog_dispatch_sidecar_ready_with_no_context_sends_nothing() {
-        on_sidecar_ready_gog_over(None);
-        // The process-wide context is unset in a unit test, so the production entry is the same no-op.
-        on_sidecar_ready_gog();
-        assert!(gog_ctx().is_none());
-    }
-
     /// The UI behind the mirror must be a real `send_to_sidecar`, because a headless context only bumps `rev`. A test cannot run
     /// `run_setup`, so the call sites are pinned in the source.
     #[test]
@@ -1777,8 +1715,6 @@ pub(crate) mod tests {
         // The sink takes the Epic 32-bit verdict in process (98.3-11) and hands every other frame to the sign-in owner's tap.
         assert!(engine.contains("if !legendary_dispatch::route_verdict_frame(channel, &args) {"));
         assert!(engine.contains("send_frame_to_sidecar(channel, args);"));
-        let production = production_source();
-        assert!(production.contains("gamelib_gog::mirror::resend_full(ctx)"));
     }
 
     #[test]
@@ -1982,9 +1918,9 @@ pub(crate) mod tests {
     }
 
     /// The tracer: `start_boot` over a stubbed GOG whose library has two games returns at once, the task loads and refreshes the
-    /// library, the snapshot holds both games, and the one full frame the sidecar's READY line asks for carries them.
+    /// library, and the snapshot holds both games.
     #[test]
-    fn gog_dispatch_boot_loads_a_two_game_library_and_the_full_frame_carries_it() {
+    fn gog_dispatch_boot_loads_a_two_game_library() {
         let home = FakeHome::new("gog-shell-boot-library-");
         let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
         let (ctx, _runner) = boot_ctx(
@@ -2012,23 +1948,6 @@ pub(crate) mod tests {
             );
         }
         assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
-
-        // The sidecar is ready: one full frame, with both games in it.
-        on_sidecar_ready_gog_over(Some(&ctx));
-        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
-        let frames = gog_frames(&seen);
-        let full: Vec<&Value> = frames
-            .iter()
-            .filter(|frame| frame["full"] == true)
-            .collect();
-        assert_eq!(full.len(), 1, "one full frame: {frames:?}");
-        let in_frame: Vec<&str> = full[0]["games"]
-            .as_array()
-            .expect("the frame's games")
-            .iter()
-            .filter_map(|game| game["app_name"].as_str())
-            .collect();
-        assert!(in_frame.contains(&"1000000001") && in_frame.contains(&"1000000002"));
     }
 
     /// A boot whose init cannot end inside its bound: the task ends at the bound (not later), releases its registrants and
@@ -2658,7 +2577,6 @@ pub(crate) mod tests {
             }]
         );
         assert!(gate.redist.lock().is_empty());
-        on_sidecar_ready_gog_over(Some(&ctx));
         assert!(
             !channels(&seen).iter().any(|c| c.contains("Redist")),
             "no redistributables frame"
@@ -2909,7 +2827,6 @@ pub(crate) mod tests {
             *OFFERED.lock().unwrap(),
             [(Runner::Gog, "2000000001".to_string())]
         );
-        on_sidecar_ready_gog_over(Some(&ctx));
         assert!(
             !channels(&seen).iter().any(|c| c.contains("MacArch")),
             "no verdict frame"

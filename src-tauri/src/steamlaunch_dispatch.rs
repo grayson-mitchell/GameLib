@@ -17,8 +17,7 @@
 //!   `gameStatusUpdate` exists in the sidecar, and the frame half reaches the renderer.
 //!
 //! Lifetime (D-19): the op registry tracks every op on the app's shutdown and runs it against the current
-//! sidecar session ([`gamelib_steamlaunch::ctx`]). [`on_sidecar_eof_steamlaunch`] cancels that session (a
-//! cancel and no wait) and [`steamlaunch_exit_drain`] closes the registry and joins what is left inside the
+//! sidecar session ([`gamelib_steamlaunch::ctx`]). [`steamlaunch_exit_drain`] closes the registry and joins what is left inside the
 //! drain bound `handle_exit` hands it.
 //!
 //! Secret hygiene (T-28-04): nothing here logs an argument, a path or a token; errors are fixed codes.
@@ -411,15 +410,6 @@ pub(crate) fn on_steamlaunch_adoption_event(payload: &Value) {
 // Sidecar EOF and exit (D-19)
 // ---------------------------------------------------------------------------------------------
 
-/// Sidecar stdout ended: no caller remains for any `steamlaunch_*` op, so the session they run against is
-/// cancelled (each op, watch and wait ends at its next check) and a fresh one opened for the next sidecar.
-/// A cancel and no wait. Logs the count only.
-pub(crate) fn on_sidecar_eof_steamlaunch() -> usize {
-    let n = registry().cancel_all();
-    shell_log(&format!("steam launch ops cancelled on sidecar EOF: {n}"));
-    n
-}
-
 /// Exit: closes the registry, cancels the session and joins the ops, watches and adoption waits inside
 /// `bound`. `true` when something was still running at the bound, so the drain holds itself open and the
 /// deadline line names it.
@@ -453,8 +443,8 @@ fn run_installed(channel: &str, args: &[Value]) -> Result<Value, String> {
 }
 
 /// Runs `work` over the installed launch path for a caller in this process (the download manager's Steam
-/// adapter), on a thread of its own. It is tracked as a `steamlaunch_*` op is, so a sidecar EOF and the exit
-/// reach it, and `app_id` is held to the ops' own rule before it can reach a path.
+/// adapter), on a thread of its own. It is tracked as a `steamlaunch_*` op is, so the exit
+/// reaches it, and `app_id` is held to the ops' own rule before it can reach a path.
 pub(crate) async fn run_in_process<T, F>(
     op: &'static str,
     app_id: String,
@@ -2233,16 +2223,13 @@ mod tests {
     }
 
     #[test]
-    fn the_shell_hooks_are_no_ops_before_the_boot_and_wait_for_nothing() {
+    fn the_shell_hooks_are_no_ops_before_the_boot() {
         // Nothing installs the launch path in the shell's test binary: the boot pass and the adoption event return at
-        // once, and the EOF hook and the exit drain find no op in flight on the process's registry.
+        // once.
         start_steamlaunch_boot_pass();
         on_steamlaunch_adoption_event(&json!({
             "appId": "70", "adopted": true, "signedIn": true, "steamRunning": true
         }));
-        let t0 = Instant::now();
-        assert_eq!(on_sidecar_eof_steamlaunch(), 0);
-        assert!(time(t0) < Duration::from_secs(1));
     }
 
     // -----------------------------------------------------------------------------------------

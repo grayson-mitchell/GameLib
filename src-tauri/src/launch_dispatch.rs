@@ -513,49 +513,6 @@ pub(crate) fn rpc_launch_readopted_announce(args: &[Value]) -> Result<Value, Str
     readopted_announce_over(launch_ctx(), args)
 }
 
-/// The body of the `launch_window_raise` arm over a given context: the generated decode (`[{ context, pids?, processNames? }]`) and an
-/// arity check first, so a bad call is rejected the same fixed `<op>:bad-args` literal before and after the install and never
-/// echoes the sidecar's value, then the crate, which decodes the object strictly again and runs the raise.
-fn window_raise_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
-    LaunchWindowRaiseArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("launch_window_raise:bad-args".to_string());
-    }
-    rpc_launch_op(ctx, "launch_window_raise", args)
-}
-
-/// The `launch_window_raise` `rustInvoke` arm (88.3-13, D-19, D-21): brings a Wine game's window to the front on macOS. The raise
-/// runs `osascript` as a Helper through the context's spawn seam, at most 12 attempts 1.5 s apart and one 2.5 s settle re-raise
-/// (about 21 s without a prompt; the `osascript` itself has no limit, since a first run waits on the Automation consent
-/// prompt), so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the app shutdown ends it. It answers `null`, and a
-/// failed `osascript` is a warning line, never an error. There is no sidecar fallback: before [`install`] the answer is
-/// `launch_window_raise:not-ready`.
-pub(crate) fn rpc_launch_window_raise(args: &[Value]) -> Result<Value, String> {
-    window_raise_over(launch_ctx(), args)
-}
-
-/// The body of the `launch_runner_kill` arm over a given context: the generated decode (`[streamId]`) and an arity
-/// check first, then the crate, which bounds the id (a name with no path separator or control character) and ends the
-/// run of the call that watches that stream. The crate answers how many runs it ended; the sidecar is told whether one
-/// answered, so the answer is a boolean (`false` for an id no run holds, a run that has already ended included).
-fn runner_kill_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
-    LaunchRunnerKillArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("launch_runner_kill:bad-args".to_string());
-    }
-    let ended = rpc_launch_op(ctx, "launch_runner_kill", args)?;
-    Ok(Value::Bool(ended.as_u64().is_some_and(|count| count > 0)))
-}
-
-/// The `launch_runner_kill` `rustInvoke` arm (88.2-15, D-02, D-19): ends the run of the call that watches the stream the
-/// caller opened (the spawned handle's `kill()` and spawnAsync's abort send it). A lookup and a signal, so the sidecar
-/// keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`; the crate does not cut it short at shutdown, because the quit-kill
-/// runs while the shutdown token may already be cancelled. A kill never reaches another run: it ends only what answers to
-/// the id the caller named.
-pub(crate) fn rpc_launch_runner_kill(args: &[Value]) -> Result<Value, String> {
-    runner_kill_over(launch_ctx(), args)
-}
-
 /// The body of the `launch_runner_abort` arm over a given context: the generated decode (`[abortId]`) and an arity check
 /// first, then the crate, which bounds the id and answers whether a run answered to it.
 fn runner_abort_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
@@ -571,62 +528,6 @@ fn runner_abort_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Val
 /// true }`. A lookup and a signal, so the sidecar keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
 pub(crate) fn rpc_launch_runner_abort(args: &[Value]) -> Result<Value, String> {
     runner_abort_over(launch_ctx(), args)
-}
-
-/// The body of the `launch_wine_command` arm over a given context and host: the generated decode (one object; a
-/// `gameSettings` that is present must be an object) and an arity check first, so a bad call is rejected the same fixed
-/// `<op>:bad-args` literal before and after the install and never echoes the sidecar's value, then the crate over
-/// `[call, host]`, which decodes the object strictly again. `host` is the shell's own wine facts (T-88.1-14), taken only
-/// once the context is there.
-fn wine_command_over(
-    ctx: Option<&Arc<LaunchCtx>>,
-    args: &[Value],
-    host: impl FnOnce() -> Value,
-) -> Result<Value, String> {
-    let decoded = LaunchWineCommandArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("launch_wine_command:bad-args".to_string());
-    }
-    if let Some(settings) = decoded.game_settings {
-        settings_object(settings, "launch_wine_command")?;
-    }
-    let ctx = ctx.ok_or_else(|| "launch_wine_command:not-ready".to_string())?;
-    rpc_launch_op(Some(ctx), "launch_wine_command", &[args[0].clone(), host()])
-}
-
-/// The `launch_wine_command` `rustInvoke` arm (88.2-17, D-02, D-19): `runWineCommand`, one wine command for a game or an
-/// installer, answered `{ stdout, stderr, code? }`. It runs on the dispatcher's worker thread for this one request (every
-/// `rustInvoke` runs on its own spawned thread, so a run that lasts as long as a game holds neither the reader nor another
-/// call), and a call that observes the stream writes its `runnerOutput` and `runnerSpawned` frames from that thread before
-/// the arm returns, so they precede the reply on the one ordered stdin pipe. The shell appends
-/// [`wine_dispatch::wine_run_host`]. A wine command runs as long as the game or installer it hosts, so the sidecar lists the
-/// channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); a tracked kill, the crate's `guarded` registrant and the shutdown token
-/// end it.
-pub(crate) fn rpc_launch_wine_command(args: &[Value]) -> Result<Value, String> {
-    wine_command_over(launch_ctx(), args, wine_dispatch::wine_run_host)
-}
-
-/// The body of the `launch_spawn_async` arm over a given context: the generated decode (`[args]` only, one object) and an
-/// arity check first, so a bad call is rejected the same fixed `<op>:bad-args` literal before and after the install and
-/// never echoes the sidecar's value, then the crate, which decodes the object strictly again and bounds the stream id. The
-/// call needs no host: the caller names the whole environment when it wants one. A program that could not be started is the
-/// crate's `Err` text, which passes through as the dispatch error.
-fn spawn_async_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
-    LaunchSpawnAsyncArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("launch_spawn_async:bad-args".to_string());
-    }
-    rpc_launch_op(ctx, "launch_spawn_async", args)
-}
-
-/// The `launch_spawn_async` `rustInvoke` arm (88.2-17, D-02, D-19): `spawnAsync`, one program run to its end and answered
-/// `{ code, stdout, stderr, timedOut, aborted }`. It runs on the dispatcher's worker thread for this one request, and a call
-/// that observes the stream writes its `runnerOutput` frames from that thread before the arm returns, so they precede the
-/// reply on the one ordered stdin pipe. A caller runs installers and archive moves for hours, so the sidecar lists the
-/// channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the `launch_runner_kill` on its stream id, the caller's own timeout and
-/// the crate's `guarded` registrant and shutdown token end it.
-pub(crate) fn rpc_launch_spawn_async(args: &[Value]) -> Result<Value, String> {
-    spawn_async_over(launch_ctx(), args)
 }
 
 /// The body of the `launch_tracked_kill_all` arm over a given context: no argument (anything sent is the fixed `<op>:bad-args`
@@ -980,15 +881,10 @@ mod tests {
     }
 
     #[test]
-    fn the_kill_and_abort_arms_are_not_ready_before_the_install_and_reject_a_wrong_call_the_same_way_after(
-    ) {
+    fn the_abort_arm_is_not_ready_before_the_install_and_rejects_a_wrong_call_the_same_way_after() {
         let home = FakeHome::new("launch-shell-");
         let ctx = ctx_over(&home);
         let secret = "/Users/someone/secret-profile-path";
-        assert_eq!(
-            runner_kill_over(None, &[json!("stream-1")]),
-            Err("launch_runner_kill:not-ready".to_string())
-        );
         assert_eq!(
             runner_abort_over(None, &[json!("abort-1")]),
             Err("launch_runner_abort:not-ready".to_string())
@@ -1002,18 +898,12 @@ mod tests {
         ];
         for args in &wrong {
             for ctx in [None, Some(&ctx)] {
-                let err = runner_kill_over(ctx, args).unwrap_err();
-                assert_eq!(err, "launch_runner_kill:bad-args", "{args:?}");
-                assert!(!err.contains(secret));
                 let err = runner_abort_over(ctx, args).unwrap_err();
                 assert_eq!(err, "launch_runner_abort:bad-args", "{args:?}");
                 assert!(!err.contains(secret));
             }
         }
         for bad in [secret, "", "a\\b", "line\nbreak"] {
-            let err = runner_kill_over(Some(&ctx), &[json!(bad)]).unwrap_err();
-            assert_eq!(err, "launch_runner_kill:bad-args", "{bad:?}");
-            assert!(!err.contains(secret));
             let err = runner_abort_over(Some(&ctx), &[json!(bad)]).unwrap_err();
             assert_eq!(err, "launch_runner_abort:bad-args", "{bad:?}");
             assert!(!err.contains(secret));
@@ -1021,13 +911,9 @@ mod tests {
     }
 
     #[test]
-    fn a_kill_or_abort_for_an_id_no_run_holds_answers_false_and_reaches_nothing() {
+    fn an_abort_for_an_id_no_run_holds_answers_false_and_reaches_nothing() {
         let home = FakeHome::new("launch-shell-");
         let ctx = ctx_over(&home);
-        assert_eq!(
-            runner_kill_over(Some(&ctx), &[json!("unknown-stream")]),
-            Ok(json!(false))
-        );
         assert_eq!(
             runner_abort_over(Some(&ctx), &[json!("unknown-abort")]),
             Ok(json!(false))
@@ -1060,43 +946,6 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_kill_by_stream_id_ends_that_run_only_and_the_call_answers_ended() {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        let mut other = runner_call_args("sleep 30");
-        other["streamId"] = json!("stream-other");
-        other["observe"] = json!(true);
-        let other_ctx = Arc::clone(&ctx);
-        let other_run = std::thread::spawn(move || run_runner(&other_ctx, other));
-        let mut mine = runner_call_args("sleep 30");
-        mine["streamId"] = json!("stream-mine");
-        mine["observe"] = json!(true);
-        let answered = end_a_sleeping_run(&ctx, mine, |ctx| {
-            runner_kill_over(Some(ctx), &[json!("stream-mine")])
-        });
-        assert!(
-            answered.get("abort") == Some(&json!(true)) || answered["error"].is_string(),
-            "{answered}"
-        );
-        // The other run is still going: it answers to its own id, and then ends.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while runner_kill_over(Some(&ctx), &[json!("stream-other")]) != Ok(json!(true)) {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the other run was gone"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        other_run.join().unwrap().unwrap();
-        // Both are gone now.
-        assert_eq!(
-            runner_kill_over(Some(&ctx), &[json!("stream-mine")]),
-            Ok(json!(false))
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
     fn an_abort_by_abort_id_ends_the_run_and_the_call_answers_abort() {
         let home = FakeHome::new("launch-shell-");
         let ctx = ctx_over(&home);
@@ -1111,98 +960,13 @@ mod tests {
             Ok(json!(false))
         );
     }
-    /// A game's settings whose wine is not installed here: the wine command core answers `Invalid wine` for it without
-    /// spawning anything, so the arms run end to end on every OS.
-    fn missing_wine_settings(prefix: &std::path::Path) -> Value {
-        json!({
-            "winePrefix": prefix.to_string_lossy(),
-            "wineVersion": {"bin": "/nonexistent/wine-bin", "name": "Nothing", "type": "wine"}
-        })
-    }
-
-    fn wine_command_args(prefix: &std::path::Path) -> Value {
-        json!({
-            "gameSettings": missing_wine_settings(prefix),
-            "commandParts": ["cmd", "/c", "echo", "x"],
-            "skipPrefixCheckIKnowWhatImDoing": true,
-            "options": {"env": {"ZED": "1"}, "wrappers": ["wrap"], "trackKey": "key-1"},
-            "logTargets": [{"target": {"kind": "general"}}],
-            "observe": false
-        })
-    }
 
     #[test]
-    fn the_wine_command_arm_is_not_ready_before_the_install_and_rejects_a_wrong_call_the_same_way_after(
+    fn the_kill_and_query_arms_are_not_ready_before_the_install_and_reject_a_wrong_call_the_same_way_after(
     ) {
         let home = FakeHome::new("launch-shell-");
         let ctx = ctx_over(&home);
         let secret = "/Users/someone/secret-profile-path";
-        let prefix = home.root().join("prefix");
-        assert_eq!(
-            wine_command_over(None, &[wine_command_args(&prefix)], host),
-            Err("launch_wine_command:not-ready".to_string())
-        );
-
-        let mut command_settings_text = wine_command_args(&prefix);
-        command_settings_text["gameSettings"] = json!(secret);
-        let mut command_stray_target = wine_command_args(&prefix);
-        command_stray_target["logTargets"] = json!([{"target": {"kind": secret}}]);
-        let wrong_command: Vec<Vec<Value>> = vec![
-            vec![],
-            vec![json!(secret)],
-            vec![json!({"commandParts": secret})],
-            vec![wine_command_args(&prefix), json!(secret)],
-            vec![command_settings_text],
-            vec![command_stray_target],
-        ];
-        for args in &wrong_command {
-            for ctx in [None, Some(&ctx)] {
-                let err = wine_command_over(ctx, args, host).unwrap_err();
-                assert_eq!(err, "launch_wine_command:bad-args", "{args:?}");
-                assert!(!err.contains(secret), "{args:?}");
-            }
-        }
-        // An unknown key passes the generated decode and is the crate's to refuse, which needs the context: the same literal.
-        let mut extra = wine_command_args(&prefix);
-        extra["extra"] = json!(secret);
-        let err = wine_command_over(Some(&ctx), &[extra], host).unwrap_err();
-        assert_eq!(err, "launch_wine_command:bad-args");
-        assert!(!err.contains(secret));
-    }
-
-    #[test]
-    fn the_wine_command_arm_runs_the_call_over_the_shells_wine_host_and_answers_stdout_and_stderr()
-    {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        let prefix = home.root().join("prefix");
-        let got = wine_command_over(Some(&ctx), &[wine_command_args(&prefix)], host).unwrap();
-        // A wine that is not installed is refused without a spawn: an empty stdout, `Invalid wine` and no code.
-        assert_eq!(got, json!({"stdout": "", "stderr": "Invalid wine"}));
-        // The shell's own host carries its wine facts: the process environment.
-        let own = wine_dispatch::wine_run_host();
-        assert!(own["env"].is_object());
-    }
-
-    /// A spawnAsync call as the sidecar sends it: `/bin/sh -c <script>` with a `PATH` and nothing else in its environment.
-    fn spawn_async_args(script: &str) -> Value {
-        json!({
-            "command": "/bin/sh",
-            "args": ["-c", script],
-            "env": {"PATH": "/usr/bin:/bin"}
-        })
-    }
-
-    #[test]
-    fn the_spawn_async_kill_and_query_arms_are_not_ready_before_the_install_and_reject_a_wrong_call_the_same_way_after(
-    ) {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        let secret = "/Users/someone/secret-profile-path";
-        assert_eq!(
-            spawn_async_over(None, &[spawn_async_args("true")]),
-            Err("launch_spawn_async:not-ready".to_string())
-        );
         assert_eq!(
             tracked_kill_over(None, &[json!({})]),
             Err("launch_tracked_kill:not-ready".to_string())
@@ -1219,35 +983,6 @@ mod tests {
             games_list_over(None, &[]),
             Err("launch_games_list:not-ready".to_string())
         );
-
-        let mut stray_timeout = spawn_async_args("true");
-        stray_timeout["timeoutMs"] = json!(secret);
-        let wrong_spawn: Vec<Vec<Value>> = vec![
-            vec![],
-            vec![json!(secret)],
-            vec![json!({"command": 1})],
-            vec![json!({"args": [secret]})],
-            vec![spawn_async_args("true"), json!(secret)],
-            vec![stray_timeout],
-        ];
-        for args in &wrong_spawn {
-            for ctx in [None, Some(&ctx)] {
-                let err = spawn_async_over(ctx, args).unwrap_err();
-                assert_eq!(err, "launch_spawn_async:bad-args", "{args:?}");
-                assert!(!err.contains(secret), "{args:?}");
-            }
-        }
-        // An unknown key passes the generated decode and is the crate's to refuse, which needs the context: the same literal.
-        let mut extra = spawn_async_args("true");
-        extra["extra"] = json!(secret);
-        let err = spawn_async_over(Some(&ctx), &[extra]).unwrap_err();
-        assert_eq!(err, "launch_spawn_async:bad-args");
-        assert!(!err.contains(secret));
-        // A stream id with a path separator is refused by the crate with the same literal.
-        let mut bad_id = spawn_async_args("true");
-        bad_id["streamId"] = json!(secret);
-        let err = spawn_async_over(Some(&ctx), &[bad_id]).unwrap_err();
-        assert_eq!(err, "launch_spawn_async:bad-args");
 
         // 98.3-15: the generated decode that refused a wrong shape before the context is gone with the channel; the arity is the
         // shell's, a wrong type is the crate's, which needs the context.
@@ -1301,71 +1036,6 @@ mod tests {
             tracked_kill_over(Some(&ctx), &[json!({"runner": "gog", "key": "none"})]),
             Ok(json!(0))
         );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn the_spawn_async_arm_runs_a_real_program_and_answers_its_result() {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        let got = spawn_async_over(
-            Some(&ctx),
-            &[spawn_async_args("printf out; printf err >&2; exit 3")],
-        )
-        .unwrap();
-        assert_eq!(
-            got,
-            json!({"code": 3, "stdout": "out", "stderr": "err", "timedOut": false, "aborted": false})
-        );
-        // A timeout the TypeScript held as NaN or Infinity arrives as null and is no timeout at all.
-        let mut no_timeout = spawn_async_args("printf done");
-        no_timeout["timeoutMs"] = Value::Null;
-        let got = spawn_async_over(Some(&ctx), &[no_timeout]).unwrap();
-        assert_eq!(got["stdout"], json!("done"), "{got}");
-        assert_eq!(got["timedOut"], json!(false), "{got}");
-        // A timeout ends the child and answers `timedOut` with a null code.
-        let mut slow = spawn_async_args("sleep 30");
-        slow["timeoutMs"] = json!(300);
-        let got = spawn_async_over(Some(&ctx), &[slow]).unwrap();
-        assert_eq!(got["timedOut"], json!(true), "{got}");
-        assert_eq!(got["code"], Value::Null, "{got}");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_program_that_cannot_start_is_the_spawn_async_dispatch_error_with_the_crates_text() {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        let mut call = spawn_async_args("true");
-        call["command"] = json!(home.root().join("no-such-program").to_string_lossy());
-        let err = spawn_async_over(Some(&ctx), &[call]).unwrap_err();
-        assert!(!err.is_empty());
-        assert!(
-            !err.ends_with(":bad-args") && !err.ends_with(":not-ready"),
-            "{err}"
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_spawn_async_kill_by_stream_id_ends_that_call_with_aborted() {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        let mut call = spawn_async_args("sleep 30");
-        call["streamId"] = json!("spawn-stream-1");
-        let call_ctx = Arc::clone(&ctx);
-        let run = std::thread::spawn(move || spawn_async_over(Some(&call_ctx), &[call]));
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while runner_kill_over(Some(&ctx), &[json!("spawn-stream-1")]) != Ok(json!(true)) {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the call never registered"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        let got = run.join().unwrap().unwrap();
-        assert_eq!(got["aborted"], json!(true), "{got}");
-        assert_eq!(got["code"], Value::Null, "{got}");
     }
 
     /// A runner call that marks that it has started and then sleeps, tracked under `{ sideload, key }`, on a thread. The run
@@ -1774,46 +1444,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn the_window_raise_arm_is_not_ready_before_the_install_and_rejects_a_wrong_call_the_same_way_after(
-    ) {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        let call = json!({ "context": "bridge:1", "pids": ["12", "x"], "processNames": ["a.exe"] });
-        assert_eq!(
-            window_raise_over(None, std::slice::from_ref(&call)),
-            Err("launch_window_raise:not-ready".to_string())
-        );
-        // A Linux context: the raise is the no-op the TS had off macOS, and the answer is null.
-        assert_eq!(
-            window_raise_over(Some(&ctx), std::slice::from_ref(&call)),
-            Ok(Value::Null)
-        );
-        let secret = "SECRET-RAISE-CONTEXT";
-        let wrong: Vec<Vec<Value>> = vec![
-            vec![],
-            vec![json!(secret)],
-            vec![json!({})],
-            vec![json!({ "pids": [secret] })],
-            vec![json!({ "context": 1, "pids": [secret] })],
-            vec![json!({ "context": "c", "pids": secret })],
-            vec![json!({ "context": "c", "pids": [1] })],
-            vec![call.clone(), json!(secret)],
-        ];
-        for args in &wrong {
-            for ctx in [None, Some(&ctx)] {
-                let err = window_raise_over(ctx, args).unwrap_err();
-                assert_eq!(err, "launch_window_raise:bad-args", "{args:?}");
-                assert!(!err.contains(secret), "{args:?}");
-            }
-        }
-        // An unknown key passes the generated decode (it ignores unknown keys) and is the crate's strict decode to refuse.
-        let err = window_raise_over(Some(&ctx), &[json!({ "context": "c", "script": secret })])
-            .unwrap_err();
-        assert_eq!(err, "launch_window_raise:bad-args");
-        assert!(!err.contains(secret));
     }
 
     #[test]

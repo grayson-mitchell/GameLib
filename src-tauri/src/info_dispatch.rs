@@ -295,15 +295,6 @@ pub(crate) fn rpc_info_overrides_set(args: &[Value]) -> Result<Value, String> {
     overrides_set_with(installed("info_overrides_set")?, args)
 }
 
-/// The `info_anticheat_*` ops: validated by the generated args struct, then the crate (which
-/// validates again with its own `deny_unknown_fields` structs). They are reachable only from the TS
-/// shims 86-13 adds (D-29 row 7): `info` serves the renderer's lookup natively, while the launcher's
-/// lookup and the `releasesInfoReady` listener's status-then-download go through rustInvoke.
-fn anticheat_info_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoAnticheatInfoArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_anticheat_info", args, ctx)
-}
-
 fn anticheat_status_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     InfoAnticheatStatusArgs::from_args(args)?;
     gamelib_info::dispatch_sync("info_anticheat_status", args, ctx)
@@ -312,10 +303,6 @@ fn anticheat_status_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String>
 fn anticheat_download_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     InfoAnticheatDownloadArgs::from_args(args)?;
     gamelib_info::dispatch_sync("info_anticheat_download", args, ctx)
-}
-
-pub(crate) fn rpc_info_anticheat_info(args: &[Value]) -> Result<Value, String> {
-    anticheat_info_with(installed("info_anticheat_info")?, args)
 }
 
 pub(crate) fn rpc_info_anticheat_status(args: &[Value]) -> Result<Value, String> {
@@ -336,19 +323,6 @@ fn crossover_rating_map_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, Str
 
 pub(crate) fn rpc_info_crossover_rating_map(args: &[Value]) -> Result<Value, String> {
     crossover_rating_map_with(installed("info_crossover_rating_map")?, args)
-}
-
-/// `info_wiki_get`: validated by the generated args struct (the runner is one of the five names), then
-/// the crate (which validates again with its own `deny_unknown_fields` struct and the runner table). The
-/// caller is the non-Steam shortcut resolver's shim (86-23, D-23). The native `getWikiGameInfo` channel
-/// runs the same op.
-fn wiki_get_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoWikiGetArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_wiki_get", args, ctx)
-}
-
-pub(crate) fn rpc_info_wiki_get(args: &[Value]) -> Result<Value, String> {
-    wiki_get_with(installed("info_wiki_get")?, args)
 }
 
 /// `info_wiki_cache_clear`: the one arg is `{}`. The caller is the native Clear Cache (`clear_cache_native`, 98.2-23).
@@ -2494,29 +2468,6 @@ mod tests {
         let home = FakeHome::new("info-dispatch-");
         let canned = Arc::new(Canned(Mutex::new(Vec::new())));
         let ctx = wiki_ctx(&home, canned.clone());
-        for bad in [
-            vec![],
-            vec![json!({})],
-            vec![json!({ "title": "t", "appName": "a" })],
-            vec![json!({ "title": "t", "appName": "a", "runner": "humble" })],
-            vec![json!({ "title": "t", "appName": "a", "runner": "gog", "forceRefresh": "yes" })],
-            vec![json!({ "title": "t", "appName": "a", "runner": "gog", "extra": true })],
-        ] {
-            assert_eq!(
-                wiki_get_with(&ctx, &bad),
-                Err("info_wiki_get:bad-args".to_string()),
-                "{bad:?}"
-            );
-        }
-        // A fresh entry is served with no request.
-        let served = wiki_get_with(
-            &ctx,
-            &[json!({ "title": "Zzqx Qvbnm", "appName": "app", "runner": "legendary" })],
-        )
-        .unwrap();
-        assert_eq!(served["fetchStatus"]["pcgamingwiki"], "notfound");
-        assert!(canned.0.lock().unwrap().is_empty());
-
         for bad in [vec![], vec![json!({ "x": 1 })], vec![json!(null)]] {
             assert_eq!(
                 wiki_cache_clear_with(&ctx, &bad),
@@ -2532,13 +2483,6 @@ mod tests {
         assert!(!std::fs::read_to_string(&cache)
             .unwrap()
             .contains("Zzqx Qvbnm"));
-
-        // No test installs the global context, so these are the pre-install answers.
-        assert!(info_ctx().is_none());
-        assert_eq!(
-            rpc_info_wiki_get(&[json!({ "title": "t", "appName": "a", "runner": "gog" })]),
-            Err("info_wiki_get:not-ready".to_string())
-        );
     }
 
     #[test]
@@ -2649,11 +2593,6 @@ mod tests {
         let home = FakeHome::new("info-dispatch-");
         let ctx = test_ctx(&home, None);
         for (result, op) in [
-            (anticheat_info_with(&ctx, &[]), "info_anticheat_info"),
-            (
-                anticheat_info_with(&ctx, &[json!({ "appNamespace": 1 })]),
-                "info_anticheat_info",
-            ),
             (
                 anticheat_status_with(&ctx, &[json!({ "latestFileHash": 1 })]),
                 "info_anticheat_status",
@@ -2679,16 +2618,8 @@ mod tests {
             anticheat_status_with(&ctx, &[json!({})]),
             Ok(json!({ "needed": true }))
         );
-        assert_eq!(
-            anticheat_info_with(&ctx, &[json!({ "appNamespace": "abc" })]),
-            Ok(Value::Null)
-        );
         // No test installs the global context, so these are the pre-install answers.
         assert!(info_ctx().is_none());
-        assert_eq!(
-            rpc_info_anticheat_info(&[json!({})]),
-            Err("info_anticheat_info:not-ready".to_string())
-        );
         assert_eq!(
             rpc_info_anticheat_status(&[json!({})]),
             Err("info_anticheat_status:not-ready".to_string())

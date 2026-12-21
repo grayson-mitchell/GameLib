@@ -139,8 +139,8 @@ fn show_button_alert_macos(
 
 // Native folder picker (Phase 30 Plan 03, D-09/REQ-30-07): blocks the calling thread
 // until the user picks or cancels, so callers MUST dispatch this on a spawned worker
-// thread, never the reader thread (T-30-13 — same reasoning as the keyring arms above,
-// a modal OS prompt must not head-of-line block other pending rustInvokes). Returns the
+// thread, never the main thread (T-30-13:
+// a modal OS prompt must not head-of-line block other pending work). Returns the
 // picked path as a string, or `Value::Null` on cancel — never an error on cancel, which
 // is a normal user choice, not a failure.
 // WR-01: honor the forwarded Electron `OpenDialogOptions.properties`. The options

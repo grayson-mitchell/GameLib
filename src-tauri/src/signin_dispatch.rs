@@ -836,7 +836,7 @@ pub(crate) fn activate() {
 }
 
 /// Hands the owner a status change from the shell's connectivity owner (`connectivity_native.rs`, once per change; before Phase 98 plan 09
-/// it was the sidecar's `connectivity-changed` message, sniffed in `sidecar.rs`). A non-online to online edge, once the owner is on, runs one more pass.
+/// it was the sidecar's `connectivity-changed` message). A non-online to online edge, once the owner is on, runs one more pass.
 pub(crate) fn observe_connectivity(status: &str) {
     if let Some(owner) = SIGNIN.get() {
         owner.on_connectivity(status);

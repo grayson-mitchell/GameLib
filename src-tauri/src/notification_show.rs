@@ -1,26 +1,11 @@
-//! Handler for the `notification_show` rustInvoke channel (Phase 71 D-07). A separate flat sibling
+//! OS notification delivery (Phase 71 D-07). A separate flat sibling
 //! because `notification_backend.rs` is AppHandle-free and excluded from the combined shell
 //! source (71-RESEARCH Pitfall 10); a pin over this body must still see it.
 
 use super::*;
 
-// Real OS notification (Phase 33 Plan 04, D-05). Backs `platform/index.ts`'s
-// `Notification.show()`. Mirrors `dialog_message`'s args-parse idiom -- read an optional
-// `title`/`body` from args[0]. No icon/nativeImage plumbing.
-//
-// Quick task 261023-vkv: on a packaged macOS bundle the notification goes through
-// `macos_notifications::deliver` (`UNUserNotificationCenter`), and its `notification:*`
-// Err strings reach the sidecar as a rejection (logged via `logWarning`). That path
-// waits at most two `NOTIFICATION_COMPLETION_TIMEOUT`s on this worker thread. Dev and
-// non-bundled runs, and Windows/Linux, use `tauri-plugin-notification` below, whose
-// `show()` dispatches its work onto `tauri::async_runtime::spawn` and returns promptly.
-pub(crate) fn rpc_notification_show(args: &[Value], app: &AppHandle) -> Result<Value, String> {
-    let opts = NotificationShowArgs::from_args(args)?;
-    show_notification(app, opts.title.as_deref(), opts.body.as_deref()).map(Value::String)
-}
-
-/// The one delivery path for an OS notification: `rpc_notification_show` (the sidecar's
-/// `Notification.show()`) and the Rust steampoll host (Phase 80 D-03) both come through here.
+/// The one delivery path for an OS notification; the Rust steampoll host (Phase 80 D-03) and the
+/// native callers come through here.
 /// Resolves the backend label (see below), never null.
 pub(crate) fn show_notification(
     app: &AppHandle,

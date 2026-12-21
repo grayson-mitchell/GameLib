@@ -858,8 +858,7 @@ pub(crate) fn rpc_humble_login_close(args: &[Value], app: &AppHandle) -> Result<
         // (`src-tauri/Cargo.toml`) deliberately scopes to
         // `[target.'cfg(target_os = "macos")'.dependencies]` only -- so this fallback
         // must itself be target-gated, matching the convention already used by every
-        // other `unstable`-gated call in this file (e.g. `dispatch_rust_channel`'s
-        // "store_embed_open" arm above). The window this fallback exists to find
+        // other `unstable`-gated call in this file. The window this fallback exists to find
         // (`open_pristine_epic_login_window`'s raw-WKWebView `Window`, never a managed
         // `WebviewWindow`) is itself `#[cfg(target_os = "macos")]`-gated and can never
         // exist on Linux/Windows, so resolving `false` there changes no real behavior --
