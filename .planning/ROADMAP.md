@@ -225,7 +225,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 98.1: Shell cutover — settings, engine facts and shortcuts** — planned (17 plans)
 - [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — planned (25 plans)
 - [x] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — complete 2026-12-21 (16 plans; live checks wait for the 98.5 gate)
-- [ ] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — not planned
+- [ ] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — planned (13 plans)
 - [ ] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — not planned
 - [ ] **Phase 99: Sidecar deletion** — not planned
 - [ ] **Phase 100: Game page without the ⋮ menu**
@@ -3166,10 +3166,44 @@ Plans:
   4. OAuth capture and the remaining app-shell features, including the D-08 release check and changelog, login background and Snap warning, are served by Rust
   5. No renderer channel is served by the sidecar
 
-**Plans:** 0 plans
+**Plans:** 13 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98.4 to break down)
+
+**Wave 1**
+- [ ] 98.4-01-PLAN.md — links and quit goldens recorded from the real protocol.ts and quitHandler.ts; pre-phase baseline
+
+**Wave 2**
+- [ ] 98.4-02-PLAN.md — OAuth capture, app-shell (frontendReady boot work) and boot-job goldens recorded
+- [ ] 98.4-03-PLAN.md — gamelib-app links and quit ports replaying their goldens (D-05 delta, named quit answers)
+
+**Wave 3**
+- [ ] 98.4-04-PLAN.md — gamelib-app oauth_capture, app_shell and boot_jobs ports replaying their goldens
+- [ ] 98.4-05-PLAN.md — one Rust quit path for tray, window close, Cmd+Q and Dock; D-01 text; the sidecar quit hand-off deleted
+
+**Wave 4**
+- [ ] 98.4-06-PLAN.md — the renderer's quit is a native channel, shortcuts served in the renderer; quitHandler.ts deleted
+
+**Wave 5**
+- [ ] 98.4-07-PLAN.md — every gamelib:// link source handled in Rust (links_native, held pushes, D-05 message)
+
+**Wave 6**
+- [ ] 98.4-08-PLAN.md — protocol.ts, handleProtocolUrl and the routers only links used deleted; engine-facts todo closed
+
+**Wave 7**
+- [ ] 98.4-09-PLAN.md — frontendReady, login background, changelog and releases native; appShellFlowRegistration.ts deleted
+
+**Wave 8**
+- [ ] 98.4-10-PLAN.md — oauthCaptureLogin native, the ledger empty, the TS capture and login seam deleted
+
+**Wave 9**
+- [ ] 98.4-11-PLAN.md — Rust boot jobs and the sign-in activation in run_setup; TS boot steps deleted
+
+**Wave 10**
+- [ ] 98.4-12-PLAN.md — 98.4 orphan wires retired on both sides; the 98.4 row census with every row resolved
+
+**Wave 11**
+- [ ] 98.4-13-PLAN.md — the sidecar-absent proof module, todos, live checks for the 98.5 gate, full suite once
 
 ### Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate (INSERTED)
 
