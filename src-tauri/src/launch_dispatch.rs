@@ -461,16 +461,6 @@ pub(crate) fn launch_run_over(
     rpc_launch_op(Some(ctx), "launch_run", &[args[0].clone(), host()])
 }
 
-/// The `launch_run` `rustInvoke` arm (88.3-06, D-01, D-19): one Play through the Rust launch funnel, answering
-/// `{ status }` when the game's process is over. The funnel runs here, on the dispatcher's worker thread for this one
-/// request (every `rustInvoke` runs on its own spawned thread), asks the store crates through [`RoutedHooks`]
-/// and reaches the window and the wake lock through [`ShellFunnel`]. A launch spans a whole play session, so the sidecar lists
-/// the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the funnel's registrant and the app shutdown end it. There is
-/// no sidecar fallback: before [`install`] the answer is `launch_run:not-ready`.
-pub(crate) fn rpc_launch_run(args: &[Value]) -> Result<Value, String> {
-    launch_run_over(launch_ctx(), args, funnel_host)
-}
-
 /// The boot scan over a given context and host (88.3-12, D-08, D-10): re-adopts the games a crashed GameLib left running and
 /// writes the one fixed line that reports the counts (adopted, removed, owed scripts, skipped), never an app name, a path or a
 /// pid list. The scan is bounded by `READOPT_BOOT_BOUND` and `READOPT_RECORD_CAP` in the crate.

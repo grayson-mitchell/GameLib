@@ -190,7 +190,7 @@ interface ScheduleRow {
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
   // 98.4-08 (2026-12-21): the `gogInstallInfo`, `gogRefreshInstalled` and `gogSyncSaves` shim rows and the `GogRouterGame` and
-  // `GogRouterLibrary` rows are deleted with the router pair; their three wires have no TS sender (98.4 orphans, `SHIMLESS_CHANNELS`).
+  // `GogRouterLibrary` rows are deleted with the router pair; their three wires are retired (98.4-12).
   // 98.2-22 (2026-12-20): the `gogListUpdateable` row is deleted with its shim (the update check is Rust).
   // 98.2-16 (2026-12-20): the `gogRefresh` row is deleted with its shim (the refresh is Rust).
   // 98.2-13 (2026-12-19): the `gogExecutable` and `gogProductApi` rows are deleted with their shims: their last caller was
@@ -448,14 +448,9 @@ describe('gogShimSchedule', () => {
   // sides. A channel listed here must have no shim row.
   // Phase 98 plan 98-13 (2026-12-18): `RUST_GOG_CHANGE_PINNED_STATUS`, `RUST_GOG_EXTRA_INFO` and `RUST_GOG_LAUNCH_OPTIONS`, listed here by 98-12, are
   // retired (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
-  const SHIMLESS_CHANNELS: readonly string[] = [
-    // 98.3-08: no shim left; the wire is on the orphan ledger until 98.3-15.
-    // 98.4-08 (2026-12-21): the thin router's three calls lost their shims with the router; the wires are on the orphan ledger
-    // (owner 98.4) until 98.4-12 retires them on both sides.
-    'RUST_GOG_INSTALL_INFO',
-    'RUST_GOG_REFRESH_INSTALLED',
-    'RUST_GOG_SYNC_SAVES'
-  ]
+  // 98.4-12 (2026-12-21): empty. The three wires the router's calls left without a shim (`gog_install_info`, `gog_refresh_installed`
+  // and `gog_sync_saves`) are retired on both sides, so every channel left has a shim row.
+  const SHIMLESS_CHANNELS: readonly string[] = []
 
   it('every RUST_GOG_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
     const channels = Object.keys(transport).filter((k) =>
@@ -475,7 +470,8 @@ describe('gogShimSchedule', () => {
     // 98.2-23: 10 -> 9, `gog_clear_cache` is retired (Clear Cache is native).
     // 98.3-15 (2026-12-21): 9 -> 5, `gog_install`, `gog_update`, `gog_apply_mac_arch` and `gog_redist_queue_element` are retired.
     // 98.3-15 (2026-12-21): 5 -> 4, `gog_repair` is retired (the native repair channel runs it).
-    expect(channels).toHaveLength(4)
+    // 98.4-12 (2026-12-21): 4 -> 1, `gog_install_info`, `gog_refresh_installed` and `gog_sync_saves` are retired (the router's calls are gone).
+    expect(channels).toHaveLength(1)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
@@ -636,7 +632,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
     shape: 'shim',
     channel: 'RUST_GOG_X',
     callers: [],
-    deletedBy: 98.4,
+    deletedBy: 98.5,
     ...over
   })
 
@@ -871,7 +867,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       shape: 'listener',
       callers: ['src/backend/h.ts'],
       wiring: ['src/backend/h.ts'],
-      deletedBy: 98.4,
+      deletedBy: 98.5,
       ...over
     })
     const file = planted(FILE, 'export function registerX(ipc) { ipc.on("x") }')
@@ -934,7 +930,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       file: `${GOGRUST_DIR}/keep.ts`,
       shape: 'relocated',
       callers: ['src/backend/a.ts'],
-      deletedBy: 98.4
+      deletedBy: 98.5
     }
 
     it('a row whose file exists and exports its name passes; a missing file or export fails', () => {

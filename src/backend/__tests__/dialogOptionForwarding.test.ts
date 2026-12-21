@@ -178,9 +178,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // deleting (rustInvokeChannel.test.ts proves the channel is unbounded). The read-only
     // safety_check_removal stays bounded. Not a dialog channel either.
     'RUST_SAFETY_REMOVE_TREE',
-    // Phase 87 plan 20: the refresh and the releases-info check walk up to seven feeds in turn. Not dialog
-    // channels either. (The runtime download and the manager install lost their sidecar callers in 88.1-19.)
-    'RUST_WINE_RELEASES_INFO_READY',
     // Phase 87 plan 42: engine_bottle_prepare may download DXVK, so it has no limit of its own beyond the shutdown.
     // Not a dialog channel either. (96.1-09: engine_bottle_create_fallback is no longer a TS-facing channel.)
     // Phase 87 plan 54: engine_decide_launch runs the G29 pre-flight, up to two 15 s probes
@@ -196,14 +193,11 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // channels (launch_tracked_kill, launch_tracked_kill_all, launch_games_running, and launch_games_list from quick
     // 261204-l6w) are bounded and are not listed.
     'RUST_LAUNCH_SPAWN_ASYNC',
-    // Phase 88.3 plan 06: launch_run is one whole Play through the Rust launch funnel; it answers when the game's process is over, which
-    // can be hours (the TS launch it replaces had no timeout). The funnel's registrant and the shutdown end it. Not a dialog channel.
-    'RUST_LAUNCH_RUN',
     // Phase 88.3 plan 11: launch_flight_end is a lookup under one lock and stays bounded. (96.4-06: launch_flight_begin and
     // launch_flight_wait, the joiner half, retired with no TS sender; the funnel runs them in process.) Not dialog channels.
     // Phase 88.3 plan 13 (WR-08): launch_window_raise runs osascript with no time limit of its own, because a first run waits on the
     // Automation consent prompt for as long as the person takes; the shutdown token ends it. Not a dialog channel.
-    'RUST_LAUNCH_WINDOW_RAISE',
+    'RUST_LAUNCH_WINDOW_RAISE'
     // Phase 90.1 plan 19 (2026-12-04, Headline 11): the long Steam install ops run a whole download, a depot verify, a Steam-side
     // uninstall or verify, a MoveApp or a redist download, as depot_job_run did. Each holds a registrant and a shutdown watch,
     // steaminstall_cancel ends it and sidecar EOF cancels every one. Not dialog channels. (96.4-06: steaminstall_install itself
@@ -225,10 +219,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // 96.3-12: steambridge_remove_all_copies sweeps every install copy of a title in turn (a guarded recursive delete each, then
     // the per-game bottle), so the sweep outlasts the 10-minute long ceiling like the uninstalls it joins; a finite one would
     // answer 'sweep failed' while Rust carried on. It holds a shutdown registrant and the app's uninstall flight. Not a dialog channel.
-    // Phase 90.2 plan 20 (2026-12-05): steamlaunch_play and steamlaunch_launch_without_steam_once lead or join the one Steam
-    // flight; a joiner waits the leader's whole dispatch, as launch_flight_wait does. Each holds a registrant on a sidecar
-    // session that EOF cancels. Not dialog channels.
-    'RUST_STEAMLAUNCH_PLAY',
     // Phase 90.2 code review CR-01: steamlaunch_install and steamlaunch_update run steaminstall_install and
     // steaminstall_update_native in process (a whole download, a native update), so each is unbounded like the op it wraps. Under the 10-minute long ceiling a big download rejected on
     // the TS side while Rust carried on. Not dialog channels.
@@ -236,29 +226,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // takes (the TS install and update they replace had no timeout); ended by the app name's abort id or the shutdown. Not dialog channels.
     // Phase 91.1 plan 12: `legendary_logout` and `legendary_login` (unbounded) went native in 92.3-15 (`logoutLegendary` and `login`). `legendary_probe` and
     // `legendary_is_logged_in` stay bounded.
-    // Phase 91.1 plan 23: the long generic legendary ops (repair, move_install, sync_saves, change_install_path) each
-    // run a legendary command or a file copy to its end (the TS they replace had no timeout); ended by the app shutdown. Not dialog channels.
-    'RUST_LEGENDARY_SYNC_SAVES',
     // 98-13: `RUST_LEGENDARY_CHANGE_INSTALL_PATH`, `RUST_LEGENDARY_LAUNCH_OPTIONS` and `RUST_LEGENDARY_EXTRA_INFO` left the wire (98-11, 98-12 made them native).
-    // Phase 91.1 plan 26 (G-91.1-4, WR-04 of the 91.1 review): the long read-style legendary ops run `legendary info` up to
-    // four times, the whole account's metadata load or up to three sequential fetches, with no timeout in
-    // the TS they replace; the app shutdown ends them. Not dialog channels.
-    'RUST_LEGENDARY_GET_INSTALL_INFO',
     // Phase 91.2 plan 09 (research gap 1): legendary_default_save_path ran `legendary sync-saves --accept-path`, a network call; it left this
     // list in 92.3-11, when `getDefaultSavePath` went native and the op lost its `rustInvoke` channel.
     // 98.2-23 (2026-12-20): legendary_cleanup left both lists with the TS Clear Cache (the shell runs the op in process).
-    // Phase 92.1 plan 01: the long GOG library ops (the offline-installer check left with its TS caller, 98.1-14; the update
-    // list with the TS update check, 98.2-22). gog_install_info runs `gogdl info` and the GOG network with no timeout in the TS
-    // it replaces; the app shutdown ends it. Not a dialog channel. The other GOG library channels stay on the generic bound.
-    'RUST_GOG_INSTALL_INFO',
-    // Phase 92.1 plan 02 (2026-12-13): ten more GOG channels (install, update, move_install, repair, import, force_uninstall, default_save_paths, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
-    'RUST_GOG_SYNC_SAVES',
-    // Phase 92.3 plan 01: long Amazon (nile) library ops. install_info runs nile and the Amazon network (the update
-    // list left in 98.2-22), install and update are downloads as long as the game is big, repair re-verifies and
-    // re-downloads, import reads the game folder and runs nile, move_install copies the
-    // install folder; none had a timeout in the TS they replace. The other seven Amazon
-    // channels stay on the generic bound. Not dialog channels.
-    'RUST_NILE_INSTALL_INFO'
     // Phase 92.3 plan 06: sideload_stop stays on the generic bound (the tracked kill and the wineserver stop each carry their own).
     // 98.2-11 (2026-12-19): the store, sideload and Steam uninstall channels left both lists with the TS uninstall.
     // 98.2-13 (2026-12-19): the three runner import channels left both lists (the import is native).
@@ -283,30 +254,12 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     }
   })
 
-  // WR-07: a channel that outlasts the generic 60 s cap but is not unbounded carries a finite ceiling, so a lost reply
-  // cannot hang its caller. (The two known-fix channels that opened this list were retired in 98.2-02.)
-  test('the long channels are out of the unbounded list and carry a finite long ceiling', () => {
-    // 98.3-15: the Steam services' acquire, the last of the Phase 90 (P-08) finite-ceiling channels, is retired.
-    // (98.3-15: the last two bounded Steam install ops that outlasted the generic 60 s cap, the hand-off and the prescreen,
-    // are retired as channels.)
-    // Phase 90.2 plan 20 (2026-12-05): the route reads and the direct-launch verdict, each bounded in Rust and outlasting the
-    // generic 60 s cap. (The install and update routes are unbounded since the code review's CR-01.)
-    // Phase 90.2 code review (WR-02): steamlaunch_enrich queues for one of five fetch slots, so a render of many un-enriched
-    // games passes the generic 60 s cap.
-    const STEAMLAUNCH = ['RUST_STEAMLAUNCH_ENRICH']
-    // 98.3-15: steambridge_bottle_provision, the last finite-ceiling bridge channel, is retired with the TS bridge install route.
-    // 98.3-16: `engine_bottle_remove_bridge`, the per-game bridge bottle removal, is retired (no TypeScript sender).
-    for (const channel of STEAMLAUNCH) {
-      expect(members).not.toContain(channel)
-    }
-    const long = code.match(/const LONG_RUST_CHANNELS[^=]*=\s*\[([\s\S]*?)\]/)
-    if (!long) throw new Error('LONG_RUST_CHANNELS array not found')
-    const longMembers = defined(long[1], 'long members')
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter(Boolean)
-    expect(new Set(longMembers)).toEqual(new Set(STEAMLAUNCH))
-    expect(code).toMatch(/RUST_LONG_INVOKE_TIMEOUT_MS = 10 \* 60_000/)
+  // WR-07: a channel that outlasts the generic 60 s cap but is not unbounded carried a finite long ceiling. 98.4-12 retired the last
+  // one (`steamlaunch_enrich`), so the list and its ceiling are gone and every bounded channel takes the one generic cap.
+  test('no long-ceiling list remains: the last finite-ceiling channel is retired', () => {
+    expect(code).not.toContain('LONG_RUST_CHANNELS')
+    expect(code).not.toContain('RUST_LONG_INVOKE_TIMEOUT_MS')
+    expect(members).not.toContain('RUST_STEAMLAUNCH_ENRICH')
   })
 
   // 98.3-15: the CR-01 and 95.2-06 wrapper tests are gone with the channels they pinned (`steamlaunch_install`, `steamlaunch_update`,

@@ -9,13 +9,6 @@ import {
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
-  RUST_HUMBLE_LOGIN_CLEAR_COOKIES,
-  RUST_HUMBLE_LOGIN_CLEAR_STORAGE,
-  RUST_HUMBLE_LOGIN_CLOSE,
-  RUST_HUMBLE_LOGIN_COOKIES,
-  RUST_HUMBLE_LOGIN_COOKIES_FOR_DOMAIN,
-  RUST_HUMBLE_LOGIN_OPEN,
-  RUST_HUMBLE_LOGIN_TAKE_EVENTS,
   RUST_KEYRING_AVAILABLE,
   RUST_KEYRING_DELETE,
   RUST_KEYRING_GET,
@@ -50,12 +43,7 @@ import {
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_STEAMBRIDGE_HELPER_HOSTING,
-  RUST_STEAMLAUNCH_ENRICH,
-  RUST_STEAMLAUNCH_PLAY,
-  RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
-  RUST_INFO_ANTICHEAT_STATUS,
   RUST_INFO_WIKI_GET,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
@@ -64,33 +52,14 @@ import {
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_WINE_COMMAND,
   RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_TRACKED_KILL_ALL,
-  RUST_LAUNCH_GAMES_RUNNING,
-  RUST_LAUNCH_GAMES_LIST,
-  RUST_LAUNCH_RUN,
-  RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
-  RUST_LEGENDARY_REFRESH_INSTALLED,
-  RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
   RUST_GOG_LIBRARY_SNAPSHOT,
-  RUST_GOG_INSTALL_INFO,
-  RUST_GOG_REFRESH_INSTALLED,
-  RUST_GOG_SYNC_SAVES,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_INSTALL_INFO,
-  RUST_NILE_INSTALL_STATE,
-  RUST_NILE_REFRESH_INSTALLED,
   RUST_DOWNLOADS_ENQUEUE,
   RUST_DOWNLOADS_INFO,
-  RUST_DOWNLOADS_IS_RUNNING,
-  RUST_DOWNLOADS_MARK_QUITTING,
-  RUST_WINE_RELEASES_INFO_READY,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE,
-  RUST_STORE_READ_ONLY_NOTICE,
   RUST_SCAN_CONTAINED_REAL,
   RUST_SCAN_PE_IMPORTED_DLLS,
   RUST_SCAN_STEAMSTUB_SECTION,
@@ -135,8 +104,6 @@ const engineOpRequest = z.tuple([
   z.unknown().meta({ title: 'request', 'x-rust-value': true })
 ])
 const slot = z.string().nullish().meta({ title: 'slot' })
-const label = z.string().meta({ title: 'label' })
-const names = z.array(z.string()).meta({ title: 'names' })
 // ---- Steam polling (Phase 80). Mirrors the gamelib-steampoll op args; the crate re-validates with
 // deny_unknown_fields. appId stays a string here (the crate enforces the numeric constraint).
 const pollRoots = z
@@ -155,22 +122,11 @@ const steamlibAppId = z
   .refine((v) => /^\d{1,10}$/.test(v), 'appId: 1 to 10 digits')
 const steamlibText = (max: number) =>
   z.string().refine((v) => v.length <= max, `at most ${max} characters`)
-// Phase 90.2 (90.2-20): the Steam launch ops. An appId is a u32 in ASCII digits, refined here and re-decoded by the crate (`gamelib_steamlaunch::ops::decode`, T-90.2-44), so
-// a refusal names no value.
 // Phase 98 (98-09): one word of a connectivity recheck (`launch <appId>`, `dns-failed`): 1 to 128 bytes, refined here (the JSON-schema generator takes no
 // length keyword) and decoded again by the shell, which refuses an empty or overlong one without naming it.
 const connectivityWord = z
   .string()
   .refine((v) => v.length >= 1 && v.length <= 128, 'a word of 1 to 128 bytes')
-const steamlaunchAppId = z
-  .string()
-  .refine(
-    (v) => /^\d{1,10}$/.test(v) && Number(v) <= 4294967295,
-    'appId: a u32 in digits'
-  )
-const steamlaunchAppArg = z.tuple([
-  z.object({ appId: steamlaunchAppId }).strict()
-])
 // One Steam entry travels as the strict Steam GameInfo schema (zod enforces it at the sender) and is
 // an opaque value in the generated Args: the owner truncates every string and strips what the schema
 // does not declare (D-08, the Refresh strip), so the crate does not re-declare a hundred fields here.
@@ -314,11 +270,6 @@ const downloadsQueueElement = z
 const knownFixEnvMap = (title: string) =>
   z.record(z.string(), z.string()).meta({ title, 'x-rust-value': true })
 
-/** One save location of the GOG save ops (the crate's `SaveLocation`): its name and the folder. */
-const gogSaveLocation = z
-  .object({ name: z.string(), location: z.string() })
-  .strict()
-
 export const rustInvokeArgs = {
   // ---- Keychain
   [RUST_KEYRING_GET]: z.tuple([slot]).meta({
@@ -355,32 +306,6 @@ export const rustInvokeArgs = {
   [RUST_MAIN_WINDOW_RAISE]: empty,
   [RUST_MAIN_WINDOW_HIDE]: empty,
   [RUST_STEAM_WINDOW_RAISE]: empty,
-  // ---- Login windows (Humble / Epic / GOG)
-  [RUST_HUMBLE_LOGIN_OPEN]: z.tuple([
-    z.string().meta({ title: 'url' }),
-    z.boolean().meta({ title: 'visible' }),
-    z.string().meta({ title: 'user_agent' })
-  ]),
-  [RUST_HUMBLE_LOGIN_COOKIES]: z.tuple([
-    label,
-    z.string().meta({ title: 'host' }),
-    names
-  ]),
-  [RUST_HUMBLE_LOGIN_COOKIES_FOR_DOMAIN]: z.tuple([
-    label,
-    z.string().meta({ title: 'domain' }),
-    names
-  ]),
-  [RUST_HUMBLE_LOGIN_TAKE_EVENTS]: z.tuple([label]),
-  [RUST_HUMBLE_LOGIN_CLOSE]: z.tuple([label]),
-  [RUST_HUMBLE_LOGIN_CLEAR_COOKIES]: z.tuple([
-    label,
-    z.string().meta({ title: 'domain' })
-  ]),
-  [RUST_HUMBLE_LOGIN_CLEAR_STORAGE]: z.tuple([
-    z.string().meta({ title: 'origin_url' }),
-    z.string().meta({ title: 'user_agent' })
-  ]),
   // ---- Humble server-action session (debug humble-library-cloudflare-403): the Rust shell
   // re-validates every field (https + humblebundle host, same-origin path, header allowlist,
   // size bounds); this schema is only the wire shape. The POST arg is a plain object tuple, not
@@ -432,23 +357,6 @@ export const rustInvokeArgs = {
   // ---- Destructive-path safety (Phase 82; D-06/D-07)
   [RUST_SAFETY_CHECK_REMOVAL]: safetyRequestArg,
   [RUST_SAFETY_REMOVE_TREE]: safetyRequestArg,
-  // ---- The read-only stores notice (Phase 85, 85-16, D-12): TS's entries, merged by Rust. Store
-  // keys and closed reason words only, never a value. The generator takes no length keywords, so
-  // Rust bounds the key length and the entry count itself (store_native::read_only_notice).
-  [RUST_STORE_READ_ONLY_NOTICE]: z.tuple([
-    z
-      .object({
-        tsEntries: z.array(
-          z
-            .object({
-              storeKey: z.string(),
-              reason: z.enum(['newer', 'failed'])
-            })
-            .strict()
-        )
-      })
-      .strict()
-  ]),
   // ---- Steam local files (Phase 75; paths in, typed results out)
   [RUST_STEAMFILES_FIND_ACF]: dirsAppArg,
   [RUST_STEAMFILES_PARSE_VALVE_MANIFEST]: pathArg,
@@ -562,10 +470,8 @@ export const rustInvokeArgs = {
   ]),
   // ---- Steam install ops (Phase 90.1, 90.1-19). One strict object each; the crate re-decodes strictly.
   // ---- Steam launch, adoption and route ops (Phase 90.2, 90.2-20). One strict object each; the crate re-decodes strictly.
-  [RUST_STEAMLAUNCH_PLAY]: steamlaunchAppArg,
   // The renderer's `InstallArgs`, whole (the crate reads `path` and `steamForceWindowsViaBottle`): opaque and `x-secret`.
   // `windowsBuildChosen` is the bridge-route read's alone; the crate refuses it on any other read.
-  [RUST_STEAMLAUNCH_ENRICH]: steamlaunchAppArg,
   // Phase 96.1 (96.1-07): the provision of one app's own per-game bridge bottle (caller: the install driver, until 96.4
   // deletes it). `bottleName` is bounded text: the crate refuses anything but exactly `GameLibSteamBridge-<digits>` with its
   // own error answer before a path is built, and no path or directory is an argument. `fallbackEngine` and `fallbackPinId`
@@ -575,8 +481,6 @@ export const rustInvokeArgs = {
   // `fallbackEngine` or not at all, and serializes to at most `BOTTLE_FALLBACK_SETTINGS_MAX` characters (96.1 IN-04).
   // `cancelId` follows the engine's rule (1 to 64 of `[A-Za-z0-9_-]`), `createTimeoutMs` is at most 300000. `.strict()`: an
   // unknown member is refused.
-  // Phase 96 (96-13): the quit dialog's bridged-session question. No arguments; answers `{ hosting }`.
-  [RUST_STEAMBRIDGE_HELPER_HOSTING]: z.tuple([]),
   // Phase 97.1 (97.1-11, D-15): the install-time warm-up of the DRM mode's downloads. `appId` is bounded text (the crate answers
   // a non-numeric one `component-missing`, as the TypeScript did); `drmWrapper` is `'steamstub'` or `'none'` (absent is an exe
   // that did not read, which stays on `tcp`); `cegMarkers` is the launch exe's CEG markers, at most 64 of at most 256 units.
@@ -620,10 +524,6 @@ export const rustInvokeArgs = {
   [RUST_INFO_ANTICHEAT_INFO]: z.tuple([
     z.object({ appNamespace: z.string().optional() }).strict()
   ]),
-  [RUST_INFO_ANTICHEAT_STATUS]: z.tuple([
-    z.object({ latestFileHash: z.string().optional() }).strict()
-  ]),
-  [RUST_INFO_ANTICHEAT_DOWNLOAD]: z.tuple([z.object({}).strict()]),
   // Phase 86 (SVC-01, 86-22, D-23): the wiki game info lookup. The crate re-validates (deny_unknown_fields,
   // the runner table; the title is at most 1024 and the app name 1 to 256 UTF-16 units). `forceRefresh`
   // is optional (TS's `forceRefresh = false`).
@@ -641,11 +541,6 @@ export const rustInvokeArgs = {
   // cannot ask for any other registry value.
   [RUST_WINDOWS_SHELL_FOLDER_READ]: z.tuple([
     z.object({ name: z.enum(['Desktop', 'Personal']) }).strict()
-  ]),
-  // Phase 87 (SVC-02, 87-20): the wine-manager op. The releases-info check takes the ReleasesInfo object, of
-  // which the crate reads the five feed stamps (an unknown key is ignored there, as in the TS).
-  [RUST_WINE_RELEASES_INFO_READY]: z.tuple([
-    z.unknown().meta({ title: 'releasesInfo', 'x-rust-value': true })
   ]),
   // Phase 98 (98-09): the sidecar connectivity mirror's boot seed: no argument, answers the Rust connectivity owner's last push.
   [RUST_CONNECTIVITY_STATUS]: empty,
@@ -723,31 +618,6 @@ export const rustInvokeArgs = {
   ]),
   // Phase 88.2 (SVC-03, 88.2-17, D-07, D-19): the TS `killTracked` filter. No field ends every registered run, `runner` alone every
   // run of it, both one run; the crate bounds each name and answers how many runs it ended.
-  // Phase 88.2 (SVC-03, 88.2-17, D-07, D-19): `killAllTracked` and the running-game query, and (quick 261204-l6w) the
-  // running-game list the quit dialog names. None takes an argument.
-  [RUST_LAUNCH_TRACKED_KILL_ALL]: empty,
-  [RUST_LAUNCH_GAMES_RUNNING]: empty,
-  [RUST_LAUNCH_GAMES_LIST]: empty,
-  // Phase 88.3 (SVC-03, 88.3-06, D-19): one Play through the Rust launch funnel. `[params]`, one strict object: the renderer's
-  // `LaunchParams`. `launchArguments` is the chosen `LaunchOption`, passed through as an object the crate never reads by key
-  // (`x-rust-value`); the shell appends the process environment and the wine host facts itself (T-88.1-14), and the crate decodes the
-  // object strictly again.
-  [RUST_LAUNCH_RUN]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam']),
-        launchArguments: z
-          .record(z.string(), z.unknown())
-          .meta({ title: 'launchArguments', 'x-rust-value': true })
-          .optional(),
-        skipVersionCheck: z.boolean().optional(),
-        args: z.array(z.string().meta({ title: 'arg' })).optional()
-      })
-      .strict()
-  ]),
-  // Phase 88.3 (SVC-03, 88.3-12, D-19): the announcement of the games the boot scan re-adopted. No argument; answers how many it announced.
-  [RUST_LAUNCH_READOPTED_ANNOUNCE]: empty,
   // Phase 88.3 (SVC-03, 88.3-13, D-19, D-21): the Wine window raiser. The pids are the process table's text (Rust keeps the all-digit ones) and the
   // names are argv elements of a constant AppleScript; neither is ever part of the script. Answers null when the raise is over.
   [RUST_LAUNCH_WINDOW_RAISE]: z.tuple([
@@ -764,58 +634,11 @@ export const rustInvokeArgs = {
   // path, an app name and SDL tags that cannot be read as an option), answering the fixed `legendary_install:bad-args`. The shell appends
   // the runner host (the environment and `PATH`) itself (T-88.1-14). `sdlList` is capped at 256 tags.
   // Phase 91 (STO-01, 91-19, D-12): the Rust Epic update, `[{ appName }]`; the crate re-validates the app name.
-  // Phase 91.1 (STO-01, 91.1-12): the session probe and the signed-in check take no argument; the shell appends the runner host to the
-  // probe only.
-  [RUST_LEGENDARY_IS_LOGGED_IN]: empty,
   // Phase 91.1 (STO-01, 91.1-17): the Epic library mirror's boot pull takes no argument.
   [RUST_LEGENDARY_LIBRARY_SNAPSHOT]: empty,
-  // Phase 91.1 (STO-01, 91.1-23, read ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
-  // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
-  [RUST_LEGENDARY_REFRESH_INSTALLED]: empty,
-  [RUST_LEGENDARY_GET_INSTALL_INFO]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        installPlatform: z.enum(['Win32', 'Windows', 'Mac'])
-      })
-      .strict()
-  ]),
-  // Phase 91.1 (STO-01, 91.1-23, write ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
-  // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
-  // Phase 91.1 (STO-01, 91.1-23, long ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
-  // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
-  [RUST_LEGENDARY_SYNC_SAVES]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        arg: z.enum([
-          '--skip-upload',
-          '--skip-download',
-          '--force-upload',
-          '--force-download',
-          '--accept-path'
-        ]),
-        path: z.string()
-      })
-      .strict()
-  ]),
   // Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG library ops. The crate decodes every value strictly again (deny_unknown_fields,
-  // the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one, and a
-  // left-out middle argument of `gog_install_info` is `null` on the wire.
+  // the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
   [RUST_GOG_LIBRARY_SNAPSHOT]: empty,
-  [RUST_GOG_INSTALL_INFO]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.string().nullish().meta({ title: 'platform' }),
-    z
-      .object({
-        branch: z.string().nullish(),
-        build: z.string().nullish()
-      })
-      .strict()
-      .nullish()
-      .meta({ title: 'options' })
-  ]),
-  [RUST_GOG_REFRESH_INSTALLED]: empty,
   // Phase 92.1 (STO-02, 92.1-02, D-12, D-20): the Rust GOG write ops. The crate decodes every value strictly again (deny_unknown_fields, the
   // plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host. `removal` is the extra protected roots
   // only: since 92.3-13 the shell builds the census (install list and titles) from all five stores. A `null` list is a
@@ -828,35 +651,13 @@ export const rustInvokeArgs = {
   // `overwrites` may be `null` or left out (a plain update).
   // The save op (92-22): `locations: null` is the TS `undefined`. The crate bounds every text (4096 UTF-16 units, no NUL) and the lists
   // (1024), and checks the direction word again. (`gog_default_save_paths`, the other save op, is reached natively since 92.3-11.)
-  [RUST_GOG_SYNC_SAVES]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        arg: z.enum([
-          '--skip-upload',
-          '--skip-download',
-          '--force-download',
-          '--force-upload'
-        ]),
-        locations: z.array(gogSaveLocation).nullish()
-      })
-      .strict()
-  ]),
   // `gameInfo` is the library's `gog-redist` entry, opaque to the generated decode (`x-rust-value`); the crate reads it.
   // Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon library ops. The crate decodes every value strictly again
   // (deny_unknown_fields, the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to
   // the ops that take one.
   [RUST_NILE_LIBRARY_SNAPSHOT]: empty,
-  [RUST_NILE_INSTALL_INFO]: z.tuple([z.string().meta({ title: 'appName' })]),
-  [RUST_NILE_INSTALL_STATE]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.boolean().meta({ title: 'state' })
-  ]),
-  [RUST_NILE_REFRESH_INSTALLED]: empty,
   [RUST_DOWNLOADS_ENQUEUE]: z.tuple([downloadsQueueElement]),
-  [RUST_DOWNLOADS_INFO]: empty,
-  [RUST_DOWNLOADS_IS_RUNNING]: empty,
-  [RUST_DOWNLOADS_MARK_QUITTING]: empty
+  [RUST_DOWNLOADS_INFO]: empty
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

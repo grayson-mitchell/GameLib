@@ -73,11 +73,6 @@ import {
   type FakeHomeEnvKey
 } from '../src/backend/testUtils/fakeHomeProfile'
 import { stripSourceComments } from '../src/backend/testUtils/stripSourceComments'
-import {
-  RUST_HUMBLE_LOGIN_COOKIES,
-  RUST_HUMBLE_LOGIN_COOKIES_FOR_DOMAIN,
-  RUST_HUMBLE_LOGIN_CLEAR_COOKIES
-} from '../src/common/types/sidecarTransport'
 
 // process.cwd(), NOT __dirname -- this script is bundled by esbuild to a private
 // tmpdir and run from there (`meta/runTs.cjs` creates its own
@@ -265,17 +260,19 @@ export const LEGACY_TARGET_DROP_RE = new RegExp(
   String.raw`^\[shell\] response for unknown/timed-out id=(?<id>\S+) \(dropped\)$`
 )
 
+// 98.4-12: the three Humble cookie `rustInvoke` wires are retired (the login window is the shell's, in process), so the
+// constants are gone from `sidecarTransport.ts`. The names stay here as wire strings: a scrollback capture from a build that
+// still carried the wires names them, and the analyzer reads captures, not the live contract.
 const COOKIE_CHANNELS = [
-  RUST_HUMBLE_LOGIN_COOKIES,
-  RUST_HUMBLE_LOGIN_COOKIES_FOR_DOMAIN,
-  RUST_HUMBLE_LOGIN_CLEAR_COOKIES
+  'humble_login_cookies',
+  'humble_login_cookies_for_domain',
+  'humble_login_clear_cookies'
 ] as const
 
 /**
  * The sidecar→Rust leg's own timeout diagnostic (`sidecarRpc.ts:385`), restricted to the
- * three cookie channels named in `<hypothesis>` -- imported from
- * `src/common/types/sidecarTransport.ts` rather than retyped, so a rename cannot silently
- * break the match. The trailing `(?![A-Za-z0-9_])` is load-bearing: without it, an
+ * three cookie channels named in `<hypothesis>` -- named above (retired wires, see
+ * `COOKIE_CHANNELS`). The trailing `(?![A-Za-z0-9_])` is load-bearing: without it, an
  * alternation naively matching `humble_login_cookies` before
  * `humble_login_cookies_for_domain` would return the SHORTER name as a false partial match
  * against the longer channel's line.

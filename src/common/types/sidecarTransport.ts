@@ -461,17 +461,6 @@ export const RUST_SAFETY_CHECK_REMOVAL = 'safety_check_removal' as const
  */
 export const RUST_SAFETY_REMOVE_TREE = 'safety_remove_tree' as const
 
-/**
- * Rust-side channel name: Phase 85 (85-16, D-12) `store_read_only_notice`. The renderer's read-only
- * stores notice is raised by Rust once per launch: `frontendReady`
- * sends ONE object arg `{ tsEntries: [{ storeKey, reason }] }` with the stores TS still reported
- * read-only (`reason` is `newer` or `failed`); Rust merges them with its own read-only stores, maps
- * each to its area, de-duplicates, and emits `readOnlyStoresNotice` with the unchanged ids-only
- * payload `{ entries: [{ area, reason }] }`. Resolves the number of entries sent (0 on any call
- * after the first). Bad args reject `store_read_only_notice:bad-args`.
- */
-export const RUST_STORE_READ_ONLY_NOTICE = 'store_read_only_notice' as const
-
 // 2026-12-04 (90.1-27, SC2): the four Steam depot job channels (`depot_job_run`, `depot_job_cancel`,
 // `depot_finalize`, `depot_manifest_summary`) are retired. `gamelib-steaminstall` runs depot jobs in
 // process through its own host, so no depot job crosses the sidecar boundary; the `gamelib-depot`
@@ -764,11 +753,6 @@ export const RUST_STEAMSVC_NOTE_AUTH_TRIGGER =
  * `gamelib-steamlaunch` crate (`gamelib_steamlaunch::ops::dispatch`). Each takes one strict object whose appId is a
  * u32 in digits; the crate re-decodes it strictly and answers its own fixed refusal codes.
  */
-/** Rust-side channel name: `steamlaunch_play`. One Play of a Steam game, whole: the single flight, the route and its launch, the bridge head and the late-Steam-DRM fallback included. Args `{ appId }`; answers the launch's boolean. Unbounded. */
-export const RUST_STEAMLAUNCH_PLAY = 'steamlaunch_play' as const
-
-/** Rust-side channel name: `steamlaunch_enrich`. `fetchMetadataIfNeeded` for one game. Args `{ appId }`; answers `joined`, `refused`, `settled` or `no-entry`. Long ceiling (it can queue for a fetch slot). */
-export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
 
 /**
  * Phase 95: the Steam bridge install channels, pass-throughs to the Tauri-free `gamelib-steambridge` crate
@@ -777,10 +761,6 @@ export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
  */
 
 /** Rust-side channel name: `steambridge_bottle_settle`. The exit settle of one app's own per-game bridge bottle (96.1-06; callers: 96.2): `action` `'schedule'` arms the settle (the 6 s default, or `delayMs` up to 600000) and answers `{ scheduled: boolean }`, `false` unless `bottleName` is exactly the bottle the numeric `appId` names; `'cancel'` drops a pending settle, waits for a reap already running (at most 10 s) and answers `{ cancelled: boolean }`, `true` when nothing is left running and `false` when a reap overran the wait. Args `{ action, appId, bottleName?, delayMs? }`: `schedule` requires `bottleName`, `cancel` takes neither `bottleName` nor `delayMs`. The settle's reap is idle-only (a process in use is kept) and a pending settle never fires once the app is quitting. Before the shell's boot it answers `steambridge:not-ready`, once shutdown began `steambridge:shutting-down`. Default ceiling: a cancel waits at most 10 s. */
-
-/** Rust-side channel name: `steambridge_helper_hosting`. Answers `{ hosting: boolean }`: whether any native bridge helper is registered, the quit dialog's bridged-session question (96-13, SC3, D-07; the TS `hasLive()`). No arguments. Before the shell's boot it answers `steambridge:not-ready`. Default ceiling: a registry read. */
-export const RUST_STEAMBRIDGE_HELPER_HOSTING =
-  'steambridge_helper_hosting' as const
 
 /** Rust-side channel name: `steambridge_launch`. A bridged Play, from the inputs the TypeScript head prepared (96.2-11, D-06): the helper ensure, the `gamelib_bridge.cfg` write, the launch deadline, the shared redist pass, the process monitor and the wine child's spawn. Args: one strict object `{ appId, offline, title, exePath, installRoot, helper, settings, redistSettings, commandParts, startFolder, facts, arms, wineLog, overlayShimLines }` (every list capped, every string bounded; `helper`, `installRoot` and `wineLog` are `null` for a launch without them). Answers `{ started, generation?, helper? }` once the wine child is spawned, never when the game ends: `started: false` is a launch that refused (a refusal sends its own `steamBridgeSetupRequired` frame), `helper` the ready helper's status word. Unbounded ceiling: the helper's Steam wait and the shared-redist installers outlast the long one; each is bounded in Rust and ends on quit. */
 /** Rust-side channel name: `steambridge_other_session`. One fresh guard reading for the DRM-mode launch's check (96-15, the correction to D-02; its TS caller is 97's): answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`. Args `{ appId }`. Default ceiling: the helper's own bound is 12 s. */
@@ -800,22 +780,6 @@ export const RUST_STEAMBRIDGE_HELPER_HOSTING =
 export const RUST_INFO_ANTICHEAT_INFO = 'info_anticheat_info' as const
 
 /**
- * `info_anticheat_status`: args `{ latestFileHash? }`, the MD5 hex the release feed advertises.
- * Resolves `{ needed }`: false on Windows and when the local file exists and its MD5 equals the
- * hash, true otherwise. Rejects (`info_anticheat_status:unreadable`) when the file exists but cannot
- * be read, as the TS `createMD5` did.
- */
-export const RUST_INFO_ANTICHEAT_STATUS = 'info_anticheat_status' as const
-
-/**
- * `info_anticheat_download`: args `{}`. Fetches the platform feed (MacAnticheatData on macOS,
- * AreWeAntiCheatYet elsewhere) and writes it byte for byte. Resolves `{ written }`, plus a `warning`
- * string when `written` is false because of a failed request or write (the caller logs it as the TS
- * did); resolves `{ written: false }` on Windows. The caller runs it behind its own online wait.
- */
-export const RUST_INFO_ANTICHEAT_DOWNLOAD = 'info_anticheat_download' as const
-
-/**
  * Phase 86 (SVC-01, 86-22, D-23): the wiki game info lookup, served by `gamelib-info` `wiki`. Args
  * `{ title, appName, runner, forceRefresh? }` with `runner` one of the five runner names. Resolves the
  * wiki object (`pcgamingwiki`, `applegamingwiki`, `codeweavers`, `howlongtobeat`, `gamesdb`, `steamInfo`,
@@ -833,15 +797,6 @@ export const RUST_INFO_WIKI_GET = 'info_wiki_get' as const
  * (88.1-19 deleted the `wine_manager_refresh`, `wine_manager_install` and `wine_manager_list` channels: the
  * default-wine download and the launch's refresh run in Rust, in process, and no TS calls them.)
  */
-/**
- * Phase 87 (SVC-02, 87-20): `wine_releases_info_ready` is the `releasesInfoReady` listener's body: the
- * wine lists are refreshed when a feed's latest release is newer than the stored one (Linux and macOS
- * only). Args: one object, the `ReleasesInfo` the release-info fetch produced (the crate reads the five
- * feed stamps and ignores the rest). Resolves `null` once the check, and any refresh it started, has
- * ended; a failure is logged in Rust and never raised. Long-running: listed in the sidecar's
- * `UNBOUNDED_RUST_CHANNELS`, like the refresh it may start.
- */
-export const RUST_WINE_RELEASES_INFO_READY = 'wine_releases_info_ready' as const
 
 /**
  * Phase 98 (98-09): the sidecar connectivity mirror's boot seed. `connectivity_status` takes `[]` and answers the Rust connectivity owner's
@@ -915,40 +870,6 @@ export const RUST_LAUNCH_WINE_COMMAND = 'launch_wine_command' as const
 export const RUST_LAUNCH_SPAWN_ASYNC = 'launch_spawn_async' as const
 
 /**
- * Phase 88.2 (SVC-03, 88.2-17, D-07, D-19): `killAllTracked`. `launch_tracked_kill_all` takes nothing, ends every registered run
- * (games through their own handles, helpers through their tokens) and answers how many it ended. It waits up to the exit
- * budget's child grace, so it is bounded and inside the 60 s transport bound; the quit handler (88.2-19) is its one caller.
- */
-export const RUST_LAUNCH_TRACKED_KILL_ALL = 'launch_tracked_kill_all' as const
-/**
- * Phase 88.2 (SVC-03, 88.2-17, D-07, D-19): whether a game run is registered, the answer the quit check reads. `launch_games_running`
- * takes nothing and answers a boolean. A registry read, so it stays bounded.
- */
-export const RUST_LAUNCH_GAMES_RUNNING = 'launch_games_running' as const
-/**
- * Quick 261204-l6w: the running games as `[{ runner, key }]`, the names the quit dialog reads. `launch_games_list` takes
- * nothing. A registry read, so it stays bounded. It answers no pid, stamp, abort id or path.
- */
-export const RUST_LAUNCH_GAMES_LIST = 'launch_games_list' as const
-/**
- * Phase 88.3 (SVC-03, 88.3-06, D-19): one Play through the Rust launch funnel (`launchEventCallback`). `launch_run` takes `[params]`
- * (`{ appName, runner, launchArguments?, skipVersionCheck?, args? }`, the renderer's `LaunchParams`; the shell appends the process
- * environment and the wine host facts itself, T-88.1-14) and answers `{ status: 'done' | 'error' | 'abort' }`. A launch spans a whole
- * play session (the funnel, all Rust, waits for the game's process to be over), so the channel is
- * unbounded (`UNBOUNDED_RUST_CHANNELS`); the app shutdown ends it. A second Play of the same game joins the first. There is no sidecar
- * fallback (D-19): before the shell is ready it answers `launch_run:not-ready`.
- */
-export const RUST_LAUNCH_RUN = 'launch_run' as const
-/**
- * Phase 88.3 (SVC-03, 88.3-12, D-19, Pitfall 9): `launch_readopted_announce` takes `[]`, sends `gameStatusUpdate { status: 'playing' }` for
- * every game the shell's boot scan re-adopted (a game that outlived a GameLib crash) and marks the launch context frontend-ready, so a
- * game adopted after that is announced as it is adopted. Answers the number of games it announced. The sidecar's `frontendReady` handler
- * sends it on every delivery. A registry read and a few pushes, so the channel stays inside the 60 s bound; before the install it
- * answers `launch_readopted_announce:not-ready`.
- */
-export const RUST_LAUNCH_READOPTED_ANNOUNCE =
-  'launch_readopted_announce' as const
-/**
  * Phase 88.3 (SVC-03, 88.3-13, D-19, D-21): `launch_window_raise` takes `[{ context, pids?, processNames? }]` and brings a Wine or
  * CrossOver game's window to the front on macOS (`osascript` as a Helper, the AppleScript constant, the pids and names only argv):
  * at most 12 attempts 1.5 s apart, stopping at the first raise, then one 2.5 s settle re-raise. It answers `null` once the raise is
@@ -957,28 +878,7 @@ export const RUST_LAUNCH_READOPTED_ANNOUNCE =
  * launch and the common launch call it through `launchrust/raise.ts` until their bottle lifecycle moves (Phase 96).
  */
 export const RUST_LAUNCH_WINDOW_RAISE = 'launch_window_raise' as const
-/**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` then the third-party list into the installed map. A read of two files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_REFRESH_INSTALLED =
-  'legendary_refresh_installed' as const
-/**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_get_install_info` op. It takes `[{ appName, installPlatform }]` (`installPlatform` one of `Win32`, `Windows` or `Mac`) and answers the install info: the cached entry with a manifest, else `legendary info <app> --json --platform <platform>` (retried up to three times). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it runs `legendary info` up to four times, each a network call. A failure rejects with the thrown message (`Failed to parse install info for <app> with: ...`). It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_GET_INSTALL_INFO =
-  'legendary_get_install_info' as const
 
-/**
- * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_sync_saves` op. It takes `[{ appName, arg, path }]` (`arg` one of legendary's five sync options, `path` empty or absolute) and answers everything legendary printed, or `No path provided.` for an empty path. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a cloud-save sync uploads or downloads the save files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
- */
-export const RUST_LEGENDARY_SYNC_SAVES = 'legendary_sync_saves' as const
-
-/**
- * Phase 91.1 (STO-01, 91.1-12): whether Epic is signed in. `legendary_is_logged_in` takes `[]` and answers a boolean: the existence of
- * legendary's `user.json` (`LegendaryUser.isLoggedIn()` in Rust). No runner is spawned and the shell appends no host. The boot user
- * reconcile asks it instead of reading the file itself.
- */
-export const RUST_LEGENDARY_IS_LOGGED_IN = 'legendary_is_logged_in' as const
 /**
  * Phase 91.1 (STO-01, 91.1-17, D-23): the boot pull of the Epic library mirror. `legendary_library_snapshot` takes `[]` and answers
  * `{ rev, allGames, games, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as
@@ -991,37 +891,11 @@ export const RUST_LEGENDARY_LIBRARY_SNAPSHOT =
  * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the boot pull of the GOG library mirror. `gog_library_snapshot` takes `[]` and answers `{ rev, games, installed, missingInstallFolders }`: the whole Rust library state at one `rev`, as the mirror's full frame carries it. A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.1 router's mirror pull (92.1-06); until then nothing calls it.
  */
 export const RUST_GOG_LIBRARY_SNAPSHOT = 'gog_library_snapshot' as const
-/**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_install_info` op. It takes `[appName, platform?, { branch?, build? }?]` (a left-out middle argument is `null`) and answers the install info from `gogdl info`, cached, or `null` when it cannot be had. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs gogdl and the GOG network. An app name that is not plain is `gog_install_info:bad-args`. Its caller is the 92.1 router.
- */
-export const RUST_GOG_INSTALL_INFO = 'gog_install_info' as const
-/**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` into the installed map. A read of one file. Replies only after the mirror writer has handed its frame to the sidecar. Its caller is the 92.1 router.
- */
-export const RUST_GOG_REFRESH_INSTALLED = 'gog_refresh_installed' as const
-
-/**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_sync_saves` op. It takes `[{ appName, arg, locations? }]` (`arg` is one of the four direction words `--skip-upload`, `--skip-download`, `--force-download`, `--force-upload`; `locations: null` or left out is the TS `undefined`) and answers the text gogdl printed. The shell appends the runner host. Rejections: `gog_sync_saves:bad-args | :failed | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs gogdl against GOG's cloud. Its caller is the 92.1 router.
- */
-export const RUST_GOG_SYNC_SAVES = 'gog_sync_saves' as const
 
 /**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the boot pull of the Amazon library mirror. `nile_library_snapshot` takes `[]` and answers `{ rev, entries, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as `{ appName, info }` pairs (the same picture a `full` `nileLibraryChanged` frame carries). A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.3 router's mirror pull (92.3-07); until then nothing calls it.
  */
 export const RUST_NILE_LIBRARY_SNAPSHOT = 'nile_library_snapshot' as const
-
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_install_info` op. It takes `[appName]` and answers nile's install info for the game, cached; a failure rejects with `nile_install_info:not-run` or `:bad-output`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs nile and the Amazon network. Its caller is the 92.3 router.
- */
-export const RUST_NILE_INSTALL_INFO = 'nile_install_info' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_install_state` op. It takes `[appName, state]` and answers `null`: the game became installed (`true`) or is gone (`false`) in the in-memory library. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_INSTALL_STATE = 'nile_install_state' as const
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` is read into the installed map again. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
- */
-export const RUST_NILE_REFRESH_INSTALLED = 'nile_refresh_installed' as const
 
 /**
  * Phase 93 (STO-04, 93-08, D-10): the Rust download manager's `downloads_enqueue` op. It takes `[element]`, one queue element, and answers `null` once the actor's command channel has taken it. `downloads_enqueue:not-ready` before the actor is booted, `:busy` when the channel had no room within 2 s, `:closed` when the actor is gone. Bounded.
@@ -1031,105 +905,6 @@ export const RUST_DOWNLOADS_ENQUEUE = 'downloads_enqueue' as const
  * Phase 93 (STO-04, 93-08, D-10): the Rust download manager's `downloads_info` op. It takes `[]` and answers the last published `{ elements, finished, state }` without waiting on the actor. `downloads_info:not-ready` before the actor is booted. Bounded.
  */
 export const RUST_DOWNLOADS_INFO = 'downloads_info' as const
-/**
- * Phase 93 (STO-04, 93-08, D-10): the Rust download manager's `downloads_is_running` op. It takes `[]` and answers whether the last published queue state is `running`. `downloads_is_running:not-ready` before the actor is booted. Bounded.
- */
-export const RUST_DOWNLOADS_IS_RUNNING = 'downloads_is_running' as const
-/**
- * Phase 93 (STO-04, 93-08, D-02): the Rust download manager's `downloads_mark_quitting` op. It takes `[]` and answers `null`; the quitting flag is stored before it answers. `downloads_mark_quitting:not-ready` before the actor is booted. Bounded.
- */
-export const RUST_DOWNLOADS_MARK_QUITTING = 'downloads_mark_quitting' as const
-
-/**
- * Rust-side channel name: open a fail-closed child `WebviewWindow` on any https URL
- * (Phase 34.4.1 Plan 01, D-01/D-02, REQ-34.4.1-01/REQ-34.4.1-09). Runner-agnostic by
- * design -- nothing in Rust knows what Humble is; this is the mechanism Phase 34.5
- * inherits for Epic/GOG/Amazon too. Args: `[url: string, visible: boolean,
- * userAgent: string]`. Resolves the generated window label (never `main`/`about`, never
- * derived from `url` -- T-34.1-27).
- */
-export const RUST_HUMBLE_LOGIN_OPEN = 'humble_login_open' as const
-
-/**
- * Rust-side channel name: read the login window's cookie jar with a domain-suffix filter
- * (Phase 34.4.1 Plan 01, D-02, REQ-34.4.1-01). Args: `[label: string, host: string,
- * names: string[]]`. Resolves `{ total: number, matched: Array<{name, domain, value}> }`
- * -- `total` is the UNFILTERED jar size, the liveness proof that distinguishes a
- * genuinely empty jar from a silently dead cookie API
- * (`navigator-clipboard-noops-under-tauri`'s failure shape). Never `cookies_for_url()`
- * -- see `.claude/skills/spike-findings-gamelib/references/tauri-login-webview-cookies.md`.
- */
-export const RUST_HUMBLE_LOGIN_COOKIES = 'humble_login_cookies' as const
-
-/**
- * Rust-side channel name: read the login window's cookie jar with a domain-suffix filter,
- * in the OPPOSITE argument direction from `RUST_HUMBLE_LOGIN_COOKIES` above (Phase 34.4.1
- * Plan 22, F-6 Defect A, REQ-34.4.1-GAP-07). `RUST_HUMBLE_LOGIN_COOKIES` answers "does this
- * cookie's domain cover the page I am on?" (page host first) -- the correct direction for
- * `watchForLogin()`'s poll, proven by spike 014a, and NEVER used for this channel. This
- * channel answers the DIFFERENT question the disconnect census asks: "does this cookie
- * belong to the target domain or any of its subdomains?" (the cookie's OWN domain first, the
- * fixed target second). Passing a fixed apex through the page-host-first direction can never
- * match a leading-dot- or subdomain-scoped cookie, which is exactly how the census silently
- * undercounted (spike 016, live: total=33, page-host direction=29, this direction=33 -- see
- * `34.4.1-SPIKE-016-FINDINGS.md`). Args: `[label: string, domain: string, names: string[]]`.
- * Resolves the SAME `{ total: number, matched: Array<{name, domain, value}> }` shape as
- * `RUST_HUMBLE_LOGIN_COOKIES` -- `total` is still the UNFILTERED jar size, the same liveness
- * proof. Never `cookies_for_url()` -- see
- * `.claude/skills/spike-findings-gamelib/references/tauri-login-webview-cookies.md`.
- */
-export const RUST_HUMBLE_LOGIN_COOKIES_FOR_DOMAIN =
-  'humble_login_cookies_for_domain' as const
-
-/**
- * Rust-side channel name: drain the login window's queued main-frame navigation events
- * (Phase 34.4.1 Plan 01, REQ-34.4.1-03). Args: `[label: string]`. Resolves an array of
- * `{ event: 'started' | 'finished', url: string }`, relayed from `on_page_load` --
- * NEVER `on_navigation`, which also fires for third-party iframes and would let an ad
- * frame re-arm a login watch's deadline indefinitely.
- */
-export const RUST_HUMBLE_LOGIN_TAKE_EVENTS = 'humble_login_take_events' as const
-
-/**
- * Rust-side channel name: close a login window (Phase 34.4.1 Plan 01, D-01). Args:
- * `[label: string]`. Resolves `Bool(existed)` -- a missing label is a healthy
- * already-closed state, never an error.
- */
-export const RUST_HUMBLE_LOGIN_CLOSE = 'humble_login_close' as const
-
-/**
- * Rust-side channel name: domain-scoped cookie clear for `humbleDisconnect` and
- * `LegendaryUser.logout()`'s Tauri branch (Phase 34.4.1 Plan 01/23, D-08, REQ-34.4.1-06,
- * F-6 Defect B). Args: `[label: string, domain: string]`. Resolves a measured delete
- * count -- on every platform, the number is a re-read of the matching-cookie count taken
- * AFTER the removal actually ran, never an attempted/pre-removal count, so a clear that
- * removed nothing resolves `0` rather than reporting the size of what it merely tried to
- * remove. On macOS this goes through `WKWebsiteDataStore` (never wry's `delete_cookie()`,
- * whose `Ok(())` fires unconditionally regardless of whether anything was actually
- * deleted -- bugs.webkit.org #184938); Linux/Windows keep the existing `delete_cookie()`
- * path, UNVERIFIED and DECLARED as such (D-09/REQ-34.4.1-13). Never a blanket wipe -- the
- * platform cookie jar is app-wide and will hold Epic/GOG/Amazon cookies once Phase 34.5
- * lands, so this is scoped strictly to `domain`'s suffix match, never
- * `clear_all_browsing_data()`.
- */
-export const RUST_HUMBLE_LOGIN_CLEAR_COOKIES =
-  'humble_login_clear_cookies' as const
-
-/**
- * Rust-side channel name: origin-scoped storage clear (34.4.1 gap cycle plan 15, F-6 BLOCKING,
- * REQ-34.4.1-06/REQ-34.4.1-GAP-03). Same hidden-window + navigation-intercept-exfil template as
- * the reveal post deleted by 94-32 (D-26) -- clears `localStorage`, `sessionStorage`, IndexedDB, Cache Storage
- * and service-worker registrations for the loaded page's OWN origin only, scoped by construction
- * via same-origin policy rather than by a filter that could be got wrong. Args:
- * `[originUrl: string, userAgent: string]`. Resolves `{ localStorage, sessionStorage, indexedDB,
- * caches, serviceWorkers }`, where each value is a `number` (items cleared) or the literal string
- * `'unsupported'` -- NEVER a coerced `0` for a category the engine does not expose. This is NOT a
- * new IPC channel in the `humble*` ported-channel sense -- it is a Rust arm behind the existing
- * `LoginWindowSeam`, so it adds no row to `34.4.1-PORTED-CHANNELS.md`'s 7-channel table. Called
- * from the Humble disconnect flow in `src/backend/humble/user.ts` via `seam.clearStorage(...)`.
- */
-export const RUST_HUMBLE_LOGIN_CLEAR_STORAGE =
-  'humble_login_clear_storage' as const
 
 /**
  * Rust-side channels for Humble's Next.js server-action POSTs from a real browser network
@@ -1191,13 +966,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_MAIN_WINDOW_RAISE,
   RUST_MAIN_WINDOW_HIDE,
   RUST_STEAM_WINDOW_RAISE,
-  RUST_HUMBLE_LOGIN_OPEN,
-  RUST_HUMBLE_LOGIN_COOKIES,
-  RUST_HUMBLE_LOGIN_COOKIES_FOR_DOMAIN,
-  RUST_HUMBLE_LOGIN_TAKE_EVENTS,
-  RUST_HUMBLE_LOGIN_CLOSE,
-  RUST_HUMBLE_LOGIN_CLEAR_COOKIES,
-  RUST_HUMBLE_LOGIN_CLEAR_STORAGE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
   RUST_HUMBLE_ACTION_CLOSE,
@@ -1211,7 +979,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_SCAN_WINEMAC_METAL_EXPORTS,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE,
-  RUST_STORE_READ_ONLY_NOTICE,
   RUST_STEAMFILES_FIND_ACF,
   RUST_STEAMFILES_PARSE_VALVE_MANIFEST,
   RUST_STEAMFILES_READ_ACF,
@@ -1248,14 +1015,8 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_ENRICH,
-  RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_INFO_ANTICHEAT_INFO,
-  RUST_INFO_ANTICHEAT_STATUS,
-  RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_WIKI_GET,
-  RUST_WINE_RELEASES_INFO_READY,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
@@ -1263,29 +1024,12 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_WINE_COMMAND,
   RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_TRACKED_KILL_ALL,
-  RUST_LAUNCH_GAMES_RUNNING,
-  RUST_LAUNCH_GAMES_LIST,
-  RUST_LAUNCH_RUN,
-  RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
-  RUST_LEGENDARY_REFRESH_INSTALLED,
-  RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
   RUST_GOG_LIBRARY_SNAPSHOT,
-  RUST_GOG_INSTALL_INFO,
-  RUST_GOG_REFRESH_INSTALLED,
-  RUST_GOG_SYNC_SAVES,
   RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_INSTALL_INFO,
-  RUST_NILE_INSTALL_STATE,
-  RUST_NILE_REFRESH_INSTALLED,
   RUST_DOWNLOADS_ENQUEUE,
   RUST_DOWNLOADS_INFO,
-  RUST_DOWNLOADS_IS_RUNNING,
-  RUST_DOWNLOADS_MARK_QUITTING,
   RUST_WINDOWS_SHELL_FOLDER_READ
 ] as const
 
@@ -1365,28 +1109,9 @@ export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]
 /** Phase 90: the Steam services channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMSVC_CHANNELS = [RUST_STEAMSVC_NOTE_AUTH_TRIGGER] as const
 
-/**
- * Phase 90.2: the Steam launch channels, a subset of {@link RUST_INVOKE_CHANNELS}, sorted. Equal to the crate's
- * `gamelib_steamlaunch::ops::OPS` (a shell test holds the two equal).
- */
-export const RUST_STEAMLAUNCH_CHANNELS = [
-  RUST_STEAMLAUNCH_ENRICH,
-  RUST_STEAMLAUNCH_PLAY
-] as const
-
-/**
- * Phase 95: the Steam bridge install channels, a subset of {@link RUST_INVOKE_CHANNELS}, sorted. A subset of the crate's
- * `gamelib_steambridge::ops::OPS` (a shell test holds that: the ops of the retired channels stay for Rust's in-process callers).
- */
-export const RUST_STEAMBRIDGE_CHANNELS = [
-  RUST_STEAMBRIDGE_HELPER_HOSTING
-] as const
-
 /** Phase 86: the Rust leaf information channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_INFO_CHANNELS = [
   RUST_INFO_ANTICHEAT_INFO,
-  RUST_INFO_ANTICHEAT_STATUS,
-  RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_WIKI_GET
 ] as const
 

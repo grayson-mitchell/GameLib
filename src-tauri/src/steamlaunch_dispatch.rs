@@ -1965,11 +1965,15 @@ mod tests {
     /// `steamDirectLaunchVerdict` and `steamLaunchWithoutSteamOnce` handlers, through [`CrateSteamActions`]; 98.2-11:
     /// `uninstall_native`, through [`rpc_steamlaunch_uninstall`]; 98.3-15: `steamlaunch_route`, whose reads the shell makes
     /// through the route functions in process; also 98.3-15: `steamlaunch_install`, `steamlaunch_stop` and `steamlaunch_update`, whose
-    /// routes the shell runs in process (the download queue, the orchestrator and the native Stop)).
-    const IN_PROCESS_ONLY_OPS: [&str; 7] = [
+    /// routes the shell runs in process (the download queue, the orchestrator and the native Stop); 98.4-12: `steamlaunch_play` and
+    /// `steamlaunch_enrich`, the last two, whose one TypeScript sender (the Steam router) is deleted: the link launch and the Play
+    /// call the first in process, the game page the second, so no `steamlaunch_*` channel is left).
+    const IN_PROCESS_ONLY_OPS: [&str; 9] = [
         "steamlaunch_direct_launch_verdict",
+        "steamlaunch_enrich",
         "steamlaunch_install",
         "steamlaunch_launch_without_steam_once",
+        "steamlaunch_play",
         "steamlaunch_route",
         "steamlaunch_stop",
         "steamlaunch_uninstall",
@@ -2031,7 +2035,9 @@ mod tests {
             .filter(|name| name.starts_with("steamlaunch_"))
             .collect();
         generated.sort_unstable();
+        // 98.4-12: every op is in process now, so the wire has no `steamlaunch_*` channel.
         assert_eq!(generated, wire_ops());
+        assert!(generated.is_empty());
         let ts = include_str!("../../src/common/types/sidecarTransport.ts");
         let mut declared: Vec<&str> = ts
             .split('\'')
@@ -2043,8 +2049,10 @@ mod tests {
         declared.sort_unstable();
         declared.dedup();
         assert_eq!(declared, wire_ops());
-        let names: Vec<&str> = every_channel().iter().map(|(n, _, _)| *n).collect();
-        assert_eq!(names, wire_ops());
+        // The two in-process functions the shell still calls are the ones the table below drives.
+        let mut names: Vec<&str> = every_channel().iter().map(|(n, _, _)| *n).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["steamlaunch_enrich", "steamlaunch_play"]);
     }
 
     #[test]

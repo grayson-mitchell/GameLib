@@ -56,23 +56,11 @@ pub(crate) fn dispatch_rust_channel(
         // signed-out Steam holds `steam://open/main` until login, so the shell raises the sign-in
         // window itself. A `false` no-op on other platforms.
         RustInvokeChannel::SteamWindowRaise => rpc_steam_window_raise(args),
-        RustInvokeChannel::HumbleLoginOpen => rpc_humble_login_open(args, app),
-        RustInvokeChannel::HumbleLoginCookies => rpc_humble_login_cookies(args, app),
-        RustInvokeChannel::HumbleLoginTakeEvents => rpc_humble_login_take_events(args),
-        RustInvokeChannel::HumbleLoginClose => rpc_humble_login_close(args, app),
-        RustInvokeChannel::HumbleLoginClearCookies => rpc_humble_login_clear_cookies(args, app),
-        RustInvokeChannel::HumbleLoginClearStorage => rpc_humble_login_clear_storage(args, app),
         // Humble server-action session (debug humble-library-cloudflare-403): one hidden window,
         // in-page fetch() POSTs, because Cloudflare blocks Next-Action POSTs from non-browser clients.
         RustInvokeChannel::HumbleActionOpen => rpc_humble_action_open(args, app),
         RustInvokeChannel::HumbleActionPost => rpc_humble_action_post(args),
         RustInvokeChannel::HumbleActionClose => rpc_humble_action_close(args),
-        // The sidecar's remaining Humble need (94-29, D-24): the recompute after a Steam refresh. The renderer's
-        // Humble channels are native (the `humble` slice), and the sign-in probe and the signed-in read left the
-        // sidecar in 92.3-19 (`signin_dispatch` calls them in process).
-        RustInvokeChannel::HumbleLoginCookiesForDomain => {
-            rpc_humble_login_cookies_for_domain(args, app)
-        }
         RustInvokeChannel::WakeLockStart => rpc_wake_lock_start(args),
         RustInvokeChannel::WakeLockStop => rpc_wake_lock_stop(args),
         RustInvokeChannel::ScanSteamApiImports => rpc_scan_steam_api_imports(args),
@@ -83,7 +71,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::ScanWinemacMetalExports => rpc_scan_winemac_metal_exports(args),
         RustInvokeChannel::SafetyCheckRemoval => rpc_safety_check_removal(args),
         RustInvokeChannel::SafetyRemoveTree => rpc_safety_remove_tree(args),
-        RustInvokeChannel::StoreReadOnlyNotice => store_native::rpc_read_only_notice(args, app),
         RustInvokeChannel::SteamfilesFindAcf => rpc_steamfiles_find_acf(args),
         RustInvokeChannel::SteamfilesParseValveManifest => {
             rpc_steamfiles_parse_valve_manifest(args)
@@ -130,74 +117,29 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamlibSessionNative => rpc_steamlib_session_native(args),
         RustInvokeChannel::SteamlibSnapshot => rpc_steamlib_snapshot(args),
         RustInvokeChannel::SteamsvcNoteAuthTrigger => rpc_steamsvc_note_auth_trigger(args),
-        RustInvokeChannel::SteamlaunchPlay => rpc_steamlaunch_play(args),
-        RustInvokeChannel::SteamlaunchEnrich => rpc_steamlaunch_enrich(args),
-        RustInvokeChannel::SteambridgeHelperHosting => rpc_steambridge_helper_hosting(args),
         RustInvokeChannel::InfoAnticheatInfo => rpc_info_anticheat_info(args),
-        RustInvokeChannel::InfoAnticheatStatus => rpc_info_anticheat_status(args),
-        RustInvokeChannel::InfoAnticheatDownload => rpc_info_anticheat_download(args),
         RustInvokeChannel::InfoWikiGet => rpc_info_wiki_get(args),
-        RustInvokeChannel::WineReleasesInfoReady => {
-            wine_dispatch::rpc_wine_releases_info_ready(args)
-        }
         RustInvokeChannel::ConnectivityStatus => connectivity_native::rpc_connectivity_status(args),
         RustInvokeChannel::ConnectivityRecheck => {
             connectivity_native::rpc_connectivity_recheck(args)
         }
         RustInvokeChannel::EngineCxResolveBinDir => engine_dispatch::rpc_cx_resolve_bin_dir(args),
-        RustInvokeChannel::LaunchRun => launch_dispatch::rpc_launch_run(args),
-        RustInvokeChannel::LaunchReadoptedAnnounce => {
-            launch_dispatch::rpc_launch_readopted_announce(args)
-        }
         RustInvokeChannel::LaunchWindowRaise => launch_dispatch::rpc_launch_window_raise(args),
-        RustInvokeChannel::LegendaryIsLoggedIn => {
-            legendary_dispatch::rpc_legendary_is_logged_in(args)
-        }
         RustInvokeChannel::LegendaryLibrarySnapshot => {
             legendary_dispatch::rpc_legendary_library_snapshot(args)
-        }
-        RustInvokeChannel::LegendarySyncSaves => {
-            legendary_dispatch::rpc_legendary_op("legendary_sync_saves", args)
-        }
-        RustInvokeChannel::LegendaryRefreshInstalled => {
-            legendary_dispatch::rpc_legendary_op("legendary_refresh_installed", args)
-        }
-        RustInvokeChannel::LegendaryGetInstallInfo => {
-            legendary_dispatch::rpc_legendary_op("legendary_get_install_info", args)
         }
         RustInvokeChannel::GogLibrarySnapshot => {
             gog_dispatch::rpc_gog_op("gog_library_snapshot", args)
         }
-        RustInvokeChannel::GogInstallInfo => gog_dispatch::rpc_gog_op("gog_install_info", args),
-        RustInvokeChannel::GogRefreshInstalled => {
-            gog_dispatch::rpc_gog_op("gog_refresh_installed", args)
-        }
-        RustInvokeChannel::GogSyncSaves => gog_dispatch::rpc_gog_op("gog_sync_saves", args),
         RustInvokeChannel::NileLibrarySnapshot => {
             nile_dispatch::rpc_nile_op("nile_library_snapshot", args)
         }
-        RustInvokeChannel::NileInstallInfo => nile_dispatch::rpc_nile_op("nile_install_info", args),
-        RustInvokeChannel::NileInstallState => {
-            nile_dispatch::rpc_nile_op("nile_install_state", args)
-        }
-        RustInvokeChannel::NileRefreshInstalled => {
-            nile_dispatch::rpc_nile_op("nile_refresh_installed", args)
-        }
         RustInvokeChannel::DownloadsEnqueue => downloads_dispatch::rpc_downloads_enqueue(args),
         RustInvokeChannel::DownloadsInfo => downloads_dispatch::rpc_downloads_info(args),
-        RustInvokeChannel::DownloadsIsRunning => downloads_dispatch::rpc_downloads_is_running(args),
-        RustInvokeChannel::DownloadsMarkQuitting => {
-            downloads_dispatch::rpc_downloads_mark_quitting(args)
-        }
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),
         RustInvokeChannel::LaunchSpawnAsync => launch_dispatch::rpc_launch_spawn_async(args),
-        RustInvokeChannel::LaunchTrackedKillAll => {
-            launch_dispatch::rpc_launch_tracked_kill_all(args)
-        }
-        RustInvokeChannel::LaunchGamesRunning => launch_dispatch::rpc_launch_games_running(args),
-        RustInvokeChannel::LaunchGamesList => launch_dispatch::rpc_launch_games_list(args),
         RustInvokeChannel::WindowsShellFolderRead => {
             shortcuts_dispatch::rpc_windows_shell_folder_read(args)
         }

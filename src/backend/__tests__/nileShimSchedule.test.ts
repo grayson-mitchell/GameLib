@@ -194,7 +194,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   ),
   // 98.2-13 (2026-12-19): the `nileImport` row is deleted with its shim (the import is Rust).
   // 98.4-08 (2026-12-21): the `nileInstallInfo`, `nileInstallState` and `nileRefreshInstalled` rows and the `NileRouterGame` and
-  // `NileRouterLibrary` rows are deleted with the router pair; their wires have no TS sender (98.4 orphans, `SHIMLESS_CHANNELS`).
+  // `NileRouterLibrary` rows are deleted with the router pair; their wires are retired (98.4-12).
   // 92.3-19: the three sign-in read shims 92.3-15 added ahead of a caller (`nileIsLoggedIn`, `nileProbeSession`, `nileUserData`) are
   // deleted with their channels: the sign-in owner calls the crate in process and nothing in TypeScript ever called them.
   // 98.2-22 (2026-12-20): the `nileListUpdates` row is deleted with its shim (the update check is Rust).
@@ -434,14 +434,9 @@ describe('nileShimSchedule', () => {
   // sides. A channel listed here must have no shim row.
   // Phase 98 plan 98-13 (2026-12-18): `RUST_NILE_CHANGE_INSTALL_PATH` and `RUST_NILE_CHANGE_VERSION_PINNED_STATUS`, listed here by 98-12, are retired
   // (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
-  const SHIMLESS_CHANNELS: readonly string[] = [
-    // 98.3-08: no shim left; the wire is on the orphan ledger until 98.3-15.
-    // 98.3-10: no shim left; both wires are on the orphan ledger until 98.3-15.
-    // 98.4-08 (2026-12-21): the router pair's three shims are deleted; the wires are 98.4 orphans (98.4-12 retires them).
-    'RUST_NILE_INSTALL_INFO',
-    'RUST_NILE_INSTALL_STATE',
-    'RUST_NILE_REFRESH_INSTALLED'
-  ]
+  // 98.4-12 (2026-12-21): empty. The three wires the router pair's shims left without a sender (`nile_install_info`,
+  // `nile_install_state` and `nile_refresh_installed`) are retired on both sides, so every channel left has a shim row.
+  const SHIMLESS_CHANNELS: readonly string[] = []
 
   it('every RUST_NILE_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
     const channels = Object.keys(transport).filter((k) =>
@@ -456,7 +451,8 @@ describe('nileShimSchedule', () => {
     // 98.2-22 (2026-12-20): 10 -> 9, `nile_list_updates` is retired (the update check is native).
     // 98.3-15 (2026-12-21): 9 -> 7, `nile_install` and `nile_update` are retired (the queue runs them in process).
     // 98.3-15 (2026-12-21): 7 -> 4, `nile_repair`, `nile_stop` and `nile_stop_game` are retired (the native repair and kill channels run them).
-    expect(channels).toHaveLength(4)
+    // 98.4-12 (2026-12-21): 4 -> 1, `nile_install_info`, `nile_install_state` and `nile_refresh_installed` are retired (the router's calls are gone).
+    expect(channels).toHaveLength(1)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
@@ -604,7 +600,7 @@ describe('nileShimSchedule detector (planted fixtures)', () => {
     shape: 'shim',
     channel: 'RUST_NILE_X',
     callers: [],
-    deletedBy: 98.4,
+    deletedBy: 98.5,
     ...over
   })
 
@@ -807,7 +803,7 @@ describe('nileShimSchedule detector (planted fixtures)', () => {
       shape: 'listener',
       callers: ['src/backend/h.ts'],
       wiring: ['src/backend/h.ts'],
-      deletedBy: 98.4,
+      deletedBy: 98.5,
       ...over
     })
     const file = planted(FILE, 'export function registerX(ipc) { ipc.on("x") }')
@@ -861,7 +857,7 @@ describe('nileShimSchedule detector (planted fixtures)', () => {
       file: `${NILERUST_DIR}/keep.ts`,
       shape: 'relocated',
       callers: ['src/backend/a.ts'],
-      deletedBy: 98.4
+      deletedBy: 98.5
     }
 
     it('a row whose file exists and exports its name passes; a missing file or export fails', () => {

@@ -846,27 +846,31 @@ const RUNNER_INTERIM_GLUE: readonly SurvivorRow[] = [
     // `launch_runner_call` channel.
     // 98.3-10 (2026-12-21): 98.3 -> 98.4. `shutdownWine` is deleted; `sidecar/bootstrap.ts` still builds the `commandRunner` service
     // from this adapter, though no production code reads the service, so 98.4 drops it with the boot glue.
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. `sidecar/bootstrap.ts` still builds the `commandRunner` service from this adapter; no production code reads the service, so the boot wiring alone keeps it until 98.5 removes the sidecar boot.
+    deletedBy: 98.5
   },
   {
     file: 'src/backend/runnerAdapter.ts',
     name: 'settleWineCommandResult',
     // 97.3-16 (D-03): 97 -> 98, last caller the adapter (runnerAdapter.ts), which the 98 boot glue and managers retire.
     // 98.3-10 (2026-12-21): 98.3 -> 98.4. Serves the adapter's `runWineCommand`, which `runnerAdapter.ts` keeps with the adapter.
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. Serves the adapter's `runWineCommand` (`runnerAdapter.ts`), which stays with the adapter.
+    deletedBy: 98.5
   },
   {
     file: 'src/backend/runnerStream.ts',
     name: 'createRunnerStreams',
     // 98.3-10 (2026-12-21): 98.3 -> 98.4. The stream table `sidecar/bootstrap.ts` builds for the runner adapter and `spawnAsync`.
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. `sidecar/bootstrap.ts` builds this stream table for the adapter and `spawnAsync`, and `sidecar/handlers.ts` registers its output listener.
+    deletedBy: 98.5
   },
   {
     file: 'src/backend/spawnAsync.ts',
     name: 'createSpawnAsync',
     // 98.3-10 (2026-12-21): 98.3 -> 98.4. `shutdownWine` is deleted; `bridgeBottleLifecycle.ts`, `utils.ts` and the service wiring in
     // `sidecar/bootstrap.ts` still take `spawnAsync`.
-    deletedBy: 98.4
+    // 98.4-12 (2026-12-21): 98.4 -> 98.5. `utils.ts` takes the `spawnAsync` service and `sidecar/bootstrap.ts` builds it (`createSpawnAsync`).
+    deletedBy: 98.5
   }
 ]
 

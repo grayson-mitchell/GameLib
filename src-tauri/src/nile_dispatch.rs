@@ -40,12 +40,11 @@ use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 
 use crate::inprocess_args::{
     NileChangeInstallPathArgs, NileChangeVersionPinnedStatusArgs, NileImportArgs,
-    NileListUpdatesArgs, NileMoveInstallArgs, NileRefreshArgs, NileRepairArgs, NileStopArgs,
-    NileStopGameArgs, NileUninstallArgs,
+    NileInstallInfoArgs, NileInstallStateArgs, NileListUpdatesArgs, NileMoveInstallArgs,
+    NileRefreshArgs, NileRefreshInstalledArgs, NileRepairArgs, NileStopArgs, NileStopGameArgs,
+    NileUninstallArgs,
 };
-use crate::ipc_contract::{
-    NileInstallInfoArgs, NileInstallStateArgs, NileLibrarySnapshotArgs, NileRefreshInstalledArgs,
-};
+use crate::ipc_contract::NileLibrarySnapshotArgs;
 
 /// The one context, set once by [`install`].
 static NILE_CTX: OnceLock<Arc<NileCtx>> = OnceLock::new();

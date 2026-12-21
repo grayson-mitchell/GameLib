@@ -939,9 +939,10 @@ describe('engineWineSurvivors', () => {
       // 98.3-13: 6 -> 4 (`enginewine/fallback.ts` and `enginewine/runTool.ts` are deleted; measured 4).
       // 98.3-16: 4 -> 3 (`enginewine/bottles.ts` is deleted; measured 3).
       // 98.4-11: 3 -> 2 (`enginewine/wineManager.ts` is deleted; measured 2).
+      // 98.4-12: 2 -> 1 (`sidecar/sidecarRpc.ts` named `RUST_WINE_RELEASES_INFO_READY` in its unbounded list and the wire is retired; measured 1).
       'engineWineSurvivors files naming a channel constant',
       naming.length,
-      2
+      1
     )
     expect(
       unscheduledChannelFiles(
