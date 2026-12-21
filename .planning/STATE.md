@@ -6,16 +6,16 @@ current_phase: "98.5"
 current_phase_name: Shell cutover — sidecar off, TS deletion and live gate
 status: planning
 stopped_at: Completed 98.4-13-PLAN.md; phase 98.4 verified (passed)
-last_updated: "2026-12-21T02:00:44.251Z"
+last_updated: "2026-12-21T10:37:42.466Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 98.4 complete (13 plans, verified); live checks deferred to the 98.5 gate
-state_head: 2f5c32bb8d1a5fa841945bff1ef4709fa2c3b779
+state_head: 3f9311a471aa868b7f3d176cd97c267af7317a51
 progress:
   total_phases: 48
   completed_phases: 33
-  total_plans: 1037
+  total_plans: 1053
   completed_plans: 1030
-  percent: 68
+  percent: 69
 ---
 
 # Project State
@@ -76,13 +76,13 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 98.5 (Shell cutover — sidecar off, TS deletion and live gate) — NOT PLANNED
+Phase: 98.5 (Shell cutover — sidecar off, TS deletion and live gate) — READY TO EXECUTE
 Plan: Not started
-Status: Phase 98.4 complete; ready to discuss and plan 98.5. main (phase 90.5) merged in 2026-12-21. Phase 93 (UAT partial) is still open.
+Status: Phase 98.5 planned (16 plans, plan check passed); ready to execute. main (phase 90.5) merged in 2026-12-21. Phase 93 (UAT partial) is still open. Decision-coverage gate overridden at plan time: 98.5-CONTEXT.md is a smart-discuss file with no D-IDs of its own, so the gate reports could-not-parse.
 Last activity: 2026-12-21 — Phase 98.4 complete
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
-Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
 
 Phase 92.3 (Amazon and sideload cut-over, ManagerHooks deletion and the gate): COMPLETE 2026-12-20, verification passed (STO-03 Complete), merged from main
 

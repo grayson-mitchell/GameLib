@@ -609,6 +609,11 @@
       "status": "complete"
     },
     {
+      "number": "90.5",
+      "name": "Steam quirk fixes",
+      "status": "complete"
+    },
+    {
       "number": "91",
       "name": "Epic (legendary) runner",
       "status": "complete"
@@ -741,12 +746,12 @@
     {
       "number": "98.4",
       "name": "Shell cutover — sign-in capture, links, quit and boot",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "98.5",
       "name": "Shell cutover — sidecar off, TS deletion and live gate",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "99",
@@ -766,8 +771,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 68 of 72 · 68% · executing"
+    "label": "Advance to the next step (plan phase 98.5)",
+    "reason": "Phase 70 of 73 — needs a plan"
   },
-  "updated_at": "2026-12-21T02:00:44.290Z"
+  "updated_at": "2026-12-21T10:37:42.498Z"
 }
