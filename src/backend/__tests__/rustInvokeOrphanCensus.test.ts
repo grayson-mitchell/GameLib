@@ -98,6 +98,15 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_NILE_REFRESH_INSTALLED'
     ]
   ),
+  // 98.4-09 (2026-12-21): the two wires the sidecar's `frontendReady` handler alone sent: the readopted games' announce
+  // (`launchrust/funnel.ts`) and the read-only stores notice. `appShellFlowRegistration.ts` is deleted (`frontend_ready_native.rs`
+  // makes both calls in process), so neither has a TypeScript sender; the arms and their schemas stay until 98.4-12 retires the
+  // wires on both sides.
+  ...owned(
+    '98.4',
+    'its one sender was the TypeScript frontendReady handler, deleted at 98.4-09: 98.4-12 retires the wire',
+    ['RUST_LAUNCH_READOPTED_ANNOUNCE', 'RUST_STORE_READ_ONLY_NOTICE']
+  ),
   // 98.3-12 (2026-12-21): the poll ops that had no sender before Phase 98 either, unseen until `steamPollTypes.ts`
   // stopped counting as a caller.
   ...owned(

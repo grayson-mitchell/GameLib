@@ -1194,7 +1194,8 @@ describe('launchSurvivors', () => {
     // 98.3-10 (2026-12-21): 6 -> 5 files (`enginewine/launch.ts` is deleted; the filter still reads the path, so a shim put back
     // there is unscheduled; measured 5).
     // 98.4-08 (2026-12-21): 5 -> 4 files (`launchrust/launcher.ts` is deleted; measured 4).
-    assertAtOrAboveFloor('launch shim files', shimFiles.length, 4)
+    // 98.4-09 (2026-12-21): 4 -> 3 files (`launchrust/funnel.ts`, the announce shim, is deleted; measured 3).
+    assertAtOrAboveFloor('launch shim files', shimFiles.length, 3)
     // 92.1-17 (merge of main, 2026-12-15): 44 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (47 - 3; verify by measuring).
     // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
     // 97.3-15: 43 -> 41 (the two overlay-archive twin rows move to meta/steamBridgeArchives.ts), then 41 -> 34 (the seven known-fix shim and
@@ -1207,7 +1208,8 @@ describe('launchSurvivors', () => {
     // 98.3-10 (2026-12-21): 14 -> 12 (the `trackedKill` and `getLaunchSettings` rows; measured 12).
     // 98.4-06 (2026-12-21): 12 -> 9 (the `trackedKillAll`, `gamesRunning` and `gamesList` rows; measured 9).
     // 98.4-08 (2026-12-21): 9 -> 7 (the `launchRun` and `createLauncher` rows; measured 7).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 7)
+    // 98.4-09 (2026-12-21): 7 -> 6 (the `announceReadoptedGames` row left with `launchrust/funnel.ts`; measured 6).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 6)
     // 97.3-15: 17 -> 15 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted).
     // 92.3-20: 15 -> 5 (`launchAdapters.ts`, `knownFixLaunchReply.ts` and the `launchBuilderReply.ts` settlers are deleted; measured 5).
     // 98.2-01 (2026-12-19): 5 -> 4 (the `answerFunnelHook` glue row is deleted with its file; measured 4).

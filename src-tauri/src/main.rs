@@ -1956,6 +1956,8 @@ fn run_setup(
         // Phase 88 (88-08, D-20): the known-fix context, over the same engine context and the bundled
         // `<public>/fixes` layer. Nothing here reads a file or spawns; a channel before this answers not ready.
         knownfix_dispatch::install(info_dispatch::bundled_public_dir(app.handle()));
+        // 98.4-09: the changelog is read from the same bundled `public` directory.
+        app_shell_native::install_public_dir(info_dispatch::bundled_public_dir(app.handle()));
         // Phase 88.1 (88.1-07, D-20): the launch context, over the engine, known-fix and wine contexts just built.
         // Nothing here reads a file or spawns; a launch channel before this answers not ready.
         launch_dispatch::install(app.handle());
@@ -2075,6 +2077,8 @@ fn run_setup(
         // 98.4-06: the renderer's `quit` asks over the same in-process reads and the same one flight as the OS gestures.
         quit_reads: Arc::new(quit_native::DispatchQuitReads),
         quit_flight: Arc::clone(quit_native::flight()),
+        // 98.4-09: `frontendReady` reads the machine and the two settings over the same in-process dispatch as the rest.
+        ready_host: Arc::new(frontend_ready_native::DispatchReadyHost),
         // 98.4-07: what a `gamelib://` link reads and launches, in process.
         link_host: Arc::new(links_native::DispatchLinkHost),
     });

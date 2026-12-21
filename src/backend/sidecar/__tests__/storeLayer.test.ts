@@ -34,7 +34,6 @@
  * suite's stores resolve to the production `store_backend.ts` class, so the
  * real store-layer code is what runs under test, not a generic fixture.
  */
-import { createTestShellState } from 'backend/testUtils/testShellState'
 import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
 
 jest.mock('os', () => {
@@ -98,8 +97,7 @@ const bootServices = createTestServices({
 })
 registerHandlers({
   log: createCaptureLog(),
-  services: bootServices,
-  shellState: createTestShellState()
+  services: bootServices
 })
 
 /**

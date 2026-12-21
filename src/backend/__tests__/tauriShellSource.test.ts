@@ -6337,25 +6337,27 @@ describe('98.4-07 links are handled in Rust from all four sources', () => {
     }
   })
 
-  test('the relay releases the held pushes when the renderer reports frontendReady', () => {
-    const relay = loadMainRsCode(
-      readFileSync(
-        join(
-          __dirname,
-          '..',
-          '..',
-          '..',
-          'src-tauri',
-          'src',
-          'relay_commands.rs'
-        ),
-        'utf8'
+  test('the native frontendReady releases the held pushes, and the relay no longer names it', () => {
+    // 98.4-09: `frontendReady` is a native `app-shell` send, so the relay's own arm for it is gone; the release lives in the host the
+    // run goes through, and a relay arm put back would run the boot work twice.
+    const read = (name: string) =>
+      loadMainRsCode(
+        readFileSync(
+          join(__dirname, '..', '..', '..', 'src-tauri', 'src', name),
+          'utf8'
+        )
       )
+    expect(read('relay_commands.rs')).not.toContain('"frontendReady"')
+    const native = read('frontend_ready_native.rs')
+    const host = native.indexOf('impl ReadyHost for DispatchReadyHost')
+    expect(host).toBeGreaterThan(-1)
+    const markReady = native.indexOf('fn mark_ready(&self)', host)
+    expect(markReady).toBeGreaterThan(host)
+    expect(native.indexOf('mark_ready();', markReady)).toBeGreaterThan(
+      markReady
     )
-    const ready = relay.indexOf('channel == "frontendReady"')
-    expect(ready).toBeGreaterThan(-1)
-    expect(
-      relay.indexOf('frontend_ready_native::mark_ready()', ready)
-    ).toBeGreaterThan(ready)
+    expect(native.indexOf('on_frontend_ready()', markReady)).toBeGreaterThan(
+      markReady
+    )
   })
 })

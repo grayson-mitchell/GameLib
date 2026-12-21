@@ -182,7 +182,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.4-08 (2026-12-21): 154 -> 151, the router shim files (`gogrust/saveShims.ts`, `legendaryrust/libraryShims.ts`) and the files only they kept alive are deleted; measured 151.
     // 98.4-08 (2026-12-21): 151 -> 149, `steam/session/launchShims.ts` and `launchReplies.ts` are deleted with their only callers; measured 149.
     // 98.4-08 (2026-12-21): 149 -> 147, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted with the Steam router's last callers; measured 147.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 147)
+    // 98.4-09 (2026-12-21): 147 -> 143, `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `launchrust/funnel.ts` are deleted; measured 143.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 143)
   })
 
   const FORBIDDEN = [
@@ -366,7 +367,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 6 -> 5 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 5.
     // 5 -> 4 at 98.3-03 (2026-12-21): `sidecar/steamAuthFlowRegistration.ts` is deleted; measured 4.
     // 4 -> 3 at 98.3-10 (2026-12-21): `sidecar/gameDetailsFlowRegistration.ts` is deleted; measured 3.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 3)
+    // 3 -> 2 at 98.4-09 (2026-12-21): `sidecar/appShellFlowRegistration.ts` is deleted; measured 2.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 2)
   })
 
   // 98.4-08 (2026-12-21): `launchrust/launcher.ts` is deleted, so the launcher is no longer in the list.
@@ -513,7 +515,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.4-08 (2026-12-21): 154 -> 151, the router shim files and the files only they kept alive are deleted; measured 151.
     // 98.4-08 (2026-12-21): 151 -> 149, the two steamlaunch shim files are deleted; measured 149.
     // 98.4-08 (2026-12-21): 149 -> 147, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted; measured 147.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 147)
+    // 98.4-09 (2026-12-21): 147 -> 143, see the 66.1 floor above; measured 143.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 143)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -794,7 +797,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/dialog/displayAck.ts',
     'src/backend/gamedetails/overrides.ts',
     'src/backend/runsForMe/index.ts',
-    'src/backend/sidecar/appShellFlowRegistration.ts',
     'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
     'src/backend/sidecar/enrichmentFlowRegistration.ts',
     'src/backend/sidecar/ipcValidation.ts',
@@ -894,7 +896,8 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // 98.3-12 (2026-12-21): 25 -> 24, the TS 32-bit recovery is deleted with its tests; measured 24.
     // 98.3-16 (2026-12-21): 24 -> 23, bridge/bridgeRoute.ts is deleted (no production importer); measured 23.
     // 98.4-08 (2026-12-21): 23 -> 22, `protocol.ts` is deleted; measured 22.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 22)
+    // 98.4-09 (2026-12-21): 22 -> 21, `sidecar/appShellFlowRegistration.ts` is deleted; measured 21.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 21)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

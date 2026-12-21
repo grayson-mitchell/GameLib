@@ -93,7 +93,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98.2 Plan 07 / 98.2-07 (2026-12-19): invoke 4 -> 3 -- `trayResolveRunner` is deleted, the tray names the runner itself.
   // Phase 98.4 Plan 06 (2026-12-21): send 3 -> 1 -- `quit` is a native `app-shell` send of the Rust router and `processShortcut` is deleted
   // (the renderer serves the keys).
-  'appShellFlowRegistration.ts': { invoke: 3, send: 1 },
+  // Phase 98.4 Plan 09 (2026-12-21): `appShellFlowRegistration.ts` is deleted: its last four channels (`getLoginBackground`, `getCurrentChangelog`,
+  // `getLatestReleases`, `frontendReady`) are native `app-shell` channels of the Rust router.
   // Phase 88.1 Plan 10 (D-19): send 2 -> 1 -- `copySystemInfoToClipboard` is a native `info` send.
   // `clipboardFlowRegistration.ts` is deleted (Phase 98 Plan 01, 2026-12-18): its last two channels, `clipboardReadText` and
   // `clipboardWriteText`, are native `app-shell` channels of the Rust router.
@@ -242,11 +243,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
  * module that quietly loses its count lands here only by someone editing this
  * list.
  */
-const NO_COUNT_CLAIM = new Set([
-  // Phase 94 Plan 22: the file holds `registerProcessShortcut`'s one send channel next to `registerAppShellFlows`'s
-  // 19, so the registration function's docstring states its own 19 (6 invoke + 13 send) in words that are not a
-  // file-wide total, and the file's census total is the EXPECTED row above.
-  'appShellFlowRegistration.ts'
+const NO_COUNT_CLAIM = new Set<string>([
+  // 98.4-09: `appShellFlowRegistration.ts`, the one module that stated no file-wide total, is deleted.
   // 66.4-19 (D-66.4-01): runnerAuth/shortcuts/wineTools lost their `let registered` latch, so
   // their docstrings are adjacent to the function again and their stated totals are gated.
 ])
@@ -506,8 +504,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 7 -> 5 by Phase 98.4 Plan 06 / 98.4-06 (2026-12-21): `quit` went native and `processShortcut` is deleted (appShell send
  * 3 -> 1). The floor is the measured count.
+ *
+ * Lowered 5 -> 1 by Phase 98.4 Plan 09 / 98.4-09 (2026-12-21): `appShellFlowRegistration.ts` is deleted (its last four channels went
+ * native), leaving `oauthLoginFlowRegistration.ts`'s one. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 5
+const REGISTRATIONS_FLOOR = 1
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -605,11 +606,12 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 5 -> 4 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 4.
       // 4 -> 3 at 98.3-03 (2026-12-21): `steamAuthFlowRegistration.ts` is deleted; measured 3.
       // 3 -> 2 at 98.3-10 (2026-12-21): `gameDetailsFlowRegistration.ts` is deleted; measured 2.
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(2)
+      // 2 -> 1 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts` is deleted; measured 1.
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(1)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {
-      const doc = registerFnDocstring(read('appShellFlowRegistration.ts'))
+      const doc = registerFnDocstring(read('oauthLoginFlowRegistration.ts'))
       expect(doc).toContain('Registers')
       expect(
         registerFnDocstring('export function registerNothing(): void {}')
@@ -659,7 +661,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 98.3-12 (2026-12-21): 16 -> 13, the TS 32-bit recovery is deleted with its tests; measured 13.
       // 98.3-14 (2026-12-21): 13 -> 11, the two Steam sign-in listener registrations are deleted; measured 11.
       // 98.4-06 (2026-12-21): 11 -> 10, the `registerProcessShortcut` call is deleted; measured 10.
-      expect(sites.length).toBeGreaterThanOrEqual(10)
+      // 98.4-09 (2026-12-21): 10 -> 9, the `registerAppShellFlows` call is deleted; measured 9.
+      expect(sites.length).toBeGreaterThanOrEqual(9)
       expect(sites.filter((s) => s.comment.length > 0).length).toBeGreaterThan(
         8
       )
@@ -712,21 +715,16 @@ describe('sidecar flow-registration census (IN-01)', () => {
       ).toThrow(/flowRegistrationCensus registrations/)
     })
 
-    it('a directory holding one copied *FlowRegistration.ts fails both checks', () => {
+    // 98.4-09 (2026-12-21): the census names ONE module now, so a directory holding a copy of it under its own name passes by design; the
+    // one-file case that still has to fail is a registration module the table does not name.
+    it('a directory holding a *FlowRegistration.ts the EXPECTED table does not name fails the module list', () => {
       const dir = makeTmp()
       copyFileSync(
         join(SIDECAR_DIR, 'oauthLoginFlowRegistration.ts'),
-        join(dir, 'oauthLoginFlowRegistration.ts')
+        join(dir, 'strayFlowRegistration.ts')
       )
       expect(registrationFiles(dir)).toHaveLength(1)
       expect(registrationFiles(dir)).not.toEqual(Object.keys(EXPECTED).sort())
-      expect(() =>
-        assertAtOrAboveFloor(
-          'flowRegistrationCensus registrations',
-          totalRegistrations(dir),
-          REGISTRATIONS_FLOOR
-        )
-      ).toThrow(/flowRegistrationCensus registrations/)
       expect(() => checkFamily(dir)).toThrow()
     })
   })

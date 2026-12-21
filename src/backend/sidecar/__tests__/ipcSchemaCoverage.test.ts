@@ -15,7 +15,6 @@
  *     monitor -- which importing the handlers does not populate). `initOnlineMonitor()` is deliberately never called here: it pings
  *     sites and arms retries.
  */
-import { createTestShellState } from 'backend/testUtils/testShellState'
 import { createTestServices } from 'backend/testUtils/testServices'
 import { createCaptureLog } from 'backend/testUtils/captureLog'
 import { defined } from 'backend/testUtils/indexed'
@@ -53,8 +52,7 @@ async function registered(): Promise<{
   const services = createTestServices()
   registerHandlers({
     log: createCaptureLog(),
-    services,
-    shellState: createTestShellState()
+    services
   })
   const scan = scanRegistrations(BACKEND_DIR)
   // Every registration writes into the test host's injected registry.
@@ -222,7 +220,8 @@ describe('IPC schema coverage (D-15)', () => {
     // 7 -> 6 at 98.3-08 (2026-12-21): `repair` went native; measured 7.
     // 6 -> 5 at 98.3-10 (2026-12-21): `kill` went native; measured 6.
     // 98.4-08 (2026-12-21): 5 -> 4, `handleProtocolUrl` is deleted; measured 5.
-    expect(reg.invoke.size).toBeGreaterThan(4)
+    // 98.4-09 (2026-12-21): 4 -> 1, `appShellFlowRegistration.ts` is deleted (the three app-shell invokes are native); measured 2.
+    expect(reg.invoke.size).toBeGreaterThan(1)
     // The send floor 22 -> 20 at 98.2-04: `abort` and `clearAchievementCache` went native; measured 21.
     // 20 -> 19 at 98.2-17 (2026-12-20): the window-focus frame is deleted; measured 20.
     // 19 -> 18 at 98.2-23 (2026-12-20): `clearCache` went native; measured 19.
@@ -231,7 +230,8 @@ describe('IPC schema coverage (D-15)', () => {
     // 98.3-12 (2026-12-21): 15 -> 12, the TS 32-bit recovery is deleted with its tests; measured 12.
     // 98.3-14 (2026-12-21): 12 -> 10, `steamSignInChanged` and `steamCredentialsMissingChanged` are deleted; measured 11.
     // 98.4-06 (2026-12-21): 10 -> 8, `quit` went native and `processShortcut` is deleted; measured 9.
-    expect(reg.send.size).toBeGreaterThan(8)
+    // 98.4-09 (2026-12-21): 8 -> 7, `frontendReady` went native; measured 8.
+    expect(reg.send.size).toBeGreaterThan(7)
     expect(reg.push.size).toBeGreaterThan(30)
   })
 })

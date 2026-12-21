@@ -4,10 +4,8 @@
  * path).
  *
  * Registers the `health` invoke handler (27-02's own dispatch-path proof,
- * kept for `bootstrap.test.ts`'s Behavior 3 assertion), the curated app-shell channels
- * (`registerAppShellFlows()`, `appShellFlowRegistration.ts` — Phase 34.1 Plan
- * 04, D-03/D-08/D-09/D-13), the curated
- * in-app store-embed channels (answered by the Rust `app-shell` slice since Phase 98 plan 98-07). The renderer's
+ * kept for `bootstrap.test.ts`'s Behavior 3 assertion). The app-shell channels (the last, `frontendReady`, went at 98.4-09 with
+ * `appShellFlowRegistration.ts`) and the in-app store-embed channels (answered by the Rust `app-shell` slice since Phase 98 plan 98-07). The renderer's
  * store reads (the boot snapshot and the lazy fetch) are answered by the Rust shell from its
  * `StoreHost` (85-16); since 85-21 (D-03) the sidecar keeps no fallback read handler.
  * The Steam sign-in, install-size, bridge-route and remove-all-copies channels are all native: the last three went at
@@ -49,9 +47,8 @@
  */
 
 import type { LogSink } from '../process/types'
-import type { BootServices, ShellState } from '../services/types'
+import type { BootServices } from '../services/types'
 
-import { registerAppShellFlows } from './appShellFlowRegistration'
 import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
 import { registerWineReleasesListener } from './wineReleasesListener'
@@ -70,8 +67,6 @@ import { registerStoreWriteHandlers } from './storeWriteHandlers'
 export function registerHandlers(deps: {
   log: LogSink
   services: BootServices
-  /** This boot's app-shell / installed.json watcher / store-embed instances ('app-shell-state' step). */
-  shellState: ShellState
 }): void {
   const ipc = deps.services.host.ipc
   ipc.handle('health', async () => 'ok')
@@ -90,31 +85,8 @@ export function registerHandlers(deps: {
   // renderer, and the Rust cookie-clear arm it drove is still the logout path's).
   // Phase 98 (98-06): `openDialog` is answered by the Rust native router (the `app-shell` slice's `AppOp::DialogOpen`); the sidecar
   // registers no dialog channel.
-  // Phase 34.1 Plan 04: the app-shell channels — no ordering constraint
-  // relative to the other calls above (own channel names, no cross-module
-  // runtime dependency at registration time), placed alongside them, before
-  // `registerStoreWriteHandlers()`.
-  //
-  // Guarded (sidecar-init-rustinvoke-leak): only this top-level, import-time-triggered call
-  // suppresses the one-shot boot-time tray_set_icon correction under Jest -- a DIRECT call to
-  // registerAppShellFlows() (e.g. appShellFlows.test.ts's own REQ-34.1-07 coverage) is
-  // unaffected. See appShellFlowRegistration.ts's own docstring/inline comment for the full
-  // mechanism this fixes. `JEST_WORKER_ID` is Jest's own zero-config "am I running under
-  // Jest" signal (always set in a Jest worker, never set for the real Tauri sidecar process)
-  // -- under real Tauri this is unconditionally `false` and behavior is byte-identical to
-  // before.
-  registerAppShellFlows({
-    ipc,
-    requestRustInvoke: deps.services.host.requestRustInvoke,
-    sendFrontendMessage: deps.services.host.sendFrontendMessage,
-    stores: deps.services.stores,
-    config: deps.services.config,
-    runner: deps.services.runner,
-    dialogs: deps.services.host.dialogs,
-    appState: deps.services.host.appState,
-    paths: deps.services.paths,
-    appShell: deps.shellState.appShell
-  })
+  // Phase 98.4 (98.4-09): the app-shell channels (`frontendReady`, `getLoginBackground`, `getCurrentChangelog`, `getLatestReleases`) are
+  // native `app-shell` channels of the Rust router (nativeChannels.json); `appShellFlowRegistration.ts` is deleted.
   // Phase 98 (98-01): `clipboardWriteText` and `clipboardReadText` are native `app-shell` channels of the Rust router
   // (nativeChannels.json); the sidecar registers neither, so `clipboardFlowRegistration.ts` is deleted.
   // Phase 84 plan 84-06: the sidecar serves no logger channel. Every renderer logger channel

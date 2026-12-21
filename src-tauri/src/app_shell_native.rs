@@ -38,6 +38,9 @@ const CLIPBOARD_READ_TEXT_NOTE: &str = "clipboardReadText answered on the native
 const GET_MAX_CPUS_NOTE: &str = "getMaxCpus answered on the native path";
 const GET_APP_MANAGEMENT_STATUS_NOTE: &str = "getAppManagementStatus answered on the native path";
 const OPEN_DIALOG_NOTE: &str = "openDialog answered on the native path";
+const GET_LOGIN_BACKGROUND_NOTE: &str = "getLoginBackground answered on the native path";
+const GET_CURRENT_CHANGELOG_NOTE: &str = "getCurrentChangelog answered on the native path";
+const GET_LATEST_RELEASES_NOTE: &str = "getLatestReleases answered on the native path";
 
 /// Whether each channel has logged its note line in this process.
 static CLIPBOARD_READ_TEXT_NOTED: AtomicBool = AtomicBool::new(false);
@@ -48,6 +51,9 @@ static OPEN_SID_INFO_PAGE_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_MAX_CPUS_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_APP_MANAGEMENT_STATUS_NOTED: AtomicBool = AtomicBool::new(false);
 static OPEN_DIALOG_NOTED: AtomicBool = AtomicBool::new(false);
+static GET_LOGIN_BACKGROUND_NOTED: AtomicBool = AtomicBool::new(false);
+static GET_CURRENT_CHANGELOG_NOTED: AtomicBool = AtomicBool::new(false);
+static GET_LATEST_RELEASES_NOTED: AtomicBool = AtomicBool::new(false);
 
 /// The longest `clipboardWriteText` argument, in UTF-16 code units. The sidecar's zod `.max(1_000_000)` counted string length,
 /// which is UTF-16 code units, so the cap is measured the same way here (a DoS bound; an empty string is a valid write).
@@ -659,6 +665,142 @@ pub(crate) fn get_max_cpus(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFutu
     })
 }
 
+/// Validate the args of a `frontendReady` send: none.
+pub(crate) fn parse_frontend_ready(args: &[Value]) -> Result<SendPayload, &'static str> {
+    if args.is_empty() {
+        Ok(SendPayload::FrontendReady)
+    } else {
+        Err("too_big")
+    }
+}
+
+/// The bundled `public` directory the changelog is read from, set once at boot (`info_dispatch::bundled_public_dir`).
+static PUBLIC_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Records the bundled `public` directory (`None` when the app root could not be resolved: the changelog then answers null). A
+/// second call changes nothing.
+pub(crate) fn install_public_dir(public_dir: Option<PathBuf>) {
+    if let Some(dir) = public_dir {
+        let _ = PUBLIC_DIR.set(dir);
+    }
+}
+
+/// The login background's files: the disk, read whole.
+struct DiskLoginFiles;
+
+impl gamelib_app::app_shell::LoginBackgroundFiles for DiskLoginFiles {
+    fn exists(&self, path: &str) -> bool {
+        Path::new(path).exists()
+    }
+
+    fn read(&self, path: &str) -> Result<Vec<u8>, String> {
+        std::fs::read(path).map_err(|error| error.kind().to_string())
+    }
+}
+
+/// The stored `loginBackgroundPath`, the one input of the login background: read from the settings, never from the renderer (the
+/// channel takes no argument, T-98.4-24).
+fn stored_login_background_path() -> Option<String> {
+    let engine = engine_dispatch::engine_ctx()?;
+    gamelib_engine::config::global_settings_merged(engine, &crate::settings_native::boot_facts())
+        .get("loginBackgroundPath")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+/// `getLoginBackground` over a setting and its files: a `data:` URL, or `""` for "use the bundled artwork". Never rejects once the
+/// args are valid.
+fn login_background_over(
+    args: &[Value],
+    setting: Option<&str>,
+    files: &dyn gamelib_app::app_shell::LoginBackgroundFiles,
+) -> Result<Value, String> {
+    parse_no_args("getLoginBackground", args)?;
+    Ok(Value::String(gamelib_app::app_shell::login_background(
+        setting, files,
+    )))
+}
+
+/// `getLoginBackground` (invoke, slice `app-shell`): the Manage Accounts background as a `data:` URL, read on a plain thread (an
+/// image can be megabytes). Only the six image extensions are read and an unreadable path answers `""`.
+pub(crate) fn get_login_background(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        parse_no_args("getLoginBackground", &args)?;
+        let answer = on_plain_thread("native-login-background", move || {
+            login_background_over(
+                &[],
+                stored_login_background_path().as_deref(),
+                &DiskLoginFiles,
+            )
+        })
+        .await
+        .unwrap_or_else(|_| Ok(Value::String(String::new())))?;
+        note_first_answer(&GET_LOGIN_BACKGROUND_NOTED, GET_LOGIN_BACKGROUND_NOTE);
+        Ok(answer)
+    })
+}
+
+/// The class a failed changelog read is logged as: the error code Node named.
+fn changelog_failure_code(kind: io::ErrorKind) -> &'static str {
+    match kind {
+        io::ErrorKind::NotFound => "ENOENT",
+        io::ErrorKind::PermissionDenied => "EACCES",
+        io::ErrorKind::IsADirectory => "EISDIR",
+        _ => "EIO",
+    }
+}
+
+/// `getCurrentChangelog` over a directory: the parsed entry, or null with one error line (the failure class, never the path).
+fn changelog_over(
+    args: &[Value],
+    public_dir: Option<&Path>,
+    log: &dyn Fn(Level, &str),
+) -> Result<Value, String> {
+    parse_no_args("getCurrentChangelog", args)?;
+    let read = match public_dir {
+        Some(dir) => std::fs::read_to_string(dir.join("changelog.json")).map_err(|error| {
+            gamelib_app::app_shell::ChangelogReadFailure {
+                code: changelog_failure_code(error.kind()).to_string(),
+            }
+        }),
+        None => Err(gamelib_app::app_shell::ChangelogReadFailure {
+            code: "ENOENT".to_string(),
+        }),
+    };
+    let reply = gamelib_app::app_shell::changelog(read);
+    if let Some(line) = &reply.log {
+        log(Level::Error, line);
+    }
+    Ok(reply.entry)
+}
+
+/// `getCurrentChangelog` (invoke, slice `app-shell`): the bundled `changelog.json`, or null.
+pub(crate) fn get_current_changelog(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        parse_no_args("getCurrentChangelog", &args)?;
+        let answer = on_plain_thread("native-changelog", || {
+            changelog_over(
+                &[],
+                PUBLIC_DIR.get().map(PathBuf::as_path),
+                &|level, line| log_backend(level, line),
+            )
+        })
+        .await
+        .unwrap_or(Ok(Value::Null))?;
+        note_first_answer(&GET_CURRENT_CHANGELOG_NOTED, GET_CURRENT_CHANGELOG_NOTE);
+        Ok(answer)
+    })
+}
+
+/// `getLatestReleases` (invoke, slice `app-shell`): an empty list, as it was (the update notice stays off, D-08).
+pub(crate) fn get_latest_releases(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        parse_no_args("getLatestReleases", &args)?;
+        note_first_answer(&GET_LATEST_RELEASES_NOTED, GET_LATEST_RELEASES_NOTE);
+        Ok(Value::Array(gamelib_app::app_shell::latest_releases()))
+    })
+}
+
 /// What `getAppManagementStatus` answers (`AppManagementStatus` in `common/types.ts`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AppManagementStatus {
@@ -1093,6 +1235,122 @@ mod tests {
     use crate::ipc_contract::IPC_INVALID_ARGS_MARKER;
     use serde_json::json;
     use std::sync::Mutex;
+
+    /// A login background's disk, in memory: the files it holds and the paths whose read fails.
+    struct MemoryFiles {
+        files: Vec<(&'static str, Vec<u8>)>,
+        unreadable: Vec<&'static str>,
+    }
+
+    impl gamelib_app::app_shell::LoginBackgroundFiles for MemoryFiles {
+        fn exists(&self, path: &str) -> bool {
+            self.files.iter().any(|(name, _)| *name == path)
+        }
+        fn read(&self, path: &str) -> Result<Vec<u8>, String> {
+            if self.unreadable.contains(&path) {
+                return Err("denied".to_string());
+            }
+            self.files
+                .iter()
+                .find(|(name, _)| *name == path)
+                .map(|(_, bytes)| bytes.clone())
+                .ok_or_else(|| "missing".to_string())
+        }
+    }
+
+    #[test]
+    fn get_login_background_answers_a_data_url_for_a_png_and_empty_for_the_rest() {
+        let files = MemoryFiles {
+            files: vec![
+                ("/art/bg.PNG", vec![137, 80, 78, 71]),
+                ("/art/notes.txt", vec![1]),
+                ("/art/locked.png", vec![1]),
+            ],
+            unreadable: vec!["/art/locked.png"],
+        };
+        let answer = |setting: Option<&str>| login_background_over(&[], setting, &files).unwrap();
+        assert_eq!(
+            answer(Some("/art/bg.PNG")),
+            json!("data:image/png;base64,iVBORw==")
+        );
+        // A missing file, an extension that is no image, an unreadable file, an empty or absent setting: all `""`.
+        for setting in [
+            Some("/art/missing.png"),
+            Some("/art/notes.txt"),
+            Some("/art/locked.png"),
+            Some(""),
+            None,
+        ] {
+            assert_eq!(answer(setting), json!(""), "{setting:?}");
+        }
+    }
+
+    #[test]
+    fn the_three_app_shell_invokes_take_no_argument() {
+        let files = MemoryFiles {
+            files: Vec::new(),
+            unreadable: Vec::new(),
+        };
+        for args in [
+            vec![json!("extra")],
+            vec![Value::Null],
+            vec![json!(1), json!(2)],
+        ] {
+            let err = login_background_over(&args, None, &files).unwrap_err();
+            assert!(err.starts_with(IPC_INVALID_ARGS_MARKER), "{err}");
+            let err = changelog_over(&args, None, &|_, _| {}).unwrap_err();
+            assert!(err.starts_with(IPC_INVALID_ARGS_MARKER), "{err}");
+        }
+    }
+
+    #[test]
+    fn get_current_changelog_answers_the_entry_and_null_with_one_line_when_it_cannot() {
+        let dir = std::env::temp_dir().join(format!("gamelib-changelog-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lines = Mutex::new(Vec::<String>::new());
+        let log = |_: Level, line: &str| lines.lock().unwrap().push(line.to_string());
+
+        std::fs::write(dir.join("changelog.json"), r#"{"id":"1.2.3","body":"x"}"#).unwrap();
+        assert_eq!(
+            changelog_over(&[], Some(&dir), &log).unwrap(),
+            json!({ "id": "1.2.3", "body": "x" })
+        );
+        assert!(lines.lock().unwrap().is_empty());
+
+        std::fs::write(dir.join("changelog.json"), "{ not json").unwrap();
+        assert_eq!(changelog_over(&[], Some(&dir), &log).unwrap(), Value::Null);
+        std::fs::remove_file(dir.join("changelog.json")).unwrap();
+        assert_eq!(changelog_over(&[], Some(&dir), &log).unwrap(), Value::Null);
+        assert_eq!(changelog_over(&[], None, &log).unwrap(), Value::Null);
+        let lines = lines.lock().unwrap();
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        // The failure class only: never the path or the text.
+        assert!(lines.iter().all(|line| !line.contains("gamelib-changelog")));
+        assert!(lines[0].contains("SyntaxError"), "{}", lines[0]);
+        assert!(lines[1].contains("ENOENT"), "{}", lines[1]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn get_latest_releases_answers_an_empty_list() {
+        let answer = tauri::async_runtime::block_on(get_latest_releases(
+            Arc::new(NativeCtx::for_tests(Arc::new(NoAppHost), None)),
+            Vec::new(),
+        ));
+        assert_eq!(answer, Ok(json!([])));
+        let refused = tauri::async_runtime::block_on(get_latest_releases(
+            Arc::new(NativeCtx::for_tests(Arc::new(NoAppHost), None)),
+            vec![json!("x")],
+        ))
+        .unwrap_err();
+        assert!(refused.starts_with(IPC_INVALID_ARGS_MARKER), "{refused}");
+    }
+
+    struct NoAppHost;
+    impl NativeHost for NoAppHost {
+        fn open_url(&self, _url: String) {}
+        fn reveal_path(&self, _path: String) {}
+    }
 
     #[test]
     fn parse_abort_takes_exactly_one_bounded_non_empty_string() {

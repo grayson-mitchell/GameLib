@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/appshell/__tests__/appshellModules.test.ts": 2
-  }
-}

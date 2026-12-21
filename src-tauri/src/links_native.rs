@@ -242,7 +242,7 @@ const SAFE_LINES: [&str; 9] = [
 ];
 
 /// One [`Text`] in the profile's language, placeholders filled verbatim (a native box is plain text, not HTML).
-fn render_text(catalog: &Catalog, text: &Text) -> String {
+pub(crate) fn render_text(catalog: &Catalog, text: &Text) -> String {
     let params: Map<String, Value> = text
         .params
         .iter()

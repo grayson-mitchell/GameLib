@@ -9,7 +9,6 @@
  * `{ config: Pick<GlobalConfigSlice, 'getSettings'> }` style interface. Only composition roots
  * see the whole `BootServices`.
  */
-import type { AppShellState } from '../sidecar/appShellFlowRegistration'
 import type { StoreRegistry } from 'backend/stores/storeRegistry'
 import type { StoreRoot } from 'backend/stores/storeRoot'
 import type { SpawnAsync } from 'backend/spawnAsync'
@@ -168,16 +167,6 @@ export interface SteamSessionServices {
 /** What a Steam function reads from the boot-owned library map and metadata-slot limiter. */
 export interface SteamLibraryStateDeps {
   steamSession: Pick<SteamSessionServices, 'libraryState'>
-}
-
-/**
- * The sidecar shell's per-boot instances (66.4-16, D-05), built by the 'app-shell-state' boot step:
- * the app-shell one-shot guard (98-07 deleted the store-embed seam holder with its ten channels; 91.2-28: the TS installed.json watcher is
- * gone, Rust's legendary_watch is the only one). Carried beside `BootServices` (not on it): only 'register-handlers'
- * reads it.
- */
-export interface ShellState {
-  appShell: AppShellState
 }
 
 export interface BootServices {

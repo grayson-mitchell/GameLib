@@ -255,7 +255,9 @@ function ownerlessChannels(
 // 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted, and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 6 -> 3, measured 3.
 // 98.3-10 (2026-12-21): `gameDetailsFlowRegistration.ts` and `ipc/gameDetails.ts`'s declarations are deleted (`kill` moved to
 // `native.ts`, net 0); 3 -> 2, measured 2.
-const FILES_FLOOR = 2
+// 98.4-09 (2026-12-21): `appShellFlowRegistration.ts` is deleted (its channels are native, `frontendReady` and the three invokes into native.ts,
+// net 0); 2 -> 1, measured 1 (`oauthLoginFlowRegistration.ts`).
+const FILES_FLOOR = 1
 
 const DECLARATIONS_FLOOR = 284
 
@@ -286,7 +288,7 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   it('(a) every channel a FlowRegistration registers is declared in its paired ipc/<domain>.ts', () => {
     const files = registrationFiles()
     assertAtOrAboveFloor('ipcDomainCensus files', files.length, FILES_FLOOR)
-    expect(files.length).toBe(2) // 3 before 98.3-10 deleted gameDetailsFlowRegistration.ts, 4 before 98.3-03 deleted steamAuthFlowRegistration.ts, 5 before 98.2-24 deleted shellFilesFlowRegistration.ts, 6 before 98.2-22 deleted installFlowRegistration.ts, 7 before 98.2-17 deleted steamFlowRegistration.ts, 8 before 98.1-11 deleted runnerMiscFlowRegistration.ts, 9 before 98.1-10 deleted enrichmentFlowRegistration.ts, 10 before 98.1-17 deleted settingsFlowRegistration.ts, 11 before 98-07 deleted storeEmbedFlowRegistration.ts, 12 before 98-06 deleted dialogFlowRegistration.ts, 13 before 98-01 deleted clipboardFlowRegistration.ts, 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
+    expect(files.length).toBe(1) // 2 before 98.4-09 deleted appShellFlowRegistration.ts, 3 before 98.3-10 deleted gameDetailsFlowRegistration.ts, 4 before 98.3-03 deleted steamAuthFlowRegistration.ts, 5 before 98.2-24 deleted shellFilesFlowRegistration.ts, 6 before 98.2-22 deleted installFlowRegistration.ts, 7 before 98.2-17 deleted steamFlowRegistration.ts, 8 before 98.1-11 deleted runnerMiscFlowRegistration.ts, 9 before 98.1-10 deleted enrichmentFlowRegistration.ts, 10 before 98.1-17 deleted settingsFlowRegistration.ts, 11 before 98-07 deleted storeEmbedFlowRegistration.ts, 12 before 98-06 deleted dialogFlowRegistration.ts, 13 before 98-01 deleted clipboardFlowRegistration.ts, 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
     for (const f of files) {
       const domain = f.replace('FlowRegistration.ts', '')
       const source = readFileSync(join(SIDECAR_DIR, f), 'utf-8')
@@ -562,12 +564,13 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
       ).toThrow(/ipcDomainCensus declarations/)
     })
 
-    it('fails on a single-file scan', () => {
+    // 98.4-09 (2026-12-21): the files floor is 1 now (one registration module is left), so the scan that fails it is the empty one.
+    it('fails on a zero-file scan', () => {
       const [first] = Object.entries(domains)
       expect(first).toBeDefined()
       const one = Object.fromEntries([defined(first, 'first domain')])
       expect(() =>
-        checkCensusNotVacuous({ files: 1, total: declarationTotal(one) })
+        checkCensusNotVacuous({ files: 0, total: declarationTotal(one) })
       ).toThrow(/ipcDomainCensus files/)
     })
 

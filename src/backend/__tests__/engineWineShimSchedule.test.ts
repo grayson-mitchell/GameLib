@@ -112,7 +112,8 @@ import { dirname, join } from 'path'
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
-const BACKEND_FILES_FLOOR = 224 // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
+// 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts`, `launchrust/funnel.ts`, `testShellState.ts` and the app-shell oracle's harness are deleted; floor 224 -> 218, measured 218.
+const BACKEND_FILES_FLOOR = 218 // 224 -> 218 (98.4-09: the app-shell TypeScript is deleted; measured 218); 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -202,12 +203,6 @@ const DECISION_SHIM_IMPORTERS: readonly string[] = [
   // `engine/steamEngineDeps.ts` keeps only the stored-override read, so the bin-dir lookup is the one importer.
   'src/backend/storeManagers/steam/engine/crossoverBinDir.ts'
 ]
-// 88.3-12: the importers of `launchrust/funnel.ts`, every one counted per file. The sidecar's `frontendReady` handler calls
-// `announceReadoptedGames`. (98.4-08: the Launcher's `launchEventCallback`, which called `launchRun`, is deleted with both.)
-const FUNNEL_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/sidecar/appShellFlowRegistration.ts'
-]
-
 // 88.3-13: the importers of `launchrust/raise.ts`, every one counted per file. The sidecar bootstrap builds the raiser, and the
 // service types name its interface, and the test services' recording fake names the type. (88.3-20: the Steam bottle monitor and
 // the bottled-Steam launch imported it too; both were deleted in 96.3-16.)
@@ -306,7 +301,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.1. Only non-test caller `config.ts` (`getFactoryDefaults`, settings, 98.1).
     // 98.1-16 (2026-12-19): 98.1 -> 98.4. The one caller is still `config.ts` (`getFactoryDefaults`, which only
     // `GlobalConfig.getSettings` calls). 98.1 made `GlobalConfig` a read-only slice (98.1-06) but its readers stay:
-    // `protocol.ts`, `appshell/releases.ts`, `appshell/themes.ts` and the sidecar boot, so 98.4 deletes `config.ts`
+    // `protocol.ts` (deleted 98.4-08), `appshell/releases.ts` and `appshell/themes.ts` (deleted 98.4-09) and the sidecar boot, so 98.4 deletes `config.ts`
     // (`82-STATE-OWNERSHIP.md`, `global-config`, "TS mirror deleted: 98.4").
     deletedBy: 98.4
   },
@@ -525,18 +520,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // beside it, are deleted with the channel; the funnel's hooks are all Rust.
   // 98.4-08 (2026-12-21): the `launchRun` and `createLauncher` rows are gone: `launchRun`'s only callers, the Launcher's
   // `launchEventCallback` and the `gamelib://launch` link, are deleted, so `RUST_LAUNCH_RUN` has no TS sender (a 98.4 orphan for 98.4-12).
-  // 88.3-12 (D-19, Pitfall 9): the announcement of the games the shell re-adopted at boot. `announceReadoptedGames` is the one typed
-  // `RUST_LAUNCH_READOPTED_ANNOUNCE` call, reached from the sidecar's `frontendReady` handler on every delivery (outside the one-shot
-  // boot-work guard). `frontendReady` itself moves out of the sidecar in Phase 98, which is the phase that deletes the shim.
-  {
-    name: 'announceReadoptedGames',
-    file: 'src/backend/launchrust/funnel.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_READOPTED_ANNOUNCE',
-    callers: FUNNEL_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.4. Only caller is the `frontendReady` handler in `appShellFlowRegistration.ts` (98.4).
-    deletedBy: 98.4
-  },
+  // 98.4-09 (2026-12-21): the `announceReadoptedGames` row is gone: `launchrust/funnel.ts` is deleted with the sidecar's `frontendReady` handler
+  // (the announce is `frontend_ready_native.rs`, in process), so `RUST_LAUNCH_READOPTED_ANNOUNCE` has no TS sender (a 98.4 orphan for 98.4-12).
   // 88.3-13 (D-19, D-21): the Wine window raiser. `createRustWindowRaiser` is the raiser the boot's 'abort-registry' step builds
   // (`bootstrap.ts`); `services/types.ts` imports the interface. The glue is a twin of the TS raiser's call shape (`raise(deps, opts)`,
   // never rejects), pinned by `raise.shims.test.ts`.

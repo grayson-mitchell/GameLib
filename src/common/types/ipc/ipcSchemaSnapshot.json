@@ -437,13 +437,9 @@
     {
       "channel": "frontendReady",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "get-connectivity-status",
@@ -553,13 +549,9 @@
     {
       "channel": "getCurrentChangelog",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "Release | null"
     },
     {
       "channel": "getDMQueueInformation",
@@ -950,13 +942,9 @@
     {
       "channel": "getLatestReleases",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "Release[]"
     },
     {
       "channel": "getLaunchOptions",
@@ -1007,13 +995,9 @@
     {
       "channel": "getLoginBackground",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "string"
     },
     {
       "channel": "getMaxCpus",

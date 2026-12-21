@@ -445,10 +445,12 @@ describe('logSecretGate', () => {
     // storeManagers/gog/games.ts; 7 - 1 = 6. A deletion, not a loosened gate.
     // Down to 5 by Phase 97.3 Plan 09: the stderr of the fixed `reg add` DllOverrides write in steam/bridge/bottleDllOverrides.ts
     // was deleted with the TS bridge launch head that called it (Rust's head writes the overrides now). A deletion, not a loosened gate.
-    it('carries exactly 5 exemptions — adding a 6th must be a conscious act', () => {
+    // Down to 4 by Phase 98.4 Plan 09 (2026-12-21): the stderr of the VC runtime probe in `detectVCRedist` was deleted with that function
+    // (Rust's `frontend_ready_native` runs the probe now and logs no stderr). A deletion, not a loosened gate.
+    it('carries exactly 4 exemptions — adding a 5th must be a conscious act', () => {
       const report = auditReport()
 
-      expect(report.exemptions).toHaveLength(5)
+      expect(report.exemptions).toHaveLength(4)
     })
 
     it('pins WHICH files hold them, so a silent swap at the same count still fails', () => {

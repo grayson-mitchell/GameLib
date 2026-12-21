@@ -1,5 +1,5 @@
 import * as utils from '../utils'
-import { readFileSync, existsSync } from 'graceful-fs'
+import { existsSync } from 'graceful-fs'
 import { join } from 'path'
 
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
@@ -39,44 +39,6 @@ describe('backend/utils.ts', () => {
       expect(
         utils.testingExportsUtils.semverGt(versions.target, versions.base)
       ).toBe(expectValue)
-    })
-  })
-
-  describe('getLatestReleases', () => {
-    it('returns empty array (update check suppressed until GameLib release pipeline ships)', async () => {
-      const result = await utils.getLatestReleases()
-      expect(result).toEqual([])
-    })
-  })
-
-  describe('getCurrentChangelog', () => {
-    it('reads Release from local bundled file (not GitHub API)', async () => {
-      const mockRelease = {
-        id: 1,
-        type: 'stable',
-        tag_name: 'gamelib-v1.0.0',
-        name: 'GameLib 1.0.0',
-        html_url:
-          'https://github.com/grayson-mitchell/GameLib/releases/tag/gamelib-v1.0.0',
-        published_at: '2026-06-30T00:00:00Z',
-        prerelease: false,
-        body: '## GameLib 1.0.0\n\nTest changelog body'
-      }
-      ;(readFileSync as jest.Mock).mockReturnValue(JSON.stringify(mockRelease))
-
-      const result = await utils.getCurrentChangelog({ paths })
-
-      expect(result).toEqual(mockRelease)
-    })
-
-    it('returns null on file read failure', async () => {
-      ;(readFileSync as jest.Mock).mockImplementation(() => {
-        throw new Error('ENOENT: no such file or directory')
-      })
-
-      const result = await utils.getCurrentChangelog({ paths })
-
-      expect(result).toBeNull()
     })
   })
 

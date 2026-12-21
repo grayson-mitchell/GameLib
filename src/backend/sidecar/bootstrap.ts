@@ -24,7 +24,6 @@ import { existsSync, renameSync } from 'graceful-fs'
 import { join } from 'node:path'
 import Backend from 'i18next-fs-backend'
 import i18next from 'i18next'
-import { createAppShellState } from './appShellFlowRegistration'
 import { removeLegacyZoomData } from './legacyZoomDataCleanup'
 import { releaseOnStdinEof } from './stdinEofRelease'
 import { READY_SENTINEL } from 'common/types/sidecarTransport'
@@ -43,7 +42,7 @@ import {
   readStoreBootEnv,
   type StoreRoot
 } from '../stores/storeRoot'
-import type { BootServices, ShellState, Stores } from '../services/types'
+import type { BootServices, Stores } from '../services/types'
 import type { ProcessGuards } from './processGuards'
 import { createSidecarRpc, type SidecarRpc } from './sidecarRpc'
 import { createSteamBottle } from '../storeManagers/steam/bottle'
@@ -204,7 +203,6 @@ export const BOOT_STEP_NAMES = [
   'shell-exe-receipt',
   'asset-root-check',
   'i18n',
-  'app-shell-state',
   'register-handlers',
   'rpc-server',
   'steam-library-mirror',
@@ -283,11 +281,6 @@ interface BootState {
    */
   outboundHttp: OutboundHttpTracker | null
   /**
-   * This boot's shell instances ('app-shell-state' step), read by 'register-handlers'. Held here, not on
-   * `BootServices`: no handler reads it after boot.
-   */
-  shellState: ShellState | null
-  /**
    * This boot's stdio transport ('sidecar-rpc' step): 'host-services' takes its bound send
    * functions, 'rpc-server' starts it. Held here, not on `BootServices`: the handlers reach the
    * transport through host services.
@@ -299,11 +292,6 @@ function requireHost(state: BootState): HostServices {
   const { host } = state.services
   if (!host) throw new Error('host-services step has not run')
   return host
-}
-
-function requireShellState(state: BootState): ShellState {
-  if (!state.shellState) throw new Error('app-shell-state step has not run')
-  return state.shellState
 }
 
 function requireRpc(state: BootState): SidecarRpc {
@@ -633,7 +621,6 @@ export function bootSidecar(
     services: {},
     secretVault: null,
     outboundHttp: null,
-    shellState: null,
     rpc: null
   }
   runBootSteps(ctx, { input, output, guards }, state, prebuilt)
@@ -1385,23 +1372,13 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'app-shell-state',
-      // No I/O, no timer, no watcher: a one-shot guard.
-      run: (_ctx, _io, state) => {
-        state.shellState = {
-          appShell: createAppShellState()
-        }
-      }
-    },
-    {
       name: 'register-handlers',
       // Closures only: installs channel handlers, creates no timer, watcher, socket or child.
       run: (ctx, _io, state) => {
         const services = requireServices(state)
         registerHandlers({
           log: ctx.log,
-          services,
-          shellState: requireShellState(state)
+          services
         })
       }
     },
