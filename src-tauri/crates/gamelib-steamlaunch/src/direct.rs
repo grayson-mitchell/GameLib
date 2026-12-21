@@ -1290,14 +1290,23 @@ fn declared_launcher(ctx: &LaunchCtx, install_path: &str) -> Option<LauncherRoot
     })
 }
 
-/// `reportDirectLaunchEarlyExit` for the Mac-native route: the line and the offer to play. This is the
-/// at-once path (no follow host, or a follow that did not start); a follow pushes the same notice later
-/// through [`EarlyExitHooks::offer_play`].
+/// `reportDirectLaunchEarlyExit` for the Mac-native route: the line, the offer to play, and GameLib's
+/// window brought to the front so the dialog is seen (90.5-17, D-12 case (b)). This is the at-once path
+/// (no follow host, or a follow that did not start); a follow pushes the same notice later through
+/// [`EarlyExitHooks::offer_play`], and a declared launcher's window end goes through it too (D-10). The
+/// raise comes after the push, so the dialog's frame is already sent when the window comes forward, and
+/// is skipped once exit work has begun.
 pub fn report_early_exit(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, elapsed_ms: u64) {
     log::info!(
         "launch without Steam: appId {app_id} (kind mac-native) ended {elapsed_ms} ms after start, under the {DIRECT_LAUNCH_EARLY_EXIT_MS} ms early-exit window; offering to play with Steam"
     );
     push_notice(ctx, host, app_id, NOTICE_EXIT_OFFER_PLAY);
+    if !ctx.shutting_down() {
+        ctx.frontend.raise_main_window();
+        log::info!(
+            "launch without Steam: appId {app_id}: asked the shell to bring GameLib to the front for the offer to play"
+        );
+    }
 }
 
 /// What an early exit hands the follow (90.5-10, 90.5-12): the offer to play, called by the follow when

@@ -260,6 +260,11 @@ impl World {
         locked(&self.order).clone()
     }
 
+    /// How many times GameLib's window was asked to come to the front (90.5-17).
+    fn raises(&self) -> usize {
+        locked(&self.order).iter().filter(|e| *e == "raise").count()
+    }
+
     fn scans_made(&self) -> u64 {
         self.scan_count.load(Ordering::SeqCst)
     }
@@ -381,6 +386,9 @@ impl Frontend for World {
         }
     }
     fn bus(&self, _event: &str, _payload: Value) {}
+    fn raise_main_window(&self) {
+        locked(&self.order).push("raise".to_string());
+    }
 }
 
 impl Opener for World {
@@ -1046,6 +1054,16 @@ fn no_successor_offers_play_at_the_grace_and_ends_done_at_the_window() {
         .position(|e| e == "status:done")
         .expect("done was sent");
     assert!(notice < done, "the offer comes before the done: {order:?}");
+    assert_eq!(
+        rig.world.raises(),
+        1,
+        "one raise for the one offer: {order:?}"
+    );
+    let raise = order.iter().position(|e| e == "raise").unwrap();
+    assert!(
+        notice < raise,
+        "the raise comes after the offer's frame: {order:?}"
+    );
 }
 
 /// D-07: a successor that shows up after the grace is still followed; the offer already went out and is
@@ -1502,6 +1520,7 @@ fn another_process_before_the_grace_offers_nothing() {
     rig.wait_follow_over("910045");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
     assert_eq!(rig.notice_kinds(), Vec::<String>::new());
+    assert_eq!(rig.world.raises(), 0, "nothing offered, nothing raised");
 }
 
 /// D-07: the offer to play went out at the grace, then another process takes the launch over: the shown
@@ -1553,6 +1572,9 @@ fn a_follow_that_cannot_start_offers_play_at_once() {
     let done = order.iter().position(|e| e == "status:done");
     let notice = order.iter().position(|e| e == "channel:steamRequestNotice");
     assert!(done < notice, "done, then the offer: {order:?}");
+    assert_eq!(rig.world.raises(), 1, "one raise with the offer: {order:?}");
+    let raise = order.iter().position(|e| e == "raise");
+    assert!(notice < raise, "the raise follows the offer: {order:?}");
     assert_eq!(rig.world.scans_made(), 0, "no follow ran");
 }
 
