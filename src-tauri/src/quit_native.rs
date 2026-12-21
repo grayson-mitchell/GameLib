@@ -234,13 +234,13 @@ impl QuitPorts for QuitShell {
     }
 
     fn log_error(&self, message: &str) {
-        shell_log(&format!("ERROR: quit: {message}"));
+        shell_log_detail("WARN: quit: a step failed and the quit went on", &message);
     }
 
     fn exit(&self) {
         match self.host.app_call(AppOp::ExitApp, Vec::new()) {
             Ok(_) => self.exit_requested.store(true, Ordering::SeqCst),
-            Err(error) => shell_log(&format!("ERROR: quit: the exit request failed: {error}")),
+            Err(error) => shell_log_detail("WARN: quit: the exit request failed", &error),
         }
     }
 }
@@ -281,18 +281,20 @@ pub(crate) fn request_quit(
                         shell_log(&format!("quit ({origin}): stayed"));
                     }
                 }
-                Err(error) => shell_log(&format!(
-                    "ERROR: quit ({origin}): the question could not be asked, staying: {error}"
-                )),
+                Err(error) => shell_log_detail(
+                    &format!("WARN: quit ({origin}): the question could not be asked, staying"),
+                    &error,
+                ),
             }
         });
     match spawned {
         Ok(handle) => Some(handle),
         Err(error) => {
             flight.end();
-            shell_log(&format!(
-                "ERROR: quit ({origin}): could not start the quit thread: {error}"
-            ));
+            shell_log_detail(
+                &format!("WARN: quit ({origin}): could not start the quit thread"),
+                &error,
+            );
             None
         }
     }

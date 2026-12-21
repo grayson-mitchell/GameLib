@@ -211,6 +211,8 @@ mod store_embed;
 mod store_embed_native;
 mod store_native;
 mod store_policy;
+// Everything in it is macOS-only (the Cmd+Q menu item and the Dock Quit veto), so the module is too.
+#[cfg(target_os = "macos")]
 mod terminate_veto;
 mod tray;
 // 98.2-10: the Rust uninstall body over `gamelib_app::uninstall`.
@@ -247,6 +249,7 @@ use steamlib_dispatch::*;
 use steampoll_dispatch::*;
 use steamsvc_dispatch::*;
 use store_embed::*;
+#[cfg(target_os = "macos")]
 use terminate_veto::*;
 use tray::*;
 use wake_lock::*;
@@ -1506,10 +1509,9 @@ fn attach_main_window_close_handler(app: &tauri::App, tray_exists: bool) {
     //
     // `prevent_close()` runs FIRST, before either branch: the "pending operations"
     // confirm is an unparented native panel and a "No" answer must find the window
-    // still there, not a windowless running app. `RouteQuit` hands the decision to the
-    // sidecar's `handleExit()` (exits via `app_exit` when nothing is pending or the user
-    // answers Yes; `exit(0)` is the fallback when it cannot be asked), so the user can
-    // always close.
+    // still there, not a windowless running app. `RouteQuit` runs the Rust quit
+    // (`quit_native::quit_from_app`: exits at once when nothing is running, asks first when
+    // something is, and needs no sidecar), so the user can always close.
     //
     // FAIL-SAFE DIRECTION IS DELIBERATE: `load_tray_settings()` degrades to
     // `TraySettingsSnapshot::default()` (all false) on any read failure, so the close
@@ -1534,13 +1536,13 @@ fn attach_main_window_close_handler(app: &tauri::App, tray_exists: bool) {
                             }
                         }
                         CloseRequestAction::RouteQuit => {
-                            quit_via_sidecar(&close_app_handle, "window close");
+                            quit_native::quit_from_app(&close_app_handle, "window close");
                         }
                     }
                 }
             });
             shell_log(&format!(
-                "close handler attached (tray={tray_exists}): hide-to-tray re-read on every close; otherwise the quit is routed to the sidecar"
+                "close handler attached (tray={tray_exists}): hide-to-tray re-read on every close; otherwise the quit runs the Rust quit path"
             ));
         }
         None => shell_eprintln!(
@@ -1552,12 +1554,12 @@ fn attach_main_window_close_handler(app: &tauri::App, tray_exists: bool) {
 #[cfg(target_os = "macos")]
 fn route_macos_quit_paths(app: &tauri::App) {
     // macOS Cmd+Q is not a window close and never reaches the handler above: route it
-    // through the same sidecar hand-off by replacing the app menu's predefined Quit.
+    // through the same Rust quit by replacing the app menu's predefined Quit.
     #[cfg(target_os = "macos")]
-    route_app_menu_quit_through_sidecar(app.handle());
+    route_app_menu_quit(app.handle());
 
     // Dock Quit sends `terminate:` straight to the app, not through the menu: veto it in
-    // `applicationShouldTerminate:` and route it the same way (a power-off still passes).
+    // `applicationShouldTerminate:` and run the same quit (a power-off still passes).
     #[cfg(target_os = "macos")]
     macos_terminate_veto::install(app.handle());
 }
@@ -2329,15 +2331,15 @@ fn main() {
         .expect("error while running the GameLib Tauri shell")
         // WR-03: the sidecar child must not outlive the app, so the `RunEvent::Exit` arm below
         // reaps it (an orphan would retain an authenticated Steam session, open sockets and file
-        // handles). Quits are now ROUTED rather than skipping `app_exit`: the red X and Alt+F4
-        // by the main-window close handler, Cmd+Q by the macOS app menu, tray Quit by its menu
-        // arm -- all through `quit_via_sidecar` -> the sidecar's `handleExit()` -> `app_exit`.
-        // The `RunEvent::Exit` reap remains the backstop for logout/shutdown (which must not be
-        // blocked) and for the `exit(0)` fallbacks; Dock Quit is routed by `macos_terminate_veto`.
+        // handles). Quits are ROUTED rather than skipping the prompt: the red X and Alt+F4 by the
+        // main-window close handler, Cmd+Q by the macOS app menu, tray Quit by its menu arm and
+        // Dock Quit by `macos_terminate_veto` -- all through `quit_native::quit_from_app`, which
+        // asks in Rust (no sidecar involved) and then requests the exit. The `RunEvent::Exit`
+        // reap remains the backstop for logout/shutdown (which must not be blocked).
         .run(move |app_handle, event| match event {
             // OBSERVED, NEVER PREVENTED. A routed quit arrives as `code: Some(0)` (`app.exit(0)`
-            // from the `app_exit` arm), which makes this line the live gate's proof that a quit
-            // took the sidecar route rather than `terminate:`. `code: None` is emitted only AFTER
+            // from `AppOp::ExitApp`), which makes this line the live gate's proof that a quit
+            // took the Rust quit path rather than `terminate:`. `code: None` is emitted only AFTER
             // the last window is destroyed, so stopping it would strand a windowless app; and
             // on macOS Cmd+Q / Dock Quit never arrive here at all (`terminate:` goes straight to
             // `applicationWillTerminate:`; `macos_terminate_veto` vetoes it before that).
@@ -2611,6 +2613,7 @@ mod tests {
         "nile_dispatch.rs",
         "nile_native.rs",
         "notification_show.rs",
+        "quit_native.rs",
         "refresh_native.rs",
         "reset_native.rs",
         "relay_commands.rs",
@@ -2734,6 +2737,7 @@ mod tests {
         include_str!("nile_dispatch.rs"),
         include_str!("nile_native.rs"),
         include_str!("notification_show.rs"),
+        include_str!("quit_native.rs"),
         include_str!("refresh_native.rs"),
         include_str!("reset_native.rs"),
         include_str!("relay_commands.rs"),

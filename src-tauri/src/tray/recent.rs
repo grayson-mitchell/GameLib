@@ -377,7 +377,7 @@ pub(crate) fn should_hide_on_close(settings: TraySettingsSnapshot) -> bool {
 pub(crate) enum CloseRequestAction {
     /// Hide the window to the tray; the app stays alive.
     Hide,
-    /// Hand the quit to the sidecar's `handleExit()` (`quit_via_sidecar`).
+    /// Run the Rust quit (`quit_native::quit_from_app`), which asks first when something is running.
     RouteQuit,
 }
 
@@ -386,9 +386,8 @@ pub(crate) enum CloseRequestAction {
 ///
 /// Hide only when BOTH hold: hiding a window with no tray to restore it from would trap the
 /// user, and a failed settings read degrades to the all-false `TraySettingsSnapshot::default()`
-/// so `hide_on_close` is false and the quit is routed -- the user can always close. The fail-safe
-/// the old handler's comment describes is preserved: the sidecar exits when nothing is pending,
-/// and `exit(0)` is the fallback when it cannot be asked.
+/// so `hide_on_close` is false and the quit is routed -- the user can always close. The Rust quit
+/// exits at once when nothing is running and asks first when something is.
 pub(crate) fn close_request_action(tray_exists: bool, hide_on_close: bool) -> CloseRequestAction {
     if tray_exists && hide_on_close {
         CloseRequestAction::Hide

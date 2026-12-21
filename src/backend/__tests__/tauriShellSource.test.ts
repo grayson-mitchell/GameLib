@@ -1290,33 +1290,43 @@ describe('main.rs exitToTray is decided at close time (Phase 35 Plan 06 task 3, 
   })
 })
 
-describe('main.rs tray Quit routes through the sidecar handleExit (todo 2026-10-05 tray-quit-bypasses-the-pending-operations-confirm)', () => {
-  // The defect: `"quit" => app_handle.exit(0)` skipped the sidecar's `handleExit()`, so tray
-  // Quit with a download running killed it with no "pending operations" confirm. The routing
-  // POLICY (probe, then send, else exit) is covered by main.rs's own #[cfg(test)] mod
-  // (`tray_quit_*`); this gate pins that the tray arm actually uses it.
+describe('main.rs tray Quit runs the Rust quit path (todo 2026-10-05 tray-quit-bypasses-the-pending-operations-confirm; 98.4-05)', () => {
+  // The defect: `"quit" => app_handle.exit(0)` skipped the pending-operations confirm, so tray
+  // Quit with a download running killed it unasked. Since 98.4-05 every OS quit gesture runs
+  // `quit_native::quit_from_app`, which asks in Rust and needs no sidecar; its decision is
+  // covered by quit_native.rs's own #[cfg(test)] mod (`sidecar_absent_quit_*`). This gate pins
+  // that the tray arm uses it and that no source still hands the quit to the sidecar.
   test('the tray "quit" arm does not exit directly', () => {
     const code = loadMainRsCode()
     const armMatch = code.match(/^\s*"quit" =>[^\n]*$/m)
     expect(armMatch).not.toBeNull()
     const arm = armMatch ? armMatch[0] : ''
     expect(arm).not.toContain('.exit(')
-    expect(arm).toContain('quit_via_sidecar(app_handle, ')
+    expect(arm).toContain('quit_native::quit_from_app(app_handle, ')
   })
 
-  test('quit_via_sidecar sends the sidecar quit channel and keeps exit(0) only as a fallback', () => {
+  test('no shell source hands the quit to the sidecar any more', () => {
     const code = loadMainRsCode()
-    const fnIdx = code.indexOf('fn quit_via_sidecar(')
+    expect(code).not.toContain('quit_via_sidecar')
+    expect(code).not.toContain('route_quit_via_sidecar')
+    expect(code).not.toContain('SIDECAR_QUIT_CHANNEL')
+    expect(code).not.toContain('SIDECAR_HEALTH_CHANNEL')
+    expect(code).not.toContain('QUIT_PROBE_TIMEOUT')
+  })
+
+  test('quit_from_app asks through the shared quit and requests the exit through the host, never the sidecar', () => {
+    const code = loadMainRsCode()
+    const fnIdx = code.indexOf('fn quit_from_app(')
     expect(fnIdx).toBeGreaterThan(-1)
     const body = code.slice(fnIdx, code.indexOf('\n}', fnIdx))
-    expect(body).toContain('SIDECAR_QUIT_CHANNEL')
-    expect(body).toContain('route_quit_via_sidecar(')
-    expect(body).toContain('.exit(0)')
-    expect(code).toMatch(/const SIDECAR_QUIT_CHANNEL: &str = "quit";/)
+    expect(body).toContain('request_quit(')
+    expect(body).not.toContain('SidecarState')
+    expect(code).toContain('gamelib_app::quit::run(')
+    expect(code).toContain('AppOp::ExitApp')
   })
 })
 
-describe('main.rs Cmd+Q and the red X route through the sidecar handleExit (todo 2026-10-05 cmd-q-and-red-x-quit-bypass-the-pending-operations-confirm)', () => {
+describe('main.rs Cmd+Q and the red X run the Rust quit (todo 2026-10-05 cmd-q-and-red-x-quit-bypass-the-pending-operations-confirm)', () => {
   // The defect: with `exitToTray` off the red X fell through `prevent_close()` (a bare early
   // return) and macOS Cmd+Q was AppKit's `terminate:`, so both reached `RunEvent::Exit` and
   // `shutdown_child()` with no "pending operations" confirm. Cmd+Q never emits `ExitRequested`
@@ -1381,7 +1391,7 @@ describe('main.rs Cmd+Q and the red X route through the sidecar handleExit (todo
     const code = loadMainRsCode()
     const handler = closeHandlerSlice(code)
     const preventIdx = handler.indexOf('api.prevent_close()')
-    const routeIdx = handler.indexOf('quit_via_sidecar(')
+    const routeIdx = handler.indexOf('quit_native::quit_from_app(')
     expect(preventIdx).toBeGreaterThan(-1)
     expect(routeIdx).toBeGreaterThan(-1)
     expect(preventIdx).toBeLessThan(routeIdx)
@@ -1390,22 +1400,20 @@ describe('main.rs Cmd+Q and the red X route through the sidecar handleExit (todo
     expect(handler).not.toMatch(/\breturn\s*;/)
   })
 
-  test('the macOS app menu replaces the predefined Quit with a custom item that routes to the sidecar', () => {
+  test('the macOS app menu replaces the predefined Quit with a custom item that runs the Rust quit', () => {
     const code = loadMainRsCode()
     expect(code).toContain('const APP_MENU_QUIT_ID: &str = "app_menu_quit";')
-    const fnIdx = code.indexOf('fn route_app_menu_quit_through_sidecar(')
+    const fnIdx = code.indexOf('fn route_app_menu_quit(')
     expect(fnIdx).toBeGreaterThan(-1)
     const body = code.slice(fnIdx, code.indexOf('\n}', fnIdx))
     expect(body).toContain('remove_at(')
     expect(body).toContain('APP_MENU_QUIT_ID')
     expect(body).toContain('CmdOrCtrl+Q')
     expect(body).toContain('on_menu_event')
-    expect(body).toContain('quit_via_sidecar(')
-    expect(code).toContain('route_app_menu_quit_through_sidecar(app')
+    expect(body).toContain('quit_native::quit_from_app(app_handle, "Cmd+Q")')
+    expect(code).toContain('route_app_menu_quit(app')
     // .setup() reaches it: a call site other than the definition.
-    expect(code.split('route_app_menu_quit_through_sidecar(').length - 1).toBe(
-      2
-    )
+    expect(code.split('route_app_menu_quit(').length - 1).toBe(2)
   })
 
   test('the .run closure observes ExitRequested but never prevents the exit', () => {
@@ -1424,13 +1432,13 @@ describe('main.rs Cmd+Q and the red X route through the sidecar handleExit (todo
   // Dock Quit (todo 2026-10-08 dock-quit-and-logout-bypass-the-pending-operations-confirm): a
   // runtime-added `applicationShouldTerminate:` on tao's delegate. The reply POLICY is covered by
   // main.rs's `terminate_reply_tests`; this pins the wiring no unit test can reach.
-  test('Dock Quit is vetoed into quit_via_sidecar, and a power-off or an exit in progress is not', () => {
+  test('Dock Quit is vetoed into quit_from_app, and a power-off or an exit in progress is not', () => {
     const code = loadMainRsCode()
     const modIdx = code.indexOf('mod macos_terminate_veto {')
     expect(modIdx).toBeGreaterThan(-1)
     const mod = code.slice(modIdx, code.indexOf('\n}\n', modIdx))
     expect(mod).toContain('applicationShouldTerminate:')
-    expect(mod).toContain('quit_via_sidecar(app, "Dock Quit")')
+    expect(mod).toContain('quit_from_app(app, "Dock Quit")')
     expect(mod).toContain('NSWorkspaceWillPowerOffNotification')
     expect(code).toMatch(/macos_terminate_veto::install\(app\.handle\(\)\)/)
     // The shell's own exit must disarm the veto, or a confirmed quit could cancel itself.
