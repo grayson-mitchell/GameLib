@@ -19,6 +19,10 @@
 //! leaves Rust (97.3-10 retired the hand-off wire, flight adoption and `launch_flight_end`). The launch-route READ
 //! ([`launch_route_json`], the `steamlaunch_launch_route` op) still answers every route kind.
 //!
+//! The without-Steam branch of a Play runs the adoption step first (90.5-14, G-90.5-1) when the game can call
+//! back into Steam (a Mac-native verdict with warning `steam-api`), a pending adoption exists and Steam is
+//! running; the refused-restart one-shot does not.
+//!
 //! The hand-offs a Play reaches (the adoption gate, the launch watch, the direct launch) go through
 //! [`PlayTerminals`], whose production impl ([`RustTerminals`]) calls `adoption`, `watch` and `direct`.
 //! They are the TS oracle's stubbed terminals (`steamLaunchPlay.oracle.test.ts`), so the `launch` golden
@@ -31,7 +35,7 @@ use serde_json::{json, Map, Value};
 
 use crate::adoption::{self, AdoptionHost, PlayGate};
 use crate::direct::{
-    self, DirectHost, DirectLaunchKind, DirectLaunchOutcome, DirectLaunchVerdict, Verdict,
+    self, DirectHost, DirectLaunchKind, DirectLaunchOutcome, DirectLaunchVerdict, Verdict, Warning,
 };
 use crate::enrich::Enricher;
 use crate::ports::{EndOnDrop, FlightBegin, LaunchCtx, SpawnOutput, SpawnRequest};
@@ -74,6 +78,16 @@ pub fn rejected_with(reason: &str) -> Value {
 pub trait PlayTerminals: Send + Sync + 'static {
     /// `gatePlayOnAdoption`. A `Launched` gate has already started the launch watch.
     fn adoption_gate(&self, ctx: &LaunchCtx, app_id: &str) -> Result<PlayGate, String>;
+    /// The adoption step of a launch without Steam (90.5-14, G-90.5-1): the gate when a pending adoption, a
+    /// game that can call back into Steam and a running Steam all hold, `Proceed` otherwise. The default
+    /// means "nothing pending", which is why the recorded golden stubs need no change.
+    fn adoption_gate_without_steam(
+        &self,
+        _ctx: &LaunchCtx,
+        _app_id: &str,
+    ) -> Result<PlayGate, String> {
+        Ok(PlayGate::Proceed)
+    }
     /// `watchSteamLaunch`: starts the per-launch watch and returns once it decided on `launching`. Never
     /// fails a launch.
     fn launch_watch(&self, ctx: &LaunchCtx, app_id: &str);
@@ -136,6 +150,25 @@ impl PlayTerminals for RustTerminals {
         Ok(gate)
     }
 
+    fn adoption_gate_without_steam(
+        &self,
+        ctx: &LaunchCtx,
+        app_id: &str,
+    ) -> Result<PlayGate, String> {
+        gate_without_steam(
+            || adoption::read_pending(ctx, app_id).is_some(),
+            || direct::direct_launch_verdict(ctx, &self.direct, app_id),
+            || {
+                adoption::probe_steam_pid(ctx, &self.adoption)
+                    .ok()
+                    .flatten()
+                    .is_some()
+            },
+            // Starts the launch watch itself on `Launched`; no second one is started here.
+            || self.adoption_gate(ctx, app_id),
+        )
+    }
+
     fn launch_watch(&self, ctx: &LaunchCtx, app_id: &str) {
         watch::start_watch(ctx, &self.watch, app_id, self.watch_options).wait_decided();
     }
@@ -169,6 +202,45 @@ impl PlayTerminals for RustTerminals {
             HeadOutcome::NeedsSteam => BridgeOutcome::NeedsSteam,
         })
     }
+}
+
+/// Whether a launch without Steam must first run the adoption step (90.5-14, G-90.5-1): a pending adoption
+/// record and a Mac-native verdict whose warning is `steam-api`. A game that loads the Steam API can ask
+/// the running Steam to run it (`SteamAPI_RestartAppIfNecessary`), which is what opened Steam's
+/// install-location window for WazHack when Steam had never read its new ACF. A warning of `none` never
+/// touches Steam; `unknown` proceeds as before, because the gate's Steam restart is the invasive action
+/// and is not taken on a guess; a bridge install never carries a pending record.
+pub fn without_steam_needs_adoption(pending: bool, verdict: &DirectLaunchVerdict) -> bool {
+    pending
+        && matches!(
+            verdict,
+            DirectLaunchVerdict::Answered(Verdict::Applies {
+                kind: DirectLaunchKind::MacNative,
+                warning: Warning::SteamApi,
+                ..
+            })
+        )
+}
+
+/// The adoption step of a launch without Steam, with each question asked lazily and in order: no pending
+/// record means the verdict is never computed; a verdict that needs nothing means no probe; a stopped
+/// Steam means no gate (the record is kept, G-90.4-2); otherwise the gate's own answer, an `Err` included.
+pub fn gate_without_steam(
+    pending: impl FnOnce() -> bool,
+    verdict: impl FnOnce() -> DirectLaunchVerdict,
+    steam_running: impl FnOnce() -> bool,
+    gate: impl FnOnce() -> Result<PlayGate, String>,
+) -> Result<PlayGate, String> {
+    if !pending() {
+        return Ok(PlayGate::Proceed);
+    }
+    if !without_steam_needs_adoption(true, &verdict()) {
+        return Ok(PlayGate::Proceed);
+    }
+    if !steam_running() {
+        return Ok(PlayGate::Proceed);
+    }
+    gate()
 }
 
 /// What a Play reads beyond the [`LaunchCtx`]. The shell builds one per boot (90.2-20) over the same
@@ -251,7 +323,9 @@ pub fn play(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<bool, Stri
 }
 
 /// `dispatchSteamLaunchWithoutSteamOnce` (Phase 81 D-05): the refused-restart notice's one-shot "Launch
-/// without Steam". It shares the Steam flight with Play (a second press joins and is told once), and a
+/// without Steam". It is not gated on a pending adoption on purpose (90.5-14): it is the user's explicit
+/// choice after a refused Steam restart, and the setting is never changed there (D-06).
+/// It shares the Steam flight with Play (a second press joins and is told once), and a
 /// press during Restart Steam now waits it out first. The leader re-derives the direct-launch verdict at
 /// click time (T-81-24): a game that does not qualify answers `false` and nothing is launched, with no
 /// Steam fallback. A qualifying one launches once through `direct::launch_without_steam` (the Mac-native
@@ -496,8 +570,29 @@ fn run_dispatch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, S
 /// install runs the bridge head in process (97.3-08) with the verdict's launch arguments. A bridge verdict
 /// that does not apply is `ViaSteam`: the normal Play inside this flight; so is a Steam DRM the head finds late. Both
 /// fallbacks can run the bridge head, which is why the shell's update gate does not skip on the setting.
+///
+/// 90.5-14 (G-90.5-1): a game that can call back into Steam, with a pending adoption and a running Steam,
+/// first runs the adoption step the normal Play runs ([`PlayTerminals::adoption_gate_without_steam`]), so
+/// the running Steam knows the install before the game asks it to run it. The gate's answers map as the
+/// native route maps them. The refused-restart one-shot ([`launch_without_steam_once`]) is not gated.
 fn without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
     log::info!("SteamGame: launching appId {app_id} without Steam (per-game setting)");
+    match host.terminals.adoption_gate_without_steam(ctx, app_id)? {
+        PlayGate::Proceed => {}
+        PlayGate::Launched => {
+            log::info!(
+                "SteamGame: appId {app_id}: launch without Steam met an unadopted install; the adoption step restarted Steam and launched the game through it"
+            );
+            return Ok(Ran::Done(true));
+        }
+        answer @ (PlayGate::OpenedSteam | PlayGate::Refused) => {
+            log::info!(
+                "SteamGame: appId {app_id}: launch without Steam met an unadopted install; the adoption step answered {}",
+                answer.as_str()
+            );
+            return Ok(Ran::Done(false));
+        }
+    }
     Ok(match host.terminals.launch_without_steam(ctx, app_id) {
         DirectLaunchOutcome::Started => Ran::Done(true),
         DirectLaunchOutcome::NotStarted => Ran::Done(false),
@@ -705,6 +800,85 @@ mod tests {
         assert!(!background_open_started(&output(Some(1), "")));
         assert!(background_open_started(&output(Some(0), "")));
         assert!(background_open_started(&SpawnOutput::default()));
+    }
+
+    fn applies(kind: DirectLaunchKind, warning: Warning) -> DirectLaunchVerdict {
+        DirectLaunchVerdict::Answered(Verdict::Applies {
+            kind,
+            warning,
+            launch: direct::LaunchPlan::default(),
+        })
+    }
+
+    #[test]
+    fn without_steam_needs_adoption_only_for_a_pending_steam_api_mac_native_verdict() {
+        use DirectLaunchKind::{Bridge, MacNative};
+        let steam_api = applies(MacNative, Warning::SteamApi);
+        assert!(without_steam_needs_adoption(true, &steam_api));
+        // No pending record: never, whatever the verdict.
+        assert!(!without_steam_needs_adoption(false, &steam_api));
+        assert!(!without_steam_needs_adoption(
+            false,
+            &applies(MacNative, Warning::None)
+        ));
+        for verdict in [
+            applies(MacNative, Warning::None),
+            applies(MacNative, Warning::Unknown),
+            applies(Bridge, Warning::SteamApi),
+            DirectLaunchVerdict::Answered(Verdict::No(direct::Reason::SteamDrm)),
+        ] {
+            assert!(!without_steam_needs_adoption(true, &verdict), "{verdict:?}");
+        }
+    }
+
+    #[test]
+    fn gate_without_steam_asks_lazily_and_passes_the_gate_answer_through() {
+        use std::cell::Cell;
+        let steam_api = || applies(DirectLaunchKind::MacNative, Warning::SteamApi);
+        // (pending, verdict needs it, steam running) -> (verdict calls, probe calls, gate calls)
+        let run = |pending: bool,
+                   verdict: DirectLaunchVerdict,
+                   running: bool,
+                   gate: Result<PlayGate, String>| {
+            let (v, r, g) = (Cell::new(0), Cell::new(0), Cell::new(0));
+            let answer = gate_without_steam(
+                || pending,
+                || {
+                    v.set(v.get() + 1);
+                    verdict
+                },
+                || {
+                    r.set(r.get() + 1);
+                    running
+                },
+                || {
+                    g.set(g.get() + 1);
+                    gate
+                },
+            );
+            (answer, (v.get(), r.get(), g.get()))
+        };
+        // No pending record: nothing else is evaluated.
+        let (answer, calls) = run(false, steam_api(), true, Ok(PlayGate::Refused));
+        assert_eq!((answer, calls), (Ok(PlayGate::Proceed), (0, 0, 0)));
+        // A verdict that needs nothing never probes Steam.
+        let none = applies(DirectLaunchKind::MacNative, Warning::None);
+        let (answer, calls) = run(true, none, true, Ok(PlayGate::Refused));
+        assert_eq!((answer, calls), (Ok(PlayGate::Proceed), (1, 0, 0)));
+        // A stopped Steam never runs the gate.
+        let (answer, calls) = run(true, steam_api(), false, Ok(PlayGate::Refused));
+        assert_eq!((answer, calls), (Ok(PlayGate::Proceed), (1, 1, 0)));
+        // All three yes: the gate's own answer, an Err included.
+        for gate in [
+            Ok(PlayGate::Launched),
+            Ok(PlayGate::OpenedSteam),
+            Ok(PlayGate::Refused),
+            Ok(PlayGate::Proceed),
+            Err("gate failed".to_string()),
+        ] {
+            let (answer, calls) = run(true, steam_api(), true, gate.clone());
+            assert_eq!((answer, calls), (gate, (1, 1, 1)));
+        }
     }
 
     #[test]
