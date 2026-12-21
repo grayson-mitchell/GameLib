@@ -86,8 +86,8 @@ impl OwnerHost for ShellSteamLibHost {
     fn send_frame(&self, channel: &str, args: Vec<Value>) {
         // 90.2-25: the adoption reading is handled in process by the steamlaunch slice
         // (`adoption::on_adoption_state`); the sidecar's `steamAdoptionState` listener is gone, so it is never sent
-        // there. Every other frame goes to the sidecar, dropped when none exists: the boot pull (89-15) and the READY
-        // resend cover it.
+        // there. Every other frame is observed by the sign-in owner or dropped: the renderer learns of the library
+        // through the store pushes and the boot pull (89-15).
         if channel == gamelib_steamlib::sink::ADOPTION_STATE_FRAME {
             for payload in &args {
                 steamlaunch_dispatch::on_steamlaunch_adoption_event(payload);

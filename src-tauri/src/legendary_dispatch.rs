@@ -1621,20 +1621,16 @@ pub(crate) mod tests {
     }
 
     /// 91.1-17 (carry-forward from 91.1-14): the UI behind the mirror must be a real `send_to_sidecar`, because a headless context
-    /// only bumps `rev`. The shell's UI writes the sidecar's stdin, and the reader thread calls the READY resend. A test cannot spawn
-    /// the sidecar, so both facts are pinned in the source.
+    /// only bumps `rev`. A test cannot build the shell's UI, so the wiring is pinned in the source.
     #[test]
-    fn legendary_dispatch_the_mirror_is_fed_by_the_shells_real_sidecar_sink_and_the_ready_line_resends(
-    ) {
+    fn legendary_dispatch_the_mirror_is_fed_by_the_shells_real_sink() {
         let engine = include_str!("engine_dispatch.rs");
-        // The sink takes the Epic 32-bit verdict in process (98.3-11) and writes every other frame to the sidecar.
+        // The sink takes the Epic 32-bit verdict in process (98.3-11) and hands every other frame to the sign-in owner's tap.
         assert!(engine.contains("if !legendary_dispatch::route_verdict_frame(channel, &args) {"));
         assert!(engine.contains("send_frame_to_sidecar(channel, args);"));
         assert!(engine
             .contains("let ui = Arc::new(ShellEngineUi::for_app(app, Arc::clone(&emitter)));"));
         assert!(engine.contains(".with_ui(ui)"));
-        let sidecar = include_str!("sidecar.rs");
-        assert!(sidecar.contains("crate::legendary_dispatch::on_sidecar_ready_legendary();"));
         let production = production_source();
         assert!(production.contains("LegendaryLibrarySnapshotArgs::from_args(args)?;"));
     }

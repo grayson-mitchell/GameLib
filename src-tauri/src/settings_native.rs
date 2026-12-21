@@ -1916,7 +1916,7 @@ mod tests {
     }
 
     #[test]
-    fn run_setup_runs_the_step_after_the_engine_context_and_before_the_sidecar() {
+    fn run_setup_runs_the_step_after_the_engine_context_and_before_the_router() {
         let main = include_str!("main.rs");
         let body = &main[main.find("\nfn run_setup(").unwrap()..];
         let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle}"));
@@ -1924,6 +1924,5 @@ mod tests {
         assert!(at("engine_dispatch::install(") < step);
         assert!(step < at("legendary_dispatch::install("));
         assert!(step < at("NativeRouter::new("));
-        assert!(step < at("spawn_sidecar_state(app"));
     }
 }

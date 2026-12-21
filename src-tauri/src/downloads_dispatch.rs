@@ -275,13 +275,6 @@ pub(crate) fn install_observer() -> Arc<dyn InstallObserver> {
     Arc::new(ShellInstallObserver::over(&HANDLE))
 }
 
-/// The sidecar's stdout ended. Nothing restarts it in this process (the dead-sidecar dialog offers Restart or Quit, both of
-/// which end the process), and the hooks that follow this call cancel Steam runs the queue may be waiting on. Marking the quit
-/// first keeps those runs in the persisted queue, to be resumed by the next launch, instead of recording them as cancelled.
-pub(crate) fn on_sidecar_eof() {
-    mark_quitting();
-}
-
 fn not_ready(op: &str) -> String {
     [op, ":not-ready"].concat()
 }
@@ -1067,18 +1060,6 @@ mod tests {
         assert!(queue_information_in(slot, &[json!(1)])
             .unwrap_err()
             .contains("IPC_INVALID_ARGS"));
-    }
-
-    #[test]
-    fn the_sidecars_eof_marks_the_quit_before_any_run_is_cancelled() {
-        let sidecar = include_str!("sidecar.rs");
-        let mark = sidecar
-            .find("\n        crate::downloads_dispatch::on_sidecar_eof();")
-            .expect("the mark");
-        let first_cancel = sidecar
-            .find("\n        on_sidecar_eof_cancel_jobs();")
-            .expect("the first cancel hook");
-        assert!(mark < first_cancel);
     }
 
     #[test]

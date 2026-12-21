@@ -2,6 +2,9 @@
 //! frame arm of the stdout reader, the one worker that applies the frames, and every
 //! `storeMirrorEvent` the shell sends the sidecar.
 //!
+//! Since 98.5-01 no sidecar is spawned: no `store` frame arrives and every mirror event is dropped by the shell's sink. What
+//! follows describes the frame apply path as it was built.
+//!
 //! Every store Rust owns (every table row but the `excluded` one, D-03) is mirrored in the sidecar
 //! (`mirrorCell.ts`), which sends one ordered frame per write. They travel on stdout, read by the shell's single in-order
 //! reader, because `rustInvoke` runs one worker thread per call with no order (Pitfall 7). The
@@ -59,9 +62,7 @@ use gamelib_store::ops::{Op, OpReject};
 use gamelib_store::table::{row_for_key, Family, TableRow};
 use serde_json::{json, Value};
 
-use crate::shell_state::SidecarState;
 use crate::store_boot;
-use crate::SidecarRpcRequest;
 
 pub(crate) use crate::ipc_contract::{STORE_FRAME_KIND, STORE_MIRROR_EVENT_CHANNEL};
 
@@ -351,7 +352,7 @@ pub(crate) fn mirror_event_for(change: &StoreChange) -> Option<Value> {
     Some(event)
 }
 
-/// Where the shell writes a `storeMirrorEvent` payload: the sidecar's stdin as a `send` frame.
+/// Where a `storeMirrorEvent` payload goes. The shell's sink drops it (98.5-01: no sidecar mirror is left).
 pub(crate) type EventSink = Arc<dyn Fn(Value) + Send + Sync>;
 
 /// One line into the shell log (a test captures them).
@@ -727,7 +728,6 @@ impl Drop for PauseGuard<'_> {
 // ---- the process-wide dispatcher ------------------------------------------------------------
 
 static CONFIG: OnceLock<Config> = OnceLock::new();
-static SIDECAR: OnceLock<Arc<SidecarState>> = OnceLock::new();
 static GLOBAL: OnceLock<Arc<Dispatcher>> = OnceLock::new();
 
 /// Tells the dispatcher where the stores live. Called once from `run_setup`, with the directory the
@@ -739,36 +739,13 @@ pub(crate) fn configure(user_data: PathBuf) {
     let _ = global();
 }
 
-/// Hands the dispatcher the sidecar's state, so it can answer frames. Installed before the stdout
-/// reader starts, so no frame can arrive before there is somewhere to answer.
-pub(crate) fn install_sidecar(state: &Arc<SidecarState>) {
-    let _ = SIDECAR.set(Arc::clone(state));
-}
-
-/// The sidecar's state once [`install_sidecar`] has run: how a Rust sink (the engine UI, 87-18) writes
-/// a frame to the sidecar. `None` before the sidecar is spawned.
-pub(crate) fn sidecar_state() -> Option<&'static Arc<SidecarState>> {
-    SIDECAR.get()
-}
-
 fn global() -> Option<&'static Arc<Dispatcher>> {
     if let Some(d) = GLOBAL.get() {
         return Some(d);
     }
     let config = CONFIG.get()?.clone();
-    let events: EventSink = Arc::new(|payload| {
-        let Some(state) = SIDECAR.get() else {
-            return;
-        };
-        let req = SidecarRpcRequest {
-            id: state.next_id(),
-            kind: "send",
-            channel: STORE_MIRROR_EVENT_CHANNEL.to_string(),
-            args: vec![payload],
-        };
-        // A dead pipe just means the sidecar is gone; EOF handling owns that.
-        let _ = state.write_frame(&req);
-    });
+    // No mirror is left to tell (98.5-01): the payload is dropped.
+    let events: EventSink = Arc::new(|_payload| {});
     let log: LogSink = Arc::new(crate::shell_log);
     let created = Dispatcher::new(
         Arc::clone(store_boot::host()),

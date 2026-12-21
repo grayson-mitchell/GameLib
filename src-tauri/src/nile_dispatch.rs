@@ -866,19 +866,15 @@ pub(crate) mod tests {
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 
-    /// The boot task is started by `install` (once) and the READY hook is wired. Nothing else calls it: `main.rs` and `sidecar.rs`
-    /// reach the boot only through `install` and the READY resend.
+    /// The boot task is started by `install` (once). Nothing else calls it: `main.rs` reaches the boot only through `install`.
     #[test]
-    fn nile_dispatch_the_boot_is_started_by_install_and_the_ready_hook_is_wired() {
+    fn nile_dispatch_the_boot_is_started_by_install() {
         let main = include_str!("main.rs");
-        let sidecar = include_str!("sidecar.rs");
         assert!(!main.contains("nile_dispatch::start_boot"));
-        assert!(!sidecar.contains("nile_dispatch::start_boot"));
         let production = production_source();
         assert!(production.contains("Some(start_boot(ctx, shutdown))"));
         assert_eq!(production.matches("start_boot(ctx").count(), 1);
         assert!(production.contains("install_over(\n        &NILE_CTX,"));
-        assert!(sidecar.contains("crate::nile_dispatch::on_sidecar_ready_nile();"));
         assert!(main.contains("nile_dispatch::install(app.handle());"));
     }
 

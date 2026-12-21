@@ -1,11 +1,12 @@
 //! The phase's sidecar-absent proof (98.4-13): links, quit, sign-in capture and boot need no Node sidecar, and the
 //! shell keeps it that way.
 //!
-//! Each of plans 98.4-05 to 98.4-11 proved its own slice with `sidecar_absent_*` tests over a router that has no
-//! `SidecarState`. This module is what fails if a slice regresses *around* those tests: a native module reaching for the
-//! sidecar state, a quit gesture or link source that stops calling the Rust path, `run_setup` starting the link
-//! sources before the router exists or the boot work after the sidecar spawn, a row coming back on the sidecar-served
-//! ledger, or the per-module tests being deleted.
+//! Each of plans 98.4-05 to 98.4-11 proved its own slice with `sidecar_absent_*` tests over a router with no sidecar
+//! behind it, and 98.5-01 turned the spawn off. This module is what fails if that regresses *around* those tests: a native
+//! module reaching for a sidecar state, a quit gesture or link source that stops calling the Rust path, `run_setup`
+//! starting the link sources before the router exists or the boot work before the connectivity owner, a renderer channel
+//! with no native handler, a relay command that falls back after a router miss, production code or `Cargo.toml` gaining
+//! what a spawn needs, or the per-module tests being deleted.
 //!
 //! Every pin reads source text through `include_str!` after dropping comment lines (and the module's own `mod tests`), so
 //! a comment cannot satisfy a pin. Every pin is a pure function over text, and a planted-text self-test feeds it a reordered
@@ -16,8 +17,10 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::ipc_contract::{NATIVE_INVOKE_CHANNELS, NATIVE_SEND_CHANNELS, RENDERER_CHANNELS};
-    use crate::sidecar_served_ledger::SIDECAR_SERVED;
+    use crate::ipc_contract::{
+        IPC_INVALID_CHANNEL_MARKER, NATIVE_INVOKE_CHANNELS, NATIVE_SEND_CHANNELS, RENDERER_CHANNELS,
+    };
+    use crate::relay_commands::{no_native_handler, relay_channel_verdict};
 
     /// `src` up to (not including) its own `mod tests`, so a test's fixture text cannot satisfy a pin over production code.
     fn production(src: &str) -> &str {
@@ -180,7 +183,6 @@ mod tests {
         let router = once(body, "app.manage(NativeRouter::new(")?;
         let activate = once(body, "signin_dispatch::activate()")?;
         let boot = once(body, "boot_native::start(")?;
-        let spawn = once(body, "spawn_sidecar_state(app")?;
         let accept_loop = once(body, "start_single_instance_accept_loop(")?;
         let deep_link = once(body, "install_os_deep_link_handler(")?;
         let cold = once(body, "dispatch_cold_start_link(")?;
@@ -201,17 +203,6 @@ mod tests {
             activate,
             "the connectivity owner starts before the sign-in activation",
         )?;
-        before(boot, spawn, "the boot jobs start before the sidecar spawn")?;
-        before(
-            activate,
-            spawn,
-            "the sign-in activation is before the sidecar spawn",
-        )?;
-        before(
-            connectivity,
-            spawn,
-            "the connectivity owner starts before the sidecar spawn",
-        )?;
         for (name, at) in [
             ("the single-instance accept loop", accept_loop),
             ("the OS deep-link handler", deep_link),
@@ -226,7 +217,7 @@ mod tests {
         Ok(())
     }
 
-    // ---- Pin 5: the sidecar serves no renderer channel. ----
+    // ---- Pin 5: every renderer channel has a native handler, and the relay has no fallback. ----
 
     fn channels_left_on_the_sidecar() -> Vec<&'static str> {
         RENDERER_CHANNELS
@@ -323,7 +314,135 @@ mod tests {
         total
     }
 
+    // ---- Pin 7: the shell starts no sidecar process (98.5-01). ----
+
+    /// The shell plugin's dependency name, built in pieces like every needle here.
+    fn shell_plugin_dependency() -> String {
+        ["tauri-plugin-", "shell"].concat()
+    }
+
+    /// What production shell code would need to spawn the sidecar again: `(what, needle)`.
+    fn spawn_needles() -> [(&'static str, String); 4] {
+        [
+            (
+                "the shell plugin's crate path",
+                ["tauri_plugin_", "shell"].concat(),
+            ),
+            ("the sidecar builder call", [".side", "car("].concat()),
+            (
+                "the sidecar binary name",
+                ["\"gamelib-", "sidecar"].concat(),
+            ),
+            (
+                "a spawn of the Node program",
+                ["Command::new(", "\"node"].concat(),
+            ),
+        ]
+    }
+
+    /// `manifest` declares the shell plugin as a dependency (a comment naming it does not count).
+    fn declares_shell_plugin(manifest: &str) -> bool {
+        let name = shell_plugin_dependency();
+        manifest.lines().map(str::trim_start).any(|line| {
+            line.strip_prefix(&name)
+                .is_some_and(|rest| rest.trim_start().starts_with(['=', '.']))
+                || (line.starts_with('[') && line.contains(&format!("dependencies.{name}]")))
+        })
+    }
+
+    fn check_no_spawn(files: &[(&str, &str)], manifest: &str) -> Result<(), String> {
+        let mut offenders = Vec::new();
+        for (name, src) in files {
+            let code = code(src);
+            for (what, needle) in spawn_needles() {
+                if code.contains(&needle) {
+                    offenders.push(format!("{name}: {what}"));
+                }
+            }
+        }
+        if declares_shell_plugin(manifest) {
+            offenders.push("Cargo.toml: depends on the shell plugin".to_string());
+        }
+        if offenders.is_empty() {
+            Ok(())
+        } else {
+            Err(offenders.join("; "))
+        }
+    }
+
+    /// Every `.rs` file under the shell's `src/` with its text, read at run time, so a spawn added anywhere is seen.
+    fn shell_sources() -> Vec<(String, String)> {
+        fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+            for entry in std::fs::read_dir(dir).expect("shell source dir").flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).expect("shell source file");
+                    // The CRLF of a Windows checkout would hide the `mod tests` cut.
+                    out.push((path.display().to_string(), text.replace("\r\n", "\n")));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut out,
+        );
+        out
+    }
+
+    const MANIFEST: &str = include_str!("../Cargo.toml");
+
+    #[test]
+    fn sidecar_absent_no_spawn_in_production_shell_code() {
+        let sources = shell_sources();
+        assert!(
+            sources.iter().any(|(name, _)| name.ends_with("main.rs")) && sources.len() > 50,
+            "the walk found {} files, so the pin would be vacuous",
+            sources.len()
+        );
+        let files: Vec<(&str, &str)> = sources
+            .iter()
+            .map(|(name, src)| (name.as_str(), src.as_str()))
+            .collect();
+        check_no_spawn(&files, MANIFEST).expect("the shell can start a sidecar process again");
+    }
+
+    #[test]
+    fn sidecar_absent_no_spawn_pin_fails_on_planted_text() {
+        for (what, needle) in spawn_needles() {
+            let planted = format!("fn f() {{\n    {needle};\n}}\n");
+            assert!(
+                check_no_spawn(&[("planted.rs", &planted)], "").is_err(),
+                "{what} in production text must fail"
+            );
+            let comment = format!("// {needle} is gone\nfn f() {{}}\n");
+            assert!(
+                check_no_spawn(&[("comment.rs", &comment)], "").is_ok(),
+                "{what} in a comment passes"
+            );
+            let in_tests = format!(
+                "fn f() {{}}\n#[cfg(test)]\nmod tests {{\n    fn g() {{ {needle}; }}\n}}\n"
+            );
+            assert!(
+                check_no_spawn(&[("tests.rs", &in_tests)], "").is_ok(),
+                "{what} in a test module passes"
+            );
+        }
+        let name = shell_plugin_dependency();
+        for planted in [
+            format!("[dependencies]\n{name} = \"2\"\n"),
+            format!("[dependencies]\n{name}.workspace = true\n"),
+            format!("[dependencies.{name}]\nversion = \"2\"\n"),
+        ] {
+            assert!(check_no_spawn(&[], &planted).is_err(), "{planted}");
+        }
+        assert!(check_no_spawn(&[], &format!("# {name} = \"2\"\n")).is_ok());
+    }
+
     const MAIN: &str = include_str!("main.rs");
+    const RELAY: &str = include_str!("relay_commands.rs");
     const VETO: &str = include_str!("terminate_veto.rs");
     const ROUTER: &str = include_str!("native_router.rs");
     const QUIT: &str = include_str!("quit_native.rs");
@@ -396,7 +515,8 @@ mod tests {
     }
 
     #[test]
-    fn run_setup_orders_the_router_before_the_link_sources_and_the_boot_work_before_the_sidecar() {
+    fn run_setup_orders_the_router_before_the_link_sources_and_the_connectivity_before_the_boot_work(
+    ) {
         check_run_setup_order(MAIN).expect("run_setup's order changed");
     }
 
@@ -420,9 +540,6 @@ mod tests {
             out.push_str(&MAIN[hi + second.len()..]);
             out
         };
-        // The sidecar spawned before the boot jobs.
-        let late_boot = swap("boot_native::start(", "spawn_sidecar_state(app");
-        assert!(check_run_setup_order(&late_boot).is_err());
         // Connectivity started after the boot jobs.
         let late_connectivity = swap(
             "connectivity_native::start_connectivity(",
@@ -435,8 +552,11 @@ mod tests {
             "install_os_deep_link_handler(app)",
         );
         assert!(check_run_setup_order(&early_link).is_err());
-        // The activation after the sidecar spawn.
-        let late_activate = swap("signin_dispatch::activate()", "spawn_sidecar_state(app");
+        // The activation before the connectivity owner.
+        let late_activate = swap(
+            "connectivity_native::start_connectivity(",
+            "signin_dispatch::activate()",
+        );
         assert!(check_run_setup_order(&late_activate).is_err());
         // A landmark that is gone is an error, not a pass.
         let gone = MAIN.replace("boot_native::start(", "boot_native::begin(");
@@ -444,14 +564,44 @@ mod tests {
     }
 
     #[test]
-    fn the_sidecar_served_ledger_is_empty() {
-        assert!(SIDECAR_SERVED.is_empty(), "{SIDECAR_SERVED:?}");
+    fn every_renderer_channel_is_native() {
         let left = channels_left_on_the_sidecar();
-        assert!(left.is_empty(), "the sidecar still serves {left:?}");
+        assert!(left.is_empty(), "no native handler for {left:?}");
         assert!(
             !RENDERER_CHANNELS.is_empty(),
-            "an empty contract would make the ledger vacuously empty"
+            "an empty contract would make the pin vacuous"
         );
+    }
+
+    /// Both relay commands answer a router miss with `no_native_handler` and nothing else.
+    fn check_relay_has_no_fallback(relay: &str) -> Result<(), String> {
+        let relay = code(relay);
+        route_calls(
+            "sidecar_invoke",
+            fn_body(&relay, "fn sidecar_invoke(")?,
+            "None => Err(no_native_handler(&channel)),",
+        )?;
+        let send = fn_body(&relay, "fn sidecar_send(")?;
+        route_calls("sidecar_send", send, "Err(no_native_handler(&channel))")
+    }
+
+    #[test]
+    fn sidecar_absent_relay_refuses_an_unowned_renderer_channel() {
+        // An allow-listed name passes the verdict, so a router miss is what has to refuse it.
+        let channel = RENDERER_CHANNELS.first().expect("a renderer channel");
+        assert!(relay_channel_verdict(channel).is_ok());
+        let refusal = no_native_handler(channel);
+        assert!(refusal.starts_with(IPC_INVALID_CHANNEL_MARKER), "{refusal}");
+        assert!(refusal.contains(channel), "{refusal}");
+        check_relay_has_no_fallback(RELAY)
+            .expect("a relay command answers a router miss otherwise");
+        // The pin itself can fail: a fallback in place of the refusal.
+        let planted = RELAY.replace(
+            "None => Err(no_native_handler(&channel)),",
+            "None => fallback(channel).await,",
+        );
+        assert_ne!(planted, RELAY);
+        assert!(check_relay_has_no_fallback(&planted).is_err());
     }
 
     #[test]

@@ -4204,8 +4204,8 @@ mod tests {
         entry
     }
 
-    /// 96-13 (T-96-30): the sidecar's stdout ending stops every registered helper, in the order they started, and
-    /// answers the count; 0 before the boot. `sidecar.rs`'s EOF branch calls it after the install-finish settle.
+    /// 96-13 (T-96-30): the stop-every-helper hook stops every registered helper, in the order they started, and
+    /// answers the count; 0 before the boot.
     #[test]
     fn the_sidecar_eof_stops_every_helper() {
         let _turn = turn();
@@ -4223,18 +4223,6 @@ mod tests {
         assert!(a.stop.is_cancelled() && b.stop.is_cancelled());
         assert!(!ctx.registry.has_live());
         gamelib_steambridge::helper::reset_for_test();
-
-        let source = include_str!("sidecar.rs");
-        let cancel = source
-            .find("on_sidecar_eof_cancel_installs();")
-            .expect("the EOF path cancels the install runs");
-        let stop = source
-            .find("on_sidecar_eof_stop_helpers();")
-            .expect("the EOF path stops the helpers");
-        assert!(
-            cancel < stop,
-            "stopped after the install runs are cancelled"
-        );
     }
 
     /// 96.2-13 (96.2 plan-time decision Q5, D-07): a sidecar EOF with a live bridged session stops the helper and ONLY the
