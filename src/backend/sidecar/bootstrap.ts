@@ -893,7 +893,11 @@ function createBackendLogSink(): LogSink {
 
 // Kept LAST in the file: `bootstrapWirings.test.ts` slices from `export function init(` to EOF
 // to source-gate the call order of the steps below.
-function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
+/**
+ * @public The 98.4-02 boot-jobs recorder (`testUtils/bootJobsOracle`) runs single steps over fakes, which no other entry reaches.
+ * Temporary: it goes with the recorder (98.4-11).
+ */
+export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
   return [
     {
       name: 'app-folder',

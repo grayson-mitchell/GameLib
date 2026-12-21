@@ -1,0 +1,9 @@
+{
+  "case": "match-gog-wrong-host",
+  "input": {
+    "runner": "gog",
+    "url": "https://auth.gog.com/on_login_success?code=fixture"
+  },
+  "effects": [],
+  "returned": null
+}

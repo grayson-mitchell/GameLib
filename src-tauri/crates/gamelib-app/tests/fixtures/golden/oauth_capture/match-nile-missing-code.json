@@ -1,0 +1,9 @@
+{
+  "case": "match-nile-missing-code",
+  "input": {
+    "runner": "nile",
+    "url": "https://www.amazon.com/ap/maplanding?openid.mode=id_res"
+  },
+  "effects": [],
+  "returned": null
+}

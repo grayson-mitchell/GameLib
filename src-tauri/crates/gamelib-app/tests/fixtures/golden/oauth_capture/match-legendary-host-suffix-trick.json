@@ -1,0 +1,9 @@
+{
+  "case": "match-legendary-host-suffix-trick",
+  "input": {
+    "runner": "legendary",
+    "url": "http://localhost.evil.example/?code=fixture"
+  },
+  "effects": [],
+  "returned": null
+}

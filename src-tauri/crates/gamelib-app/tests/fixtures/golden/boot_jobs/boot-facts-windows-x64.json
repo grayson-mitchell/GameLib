@@ -1,0 +1,24 @@
+{
+  "case": "boot-facts-windows-x64",
+  "input": {
+    "name": "boot-facts-windows-x64",
+    "load": "win32",
+    "arch": "x64",
+    "release": "10.0.26100",
+    "cpus": [
+      "Fixture Core",
+      "Fixture Core"
+    ],
+    "memoryBytes": 8589934592
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "System facts: win32 x64 10.0.26100, CPU: Fixture Core x2, memory: 8 GiB"
+      }
+    }
+  ],
+  "returned": null
+}

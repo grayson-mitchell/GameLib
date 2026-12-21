@@ -1,0 +1,61 @@
+{
+  "case": "asset-root-no-runner-present-is-a-defect",
+  "input": {
+    "name": "asset-root-no-runner-present-is-a-defect",
+    "load": "linux",
+    "present": [],
+    "arch": "x64"
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] appRoot resolved=<tmp>/app source=process.cwd"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] publicDir resolved=<tmp>/app/public exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary legendary path=<tmp>/app/public/bin/x64/linux/legendary exists=false"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary gogdl path=<tmp>/app/public/bin/x64/linux/gogdl exists=false"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary nile path=<tmp>/app/public/bin/x64/linux/nile exists=false"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary comet path=<tmp>/app/public/bin/x64/linux/comet exists=false"
+      }
+    },
+    {
+      "log": {
+        "level": "error",
+        "prefix": "Backend",
+        "message": "[bootstrap] SIDECAR ASSET ROOT DEFECT -- resolved publicDir \"<tmp>/app/public\" is missing required assets; see 34.5-APP-ROOT-SWEEP.md for the full consumer sweep"
+      }
+    }
+  ],
+  "returned": null
+}

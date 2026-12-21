@@ -1,0 +1,9 @@
+{
+  "case": "match-nile-malformed-url",
+  "input": {
+    "runner": "nile",
+    "url": "www.amazon.com/no-scheme"
+  },
+  "effects": [],
+  "returned": null
+}

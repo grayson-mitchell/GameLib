@@ -1,0 +1,103 @@
+{
+  "case": "vc-three-entries-shows-the-dialog",
+  "input": {
+    "name": "vc-three-entries-shows-the-dialog",
+    "load": "win32",
+    "vc": {
+      "matching": 3
+    },
+    "calls": 1
+  },
+  "effects": [
+    {
+      "deliver": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    },
+    {
+      "kvsGet": [
+        "skipVcRuntime",
+        false
+      ]
+    },
+    {
+      "run": {
+        "cmd": "powershell.exe",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "Get-ItemProperty",
+          "HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*,",
+          "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*",
+          "|",
+          "Select-Object",
+          "DisplayName",
+          "|",
+          "Format-Table",
+          "-AutoSize"
+        ],
+        "opts": {
+          "timeoutMs": 15000,
+          "windowsHide": true
+        }
+      }
+    },
+    {
+      "rustInvoke": {
+        "channel": "store_read_only_notice",
+        "args": [
+          {
+            "tsEntries": []
+          }
+        ]
+      }
+    },
+    {
+      "raiseMainWindow": true
+    },
+    {
+      "send": [
+        "showDialog",
+        "[[t box.vcruntime.notfound.title | VCRuntime not installed | null]]",
+        "[[t box.vcruntime.notfound.message | The Microsoft Visual C++ Runtimes are not installed, which are required by some games | null]]",
+        "MESSAGE",
+        [
+          {
+            "text": "[[t box.downloadNow | Download now | null]]",
+            "action": "vcRuntimeDownload"
+          },
+          {
+            "text": "[[t box.ok | OK | null]]"
+          },
+          {
+            "text": "[[t box.dontShowAgain | Don't show again | null]]",
+            "action": "vcRuntimeSkip"
+          }
+        ],
+        null
+      ]
+    }
+  ],
+  "returned": null
+}

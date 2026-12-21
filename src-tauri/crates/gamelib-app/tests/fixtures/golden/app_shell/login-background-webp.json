@@ -1,0 +1,11 @@
+{
+  "case": "login-background-webp",
+  "input": {
+    "channel": "getLoginBackground",
+    "loginBackgroundPath": "tiny.webp",
+    "made": "file"
+  },
+  "effects": [],
+  "returned": "data:image/webp;base64,AQID",
+  "rejected": null
+}

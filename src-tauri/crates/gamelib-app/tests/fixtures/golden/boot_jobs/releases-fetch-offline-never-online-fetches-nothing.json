@@ -1,0 +1,26 @@
+{
+  "case": "releases-fetch-offline-never-online-fetches-nothing",
+  "input": {
+    "name": "releases-fetch-offline-never-online-fetches-nothing",
+    "load": "linux",
+    "online": "deferred",
+    "releasesFile": {
+      "anticheatFiles": {
+        "shaMac": "fixture-sha-mac",
+        "shaLinux": "fixture-sha-linux"
+      },
+      "wine": {
+        "fixture": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "listeners": 2
+    },
+    {
+      "runOnceWhenOnline": "deferred"
+    }
+  ],
+  "returned": null
+}

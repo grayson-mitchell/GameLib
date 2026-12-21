@@ -1,0 +1,11 @@
+{
+  "case": "login-background-mixed-case-extension",
+  "input": {
+    "channel": "getLoginBackground",
+    "loginBackgroundPath": "tiny.JpG",
+    "made": "file"
+  },
+  "effects": [],
+  "returned": "data:image/jpeg;base64,AQID",
+  "rejected": null
+}

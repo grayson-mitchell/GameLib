@@ -1,0 +1,33 @@
+{
+  "case": "releases-monitor-throws-is-a-boot-warning",
+  "input": {
+    "name": "releases-monitor-throws-is-a-boot-warning",
+    "load": "linux",
+    "monitorThrows": "monitor not started",
+    "releasesFile": {
+      "anticheatFiles": {
+        "shaMac": "fixture-sha-mac",
+        "shaLinux": "fixture-sha-linux"
+      },
+      "wine": {
+        "fixture": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "listeners": 2
+    },
+    {
+      "runOnceWhenOnline": "immediate"
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Backend",
+        "message": "[bootstrap] fetchLastestReleases() failed: Error: monitor not started"
+      }
+    }
+  ],
+  "returned": null
+}

@@ -1,0 +1,9 @@
+{
+  "case": "match-gog-path-trailing-slash",
+  "input": {
+    "runner": "gog",
+    "url": "https://embed.gog.com/on_login_success/?code=fixture"
+  },
+  "effects": [],
+  "returned": null
+}

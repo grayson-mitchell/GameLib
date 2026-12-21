@@ -1,0 +1,28 @@
+{
+  "case": "reconcile-request-throws-deletes-nothing-and-warns",
+  "input": {
+    "name": "reconcile-request-throws-deletes-nothing-and-warns",
+    "answer": {
+      "throws": "request not sent"
+    }
+  },
+  "effects": [
+    {
+      "runOnceWhenOnline": "immediate"
+    },
+    {
+      "rustInvoke": {
+        "channel": "legendary_is_logged_in",
+        "args": []
+      }
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Backend",
+        "message": "[bootstrap] reconcileStoreUsersWhenOnline: Epic signed-in check failed: Error: request not sent"
+      }
+    }
+  ],
+  "returned": null
+}

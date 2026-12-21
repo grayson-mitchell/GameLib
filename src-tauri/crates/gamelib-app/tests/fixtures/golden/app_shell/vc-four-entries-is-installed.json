@@ -1,0 +1,85 @@
+{
+  "case": "vc-four-entries-is-installed",
+  "input": {
+    "name": "vc-four-entries-is-installed",
+    "load": "win32",
+    "vc": {
+      "matching": 4
+    },
+    "calls": 1
+  },
+  "effects": [
+    {
+      "deliver": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    },
+    {
+      "kvsGet": [
+        "skipVcRuntime",
+        false
+      ]
+    },
+    {
+      "run": {
+        "cmd": "powershell.exe",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "Get-ItemProperty",
+          "HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*,",
+          "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*",
+          "|",
+          "Select-Object",
+          "DisplayName",
+          "|",
+          "Format-Table",
+          "-AutoSize"
+        ],
+        "opts": {
+          "timeoutMs": 15000,
+          "windowsHide": true
+        }
+      }
+    },
+    {
+      "rustInvoke": {
+        "channel": "store_read_only_notice",
+        "args": [
+          {
+            "tsEntries": []
+          }
+        ]
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "VCRuntime is installed (4 matching entries, probe 1234 ms)"
+      }
+    }
+  ],
+  "returned": null
+}

@@ -1,0 +1,11 @@
+{
+  "case": "login-background-no-extension",
+  "input": {
+    "channel": "getLoginBackground",
+    "loginBackgroundPath": "tiny",
+    "made": "file"
+  },
+  "effects": [],
+  "returned": "",
+  "rejected": null
+}

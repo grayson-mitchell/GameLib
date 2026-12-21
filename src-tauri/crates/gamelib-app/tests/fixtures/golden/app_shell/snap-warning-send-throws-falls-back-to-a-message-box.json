@@ -1,0 +1,92 @@
+{
+  "case": "snap-warning-send-throws-falls-back-to-a-message-box",
+  "input": {
+    "name": "snap-warning-send-throws-falls-back-to-a-message-box",
+    "load": "linux-snap",
+    "sendThrows": "no renderer listening",
+    "calls": 1
+  },
+  "effects": [
+    {
+      "deliver": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    },
+    {
+      "kvsGet": [
+        "showSnapWarning",
+        true
+      ]
+    },
+    {
+      "raiseMainWindow": true
+    },
+    {
+      "send": [
+        "showDialog",
+        "[[t box.warning.snap.title | GameLib is running as a Snap | null]]",
+        "[[t box.warning.snap.message | Some features are not available in the Snap version of the app for now and we are trying to fix it.{{newLine}}Current limitations are: {{newLine}}GameLib will not be able to find Proton from Steam or Wine from Lutris.{{newLine}}{{newLine}}Gamescope, GameMode and MangoHud will also not work since GameLib cannot have access to them.{{newLine}}{{newLine}}To have access to this feature please install GameLib as a Flatpak, DEB or from the AppImage. | {\"newLine\":\"\\n\"}]]",
+        "MESSAGE",
+        [
+          {
+            "text": "[[t box.ok | OK | null]]"
+          },
+          {
+            "text": "[[t box.warning.snap.checkbox | Do not show this message again | null]]",
+            "action": "snapWarningSuppress"
+          }
+        ],
+        null
+      ]
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Backend",
+        "message": "showDialogBoxModalAuto: Error: Error"
+      }
+    },
+    {
+      "messageBox": {
+        "title": "[[t box.warning.snap.title | GameLib is running as a Snap | null]]",
+        "message": "[[t box.warning.snap.message | Some features are not available in the Snap version of the app for now and we are trying to fix it.{{newLine}}Current limitations are: {{newLine}}GameLib will not be able to find Proton from Steam or Wine from Lutris.{{newLine}}{{newLine}}Gamescope, GameMode and MangoHud will also not work since GameLib cannot have access to them.{{newLine}}{{newLine}}To have access to this feature please install GameLib as a Flatpak, DEB or from the AppImage. | {\"newLine\":\"\\n\"}]]",
+        "buttons": [
+          "[[t box.ok | OK | null]]",
+          "[[t box.warning.snap.checkbox | Do not show this message again | null]]"
+        ]
+      }
+    },
+    {
+      "rustInvoke": {
+        "channel": "store_read_only_notice",
+        "args": [
+          {
+            "tsEntries": []
+          }
+        ]
+      }
+    }
+  ],
+  "returned": null
+}

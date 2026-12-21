@@ -1,0 +1,11 @@
+{
+  "case": "login-background-avif",
+  "input": {
+    "channel": "getLoginBackground",
+    "loginBackgroundPath": "tiny.avif",
+    "made": "file"
+  },
+  "effects": [],
+  "returned": "data:image/avif;base64,AQID",
+  "rejected": null
+}

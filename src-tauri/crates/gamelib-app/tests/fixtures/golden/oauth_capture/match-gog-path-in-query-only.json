@@ -1,0 +1,9 @@
+{
+  "case": "match-gog-path-in-query-only",
+  "input": {
+    "runner": "gog",
+    "url": "https://embed.gog.com/?next=/on_login_success&code=fixture"
+  },
+  "effects": [],
+  "returned": null
+}

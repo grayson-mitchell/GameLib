@@ -1,0 +1,34 @@
+{
+  "case": "validate-unknown-runner",
+  "input": {
+    "channels": [
+      "oauthCaptureLogin"
+    ],
+    "args": [
+      {
+        "runner": "steam",
+        "url": "https://login.example.test/"
+      }
+    ],
+    "seamThrows": null,
+    "takes": [],
+    "advance": [
+      0
+    ]
+  },
+  "effects": [
+    {
+      "at": 0,
+      "settled": {
+        "status": "error",
+        "message": "oauthCaptureLogin: unknown runner (expected one of legendary, gog, nile)"
+      }
+    }
+  ],
+  "returned": {
+    "status": "error",
+    "message": "oauthCaptureLogin: unknown runner (expected one of legendary, gog, nile)"
+  },
+  "rejected": null,
+  "timersLeft": 0
+}

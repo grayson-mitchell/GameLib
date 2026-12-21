@@ -1,0 +1,84 @@
+{
+  "case": "poll-window-closed-exactly-once-after-a-capture",
+  "input": {
+    "runner": "gog",
+    "url": "https://auth.gog.example/auth",
+    "platform": "linux",
+    "env": {},
+    "options": null,
+    "open": {
+      "label": "oauth-capture-0"
+    },
+    "takes": [
+      {
+        "events": [
+          {
+            "event": "finished",
+            "url": "https://embed.gog.com/on_login_success?code=fixture"
+          }
+        ]
+      }
+    ],
+    "close": null,
+    "advance": [
+      500,
+      500,
+      500
+    ]
+  },
+  "effects": [
+    {
+      "at": 0,
+      "open": {
+        "url": "https://auth.gog.example/auth",
+        "visible": true,
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/200.0"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=gog label=oauth-capture-0",
+        "at": 0
+      }
+    },
+    {
+      "at": 0,
+      "takeEvents": "oauth-capture-0"
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=gog nav host=embed.gog.com",
+        "at": 0
+      }
+    },
+    {
+      "at": 0,
+      "close": "oauth-capture-0"
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=gog status=captured",
+        "at": 0
+      }
+    },
+    {
+      "at": 0,
+      "settled": {
+        "status": "captured",
+        "runner": "gog",
+        "code": "fixture",
+        "redirectUrl": "https://embed.gog.com/on_login_success?code=fixture"
+      }
+    }
+  ],
+  "returned": {
+    "status": "captured",
+    "runner": "gog",
+    "code": "fixture",
+    "redirectUrl": "https://embed.gog.com/on_login_success?code=fixture"
+  },
+  "timersLeft": 0
+}

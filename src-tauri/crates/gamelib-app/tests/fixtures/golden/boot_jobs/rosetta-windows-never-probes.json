@@ -1,0 +1,17 @@
+{
+  "case": "rosetta-windows-never-probes",
+  "input": {
+    "name": "rosetta-windows-never-probes",
+    "load": "win32",
+    "probe": {
+      "code": 1
+    },
+    "icon": "/fixture/icon.png"
+  },
+  "effects": [
+    {
+      "i18nReady": "resolved"
+    }
+  ],
+  "returned": null
+}

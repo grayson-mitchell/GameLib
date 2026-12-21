@@ -1,0 +1,84 @@
+{
+  "case": "validate-valid-request-reaches-the-seam",
+  "input": {
+    "channels": [
+      "oauthCaptureLogin"
+    ],
+    "args": [
+      {
+        "runner": "legendary",
+        "url": "https://login.example.test/start"
+      }
+    ],
+    "seamThrows": null,
+    "takes": [
+      {
+        "events": [
+          {
+            "event": "finished",
+            "url": "http://localhost:8080/?code=fixture"
+          }
+        ]
+      }
+    ],
+    "advance": [
+      500
+    ]
+  },
+  "effects": [
+    {
+      "at": 0,
+      "open": {
+        "url": "https://login.example.test/start",
+        "visible": true,
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EpicGamesLauncher"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=legendary label=oauth-capture-0",
+        "at": 0
+      }
+    },
+    {
+      "at": 0,
+      "takeEvents": "oauth-capture-0"
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=legendary nav host=localhost",
+        "at": 0
+      }
+    },
+    {
+      "at": 0,
+      "close": "oauth-capture-0"
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=legendary status=captured",
+        "at": 0
+      }
+    },
+    {
+      "at": 0,
+      "settled": {
+        "status": "captured",
+        "runner": "legendary",
+        "code": "fixture",
+        "redirectUrl": "http://localhost:8080/?code=fixture"
+      }
+    }
+  ],
+  "returned": {
+    "status": "captured",
+    "runner": "legendary",
+    "code": "fixture",
+    "redirectUrl": "http://localhost:8080/?code=fixture"
+  },
+  "rejected": null,
+  "timersLeft": 0
+}

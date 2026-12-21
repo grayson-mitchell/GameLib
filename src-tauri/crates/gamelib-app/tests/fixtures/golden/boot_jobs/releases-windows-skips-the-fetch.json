@@ -1,0 +1,22 @@
+{
+  "case": "releases-windows-skips-the-fetch",
+  "input": {
+    "name": "releases-windows-skips-the-fetch",
+    "load": "win32",
+    "releasesFile": {
+      "anticheatFiles": {
+        "shaMac": "fixture-sha-mac",
+        "shaLinux": "fixture-sha-linux"
+      },
+      "wine": {
+        "fixture": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "listeners": 2
+    }
+  ],
+  "returned": null
+}

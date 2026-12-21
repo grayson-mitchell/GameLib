@@ -1,0 +1,16 @@
+{
+  "case": "match-nile-wrong-host-with-code-warns",
+  "input": {
+    "runner": "nile",
+    "url": "https://www.amazon.co.uk/ap/maplanding?openid.oa2.authorization_code=fixture"
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "warning",
+        "message": "[oauthLoginCapture] runner=nile origin-mismatch origin=https://www.amazon.co.uk"
+      }
+    }
+  ],
+  "returned": null
+}

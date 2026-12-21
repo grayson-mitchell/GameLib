@@ -1,0 +1,16 @@
+{
+  "case": "match-nile-wrong-host-with-code-and-port-warns",
+  "input": {
+    "runner": "nile",
+    "url": "https://amazon.example:8443/cb?openid.oa2.authorization_code=fixture"
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "warning",
+        "message": "[oauthLoginCapture] runner=nile origin-mismatch origin=https://amazon.example:8443"
+      }
+    }
+  ],
+  "returned": null
+}

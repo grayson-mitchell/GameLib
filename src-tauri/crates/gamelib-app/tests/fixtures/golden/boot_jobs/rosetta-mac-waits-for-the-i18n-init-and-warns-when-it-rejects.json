@@ -1,0 +1,22 @@
+{
+  "case": "rosetta-mac-waits-for-the-i18n-init-and-warns-when-it-rejects",
+  "input": {
+    "name": "rosetta-mac-waits-for-the-i18n-init-and-warns-when-it-rejects",
+    "load": "darwin",
+    "probe": {
+      "code": 0
+    },
+    "i18nRejects": "catalogue failed",
+    "icon": "/fixture/icon.png"
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Backend",
+        "message": "[bootstrap] checkRosettaInstall() failed: Error: catalogue failed"
+      }
+    }
+  ],
+  "returned": null
+}
