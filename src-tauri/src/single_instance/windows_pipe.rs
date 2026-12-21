@@ -244,9 +244,9 @@ fn create_single_instance_pipe_instance(
 /// `run_windows_single_instance_accept_loop`.
 ///
 /// 46-RESEARCH.md Q8's shared-with-Unix residual, recorded here rather than fixed: the mutex is
-/// released (self-cleaning, near-instantaneous on process exit) before `shutdown_child()` finishes
-/// reaping the sidecar, so a narrow window exists where a NEW launch could start spawning its own
-/// sidecar while the PREVIOUS instance's sidecar is still tearing down -- already an accepted,
+/// released (self-cleaning, near-instantaneous on process exit) before the exit work finishes
+/// reaping children, so a narrow window exists where a NEW launch could start its own
+/// helpers while the PREVIOUS instance's are still tearing down -- already an accepted,
 /// shared-with-Unix category of risk, out of this phase's scope to close.
 #[cfg(windows)]
 pub(crate) fn acquire_single_instance_windows(

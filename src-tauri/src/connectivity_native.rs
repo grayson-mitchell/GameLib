@@ -209,15 +209,6 @@ impl ConnectivityOwner {
         });
     }
 
-    /// A fresh check from outside (the TypeScript `connectivityNow` found the machine offline while the monitor said online): the machine
-    /// hands the decision back to the probe loop, and ignores it unless the status is `online`.
-    pub(crate) fn recheck(self: &Arc<Self>, reason: &str, finding: &str) {
-        self.handle(Event::Recheck {
-            reason: reason.to_string(),
-            finding: finding.to_string(),
-        });
-    }
-
     /// What `get-connectivity-status` answers: the last push.
     pub(crate) fn snapshot(&self) -> ConnectivityPush {
         self.lock().monitor.snapshot()
@@ -651,38 +642,6 @@ pub(crate) fn get_connectivity_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) ->
         let owner = owner().ok_or_else(|| "connectivity:not-ready".to_string())?;
         serde_json::to_value(owner.snapshot()).map_err(|e| e.to_string())
     })
-}
-
-/// The longest a `connectivity_recheck` argument may be: the two words the TypeScript sends are a launch reason (`launch <appId>`) and a source
-/// name (`dns-failed`), both short.
-const RECHECK_ARG_MAX: usize = 128;
-
-/// `RUST_CONNECTIVITY_RECHECK`: `[reason, finding]`, two bounded strings, from the sidecar's `connectivityNow` through the mirror's
-/// `recheckConnectivity`. Feeds [`Event::Recheck`]; the machine ignores it unless the status is `online`. Answers `null`.
-pub(crate) fn rpc_connectivity_recheck(args: &[Value]) -> Result<Value, String> {
-    let (reason, finding) = match args {
-        [Value::String(reason), Value::String(finding)]
-            if !reason.is_empty()
-                && reason.len() <= RECHECK_ARG_MAX
-                && !finding.is_empty()
-                && finding.len() <= RECHECK_ARG_MAX =>
-        {
-            (reason, finding)
-        }
-        _ => return Err("connectivity_recheck:bad-args".to_string()),
-    };
-    let owner = owner().ok_or_else(|| "connectivity_recheck:not-ready".to_string())?;
-    owner.recheck(reason, finding);
-    Ok(Value::Null)
-}
-
-/// `RUST_CONNECTIVITY_STATUS`: the sidecar mirror's boot seed, the same snapshot. Takes no argument.
-pub(crate) fn rpc_connectivity_status(args: &[Value]) -> Result<Value, String> {
-    if !args.is_empty() {
-        return Err("connectivity_status:bad-args".to_string());
-    }
-    let owner = owner().ok_or_else(|| "connectivity_status:not-ready".to_string())?;
-    serde_json::to_value(owner.snapshot()).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -1218,67 +1177,6 @@ mod tests {
         assert_eq!(rig.port.fresh_checks(), 0);
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn connectivity_native_a_recheck_moves_an_online_status_back_to_check_online() {
-        let rig = rig(Script::Answer(200));
-        rig.owner.start();
-        settle().await;
-        rig.port.set(Script::Hang);
-        rig.owner.recheck("launch 730", "dns-failed");
-        settle().await;
-        assert_eq!(
-            statuses(&rig),
-            vec!["check-online", "online", "check-online"]
-        );
-        assert!(rig.rec.logs().contains(
-            &"Connectivity: check-online (fresh check at launch 730 found dns-failed)".to_string()
-        ));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn connectivity_native_a_recheck_is_ignored_unless_the_status_is_online() {
-        let rig = rig(Script::Hang);
-        rig.owner.start();
-        settle().await;
-        rig.owner.recheck("launch 730", "dns-failed");
-        settle().await;
-        assert_eq!(statuses(&rig), vec!["check-online"]);
-        // Offline is not moved either: nothing would ever leave it but the probe loop.
-        rig.owner
-            .set_status_from_renderer(ConnectivityStatus::Offline);
-        settle().await;
-        rig.owner.recheck("launch 730", "dns-failed");
-        settle().await;
-        assert_eq!(statuses(&rig), vec!["check-online", "offline"]);
-    }
-
-    #[test]
-    fn connectivity_native_the_recheck_arm_takes_two_bounded_strings() {
-        let long = "x".repeat(RECHECK_ARG_MAX + 1);
-        for bad in [
-            vec![],
-            vec![json!("launch 1")],
-            vec![json!("launch 1"), json!("dns-failed"), json!("extra")],
-            vec![json!("launch 1"), json!(3)],
-            vec![json!(null), json!("dns-failed")],
-            vec![json!(""), json!("dns-failed")],
-            vec![json!("launch 1"), json!("")],
-            vec![json!(long), json!("dns-failed")],
-            vec![json!("launch 1"), json!(long)],
-        ] {
-            assert_eq!(
-                rpc_connectivity_recheck(&bad),
-                Err("connectivity_recheck:bad-args".to_string()),
-                "{bad:?}"
-            );
-        }
-        // Well formed, but no owner is installed in this binary's other tests.
-        assert_eq!(
-            rpc_connectivity_recheck(&[json!("launch 1"), json!("dns-failed")]),
-            Err("connectivity_recheck:not-ready".to_string())
-        );
-    }
-
     #[test]
     fn connectivity_native_host_names_and_engine_words_agree_with_the_typescript() {
         assert_eq!(host_of("https://github.com"), "github.com");
@@ -1542,12 +1440,7 @@ mod tests {
     }
 
     #[test]
-    fn connectivity_native_rpc_arms_refuse_arguments_and_answer_not_ready_without_an_owner() {
-        // No owner is installed in this test binary's other tests, so the not-ready word is the answer.
-        assert_eq!(
-            rpc_connectivity_status(&[json!(1)]),
-            Err("connectivity_status:bad-args".to_string())
-        );
+    fn connectivity_native_get_status_refuses_arguments() {
         let ctx = Arc::new(NativeCtx::for_tests(Arc::new(NoHost), None));
         let refused = tauri::async_runtime::block_on(get_connectivity_status(ctx, vec![json!(1)]));
         assert!(refused.unwrap_err().contains("too_big"));

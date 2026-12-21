@@ -51,7 +51,6 @@ use crate::inprocess_args::{
     LegendaryRefreshInstalledArgs, LegendaryRepairArgs, LegendarySyncSavesArgs,
     LegendaryUninstallArgs,
 };
-use crate::ipc_contract::LegendaryLibrarySnapshotArgs;
 
 /// The one context, set once by [`install`].
 static LEGENDARY_CTX: OnceLock<Arc<LegendaryCtx>> = OnceLock::new();
@@ -437,27 +436,6 @@ pub(crate) fn rpc_legendary_is_logged_in(args: &[Value]) -> Result<Value, String
     rpc_legendary_is_logged_in_over(legendary_ctx(), args)
 }
 
-/// The body of the `legendary_library_snapshot` arm: no argument (the generated decode and an arity check, so a stray argument is
-/// the fixed `legendary_library_snapshot:bad-args`, never echoed), then the crate. Answers `{ rev, allGames, games, installed }`, the
-/// whole Rust library state at one `rev`. A read of memory under the library lock: no runner, no network, no host.
-pub(crate) fn rpc_legendary_library_snapshot_over(
-    ctx: Option<&Arc<LegendaryCtx>>,
-    args: &[Value],
-) -> Result<Value, String> {
-    LegendaryLibrarySnapshotArgs::from_args(args)?;
-    if !args.is_empty() {
-        return Err("legendary_library_snapshot:bad-args".to_string());
-    }
-    let ctx = ctx.ok_or_else(|| "legendary_library_snapshot:not-ready".to_string())?;
-    gamelib_legendary::dispatch_sync("legendary_library_snapshot", &[], ctx)
-}
-
-/// The `legendary_library_snapshot` `rustInvoke` arm (91.1-17, D-23): the sidecar's boot pull of its read-only Epic library mirror.
-/// Bounded (it reads memory), and the sidecar races it against its own 5 s bound besides.
-pub(crate) fn rpc_legendary_library_snapshot(args: &[Value]) -> Result<Value, String> {
-    rpc_legendary_library_snapshot_over(legendary_ctx(), args)
-}
-
 /// The generated decode of the generic arms' own channels (the contract's strict zod tuples, read as the shell's `from_args`), by
 /// op: a bad call is the fixed `<op>:bad-args` before anything else happens, never echoing what was sent. An op with no generated
 /// decode here is not a generic arm and is refused the same way.
@@ -511,20 +489,6 @@ pub(crate) fn rpc_legendary_op_over(
 /// sync_saves, change_install_path) are unbounded on the sidecar (`UNBOUNDED_RUST_CHANNELS`).
 pub(crate) fn rpc_legendary_op(op: &'static str, args: &[Value]) -> Result<Value, String> {
     rpc_legendary_op_over(legendary_ctx(), op, args, launch_dispatch::runner_host)
-}
-
-/// Sidecar READY (91.1-17, carry-forward from 91.1-14): queues one full mirror frame at the library's current `rev`, because every
-/// frame sent before the sidecar existed was dropped. Does nothing without a context. Never blocks: the mirror's writer thread sends
-/// it, through the context's `EngineUi` (the shell's `ShellEngineUi`, whose `send_to_sidecar` writes the sidecar's stdin).
-pub(crate) fn on_sidecar_ready_legendary() {
-    on_sidecar_ready_legendary_over(legendary_ctx());
-}
-
-/// [`on_sidecar_ready_legendary`] over a given context.
-pub(crate) fn on_sidecar_ready_legendary_over(ctx: Option<&Arc<LegendaryCtx>>) {
-    if let Some(ctx) = ctx {
-        gamelib_legendary::mirror::resend_full(ctx);
-    }
 }
 
 /// Takes the crate's 32-bit verdict frame (`[{ appName, verdict: "32" }]`) off the shell UI's way to the sidecar and
@@ -1276,49 +1240,6 @@ pub(crate) mod tests {
         }
     }
 
-    #[test]
-    fn legendary_dispatch_library_snapshot_bad_args_and_not_ready_answer_the_fixed_text() {
-        let home = FakeHome::new("legendary-shell-snapshot-badargs-");
-        let installed = bare_ctx(&home);
-        let secret = "SECRET-snapshot-argument-31";
-        for ctx in [None, Some(&installed)] {
-            for args in [vec![json!(secret)], vec![json!({ "x": secret })]] {
-                let err = rpc_legendary_library_snapshot_over(ctx, &args).unwrap_err();
-                assert_eq!(err, "legendary_library_snapshot:bad-args");
-                assert!(!err.contains(secret));
-            }
-        }
-        assert_eq!(
-            rpc_legendary_library_snapshot_over(None, &[]).unwrap_err(),
-            "legendary_library_snapshot:not-ready"
-        );
-        assert_eq!(
-            rpc_legendary_library_snapshot(&[]).unwrap_err(),
-            "legendary_library_snapshot:not-ready"
-        );
-    }
-
-    #[test]
-    fn legendary_dispatch_library_snapshot_answers_the_whole_state_at_its_rev() {
-        let home = FakeHome::new("legendary-shell-snapshot-");
-        let (ctx, _runner) = scripted_ctx(&home);
-        let answer = rpc_legendary_library_snapshot_over(Some(&ctx), &[]).unwrap();
-        let mut keys: Vec<&str> = answer
-            .as_object()
-            .expect("the snapshot is an object")
-            .keys()
-            .map(String::as_str)
-            .collect();
-        keys.sort_unstable();
-        assert_eq!(keys, ["allGames", "games", "installed", "rev"]);
-        assert!(answer["allGames"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|n| n == APP));
-        assert_eq!(answer, gamelib_legendary::mirror::snapshot(&ctx).to_value());
-    }
-
     /// A UI whose sidecar sink keeps every frame, so the real `ShellEngineUi::send_to_sidecar` path (not a headless context) is
     /// what a library write and the READY resend go through.
     pub(crate) type SeenFrames = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
@@ -1348,44 +1269,6 @@ pub(crate) mod tests {
                     .push((channel.to_string(), args));
             }),
         ))
-    }
-
-    #[test]
-    fn legendary_dispatch_sidecar_ready_resends_one_full_mirror_frame_through_the_contexts_ui() {
-        let home = FakeHome::new("legendary-shell-ready-");
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let ctx = Arc::new(build_ctx(
-            launch_over_with(home.root(), Some(sidecar_recording_ui(&seen))),
-            Platform::Linux,
-            None,
-        ));
-        // Before the sidecar existed a library write sent a frame that went nowhere; READY asks for the whole picture again.
-        library::init(&ctx);
-        assert!(gamelib_legendary::mirror::wait_idle(
-            &ctx,
-            std::time::Duration::from_secs(5)
-        ));
-        let before = seen.lock().unwrap().len();
-
-        on_sidecar_ready_legendary_over(Some(&ctx));
-        assert!(gamelib_legendary::mirror::wait_idle(
-            &ctx,
-            std::time::Duration::from_secs(5)
-        ));
-        let sent = seen.lock().unwrap();
-        assert_eq!(sent.len(), before + 1, "one frame, not one per entry");
-        let (channel, args) = sent.last().unwrap();
-        assert_eq!(channel, "legendaryLibraryChanged");
-        assert_eq!(args.len(), 1);
-        assert_eq!(args[0]["full"], json!(true));
-        assert!(args[0]["allGames"].is_array());
-        assert_eq!(
-            args[0]["rev"],
-            gamelib_legendary::mirror::snapshot(&ctx).to_value()["rev"],
-            "a full frame at the library's current rev"
-        );
-        // No context yet (a READY before `install`): nothing to resend and nothing to panic over.
-        on_sidecar_ready_legendary_over(None);
     }
 
     /// The crate's verdict frame goes to the offer at once, one per verdict, with no sidecar and no READY; nothing else
@@ -1631,8 +1514,6 @@ pub(crate) mod tests {
         assert!(engine
             .contains("let ui = Arc::new(ShellEngineUi::for_app(app, Arc::clone(&emitter)));"));
         assert!(engine.contains(".with_ui(ui)"));
-        let production = production_source();
-        assert!(production.contains("LegendaryLibrarySnapshotArgs::from_args(args)?;"));
     }
 
     #[test]

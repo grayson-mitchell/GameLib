@@ -37,9 +37,6 @@ const REGISTRANT: &str = "app-reset";
 /// How long after the removal the app restarts.
 const RELAUNCH_DELAY: Duration = Duration::from_millis(1000);
 
-/// How long the removal waits for the store writes the sidecar has queued.
-const STORE_WRITES_WAIT: Duration = Duration::from_secs(2);
-
 /// The notice reasons the guard does not produce itself.
 const NO_ANSWER: &str = "rust-invoke-failed";
 const BAD_REPLY: &str = "bad-reply";
@@ -85,8 +82,6 @@ pub(crate) trait ResetShell: Send + Sync {
     fn check_removal(&self, args: &[Value]) -> Result<Value, String>;
     /// `safety_remove_tree`, with its pause and eviction.
     fn remove_tree(&self, args: &[Value]) -> Result<Value, String>;
-    /// Waits, bounded, for the store writes the sidecar has queued.
-    fn settle_store_writes(&self);
     /// Sends one frame to the sidecar, if there is one.
     fn send_sidecar(&self, channel: &str, args: Vec<Value>);
 }
@@ -265,8 +260,6 @@ fn remove_settings(env: &ResetEnv) -> bool {
     if env.shutdown.token().is_cancelled() {
         return false;
     }
-    // The sidecar's queued settings writes land first, so the documents listed here are the ones removed.
-    env.shell.settle_store_writes();
     let documents = settings_documents(&env.games_config_dir);
     match guarded_remove(env.shell.as_ref(), &reset_request(env)) {
         Removal::Removed => {
@@ -330,10 +323,6 @@ impl ResetShell for ProdShell {
 
     fn remove_tree(&self, args: &[Value]) -> Result<Value, String> {
         crate::safety_dispatch::rpc_safety_remove_tree(args)
-    }
-
-    fn settle_store_writes(&self) {
-        let _ = crate::store_dispatch::wait_idle(STORE_WRITES_WAIT);
     }
 
     fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
@@ -480,8 +469,6 @@ mod tests {
                 Guard::Scripted { remove, .. } => TestShell::scripted(remove),
             }
         }
-
-        fn settle_store_writes(&self) {}
 
         fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
             self.sidecar

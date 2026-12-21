@@ -15,7 +15,7 @@ pub(crate) const APP_MENU_QUIT_ID: &str = "app_menu_quit";
 /// delegate implements NO `applicationShouldTerminate:` (only `applicationWillTerminate:`, which
 /// goes straight to `Event::LoopDestroyed` -> `RunEvent::Exit`), so Cmd+Q never emits
 /// `RunEvent::ExitRequested` and there is nothing to intercept; it bypassed the quit prompt and
-/// `shutdown_child()` killed a running download with no confirm. A custom item with the same
+/// the exit path killed a running download with no confirm. A custom item with the same
 /// label and `CmdOrCtrl+Q` accelerator turns the gesture into an ordinary menu event instead.
 ///
 /// Dock-menu Quit also sends `terminate:`; `macos_terminate_veto` covers it (todo 2026-10-08

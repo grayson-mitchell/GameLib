@@ -133,7 +133,7 @@ pub(crate) fn keyring_write_account(
 }
 
 /// One Keychain delete of `account`, the shared core of the info and Humble sources. Deleting an empty
-/// slot is success, as in `rpc_keyring_delete`.
+/// slot is success.
 pub(crate) fn keyring_delete_account(channel: &str, account: &'static str) -> Result<(), String> {
     match Entry::new(KEYRING_SERVICE, account).and_then(|entry| entry.delete_credential()) {
         Ok(()) => {

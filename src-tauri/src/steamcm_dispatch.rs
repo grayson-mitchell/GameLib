@@ -8,8 +8,6 @@ use super::*;
 use gamelib_steamcm::wrap::WrapHost;
 use std::time::Duration;
 
-/// Bound for the EOF and exit shutdowns (cancel flows, close anon, pay owed goonline, log off).
-const STEAMCM_SHUTDOWN_BOUND: Duration = Duration::from_secs(5);
 /// The production wrap host: opens only the two const steam:// URLs, probes Steam and process
 /// liveness natively, and reports the real local UTC offset (the late-logoff and "Logged On"
 /// fallback checks compare local-time connection_log stamps).
@@ -47,7 +45,7 @@ impl WrapHost for ShellWrapHost {
         if open_external_scheme_check(url).is_err() {
             return false;
         }
-        // Worker thread: `open_url` can block behind an OS dialog (see sidecar.rs, D-UAT-19), so
+        // Worker thread: `open_url` can block behind an OS dialog (D-UAT-19), so
         // the wait is bounded. A late or failed open reports false, which keeps the owed record
         // (`KeptProbeFailed`) for the next boot's confirmed restore instead of clearing it.
         let opener = self.opener.clone();
@@ -193,11 +191,6 @@ fn steamcm_shutdown_line(
     }
 }
 
-/// Sidecar stdout EOF: no consumer remains for any lease, so drop them all and pay any owed goonline.
-pub(crate) fn on_sidecar_eof_drop_steamcm() {
-    steamcm_shutdown("sidecar eof", STEAMCM_SHUTDOWN_BOUND);
-}
-
 /// `RunEvent::Exit`: pays any owed goonline and logs off before the sidecar dies (Pitfall 1, D-03).
 /// `bound` is the exit drain budget (D-12); returns `true` when the restore did not confirm in it.
 pub(crate) fn steamcm_exit_shutdown(bound: Duration) -> bool {
@@ -210,12 +203,11 @@ mod tests {
     use std::time::Instant;
 
     #[test]
-    fn eof_and_exit_hooks_return_within_bound_when_unconfigured() {
+    fn the_exit_hook_returns_within_bound_when_unconfigured() {
         let start = Instant::now();
-        on_sidecar_eof_drop_steamcm();
         let exit_bound = Duration::from_millis(3_500);
         assert!(!steamcm_exit_shutdown(exit_bound));
-        assert!(start.elapsed() < STEAMCM_SHUTDOWN_BOUND + exit_bound);
+        assert!(start.elapsed() < exit_bound);
     }
 
     #[test]

@@ -34,18 +34,15 @@ pub(crate) use macos_cookies::*;
 
 // ---- Login-window (child WebviewWindow) support (Phase 34.4.1 Plan 01, D-01/D-02) ----
 //
-// D-02's resolved shape: a runner-agnostic set of `dispatch_rust_channel` arms -- nothing
-// below knows what Humble is -- reached only via `requestRustInvoke()` from the headless
-// Node sidecar, the same pattern as the keyring/dialog_open/clipboard arms above and
-// below. Pure logic (label generation, URL validation, the domain-suffix filter, event
+// D-02's resolved shape: a runner-agnostic set of operations -- nothing
+// below knows what Humble is -- called in process. Pure logic (label generation, URL validation, the domain-suffix filter, event
 // shaping) is extracted into `AppHandle`-free functions here, proven by
 // `#[cfg(test)] mod tests`; the arms' actual `WebviewWindowBuilder`/`cookies()`/
 // `delete_cookie()` calls are proven empirically instead, by this phase's REQ-34.4.1-12
 // blocking live gate (`34.4.1-LIVE-GATE.md`), the same split Phase 34.3's clipboard arms
 // use.
 
-/// Monotonic counter feeding `next_login_window_label()`. Process-static, mirrors this
-/// file's existing `SidecarState::next_id()` counter shape.
+/// Monotonic counter feeding `next_login_window_label()`. Process-static.
 static LOGIN_WINDOW_LABEL_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Navigation events observed by the `on_page_load` hook (Pattern 4 below), queued per

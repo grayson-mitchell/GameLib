@@ -64,7 +64,7 @@ pub(crate) fn install(public_dir: Option<std::path::PathBuf>) {
 }
 
 /// The DXMT export gate's scan (87-30, `gamelib_wine::tools::macho::MachoScan`): the same
-/// `scan_winemac_metal_exports` of `gamelib-scan` that [`scan_dispatch`] answers for the sidecar, called
+/// `scan_winemac_metal_exports` of `gamelib-scan`, called
 /// directly, so `gamelib-wine` takes no domain-crate dependency. An answer that is not a check is an
 /// error, which the gate reads as a failed check (never a pass).
 pub(crate) struct ShellMachoScan;

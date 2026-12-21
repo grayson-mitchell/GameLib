@@ -6,7 +6,7 @@
 //! call into the rest of the shell goes through [`MoveShell`], so a test runs the whole thing over a temporary directory.
 //! [`move_in_process`] builds the env from the running app.
 //!
-//! - A store's move op gets the census `safety_dispatch::inject_census` builds, as a `rustInvoke` arm does before the
+//! - A store's move op gets the census `safety_dispatch::inject_census_over` builds, before the
 //!   crate reads it, and the protected roots of the env's app paths and settings. The op's crate copies and deletes.
 //! - A Steam move is Steam's: the request goes through the bundled helper, a quit while it runs sends
 //!   `steaminstall_cancel`, and a move Steam settles is followed by the in-process install-state reconcile (98.2-17).

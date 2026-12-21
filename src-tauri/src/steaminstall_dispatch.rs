@@ -1,5 +1,5 @@
 //! The Steam install path in the shell (Phase 90.1, plan 19, SC2, D-19): the production ports under
-//! `gamelib-steaminstall`, the `steaminstall_*` rustInvoke channels and the sidecar-EOF and exit hooks.
+//! `gamelib-steaminstall`, the `steaminstall_*` ops and the exit hooks.
 //!
 //! [`install_steaminstall`] builds the one [`InstallCtx`] at boot over the production ports and installs
 //! it (`gamelib_steaminstall::ctx`). Boot does no I/O: the manifest cache directory, the prompt-ack store,
@@ -638,14 +638,6 @@ pub(crate) fn cancel_install_runs() -> usize {
     gamelib_steaminstall::install::cancel_all() + gamelib_steaminstall::ops::cancel_all_tracked()
 }
 
-/// Sidecar stdout ended: no caller remains for any steaminstall run, so every one is cancelled, beside
-/// `on_sidecar_eof_cancel_jobs`. Logs the count only.
-pub(crate) fn on_sidecar_eof_cancel_installs() -> usize {
-    let n = cancel_install_runs();
-    shell_log(&format!("steam install runs cancelled on sidecar EOF: {n}"));
-    n
-}
-
 // ---------------------------------------------------------------------------------------------
 // The handlers
 // ---------------------------------------------------------------------------------------------
@@ -870,7 +862,7 @@ pub(crate) mod tests {
     use gamelib_core::shutdown::Shutdown;
     use gamelib_steaminstall::ports::{Acquired, InstallCm, LibOwner, PollOps, SafetyOps, Sleeper};
     use serde_json::json;
-    use std::sync::mpsc::Receiver;
+    use std::sync::mpsc::{Receiver, Sender};
 
     /// The install context and the op env are process-wide: tests that touch them take turns, and each
     /// starts with neither.
@@ -1581,7 +1573,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn steaminstall_dispatch_eof_cancel_reaches_a_run_and_its_registrant_is_released() {
+    fn steaminstall_dispatch_a_cancel_reaches_a_run_and_its_registrant_is_released() {
         let _turn = turn();
         let (entered_tx, entered_rx) = mpsc_channel();
         let (release_tx, release_rx) = mpsc_channel();
@@ -1599,12 +1591,12 @@ pub(crate) mod tests {
             .recv_timeout(Duration::from_secs(30))
             .expect("the run reached the client check");
         assert!(gamelib_steaminstall::install::run_info("1970002").is_some());
-        assert_eq!(on_sidecar_eof_cancel_installs(), 1);
+        assert_eq!(cancel_install_runs(), 1);
         release_tx.send(()).expect("release the client check");
         let answer = run.join().expect("the op thread");
         assert_eq!(answer, Ok(json!({ "result": { "status": "abort" } })));
         assert!(gamelib_steaminstall::install::run_info("1970002").is_none());
-        // The cancel came from the hook, not the shutdown token, and the run let its registrant go.
+        // The cancel came from the call, not the shutdown token, and the run let its registrant go.
         assert!(!shutdown.token().is_cancelled());
         assert_eq!(shutdown.drain(Duration::ZERO), Vec::<&str>::new());
         // Nothing left to cancel.

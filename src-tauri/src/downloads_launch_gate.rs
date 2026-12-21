@@ -12,11 +12,11 @@
 //!
 //! Button 0 is Play anyway, so a dismissal or any unexpected response launches the build installed and queues nothing.
 //! Every failure of the gate itself (a read, a reply it does not know, a refused enqueue, a panic) launches: Play never
-//! hangs on it. The one exception is a gate whose session was cancelled (sidecar EOF or exit), which stops, because
+//! hangs on it. The one exception is a gate whose session was cancelled (exit), which stops, because
 //! nobody is left to launch for.
 //!
 //! Lifetime: the gate is tracked by the launch op registry for as long as it runs, and the question races that session's
-//! token, so an exit or a sidecar EOF with the dialog open ends it. It starts no thread, timer or process of its own
+//! token, so an exit with the dialog open ends it. It starts no thread, timer or process of its own
 //! (the dialog's thread is `launch_dispatch`'s).
 //!
 //! Secret hygiene: nothing here logs a path, a title or an argument beyond the numeric appId.

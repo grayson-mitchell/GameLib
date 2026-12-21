@@ -3,7 +3,7 @@
 //! must not be able to make the OS open a file, an executable or a `.app` bundle.
 //!
 //! The checks are pure and AppHandle-free so they can be proven by `#[cfg(test)]` without
-//! constructing an `AppHandle` (same rationale as `sidecar.rs`). Errors are fixed literals and
+//! constructing an `AppHandle`. Errors are fixed literals and
 //! logs name only a category, never the input (T-28-04).
 
 use super::*;
@@ -98,13 +98,6 @@ pub(crate) fn reveal_item(app: &AppHandle, path: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     macos_finder_reselect_workaround(path);
     Ok(())
-}
-
-/// `ShellShowItemInFolder` body: [`reveal_item`] on the validated args.
-pub(crate) fn shell_show_item_in_folder(app: &AppHandle, args: &[Value]) -> Result<Value, String> {
-    let a = ShellShowItemInFolderArgs::from_args(args)?;
-    reveal_item(app, a.path.as_str())?;
-    Ok(Value::Null)
 }
 
 /// `ShellOpenPath` body: only an existing non-bundle directory reaches the OS opener.

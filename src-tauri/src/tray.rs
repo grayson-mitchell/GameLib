@@ -124,7 +124,7 @@ fn refresh_tray_menu(app: &AppHandle) {
     }
 }
 
-/// Replace the recent-games cache and rebuild the tray menu. Called from the reader thread on
+/// Replace the recent-games cache and rebuild the tray menu. Called on
 /// every `recentGamesChanged` push, so the tray tracks the list the same way `tray_icon.ts`'s
 /// own `backendEvents.on('recentGamesChanged')` listener did.
 pub(crate) fn update_tray_recent_games(app: &AppHandle, games: Vec<TrayRecentGame>) {

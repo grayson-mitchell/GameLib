@@ -69,7 +69,7 @@ use crate::steambridge_dispatch::{bottled_settings_facts, bridge_protected_names
 use crate::steamlaunch_dispatch::run_in_process;
 use crate::uninstall_native::{CensusProvider, InstalledStores};
 
-/// The op name a Stop is tracked under, so a sidecar EOF and the exit reach it.
+/// The op name a Stop is tracked under, so the exit reaches it.
 const STOP_OP: &str = "downloads-steam-stop";
 
 /// [`StopSteps`] over the installed launch path and session context, for one app, on the Stop's plain thread.

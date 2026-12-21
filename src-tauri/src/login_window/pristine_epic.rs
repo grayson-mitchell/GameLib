@@ -324,8 +324,8 @@ fn present_native_js_prompt(
 
 /// Builds Epic's login window as a genuinely pristine WKWebView (no Tauri injection at all --
 /// see the module-level doc comment above this function for the full mechanism and rationale).
-/// Runs on whatever thread `dispatch_rust_channel` itself runs on (a spawned worker thread, per
-/// this arm's own established convention -- see `humble_login_clear_cookies`'s threading doc
+/// Runs on its caller's thread (a worker thread, per
+/// this module's own established convention -- see `humble_login_clear_cookies`'s threading doc
 /// comment above) and internally hops to the OS main thread via `AppHandle::run_on_main_thread`
 /// for every objc2/AppKit/WebKit call, exactly the "worker blocks on a channel, main thread does
 /// the real work" shape `humble_login_clear_cookies` already established for this same

@@ -58,6 +58,13 @@ pub(crate) struct BootReport {
     pub(crate) elapsed_ms: u64,
 }
 
+/// A plain file name: what `GamesConfig/<app>` may name (never a path). The boot sweep skips a
+/// `GamesConfig` file whose stem is not one. One definition, shared with the store host, so the two
+/// cannot drift (B-WR-07).
+fn plain_name(name: &str) -> bool {
+    gamelib_store::host::plain_segment(name)
+}
+
 /// Every file of a Rust-owned row that exists, in table order (`GamesConfig` by file name).
 fn candidates(
     user_data: &Path,
@@ -83,7 +90,7 @@ fn candidates(
                     .filter(|p| {
                         p.file_stem()
                             .and_then(|s| s.to_str())
-                            .is_some_and(crate::store_dispatch::plain_name)
+                            .is_some_and(plain_name)
                     })
                     .collect();
                 files.sort();
@@ -200,98 +207,18 @@ pub(crate) fn summary_line(r: &BootReport) -> String {
     )
 }
 
-fn reason_word(reason: ReadOnlyReason) -> &'static str {
-    match reason {
-        ReadOnlyReason::Newer => "newer",
-        ReadOnlyReason::Failed => "failed",
-    }
-}
-
-/// The most bytes of store entries `GAMELIB_STORE_BOOT` carries (B-WR-03). One environment variable
-/// is capped at 32,767 characters on Windows and one string at 131,072 bytes on Linux, and past
-/// either `Command::spawn` fails, so a downgrade that opens thousands of `GamesConfig/<app>`
-/// documents read-only would otherwise leave GameLib unable to start. The variable is only the
-/// mirror's synchronous boot hint: the host's own `changed`/`refused` events and the read-only
-/// notice carry the rest, and a write to an omitted store is refused by the shell and dropped by
-/// the mirror.
-pub(crate) const BOOT_ENV_MAX_BYTES: usize = 16 * 1024;
-
-/// The `GAMELIB_STORE_BOOT` value: `{"readOnly":[{"store":"<key>","reason":"newer"|"failed"}],
-/// "startEmpty":["<key>"]}`, or `None` when no store is read-only or empty. Entries beyond
-/// [`BOOT_ENV_MAX_BYTES`] are left out and `"truncated":true` is appended after `startEmpty`.
-///
-/// What is kept is chosen by importance, not report order (D-WR-02). The report follows table order,
-/// where hundreds of per-game `GamesConfig/<app>` documents sort ahead of `steam_store/config`,
-/// `store/*` and the caches, so a cut in report order would lose exactly the stores the mirror most
-/// needs to know about. The budget goes first to every non-`GamesConfig` read-only store, then to
-/// every start-empty cache, and last to the `GamesConfig/*` documents, so a cut only loses per-game
-/// ones. Within a tier the report order holds.
-pub(crate) fn boot_env_value(report: &BootReport) -> Option<String> {
-    if report.read_only.is_empty() && report.start_empty.is_empty() {
-        return None;
-    }
-    // Written by hand so the documented key order holds; each key goes through serde_json's string
-    // escaping.
-    let quoted = |s: &str| serde_json::to_string(s).unwrap_or_else(|_| "\"\"".to_string());
-    let read_only_entry = |key: &str, reason: ReadOnlyReason| {
-        format!(
-            "{{\"store\":{},\"reason\":\"{}\"}}",
-            quoted(key),
-            reason_word(reason)
-        )
-    };
-    let is_per_game = |key: &str| key.starts_with("GamesConfig/");
-    let mut used = 0usize;
-    let mut truncated = false;
-    // An entry that does not fit is skipped and marks the cut; a shorter one after it may still fit.
-    let mut take = |entry: String| -> Option<String> {
-        // One byte for the separating comma.
-        if used + entry.len() + 1 > BOOT_ENV_MAX_BYTES {
-            truncated = true;
-            return None;
-        }
-        used += entry.len() + 1;
-        Some(entry)
-    };
-    let mut read_only: Vec<String> = Vec::new();
-    for (key, reason) in report.read_only.iter().filter(|(k, _)| !is_per_game(k)) {
-        read_only.extend(take(read_only_entry(key, *reason)));
-    }
-    let start_empty: Vec<String> = report
-        .start_empty
-        .iter()
-        .filter_map(|k| take(quoted(k)))
-        .collect();
-    for (key, reason) in report.read_only.iter().filter(|(k, _)| is_per_game(k)) {
-        read_only.extend(take(read_only_entry(key, *reason)));
-    }
-    let marker = if truncated { ",\"truncated\":true" } else { "" };
-    Some(format!(
-        "{{\"readOnly\":[{}],\"startEmpty\":[{}]{marker}}}",
-        read_only.join(","),
-        start_empty.join(",")
-    ))
-}
-
 static HOST: OnceLock<Arc<StoreHost>> = OnceLock::new();
 
 /// The one store host of the process. `run_setup` is the first to ask for it, so it is created
-/// there, once, before the sidecar is spawned.
+/// there, once.
 pub(crate) fn host() -> &'static Arc<StoreHost> {
     HOST.get_or_init(|| Arc::new(StoreHost::new()))
 }
 
-/// The `store` exit drain: waits up to `bound` for the sidecar's queued store frames to be applied
-/// and for in-flight applies to finish, and returns `true` when work is still pending, so the
-/// caller holds the drain open and the exit deadline line names it. The frame queue is drained
-/// first (it feeds the host), then the host gets what is left of the bound. The drain holds no
-/// registrant of its own: the frame worker holds one while frames are queued (`store_dispatch`),
-/// and a permanent one would report on every exit.
+/// The `store` exit drain: waits up to `bound` for in-flight applies to finish, and returns `true`
+/// when work is still pending, so the caller holds the drain open and the exit deadline line names it.
 pub(crate) fn drain(bound: Duration) -> bool {
-    let start = Instant::now();
-    let queue_idle = crate::store_dispatch::wait_idle(bound);
-    let host_idle = host().wait_idle(bound.saturating_sub(start.elapsed()));
-    !(queue_idle && host_idle)
+    !host().wait_idle(bound)
 }
 
 #[cfg(test)]
@@ -328,96 +255,6 @@ mod tests {
             1,
             "store/migrations is the one row neither side opens (D-07)"
         );
-    }
-
-    #[test]
-    fn the_env_value_has_the_documented_shape_and_is_none_when_nothing_is_wrong() {
-        assert_eq!(boot_env_value(&BootReport::default()), None);
-        let busy = BootReport {
-            opened: 9,
-            adopted: 4,
-            ..BootReport::default()
-        };
-        assert_eq!(
-            boot_env_value(&busy),
-            None,
-            "counts alone are not worth an env var"
-        );
-        let report = BootReport {
-            read_only: vec![
-                ("store/config".to_string(), ReadOnlyReason::Newer),
-                ("steam_store/config".to_string(), ReadOnlyReason::Failed),
-            ],
-            start_empty: vec!["store_cache/steam_metadata".to_string()],
-            ..BootReport::default()
-        };
-        let value = boot_env_value(&report).unwrap();
-        assert_eq!(
-            value,
-            "{\"readOnly\":[{\"store\":\"store/config\",\"reason\":\"newer\"},{\"store\":\"steam_store/config\",\"reason\":\"failed\"}],\"startEmpty\":[\"store_cache/steam_metadata\"]}"
-        );
-        let parsed: serde_json::Value = serde_json::from_str(&value).unwrap();
-        assert_eq!(parsed["readOnly"][1]["reason"], "failed");
-        assert_eq!(parsed["startEmpty"][0], "store_cache/steam_metadata");
-    }
-
-    #[test]
-    fn a_huge_downgrade_report_is_capped_and_marked_truncated() {
-        let report = BootReport {
-            read_only: (0..10_000)
-                .map(|i| (format!("GamesConfig/{i}"), ReadOnlyReason::Newer))
-                .collect(),
-            start_empty: vec!["store_cache/steam_metadata".to_string()],
-            ..BootReport::default()
-        };
-        let value = boot_env_value(&report).unwrap();
-        assert!(value.len() <= BOOT_ENV_MAX_BYTES + 64, "{}", value.len());
-        let parsed: serde_json::Value = serde_json::from_str(&value).unwrap();
-        assert_eq!(parsed["truncated"], true);
-        let kept = parsed["readOnly"].as_array().unwrap().len();
-        assert!(kept > 100 && kept < 10_000, "{kept}");
-        assert_eq!(parsed["readOnly"][0]["store"], "GamesConfig/0");
-        // A report that fits carries no marker.
-        let small = BootReport {
-            read_only: vec![("store/config".to_string(), ReadOnlyReason::Newer)],
-            ..BootReport::default()
-        };
-        assert!(!boot_env_value(&small).unwrap().contains("truncated"));
-    }
-
-    #[test]
-    fn a_truncated_report_keeps_the_core_stores_and_the_caches_and_cuts_per_game_documents() {
-        // Table order: per-game documents sort ahead of `steam_store/config` and `store/*`.
-        let mut read_only: Vec<(String, ReadOnlyReason)> = (0..10_000)
-            .map(|i| (format!("GamesConfig/{i}"), ReadOnlyReason::Newer))
-            .collect();
-        read_only.push(("steam_store/config".to_string(), ReadOnlyReason::Newer));
-        read_only.push(("store/config".to_string(), ReadOnlyReason::Newer));
-        read_only.push(("store/timestamp".to_string(), ReadOnlyReason::Failed));
-        let report = BootReport {
-            read_only,
-            start_empty: vec!["store_cache/steam_metadata".to_string()],
-            ..BootReport::default()
-        };
-        let value = boot_env_value(&report).unwrap();
-        assert!(value.len() <= BOOT_ENV_MAX_BYTES + 64, "{}", value.len());
-        let parsed: serde_json::Value = serde_json::from_str(&value).unwrap();
-        assert_eq!(parsed["truncated"], true);
-        let kept: Vec<&str> = parsed["readOnly"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|e| e["store"].as_str().unwrap())
-            .collect();
-        for core in ["steam_store/config", "store/config", "store/timestamp"] {
-            assert!(kept.contains(&core), "{core} was cut");
-        }
-        assert_eq!(parsed["startEmpty"][0], "store_cache/steam_metadata");
-        let per_game = kept
-            .iter()
-            .filter(|k| k.starts_with("GamesConfig/"))
-            .count();
-        assert!(per_game > 100 && per_game < 10_000, "{per_game}");
     }
 
     #[test]
@@ -526,15 +363,6 @@ mod tests {
             "{ not json"
         );
         assert_eq!(host.read_only_entries().len(), 1);
-        let env = boot_env_value(&report).unwrap();
-        assert!(
-            env.contains("\"store/config\"") && env.contains("\"newer\""),
-            "{env}"
-        );
-        assert!(
-            !env.contains("not json") && !env.contains('1'),
-            "no value may travel: {env}"
-        );
     }
 
     #[test]
@@ -693,14 +521,6 @@ mod tests {
         assert_eq!(copies.len(), 1, "{copies:?}");
         assert_eq!(fs::read(&copies[0]).unwrap(), corrupt);
         assert_eq!(fs::read(dir.join("wikigameinfo.json")).unwrap(), corrupt);
-        // GAMELIB_STORE_BOOT names the key in startEmpty and nothing else.
-        let env: serde_json::Value =
-            serde_json::from_str(&boot_env_value(&report).unwrap()).unwrap();
-        assert_eq!(
-            env["startEmpty"],
-            serde_json::json!(["store_cache/wikigameinfo"])
-        );
-        assert_eq!(env["readOnly"], serde_json::json!([]));
         // Boot again over the same files (a second launch with the file still unreadable): the
         // cache still starts empty, and the copies stay bounded by the engine's own rotation.
         let (_again, second) = open(&home, 10_000, 60_000);
@@ -780,9 +600,8 @@ mod tests {
         found
     }
 
-    /// D-12 at boot: `open_all` migrates an older-version library before `spawn_sidecar_state`
-    /// (which runs after it in `run_setup`), so the sidecar's mirror only ever loads current-version
-    /// data. The pre-migration backup holds the stored bytes and the migrated bytes equal what the
+    /// D-12 at boot: `open_all` migrates an older-version library early in `run_setup`, so its
+    /// readers only ever load current-version data. The pre-migration backup holds the stored bytes and the migrated bytes equal what the
     /// real TS chains produced.
     #[test]
     fn store_boot_migrates_older_library_before_spawn() {
@@ -824,9 +643,8 @@ mod tests {
             .to_string_lossy()
             .starts_with("steam_library.v1."));
         assert_eq!(fs::read(&backups[0]).unwrap(), older.stored);
-        // The host holds the migrated store open; GAMELIB_STORE_BOOT has nothing to report.
+        // The host holds the migrated store open, with nothing read-only.
         assert!(host.read_only_entries().is_empty());
-        assert_eq!(boot_env_value(&report), None);
     }
 
     /// Every older-version user-state corpus file (7 rows, v0/v1/v2 captures) migrates at boot with
@@ -925,7 +743,7 @@ mod tests {
     }
 
     /// Research A4 / D-12 at boot: `open_all` migrates every older config.json and GamesConfig
-    /// document before `spawn_sidecar_state`, each behind one backup holding the stored bytes, and
+    /// document at boot, each behind one backup holding the stored bytes, and
     /// the migrated bytes equal the TS oracle's, so GameConfig's synchronous reads never see an
     /// unmigrated document.
     #[test]
@@ -1002,12 +820,6 @@ mod tests {
                 ("GamesConfig/620".to_string(), ReadOnlyReason::Failed),
             ]
         );
-        let env = boot_env_value(&report).unwrap();
-        assert!(
-            env.contains("{\"store\":\"GamesConfig/480\",\"reason\":\"newer\"}"),
-            "{env}"
-        );
-        assert!(!env.contains("a..b"), "{env}");
         // The corrupt one is kept byte-identical beside its copy (D-18).
         assert_eq!(
             fs::read_to_string(games.join("620.json")).unwrap(),

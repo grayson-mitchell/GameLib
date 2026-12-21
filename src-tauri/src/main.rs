@@ -23,7 +23,7 @@ use std::hash::BuildHasher;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
-use std::sync::mpsc::{channel as mpsc_channel, Sender};
+use std::sync::mpsc::channel as mpsc_channel;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
@@ -172,10 +172,8 @@ mod refresh_native;
 mod relay_commands;
 mod reset_native;
 mod runner_misc_native;
-mod rust_dispatch;
 mod safety_dispatch;
 mod safety_native;
-mod scan_dispatch;
 mod settings_native;
 mod shell_open;
 mod shortcuts_dispatch;
@@ -196,14 +194,12 @@ mod steam_secrets;
 mod steam_window;
 mod steambridge_dispatch;
 mod steamcm_dispatch;
-mod steamfiles_dispatch;
 mod steaminstall_dispatch;
 mod steamlaunch_dispatch;
 mod steamlib_dispatch;
 mod steampoll_dispatch;
 mod steamsvc_dispatch;
 mod store_boot;
-mod store_dispatch;
 mod store_embed;
 mod store_embed_native;
 mod store_native;
@@ -220,7 +216,6 @@ mod wake_lock;
 mod wine_dispatch;
 mod wine_facts;
 use app_lifecycle::*;
-use dialogs::*;
 use info_dispatch::*;
 use inprocess_args::*;
 use ipc_contract::*;
@@ -229,14 +224,10 @@ use login_window::*;
 use native_router::*;
 use notification_show::*;
 use relay_commands::*;
-use rust_dispatch::*;
-use safety_dispatch::*;
-use scan_dispatch::*;
 use single_instance::*;
 use steam_window::*;
 use steambridge_dispatch::*;
 use steamcm_dispatch::*;
-use steamfiles_dispatch::*;
 use steaminstall_dispatch::*;
 use steamlaunch_dispatch::*;
 use steamlib_dispatch::*;
@@ -1700,10 +1691,6 @@ fn run_setup(
         // holding a `humble-migration` shutdown registrant. The sidecar no longer migrates.
         humble_secrets::start_humble_migration();
     }
-    // Where the store dispatcher resolves its files: the directory this boot opened.
-    if let Some(paths) = log_paths.as_ref() {
-        store_dispatch::configure(std::path::PathBuf::from(&paths.user_data));
-    }
     // 85-17: every change of a store the renderer reads reaches it from Rust, in rev order, whoever
     // made it (a native renderer write, a Rust module).
     store_native::install_renderer_push(
@@ -2173,6 +2160,10 @@ mod tests {
     }
 
     use super::*;
+    use crate::dialogs::{
+        alert_response_choice, is_bare_escape, three_button_choice, two_button_choice,
+    };
+    use crate::safety_dispatch::{rpc_safety_check_removal, rpc_safety_remove_tree};
 
     /// Every shell source file EXCEPT the pre-existing sibling modules, so the source-text tests
     /// below see the whole `main.rs` that used to be one file. A negative (absence/count) assertion
@@ -2249,14 +2240,11 @@ mod tests {
         "reset_native.rs",
         "relay_commands.rs",
         "runner_misc_native.rs",
-        "rust_dispatch.rs",
         "safety_dispatch.rs",
         "safety_native.rs",
         "depot_dispatch.rs",
-        "scan_dispatch.rs",
         "settings_native.rs",
         "steambridge_dispatch.rs",
-        "steamfiles_dispatch.rs",
         "steaminstall_dispatch.rs",
         "steamlaunch_dispatch.rs",
         "steamlib_dispatch.rs",
@@ -2267,7 +2255,6 @@ mod tests {
         "steampoll_dispatch.rs",
         "steamsvc_dispatch.rs",
         "store_boot.rs",
-        "store_dispatch.rs",
         "store_embed_native.rs",
         "store_native.rs",
         "store_policy.rs",
@@ -2375,14 +2362,11 @@ mod tests {
         include_str!("reset_native.rs"),
         include_str!("relay_commands.rs"),
         include_str!("runner_misc_native.rs"),
-        include_str!("rust_dispatch.rs"),
         include_str!("safety_dispatch.rs"),
         include_str!("safety_native.rs"),
         include_str!("depot_dispatch.rs"),
-        include_str!("scan_dispatch.rs"),
         include_str!("settings_native.rs"),
         include_str!("steambridge_dispatch.rs"),
-        include_str!("steamfiles_dispatch.rs"),
         include_str!("steaminstall_dispatch.rs"),
         include_str!("steamlaunch_dispatch.rs"),
         include_str!("steamlib_dispatch.rs"),
@@ -2393,7 +2377,6 @@ mod tests {
         include_str!("steampoll_dispatch.rs"),
         include_str!("steamsvc_dispatch.rs"),
         include_str!("store_boot.rs"),
-        include_str!("store_dispatch.rs"),
         include_str!("store_embed_native.rs"),
         include_str!("store_native.rs"),
         include_str!("store_policy.rs"),
@@ -3210,7 +3193,7 @@ mod tests {
     /// service and account names below, and every stored credential survives an upgrade only if
     /// they never change: a rename is a silent sign-out and a fresh Keychain prompt (SC3). The
     /// store work of Phase 85 moves the account configs to the Rust owner but leaves the secrets
-    /// behind `keyring_dispatch` (`rpc_keyring_get/set/delete` resolve through exactly
+    /// behind `keyring_dispatch` (the keyring access resolves through exactly
     /// `KEYRING_SERVICE` and `keyring_account`), so this pins those names as literals rather than
     /// against the constants they come from.
     ///
@@ -3321,49 +3304,6 @@ mod tests {
         let set = KeyringSetArgs::from_args(&[json!("a-secret"), json!("humble-csrf")]).unwrap();
         assert_eq!(set.secret, "a-secret");
         assert_eq!(set.slot.as_deref(), Some("humble-csrf"));
-    }
-
-    // ---- KEYRING_READ_TIMEOUT vs RUST_INVOKE_TIMEOUT_MS ordering invariant (Phase 34.5 gap
-    // cycle 4 plan 35, Routing item 3, T-34.5-C4-33) ----
-    //
-    // `KEYRING_READ_TIMEOUT` (this file) and `RUST_INVOKE_TIMEOUT_MS` (60_000ms,
-    // `src/backend/sidecar/sidecarRpc.ts`) carry an ordering invariant that lives in two
-    // independently-editable files in two languages: the Rust bound must stay strictly UNDER the
-    // TS bound, with round-trip headroom, or a slow keyring read stops being reported as the
-    // specific, named `keyring:timeout` and starts being reported as an opaque transport timeout
-    // by the sidecar's outer layer instead. This assertion pins that invariant on the Rust side so
-    // a future edit to `KEYRING_READ_TIMEOUT` that reorders the two bounds fails loudly here,
-    // rather than silently at 2am in a live login flow. The TS side pins the same invariant
-    // independently by parsing this constant out of this file (see
-    // `src/backend/sidecar/__tests__/keyringTokenStore.test.ts`).
-    #[test]
-    fn keyring_read_timeout_stays_strictly_under_the_sidecar_invoke_bound_with_round_trip_headroom()
-    {
-        // Mirrors sidecarRpc.ts's RUST_INVOKE_TIMEOUT_MS (60_000ms) verbatim -- this is the outer
-        // bound KEYRING_READ_TIMEOUT must stay under. Margin is 10s round-trip headroom, leaving
-        // KEYRING_READ_TIMEOUT (45s) 5s of additional slack below the strict 50s ceiling this
-        // assertion enforces.
-        const RUST_INVOKE_TIMEOUT: Duration = Duration::from_secs(60);
-        const ROUND_TRIP_MARGIN: Duration = Duration::from_secs(10);
-        // Message built via `concat!` of single-line literal fragments (each individually
-        // quote-balanced) rather than a backslash-continued multi-line literal -- the latter
-        // trips longRunningChannels.test.ts's per-line WR-08 quote-balance stripper guard, which
-        // counts `"` occurrences on each SOURCE line independently and cannot see that a
-        // continuation resolves the count across lines.
-        assert!(
-            KEYRING_READ_TIMEOUT < RUST_INVOKE_TIMEOUT - ROUND_TRIP_MARGIN,
-            concat!(
-                "KEYRING_READ_TIMEOUT ({read:?}) must stay strictly under ",
-                "RUST_INVOKE_TIMEOUT_MS (src/backend/sidecar/sidecarRpc.ts, currently ",
-                "{invoke:?}) minus a {margin:?} round-trip margin, or ",
-                "a slow keyring read stops being reported as the specific keyring:timeout and ",
-                "starts being reported as an opaque transport timeout by the sidecar's outer ",
-                "layer instead"
-            ),
-            read = KEYRING_READ_TIMEOUT,
-            invoke = RUST_INVOKE_TIMEOUT,
-            margin = ROUND_TRIP_MARGIN
-        );
     }
 
     // ---- keyring_available's non-prompting reachability probe (quick-260905-l8g) ----
