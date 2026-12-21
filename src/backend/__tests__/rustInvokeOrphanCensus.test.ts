@@ -62,6 +62,13 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_STEAM_WINDOW_RAISE'
     ]
   ),
+  // 98.4 review IN-03 (2026-12-21): the TypeScript members that sent these two could no longer run (nothing hid the window from
+  // the sidecar any more) and were deleted; the arms go with the wire.
+  ...owned(
+    '98.5',
+    'no sender since the 98.4 link and launch ports: the shell hides and raises the window itself, and removing the sidecar (98.5) ends the rustInvoke wire',
+    ['RUST_MAIN_WINDOW_HIDE', 'RUST_MAIN_WINDOW_RAISE']
+  ),
   // 98.4-12 (2026-12-21): the thirty-one wires 98.4's cutovers orphaned (the quit reads, the router and launcher calls, the
   // `frontendReady` pair, the login-window seam and the boot steps) are retired, so no entry names 98.4 any more. An op that a
   // native caller still runs in process stays a plain function; only the wire went.

@@ -320,24 +320,19 @@ export const RUST_APP_HIDE = 'app_hide' as const
 
 /**
  * Rust-side channel name: bring the main GameLib window to the front
- * (`unminimize()` + `show()` + `set_focus()`). Backs `platform/index.ts`'s
- * `app.raiseMainWindow()`, called before a bridge-notice dialog so a failure
- * that happens while a game is in front is not rendered into a hidden window.
- * Callers: the bridge notice, and `app.raiseMainWindowIfHiddenByGameLib()` (quick
- * 261108-kpc), which every dialog path runs first so a dialog is never rendered into a window
- * GameLib itself hid for a launch. On macOS the
- * arm also requests Critical user attention as a fallback (Dock bounce) when
- * activation is declined with a game frontmost.
- * Takes no args; resolves null. Never called for unrelated dialogs.
+ * (`unminimize()` + `show()` + `set_focus()`). On macOS the arm also requests Critical user
+ * attention as a fallback (Dock bounce) when activation is declined with a game frontmost.
+ * Takes no args; resolves null. The sidecar no longer sends it (98.4): the shell raises the
+ * window itself before its own dialogs. It goes with the sidecar transport in 98.5.
  */
 export const RUST_MAIN_WINDOW_RAISE = 'main_window_raise' as const
 
 /**
  * Rust-side channel name: hide GameLib for a game launch (quick 261108-kpc). macOS uses
  * `AppHandle::hide()` (Cmd+H semantics; a Dock click restores it), other platforms hide the
- * main window (tray Show / relaunch restores it). Callers: the launch-time hide in
- * `protocol.ts`, `launcher.ts` and `steamFlowRegistration.ts`, via `app.hideMainWindow()`.
- * Takes no args; resolves null.
+ * main window (tray Show / relaunch restores it). Takes no args; resolves null. The sidecar no
+ * longer sends it (98.4): links and launches are the shell's. It goes with the sidecar
+ * transport in 98.5.
  */
 export const RUST_MAIN_WINDOW_HIDE = 'main_window_hide' as const
 

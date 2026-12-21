@@ -3,19 +3,10 @@ import type { RequestRustInvoke } from '../index'
 import { RUST_DIALOG_MESSAGE } from 'common/types/sidecarTransport'
 
 function build(invoke: jest.Mock) {
-  const order: string[] = []
-  const raise = jest.fn(() => order.push('raise'))
-  const wrapped = jest.fn((...args: unknown[]) => {
-    order.push('invoke')
-    return invoke(...args)
-  })
   return {
-    order,
-    raise,
-    invoke: wrapped,
+    invoke,
     dialogs: createDialogs({
-      requestRustInvoke: wrapped as unknown as RequestRustInvoke,
-      raiseMainWindowIfHiddenByGameLib: raise
+      requestRustInvoke: invoke as unknown as RequestRustInvoke
     })
   }
 }
@@ -29,10 +20,9 @@ afterEach(() => warn.mockRestore())
 const reject = () => jest.fn(() => Promise.reject(new Error('boom')))
 
 describe('showErrorBox', () => {
-  it('raises first, forwards an error-kind message', async () => {
+  it('forwards an error-kind message', async () => {
     const t = build(jest.fn(() => Promise.resolve(null)))
     await t.dialogs.showErrorBox('t', 'c')
-    expect(t.order).toEqual(['raise', 'invoke'])
     expect(t.invoke).toHaveBeenCalledWith(RUST_DIALOG_MESSAGE, [
       { message: 'c', title: 't', kind: 'error' }
     ])
@@ -46,13 +36,12 @@ describe('showErrorBox', () => {
 })
 
 describe('showMessageBox', () => {
-  it('raises first and returns the clicked index', async () => {
+  it('returns the clicked index', async () => {
     const t = build(jest.fn(() => Promise.resolve(1)))
     const result = await t.dialogs.showMessageBox({
       message: 'm',
       buttons: ['a', 'b']
     })
-    expect(t.order[0]).toBe('raise')
     expect(result).toEqual({ response: 1, checkboxChecked: false })
   })
 

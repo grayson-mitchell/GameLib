@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/dialog/__tests__/dialogRaisesHiddenWindow.test.ts": 1
-  }
-}

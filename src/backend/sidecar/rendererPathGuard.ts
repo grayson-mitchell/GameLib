@@ -35,10 +35,12 @@
  * inside. `resolveContainedPath` took that rule in quick 261204-7jd, with its
  * Rust owner gamelib-depot `is_contained`; this module followed in quick
  * 261204-9n7. Between the two it refused more than this claim said.
- * Its production call site is `protocol.ts`'s deep-link launch, which
- * contains a link-supplied `altExe` to the game's own install path
- * (`showConfigFileInFolder`, once the other, is Rust's; `runWineCommandForGame`
- * uses `assertCommandParts`, not this primitive).
+ * It has no production caller left: the deep-link launch that contained a
+ * link-supplied `altExe` to the game's install path, and
+ * `showConfigFileInFolder`, are Rust's (`gamelib_app::files::contained_path`);
+ * `runWineCommandForGame` uses `assertCommandParts`, not this primitive. It
+ * stays as the oracle those Rust containment goldens were recorded from
+ * (`testUtils/filesOracle`, 98-08).
  * The design question that once named it as a
  * future consumer ("what containment root is correct for a Wine prefix")
  * has been closed and answered NO-GATE-HERE — the identical setting is
@@ -75,8 +77,7 @@ export class PathShapeError extends Error {}
  * containment check if normalization ran after (or never).
  *
  * `context` is a caller-supplied label (e.g. `'protocol altExe'`) surfaced in
- * the thrown error message so a rejection is distinguishable in logs across
- * the three call sites this module guards.
+ * the thrown error message so a rejection says what was refused.
  *
  * Returns the resolved destination path on success -- callers use this
  * return value (not merely the absence of a throw) as the path they act on.

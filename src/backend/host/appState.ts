@@ -1,7 +1,7 @@
 /**
- * App lifecycle, main-window visibility and wake locks (D-66.3-01; the clipboard write left with the retired `clipboard_write_text` channel, 98-13). Every
- * former module variable of `backend/platform` (relaunch-in-flight, hidden-by-GameLib, the
- * in-app dialog raise count, the wake-lock id counter and map) is a closure field of one
+ * App lifecycle and wake locks (D-66.3-01; the clipboard write left with the retired `clipboard_write_text` channel, 98-13; the
+ * main-window hide and raise left with the link and launch ports, 98.4: the shell owns the hidden-by-GameLib mark). Every
+ * former module variable of `backend/platform` (relaunch-in-flight, the wake-lock id counter and map) is a closure field of one
  * `createAppState` instance. Every method is total (never throws; failures are logged).
  *
  * Relaunch-vs-quit race guard (Phase 34.3 Plan 05, D-06): under Tauri `app.restart()` does
@@ -19,8 +19,6 @@ import {
   RUST_APP_EXIT,
   RUST_APP_HIDE,
   RUST_APP_RELAUNCH,
-  RUST_MAIN_WINDOW_HIDE,
-  RUST_MAIN_WINDOW_RAISE,
   RUST_WAKE_LOCK_START,
   RUST_WAKE_LOCK_STOP
 } from 'common/types/sidecarTransport'
@@ -32,15 +30,6 @@ export interface AppState {
   relaunch(): void
   /** Hides the whole app (macOS); not the launch-time main-window hide. */
   hide(): void
-  /** Unminimize + show + focus the real window; clears the hidden-by-GameLib mark. */
-  raiseMainWindow(): void
-  /** Hides GameLib for a game launch and remembers that GameLib did it. */
-  hideMainWindow(): void
-  /** Re-shows the window only if GameLib itself hid it for a launch. */
-  raiseMainWindowIfHiddenByGameLib(): void
-  /** As above, for the in-app (renderer) dialog path; also counts the raise. */
-  raiseMainWindowForInAppDialog(): void
-  inAppDialogRaiseCount(): number
   wakeLock: {
     start(type: string): number
     stop(id: number): void
@@ -56,11 +45,6 @@ export function createAppState(deps: {
 }): AppState {
   const { requestRustInvoke } = deps
   let relaunchInFlight = false
-  // The sidecar cannot observe real window visibility, so this is the only record.
-  let mainWindowHiddenByGameLib = false
-  // Times an in-app dialog re-showed a window GameLib hid for a launch. An in-app dialog stays
-  // on screen, so a `--no-gui` link launch that ended with one must keep GameLib open.
-  let inAppDialogRaises = 0
   // Ids start at 1, never 0: launcher.ts's re-entry guard is `if (!powerDisplayId)`.
   let nextWakeLockId = 1
   // JS id -> the Rust assertion id; `null` while start is still in flight. A rejected start
@@ -115,25 +99,6 @@ export function createAppState(deps: {
     // No relaunch suppression: hiding a window is not teardown and cannot win the race.
     hide() {
       forward('hide', RUST_APP_HIDE, [])
-    },
-    raiseMainWindow() {
-      mainWindowHiddenByGameLib = false
-      forward('raiseMainWindow', RUST_MAIN_WINDOW_RAISE, [])
-    },
-    hideMainWindow() {
-      mainWindowHiddenByGameLib = true
-      forward('hideMainWindow', RUST_MAIN_WINDOW_HIDE, [])
-    },
-    raiseMainWindowIfHiddenByGameLib() {
-      if (!mainWindowHiddenByGameLib) return
-      state.raiseMainWindow()
-    },
-    raiseMainWindowForInAppDialog() {
-      if (mainWindowHiddenByGameLib) inAppDialogRaises++
-      state.raiseMainWindowIfHiddenByGameLib()
-    },
-    inAppDialogRaiseCount() {
-      return inAppDialogRaises
     },
     wakeLock: {
       // Real Electron's powerSaveBlocker.start() is SYNCHRONOUS and callers store the number

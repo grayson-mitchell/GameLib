@@ -26,11 +26,9 @@ const reason = (error: unknown): string =>
 
 export function createDialogs(deps: {
   requestRustInvoke: RequestRustInvoke
-  raiseMainWindowIfHiddenByGameLib: () => void
 }): Dialogs {
   return {
     async showErrorBox(title, content) {
-      deps.raiseMainWindowIfHiddenByGameLib()
       try {
         await deps.requestRustInvoke(RUST_DIALOG_MESSAGE, [
           { message: content, title, kind: 'error' }
@@ -44,7 +42,6 @@ export function createDialogs(deps: {
       }
     },
     async showMessageBox(options) {
-      deps.raiseMainWindowIfHiddenByGameLib()
       const safeIndex = options?.cancelId ?? (options?.buttons?.length ?? 1) - 1
       // Electron renders `detail` as a secondary line under the message; the Rust
       // `dialog_message` arm reads only `message`, so `detail` is folded into it here. Dropping

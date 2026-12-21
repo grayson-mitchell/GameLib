@@ -3,9 +3,6 @@ import type { RequestRustInvoke } from '../index'
 import {
   RUST_APP_EXIT,
   RUST_APP_RELAUNCH,
-  RUST_INVOKE_CHANNELS,
-  RUST_MAIN_WINDOW_HIDE,
-  RUST_MAIN_WINDOW_RAISE,
   RUST_WAKE_LOCK_START,
   RUST_WAKE_LOCK_STOP
 } from 'common/types/sidecarTransport'
@@ -26,78 +23,6 @@ function build(
   })
   return { invoke, state, channels: () => invoke.mock.calls.map((c) => c[0]) }
 }
-
-describe('main-window visibility', () => {
-  it('hideMainWindow invokes RUST_MAIN_WINDOW_HIDE once with no args', async () => {
-    const t = build()
-    t.state.hideMainWindow()
-    await flush()
-    expect(t.invoke.mock.calls).toEqual([[RUST_MAIN_WINDOW_HIDE, []]])
-  })
-
-  it('RUST_MAIN_WINDOW_HIDE is on the invoke allowlist', () => {
-    expect(
-      (RUST_INVOKE_CHANNELS as readonly string[]).includes(
-        RUST_MAIN_WINDOW_HIDE
-      )
-    ).toBe(true)
-  })
-
-  it('a rejected hide only warns and never throws', async () => {
-    const t = build(() => Promise.reject(new Error('boom')))
-    expect(() => t.state.hideMainWindow()).not.toThrow()
-    await flush()
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(String(warn.mock.calls[0]?.[0])).toContain(RUST_MAIN_WINDOW_HIDE)
-  })
-
-  it('raiseMainWindowIfHiddenByGameLib is a no-op when GameLib did not hide', async () => {
-    const t = build()
-    t.state.raiseMainWindowIfHiddenByGameLib()
-    await flush()
-    expect(t.invoke).not.toHaveBeenCalled()
-  })
-
-  it('raises once after a hide, then is a no-op', async () => {
-    const t = build()
-    t.state.hideMainWindow()
-    t.invoke.mockClear()
-    t.state.raiseMainWindowIfHiddenByGameLib()
-    t.state.raiseMainWindowIfHiddenByGameLib()
-    await flush()
-    expect(t.channels()).toEqual([RUST_MAIN_WINDOW_RAISE])
-  })
-
-  it('raiseMainWindowForInAppDialog counts only a raise of a GameLib-hidden window', async () => {
-    const t = build()
-    t.state.raiseMainWindowForInAppDialog()
-    expect(t.state.inAppDialogRaiseCount()).toBe(0)
-    t.state.hideMainWindow()
-    t.state.raiseMainWindowForInAppDialog()
-    t.state.raiseMainWindowForInAppDialog()
-    await flush()
-    expect(t.state.inAppDialogRaiseCount()).toBe(1)
-  })
-
-  it('an explicit raiseMainWindow clears the mark', async () => {
-    const t = build()
-    t.state.hideMainWindow()
-    t.state.raiseMainWindow()
-    t.invoke.mockClear()
-    t.state.raiseMainWindowIfHiddenByGameLib()
-    await flush()
-    expect(t.invoke).not.toHaveBeenCalled()
-  })
-
-  it('two instances never share state', async () => {
-    const a = build()
-    const b = build()
-    a.state.hideMainWindow()
-    b.state.raiseMainWindowIfHiddenByGameLib()
-    await flush()
-    expect(b.invoke).not.toHaveBeenCalled()
-  })
-})
 
 describe('relaunch single-flight', () => {
   it('suppresses quit and exit while a relaunch is in flight', async () => {

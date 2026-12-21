@@ -51,7 +51,6 @@ describe('D-15/T-34.5-30 dialog safety pin — showDialogBoxModalAuto never prop
       expect(() =>
         isolatedShowDialogBoxModalAuto(
           {
-            appState: createTestHostServices().appState,
             dialogs: createTestHostServices().dialogs,
             sendFrontendMessage: jest.fn(() => {
               throw new Error(

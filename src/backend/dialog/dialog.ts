@@ -2,7 +2,6 @@ import { LogPrefix, logInfo, logWarning } from 'backend/logger'
 import type { IpcMainInvokeEvent } from 'common/types/hostTypes'
 import { ButtonOptions, DialogType } from 'common/types'
 import type { SendFrontendMessage } from '../host/frontendMessage'
-import type { AppState } from '../host/appState'
 import type { Dialogs } from '../host/dialogs'
 import type { Notifications } from '../host/notifications'
 import { isSteamDeckGameMode } from 'backend/constants/environment'
@@ -38,9 +37,8 @@ import { RUST_NOTIFICATION_AUTH_DENIED_PREFIX } from 'common/types/sidecarTransp
 // fallback below runs instead). true is NOT proof of display: in the sidecar the stub window never
 // reports destroyed, so the frame is forwarded with no acknowledgement that DialogHandler was
 // subscribed, and the renderer holds one dialog at a time, so a later showDialog can replace it.
-/** The host slices the in-app dialog path needs (D-66.3-02): raise the window, native fallback. */
+/** The host slices the in-app dialog path needs (D-66.3-02): the native fallback. */
 export interface DialogBoxDeps {
-  appState: Pick<AppState, 'raiseMainWindowForInAppDialog'>
   dialogs: Pick<Dialogs, 'showErrorBox' | 'showMessageBox'>
   sendFrontendMessage: SendFrontendMessage
 }
@@ -62,13 +60,6 @@ function showDialogBoxModalAuto(
     ackId?: string
   }
 ): boolean {
-  // Re-show a window GameLib itself hid for a game launch (quick 261108-kpc) so the dialog is
-  // never rendered into a hidden window. Scope is deliberate: the sidecar cannot observe real
-  // window visibility (fakeWindow.isVisible is a stub), and an unconditional raise would steal
-  // focus from a running game and Dock-bounce (Critical attention) for every background dialog.
-  // A window the user hid (tray / startInTray) is out of scope and unchanged. notify() is
-  // untouched (OS notifications are visible regardless).
-  deps.appState.raiseMainWindowForInAppDialog()
   if (props.event) {
     props.event.sender.send(
       'showDialog',

@@ -58,9 +58,7 @@ export function createHostServices(deps: HostServicesDeps): HostServices {
       requestRustInvoke: deps.requestRustInvoke
     }),
     dialogs: createDialogs({
-      requestRustInvoke: deps.requestRustInvoke,
-      raiseMainWindowIfHiddenByGameLib: () =>
-        appState.raiseMainWindowIfHiddenByGameLib()
+      requestRustInvoke: deps.requestRustInvoke
     }),
     notifications: createNotifications({
       requestRustInvoke: deps.requestRustInvoke
