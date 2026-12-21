@@ -60,8 +60,7 @@
  */
 
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
-import { defined } from 'backend/testUtils/indexed'
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 
@@ -248,7 +247,6 @@ import type { IpcRegistry } from '../ipcRegistry'
 import type * as loggerModuleType from '../../logger'
 import type * as protocolModule from '../../protocol'
 import {
-  RUST_APP_EXIT,
   RUST_DIALOG_MESSAGE,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_DOWNLOADS_IS_RUNNING,
@@ -335,12 +333,9 @@ function directDeps(stores: unknown = {}, sendFrontendMessage = jest.fn()) {
       setSetting: (...args: unknown[]) =>
         scopedConfigFactory().setSetting(...args)
     },
-    quit: { handleExit: jest.fn().mockResolvedValue(undefined) },
     stores: stores as never,
     // A fresh instance per direct registration, as a fresh module registry gave before 66.4-16.
     appShell: createAppShellState(),
-    // The boot's store mirrors (85-11): nothing waiting, so the quit flush resolves at once.
-    storeMirrors: { flushStores: jest.fn().mockResolvedValue(undefined) },
     appRuntime
   }
 }
@@ -475,181 +470,13 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
 
   // 98.1-09: `changeLanguage` is a native `settings` send of the Rust router (`settings_native.rs`).
 
-  it('REQ-34.1-05 quit (send) reaches handleExit() -> app.exit() -> the existing app_exit rustInvoke arm', async () => {
-    const { input } = boot()
-    writeSend(input, 'quit-1', 'quit', [])
+  // Phase 98.4 (98.4-06): `quit` is a native `app-shell` send of the Rust router; its cases (the prompt, the exit, the failed dialog)
+  // are Rust tests in `quit_native.rs` and `native_router.rs`, and the sidecar registers no listener for it.
+  it('98.4-06: the sidecar registers no quit listener (the Rust quit path answers the renderer send)', async () => {
+    boot()
     await flush()
 
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_APP_EXIT, [])
-  })
-
-  it('54-13 quit (send) leaves the owed Mac Steam goonline to the shell exit hook and still reaches app_exit', async () => {
-    const { input } = boot()
-    writeSend(input, 'quit-owed-1', 'quit', [])
-    await flush()
-
-    // The Rust shell's exit hook (steamcm_dispatch.rs) pays the owed goonline: the sidecar has no
-    // restore of its own (79-39, 79-40).
-    expect(
-      mockRequestRustInvoke.mock.calls.some(
-        ([channel]) => channel === RUST_APP_EXIT
-      )
-    ).toBe(true)
-  })
-
-  it("quit (send) logs the '[GAMELIB_SIDECAR_SEND_HANDLER] quit' marker, the live gate's sidecar-side proof that the shell's frame landed (todo 2026-10-05 cmd-q-and-red-x)", async () => {
-    const logInfoSpy = jest.spyOn(loggerModule, 'logInfo')
-    try {
-      const { input } = boot()
-      writeSend(input, 'quit-marker-1', 'quit', [])
-      await flush()
-
-      expect(
-        logInfoSpy.mock.calls.some(
-          ([msg]) => msg === '[GAMELIB_SIDECAR_SEND_HANDLER] quit'
-        )
-      ).toBe(true)
-      // ... and it still reaches handleExit().
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_APP_EXIT, [])
-    } finally {
-      logInfoSpy.mockRestore()
-    }
-  })
-
-  it('85-11 quit (send) waits for the store flush (2 s budget) before it reaches handleExit()', async () => {
-    let release: () => void = () => {}
-    const flushStores = jest.fn(
-      () => new Promise<void>((resolve) => (release = resolve))
-    )
-    let handleExit: jest.Mock = jest.fn()
-    let quitListener: () => void = () => {}
-    inFreshRegistry(() => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require('../../logger').initHeadless()
-      const deps = { ...directDeps(), storeMirrors: { flushStores } }
-      handleExit = deps.quit.handleExit
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require('../appShellFlowRegistration').registerAppShellFlows(deps)
-      ;[quitListener] = directListeners().get('quit')
-    })
-
-    quitListener()
-    await flush()
-    expect(flushStores).toHaveBeenCalledTimes(1)
-    expect(flushStores).toHaveBeenCalledWith(2000)
-    // The shell has not answered yet: the exit is not asked for.
-    expect(handleExit).not.toHaveBeenCalled()
-
-    release()
-    await flush()
-    expect(handleExit).toHaveBeenCalledTimes(1)
-  })
-
-  // Quick task 260907-juv Layer A (quit tears down long-lived children before exit) is pinned
-  // by quitHandler.test.ts's runner-only order arrays; the real runner is not observable here.
-
-  // ── CR-04 (Phase 34.1 code review): the pending-operations quit confirm ───
-  //
-  // Registering `quit` made `handleExit()` sidecar-reachable for the first time, which
-  // invalidated the invariant `platformApi.showMessageBox`'s own comment block reasoned
-  // from. `handleExit` is the ONE caller in this codebase whose dialog sense is inverted
-  // (index 0 = safe "No", index 1 = destructive "Yes" -> kill legendary/gogdl/nile +
-  // abortAll + app.exit). These two tests pin the consequences.
-  describe('CR-04 quit with pending operations', () => {
-    let lockFile: string
-
-    beforeEach(() => {
-      lockFile = join(gamesConfigPath, 'lock')
-      mkdirSync(gamesConfigPath, { recursive: true })
-      writeFileSync(lockFile, '')
-    })
-
-    afterEach(() => {
-      if (existsSync(lockFile)) rmSync(lockFile)
-    })
-
-    // NOTE on what is (and is not) observable here: `platformApi.showMessageBox`
-    // deliberately does NOT forward `cancelId` into the Rust payload -- it consumes it
-    // locally as the `safeIndex` fail-safe default. So `cancelId: 0` cannot be asserted
-    // on the wire; the second test below asserts its BEHAVIOUR instead, which is the
-    // property that actually matters.
-    it("REQ-34.1-05/CR-04: the confirm dialog reaches Rust with NON-BLANK labels even though this suite's i18next has no t()", async () => {
-      const { input } = boot()
-      writeSend(input, 'quit-pending-1', 'quit', [])
-      await flush()
-
-      const dialogCall = mockRequestRustInvoke.mock.calls.find(
-        ([channel]) => channel === RUST_DIALOG_MESSAGE
-      )
-      expect(dialogCall).toBeDefined()
-      const options = defined(
-        (dialogCall?.[1] as Record<string, unknown>[])[0],
-        'dialog options'
-      )
-
-      // The real uninitialized i18next instance's `t(key, fallback)` returns `undefined`, the
-      // fallback argument NOT saving it.
-      // Either way the labels previously crossed the wire as JSON `null` and `main.rs`'s
-      // `.unwrap_or("")` rendered a blank message with two blank buttons -- on a dialog
-      // whose non-cancel branch kills in-flight downloads.
-      const buttons = options.buttons as string[]
-      expect(buttons).toEqual(['No', 'Yes'])
-      // The lock file is the only pending state here, so the download sentence is the whole message.
-      expect(options.message).toBe(
-        'A download is in progress. It will pick up where it left off next time. Quit anyway?'
-      )
-      for (const label of [...buttons, options.message, options.title]) {
-        expect(typeof label).toBe('string')
-        expect(String(label).length).toBeGreaterThan(0)
-      }
-    })
-
-    it('REQ-34.1-05/CR-04: a FAILING confirm dialog must NOT exit the app or kill in-flight downloads (fail-safe-to-decline)', async () => {
-      mockRequestRustInvoke.mockImplementation((channel: string) =>
-        channel === RUST_DIALOG_MESSAGE
-          ? Promise.reject(new Error('transport timeout'))
-          : Promise.resolve(undefined)
-      )
-
-      const { input } = boot()
-      writeSend(input, 'quit-pending-2', 'quit', [])
-      await flush()
-
-      // Proves the dialog branch was actually taken (pending operations present).
-      expect(
-        mockRequestRustInvoke.mock.calls.some(
-          ([channel]) => channel === RUST_DIALOG_MESSAGE
-        )
-      ).toBe(true)
-
-      // THE assertion, and the observable proof that `handleExit` declares
-      // `cancelId: 0`: with no cancelId the stub's positional fallback
-      // (`buttons.length - 1`) returns index 1 = "Yes" = the DESTRUCTIVE branch, so a
-      // wedged/timed-out dialog silently killed the user's in-flight install and quit
-      // the app. `response === 0` is handleExit's early-return, so NEITHER the abort
-      // fan-out NOR app_exit may be reached.
-      expect(mockedCallAllAbortControllers).not.toHaveBeenCalled()
-      expect(mockRequestRustInvoke).not.toHaveBeenCalledWith(RUST_APP_EXIT, [])
-    })
-
-    // Quick task 260907-juv (Gate A3): a cancelled quit must not tear down long-lived
-    // children. Reuses this describe block's lockFile fixture with the SUITE'S DEFAULT
-    // mock (mockRequestRustInvoke resolving `undefined` for every channel, un-overridden)
-    // -- per `platformApi.showMessageBox`'s own logic, `result === false` is false for an
-    // `undefined` resolution, so the safe/"No"/cancelled `response: 0` path is taken and
-    // `handleExit()` returns before reaching either the abort fan-out or the registry.
-    it('REQ-260907-juv A3: a cancelled quit (response === 0) does not pay the Mac Steam goonline', async () => {
-      const { input } = boot()
-      writeSend(input, 'quit-pending-3', 'quit', [])
-      await flush()
-
-      // Proves the dialog branch was actually taken (pending operations present).
-      expect(
-        mockRequestRustInvoke.mock.calls.some(
-          ([channel]) => channel === RUST_DIALOG_MESSAGE
-        )
-      ).toBe(true)
-    })
+    expect(listenerRegistry.get('quit')).toBeUndefined()
   })
 
   // Phase 98 (98-05): `openWebviewPage` is a native `app-shell` send of the Rust router (cases in `native_router.rs`).
@@ -1200,7 +1027,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
 
   it("REQ-34.1-05 zero new Rust arms: every requestRustInvoke channel used by this plan's flows is a member of the existing RUST_INVOKE_CHANNELS set", async () => {
     const { input } = boot()
-    writeSend(input, 'quit-guard', 'quit', [])
+    writeSend(input, 'ready-guard', 'frontendReady', [])
     await flush()
 
     expect(mockRequestRustInvoke.mock.calls.length).toBeGreaterThan(0)

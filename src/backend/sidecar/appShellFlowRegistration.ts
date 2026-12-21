@@ -28,8 +28,7 @@
  *       (`src-tauri/src/settings_native.rs`)
  *     - `dialogDisplayed` is NOT registered here: since Phase 98 (98-06) the Rust native router answers it in process (an `engine:` ack to
  *       the engine's handler, a `head:` ack to the Steam bridge's, any other dropped)
- *     - `quit` -> `backend/utils`'s `handleExit()` (`main.ts:680`), reaching
- *       `platformApi.app.exit()` -> the existing `app_exit` rustInvoke arm
+ *     - `quit` is NOT registered here: since 98.4-06 the Rust native router serves it (`src-tauri/src/quit_native.rs`)
  *     - `abort` is NOT registered here: since 98.2-04 the Rust native router serves it
  *       (`src-tauri/src/app_shell_native.rs`)
  *     - `setTitleBarOverlay` is deleted (Phase 98, 98-05, D-10): a logged no-op with no caller left
@@ -121,7 +120,6 @@ import { showDialogBoxModalAuto, type DialogBoxDeps } from '../dialog/dialog'
 import { detectVCRedist } from '../utils'
 import type { GlobalConfigSlice } from '../config'
 import { logInfo, logWarning, LogPrefix } from '../logger'
-import type { MirrorRegistry } from '../stores/mirrorCell'
 // Phase 35 plan 11: boot-time download-queue auto-resume, ported from
 // `main.ts:613` before that file is deleted at plan 35-14. See the
 // `frontendReady` handler below for the full contingency analysis.
@@ -168,16 +166,10 @@ export function createAppShellState(): AppShellState {
   }
 }
 
-/** How long `quit` waits for the shell to answer the store flush (85-11): the one budget for it. */
-const STORE_FLUSH_AT_QUIT_MS = 2000
-
 /** Narrow dependency slice for `registerAppShellFlows` (66.1, D-01). */
 export interface AppShellFlowDeps
   extends DialogBoxDeps, AppRuntimeSlice<'events' | 'protocol'> {
   dialogs: Pick<Dialogs, 'showErrorBox' | 'showMessageBox'>
-  /** The boot's store mirrors: `quit` waits for the shell to have applied their writes (85-11). */
-  storeMirrors: Pick<MirrorRegistry, 'flushStores'>
-  quit: Pick<QuitHandler, 'handleExit'>
   stores: Pick<Stores, 'kvs'>
   config: Pick<GlobalConfigSlice, 'getSettings'>
   ipc: Pick<IpcRegistry, 'handle' | 'on'>
@@ -225,19 +217,9 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
 
   // Phase 98 (98-06): `dialogDisplayed` is a native `app-shell` send of the Rust router (nativeChannels.json).
 
-  deps.ipc.on('quit', () => {
-    // Live-gate marker (todo 2026-10-05 cmd-q-and-red-x): proves the shell's routed quit frame
-    // landed in the sidecar, before handleExit() can block on the pending-operations confirm.
-    logSendHandlerReached('quit')
-    // Durability parity at quit (Phase 85): every store write the sidecar has sent is applied by
-    // the shell before the exit is asked for. `flushStores` never rejects and its deadline timer
-    // is unref'd, so a missing peer costs at most STORE_FLUSH_AT_QUIT_MS and never holds the
-    // sidecar open (sidecar exit contract).
-    deps.storeMirrors
-      .flushStores(STORE_FLUSH_AT_QUIT_MS)
-      .then(() => deps.quit.handleExit())
-      .catch((error) => logSendFailure('quit', error))
-  })
+  // Phase 98.4 (98.4-06): `quit` is a native `app-shell` send of the Rust router (nativeChannels.json): the in-app Quit button,
+  // console mode and Ctrl+Q run `quit_native`, the one quit path the OS gestures use. The store flush that preceded `handleExit`
+  // has no twin: `handle_exit` drains the stores after the sidecar stops.
 
   // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (the fixed URL, macOS only).
 

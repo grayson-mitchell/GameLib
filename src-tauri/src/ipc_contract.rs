@@ -942,6 +942,7 @@ pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "openWebviewPage",
     "openWinePrefixFAQ",
     "pauseCurrentDownload",
+    "quit",
     "relaunchApp",
     "removeFromDMQueue",
     "resetHeroic",

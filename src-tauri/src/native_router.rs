@@ -39,6 +39,7 @@ use crate::log_upload::{self, PasteClient};
 use crate::move_native;
 use crate::native_handlers;
 use crate::nile_native;
+use crate::quit_native;
 use crate::refresh_native;
 use crate::relay_commands::echo_channel;
 use crate::reset_native;
@@ -112,6 +113,12 @@ pub(crate) struct NativeCtx {
     /// The settings slice's queue, set once by [`NativeRouter`]: a settings read queues a barrier on it so
     /// it is answered after the writes sent before it (98.1-07). Empty until then.
     pub(crate) settings_queue: std::sync::OnceLock<SliceQueue>,
+    /// What the quit reads and ends (98.4-06): the `quit` send asks over these, so it needs no sidecar. Production is
+    /// `DispatchQuitReads`; a test hands a fake.
+    pub(crate) quit_reads: Arc<dyn quit_native::QuitReads>,
+    /// The one quit in flight. Production shares the process's flight with the OS gestures (`quit_native::flight`); a test
+    /// gets its own, so one test's accepted exit does not drop the next test's quit.
+    pub(crate) quit_flight: Arc<quit_native::QuitFlight>,
 }
 
 #[cfg(test)]
@@ -133,6 +140,8 @@ impl NativeCtx {
             store_reads: store_native::StoreReads { config: None },
             store_queue: Default::default(),
             settings_queue: Default::default(),
+            quit_reads: Arc::new(quit_native::IdleQuitReads),
+            quit_flight: Arc::new(quit_native::QuitFlight::new()),
         }
     }
 }
@@ -283,6 +292,9 @@ pub(crate) enum SendPayload {
     Unlock,
     /// `relaunchApp` (98-05): no argument; the `app-shell` slice worker restarts the app through the host's `AppOp::Relaunch`.
     Relaunch,
+    /// `quit` (98.4-06): no argument; the `app-shell` slice worker hands off to the Rust quit path, which asks and exits on a
+    /// thread of its own.
+    Quit,
     /// `resetHeroic` (98.2-24): no argument; the `app-shell` slice worker starts `reset_native`, which returns at once.
     Reset,
     /// `dialogDisplayed` (98-06): the ack id the renderer echoes once an in-app dialog is on screen, already length-checked; the
@@ -811,6 +823,7 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("relaunchApp", SendPayload::Relaunch) => {
             app_shell_native::run_relaunch_app(&ctx.host, crate::app_lifecycle::relaunch_latch())
         }
+        ("quit", SendPayload::Quit) => quit_native::run_quit_send(ctx),
         ("resetHeroic", SendPayload::Reset) => reset_native::reset_in_process(Arc::clone(ctx)),
         ("setSetting", SendPayload::SetSetting(request)) => {
             settings_native::run_set_setting(ctx, request)
@@ -1043,6 +1056,14 @@ impl NativeRouter {
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: app_shell_native::parse_relaunch_app,
+            },
+        );
+        // Phase 98.4 (98.4-06): the renderer's Quit button, console mode and Ctrl+Q; one quit path with the OS gestures.
+        send.insert(
+            "quit",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_quit,
             },
         );
         // Phase 98.2 (98.2-24): Reset GameLib, `reset_native` over temp-dir-tested `reset_with`. It deletes app data and
@@ -2046,11 +2067,11 @@ mod tests {
     fn the_router_does_not_claim_sidecar_channels() {
         let router = router();
         // Phase 98 (98-08): `pathExists` moved to the native router, so the sidecar-owned examples are `getLatestReleases` (an
-        // invoke) and `quit` (a send). (98-11: `getInstallInfo` was the invoke example until it went native too, and `kill` until
+        // invoke) and `frontendReady` (a send; `quit` until 98.4-06). (98-11: `getInstallInfo` was the invoke example until it went native too, and `kill` until
         // 98.3-10; 98.2-23: `clearCache` and, at 98.2-24, `resetHeroic` were the send one.)
         assert!(router.invoke_handler("getLatestReleases").is_none());
-        assert!(router.send_validator("quit").is_none());
-        assert!(router.route_send("quit", &[]).is_none());
+        assert!(router.send_validator("frontendReady").is_none());
+        assert!(router.route_send("frontendReady", &[]).is_none());
         assert!(router.invoke_handler("").is_none());
         assert!(router.invoke_handler("getHeroicVersion").is_some());
     }
@@ -2785,6 +2806,7 @@ mod tests {
         "lock",
         "unlock",
         "relaunchApp",
+        "quit",
         "dialogDisplayed",
         // Phase 98.2 (98.2-04): the renderer's cancel of a Wine or EOS overlay install.
         "abort",
@@ -2880,6 +2902,123 @@ mod tests {
         ] {
             assert_eq!(webview(&args), external(&args), "{args:?}");
         }
+    }
+
+    /// A host for the `quit` channel: answers the message box as told and records each operation in order.
+    struct QuitHost {
+        ops: Arc<Mutex<Vec<&'static str>>>,
+        answer: Value,
+    }
+
+    impl NativeHost for QuitHost {
+        fn open_url(&self, _url: String) {}
+
+        fn reveal_path(&self, _path: String) {}
+
+        fn app_call(&self, op: AppOp, _args: Vec<Value>) -> Result<Value, String> {
+            match op {
+                AppOp::DialogMessage => {
+                    self.ops.lock().unwrap().push("dialog");
+                    Ok(self.answer.clone())
+                }
+                AppOp::ExitApp => {
+                    self.ops.lock().unwrap().push("exit");
+                    Ok(Value::Null)
+                }
+                _ => Err("not faked".to_string()),
+            }
+        }
+    }
+
+    /// Reads that say a download is running, so the quit asks.
+    struct BusyReads;
+
+    impl quit_native::QuitReads for BusyReads {
+        fn downloads_running(&self) -> Result<Value, String> {
+            Ok(json!(true))
+        }
+        fn bridge_hosting(&self) -> Result<Value, String> {
+            Ok(json!(false))
+        }
+        fn games_running(&self) -> Result<Value, String> {
+            Ok(json!(false))
+        }
+        fn running_games(&self) -> Result<Value, String> {
+            Ok(json!([]))
+        }
+        fn game_title(&self, _runner: &str, _key: &str) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+        fn mark_quitting(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn kill_tracked(&self) -> Result<u32, String> {
+            Ok(0)
+        }
+    }
+
+    /// A router over `NativeCtx::for_tests` (no `SidecarState` anywhere) whose quit reads are `reads`.
+    fn quit_router(
+        answer: Value,
+        reads: Option<Arc<dyn quit_native::QuitReads>>,
+    ) -> (NativeRouter, Arc<Mutex<Vec<&'static str>>>) {
+        let ops = Arc::new(Mutex::new(Vec::new()));
+        let host = QuitHost {
+            ops: Arc::clone(&ops),
+            answer,
+        };
+        let mut ctx = NativeCtx::for_tests(Arc::new(host), None);
+        if let Some(reads) = reads {
+            ctx.quit_reads = reads;
+        }
+        (
+            NativeRouter::with_shutdown(Arc::new(ctx), Shutdown::new()),
+            ops,
+        )
+    }
+
+    /// Waits until `ops` holds `wanted` entries, then lets a stray extra one land; answers what it saw.
+    fn quit_ops_after(ops: &Arc<Mutex<Vec<&'static str>>>, wanted: usize) -> Vec<&'static str> {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while ops.lock().unwrap().len() < wanted && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        thread::sleep(Duration::from_millis(100));
+        ops.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn sidecar_absent_quit_channel_asks_and_exits() {
+        let (router, ops) = quit_router(json!(1), Some(Arc::new(BusyReads)));
+        assert_eq!(router.route_send("quit", &[]), Some(Ok(())));
+        assert_eq!(quit_ops_after(&ops, 2), vec!["dialog", "exit"]);
+    }
+
+    #[test]
+    fn sidecar_absent_quit_channel_stays_when_the_answer_is_no() {
+        let (router, ops) = quit_router(json!(0), Some(Arc::new(BusyReads)));
+        assert_eq!(router.route_send("quit", &[]), Some(Ok(())));
+        assert_eq!(quit_ops_after(&ops, 2), vec!["dialog"]);
+    }
+
+    #[test]
+    fn sidecar_absent_quit_channel_with_nothing_running_exits() {
+        let (router, ops) = quit_router(json!(1), None);
+        assert_eq!(router.route_send("quit", &[]), Some(Ok(())));
+        assert_eq!(quit_ops_after(&ops, 1), vec!["exit"]);
+    }
+
+    #[test]
+    fn a_quit_send_with_an_argument_is_refused_and_asks_nothing() {
+        let (router, ops) = quit_router(json!(1), Some(Arc::new(BusyReads)));
+        for args in [
+            vec![json!("x")],
+            vec![Value::Null],
+            vec![json!("x"), json!("y")],
+        ] {
+            assert_eq!(router.route_send("quit", &args), Some(Ok(())));
+        }
+        assert!(quit_ops_after(&ops, 1).is_empty());
     }
 
     #[test]

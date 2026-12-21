@@ -1631,6 +1631,14 @@
       "valid": [[]],
       "invalid": [["x"], [null], ["x", "y"]]
     },
+    "quit": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
     "relaunchApp": {
       "kind": "send",
       "slice": "app-shell",

@@ -659,6 +659,8 @@ mod tests {
             store_reads: NativeCtx::for_tests(Arc::new(NoHost), None).store_reads,
             store_queue: Default::default(),
             settings_queue: Default::default(),
+            quit_reads: Arc::new(crate::quit_native::IdleQuitReads),
+            quit_flight: Arc::new(crate::quit_native::QuitFlight::new()),
         });
         Rig {
             _home: home,

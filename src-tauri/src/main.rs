@@ -2087,6 +2087,9 @@ fn run_setup(
         },
         store_queue: Default::default(),
         settings_queue: Default::default(),
+        // 98.4-06: the renderer's `quit` asks over the same in-process reads and the same one flight as the OS gestures.
+        quit_reads: Arc::new(quit_native::DispatchQuitReads),
+        quit_flight: Arc::clone(quit_native::flight()),
     });
     // 98.2-10: an uninstall asked from inside this process waits on the same settings queue as the renderer's channels.
     uninstall_native::install(Arc::clone(&native_ctx));
