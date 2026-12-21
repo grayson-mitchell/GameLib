@@ -184,7 +184,7 @@ export interface AppShellFlowDeps
 }
 
 /**
- * Registers the app-shell channels, 3 invoke and 1 send (4; `quit` and `processShortcut` are gone, 98.4-06). Called once from
+ * Registers the app-shell channels, 3 invoke and 1 send (4; `quit` is native and the hotkey send is deleted, 98.4-06). Called once from
  * `handlers.ts` — this
  * module owns no side effects at import time beyond the imports above; the
  * caller decides when registration onto the handler registry happens.

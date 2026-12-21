@@ -1,7 +1,7 @@
 /**
  * The app's keyboard shortcuts, served in the renderer (98.4-06).
  *
- * Before this the keys went to the sidecar as `processShortcut`, which either quit or pushed `openScreen` straight back. Both
+ * Before this the keys went to the sidecar as a send, which either quit or pushed `openScreen` straight back. Both
  * answers are the renderer's own now: a navigation key calls the navigator `NavShell` registered, and Quit sends the same native
  * `quit` the Quit button sends, so it runs the one Rust quit path.
  *

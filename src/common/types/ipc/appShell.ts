@@ -28,7 +28,7 @@ import {
 const noArgs = z.tuple([])
 
 export const appShellSyncArgs = {
-  // Phase 98.4 (98.4-06): `processShortcut` (the ctrl+q/k/j/l hotkey) is deleted; the renderer serves the keys (`shortcuts.ts`).
+  // Phase 98.4 (98.4-06): the ctrl+q/k/j/l hotkey send is deleted; the renderer serves the keys (`shortcuts.ts`).
   // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router
   // (nativeChannels.json); so is `dialogDisplayed` (98-06).
   frontendReady: noArgs
