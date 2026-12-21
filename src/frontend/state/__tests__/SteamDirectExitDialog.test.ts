@@ -32,10 +32,11 @@ describe('the early-exit dialog store (90.5 D-07)', () => {
     expect(useSteamRequestNotice.getState().latest).toBeNull()
   })
 
-  it('an offer-setting-off push for the same game switches the open dialog', () => {
+  it('a second offer-play for the same game with a higher seq replaces the open one', () => {
     send(make())
-    send(make({ kind: 'direct-launch-exit-offer-setting-off', seq: 6 }))
-    expect(dialog().open?.kind).toBe('direct-launch-exit-offer-setting-off')
+    send(make({ seq: 6, title: 'Renamed' }))
+    expect(dialog().open?.seq).toBe(6)
+    expect(dialog().open?.title).toBe('Renamed')
     expect(useSteamRequestNotice.getState().latest).toBeNull()
   })
 

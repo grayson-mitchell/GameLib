@@ -83,16 +83,16 @@ describe('SteamRequestNotice store', () => {
 
   // 90.5 D-08: the early-exit dialog's kinds never reach the toast slot.
   describe('early-exit dialog kinds', () => {
-    it.each([
-      'direct-launch-exit-offer-play',
-      'direct-launch-exit-offer-setting-off'
-    ] as const)('%s opens the dialog and leaves the toast empty', (kind) => {
-      send(make({ kind, seq: 3 }))
-      expect(useSteamRequestNotice.getState().latest).toBeNull()
-      expect(useSteamDirectExitDialog.getState().open).toEqual(
-        make({ kind, seq: 3 })
-      )
-    })
+    it.each(['direct-launch-exit-offer-play'] as const)(
+      '%s opens the dialog and leaves the toast empty',
+      (kind) => {
+        send(make({ kind, seq: 3 }))
+        expect(useSteamRequestNotice.getState().latest).toBeNull()
+        expect(useSteamDirectExitDialog.getState().open).toEqual(
+          make({ kind, seq: 3 })
+        )
+      }
+    )
 
     it('direct-launch-exit-retract closes the dialog for the open game only', () => {
       send(make({ kind: 'direct-launch-exit-offer-play', seq: 3 }))

@@ -242,13 +242,13 @@ export interface SteamRequestToastNoticePayload extends Omit<
 }
 
 /**
- * 90.5 D-07: the early-exit dialog's kinds, pushed on `steamRequestNotice` but never shown as a
- * toast (D-08). offer-play opens the Play with Steam dialog, offer-setting-off switches it to the
- * Turn off variant, retract closes it for that game.
+ * 90.5 D-12 case (b): the early-exit dialog's kinds, pushed on `steamRequestNotice` but never
+ * shown as a toast (D-08). offer-play opens the Play with Steam dialog (the game quit and nothing
+ * came back), retract closes it for that game when the game was taken over. Steam taking the
+ * launch over is a toast notice (case (a)), not a dialog kind.
  */
 export type SteamDirectExitDialogKind =
   | 'direct-launch-exit-offer-play'
-  | 'direct-launch-exit-offer-setting-off'
   | 'direct-launch-exit-retract'
 
 export type SteamRequestNoticeToastKind =
