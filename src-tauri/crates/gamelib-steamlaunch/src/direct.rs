@@ -71,6 +71,7 @@ use serde_json::{json, Map, Value};
 
 use crate::macho::{self, Links, Runnable};
 use crate::ports::{GameStarted, LaunchCtx, LaunchStoreName, SpawnClass};
+use crate::steam_log;
 use crate::stop::{GAME_STATUS_UPDATE, STEAM_DIRECT_TRACK_RUNNER};
 use crate::watch::{self, FollowKind, Handoff, LauncherRoot, WatchHost, WatchOptions, WatchStatus};
 
@@ -1426,6 +1427,8 @@ pub fn launch_mac_native_without_steam(
     // The leader's start stamp, set once it started and read by the exit callback after the gate.
     let leader_stamp: Arc<Mutex<Option<u64>>> = Arc::new(Mutex::new(None));
     let spawned_at = ctx.clock.now_ms();
+    // The mark on Steam's game log (macOS): only lines Steam appends after this launch can count (D-11).
+    let claim_log = steam_log::begin(ctx.files.as_ref(), &ctx.paths.home, ctx.platform, app_id);
     let on_exit: OnDirectExit = {
         let ctx = ctx.clone();
         let host = Arc::clone(host);
@@ -1471,7 +1474,10 @@ pub fn launch_mac_native_without_steam(
             // took the launch over, and the follow picks the grace or, for a declared launcher, the window
             // (D-10).
             let defer_notice = early;
-            let mut handoff = Handoff::default();
+            let mut handoff = Handoff {
+                claim_log,
+                ..Handoff::default()
+            };
             if let Some(found) = launcher {
                 handoff.launcher = Some(found);
                 handoff.after_stamp = stamp;
