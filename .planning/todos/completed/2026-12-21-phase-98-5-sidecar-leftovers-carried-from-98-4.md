@@ -45,3 +45,9 @@ Checked against the tree at 98.5-11 (2026-12-22):
 
 The 98.4 live checks are `98.4-UAT.md` (21 items, all `[pending]`), run at the 98.5 gate with the 98.0 to 98.3 ones (D-11).
 `sidecar_absent_proof.rs` holds the sidecar-absent claim for links, quit, sign-in capture and boot until then.
+
+## Closed
+
+Closed 2026-12-22 by 98.5-12. Resolved by 98.5-02 (Rust dispatch arms), 98.5-09 (TS subjects, mirrors and sidecar boot),
+98.5-10 (the `RUST_` contract) and 98.5-11 (schedule tests and ratchets). The 98.4 live checks are not closed by this:
+they stay in `98.4-UAT.md` for the 98.5 gate.

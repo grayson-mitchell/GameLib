@@ -39,3 +39,25 @@
   removed their generated-contract items (the gog and nile decoders moved beside their dispatch). Phase 99.
 - **Argument decoders with no sender.** The decoders moved in 98.5-10 still decode JSON built in process. Some have
   members no caller reads (`#[allow(dead_code)]`). Phase 99 can replace them with typed arguments.
+
+## From 98.5-12, packaged build and launch smoke
+
+- **Launch smoke skipped: Keychain prompt.** The release package reads the real Keychain (no dev vault), and a
+  `SecurityAgent` process appeared while the parked app was up. Nobody was at the Mac, so the prompt was not answered and
+  the app was ended with SIGTERM. The normal quit and the 5 s exit budget are unproved. Owner: the 98.5 live gate
+  (98.5-14 / 98.5-15). The process list taken before the stop showed one child of the shell, its own reaper, and no
+  `node` or `gamelib-sidecar`.
+- The release-profile warning recorded under 98.5-05 (`unused import: devtools::*`) also shows in the packaged build.
+
+## From 98.5-12, whole-suite run
+
+- **One red, load-sensitive, pre-existing.** `gamelib-steambridge --test golden_launch_flow`
+  `a_deadline_that_fires_between_steps_ends_the_launch_and_a_tampered_recording_of_it_fails` failed in the workspace run,
+  then passed 15 of 15 on three solo runs. Owner:
+  `.planning/todos/pending/2026-12-13-golden-launch-flow-deadline-fires-before-first-match-is-flaky.md`.
+- The two `gamelib-depot --test fetch` demote tests recorded above passed in this run. Owner:
+  `.planning/todos/pending/2026-12-19-depot-long-outage-fetch-test-flakes-under-load.md`.
+- **win32 clippy ratchet not re-measured.** `meta/clippyRatchet.cjs` holds `win32: { dead_code: 5 }`, and it can only be
+  measured on Windows. This phase deleted much Rust, so the count may have moved; the Windows CI leg is its measurement.
+  Owner: `.planning/todos/pending/2026-12-20-clippy-ratchet-fails-on-macos-and-windows.md`, which recorded 25 before this
+  phase's deletions. Its darwin half (`too_many_arguments` in `build_ctx`) no longer reproduces: darwin passes at 0.
