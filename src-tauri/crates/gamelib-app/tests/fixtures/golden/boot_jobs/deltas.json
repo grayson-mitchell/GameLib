@@ -1,0 +1,120 @@
+{
+  "family": "boot_jobs",
+  "deltas": [
+    {
+      "name": "asset-root-app-root-source-line-dropped",
+      "decision": "98.4-04",
+      "reason": "The line reported where the sidecar found its app root: the GAMELIB_APP_ROOT variable its parent set, or its working directory. The shell resolves its resources from its own resource directory and has no such source, so the line has nothing to report; the public directory line that follows still names the resolved path.",
+      "cases": [
+        "asset-root-all-present-linux",
+        "asset-root-all-present-macos",
+        "asset-root-all-present-windows",
+        "asset-root-app-root-from-the-environment",
+        "asset-root-native-arch-binary-is-preferred",
+        "asset-root-native-arch-falls-back-to-x64",
+        "asset-root-native-arch-present-without-an-x64-copy",
+        "asset-root-no-runner-present-is-a-defect",
+        "asset-root-one-runner-missing-is-a-defect",
+        "asset-root-public-dir-missing-is-a-defect"
+      ],
+      "ops": [
+        {
+          "op": "drop_log_containing",
+          "contains": "appRoot resolved="
+        }
+      ]
+    },
+    {
+      "name": "asset-root-defect-renamed",
+      "decision": "98.4-04",
+      "reason": "The error line named the SIDECAR because the sidecar resolved the asset root. No sidecar resolves it any more, so the line says ASSET ROOT DEFECT.",
+      "cases": [
+        "asset-root-no-runner-present-is-a-defect",
+        "asset-root-one-runner-missing-is-a-defect",
+        "asset-root-public-dir-missing-is-a-defect"
+      ],
+      "ops": [
+        {
+          "op": "replace_log_message",
+          "from": "SIDECAR ASSET ROOT DEFECT",
+          "to": "ASSET ROOT DEFECT"
+        }
+      ]
+    },
+    {
+      "name": "wine-failure-logged-where-it-happens",
+      "decision": "98.4-04",
+      "reason": "The TypeScript wrote a failed wine releases check's error line after the anticheat listener had already run, because the wine call's rejection settled later. The Rust job makes the wine call and logs its failure at once, then goes on to the anticheat check.",
+      "cases": [
+        "releases-wine-call-rejects-logs-an-error",
+        "releases-wine-call-throws-logs-an-error"
+      ],
+      "ops": [
+        {
+          "op": "set_effects",
+          "effects": [
+            {
+              "listeners": 2
+            },
+            {
+              "runOnceWhenOnline": "immediate"
+            },
+            {
+              "httpGet": {
+                "url": "https://raw.githubusercontent.com/Heroic-Games-Launcher/releases-info/refs/heads/main/release-data.json",
+                "config": null
+              }
+            },
+            {
+              "log": {
+                "level": "debug",
+                "prefix": "Backend",
+                "message": "Releases info ready, checking wine releases"
+              }
+            },
+            {
+              "rustInvoke": {
+                "channel": "wine_releases_info_ready",
+                "args": [
+                  {
+                    "anticheatFiles": {
+                      "shaMac": "fixture-sha-mac",
+                      "shaLinux": "fixture-sha-linux"
+                    },
+                    "wine": {
+                      "fixture": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "log": {
+                "level": "error",
+                "prefix": "WineDownloader",
+                "message": "Wine releases check failed Error: Error"
+              }
+            },
+            {
+              "log": {
+                "level": "debug",
+                "prefix": "Backend",
+                "message": "Releases info ready, checking anticheat data"
+              }
+            },
+            {
+              "rustInvoke": {
+                "channel": "info_anticheat_status",
+                "args": [
+                  {
+                    "latestFileHash": "fixture-sha-linux"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

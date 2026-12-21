@@ -18,6 +18,10 @@
 //! - [`kill`]: Stop for every store over ports (98.3-09), and the Steam cascade the download queue shares.
 //! - [`links`]: the `gamelib://` link decisions over ports (98.4-03); the shell adapts it in 98.4-07.
 //! - [`mac32`]: the 32-bit macOS recovery offer over ports (98.3-11); the shell adapts it in `mac32_offers.rs`.
+//! - [`oauth_capture`]: the sign-in capture's validation, redirect matcher, user agents and port-driven poll run (98.4-04); the
+//!   shell adapts it in 98.4-10.
+//! - [`app_shell`]: `frontendReady`'s boot work, the login background, the changelog and the releases reply over ports (98.4-04).
+//! - [`boot_jobs`]: the boot sequence's releases fetch, anticheat, reconcile, Rosetta and boot-fact decisions (98.4-04).
 //! - [`quit`]: the quit decision over ports (98.4-03): the fail-closed reads, the prompt and the teardown order.
 //! - [`move_game`]: the move orchestration over ports (98.2-18, 98.2-19): the handler and every runner's move; the shell
 //!   adapts it in `move_native.rs`.
@@ -28,6 +32,8 @@
 //! - [`updates`]: the update check and auto-update orchestration over ports (98.2-21); the shell adapts it in
 //!   `updates_native.rs`.
 
+pub mod app_shell;
+pub mod boot_jobs;
 pub mod clear_cache;
 pub mod connectivity;
 pub mod exe_path;
@@ -40,6 +46,7 @@ pub mod launch;
 pub mod links;
 pub mod mac32;
 pub mod move_game;
+pub mod oauth_capture;
 pub mod quit;
 pub mod refresh;
 pub mod repair;
@@ -47,3 +54,32 @@ pub mod steam_actions;
 pub mod store_embed;
 pub mod uninstall;
 pub mod updates;
+
+/// The operating system the shell runs on, for the decisions that differ by platform. The shell measures it; nothing here reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    Mac,
+    Windows,
+    Linux,
+}
+
+impl Platform {
+    /// The platform a golden names with Node's `process.platform` word (`darwin`, `win32`, `linux`); any other word is Linux, as
+    /// every non-Mac non-Windows branch of the TypeScript was.
+    pub fn from_node_name(name: &str) -> Platform {
+        match name {
+            "darwin" => Platform::Mac,
+            "win32" => Platform::Windows,
+            _ => Platform::Linux,
+        }
+    }
+}
+
+/// The level of a log line a pure module asks its ports to write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogLevel {
+    Debug,
+    Info,
+    Warning,
+    Error,
+}

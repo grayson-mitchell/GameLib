@@ -1670,6 +1670,7 @@ dependencies = [
 name = "gamelib-app"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "gamelib-info",
  "libc",
  "percent-encoding",
