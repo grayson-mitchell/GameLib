@@ -3166,7 +3166,7 @@ Plans:
   4. OAuth capture and the remaining app-shell features, including the D-08 release check and changelog, login background and Snap warning, are served by Rust
   5. No renderer channel is served by the sidecar
 
-**Plans:** 9/13 plans executed
+**Plans:** 10/13 plans executed
 
 Plans:
 
@@ -3194,7 +3194,7 @@ Plans:
 - [x] 98.4-09-PLAN.md — frontendReady, login background, changelog and releases native; appShellFlowRegistration.ts deleted
 
 **Wave 8**
-- [ ] 98.4-10-PLAN.md — oauthCaptureLogin native, the ledger empty, the TS capture and login seam deleted
+- [x] 98.4-10-PLAN.md — oauthCaptureLogin native, the ledger empty, the TS capture and login seam deleted
 
 **Wave 9**
 - [ ] 98.4-11-PLAN.md — Rust boot jobs and the sign-in activation in run_setup; TS boot steps deleted
