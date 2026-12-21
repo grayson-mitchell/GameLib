@@ -20,7 +20,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant};
 
@@ -58,6 +58,14 @@ const START_MS: u64 = 1_800_000_000_000;
 /// The ctx's home, and the Paradox root, bootstrapper and launcher under it.
 const PARADOX_ROOT: &str = "/nonexistent-home/Library/Application Support/Paradox Interactive";
 const PARADOX_LAUNCHER: &str = "/nonexistent-home/Library/Application Support/Paradox Interactive/launcher-v2.2026.15/Paradox Launcher.app/Contents/MacOS/Paradox Launcher";
+/// Steam's game log under the rig's home (the macOS claim signal, 90.5-15).
+const STEAM_GAME_LOG: &str =
+    "/nonexistent-home/Library/Application Support/Steam/logs/gameprocess_log.txt";
+/// A launch option the scripted Steam log line carries, which no captured log line may repeat (T-90.5-35).
+const SECRET_OPTION: &str = "-secret-launch-option";
+/// The pid the world's `start` answers for the leader; a scripted attach line names the same pid when
+/// Steam attached to the process GameLib launched (90.5-20, G-90.5-5).
+const SPAWN_PID: u32 = 4_000;
 const PARADOX_BOOTSTRAPPER: &str =
     "/nonexistent-home/Library/Application Support/Paradox Interactive/bootstrapper-v2";
 /// A Stellaris-shaped `launcher-settings.json`.
@@ -141,9 +149,15 @@ struct World {
     /// Every frame sent on `gameStatusUpdate`, in order, then every other channel.
     statuses: Mutex<Vec<String>>,
     channels: Mutex<Vec<String>>,
+    /// Every `steamRequestNotice` pushed: its `kind` and the clock when it went out (ms after [`START_MS`]).
+    notice_log: Mutex<Vec<(String, u64)>>,
     exits: Mutex<Vec<OnDirectExit>>,
     /// The time-scripted processes every `ps` lists while their span covers the clock.
     timed: Mutex<Vec<Timed>>,
+    /// The lines Steam's game log gains: when (ms after [`START_MS`]) each is appended, and its text.
+    steam_log: Mutex<Vec<(u64, Vec<u8>)>>,
+    /// Whether reading Steam's game log fails (the log exists and has a length, but cannot be read).
+    steam_log_unreadable: AtomicBool,
     /// The body `{install folder}/launcher-settings.json` reads as, when the game declares a launcher.
     settings: Mutex<Option<String>>,
     /// Every frame and channel emitted, in order (`status:<status>`, `channel:<name>`).
@@ -179,8 +193,11 @@ impl World {
             signals: Mutex::new(Vec::new()),
             statuses: Mutex::new(Vec::new()),
             channels: Mutex::new(Vec::new()),
+            notice_log: Mutex::new(Vec::new()),
             exits: Mutex::new(Vec::new()),
             timed: Mutex::new(Vec::new()),
+            steam_log: Mutex::new(Vec::new()),
+            steam_log_unreadable: AtomicBool::new(false),
             settings: Mutex::new(None),
             order: Mutex::new(Vec::new()),
             setting_on: Mutex::new(HashSet::new()),
@@ -219,8 +236,36 @@ impl World {
         }
     }
 
+    /// Scripts one line Steam's game log gains `at_ms` after [`START_MS`].
+    fn script_steam_log(&self, at_ms: u64, line: &str) {
+        self.script_steam_log_raw(at_ms, format!("{line}\n").as_bytes());
+    }
+
+    /// Scripts raw bytes Steam's game log gains `at_ms` after [`START_MS`] (no newline added, so a line
+    /// can arrive in two pieces).
+    fn script_steam_log_raw(&self, at_ms: u64, bytes: &[u8]) {
+        locked(&self.steam_log).push((at_ms, bytes.to_vec()));
+    }
+
+    /// Steam's game log as the world's clock sees it: every scripted line due by now, in time order.
+    fn steam_log_now(&self) -> Vec<u8> {
+        let elapsed = self.elapsed();
+        let mut due: Vec<(u64, Vec<u8>)> = locked(&self.steam_log)
+            .iter()
+            .filter(|(at, _)| *at <= elapsed)
+            .cloned()
+            .collect();
+        due.sort_by_key(|(at, _)| *at);
+        due.into_iter().flat_map(|(_, bytes)| bytes).collect()
+    }
+
     fn order(&self) -> Vec<String> {
         locked(&self.order).clone()
+    }
+
+    /// How many times GameLib's window was asked to come to the front (90.5-17).
+    fn raises(&self) -> usize {
+        locked(&self.order).iter().filter(|e| *e == "raise").count()
     }
 
     fn scans_made(&self) -> u64 {
@@ -337,9 +382,16 @@ impl Frontend for World {
         } else {
             locked(&self.order).push(format!("channel:{channel}"));
             locked(&self.channels).push(channel.to_string());
+            if channel == "steamRequestNotice" {
+                let kind = payload[0]["kind"].as_str().unwrap_or("?").to_string();
+                locked(&self.notice_log).push((kind, self.elapsed()));
+            }
         }
     }
     fn bus(&self, _event: &str, _payload: Value) {}
+    fn raise_main_window(&self) {
+        locked(&self.order).push("raise".to_string());
+    }
 }
 
 impl Opener for World {
@@ -455,11 +507,16 @@ impl Clock for World {
 }
 
 impl Files for World {
-    fn stat(&self, _path: &Path) -> Option<FileStat> {
+    fn stat(&self, path: &Path) -> Option<FileStat> {
+        let len = if path == Path::new(STEAM_GAME_LOG) {
+            self.steam_log_now().len() as u64
+        } else {
+            1
+        };
         Some(FileStat {
             is_file: true,
             is_dir: false,
-            len: 1,
+            len,
             mtime_ms: Some(1),
         })
     }
@@ -470,8 +527,16 @@ impl Files for World {
             _ => Err("world:files".to_string()),
         }
     }
-    fn read_range(&self, _path: &Path, _offset: u64, _len: u64) -> Result<Vec<u8>, String> {
-        Err("world:files".to_string())
+    fn read_range(&self, path: &Path, offset: u64, len: u64) -> Result<Vec<u8>, String> {
+        if path != Path::new(STEAM_GAME_LOG) || self.steam_log_unreadable.load(Ordering::SeqCst) {
+            return Err("world:files".to_string());
+        }
+        let log = self.steam_log_now();
+        let from = usize::try_from(offset).unwrap_or(usize::MAX).min(log.len());
+        let to = from
+            .saturating_add(usize::try_from(len).unwrap_or(usize::MAX))
+            .min(log.len());
+        Ok(log[from..to].to_vec())
     }
     fn list_dir(&self, _path: &Path, _max_entries: usize) -> Result<Vec<String>, String> {
         Err("world:files".to_string())
@@ -512,8 +577,8 @@ impl DirectGames for World {
     ) -> Result<GameStarted, String> {
         locked(&self.exits).push(on_exit);
         Ok(GameStarted {
-            pid: 4_000,
-            stamp: Some(stamp(4_000)),
+            pid: SPAWN_PID,
+            stamp: Some(stamp(SPAWN_PID)),
         })
     }
 }
@@ -647,6 +712,10 @@ struct Rig {
 }
 
 fn rig(app_id: &str, scans: Vec<Vec<u32>>, claims: Vec<bool>) -> Rig {
+    rig_with(app_id, scans, claims, quick())
+}
+
+fn rig_with(app_id: &str, scans: Vec<Vec<u32>>, claims: Vec<bool>, options: WatchOptions) -> Rig {
     install_logger();
     let world = World::new(app_id, scans, claims);
     let ctx = ctx(&world);
@@ -659,7 +728,7 @@ fn rig(app_id: &str, scans: Vec<Vec<u32>>, claims: Vec<bool>) -> Rig {
         notice_seq: Arc::new(NoticeSeq::new()),
         follow: Some(FollowHost {
             watch: watch.clone(),
-            options: quick(),
+            options,
         }),
         bridge: None,
     });
@@ -727,11 +796,50 @@ impl Rig {
         *locked(&self.world.settings) = Some(STELLARIS_SETTINGS.to_string());
     }
 
-    fn notices(&self) -> usize {
-        locked(&self.world.channels)
+    /// Steam appends a tracked-process line for `app_id` with a launch command `at_ms` after the launch
+    /// (Steam created the game's process). The command carries a marker no log line may repeat.
+    fn steam_launches(&self, at_ms: u64, app_id: &str) {
+        let folder = folder_of(app_id);
+        self.world.script_steam_log(
+            at_ms,
+            &format!(
+                "[2026-12-07 21:23:17] AppID {app_id} adding PID 38360 as a tracked process \"'{folder}/Game.app' {SECRET_OPTION}\""
+            ),
+        );
+    }
+
+    /// The game attaches itself through the Steam API: a tracked-process line with no launch command,
+    /// naming `pid`. With [`SPAWN_PID`] it is Steam attaching to the process GameLib launched; with any
+    /// other pid it is another process.
+    fn steam_attaches(&self, at_ms: u64, app_id: &str, pid: u32) {
+        self.world.script_steam_log(
+            at_ms,
+            &format!("[2026-12-21 14:15:39] AppID {app_id} adding PID {pid} as a tracked process"),
+        );
+    }
+
+    /// Steam drops the app from its running list.
+    fn steam_removes(&self, at_ms: u64, app_id: &str) {
+        self.world.script_steam_log(
+            at_ms,
+            &format!("[2026-12-07 21:23:56] Remove {app_id} from running list"),
+        );
+    }
+
+    /// The `kind` of every `steamRequestNotice` pushed so far, in order.
+    fn notice_kinds(&self) -> Vec<String> {
+        locked(&self.world.notice_log)
             .iter()
-            .filter(|c| *c == "steamRequestNotice")
-            .count()
+            .map(|(kind, _)| kind.clone())
+            .collect()
+    }
+
+    /// The clock (ms after [`START_MS`]) each `steamRequestNotice` went out at, in order.
+    fn notice_times(&self) -> Vec<u64> {
+        locked(&self.world.notice_log)
+            .iter()
+            .map(|(_, at)| *at)
+            .collect()
     }
 }
 
@@ -740,7 +848,8 @@ impl Rig {
 // ---------------------------------------------------------------------------------------------
 
 /// WazHack: the leader re-executes through Steam and exits at 3 s. A stamped game pid shows under the
-/// folder, then is gone for two scans: playing until then, one done after, and the needs-Steam notice.
+/// folder, then is gone for two scans: playing until then and one done after, with no offer to play (the
+/// successor showed before the grace).
 #[test]
 fn direct_launch_followed_by_a_steam_relaunch_stays_playing_and_ends_done() {
     let rig = rig(
@@ -750,13 +859,13 @@ fn direct_launch_followed_by_a_steam_relaunch_stays_playing_and_ends_done() {
     );
     rig.launch("910001");
     rig.leader_exits(3_000, false);
-    assert_eq!(
-        rig.notices(),
-        1,
-        "the early-exit notice is pushed as recorded"
-    );
     rig.wait_follow_over("910001");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        Vec::<String>::new(),
+        "a successor showed before the offer was due: nothing is pushed"
+    );
     assert!(
         rig.world.scans_made() >= 5,
         "done only after two empty scans past the pid: {}",
@@ -790,7 +899,7 @@ fn direct_launch_handed_to_a_launcher_follows_the_game_from_the_install_folder()
 /// Stellaris, live-shaped (quick 261206-shw): `dowser` exits at 3.3 s, the Paradox bootstrapper and the
 /// Paradox Launcher run from outside the install folder, and the game starts from the install folder after
 /// the 3 s start window. The game declares the launcher, so playing holds through all of it, the launcher's
-/// processes are followed, and no needs-Steam notice is pushed.
+/// processes are followed, and no offer to play is pushed.
 #[test]
 fn direct_launch_handed_to_its_declared_launcher_follows_it_and_pushes_no_notice() {
     let rig = rig("910020", vec![vec![]], vec![false]);
@@ -801,14 +910,13 @@ fn direct_launch_handed_to_its_declared_launcher_follows_it_and_pushes_no_notice
     rig.world.script(5088, &game, 7_000, 8_500);
     rig.launch("910020");
     rig.leader_exits(3_300, false);
-    assert_eq!(
-        rig.notices(),
-        0,
-        "the notice waits for the follow, not the exit"
-    );
     rig.wait_follow_over("910020");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
-    assert_eq!(rig.notices(), 0, "a successor was seen: no notice");
+    assert_eq!(
+        rig.notice_kinds(),
+        Vec::<String>::new(),
+        "a successor was seen: no offer"
+    );
     assert!(locked(&rig.world.signals).is_empty());
     assert!(
         rig.world.elapsed() >= 9_000,
@@ -823,8 +931,8 @@ fn direct_launch_handed_to_its_declared_launcher_follows_it_and_pushes_no_notice
         "{lines:?}"
     );
     assert!(
-        has(&lines, "no needs-Steam notice"),
-        "the dropped notice is logged: {lines:?}"
+        has(&lines, "no offer to play"),
+        "the dropped offer is logged: {lines:?}"
     );
     for line in &lines {
         assert!(!line.contains(PARADOX_ROOT), "the root in a line: {line}");
@@ -833,7 +941,7 @@ fn direct_launch_handed_to_its_declared_launcher_follows_it_and_pushes_no_notice
 
 /// A launcher that was already open for another game started before the launch process: not a successor.
 /// Neither is a process that only names the root in its args, or one in a sibling folder. With nothing
-/// else, the window ends and the one needs-Steam notice goes out before the `done`.
+/// else, the window ends and the one offer to play goes out before the `done`.
 #[test]
 fn an_already_running_launcher_is_not_a_successor_and_the_notice_waits_for_the_window() {
     let rig = rig("910021", vec![vec![]], vec![false]);
@@ -853,7 +961,6 @@ fn an_already_running_launcher_is_not_a_successor_and_the_notice_waits_for_the_w
     );
     rig.launch("910021");
     rig.leader_exits(3_300, false);
-    assert_eq!(rig.notices(), 0, "the notice waits for the window");
     rig.wait_follow_over("910021");
     assert!(
         rig.world.elapsed() >= 3_300 + 3_000,
@@ -861,7 +968,11 @@ fn an_already_running_launcher_is_not_a_successor_and_the_notice_waits_for_the_w
         rig.world.elapsed()
     );
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
-    assert_eq!(rig.notices(), 1, "exactly one notice");
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-offer-play"],
+        "exactly one offer to play"
+    );
     let order = rig.world.order();
     let notice = order
         .iter()
@@ -876,8 +987,9 @@ fn an_already_running_launcher_is_not_a_successor_and_the_notice_waits_for_the_w
     assert!(!has(&lines, "took the launch over"), "{lines:?}");
 }
 
-/// A game that declares no launcher: the launcher folder is never looked at, and the notice comes at the
-/// exit as before (the WazHack path).
+/// A game that declares no launcher: the launcher folder is never looked at, and with nothing else the offer
+/// to play goes out (the WazHack path; the 10 s grace is longer than this rig's 3 s window, so it is the
+/// window's end).
 #[test]
 fn an_app_that_declares_no_launcher_ignores_the_launcher_folder() {
     let rig = rig("910022", vec![vec![]], vec![false]);
@@ -885,9 +997,9 @@ fn an_app_that_declares_no_launcher_ignores_the_launcher_folder() {
         .script(5000, PARADOX_LAUNCHER, 3_400, 1_000_000_000);
     rig.launch("910022");
     rig.leader_exits(3_300, false);
-    assert_eq!(rig.notices(), 1, "today's timing: the notice at the exit");
     rig.wait_follow_over("910022");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);
     assert!(
         rig.world.elapsed() >= 3_300 + 3_000 && rig.world.elapsed() < 3_300 + 3_000 + 1_000,
         "the follow ended at the window: {} ms",
@@ -895,6 +1007,737 @@ fn an_app_that_declares_no_launcher_ignores_the_launcher_folder() {
     );
     let lines = lines_for("910022");
     assert!(!has(&lines, "Paradox Launcher"), "{lines:?}");
+}
+
+/// The follow's options with a no-successor grace of its own, below the window where it matters.
+fn with_grace(window_ms: u64, grace_ms: u64) -> WatchOptions {
+    WatchOptions {
+        start_window: Duration::from_millis(window_ms),
+        no_successor_grace: Duration::from_millis(grace_ms),
+        ..quick()
+    }
+}
+
+/// D-07: nothing takes the game over and it declares no launcher: the offer to play goes out at the grace,
+/// the follow keeps looking, and its one `done` comes at the window end with no second push.
+#[test]
+fn no_successor_offers_play_at_the_grace_and_ends_done_at_the_window() {
+    let rig = rig_with(
+        "910030",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    rig.launch("910030");
+    rig.leader_exits(1_000, false);
+    let origin = rig.world.elapsed();
+    rig.wait_follow_over("910030");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-offer-play"],
+        "one offer, never a second at the window end"
+    );
+    let at = rig.notice_times()[0];
+    assert!(
+        at >= origin + 1_000 && at < origin + 3_000,
+        "the offer went out at the grace ({} ms after the exit), not at the window end",
+        at - origin
+    );
+    assert!(
+        rig.world.elapsed() >= origin + 3_000,
+        "the follow kept looking until the window ended: {} ms",
+        rig.world.elapsed() - origin
+    );
+    let order = rig.world.order();
+    let notice = order
+        .iter()
+        .position(|e| e == "channel:steamRequestNotice")
+        .expect("the offer was pushed");
+    let done = order
+        .iter()
+        .position(|e| e == "status:done")
+        .expect("done was sent");
+    assert!(notice < done, "the offer comes before the done: {order:?}");
+    assert_eq!(
+        rig.world.raises(),
+        1,
+        "one raise for the one offer: {order:?}"
+    );
+    let raise = order.iter().position(|e| e == "raise").unwrap();
+    assert!(
+        notice < raise,
+        "the raise comes after the offer's frame: {order:?}"
+    );
+}
+
+/// D-07: a successor that shows up after the grace is still followed; the offer already went out and is
+/// retracted.
+#[test]
+fn a_successor_after_the_grace_is_still_followed() {
+    let rig = rig_with(
+        "910031",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    rig.world
+        .script(5088, &format!("{}/Game", folder_of("910031")), 3_000, 4_000);
+    rig.launch("910031");
+    rig.leader_exits(1_000, false);
+    let origin = rig.world.elapsed();
+    rig.wait_follow_over("910031");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.raises(),
+        1,
+        "the one raise came with the offer, the claim adds none"
+    );
+    assert_eq!(
+        rig.notice_kinds(),
+        vec![
+            "direct-launch-exit-offer-play",
+            "direct-launch-exit-retract"
+        ],
+        "the offer already went out, so the successor retracts it (90.5-12)"
+    );
+    assert!(
+        rig.world.elapsed() >= origin + 3_000,
+        "done only after the late successor was gone: {} ms",
+        rig.world.elapsed() - origin
+    );
+}
+
+/// D-10: a game that declares a launcher holds the offer for the whole window, even with a grace far below
+/// it; the offer goes out only at the window end with nothing seen.
+#[test]
+fn a_declared_launcher_offers_play_only_at_the_window_end() {
+    let rig = rig_with("910032", vec![vec![]], vec![false], with_grace(3_000, 500));
+    rig.declare_launcher();
+    rig.launch("910032");
+    rig.leader_exits(1_000, false);
+    let origin = rig.world.elapsed();
+    rig.wait_follow_over("910032");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);
+    let at = rig.notice_times()[0];
+    assert!(
+        at >= origin + 3_000,
+        "the offer waited for the window, not the grace: {} ms after the exit",
+        at - origin
+    );
+}
+
+/// A Stop during the follow pushes nothing more: no offer before the grace, none after.
+#[test]
+fn stop_during_the_follow_offers_nothing_more() {
+    let rig = rig_with(
+        "910033",
+        vec![vec![]],
+        vec![false],
+        with_grace(60_000, 30_000),
+    );
+    rig.launch("910033");
+    rig.leader_exits(1_000, false);
+    rig.wait_scans(2);
+    let phase = stop::stop_native(
+        &rig.ctx,
+        &rig.watch.stop,
+        &NoticeSeq::new(),
+        "910033",
+        StopPhase::AfterBridge,
+    );
+    let PhaseResult::Finished { done_sent, .. } = phase else {
+        panic!("the stop did not finish");
+    };
+    assert!(done_sent);
+    let gone = Instant::now();
+    while rig.watch.stop.watches.get("910033").is_some() {
+        assert!(gone.elapsed() < LIMIT);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notice_kinds(), Vec::<String>::new());
+    assert_eq!(rig.world.raises(), 0, "a Stop raises nothing");
+}
+
+/// D-12 case (a), through Steam's game log (the macOS signal, the poller silent): Steam claims the game on
+/// the first pass after the early exit while Launch without Steam is still on: the took-over notice goes
+/// out once, however long the claim lasts, with no dialog and no raise of GameLib.
+#[test]
+fn claim_with_the_setting_on_turns_it_off_with_no_dialog() {
+    let rig = rig_with(
+        "910040",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910040".to_string());
+    rig.steam_launches(1_200, "910040");
+    rig.steam_removes(1_800, "910040");
+    rig.launch("910040");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910040");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-steam-took-over"],
+        "one took-over notice, no offer to play"
+    );
+}
+
+/// D-12: Windows and Linux still see Steam's claim through the RunningAppID poller, with Steam's game log
+/// silent: the took-over notice is pushed the same way, once, with no raise.
+#[test]
+fn a_poller_reported_claim_still_counts() {
+    let rig = rig_with(
+        "910047",
+        vec![vec![]],
+        vec![true, true, true, false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910047".to_string());
+    rig.launch("910047");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910047");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-steam-took-over"],
+        "one took-over notice, no offer to play"
+    );
+}
+
+/// D-11, D-07 (90.5-15): on macOS Steam writes no RunningAppID, so the poller stays silent for the whole
+/// run; Steam's own game log shows it launched the game (a tracked-process line with a launch command,
+/// appended after the launch) and logs its removal, and the claim still pushes the took-over notice (D-12).
+#[test]
+fn a_steam_launch_in_steams_game_log_turns_it_off_with_the_poller_silent() {
+    let rig = rig_with(
+        "910050",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910050".to_string());
+    rig.steam_launches(1_400, "910050");
+    rig.steam_removes(2_400, "910050");
+    rig.launch("910050");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910050");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-steam-took-over"],
+        "one took-over notice, no offer to play"
+    );
+    let lines = lines_for("910050");
+    assert!(has(&lines, "Steam's game log shows"), "{lines:?}");
+    for l in locked(&RECORDS).iter() {
+        assert!(
+            !l.contains(SECRET_OPTION),
+            "a launch option was logged: {l}"
+        );
+        assert!(
+            !l.contains("gameprocess_log"),
+            "the log's path was logged: {l}"
+        );
+    }
+}
+
+/// D-12: the game's processes showed before the claim; the claim still pushes the took-over notice.
+#[test]
+fn pids_then_claim_still_turns_it_off() {
+    let rig = rig_with(
+        "910041",
+        vec![vec![77], vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910041".to_string());
+    rig.steam_launches(1_400, "910041");
+    rig.steam_removes(2_000, "910041");
+    rig.launch("910041");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910041");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-steam-took-over"]
+    );
+}
+
+/// D-12: the offer to play went out at the grace; then Steam claims the game with the setting still on, so
+/// the took-over notice follows (the frontend closes the shown offer itself). The one raise came with the
+/// offer; the claim adds none.
+#[test]
+fn claim_after_the_offer_closes_it_and_turns_the_setting_off() {
+    let rig = rig_with(
+        "910042",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910042".to_string());
+    rig.steam_launches(3_500, "910042");
+    rig.steam_removes(4_100, "910042");
+    rig.launch("910042");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910042");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.raises(),
+        1,
+        "the one raise came with the offer, the claim adds none"
+    );
+    assert_eq!(
+        rig.notice_kinds(),
+        vec![
+            "direct-launch-exit-offer-play",
+            "direct-launch-exit-steam-took-over"
+        ]
+    );
+}
+
+/// D-12: the offer to play is shown, the user's turn-off is already made (the setting reads off when the
+/// claim fires), and Steam then claims the game: the shown offer is retracted. With nothing shown, a claim
+/// with the setting off pushes nothing.
+#[test]
+fn claim_after_the_offer_with_the_setting_off_retracts() {
+    let rig = rig_with(
+        "910043",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    rig.steam_launches(3_500, "910043");
+    rig.steam_removes(4_100, "910043");
+    rig.launch("910043");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910043");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.raises(),
+        1,
+        "the one raise came with the offer, the claim adds none"
+    );
+    assert_eq!(
+        rig.notice_kinds(),
+        vec![
+            "direct-launch-exit-offer-play",
+            "direct-launch-exit-retract"
+        ]
+    );
+
+    let quiet = rig_with(
+        "910044",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    quiet.steam_launches(1_200, "910044");
+    quiet.steam_removes(1_800, "910044");
+    quiet.launch("910044");
+    quiet.leader_exits(1_000, false);
+    quiet.wait_follow_over("910044");
+    assert_eq!(
+        quiet.notice_kinds(),
+        Vec::<String>::new(),
+        "nothing was shown, so nothing is retracted"
+    );
+    assert_eq!(quiet.world.raises(), 0, "nothing offered, nothing raised");
+}
+
+/// D-11: a tracked-process line with no launch command is the game attaching through the Steam API, never
+/// Steam launching it: no claim, so no took-over notice follows. This one names another process (not the
+/// pid GameLib launched), so it is no proof the launch worked and the offer to play still goes out at the
+/// grace (90.5-20: only an attach of the launched pid drops it).
+#[test]
+fn a_tracked_line_without_a_launch_command_is_no_claim() {
+    let rig = rig_with(
+        "910051",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910051".to_string());
+    rig.steam_attaches(1_400, "910051", 72_743);
+    rig.launch("910051");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910051");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);
+    let lines = lines_for("910051");
+    assert!(
+        !has(&lines, "Steam attached to the launched process"),
+        "an attach of another pid drops nothing: {lines:?}"
+    );
+}
+
+/// D-12 case (b), G-90.5-5: Steam attached to the process GameLib launched (a tracked-process line with no
+/// launch command naming the spawn pid), then the leader ended and GameLib did not end it (a quit the user
+/// made): the launch worked, so there is no offer to play, no took-over notice (an attach is never a claim,
+/// D-11) and no raise. The follow still runs to the window end for its one `done` and logs the drop.
+#[test]
+fn steam_attaching_to_the_launched_process_drops_the_offer() {
+    let rig = rig_with(
+        "910061",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910061".to_string());
+    rig.steam_attaches(300, "910061", SPAWN_PID);
+    rig.launch("910061");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910061");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        Vec::<String>::new(),
+        "no offer to play and no took-over notice: an attach is never a claim"
+    );
+    assert_eq!(rig.world.raises(), 0, "nothing offered, nothing raised");
+    let lines = lines_for("910061");
+    assert!(
+        has(&lines, "Steam attached to the launched process; no offer"),
+        "{lines:?}"
+    );
+    assert!(
+        !has(&lines, "offering to play"),
+        "the offer was never made: {lines:?}"
+    );
+    assert!(
+        lines.iter().all(|l| !l.contains("14:15:39")
+            && !l.contains(SECRET_OPTION)
+            && !l.contains("gameprocess_log")),
+        "no text from Steam's game log is logged: {lines:?}"
+    );
+}
+
+/// D-12 case (b), D-10: Steam attached after the leader had already ended, but before the grace was due:
+/// the owed offer is dropped on the pass that reads the line, so nothing goes out.
+#[test]
+fn an_attach_seen_after_the_exit_but_before_the_grace_drops_the_offer() {
+    let rig = rig_with(
+        "910062",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910062".to_string());
+    rig.steam_attaches(1_500, "910062", SPAWN_PID);
+    rig.launch("910062");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910062");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        Vec::<String>::new(),
+        "the attach came before the offer was due at 2000 ms"
+    );
+    assert_eq!(rig.world.raises(), 0, "nothing offered, nothing raised");
+}
+
+/// D-11: an attach is never a claim. Steam attached to the launched process, then logged a command-bearing
+/// launch with the setting on: exactly the took-over notice follows (no offer, no raise).
+#[test]
+fn an_attach_then_a_steam_launch_still_turns_the_setting_off() {
+    let rig = rig_with(
+        "910063",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910063".to_string());
+    rig.steam_attaches(300, "910063", SPAWN_PID);
+    rig.steam_launches(2_500, "910063");
+    rig.steam_removes(3_000, "910063");
+    rig.launch("910063");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910063");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-steam-took-over"],
+        "the attach dropped the offer; the later Steam launch is still a claim"
+    );
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
+}
+
+/// D-10, D-12 case (b): a game that declares a launcher holds the offer to the window's end; one Steam
+/// attached to is offered nothing there.
+#[test]
+fn a_declared_launcher_game_that_attached_is_offered_nothing_at_the_window_end() {
+    let rig = rig_with("910064", vec![vec![]], vec![false], with_grace(3_000, 500));
+    rig.declare_launcher();
+    rig.steam_attaches(300, "910064", SPAWN_PID);
+    rig.launch("910064");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910064");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        Vec::<String>::new(),
+        "the window end is when the offer would have gone out"
+    );
+    assert_eq!(rig.world.raises(), 0, "nothing offered, nothing raised");
+}
+
+/// D-11: a launch line already in the log when the game was spawned is Steam's earlier run, not a claim: the
+/// byte mark taken at the spawn excludes it.
+#[test]
+fn a_launch_line_from_before_the_spawn_is_no_claim() {
+    let rig = rig_with(
+        "910052",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910052".to_string());
+    rig.steam_launches(0, "910052");
+    rig.launch("910052");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910052");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);
+}
+
+/// D-11: Steam launching a different app is not this app's claim.
+#[test]
+fn another_apps_launch_line_is_no_claim() {
+    let rig = rig_with(
+        "910053",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910053".to_string());
+    rig.steam_launches(1_400, "910054");
+    rig.steam_removes(2_400, "910054");
+    rig.launch("910053");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910053");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);
+}
+
+/// D-12: Steam launched the game and removed it again between two looks (a game that exits at once): the
+/// claim still fires, once, and the follow ends with its one `done`.
+#[test]
+fn a_launch_and_removal_between_two_looks_still_turns_it_off_once() {
+    let rig = rig_with(
+        "910055",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910055".to_string());
+    rig.steam_launches(1_250, "910055");
+    rig.steam_removes(1_350, "910055");
+    rig.launch("910055");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910055");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-steam-took-over"],
+        "one took-over notice, no offer to play"
+    );
+}
+
+/// D-11: a launch line that arrives in two pieces is no claim while it is cut (the offer to play goes out at
+/// the grace) and one claim once the second piece completes it.
+#[test]
+fn a_launch_line_split_across_two_reads_counts_once_it_is_whole() {
+    let rig = rig_with(
+        "910056",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910056".to_string());
+    let folder = folder_of("910056");
+    let whole = format!(
+        "[2026-12-07 21:23:17] AppID 910056 adding PID 38360 as a tracked process \"'{folder}/Game.app'\"\n"
+    );
+    let (first, second) = whole.split_at(whole.len() / 2);
+    rig.world.script_steam_log_raw(1_250, first.as_bytes());
+    rig.world.script_steam_log_raw(2_600, second.as_bytes());
+    rig.steam_removes(3_000, "910056");
+    rig.launch("910056");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910056");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.raises(),
+        1,
+        "the one raise came with the offer, the claim adds none"
+    );
+    assert_eq!(
+        rig.notice_kinds(),
+        vec![
+            "direct-launch-exit-offer-play",
+            "direct-launch-exit-steam-took-over"
+        ],
+        "the cut line was no claim; the whole line was one"
+    );
+}
+
+/// D-11: a log that cannot be read is no claim and no failure: the offer to play goes out at the grace.
+#[test]
+fn an_unreadable_steam_log_reads_as_no_claim() {
+    let rig = rig_with(
+        "910057",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910057".to_string());
+    rig.steam_launches(1_400, "910057");
+    rig.world.steam_log_unreadable.store(true, Ordering::SeqCst);
+    rig.launch("910057");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910057");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);
+}
+
+/// D-07: a claim lasts as long as Steam's run: when Steam logs the removal the follow ends with its one
+/// `done` (before the window would have), and no offer to play follows the took-over notice.
+#[test]
+fn a_steam_removal_ends_the_follow_with_one_done() {
+    let rig = rig_with(
+        "910058",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910058".to_string());
+    rig.steam_launches(1_200, "910058");
+    rig.steam_removes(2_600, "910058");
+    rig.launch("910058");
+    let origin = rig.world.elapsed();
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910058");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-steam-took-over"],
+        "the removal brings no offer to play"
+    );
+    let at = rig.world.elapsed();
+    assert!(
+        at >= origin + 2_600 && at < origin + 4_000,
+        "the follow ended after the removal and before the window end: {at} ms"
+    );
+}
+
+/// D-07: a late exit (past the early-exit window) pushes no notice, even when Steam launched the game; the
+/// follow still ends with its one `done` once Steam logs the removal.
+#[test]
+fn a_late_exit_with_a_steam_launch_pushes_no_notice() {
+    let rig = rig("910059", vec![vec![]], vec![false]);
+    locked(&rig.world.setting_on).insert("910059".to_string());
+    rig.steam_launches(5_000, "910059");
+    rig.steam_removes(20_600, "910059");
+    rig.launch("910059");
+    rig.leader_exits(20_000, false);
+    rig.wait_follow_over("910059");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.world.raises(), 0, "a late exit raises nothing");
+    assert_eq!(rig.notice_kinds(), Vec::<String>::new());
+}
+
+/// D-07: a process takes the launch over before the grace: nothing was shown, so nothing is pushed (the
+/// setting being on changes nothing).
+#[test]
+fn another_process_before_the_grace_offers_nothing() {
+    let rig = rig_with(
+        "910045",
+        vec![vec![], vec![77], vec![77], vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910045".to_string());
+    rig.launch("910045");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910045");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notice_kinds(), Vec::<String>::new());
+    assert_eq!(rig.world.raises(), 0, "nothing offered, nothing raised");
+}
+
+/// D-07: the offer to play went out at the grace, then another process takes the launch over: the shown
+/// offer is retracted, and the follow still ends with its one `done`.
+#[test]
+fn another_process_after_the_offer_retracts() {
+    let rig = rig_with(
+        "910046",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    rig.world
+        .script(5089, &format!("{}/Game", folder_of("910046")), 3_000, 4_000);
+    rig.launch("910046");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910046");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.raises(),
+        1,
+        "the one raise came with the offer, the claim adds none"
+    );
+    assert_eq!(
+        rig.notice_kinds(),
+        vec![
+            "direct-launch-exit-offer-play",
+            "direct-launch-exit-retract"
+        ]
+    );
+}
+
+/// A follow that cannot start (a watch for the appId already runs): the exit sends `done`, then the offer
+/// to play at once, as a game with no follow host would.
+#[test]
+fn a_follow_that_cannot_start_offers_play_at_once() {
+    let rig = rig("910034", vec![vec![]], vec![false]);
+    rig.launch("910034");
+    let running = rig_watch_handle();
+    assert!(rig
+        .watch
+        .stop
+        .watches
+        .insert_new("910034", running)
+        .is_none());
+    rig.leader_exits(1_000, false);
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-offer-play"],
+        "pushed at once, not left waiting for a follow that never ran"
+    );
+    let order = rig.world.order();
+    let done = order.iter().position(|e| e == "status:done");
+    let notice = order.iter().position(|e| e == "channel:steamRequestNotice");
+    assert!(done < notice, "done, then the offer: {order:?}");
+    assert_eq!(rig.world.raises(), 1, "one raise with the offer: {order:?}");
+    let raise = order.iter().position(|e| e == "raise");
+    assert!(notice < raise, "the raise follows the offer: {order:?}");
+    assert_eq!(rig.world.scans_made(), 0, "no follow ran");
+}
+
+/// A watch already running for an appId, as the registry holds one.
+fn rig_watch_handle() -> Arc<gamelib_steamlaunch::watch::WatchHandle> {
+    gamelib_steamlaunch::watch::WatchHandle::new()
 }
 
 /// Stop during a launcher follow ends it with one `done`; it signals only the stamped pid under the install
@@ -940,11 +1783,11 @@ fn stop_during_a_launcher_follow_ends_it_and_signals_only_the_install_folder() {
         vec![(5088, "term")],
         "only the stamped pid under the install folder is signalled, never the launcher"
     );
-    assert_eq!(rig.notices(), 0);
+    assert_eq!(rig.notice_kinds(), Vec::<String>::new());
 }
 
 /// A leader that exits late (20 s) with its launcher still open: the confirm look picks the launcher up and
-/// the follow holds `playing` until it is gone. No notice for a late exit.
+/// the follow holds `playing` until it is gone. No offer for a late exit.
 #[test]
 fn a_late_exit_with_its_launcher_still_open_keeps_following_it() {
     let rig = rig("910024", vec![vec![]], vec![false]);
@@ -959,7 +1802,7 @@ fn a_late_exit_with_its_launcher_still_open_keeps_following_it() {
         "done only after the launcher was gone: {} ms",
         rig.world.elapsed()
     );
-    assert_eq!(rig.notices(), 0);
+    assert_eq!(rig.notice_kinds(), Vec::<String>::new());
 }
 
 /// Steam relaunch seen through the RunningAppID poller rather than the folder.
@@ -1010,7 +1853,11 @@ fn direct_launch_exit_after_the_early_window_gets_one_confirm_scan() {
         1,
         "one poller read"
     );
-    assert_eq!(rig.notices(), 0, "a late exit pushes no needs-Steam notice");
+    assert_eq!(
+        rig.notice_kinds(),
+        Vec::<String>::new(),
+        "a late exit pushes no offer to play"
+    );
 }
 
 /// A successor the confirm scan finds is followed.
@@ -1341,7 +2188,7 @@ fn the_watch_and_the_follow_log_their_decisions() {
     assert!(
         has(
             &lines,
-            "the launch process exited 2000 ms after start (on its own)"
+            "the launch process exited 2000 ms after start (not ended by GameLib), pid 4000, exit code 0"
         ),
         "{lines:?}"
     );
@@ -1361,7 +2208,7 @@ fn the_watch_and_the_follow_log_their_decisions() {
         "{lines:?}"
     );
     assert!(
-        lines.len() < 10,
+        lines.len() < 12,
         "a line per scan would be {scans_made}, not {}: {lines:?}",
         lines.len()
     );
@@ -1515,7 +2362,12 @@ fn a_quit_or_a_failed_head_ends_the_flight_and_the_next_play_leads() {
     assert_eq!(flights.begins.load(Ordering::SeqCst), 3);
     assert_eq!(
         *locked(&flights.ends),
-        vec![json!(false), json!({ "rejected": true }), json!(true)]
+        // The rejected flight carries the head's own failure text (90.5-06 todo 23).
+        vec![
+            json!(false),
+            json!({ "rejected": true, "error": "steambridge:shutting-down" }),
+            json!(true)
+        ]
     );
 }
 

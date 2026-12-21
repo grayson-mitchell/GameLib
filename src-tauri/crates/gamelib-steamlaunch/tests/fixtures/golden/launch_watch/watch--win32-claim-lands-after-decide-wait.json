@@ -114,28 +114,8 @@
           "reply": 0
         }
       ],
-      "emits": [
-        {
-          "channel": "gameStatusUpdate",
-          "args": [
-            {
-              "appName": "900300",
-              "runner": "steam",
-              "status": "launching"
-            }
-          ]
-        }
-      ],
-      "bus": [
-        {
-          "event": "gameStatusUpdate",
-          "payload": {
-            "appName": "900300",
-            "runner": "steam",
-            "status": "launching"
-          }
-        }
-      ],
+      "emits": [],
+      "bus": [],
       "opens": [],
       "spawns": [],
       "kills": [],
@@ -152,7 +132,7 @@
       },
       "result": {
         "cancelled": true,
-        "shown": true,
+        "shown": false,
         "decided": true,
         "settled": true,
         "watching": false

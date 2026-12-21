@@ -219,39 +219,71 @@ export interface SteamSetupDownloadProgress {
 export interface SteamRequestNoticePayload {
   appId: string
   title: string
-  kind:
-    | 'install-not-started'
-    | 'uninstall-not-started'
-    | 'uninstall-refused-running'
-    | 'uninstall-steam-error'
-    | 'uninstall-check-failed'
-    | 'verify-helper-failed'
-    | 'uninstall-refused-unverified'
-    | 'uninstall-refused-installing'
-    | 'uninstall-failed'
-    | 'adopt-restart-game-running'
-    | 'adopt-restart-busy'
-    | 'adopt-restart-quit-timeout'
-    /** quick 261120-8hb: a launch without Steam did not start, or its process ended within the early-exit window */
-    | 'direct-launch-failed'
-    | 'direct-launch-needs-steam'
-    /** quick 261220-kck: a Stop GameLib was not allowed to make; the game is still running */
-    | 'stop-not-permitted'
-    /**
-     * debug bridged-launch-steam-signed-out: a bridged Play is holding (up to a minute) for Mac
-     * Steam to start / finish signing in. These two are PERSISTENT (no auto-hide); the renderer
-     * keeps one until `bridge-wait-end` for the same appId, a dismiss, or a replacement.
-     */
-    | 'bridge-wait-steam-not-running'
-    | 'bridge-wait-steam-not-signed-in'
-    /** the hold ended (launched, or the Steam dialog took over): retracts the wait notice for `appId`; shows nothing itself */
-    | 'bridge-wait-end'
+  kind: SteamRequestNoticeToastKind | SteamDirectExitDialogKind
   /** only for uninstall-steam-error */
   code?: number
   /** only for adopt-restart-* kinds: the backend's direct-launch verdict applies (Phase 81 D-05) */
   launchWithoutSteam?: boolean
+  /**
+   * Frontend-only (90.5-18, D-12 case (a)): for `direct-launch-exit-steam-took-over` the handler
+   * sets it from the confirmed write turning Launch without Steam off for the game. Any value the
+   * push carries is replaced.
+   */
+  turnedOff?: boolean
   seq: number
 }
+
+/** A request notice the toast slot shows (every kind except the early-exit dialog's). */
+export interface SteamRequestToastNoticePayload extends Omit<
+  SteamRequestNoticePayload,
+  'kind'
+> {
+  kind: SteamRequestNoticeToastKind
+}
+
+/**
+ * 90.5 D-12 case (b): the early-exit dialog's kinds, pushed on `steamRequestNotice` but never
+ * shown as a toast (D-08). offer-play opens the Play with Steam dialog (the game quit and nothing
+ * came back), retract closes it for that game when the game was taken over. Steam taking the
+ * launch over is a toast notice (case (a)), not a dialog kind.
+ */
+export type SteamDirectExitDialogKind =
+  | 'direct-launch-exit-offer-play'
+  | 'direct-launch-exit-retract'
+
+type SteamRequestNoticeToastKind =
+  | 'install-not-started'
+  | 'uninstall-not-started'
+  | 'uninstall-refused-running'
+  | 'uninstall-steam-error'
+  | 'uninstall-check-failed'
+  | 'verify-helper-failed'
+  | 'uninstall-refused-unverified'
+  | 'uninstall-refused-installing'
+  | 'uninstall-failed'
+  | 'adopt-restart-game-running'
+  | 'adopt-restart-busy'
+  | 'adopt-restart-quit-timeout'
+  /** quick 261120-8hb: a launch without Steam did not start, or its process ended within the early-exit window */
+  | 'direct-launch-failed'
+  | 'direct-launch-needs-steam'
+  /**
+   * 90.5-17/90.5-18, D-12 case (a): Steam started the game after a launch without Steam ended
+   * early while the setting was on. The renderer turns the setting off for that game and shows a
+   * notice with Undo; no dialog opens.
+   */
+  | 'direct-launch-exit-steam-took-over'
+  /** quick 261220-kck: a Stop GameLib was not allowed to make; the game is still running */
+  | 'stop-not-permitted'
+  /**
+   * debug bridged-launch-steam-signed-out: a bridged Play is holding (up to a minute) for Mac
+   * Steam to start / finish signing in. These two are PERSISTENT (no auto-hide); the renderer
+   * keeps one until `bridge-wait-end` for the same appId, a dismiss, or a replacement.
+   */
+  | 'bridge-wait-steam-not-running'
+  | 'bridge-wait-steam-not-signed-in'
+  /** the hold ended (launched, or the Steam dialog took over): retracts the wait notice for `appId`; shows nothing itself */
+  | 'bridge-wait-end'
 
 /**
  * Phase 81 D-01..D-03: what the game page may read about a Steam game's pending adoption. The

@@ -126,7 +126,7 @@
         ],
         "run": [
           {
-            "cwd": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents/MacOS",
+            "cwd": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents",
             "track": {
               "runner": "steam-direct",
               "key": "900500"

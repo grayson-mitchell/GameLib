@@ -11,10 +11,10 @@ last_activity: 2026-12-21
 last_activity_desc: Phase 98.4 complete (13 plans, verified); live checks deferred to the 98.5 gate
 state_head: 2f5c32bb8d1a5fa841945bff1ef4709fa2c3b779
 progress:
-  total_phases: 47
-  completed_phases: 32
-  total_plans: 1017
-  completed_plans: 1010
+  total_phases: 48
+  completed_phases: 33
+  total_plans: 1037
+  completed_plans: 1030
   percent: 68
 ---
 
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 Phase: 98.5 (Shell cutover — sidecar off, TS deletion and live gate) — NOT PLANNED
 Plan: Not started
-Status: Phase 98.4 complete; ready to discuss and plan 98.5
+Status: Phase 98.4 complete; ready to discuss and plan 98.5. main (phase 90.5) merged in 2026-12-21. Phase 93 (UAT partial) is still open.
 Last activity: 2026-12-21 — Phase 98.4 complete
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
@@ -1077,6 +1077,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.2 P23 | 100min | 3 tasks | 104 files |
 | Phase 98.2 P24 | 45min | 2 tasks | 75 files |
 | Phase 98.2 P25 | about 4h over two sessions | 2 tasks | 7 files |
+| Phase 90.5 P20 | 15 min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -1132,6 +1133,7 @@ Entries for phases before 44 live in STATE-HISTORY.md § Roadmap Evolution archi
 - Phase 97.1 inserted after Phase 97: D-01 split of Phase 97 (97-CONTEXT.md D-13)
 - Phase 97.2 inserted after Phase 97: D-01 split of Phase 97 (97-CONTEXT.md D-13)
 - Phase 97.3 inserted after Phase 97: D-01 split of Phase 97 (97-CONTEXT.md D-13)
+- Phase 90.5 inserted after Phase 90: Steam quirk fixes: 28 code-ready 12-03..12-06 todos plus 2 human decisions
 
 ### Decisions
 
@@ -2658,6 +2660,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - 58-09 launch 1: preconditions PC1/PC2/PC6/PC7/PC10/PC11 all recorded met (2026-10-31); awaiting operator to run launch 1 (no blocker)
 - Phase 90.2 live gate failed 3/6 (D-12 not passed): gap closure for todos 2026-12-06-steam-* (helper-spawn false failure blocks uninstall and Restart Steam now; update hand-off; stale update state; launch watch hand-off; Refresh not refreshing UI; pending-adoption record dropped), then a signed re-run of items 1, 2, 4.
 - [Phase 95] Open after re-verification: 7 Info review findings (95-REVIEW IN-01..IN-07, ledger in 95-REVIEW-DISPOSITION.md); TS bottle writers (originalRestore.ts, bridgeConfig.ts) are atomic and contained but cannot take the Rust per-bottle PlacementLock (WR-07 residue; moving the `.gamelib-orig` write behind a Rust channel is the full fix); a PICS read already in flight at quit can outlive the 1.5 s backfill grace (WR-02 residue, bounded by the bulk timeout).
+- [Phase 90.5]: 90.5-20: D-12 case (b) reads as 'the launch failed': Steam attaching to the spawn pid drops the offer to play; the attach is still never a claim (D-11)
+- [Phase 90.5]: 90.5-20: the spawn pid reaches the follow only through SteamLaunchLog::set_launch_pid; no new field on Handoff, DirectExit or FollowHooks
+- 90.5-20 phase gate: gamelib-shell red outside the plan (1 steamlaunch_dispatch test, clippy too_many_arguments on build_ctx, cargo fmt in ipc_contract.rs and main.rs); see 90.5 deferred-items.md
 - 92.2-22: pre-push scan hit 1 (home path, 92.3 planner commit a6cdac2e3a); push and three-OS CI not run. Operator decision needed: accept, redact or rewrite.
 - RESOLVED (98.1-11, 2026-12-19): pnpm backend-di-ceilings is green; the two suites from 98.1-05 and 98.1-08 no longer use jest.mock
 

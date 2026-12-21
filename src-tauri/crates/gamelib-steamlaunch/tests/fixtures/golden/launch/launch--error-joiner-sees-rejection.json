@@ -60,7 +60,7 @@
             "error": "oracle: adoption gate failed"
           },
           {
-            "error": "launch single flight steam:900200: the leader's launch rejected (rejected)"
+            "error": "oracle: adoption gate failed"
           }
         ],
         "terminals": [
@@ -106,7 +106,8 @@
             }
           ],
           "reply": {
-            "rejected": true
+            "rejected": true,
+            "error": "oracle: adoption gate failed"
           }
         },
         {
@@ -159,7 +160,8 @@
             {
               "flightId": "00000000000000000000000000000001",
               "result": {
-                "rejected": true
+                "rejected": true,
+                "error": "oracle: adoption gate failed"
               }
             }
           ],

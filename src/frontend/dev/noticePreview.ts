@@ -17,9 +17,14 @@ import {
   useRemovalRefusedNotice
 } from 'frontend/state/RemovalRefusedNotice'
 import {
-  handleSteamRequestNoticeSignal,
+  DIRECT_EXIT_KINDS,
+  useSteamDirectExitDialog
+} from 'frontend/state/SteamDirectExitDialog'
+import {
+  createSteamRequestNoticeHandler,
   useSteamRequestNotice
 } from 'frontend/state/SteamRequestNotice'
+import type { LaunchWithoutSteamSetting } from 'frontend/state/launchWithoutSteamSetting'
 
 export interface NoticePreviewApi {
   steam(kind?: SteamRequestNoticePayload['kind']): boolean
@@ -42,11 +47,20 @@ const FIXTURE_TITLE = 'Half-Life 2'
 
 let previewSeq = 0
 
+// 90.5 D-12 case (a), T-90.5-46: the took-over notice's handler turns Launch without Steam off for
+// the game it names. The preview drives that handler over a dry setting that answers "landed" and
+// writes nothing, so previewing it never touches a real game's setting.
+const DRY_SETTING: LaunchWithoutSteamSetting = {
+  set: () => Promise.resolve(true)
+}
+
 const READ_ONLY_INITIAL = { entries: [], visible: false, dismissed: false }
 
 export function registerNoticePreview(
   target: { __gamelibNotices?: NoticePreviewApi } = window
 ): void {
+  // Built here, not at the top level: this module keeps no top-level side effects.
+  const previewHandler = createSteamRequestNoticeHandler(DRY_SETTING)
   const api: NoticePreviewApi = {
     steam(kind = 'install-not-started') {
       // Small integer, never Date.now(): real seqs are small Rust-counter
@@ -55,7 +69,8 @@ export function registerNoticePreview(
       previewSeq =
         Math.max(
           previewSeq,
-          useSteamRequestNotice.getState().latest?.seq ?? 0
+          useSteamRequestNotice.getState().latest?.seq ?? 0,
+          useSteamDirectExitDialog.getState().lastSeq
         ) + 1
       const payload: SteamRequestNoticePayload = {
         appId: '220',
@@ -64,9 +79,27 @@ export function registerNoticePreview(
         ...(kind === 'uninstall-steam-error' ? { code: 2 } : {}),
         seq: previewSeq
       }
-      // The real validator, so the preview cannot bypass T-pvk-01.
-      handleSteamRequestNoticeSignal({} as IpcRendererEvent, payload)
-      return useSteamRequestNotice.getState().latest === payload
+      // The real validator (through a handler over a dry setting), so the preview cannot bypass
+      // T-pvk-01 and never writes a real game's setting.
+      previewHandler({} as IpcRendererEvent, payload)
+      // 90.5 D-12: the early-exit dialog's kinds (the offer to play and its retract) never reach
+      // the toast (D-08); the answer is whether the dialog store took the push. A retract holds
+      // nothing open, so it answers by its seq.
+      // The took-over kind closes the game's dialog and advances its lastSeq, then publishes the
+      // toast a microtask later (once the dry write confirms); the answer is the lastSeq the route
+      // advanced, which only a push that passed the validator moves.
+      if (kind === 'direct-launch-exit-steam-took-over') {
+        return useSteamDirectExitDialog.getState().lastSeq === payload.seq
+      }
+      if (DIRECT_EXIT_KINDS.has(kind)) {
+        const dialog = useSteamDirectExitDialog.getState()
+        return kind === 'direct-launch-exit-retract'
+          ? dialog.lastSeq === payload.seq
+          : dialog.open === payload
+      }
+      // The handler stores a copy without the frontend-only turnedOff member (never a pushed value),
+      // so the store took the push when its newest notice carries this payload's seq.
+      return useSteamRequestNotice.getState().latest?.seq === payload.seq
     },
     readOnly() {
       // Reset first so a dismissed notice can be shown again this session.
@@ -121,6 +154,7 @@ export function registerNoticePreview(
      */
     clear() {
       useSteamRequestNotice.setState({ latest: null })
+      useSteamDirectExitDialog.getState().close()
       useReadOnlyStoresNotice.setState(READ_ONLY_INITIAL)
       // A removal toast already on screen leaves only through its X (no auto-hide), as a real one
       // does; this empties the queue for the next preview.

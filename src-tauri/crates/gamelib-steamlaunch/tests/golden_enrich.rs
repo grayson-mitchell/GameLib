@@ -337,6 +337,23 @@ impl MetadataWrite for World {
         metadata.insert(app_id.to_string(), entry);
         Ok(true)
     }
+
+    fn roll_back(
+        &self,
+        app_id: &str,
+        written: &Value,
+        prior: Option<&Value>,
+    ) -> Result<bool, String> {
+        let mut metadata = locked(&self.metadata);
+        if metadata.get(app_id) != Some(written) {
+            return Ok(false);
+        }
+        match prior {
+            Some(prior) => metadata.insert(app_id.to_string(), prior.clone()),
+            None => metadata.remove(app_id),
+        };
+        Ok(true)
+    }
 }
 
 /// The local known-fix layer of the fake HOME.

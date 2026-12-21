@@ -552,15 +552,18 @@ pub fn select_all_depots(
     all
 }
 
-/// `dlcAppIds`: the DLC app ids `extended.listofdlc` declares, as `Number()` reads each non-empty
-/// comma-separated token. A token that is not a number is `NaN` (recorded as `null`, a D-18 quirk);
-/// `js::number_value` writes the list as JSON.
-pub fn dlc_app_ids(appinfo: Option<&Value>) -> Vec<f64> {
+/// `dlcAppIds`: the DLC app ids `extended.listofdlc` declares. Each comma-separated token is
+/// trimmed and kept only when it is all ASCII digits and fits a `u32` (a Steam app id); a blank,
+/// non-numeric, signed, fractional or oversized token is dropped. The recorded TypeScript read each
+/// token through `Number()`, so `abc` became `NaN` (serialised as `null`); that id then never matched
+/// a fetched DLC and marked the branch depot list incomplete (90.5-01, fail closed).
+pub fn dlc_app_ids(appinfo: Option<&Value>) -> Vec<u32> {
     let listofdlc = js::defined(js::prop(js::prop(appinfo, "extended"), "listofdlc"));
     let text = listofdlc.map_or_else(String::new, |v| js::to_string(Some(v)));
     text.split(',')
-        .filter(|token| !token.is_empty())
-        .map(js::string_to_number)
+        .map(str::trim)
+        .filter(|token| !token.is_empty() && token.bytes().all(|b| b.is_ascii_digit()))
+        .filter_map(|token| token.parse::<u32>().ok())
         .collect()
 }
 
@@ -753,7 +756,7 @@ pub fn collect_branch_depot_list(
     let fetched_dlc_app_ids: Vec<String> = fetched.into_iter().map(|(id, _)| id).collect();
     let missing_dlc = dlc_app_ids(Some(appinfo))
         .into_iter()
-        .any(|id| !fetched_dlc_app_ids.contains(&js::number_to_string(id)));
+        .any(|id| !fetched_dlc_app_ids.contains(&id.to_string()));
     BranchDepotList {
         branch_depot_ids,
         fetched_dlc_app_ids,
@@ -881,6 +884,23 @@ mod tests {
         assert_eq!(js::number_to_string(1.5), "1.5");
         assert_eq!(js::number_value(f64::NAN), Value::Null);
         assert_eq!(js::number_value(300.0), json!(300));
+    }
+
+    #[test]
+    fn dlc_app_ids_drops_a_non_numeric_token() {
+        let ids = |list: &str| dlc_app_ids(Some(&json!({ "extended": { "listofdlc": list } })));
+        assert_eq!(ids("10,abc"), vec![10]);
+        assert_eq!(ids(" 10 , 20 "), vec![10, 20]);
+        assert_eq!(ids(""), Vec::<u32>::new());
+        assert_eq!(ids("10,-3,1.5"), vec![10]);
+        assert_eq!(ids("20, ,30"), vec![20, 30]);
+    }
+
+    #[test]
+    fn dlc_app_ids_drops_a_token_past_u32() {
+        let ids = |list: &str| dlc_app_ids(Some(&json!({ "extended": { "listofdlc": list } })));
+        assert_eq!(ids("10,4294967296"), vec![10]);
+        assert_eq!(ids("4294967295"), vec![u32::MAX]);
     }
 
     #[test]

@@ -518,6 +518,39 @@ impl Store {
         self.cas(key, None, value, origin)
     }
 
+    /// [`Store::set_if_unchanged`]'s delete (90.5-08): removes `key` only when the value there is still
+    /// deep-equal to `expected`, reading, comparing and deleting under the store's one lock.
+    ///
+    /// It undoes a caller's own write without taking out a value another writer put there since:
+    /// [`CasOutcome::Stale`] means the value differs from `expected` (nothing is deleted),
+    /// [`CasOutcome::Absent`] that there is no value at `key`. A delete that applies persists and queues a
+    /// change as [`Store::remove`] does. A read-only or evicted store refuses as [`Store::set`] does.
+    pub fn remove_if_unchanged(
+        &self,
+        key: &str,
+        expected: &Json,
+        origin: Origin,
+    ) -> Result<CasOutcome, ApplyError> {
+        let _flight = InFlight::enter(&self.idle);
+        let mut st = lock(&self.state);
+        if st.evicted {
+            return Err(ApplyError::Evicted);
+        }
+        if let Some((reason, _)) = st.read_only {
+            return Err(ApplyError::ReadOnly(reason));
+        }
+        match ops::get(&st.view, key, self.dot_paths) {
+            None => return Ok(CasOutcome::Absent),
+            Some(current) if !deep_equal(current, expected) => return Ok(CasOutcome::Stale),
+            Some(_) => {}
+        }
+        let op = Op::Delete {
+            key: key.to_string(),
+        };
+        let (rev, _) = self.apply_locked(&mut st, op, origin)?;
+        Ok(CasOutcome::Applied(rev))
+    }
+
     fn cas(
         &self,
         key: &str,

@@ -412,11 +412,14 @@ describe('C-23: no async handler is wired bare to an onClick', () => {
     // without applying it. All Steam setup/notice surfaces carry an async
     // handler behind a button, so all of them must be enrolled. Phase 51
     // Plan 13 (2026-10-21) added SteamBridgeRouteNotice's chooseRoute handler.
+    // 90.5-11 added SteamDirectExitDialog's handleChoice (named apart from handleConfirm, which
+    // the C-19 census above reserves for the two setup surfaces that end in a setPhase('error')).
     expect(asyncHandlerSurfaces.map((c) => c.name).sort()).toEqual([
       'SteamBottleSetup',
       'SteamBridgeRouteNotice',
       'SteamBridgeSetup',
-      'SteamClientSetup'
+      'SteamClientSetup',
+      'SteamDirectExitDialog'
     ])
   })
 

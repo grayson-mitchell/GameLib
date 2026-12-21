@@ -359,9 +359,13 @@ async fn summarize_skips_a_blocked_depot_and_reports_it() {
     blocked.request_code = None;
     let dir = tempfile::tempdir().unwrap();
     let s = blocked_store(&cdn, dir.path(), &["11"]);
-    let res = summarize(summarize_req(vec![depot("99"), blocked], &cdn), &s)
-        .await
-        .unwrap();
+    let res = summarize(
+        summarize_req(vec![depot("99"), blocked], &cdn),
+        &s,
+        CancellationToken::new(),
+    )
+    .await
+    .unwrap();
     assert_eq!(res.depots.len(), 1);
     assert_eq!(res.depots[0].depot_id, "10");
     assert_eq!(res.skipped_depots, vec!["11".to_string()]);
@@ -374,7 +378,7 @@ async fn summarize_with_every_depot_blocked_fails_with_eresult_40() {
     a.request_code = None;
     let dir = tempfile::tempdir().unwrap();
     let s = blocked_store(&cdn, dir.path(), &["10"]);
-    let err = summarize(summarize_req(vec![a], &cdn), &s)
+    let err = summarize(summarize_req(vec![a], &cdn), &s, CancellationToken::new())
         .await
         .unwrap_err();
     assert_eq!(err.kind, ErrorKind::ManifestUnavailable);
@@ -396,9 +400,13 @@ async fn summarize_reports_installscript_flagged_files_in_manifest_form() {
     );
     let dir = tempfile::tempdir().unwrap();
     let s = store(&cdn, dir.path());
-    let res = summarize(summarize_req(vec![depot("99")], &cdn), &s)
-        .await
-        .unwrap();
+    let res = summarize(
+        summarize_req(vec![depot("99")], &cdn),
+        &s,
+        CancellationToken::new(),
+    )
+    .await
+    .unwrap();
     assert_eq!(res.depots[0].file_count, 2);
     assert_eq!(res.depots[0].installscripts, vec![script.to_string()]);
 }
@@ -584,4 +592,70 @@ fn prune_after_install_noop_without_finalize_or_non_install() {
     j.mode = gamelib_depot::job::JobMode::VerifyOnly;
     assert_eq!(prune_after_install(&cache, &j).unwrap(), 0);
     assert_eq!(cached(&cache), vec!["1", "2", "3", "4"]);
+}
+
+/// 90.5-04 (todo 10): the `depot_manifest_summary` op registers under the request's host job id for as
+/// long as it runs, so `depot_job_cancel` reaches it and it answers a failure, not a result.
+#[test]
+fn cancel_reaches_a_registered_summary() {
+    use gamelib_depot::{dispatch, JobContext, JobHost};
+    use serde_json::json;
+    use std::time::{Duration, Instant};
+
+    // `dispatch` blocks on the crate's own runtime, so the fake CDN lives on one of the test's own.
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let cdn = rt.block_on(FakeCdn::start());
+    let target = "/depot/10/manifest/99/5/C";
+    cdn.script(target, vec![Reply::Hang]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut req = summarize_req(vec![depot("99")], &cdn);
+    req.job_id = Some("summary-570-cancel-reaches".to_string());
+    let args = serde_json::to_value(&req).unwrap();
+    let ctx = JobContext {
+        cache_dir: dir.path().to_path_buf(),
+    };
+    let host: Arc<dyn JobHost> = Arc::new(FakeHost::new());
+    let runner = std::thread::spawn(move || dispatch("depot_manifest_summary", &args, &ctx, host));
+
+    // The summary is running once its manifest fetch has reached the CDN.
+    let start = Instant::now();
+    while cdn.hit_count(target) == 0 {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the summary never fetched its manifest"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let cancel_ctx = JobContext {
+        cache_dir: dir.path().to_path_buf(),
+    };
+    let cancel = |id: &str| {
+        dispatch(
+            "depot_job_cancel",
+            &json!({ "jobId": id }),
+            &cancel_ctx,
+            Arc::new(FakeHost::new()),
+        )
+    };
+    assert_eq!(
+        cancel("summary-570-cancel-reaches"),
+        Ok(json!({ "cancelled": true }))
+    );
+
+    let answer = runner.join().unwrap().unwrap();
+    assert!(
+        answer.get("error").is_some_and(|e| !e.is_null()),
+        "a cancelled summary answers a failure, got {answer}"
+    );
+    assert!(answer.get("depots").is_none(), "no result: {answer}");
+    // The guard went with the run: the id is free again.
+    assert_eq!(
+        cancel("summary-570-cancel-reaches"),
+        Ok(json!({ "cancelled": false }))
+    );
 }

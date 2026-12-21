@@ -96,8 +96,33 @@
         "appId": "900500"
       },
       "result": {
-        "answer": false,
-        "terminals": [],
+        "answer": true,
+        "terminals": [
+          {
+            "name": "anon-pics",
+            "args": {
+              "op": "get",
+              "reason": "launch-target"
+            }
+          },
+          {
+            "name": "anon-pics",
+            "args": {
+              "op": "getProductInfo",
+              "apps": [
+                900500
+              ],
+              "packages": [],
+              "tokens": true
+            }
+          },
+          {
+            "name": "steam-launch",
+            "args": {
+              "appId": "900500"
+            }
+          }
+        ],
         "run": []
       },
       "rust": [
@@ -124,26 +149,9 @@
             "scheduledAutoUpdate": 0,
             "betaKey": null
           }
-        },
-        {
-          "channel": "steampoll_next_notice_seq",
-          "args": [],
-          "reply": 1
         }
       ],
-      "emits": [
-        {
-          "channel": "steamRequestNotice",
-          "args": [
-            {
-              "appId": "900500",
-              "title": "Oracle Game 900500",
-              "kind": "direct-launch-failed",
-              "seq": 1
-            }
-          ]
-        }
-      ],
+      "emits": [],
       "bus": [],
       "opens": [],
       "spawns": [],

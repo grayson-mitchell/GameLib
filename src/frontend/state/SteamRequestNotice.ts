@@ -1,10 +1,21 @@
 import type { IpcRendererEvent } from 'common/types/hostTypes'
 import { create } from 'zustand'
-import type { SteamRequestNoticePayload } from 'common/types/steam'
+import type {
+  SteamRequestNoticePayload,
+  SteamRequestToastNoticePayload
+} from 'common/types/steam'
+import {
+  DIRECT_EXIT_KINDS,
+  useSteamDirectExitDialog
+} from './SteamDirectExitDialog'
+import {
+  liveLaunchWithoutSteamSetting,
+  type LaunchWithoutSteamSetting
+} from './launchWithoutSteamSetting'
 
 interface SteamRequestNoticeStore {
-  latest: SteamRequestNoticePayload | null
-  set: (payload: SteamRequestNoticePayload) => void
+  latest: SteamRequestToastNoticePayload | null
+  set: (payload: SteamRequestToastNoticePayload) => void
 }
 
 // quick 261106-pvk: the newest "Steam never started your request" notice.
@@ -37,27 +48,77 @@ const REQUEST_KINDS: ReadonlySet<string> = new Set([
   // debug bridged-launch-steam-signed-out: the persistent "waiting for Steam" notice and its retraction.
   'bridge-wait-steam-not-running',
   'bridge-wait-steam-not-signed-in',
-  'bridge-wait-end'
+  'bridge-wait-end',
+  // 90.5 D-12 case (b): the early-exit dialog's kinds, the offer to play and its retract.
+  // Validated here with the rest, then routed to the dialog store below; the toast never holds
+  // one (D-08). There is no turn-off dialog kind: Steam's takeover is the took-over notice below.
+  'direct-launch-exit-offer-play',
+  'direct-launch-exit-retract',
+  // 90.5 D-12 case (a): Steam started the game. A toast kind, but the handler also closes the
+  // game's dialog and turns the setting off before it publishes (see the route below).
+  'direct-launch-exit-steam-took-over'
 ])
 
 // Standalone so tests can simulate the push without mounting GlobalState.
 // T-pvk-01: malformed payloads are dropped; an older/equal seq never replaces
-// a newer one.
-export const handleSteamRequestNoticeSignal = (
-  _e: IpcRendererEvent,
-  payload: SteamRequestNoticePayload
-): void => {
-  if (!payload || typeof payload !== 'object') return
-  if (typeof payload.appId !== 'string') return
-  if (!/^[0-9]{1,10}$/.test(payload.appId)) return
-  if (!REQUEST_KINDS.has(payload.kind)) return
-  // quick 261107-td5: the steam-error notice interpolates the code.
-  if (payload.kind === 'uninstall-steam-error') {
-    if (!Number.isInteger(payload.code)) return
+// a newer one. The setting port is injected through this factory, never a listener
+// argument: the IPC listener receives the frame's rest arguments, so a push could fill a
+// third positional parameter. Tests and the dev preview build their own over a fake.
+export const createSteamRequestNoticeHandler =
+  (setting: LaunchWithoutSteamSetting) =>
+  (_e: IpcRendererEvent, payload: SteamRequestNoticePayload): void => {
+    if (!payload || typeof payload !== 'object') return
+    if (typeof payload.appId !== 'string') return
+    if (!/^[0-9]{1,10}$/.test(payload.appId)) return
+    if (!REQUEST_KINDS.has(payload.kind)) return
+    // quick 261107-td5: the steam-error notice interpolates the code.
+    if (payload.kind === 'uninstall-steam-error') {
+      if (!Number.isInteger(payload.code)) return
+    }
+    if (typeof payload.seq !== 'number' || !Number.isFinite(payload.seq)) return
+    if (typeof payload.title !== 'string') return
+    if (DIRECT_EXIT_KINDS.has(payload.kind)) {
+      const dialog = useSteamDirectExitDialog.getState()
+      if (payload.seq <= dialog.lastSeq) return
+      if (payload.kind === 'direct-launch-exit-retract') {
+        dialog.retract(payload.appId, payload.seq)
+      } else {
+        dialog.show(payload)
+      }
+      return
+    }
+    const current = useSteamRequestNotice.getState().latest
+    if (current && payload.seq <= current.seq) return
+    if (payload.kind === 'direct-launch-exit-steam-took-over') {
+      // 90.5 D-12 case (a), T-90.5-43: Steam is already running the game, so no question is asked.
+      // Close the game's offer dialog (and advance its lastSeq so an older offer cannot reopen),
+      // turn Launch without Steam off for THIS game only (the app id passed the 1-10 digit check
+      // above: never the global default, never a path), and publish the notice once a read
+      // confirms the write. Only the off direction is written here; Undo is the user's click.
+      const dialog = useSteamDirectExitDialog.getState()
+      if (payload.seq > dialog.lastSeq) {
+        dialog.retract(payload.appId, payload.seq)
+      }
+      const { appId, title, kind, seq } = payload
+      const turnOff = setting.set(payload.appId, false)
+      void turnOff
+        .catch(() => false)
+        .then((turnedOff) => {
+          const now = useSteamRequestNotice.getState().latest
+          // A newer notice arrived while the write settled: it stays. The write still stood.
+          if (now && now.seq >= seq) return
+          useSteamRequestNotice
+            .getState()
+            .set({ appId, title, kind, seq, turnedOff })
+        })
+      return
+    }
+    // turnedOff is the handler's own member: a pushed value is never stored.
+    const { turnedOff: _pushed, ...rest } = payload
+    useSteamRequestNotice.getState().set(rest as SteamRequestToastNoticePayload)
   }
-  if (typeof payload.seq !== 'number' || !Number.isFinite(payload.seq)) return
-  if (typeof payload.title !== 'string') return
-  const current = useSteamRequestNotice.getState().latest
-  if (current && payload.seq <= current.seq) return
-  useSteamRequestNotice.getState().set(payload)
-}
+
+// The listener's handler: createSteamRequestNoticeHandler(liveLaunchWithoutSteamSetting).
+export const handleSteamRequestNoticeSignal = createSteamRequestNoticeHandler(
+  liveLaunchWithoutSteamSetting
+)

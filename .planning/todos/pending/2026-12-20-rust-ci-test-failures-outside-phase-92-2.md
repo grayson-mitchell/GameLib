@@ -98,3 +98,13 @@ The multi-crate `cargo test` step hit its 60 minute limit. In `gamelib-steambrid
 `concurrent_setups_for_one_app_share_one_flight` hung until the timeout. Test targets ordered
 after it did not run on Windows. The same leg reported 37 failures in `gamelib-steambridge --lib`.
 The hang's cause is not diagnosed.
+
+## Also seen in run 50602564578 (`26050b1473`, 2026-12-20)
+
+Three tests not listed above. None is diagnosed. Linux or macOS legs:
+
+- `-p gamelib-steambridge --test golden_launch_flow`: `a_superseded_session_and_a_replaced_record_change_nothing_and_a_tampered_recording_of_them_fails`
+- `-p gamelib-steambridge --test helper_probe_loopback`: `a_response_split_across_writes_is_reassembled`
+- `-p gamelib-steambridge --test session_reactions_rig`: `a_drm_trace_is_relogged_once_at_the_stop_with_a_monitor`
+
+The Windows step hit its 60 minute limit again, so targets after `gamelib-steambridge` did not run there.

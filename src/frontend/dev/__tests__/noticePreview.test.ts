@@ -3,6 +3,7 @@ import { resetAllStores } from 'frontend/state/storeKit'
 import { useReadOnlyStoresNotice } from 'frontend/state/ReadOnlyStoresNotice'
 import { useRemovalRefusedNotice } from 'frontend/state/RemovalRefusedNotice'
 import { useSteamRequestNotice } from 'frontend/state/SteamRequestNotice'
+import { useSteamDirectExitDialog } from 'frontend/state/SteamDirectExitDialog'
 import { registerNoticePreview } from '../noticePreview'
 import type { NoticePreviewApi } from '../noticePreview'
 
@@ -17,6 +18,7 @@ const register = (): NoticePreviewApi => {
 afterEach(() => {
   resetAllStores()
   useSteamRequestNotice.setState({ latest: null })
+  useSteamDirectExitDialog.setState({ open: null, lastSeq: 0 })
   useReadOnlyStoresNotice.setState({
     entries: [],
     visible: false,
@@ -70,6 +72,51 @@ describe('noticePreview', () => {
     expect(before?.code).toBe(2)
     expect(api.steam('bogus' as never)).toBe(false)
     expect(useSteamRequestNotice.getState().latest).toBe(before)
+  })
+
+  it('steam() opens the early-exit dialog through the real handler, never the toast (D-07, D-08)', () => {
+    const api = register()
+    expect(api.steam('direct-launch-exit-offer-play')).toBe(true)
+    const open = useSteamDirectExitDialog.getState().open
+    expect(open?.kind).toBe('direct-launch-exit-offer-play')
+    expect(useSteamRequestNotice.getState().latest).toBeNull()
+  })
+
+  it('steam() previews the took-over notice: closes the dialog, shows the toast, writes no setting (D-12)', async () => {
+    const api = register()
+    const setSetting = jest.fn()
+    const requestGameSettings = jest.fn()
+    ;(window as unknown as { api: object }).api = {
+      setSetting,
+      requestGameSettings
+    }
+    expect(api.steam('direct-launch-exit-offer-play')).toBe(true)
+    expect(useSteamDirectExitDialog.getState().open).not.toBeNull()
+    expect(api.steam('direct-launch-exit-steam-took-over')).toBe(true)
+    expect(useSteamDirectExitDialog.getState().open).toBeNull()
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+    const latest = useSteamRequestNotice.getState().latest
+    expect(latest?.kind).toBe('direct-launch-exit-steam-took-over')
+    expect(latest?.turnedOff).toBe(true)
+    expect(setSetting).not.toHaveBeenCalled()
+    expect(requestGameSettings).not.toHaveBeenCalled()
+  })
+
+  it('steam() takes its seq above the dialog store, so a repeat preview reopens after clear()', () => {
+    const api = register()
+    useSteamDirectExitDialog.setState({ open: null, lastSeq: 500 })
+    expect(api.steam('direct-launch-exit-offer-play')).toBe(true)
+    expect(useSteamDirectExitDialog.getState().open?.seq).toBeGreaterThan(500)
+    api.clear()
+    expect(useSteamDirectExitDialog.getState().open).toBeNull()
+    expect(api.steam('direct-launch-exit-offer-play')).toBe(true)
+  })
+
+  it('steam() with a retract closes an open dialog and answers true', () => {
+    const api = register()
+    api.steam('direct-launch-exit-offer-play')
+    expect(api.steam('direct-launch-exit-retract')).toBe(true)
+    expect(useSteamDirectExitDialog.getState().open).toBeNull()
   })
 
   it('both() does steam() then readOnly()', () => {

@@ -37,6 +37,12 @@
 //! The expected answer's `missingSymbols` is the recorded list through that same function; the stored
 //! `.bridge` scan (the `metadata` half of the result) is the recording, nothing rewrites it.
 //!
+//! 90.5-09 deltas (todos 2026-12-05 steam-route-scan-miss-notice-lists-covered-symbols and
+//! steam-uninstall-missing-install-path-uses-outside-known-roots-text): the scan-miss rows 6 and 7 name only the
+//! symbols the shim still lacks, as row 5 has since 95-07 (`route--row7-scan-miss-order-kept`, whose expected
+//! `missingSymbols` is the recorded list through `uncovered`), and an uninstall with no recorded install_path refuses
+//! with its own text (`route--uninstall-refused-no-install-path`).
+//!
 //! D-12 deltas (97-04): the failed-this-session row no longer answers bottled Steam. Its check moved after the
 //! user-forced-bottle and known-bad CEG rows and it now answers the bridge, so the three `route--row2-*` cases each
 //! differ in `answer` only: the bridge route for a plain failed title, and the answer of row 3 or row 4 (taken from
@@ -138,6 +144,14 @@ const DELTAS: &[Delta] = &[
     Delta {
         id: common::INSTALL_PRESCREEN_X64_NOTICE,
         quick: "97-04",
+    },
+    Delta {
+        id: "route--row7-scan-miss-order-kept",
+        quick: "90.5-09",
+    },
+    Delta {
+        id: common::UNINSTALL_NO_INSTALL_PATH,
+        quick: "90.5-09",
     },
 ];
 
@@ -1000,6 +1014,28 @@ fn expected_case(mut case: GoldenCase) -> GoldenCase {
             );
             step.result["answer"]["missingSymbols"] = json!(still_missing);
         }
+        "route--row7-scan-miss-order-kept" => {
+            let id = case.case.clone();
+            assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+            let step = &mut case.steps[0];
+            assert_eq!(step.op, "bridge-route", "{id}: the recorded op");
+            assert_eq!(step.result["answer"]["reason"], "scan-miss", "{id}");
+            let recorded: Vec<String> =
+                serde_json::from_value(step.result["answer"]["missingSymbols"].clone())
+                    .expect("the recorded missing symbols");
+            let scan_arch = match step.result["metadata"]["bridge"]["scan"]["arch"].as_str() {
+                Some("x86") => ScanArch::X86,
+                Some("x64") => ScanArch::X64,
+                other => panic!("{id}: the recorded scan arch is {other:?}"),
+            };
+            let still_missing = uncovered(scan_arch, &recorded);
+            assert!(
+                !still_missing.is_empty() && still_missing.len() < recorded.len(),
+                "{id}: the recording must hold a covered and an uncovered symbol for the delta to mean anything"
+            );
+            // 90.5-09: only what the shim still lacks, in scan order; the stored scan stays as recorded.
+            step.result["answer"]["missingSymbols"] = json!(still_missing);
+        }
         "route--row2-failed-this-session" => {
             let step = row2_step(&mut case, "route--row2-failed-this-session");
             assert_eq!(step.result["answer"]["userRoute"], Value::Null);
@@ -1092,6 +1128,9 @@ fn expected_case(mut case: GoldenCase) -> GoldenCase {
         }
         common::INSTALL_PRESCREEN_X64_NOTICE => {
             common::derive_install_prescreen_x64_notice(&mut case);
+        }
+        common::UNINSTALL_NO_INSTALL_PATH => {
+            common::derive_uninstall_no_install_path(&mut case);
         }
         other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
     }

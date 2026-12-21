@@ -727,6 +727,14 @@ const FIXTURE_DIFF_LINES = [
  * It declares no user-facing string (it binds key names to `window.api` calls), the literal-string gate shows 0 violations with it in scope,
  * so it is PROMOTED INTO SCOPE, as `launchOptionsQuoting.ts` was. Both artifacts get one line in sorted position; `generatedAt` is
  * unchanged and no gate was widened. DECLARED_UNSCANNED_DEBT unchanged.
+ *
+ * 2026-12-21 (phase 90.5): fork-touched 487 -> 490, scope 361 -> 364.
+ * `SteamDirectExitDialog` (component and state) and `state/launchWithoutSteamSetting.ts` show 0
+ * violations with the literal-string gate, so they are PROMOTED INTO SCOPE.
+ * DECLARED_UNSCANNED_DEBT unchanged.
+ *
+ * 2026-12-21 (merge of main, phase 90.5, into phase/98-shell-cutover): the two entries above were made on two branches.
+ * Together: fork-touched 492, scope 366, unscanned debt unchanged.
  */
 const DECLARED_UNSCANNED_DEBT = [
   'src/frontend/__mocks__/svgReactStub.tsx',
@@ -1590,9 +1598,9 @@ describe('--rewrite-scope guard', () => {
     }
   })
 
-  it('A0 fixture sanity: the seeded scope is the REAL 363-file hand-curated snapshot, and the fresh-snapshot fixture carries the committed 489-file fork-touched set verbatim', () => {
-    expect(scopeSnapshot.files.length).toBe(363)
-    expect(forkTouchedSnapshot.files.length).toBe(489)
+  it('A0 fixture sanity: the seeded scope is the REAL 366-file hand-curated snapshot, and the fresh-snapshot fixture carries the committed 492-file fork-touched set verbatim', () => {
+    expect(scopeSnapshot.files.length).toBe(366)
+    expect(forkTouchedSnapshot.files.length).toBe(492)
     // `freshSnapshot()` is a FIXTURE built from the committed artifact
     // (`files: [...forkTouchedSnapshot.files]`) -- NOT a live git derivation,
     // despite what this assertion used to claim. The live derivation is
@@ -1633,7 +1641,7 @@ describe('--rewrite-scope guard', () => {
     expect(result.refusal).toBeNull()
   })
 
-  it('A2 REFUSAL NAMES WHAT IT WOULD HAVE DONE: --rewrite-scope on a hand-curated file refuses with the real 363 -> 489 diff and writes nothing', () => {
+  it('A2 REFUSAL NAMES WHAT IT WOULD HAVE DONE: --rewrite-scope on a hand-curated file refuses with the real 366 -> 492 diff and writes nothing', () => {
     const { outDir, scopePath, seededBytes } = seedScope()
 
     const result = writeArtifacts({
@@ -1656,7 +1664,7 @@ describe('--rewrite-scope guard', () => {
     expect(refusal.provenance).toBe(scopeSnapshot.generatedBy)
   })
 
-  it('A3 NON-VACUITY / POSITIVE CONTROL: --rewrite-scope on a GENERATOR-provenance file DOES rewrite it to 489', () => {
+  it('A3 NON-VACUITY / POSITIVE CONTROL: --rewrite-scope on a GENERATOR-provenance file DOES rewrite it to 492', () => {
     // The load-bearing spec. Without it, A1/A2's "the file did not change"
     // would be satisfied just as well by a writer that cannot write at all —
     // a guard that refuses everything is not a fix, it is a different bug.
@@ -1669,12 +1677,12 @@ describe('--rewrite-scope guard', () => {
     })
 
     const rewritten = JSON.parse(readFileSync(scopePath, 'utf-8'))
-    expect(rewritten.files.length).toBe(489)
+    expect(rewritten.files.length).toBe(492)
     expect(result.wroteScope).toBe(scopePath)
     expect(result.refusal).toBeNull()
   })
 
-  it('A4 BOOTSTRAP: an ABSENT scope file is not hand-curated, so --rewrite-scope creates it with 489 files', () => {
+  it('A4 BOOTSTRAP: an ABSENT scope file is not hand-curated, so --rewrite-scope creates it with 492 files', () => {
     const outDir = makeTmpDir()
     const scopePath = join(outDir, 'i18nGateScope.json')
     expect(existsSync(scopePath)).toBe(false)
@@ -1687,7 +1695,7 @@ describe('--rewrite-scope guard', () => {
 
     expect(result.refusal).toBeNull()
     expect(result.wroteScope).toBe(scopePath)
-    expect(JSON.parse(readFileSync(scopePath, 'utf-8')).files.length).toBe(489)
+    expect(JSON.parse(readFileSync(scopePath, 'utf-8')).files.length).toBe(492)
   })
 
   it('A5 PROVENANCE RATCHET ON THE REAL ARTIFACT: the committed marker still reads as hand-curated', () => {

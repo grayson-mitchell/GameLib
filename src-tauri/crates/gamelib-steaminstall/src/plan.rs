@@ -153,6 +153,9 @@ pub struct PlanError {
     pub eresult: Option<i64>,
     /// `isTimeout`: a bounded read ran out (WR-02).
     pub timeout: bool,
+    /// A refusal no second lease can change, so [`with_plan_build_retry`] fails at once instead of
+    /// holding leases to the retry bound. The unreadable licence list is the one today (90.5-01).
+    pub not_retryable: bool,
 }
 
 impl fmt::Display for PlanError {
@@ -171,6 +174,15 @@ impl PlanError {
             message: message.into(),
             eresult: None,
             timeout: false,
+            not_retryable: false,
+        }
+    }
+
+    /// `new Error(message)` for a refusal a retry cannot change: [`PlanError::retryable`] answers false.
+    pub fn not_retryable(message: impl Into<String>) -> PlanError {
+        PlanError {
+            not_retryable: true,
+            ..PlanError::error(message)
         }
     }
 
@@ -181,6 +193,7 @@ impl PlanError {
             message: ABORTED_MESSAGE.to_string(),
             eresult: None,
             timeout: false,
+            not_retryable: false,
         }
     }
 
@@ -196,10 +209,11 @@ impl PlanError {
         self.threw == ABORTED_NAME
     }
 
-    /// False for a non-retryable EResult (`isNonRetryableDepotError`) or a timeout (`isTimeoutError`):
-    /// [`with_plan_build_retry`] fails fast on either.
+    /// False for a non-retryable EResult (`isNonRetryableDepotError`), a timeout (`isTimeoutError`) or a
+    /// [`PlanError::not_retryable`] refusal: [`with_plan_build_retry`] fails fast on any of them.
     pub fn retryable(&self) -> bool {
-        !self.timeout
+        !self.not_retryable
+            && !self.timeout
             && !self
                 .eresult
                 .is_some_and(|e| NON_RETRYABLE_ERESULTS.contains(&(e as f64)))
@@ -616,13 +630,18 @@ pub fn with_plan_build_retry<T>(
     }
 }
 
+/// The refusal for a lease whose acquire reply carried no licence list. That is a fixed state of the
+/// lease, so it is not retried: the recorded TypeScript retried it to the bound (three attempts, two
+/// extra `plan-retry` leases and 1 s of pauses) and failed with the same message (90.5-01).
+fn licences_unreadable() -> PlanError {
+    PlanError::not_retryable("downloadSteamDepots: the Steam licence list could not be read")
+}
+
 /// `getOwnedSets`: the owned app and depot ids from the lease's licences, through one bulk package
 /// PICS read. An unread licence list fails the step: unknown is not "owns nothing" (C1/WR-05).
 pub fn get_owned_sets(ctx: &InstallCtx, lease: &PlanLease) -> Result<OwnedSets, PlanError> {
     let Some(licenses) = &lease.licenses else {
-        return Err(PlanError::error(
-            "downloadSteamDepots: the Steam licence list could not be read",
-        ));
+        return Err(licences_unreadable());
     };
     let package_ids: Vec<u32> = licenses
         .as_array()
@@ -696,7 +715,7 @@ pub fn fetch_app_info(
 }
 
 /// `fetchDlcInfos`: the PICS entry of every DLC app `appinfo` lists, keyed by app id. No list, no
-/// read. A listed id the CM cannot take (not a `u32`, a D-18 `NaN` token) is not asked for.
+/// read. `dlc_app_ids` already keeps only `u32` ids, so every listed id is asked for.
 pub fn fetch_dlc_infos(
     ctx: &InstallCtx,
     lease_id: u32,
@@ -707,11 +726,7 @@ pub fn fetch_dlc_infos(
     if ids.is_empty() {
         return Ok(Value::Object(Map::new()));
     }
-    let apps: Vec<u32> = ids
-        .iter()
-        .filter(|n| n.is_finite() && **n >= 0.0 && n.fract() == 0.0 && **n <= u32::MAX as f64)
-        .map(|n| *n as u32)
-        .collect();
+    let apps: Vec<u32> = ids.clone();
     let result = cm_result(
         "steamcm_product_info",
         ctx.cm.product_info(
@@ -726,7 +741,7 @@ pub fn fetch_dlc_infos(
     order.record(&result);
     let mut out = Map::new();
     for id in ids {
-        let key = js::number_to_string(id);
+        let key = id.to_string();
         let entry = js::prop(js::prop(Some(&result), "apps"), &key);
         if js::truthy(entry) {
             let info = js::prop(entry, "appinfo").cloned().unwrap_or(Value::Null);
@@ -1221,6 +1236,22 @@ mod tests {
             ..PlanError::error("x")
         };
         assert!(err.retryable());
+    }
+
+    #[test]
+    fn an_unreadable_licence_list_is_not_retried() {
+        let err = licences_unreadable();
+        assert!(err.not_retryable);
+        assert!(!err.retryable());
+        assert_eq!(err.threw, "Error");
+        assert_eq!(
+            err.message,
+            "downloadSteamDepots: the Steam licence list could not be read"
+        );
+        // Every other constructor still retries.
+        assert!(!PlanError::error("x").not_retryable);
+        assert!(!PlanError::aborted().not_retryable);
+        assert!(!PlanError::timed_out("x", 1).not_retryable);
     }
 
     #[test]

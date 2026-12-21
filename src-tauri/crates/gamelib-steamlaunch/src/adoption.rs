@@ -74,8 +74,9 @@ use crate::stop::{send_done, SteamLibraries, GAME_STATUS_UPDATE};
 pub const RESTART_QUIT_TIMEOUT: Duration = Duration::from_millis(30_000);
 /// `RESTART_POLL_MS`: how often the quit wait probes whether Steam is gone.
 pub const RESTART_POLL: Duration = Duration::from_millis(500);
-/// How many Steam-process probes in a row may fail to run (no exit code, not timed out) before the quit
-/// wait gives up with `RestartResult::ProbeFailed` (90.2-41). A probe that ran and failed is not counted.
+/// How many Steam-process probes in a row may fail, whether the helper could not run (no exit code, not
+/// timed out) or ran and failed, before the quit wait gives up with `RestartResult::ProbeFailed` (90.2-41,
+/// 90.5-05 todo 27). A probe that answers resets the count.
 pub const RESTART_PROBE_FAILURE_LIMIT: u32 = 3;
 /// The macOS `pgrep -x steam_osx` bound (`probeMacSteamPid`, `probeSteamRunning`).
 pub const MAC_PGREP_TIMEOUT: Duration = Duration::from_millis(2_000);
@@ -258,16 +259,19 @@ pub struct PendingRecord {
     /// was not running then (or its probe failed): a pid-less record (G-90.4-2).
     pub steam_pid: Option<u64>,
     pub manifest_path: String,
-    /// The ACF as GameLib wrote it: at least `{mtimeMs, content}`, plus the parsed fields on a record
-    /// written here.
+    /// The ACF as GameLib wrote it: `{mtimeMs, content, stateFlags, buildid}`, plus `rustReadFailed` when
+    /// the parse was refused.
     pub baseline: Value,
     /// `recordedAt` as stored (a number), 0 when absent.
     pub recorded_at: Value,
 }
 
 impl PendingRecord {
-    /// `parsePendingAdoption`: `None` unless the value is a well-formed record. The baseline keeps only
-    /// `{mtimeMs, content}`, as the TS read does.
+    /// `parsePendingAdoption`: `None` unless the value is a well-formed record. The baseline keeps
+    /// `{mtimeMs, content, stateFlags, buildid}` and `rustReadFailed` when stored, so a record read and
+    /// written back is not thinned (90.5-05, todo 25). A record without `stateFlags` (a number or null) or
+    /// `buildid` (a string) is malformed: no migration reads an older shape (D-05), and [`read_pending`]
+    /// clears it.
     pub fn parse(value: &Value) -> Option<PendingRecord> {
         let obj = value.as_object()?;
         // `steamPid` must be present: null (a pid-less record) or a positive integer.
@@ -282,6 +286,20 @@ impl PendingRecord {
         if !mtime.is_number() {
             return None;
         }
+        let state_flags = baseline.get("stateFlags")?;
+        if !(state_flags.is_number() || state_flags.is_null()) {
+            return None;
+        }
+        let buildid = baseline.get("buildid")?.as_str()?;
+        let mut kept = json!({
+            "mtimeMs": mtime,
+            "content": content,
+            "stateFlags": state_flags,
+            "buildid": buildid,
+        });
+        if baseline.get("rustReadFailed") == Some(&Value::Bool(true)) {
+            kept["rustReadFailed"] = json!(true);
+        }
         let recorded_at = match obj.get("recordedAt") {
             Some(n @ Value::Number(_)) => n.clone(),
             _ => json!(0),
@@ -289,7 +307,7 @@ impl PendingRecord {
         Some(PendingRecord {
             steam_pid,
             manifest_path,
-            baseline: json!({ "mtimeMs": mtime, "content": content }),
+            baseline: kept,
             recorded_at,
         })
     }
@@ -315,6 +333,15 @@ impl PendingRecord {
 
     fn baseline_mtime(&self) -> Option<f64> {
         self.baseline["mtimeMs"].as_f64()
+    }
+
+    /// The baseline's `stateFlags`: `None` for a stored null.
+    fn baseline_state_flags(&self) -> Option<u64> {
+        self.baseline["stateFlags"].as_u64()
+    }
+
+    fn baseline_buildid(&self) -> &str {
+        self.baseline["buildid"].as_str().unwrap_or_default()
     }
 
     /// The stored shape.
@@ -398,6 +425,8 @@ pub fn read_acf_snapshot(ctx: &LaunchCtx, host: &AdoptionHost, path: &str) -> Op
 
 /// `isSteamAdoptedAcf`: `current` is an ACF Steam itself rewrote (it differs from the baseline GameLib
 /// wrote, carries bit 4 and a real buildid). A placeholder (StateFlags 2/18, buildid 0) is not adopted.
+/// An ACF whose text, stateFlags and buildid all equal the baseline's and only its mtime moved is a touch,
+/// not Steam rewriting it, so it is not adopted either (90.5-05, todo 25).
 pub fn is_steam_adopted_acf(record: Option<&PendingRecord>, current: Option<&AcfSnapshot>) -> bool {
     let Some(current) = current else {
         return false;
@@ -406,7 +435,9 @@ pub fn is_steam_adopted_acf(record: Option<&PendingRecord>, current: Option<&Acf
         None => true,
         Some(r) => {
             current.content != r.baseline_content()
-                || r.baseline_mtime() != Some(current.mtime_ms as f64)
+                || (r.baseline_mtime() != Some(current.mtime_ms as f64)
+                    && !(r.baseline_state_flags() == current.state_flags.map(u64::from)
+                        && r.baseline_buildid() == current.buildid))
         }
     };
     let fully_installed = current.state_flags.is_some_and(|f| f & 4 != 0);
@@ -452,9 +483,17 @@ impl AdoptionReading {
     }
 }
 
-/// `readPendingAdoption`: the valid stored record of `app_id`, or `None`.
+/// `readPendingAdoption`: the valid stored record of `app_id`, or `None`. A stored value that does not
+/// parse is cleared on this first read (90.5-05, todo 24): nothing can use it, and left stored it sat there
+/// forever. The recorded TypeScript left it stored.
 pub fn read_pending(ctx: &LaunchCtx, app_id: &str) -> Option<PendingRecord> {
-    PendingRecord::parse(&ctx.store.pending_adoption(app_id)?)
+    let stored = ctx.store.pending_adoption(app_id)?;
+    let parsed = PendingRecord::parse(&stored);
+    if parsed.is_none() {
+        log::info!("[Steam] cleared a malformed pending adoption record for {app_id}");
+        clear_record(ctx, app_id);
+    }
+    parsed
 }
 
 /// `isSteamExperimentalInstallAppEnabled`: macOS only, the `steamExperimentalInstallApp` setting `true`.
@@ -606,10 +645,8 @@ pub fn parse_tasklist_steam_pids(stdout: &str) -> Vec<u64> {
         .collect()
 }
 
-/// Why a Steam-process probe has no answer (90.2-41). The two kinds are told apart because the quit wait
-/// treats them differently: a probe that ran and failed keeps the recorded TS rule (read as "still
-/// running" for the whole bound), while a probe that could not run at all is bounded by
-/// [`RESTART_PROBE_FAILURE_LIMIT`].
+/// Why a Steam-process probe has no answer (90.2-41). The two kinds read differently in the log (the
+/// cause); the quit wait counts both toward [`RESTART_PROBE_FAILURE_LIMIT`] (90.5-05, todo 27).
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum ProbeError {
     /// No exit code and not timed out: the helper never ran (the spawner refused it, a thread would not
@@ -624,10 +661,6 @@ impl ProbeError {
         match self {
             ProbeError::CouldNotRun(cause) | ProbeError::Failed(cause) => cause,
         }
-    }
-
-    fn could_not_run(&self) -> bool {
-        matches!(self, ProbeError::CouldNotRun(_))
     }
 }
 
@@ -1168,7 +1201,7 @@ enum RestartResult {
     SteamBusy,
     QuitTimeout,
     /// The quit wait ended because the Steam-process probe could not run
-    /// [`RESTART_PROBE_FAILURE_LIMIT`] times in a row (90.2-41): nothing was relaunched. The user is told
+    /// [`RESTART_PROBE_FAILURE_LIMIT`] times in a row (90.2-41, 90.5-05): nothing was relaunched. The user is told
     /// the existing quit-timeout notice (D-15); only gamelib.log names the real cause.
     ProbeFailed,
     /// The quit wait was cut short by exit: nothing was relaunched and nobody is told.
@@ -1330,7 +1363,7 @@ fn restart_steam(
 
     let bound = RESTART_QUIT_TIMEOUT.as_millis() as u64;
     let mut outcome = RestartResult::QuitTimeout;
-    let mut unrun_streak = 0u32;
+    let mut failed_streak = 0u32;
     let mut probe_error_logged = false;
     let mut last_cause = String::new();
     while elapsed() < bound {
@@ -1339,15 +1372,15 @@ fn restart_steam(
             outcome = RestartResult::Cancelled;
             break;
         }
-        // A probe that fails is never read as "Steam quit": it counts as still running (the TS rule).
-        // One that could not run at all is said so once, and ends the wait after
-        // RESTART_PROBE_FAILURE_LIMIT in a row instead of polling silently for the whole bound.
+        // A probe that fails is never read as "Steam quit". Each failure, whether the helper could not run
+        // or ran and failed, is said once and counted; RESTART_PROBE_FAILURE_LIMIT in a row ends the wait
+        // instead of polling silently for the whole bound.
         match steam_running(ctx, host) {
             Ok(false) => {
                 outcome = RestartResult::Relaunched;
                 break;
             }
-            Ok(true) => unrun_streak = 0,
+            Ok(true) => failed_streak = 0,
             Err(e) => {
                 if !probe_error_logged {
                     probe_error_logged = true;
@@ -1356,15 +1389,11 @@ fn restart_steam(
                         e.cause()
                     );
                 }
-                if e.could_not_run() {
-                    unrun_streak += 1;
-                    last_cause = e.cause().to_string();
-                    if unrun_streak >= RESTART_PROBE_FAILURE_LIMIT {
-                        outcome = RestartResult::ProbeFailed;
-                        break;
-                    }
-                } else {
-                    unrun_streak = 0;
+                failed_streak += 1;
+                last_cause = e.cause().to_string();
+                if failed_streak >= RESTART_PROBE_FAILURE_LIMIT {
+                    outcome = RestartResult::ProbeFailed;
+                    break;
                 }
             }
         }
@@ -1382,7 +1411,7 @@ fn restart_steam(
             elapsed()
         ),
         RestartResult::ProbeFailed => log::warn!(
-            "[Steam] could not tell whether Steam quit for {app_id} (probe-failed: {last_cause}, {unrun_streak} probes); not relaunching"
+            "[Steam] could not tell whether Steam quit for {app_id} (probe-failed: {last_cause}, {failed_streak} probes); not relaunching"
         ),
         _ => {}
     }
@@ -1741,6 +1770,8 @@ pub fn play_gate(
                     "SteamGame: Play for {app_id}: Steam is running but signed out; opening Steam"
                 ),
             );
+            // The card says Steam is starting while Steam comes forward, as Restart does (90.5-05, todo 26).
+            send_status(ctx, app_id, "steam-starting");
             if let Err(e) = ctx.opener.open(STEAM_OPEN_MAIN) {
                 log::warn!("SteamGame: Play for {app_id}: could not open Steam: {e}");
             }
@@ -2115,28 +2146,31 @@ mod tests {
     fn adoption_record_validation_matches_parse_pending_adoption() {
         let r = record();
         assert_eq!(r.steam_pid, Some(4242));
-        // The read keeps only the baseline's mtime and text.
-        assert_eq!(r.baseline, json!({ "mtimeMs": 1000, "content": ACF }));
+        // The read keeps the baseline's mtime, text, stateFlags and buildid.
+        assert_eq!(
+            r.baseline,
+            json!({ "mtimeMs": 1000, "content": ACF, "stateFlags": 1026, "buildid": "0" })
+        );
         assert_eq!(r.recorded_at, json!(5));
         assert!(
             PendingRecord::parse(&json!({ "steamPid": "4242", "manifestPath": "/m" })).is_none()
         );
         assert!(PendingRecord::parse(&json!({
-            "steamPid": 0, "manifestPath": "/m", "baseline": { "mtimeMs": 1, "content": "" }
+            "steamPid": 0, "manifestPath": "/m", "baseline": { "mtimeMs": 1, "content": "", "stateFlags": 4, "buildid": "9" }
         }))
         .is_none());
         assert!(PendingRecord::parse(&json!({
-            "steamPid": 4.5, "manifestPath": "/m", "baseline": { "mtimeMs": 1, "content": "" }
+            "steamPid": 4.5, "manifestPath": "/m", "baseline": { "mtimeMs": 1, "content": "", "stateFlags": 4, "buildid": "9" }
         }))
         .is_none());
         let no_time = PendingRecord::parse(&json!({
-            "steamPid": 7.0, "manifestPath": "/m", "baseline": { "mtimeMs": 1, "content": "" }
+            "steamPid": 7.0, "manifestPath": "/m", "baseline": { "mtimeMs": 1, "content": "", "stateFlags": 4, "buildid": "9" }
         }))
         .expect("an integral float pid is an integer");
         assert_eq!(no_time.steam_pid, Some(7));
         assert_eq!(no_time.recorded_at, json!(0));
         // G-90.4-2: a pid-less record (Steam was not running at install end) is valid; null round-trips.
-        let baseline = json!({ "mtimeMs": 1, "content": "" });
+        let baseline = json!({ "mtimeMs": 1, "content": "", "stateFlags": null, "buildid": "" });
         let pidless = PendingRecord::parse(&json!({
             "steamPid": null, "manifestPath": "/m", "baseline": baseline
         }))
@@ -2193,6 +2227,33 @@ mod tests {
             Some(&snapshot("new", 1000, None, "100"))
         ));
         assert!(!is_steam_adopted_acf(Some(&r), None));
+    }
+
+    #[test]
+    fn adoption_acf_with_only_its_mtime_changed_is_a_touch_not_adoption() {
+        // The baseline is GameLib's own StateFlags-4 write with a real buildid.
+        let r = PendingRecord::parse(&json!({
+            "steamPid": 4242,
+            "manifestPath": "/x/steamapps/appmanifest_900200.acf",
+            "baseline": { "mtimeMs": 1000, "content": ACF, "stateFlags": 4, "buildid": "100" },
+            "recordedAt": 5,
+        }))
+        .expect("a valid record");
+        // Same text, same stateFlags and buildid, later mtime: a touch.
+        assert!(!is_steam_adopted_acf(
+            Some(&r),
+            Some(&snapshot(ACF, 2000, Some(4), "100"))
+        ));
+        // A different buildid with the same text is Steam's rewrite.
+        assert!(is_steam_adopted_acf(
+            Some(&r),
+            Some(&snapshot(ACF, 2000, Some(4), "101"))
+        ));
+        // Different text is adopted as before, whatever the mtime.
+        assert!(is_steam_adopted_acf(
+            Some(&r),
+            Some(&snapshot("new", 1000, Some(4), "100"))
+        ));
     }
 
     #[test]

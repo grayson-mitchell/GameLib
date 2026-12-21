@@ -111,15 +111,43 @@ fn handed_off(owned: bool) -> Value {
     json!({ "status": "done", "handedOffToSteam": owned })
 }
 
+/// The `title` param of the update refusals: the owner entry's title, else the app id. A title is value
+/// text, so it is placed as given (T-95.3-04), as the TS `escapeValue: false` did; the string goes to an
+/// InstallResult `error`, which an ERROR frame escapes itself.
+fn title_params(ctx: &InstallCtx, app_id: &str) -> Map<String, Value> {
+    let title = ctx
+        .owner
+        .entry(app_id)
+        .and_then(|entry| {
+            entry
+                .get("title")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| app_id.to_string());
+    let mut params = Map::new();
+    params.insert("title".to_string(), Value::String(title));
+    params
+}
+
 /// `updateRegisteredSteamGame`, branch for branch. Answers the TS `InstallResult`: `{ status: 'error',
-/// error }` for a running game, an invalid app id or an InstallApp refusal; `{ status: 'done' }` for a
-/// game already current; `{ status: 'done', handedOffToSteam }` after a hand-off to Steam.
+/// error }` for a running game, an invalid app id, a game with no install record (no readable ACF and no
+/// known target build, 90.5-03) or an InstallApp refusal; `{ status: 'done' }` for a game already current; `{ status: 'done', handedOffToSteam }` after a hand-off to Steam.
 pub fn update_registered_game(
     ctx: &InstallCtx,
     settings: &UpdateSettings,
     args: &UpdateNativeArgs,
 ) -> Value {
     let app_id = args.app_id.as_str();
+
+    // T-03-01: the URL is built only from a numeric app id. Checked first (90.5-03): an id that can never
+    // name a running game costs no poll-crate round trip.
+    if !is_numeric_app_id(app_id) {
+        log::warn!(
+            "SteamGame: rejected a non-numeric appId; not constructing a steam:// URL (T-03-01)"
+        );
+        return error_result(format!("Invalid Steam appId {app_id}"));
+    }
 
     // `readRunningAppId` (not strict): an unreadable registry reads as nothing running.
     let running = ctx
@@ -129,21 +157,8 @@ pub fn update_registered_game(
         .and_then(|v| v.as_f64())
         .unwrap_or(0.0);
     if running != 0.0 && format_running(running) == app_id {
-        // Owner decision 3a: the copy names the game, the owner entry's title else the app id. A title
-        // is value text, so it is placed as given (T-95.3-04), as the TS `escapeValue: false` did; the
-        // string goes to an InstallResult `error`, which an ERROR frame escapes itself.
-        let title = ctx
-            .owner
-            .entry(app_id)
-            .and_then(|entry| {
-                entry
-                    .get("title")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-            })
-            .unwrap_or_else(|| app_id.to_string());
-        let mut params = Map::new();
-        params.insert("title".to_string(), Value::String(title));
+        // Owner decision 3a: the copy names the game.
+        let params = title_params(ctx, app_id);
         return error_result(ctx.catalog.t_unescaped(
             "gamelib:steam.update.refusedRunning",
             "Quit {{title}} before updating it.",
@@ -151,13 +166,6 @@ pub fn update_registered_game(
         ));
     }
 
-    // T-03-01: the URL is built only from a numeric app id.
-    if !is_numeric_app_id(app_id) {
-        log::warn!(
-            "SteamGame: rejected a non-numeric appId; not constructing a steam:// URL (T-03-01)"
-        );
-        return error_result(format!("Invalid Steam appId {app_id}"));
-    }
     let url = format!("steam://nav/games/details/{app_id}");
 
     let acf = read_acf_update_state(ctx, settings, app_id, AcfSource::Native);
@@ -167,6 +175,19 @@ pub fn update_registered_game(
             .and_then(Value::as_str)
             .map(str::to_string)
     });
+    // 90.5-03: with no install record and no known target nothing says the game is installed, so there
+    // is no update to hand to Steam and no build to poll from. Fail closed: no `steam://` open, no poll.
+    if acf.is_none() && known_target.is_none() {
+        log::warn!(
+            "SteamGame: no readable ACF and no known target build for appId {app_id}; not handing an update to Steam"
+        );
+        let params = title_params(ctx, app_id);
+        return error_result(ctx.catalog.t_unescaped(
+            "gamelib:steam.update.noManifest",
+            "Steam has no install record for {{title}}, so it can't be updated. Verify or reinstall the game.",
+            &params,
+        ));
+    }
     let buildid = acf.as_ref().and_then(|f| text(f, "buildid"));
     let pics_says_newer = known_target.is_some() && known_target.as_deref() != buildid;
     let acf_pending = acf.as_ref().is_some_and(is_acf_update_pending);

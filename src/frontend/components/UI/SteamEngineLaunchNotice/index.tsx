@@ -15,6 +15,7 @@ import type { IconDefinition } from '@fortawesome/free-solid-svg-icons'
 
 import { useEngineState } from 'frontend/state/EngineState'
 import { useSteamRequestNotice } from 'frontend/state/SteamRequestNotice'
+import { liveLaunchWithoutSteamSetting } from 'frontend/state/launchWithoutSteamSetting'
 import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
@@ -70,6 +71,7 @@ type RequestKind =
   | 'adopt-restart-quit-timeout'
   | 'direct-launch-failed'
   | 'direct-launch-needs-steam'
+  | 'direct-launch-exit-steam-took-over'
   | 'stop-not-permitted'
   | 'bridge-wait-steam-not-running'
   | 'bridge-wait-steam-not-signed-in'
@@ -88,6 +90,7 @@ const REQUEST_KINDS: readonly string[] = [
   'adopt-restart-quit-timeout',
   'direct-launch-failed',
   'direct-launch-needs-steam',
+  'direct-launch-exit-steam-took-over',
   'stop-not-permitted',
   'bridge-wait-steam-not-running',
   'bridge-wait-steam-not-signed-in'
@@ -106,6 +109,8 @@ interface ShownRequest {
   appId: string
   title: string
   launchWithoutSteam?: boolean
+  /** 90.5 D-12: for the took-over kind, whether GameLib confirmed turning Launch without Steam off */
+  turnedOff?: boolean
   code?: number
   seq: number
   phase: NoticePhase
@@ -439,6 +444,9 @@ export default function SteamEngineLaunchNotice() {
       title: typeof n.title === 'string' ? n.title : '',
       ...(n.launchWithoutSteam === true ? { launchWithoutSteam: true } : {}),
       ...(typeof n.code === 'number' ? { code: n.code } : {}),
+      ...(n.kind === 'direct-launch-exit-steam-took-over'
+        ? { turnedOff: n.turnedOff === true }
+        : {}),
       seq: n.seq,
       phase: 'in'
     }
@@ -836,6 +844,19 @@ export default function SteamEngineLaunchNotice() {
           '{{game}} closed right after starting without Steam, so it probably needs the Steam app. If Launch without Steam is on for this game, turn it off in its settings: Run > Launch without Steam.',
           { game }
         )
+      case 'direct-launch-exit-steam-took-over':
+        // 90.5 D-12 case (a): Steam already started the game; GameLib turned the setting off.
+        return req.turnedOff
+          ? t(
+              'steam.directLaunch.tookOver.body',
+              'Steam started {{game}}, so Launch without Steam is now off for this game.',
+              { game }
+            )
+          : t(
+              'steam.directLaunch.tookOver.failed',
+              "Steam started {{game}}, but GameLib couldn't turn off Launch without Steam for it. Turn it off in its settings: Run > Launch without Steam.",
+              { game }
+            )
       case 'stop-not-permitted':
         return t(
           'steam.stop.notPermitted',
@@ -853,6 +874,23 @@ export default function SteamEngineLaunchNotice() {
           'Waiting for Steam to finish signing in. The game will launch once it has.'
         )
     }
+  }
+
+  // 90.5 D-12 case (a): the took-over notice's Undo. Starts the leave, then writes the setting on.
+  const undoTookOver = () => {
+    if (!shownRequest) return
+    const appId = shownRequest.appId
+    setShownRequest({ ...shownRequest, phase: 'leaving' })
+    const logFailure = () =>
+      window.api.logError(
+        `Undo could not turn Launch without Steam back on for app ${appId}`
+      )
+    const undo = liveLaunchWithoutSteamSetting.set(shownRequest.appId, true)
+    undo
+      .then((ok) => {
+        if (!ok) logFailure()
+      })
+      .catch(logFailure)
   }
 
   const requestNode = shownRequest
@@ -889,6 +927,18 @@ export default function SteamEngineLaunchNotice() {
                   )
                   setShownRequest({ ...shownRequest, phase: 'leaving' })
                 }
+              }
+            }
+          : {}),
+        // 90.5 D-12 case (a), T-90.5-45: Undo writes Launch without Steam back on for the
+        // notice's own game, on a click only. A failed Undo leaves the setting off (the game
+        // runs through Steam) and logs the app id alone: no title, no error text.
+        ...(shownRequest.kind === 'direct-launch-exit-steam-took-over' &&
+        shownRequest.turnedOff
+          ? {
+              action: {
+                label: t('steam.directLaunch.tookOver.undo', 'Undo'),
+                onClick: undoTookOver
               }
             }
           : {}),

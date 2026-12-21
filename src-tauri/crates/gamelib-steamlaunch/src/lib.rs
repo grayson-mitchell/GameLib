@@ -73,6 +73,8 @@ pub mod procscan;
 pub mod prod;
 // The route verdict (90.2-15).
 pub mod route;
+// Steam's own game log: a Steam launch on macOS (90.5-15).
+pub mod steam_log;
 // Stop for Steam-launched games (90.2-11).
 pub mod stop;
 // The uninstall route (90.2-18).

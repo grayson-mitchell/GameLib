@@ -31,18 +31,31 @@
 //! through the funnel's game spawner (`SpawnClass::Game`) and registers the run under
 //! [`STEAM_DIRECT_TRACK_RUNNER`].
 //!
-//! Recorded TS behaviours kept (D-18): the ACF read is made before the host check, so a Linux host still
-//! reads it; a relative PICS `workingdir` is never the run's folder (the TS resolved it against the
-//! sidecar's own cwd, never inside an install folder), so the binary's folder is used; a cached
-//! `steam-drm` verdict is honoured and every other cached "no" is recomputed; an `unknown` warning and an
-//! empty buildid are never cached. A cached record's members other than the verdict's own are dropped
-//! when it is answered.
+//! Recorded TS behaviours kept (D-18): a cached `steam-drm` verdict is honoured and every other cached "no"
+//! is recomputed (so is a cached applies verdict whose binary is gone, 90.5-07); an `unknown` warning and an
+//! empty buildid are never cached. A cached record's members other than the verdict's own are dropped when
+//! it is answered. A relative PICS `workingdir` is joined onto the install folder and used when it exists
+//! inside it (90.5-07; the TS resolved it against the sidecar's cwd and always ran in the binary's folder).
+//!
+//! The early-exit notice (90.5-10, D-07, D-08, D-12). A Mac-native game that ends inside
+//! [`DIRECT_LAUNCH_EARLY_EXIT_MS`] by an exit GameLib did not cause pushes [`NOTICE_EXIT_OFFER_PLAY`] when
+//! nothing took the launch over and Steam never attached to the launched process (90.5-20: an attach means
+//! the launch worked, so a quit the user made gets no offer), and
+//! brings GameLib's window to the front with it (D-12 case (b), [`report_early_exit`]): the follow decides
+//! (at the grace, or the window's end for a declared launcher) and calls the hook [`early_exit_hooks`] built;
+//! with no follow it goes out at once. Two more hooks cover what takes the launch over (90.5-12): Steam's
+//! claim (RunningAppID, or Steam's game log) pushes [`NOTICE_EXIT_STEAM_TOOK_OVER`] while Launch without
+//! Steam is still on (D-12 case (a): no dialog and no raise, the game is running; the frontend turns the
+//! setting off and shows a notice with Undo), and [`NOTICE_EXIT_RETRACT`] when it is already off and an offer
+//! was shown; another process taking over pushes [`NOTICE_EXIT_RETRACT`] only for a shown offer. D-12
+//! supersedes D-09 and the (a) half of D-07: there is no turn-off dialog, and the Rust writes no setting.
+//! The bridge's own `direct-launch-needs-steam` toast is not this path and is unchanged.
 //!
 //! Nothing here writes, copies or emulates a steam_api file (DRM boundary). The launch sends no free
 //! text to the frontend: the notice is a closed kind.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -62,14 +75,16 @@ use serde_json::{json, Map, Value};
 
 use crate::macho::{self, Links, Runnable};
 use crate::ports::{GameStarted, LaunchCtx, LaunchStoreName, SpawnClass};
+use crate::steam_log;
 use crate::stop::{GAME_STATUS_UPDATE, STEAM_DIRECT_TRACK_RUNNER};
 use crate::watch::{self, FollowKind, Handoff, LauncherRoot, WatchHost, WatchOptions, WatchStatus};
 
 /// The cache record version (`CACHE_VERSION`). v3 added the `libsteam_api.bundle` detection, v4 the
 /// runnable-arch check; a record of any other version is a miss.
 pub const CACHE_VERSION: u64 = 4;
-/// A game launched without Steam that is gone sooner than this after it started probably needs the
-/// Steam app (`DIRECT_LAUNCH_EARLY_EXIT_MS`).
+/// A game launched without Steam that is gone sooner than this after it started, by an exit GameLib did
+/// not cause and with Steam never attached to the launched process, probably needs the Steam app
+/// (`DIRECT_LAUNCH_EARLY_EXIT_MS`).
 pub const DIRECT_LAUNCH_EARLY_EXIT_MS: u64 = 15_000;
 /// The anonymous connect bound (`STEAM_INSTALLDIR_CONNECT_TIMEOUT_MS`).
 pub const PICS_CONNECT_TIMEOUT: Duration = Duration::from_millis(20_000);
@@ -88,8 +103,20 @@ pub const NEXT_NOTICE_SEQ: &str = "steampoll_next_notice_seq";
 pub const ACF_READ_UPDATE: &str = "steampoll_acf_read_update";
 /// The notice a start failure pushes.
 pub const NOTICE_FAILED: &str = "direct-launch-failed";
-/// The notice an early exit pushes.
-pub const NOTICE_NEEDS_STEAM: &str = "direct-launch-needs-steam";
+/// The notice a Mac-native early exit pushes when nothing took the launch over (90.5-10, D-07): the
+/// frontend offers to play the game with Steam, and GameLib's main window is brought to the front with it
+/// (90.5-17, D-12 case (b)). Only the Mac-native direct launch sends it; the bridge keeps its own
+/// `direct-launch-needs-steam` toast (D-08).
+pub const NOTICE_EXIT_OFFER_PLAY: &str = "direct-launch-exit-offer-play";
+/// The notice a Steam claim pushes after an early exit while Launch without Steam is still on for the game
+/// (90.5-17, D-12 case (a)): Steam started the game itself. It is not a dialog: the frontend closes a shown
+/// offer for the game, turns the setting off for this game and shows a notice with Undo. Mac-native only
+/// (D-08). The Rust writes no setting: per-game settings are the sidecar's to write.
+pub const NOTICE_EXIT_STEAM_TOOK_OVER: &str = "direct-launch-exit-steam-took-over";
+/// The notice that withdraws an offer already shown (90.5-12, D-07 case (c), kept by D-12): another process
+/// took the launch over, or Steam claimed it after the setting was already off. Pushed only when an offer
+/// to play went out first; the frontend closes its dialog. It never raises GameLib.
+pub const NOTICE_EXIT_RETRACT: &str = "direct-launch-exit-retract";
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -863,7 +890,8 @@ fn verdict_from_cache(v: &Value, kind: DirectLaunchKind) -> Option<Verdict> {
 
 /// `readCached`: the record for this appId when it is version 4 and was computed for this kind, install
 /// folder and buildid. One reader for both arms (T-97-12): a record is answered only for the same kind,
-/// install path and buildid, and only a `steam-drm` "no" is honoured.
+/// install path and buildid, and only a `steam-drm` "no" is honoured. It does not look at the disk: the
+/// Mac-native caller recomputes a hit whose binary is gone ([`cached_binary_is_gone`]).
 fn read_cached(
     ctx: &LaunchCtx,
     app_id: &str,
@@ -937,6 +965,18 @@ fn log_and_store(
     }
 }
 
+/// Whether a cached Mac-native applies verdict names a launch binary that no longer stats (90.5-07). A
+/// verdict without a binary path, and every "no", has nothing to check.
+fn cached_binary_is_gone(ctx: &LaunchCtx, cached: &Verdict) -> bool {
+    let Verdict::Applies { launch, .. } = cached else {
+        return false;
+    };
+    launch
+        .binary_path
+        .as_deref()
+        .is_some_and(|binary| ctx.files.stat(Path::new(binary)).is_none())
+}
+
 /// The verdict and the input it was computed from.
 ///
 /// The host check is first because it needs no install read: off macOS the answer is `host-unsupported`
@@ -985,7 +1025,15 @@ fn verdict_and_input(
         return (input, DirectLaunchVerdict::Answered(verdict));
     }
     if let Some(cached) = read_cached(ctx, &input.app_id, &input.buildid, &install_path, kind) {
-        return (input, DirectLaunchVerdict::Answered(cached));
+        if cached_binary_is_gone(ctx, &cached) {
+            // 90.5-07 (todo 19): an applies verdict whose binary no longer exists would only fail at the
+            // launch, so it is recomputed. The path is never logged.
+            log::info!(
+                "cached direct-launch verdict for appId {app_id} names a binary that is gone; recomputing"
+            );
+        } else {
+            return (input, DirectLaunchVerdict::Answered(cached));
+        }
     }
 
     let verdict = compute_mac_native(ctx, host, app_id, &install_path);
@@ -1138,6 +1186,34 @@ fn is_inside(root: &Path, candidate: &str) -> bool {
         && macho::relative_inside(root, candidate).is_some_and(|rel| !rel.as_os_str().is_empty())
 }
 
+/// The folder a direct launch runs in (90.5-07, todo 18). An absolute `working_dir` strictly below `root`
+/// is used as it comes. A relative one (what a PICS launch entry carries) has its `\` separators read as
+/// `/`, is joined onto `root`, and is used only when it stays inside `root` (a lexical test with
+/// [`macho::relative_inside`], never a string prefix, so a `..` escape fails) and `is_dir` says it is an
+/// existing directory. Anything else runs in the binary's own folder. The recorded TypeScript resolved a
+/// relative folder against the sidecar's cwd, so it always fell back to the binary's folder.
+fn run_folder(
+    root: &Path,
+    binary: &str,
+    working_dir: Option<&str>,
+    is_dir: impl Fn(&Path) -> bool,
+) -> PathBuf {
+    let from_pics = working_dir.and_then(|w| {
+        if Path::new(w).is_absolute() {
+            return is_inside(root, w).then(|| PathBuf::from(w));
+        }
+        let joined = root.join(w.replace('\\', "/"));
+        macho::relative_inside(root, &joined)?;
+        is_dir(&joined).then_some(joined)
+    });
+    from_pics.unwrap_or_else(|| {
+        Path::new(binary)
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default()
+    })
+}
+
 /// `pushDirectLaunchNotice`: the in-app notice of a closed kind, with the library title. Never fails.
 pub fn push_notice(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, kind: &str) {
     let title = ctx
@@ -1221,25 +1297,131 @@ fn declared_launcher(ctx: &LaunchCtx, install_path: &str) -> Option<LauncherRoot
     })
 }
 
-/// `reportDirectLaunchEarlyExit` for the Mac-native route: the line and the needs-Steam notice.
+/// `reportDirectLaunchEarlyExit` for the Mac-native route: the line, the offer to play, and GameLib's
+/// window brought to the front so the dialog is seen (90.5-17, D-12 case (b)). This is the at-once path
+/// (no follow host, or a follow that did not start); a follow pushes the same notice later through
+/// [`EarlyExitHooks::offer_play`], and a declared launcher's window end goes through it too (D-10). The
+/// raise comes after the push, so the dialog's frame is already sent when the window comes forward, and
+/// is skipped once exit work has begun.
 pub fn report_early_exit(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, elapsed_ms: u64) {
     log::info!(
-        "launch without Steam: appId {app_id} (kind mac-native) ended {elapsed_ms} ms after start, under the {DIRECT_LAUNCH_EARLY_EXIT_MS} ms early-exit window; it probably needs the Steam app"
+        "launch without Steam: appId {app_id} (kind mac-native) ended {elapsed_ms} ms after start, under the {DIRECT_LAUNCH_EARLY_EXIT_MS} ms early-exit window; offering to play with Steam"
     );
-    push_notice(ctx, host, app_id, NOTICE_NEEDS_STEAM);
+    push_notice(ctx, host, app_id, NOTICE_EXIT_OFFER_PLAY);
+    if !ctx.shutting_down() {
+        ctx.frontend.raise_main_window();
+        log::info!(
+            "launch without Steam: appId {app_id}: asked the shell to bring GameLib to the front for the offer to play"
+        );
+    }
+}
+
+/// What an early exit hands the follow (90.5-10, 90.5-12): the offer to play, called by the follow when
+/// nothing took the launch over, and the hooks for the two ways something did.
+pub struct EarlyExitHooks {
+    /// Pushes [`NOTICE_EXIT_OFFER_PLAY`] for the game.
+    pub offer_play: Box<dyn FnOnce() + Send + 'static>,
+    /// Steam claimed the game (RunningAppID or Steam's game log): pushes [`NOTICE_EXIT_STEAM_TOOK_OVER`]
+    /// while Launch without Steam is on (no dialog, no raise; D-12), and retracts a shown offer when it is
+    /// already off.
+    pub on_claim: Box<dyn FnOnce() + Send + 'static>,
+    /// Another process took the launch over: retracts a shown offer, pushes nothing otherwise.
+    pub on_other_successor: Box<dyn FnOnce() + Send + 'static>,
+}
+
+/// The hooks an early exit gives the follow for `app_id`.
+pub fn early_exit_hooks(
+    ctx: &LaunchCtx,
+    host: &Arc<DirectHost>,
+    app_id: &str,
+    elapsed_ms: u64,
+) -> EarlyExitHooks {
+    // Set when the offer to play went out and cleared when it is retracted, so a retract goes out only for
+    // an offer that is on screen.
+    let offered = Arc::new(AtomicBool::new(false));
+    let offer_play = {
+        let (ctx, host, app_id) = (ctx.clone(), Arc::clone(host), app_id.to_string());
+        let offered = Arc::clone(&offered);
+        Box::new(move || {
+            report_early_exit(&ctx, &host, &app_id, elapsed_ms);
+            offered.store(true, Ordering::SeqCst);
+        })
+    };
+    let on_claim = {
+        let (ctx, host, app_id) = (ctx.clone(), Arc::clone(host), app_id.to_string());
+        let offered = Arc::clone(&offered);
+        Box::new(move || {
+            // Read when the claim fires, so a turn-off the user already made is respected (T-90.5-27).
+            if ctx.store.launch_without_steam(&app_id) {
+                // The took-over notice closes a shown offer itself, so no retract follows it.
+                offered.store(false, Ordering::SeqCst);
+                log::info!(
+                    "launch without Steam: appId {app_id}: Steam started the game with the setting still on; the frontend turns it off and shows a notice with Undo"
+                );
+                push_notice(&ctx, &host, &app_id, NOTICE_EXIT_STEAM_TOOK_OVER);
+            } else if offered.swap(false, Ordering::SeqCst) {
+                log::info!(
+                    "launch without Steam: appId {app_id}: Steam claimed the game with the setting off; retracting the offer"
+                );
+                push_notice(&ctx, &host, &app_id, NOTICE_EXIT_RETRACT);
+            } else {
+                log::info!(
+                    "launch without Steam: appId {app_id}: Steam claimed the game with the setting off; nothing was offered"
+                );
+            }
+        })
+    };
+    let on_other_successor = {
+        let (ctx, host, app_id) = (ctx.clone(), Arc::clone(host), app_id.to_string());
+        Box::new(move || {
+            if offered.swap(false, Ordering::SeqCst) {
+                log::info!(
+                    "launch without Steam: appId {app_id}: another process took the launch over; retracting the offer"
+                );
+                push_notice(&ctx, &host, &app_id, NOTICE_EXIT_RETRACT);
+            } else {
+                log::info!(
+                    "launch without Steam: appId {app_id}: another process took the launch over; nothing was offered"
+                );
+            }
+        })
+    };
+    EarlyExitHooks {
+        offer_play,
+        on_claim,
+        on_other_successor,
+    }
 }
 
 /// `launchMacNativeWithoutSteam`: starts the plan's binary when it is inside the install folder and
 /// exists, in the plan's working folder when that is inside the install folder too, else the binary's
-/// own. `true` once it started: `playing` is sent then, and `done` when it ends, with the needs-Steam
-/// notice when it ended on its own inside [`DIRECT_LAUNCH_EARLY_EXIT_MS`]. `false` when it never did (a
+/// own. `true` once it started: `playing` is sent then, and `done` when it ends, with the offer to play
+/// ([`NOTICE_EXIT_OFFER_PLAY`]) when it ended inside [`DIRECT_LAUNCH_EARLY_EXIT_MS`] by an exit GameLib did
+/// not cause, nothing took the launch over and Steam never attached to the launched process (a quit the
+/// user made after Steam attached is a launch that worked, D-12 case (b)). `false` when it never did (a
 /// refusal or a failed spawn): no status frame is sent. The caller pushes the `direct-launch-failed`
 /// notice, and on a Play the funnel's own terminal `done` closes the `launching` status.
 ///
 /// A game whose install folder declares a launcher ([`KNOWN_LAUNCHERS`]) hands the follow that launcher and
-/// the leader's start stamp, so processes the launcher starts after the launch are followed too; its early
-/// exit's notice then waits for the follow (dropped when a successor shows, pushed when the start window
-/// ends with none). Every other game gets the notice at the exit.
+/// the leader's start stamp, so processes the launcher starts after the launch are followed too. An early
+/// exit hands the follow the offer to play ([`early_exit_hooks`]): the follow pushes it when no successor
+/// has shown by the grace (`noSuccessorGraceMs`, 10 s), or by the start window's end for a game that
+/// declares a launcher (D-10), and drops it when one shows first or when Steam attached to the launched
+/// process (the launch worked); it keeps following after the grace's
+/// push. With no follow host, or a follow that does not start, the offer goes out at once. The follow also
+/// reports Steam's claim and another process's takeover, each at most once and never after a Stop: a claim
+/// with the setting on pushes [`NOTICE_EXIT_STEAM_TOOK_OVER`] (no dialog, no raise; D-12 supersedes D-09),
+/// a claim with the setting off or a takeover pushes [`NOTICE_EXIT_RETRACT`] when the offer to play was
+/// shown, and nothing otherwise. Only the offer to play raises GameLib's window. The claim probe
+/// on Steam's game log ([`crate::steam_log`]) is armed at spawn, before the game starts, so a line Steam
+/// logged earlier never counts. The spawn pid reaches the probe (`set_launch_pid`, from the exit callback,
+/// before the follow starts) so the follow can tell Steam attaching to this process from any other; an
+/// attach is evidence the launch ran, never a claim (D-11).
+///
+/// Known limits (90.5-20, recorded not fixed): a game that never talks to the Steam API and is quit by the
+/// user inside the window still gets the offer, because nothing in Steam's game log or the process table
+/// separates it from a failed launch; and the two at-once paths (no follow host, a follow that does not
+/// start) offer without reading Steam's game log.
 pub fn launch_mac_native_without_steam(
     ctx: &LaunchCtx,
     host: &Arc<DirectHost>,
@@ -1258,13 +1440,9 @@ pub fn launch_mac_native_without_steam(
         log::warn!("direct launch refused for appId {app_id}: binary is missing");
         return false;
     }
-    let cwd = match launch.working_dir.as_deref().filter(|w| is_inside(root, w)) {
-        Some(dir) => PathBuf::from(dir),
-        None => Path::new(binary)
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_default(),
-    };
+    let cwd = run_folder(root, binary, launch.working_dir.as_deref(), |p| {
+        ctx.files.stat(p).is_some_and(|s| s.is_dir)
+    });
     let mut argv = vec![binary.to_string()];
     argv.extend(launch.args.iter().cloned());
     let run = DirectRun {
@@ -1277,30 +1455,39 @@ pub fn launch_mac_native_without_steam(
     // start has been announced (the TS `onSpawn` ran before any exit could settle the run).
     let gate = Arc::new(Mutex::new(()));
     let announced = locked(&gate);
-    // The leader's start stamp, set once it started and read by the exit callback after the gate.
-    let leader_stamp: Arc<Mutex<Option<u64>>> = Arc::new(Mutex::new(None));
+    // What `start` answered (the spawn pid and the leader's start stamp), set once it started and read by
+    // the exit callback after the gate.
+    let leader: Arc<Mutex<Option<GameStarted>>> = Arc::new(Mutex::new(None));
     let spawned_at = ctx.clock.now_ms();
+    // The mark on Steam's game log (macOS): only lines Steam appends after this launch can count (D-11).
+    let mut claim_log = steam_log::begin(ctx.files.as_ref(), &ctx.paths.home, ctx.platform, app_id);
     let on_exit: OnDirectExit = {
         let ctx = ctx.clone();
         let host = Arc::clone(host);
         let app_id = app_id.to_string();
         let install_path = install_path.to_string();
         let gate = Arc::clone(&gate);
-        let leader_stamp = Arc::clone(&leader_stamp);
+        let leader = Arc::clone(&leader);
         Box::new(move |exit: DirectExit| {
             drop(locked(&gate));
             let stopped_at = ctx.clock.now_ms();
             let early = !exit.killed_by_us
                 && stopped_at >= spawned_at
                 && stopped_at - spawned_at < DIRECT_LAUNCH_EARLY_EXIT_MS;
+            let spawned = *locked(&leader);
+            // Only GameLib's own spawn pid and the exit code are logged (T-90.5-49); "not ended by GameLib"
+            // because a quit the user made lands here too.
             log::info!(
-                "launch without Steam: appId {app_id}: the launch process exited {} ms after start ({})",
+                "launch without Steam: appId {app_id}: the launch process exited {} ms after start ({}), pid {}, exit code {}",
                 stopped_at.saturating_sub(spawned_at),
                 if exit.killed_by_us {
                     "ended by GameLib"
                 } else {
-                    "on its own"
-                }
+                    "not ended by GameLib"
+                },
+                spawned.map_or_else(|| "unknown".to_string(), |s| s.pid.to_string()),
+                exit.code
+                    .map_or_else(|| "none (ended by a signal)".to_string(), |c| c.to_string())
             );
             // A leader GameLib killed (Stop) is never followed; any other exit may be a hand-off to a
             // second process (a Steam relaunch, a launcher), which the follow looks for (G-90.2-4-WATCH).
@@ -1314,33 +1501,38 @@ pub fn launch_mac_native_without_steam(
             };
             let elapsed_ms = stopped_at - spawned_at;
             let mut launcher = declared_launcher(&ctx, &install_path);
-            let stamp = *locked(&leader_stamp);
+            let stamp = spawned.and_then(|s| s.stamp);
             if launcher.is_some() && stamp.is_none() {
                 log::info!(
                     "launch without Steam: appId {app_id}: the launch process has no start stamp; following the install folder only"
                 );
                 launcher = None;
             }
-            // A game that declares its launcher owes the needs-Steam notice to the follow: the launcher may
-            // be what took the launch over. Every other early exit pushes it here, before the follow.
-            let defer_notice = early && launcher.is_some();
-            let mut handoff = Handoff::default();
+            // An early exit owes the offer to play to the follow: a Steam relaunch or a launcher may be what
+            // took the launch over, and the follow picks the grace or, for a declared launcher, the window
+            // (D-10).
+            let defer_notice = early;
+            // The follow learns the spawn pid only through the claim log (no field on `Handoff`): a
+            // no-command attach line naming it proves the launch ran (90.5-20, G-90.5-5).
+            if let (Some(log), Some(spawned)) = (claim_log.as_mut(), spawned) {
+                log.set_launch_pid(spawned.pid);
+            }
+            let mut handoff = Handoff {
+                claim_log,
+                ..Handoff::default()
+            };
             if let Some(found) = launcher {
                 handoff.launcher = Some(found);
                 handoff.after_stamp = stamp;
             }
             if defer_notice {
                 log::info!(
-                    "launch without Steam: appId {app_id}: it declares its launcher; the needs-Steam notice waits for the follow"
+                    "launch without Steam: appId {app_id}: the offer to play waits for the follow"
                 );
-                let ctx = ctx.clone();
-                let host = Arc::clone(&host);
-                let app_id = app_id.clone();
-                handoff.on_no_successor = Some(Box::new(move || {
-                    report_early_exit(&ctx, &host, &app_id, elapsed_ms);
-                }));
-            } else if early {
-                report_early_exit(&ctx, &host, &app_id, elapsed_ms);
+                let hooks = early_exit_hooks(&ctx, &host, &app_id, elapsed_ms);
+                handoff.on_no_successor = Some(hooks.offer_play);
+                handoff.on_claim = Some(hooks.on_claim);
+                handoff.on_other_successor = Some(hooks.on_other_successor);
             }
             let kind = if early {
                 FollowKind::Early
@@ -1369,7 +1561,7 @@ pub fn launch_mac_native_without_steam(
             log::info!(
                 "launch without Steam started for appId {app_id}: kind mac-native, binary {binary}"
             );
-            *locked(&leader_stamp) = started.stamp;
+            *locked(&leader) = Some(started);
             send_status(ctx, app_id, "playing");
             drop(announced);
             true
@@ -1744,6 +1936,96 @@ mod tests {
         assert!(!is_inside(root, &format!("{base}/Oracle Game")));
         assert!(!is_inside(root, &format!("{base}/Oracle Game/../Other/x")));
         assert!(!is_inside(root, "Oracle Game.app/Contents"));
+    }
+
+    /// The absolute games folder on this host: `/games` is not absolute on Windows.
+    fn games() -> &'static str {
+        if cfg!(windows) {
+            "C:/games"
+        } else {
+            "/games"
+        }
+    }
+
+    fn dir_set(dirs: &[String]) -> impl Fn(&Path) -> bool {
+        let dirs: Vec<PathBuf> = dirs.iter().map(PathBuf::from).collect();
+        move |p| dirs.iter().any(|d| d == p)
+    }
+
+    /// `(root, binary, binary's folder)` for one install.
+    fn run_install() -> (PathBuf, String, PathBuf) {
+        let root = format!("{}/Oracle Game", games());
+        let folder = format!("{root}/Game.app/Contents/MacOS");
+        (
+            PathBuf::from(root),
+            format!("{folder}/Game"),
+            PathBuf::from(folder),
+        )
+    }
+
+    #[test]
+    fn relative_workingdir_inside_is_used() {
+        let (root, binary, _) = run_install();
+        let resources = format!("{}/Game.app/Contents/Resources", root.display());
+        let is_dir = dir_set(std::slice::from_ref(&resources));
+        assert_eq!(
+            run_folder(&root, &binary, Some("Game.app/Contents/Resources"), &is_dir),
+            PathBuf::from(&resources)
+        );
+        assert_eq!(
+            run_folder(
+                &root,
+                &binary,
+                Some("Game.app\\Contents\\Resources"),
+                &is_dir
+            ),
+            PathBuf::from(&resources)
+        );
+    }
+
+    #[test]
+    fn relative_workingdir_escaping_falls_back() {
+        let (root, binary, folder) = run_install();
+        // Even where the escaped-to folder exists, it is never used.
+        let is_dir = dir_set(&[
+            format!("{}/Other", games()),
+            format!("{}/../Other", root.display()),
+            games().to_string(),
+        ]);
+        for escape in ["../Other", "..\\Other", "Game.app/../../Other", ".."] {
+            assert_eq!(
+                run_folder(&root, &binary, Some(escape), &is_dir),
+                folder,
+                "{escape}"
+            );
+        }
+    }
+
+    #[test]
+    fn missing_workingdir_falls_back() {
+        let (root, binary, folder) = run_install();
+        let none = dir_set(&[]);
+        assert_eq!(
+            run_folder(&root, &binary, Some("Game.app/Contents/Resources"), &none),
+            folder
+        );
+        assert_eq!(run_folder(&root, &binary, None, &none), folder);
+    }
+
+    #[test]
+    fn absolute_workingdir_inside_is_used() {
+        let (root, binary, folder) = run_install();
+        let none = dir_set(&[]);
+        let inside = format!("{}/Game.app/Contents", root.display());
+        assert_eq!(
+            run_folder(&root, &binary, Some(&inside), &none),
+            PathBuf::from(&inside)
+        );
+        // An absolute folder outside the root, or the root itself, still falls back.
+        let outside = format!("{}/Other", games());
+        assert_eq!(run_folder(&root, &binary, Some(&outside), &none), folder);
+        let root_str = root.display().to_string();
+        assert_eq!(run_folder(&root, &binary, Some(&root_str), &none), folder);
     }
 
     #[test]

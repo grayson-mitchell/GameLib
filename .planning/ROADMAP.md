@@ -199,6 +199,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — 41/41 plans in 13 waves plus 4 gap waves; completed 2026-12-08, verified passed 4/4 (STM-02 part 3); Gate (90.2): passed 6/6 (first run 3/6 on v0.15.0, gaps re-run 5/5 on v0.15.1 and v0.15.2)
 - [x] **Phase 90.3: Steam install, uninstall and launch defect fixes** — 11/11 plans; UAT, Nyquist validation and security verified (completed 2026-12-07)
 - [x] **Phase 90.4: Steam redundant-work and consistency tidy-up** — 14/14 plans; UAT gaps G-90.4-1, -2 and -5 closed by 90.4-09 to 90.4-14; verified 2026-12-10
+- [x] **Phase 90.5: Steam quirk fixes** (completed 2026-12-21)
 - [x] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; UAT 5/5 (live gate on signed v0.15.5, Windows host check); secure 82/82; re-verified 8/8 2026-12-12 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
 - [x] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 26/26 plans executed; UAT gaps G-91.1-3 and G-91.1-4 closed by 91.1-25 and 91.1-26; verified 2026-12-09 (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
 - [x] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 37/37 plans executed; live gate passed 6/6 on signed v0.15.5; gap round 33-37 closed CR-30; verified 2026-12-12 (runs the 91 live gate)
@@ -1561,6 +1562,53 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 - [x] 90.4-12-PLAN.md — Gap closure G-90.4-2, wave 3: the install end records a pid-less record with Steam stopped; Play and Restart Steam now clear by starting Steam (the "Steam stopped -> no record" model removed)
 - [x] 90.4-13-PLAN.md — Gap closure G-90.4-2, wave 4: the stopped-Steam note (Restart Steam now starts Steam), the push validator, and the macOS live check
 - [x] 90.4-14-PLAN.md — Gap closure G-90.4-5 (WR-02): a Steam quit inside the D-09 InstallApp delay drops the window, and the fallback fires only for a live Steam (once after a restart sign-in)
+
+### Phase 90.5: Steam quirk fixes (INSERTED)
+
+**Goal:** Fix the Steam behaviour quirks that the Rust ports carried over from the old TypeScript, and settle the two that need a behaviour decision. Fix each in the Rust code with its golden case re-recorded; first check it is still real, and close the ones that are not.
+**Requirements**: TBD
+**Depends on:** Phase 90
+**Plans:** 20/20 plans complete (90.5-20 addresses UAT gap G-90.5-5, live re-test passed 2026-12-21; 90.5-17 to 90.5-19 closed G-90.5-3 and G-90.5-4 under D-12)
+
+Source todos (`.planning/todos/pending/`):
+
+- Code-ready (28): `2026-12-03-steam-dlc-app-ids-turns-a-non-numeric-listofdlc-token-into-nan`, `2026-12-03-steam-plan-build-retries-an-unreadable-licence-list-to-the-bound`, `2026-12-03-steam-progress-stage-event-reads-updating-on-a-repair-or-install`, `2026-12-03-steam-validate-reads-the-running-game-before-checking-the-appid`, `2026-12-04-steam-install-cancel-during-target-resolve-waits-out-the-pics-bound`, `2026-12-04-steam-install-non-numeric-appid-pushes-in-flight-and-has-two-spellings`, `2026-12-04-steam-registered-update-reads-the-running-game-before-checking-the-app-id`, `2026-12-04-steam-registered-update-with-no-acf-hands-off-to-steam`, `2026-12-04-steam-resume-unsafe-installdir-finalizes-a-manifest-for-a-missing-folder`, `2026-12-04-steam-update-estimate-abandons-an-overrunning-summary-instead-of-cancelling-it`, `2026-12-05-steam-direct-launch-relative-pics-workingdir-dropped-at-launch`, `2026-12-05-steam-direct-launch-trusts-a-cached-verdict-until-launch`, `2026-12-05-steam-enrich-malformed-apply-reply-leaves-metadata-written`, `2026-12-05-steam-launch-macos-background-open-is-fire-and-forget`, `2026-12-05-steam-launch-not-in-library-writes-an-empty-recent-entry`, `2026-12-05-steam-launch-rejected-leader-and-joiner-fail-with-different-messages`, `2026-12-05-steam-pending-adoption-malformed-record-is-never-cleared`, `2026-12-05-steam-pending-adoption-read-drops-stateflags-and-buildid`, `2026-12-05-steam-play-signed-out-sends-done-without-steam-starting`, `2026-12-05-steam-restart-failed-probe-counts-as-running-for-30-s`, `2026-12-05-steam-route-bottle-eligible-forced-windows-nests-not-eligible-bridge`, `2026-12-05-steam-route-scan-miss-notice-lists-covered-symbols`, `2026-12-05-steam-route-user-forced-bridge-over-ceg-keeps-drm-wrapped`, `2026-12-05-steam-uninstall-missing-install-path-uses-outside-known-roots-text`, `2026-12-05-steam-update-opt-in-dlc-ids-parsed-to-u32-unrecorded`, `2026-12-05-steam-watch-claim-after-decide-wait-still-sends-launching`, `2026-12-05-steam-watch-unexpected-error-path-via-non-string-library-entry`, `2026-12-06-steam-direct-launch-early-exit-should-offer-to-start-steam-and-turn-off-the-setting`
+- Needs a decision (2): `2026-12-05-steam-adoption-gate-consulted-on-linux-launch`, `2026-12-05-steam-install-tail-no-manifest-still-starts-the-native-handoff-poll`
+
+Plans:
+**Wave 1**
+- [x] 90.5-01-PLAN.md — Plan-time quirks: DLC ids as u32, an unreadable licence list not retried, the stage event branches on the job kind, validate checks the app id first
+- [x] 90.5-02-PLAN.md — Install: a non-numeric app id refused before any op with one spelling; a cancel during the target read ends it at once
+- [x] 90.5-03-PLAN.md — Update and resume: the app id checked first, no ACF refuses with its own copy, an unsafe installdir skips the finalize
+- [x] 90.5-04-PLAN.md — Update estimate: an overrunning or aborted summary is cancelled through the depot job registry
+- [x] 90.5-05-PLAN.md — Adoption: a malformed record cleared, stateFlags and buildid kept, steam-starting on signed-out Play, failed probes counted; D-01 and D-02 closed
+- [x] 90.5-06-PLAN.md — Play: no empty recent entry, a joiner fails with its leader's message, a failed macOS background open answers false
+- [x] 90.5-07-PLAN.md — Watch and direct launch: no late launching, a relative PICS workingdir used, a stale cached verdict recomputed; the stale library-entry todo closed
+- [x] 90.5-08-PLAN.md — Enrich: the metadata write rolled back by compare-and-set when the library apply does not land
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 90.5-09-PLAN.md — Route: the scan-miss answer names only uncovered symbols, a missing install_path gets its own refusal, the opt-in DLC edges pinned; two stale route todos closed (D-03)
+- [x] 90.5-10-PLAN.md — D-07 Rust, part 1: the early-exit follow pushes offer-play at the grace, or at the window end for a declared launcher (D-10), for Mac-native games only (D-08)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 90.5-11-PLAN.md — D-07 frontend: the early-exit dialog store, routing and dialog (D-09) with its copy (after 90.5-10 and 90.5-09)
+- [x] 90.5-12-PLAN.md — D-07 Rust, part 2: a Steam claim offers turning the setting off, a takeover retracts a shown offer (after 90.5-10)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 90.5-13-PLAN.md — D-07 close-out: the dev preview, the toast-exclusion test, the phase gate and the D-07 todo closed (after 90.5-11 and 90.5-12)
+- [x] 90.5-14-PLAN.md — Gap closure G-90.5-1, wave 1: Launch without Steam runs the pending-adoption gate before spawning a steam-api game
+- [x] 90.5-15-PLAN.md — Gap closure G-90.5-2, wave 1: macOS Steam-claim signal from Steam's gameprocess_log (feasibility verdict D-11, probe, follow wiring)
+- [x] 90.5-16-PLAN.md — Gap closure G-90.5-1 and G-90.5-2, wave 2: claim scenarios through the real probe, UAT items 3 and 4, VALIDATION rows, phase gate
+
+**Wave 5** *(gap closure G-90.5-3 and G-90.5-4, D-12; the two plans share no file)*
+- [x] 90.5-17-PLAN.md — D-12 Rust: the offer to play brings GameLib to the front (shell raise); a Steam claim with the setting on sends the took-over notice instead of the turn-off dialog kind
+- [x] 90.5-18-PLAN.md — D-12 frontend: the took-over notice closes the game's dialog, turns Launch without Steam off for that game by itself, and shows a notice with Undo
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 90.5-19-PLAN.md — D-12 close-out: the turn-off dialog kind retired (D-09), the dialog on the shared setting helper, the dev preview's took-over route, UAT items 3 and 4 rewritten, VALIDATION rows, phase gate
+
+**Wave 7** *(gap closure G-90.5-5, D-12 case (b); blocked on Wave 6 completion)*
+- [x] 90.5-20-PLAN.md — G-90.5-5: Steam attaching to the launched pid (a no-command tracked-process line) drops the offer to play, so a user quit gets no dialog; the spawn pid and exit code logged; UAT item 5, VALIDATION rows, phase gate
 
 ### Phase 91: Epic (legendary) runner
 

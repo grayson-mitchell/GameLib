@@ -1124,10 +1124,24 @@
             "confirmMessage": "This starts the game directly, without the Steam client. For this session there is no Steam Cloud sync, no playtime tracking, no achievements and no Steam overlay.",
             "description": "Starts the game directly: no Steam Cloud sync, no playtime tracking, no achievements and no Steam overlay.",
             "drmBadge": "Not available: this game uses Steam DRM, which needs the Steam app.",
+            "exitDialog": {
+                "failed": "Couldn't turn off Launch without Steam for {{game}}. Try again from its settings.",
+                "offerPlay": {
+                    "body": "{{game}} closed right after it started without Steam, so it probably needs the Steam app. Play it with Steam? This turns off Launch without Steam for this game.",
+                    "confirm": "Play with Steam",
+                    "decline": "Not now",
+                    "title": "{{game}} closed right after starting"
+                }
+            },
             "failed": "Could not launch {{game}} without Steam.",
             "label": "Launch without Steam",
             "needsSteam": "{{game}} closed right after starting without Steam, so it probably needs the Steam app. If Launch without Steam is on for this game, turn it off in its settings: Run > Launch without Steam.",
             "risk": "This game uses the Steam API, or GameLib couldn't check. Without Steam it may quit, lose Steam features, or reopen Steam.",
+            "tookOver": {
+                "body": "Steam started {{game}}, so Launch without Steam is now off for this game.",
+                "failed": "Steam started {{game}}, but GameLib couldn't turn off Launch without Steam for it. Turn it off in its settings: Run > Launch without Steam.",
+                "undo": "Undo"
+            },
             "warning": "This game uses the Steam API, or GameLib could not check. Without Steam it may quit, run without Steam features, or reopen Steam. You lose Steam Cloud sync, playtime, achievements and the overlay."
         },
         "download": {
@@ -1304,6 +1318,7 @@
             "directConfirmNoSize": "Uninstall \"{{title}}\"? This deletes its files from your Steam library.",
             "failed": "Couldn't finish uninstalling {{game}}. Some files may remain; try uninstalling again.",
             "gameRunning": "{{game}} is running. Quit it, then uninstall again.",
+            "noInstallPath": "Refused to uninstall: no install folder is recorded for appId {{appId}}.",
             "notStarted": "Steam didn't start the uninstall. Make sure Steam is signed in, then try again.",
             "refusedInstalling": "{{game}} is being installed or updated, so it was not uninstalled. Try again when that finishes.",
             "refusedUnverified": "GameLib couldn't confirm {{game}}'s install folder is safe to remove, so nothing was deleted.",
@@ -1320,6 +1335,7 @@
             "finished": "Update finished",
             "handoff": "Steam opened {{title}}. Update it from Steam.",
             "installAppRefused": "Steam refused the update (EAppUpdateError {{code}}).",
+            "noManifest": "Steam has no install record for {{title}}, so it can't be updated. Verify or reinstall the game.",
             "notBridgeOrNative": "Steam updates this game inside its bottle.",
             "notEnoughDisk": "Not enough free space to update {{title}}: needs {{needed}} free, {{available}} available.",
             "prompt": {

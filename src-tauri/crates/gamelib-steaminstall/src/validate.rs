@@ -47,6 +47,11 @@ pub fn validate(
     cancel: &CancelToken,
 ) -> Result<Value, String> {
     let app_id = args.app_id.as_str();
+    // The id is checked first, before any op, as every other op does (90.5-01). The recorded
+    // TypeScript read the running game first and refused a bad id only when it built the URL.
+    if !crate::delete::is_numeric_app_id(app_id) {
+        return Err(format!("Invalid Steam appId {app_id}"));
+    }
     let title = title_of(ctx, app_id);
 
     // `readRunningAppId` (not strict): an unreadable registry reads as nothing running.
@@ -94,9 +99,6 @@ pub fn validate(
                 let mut out = exec_ok();
                 out.insert("abort".into(), json!(true));
                 return Ok(Value::Object(out));
-            }
-            if !crate::delete::is_numeric_app_id(app_id) {
-                return Err(format!("Invalid Steam appId {app_id}"));
             }
             let url = format!("steam://validate/{app_id}");
             log::info!(

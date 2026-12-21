@@ -306,6 +306,8 @@ impl FrontendEmitter for AfterStoreChanges {
 /// `i18n` is the catalog every notice and dialog of the context resolves through. Without it the app
 /// showed the English default of each one, although the 49 locale files carry the translations
 /// (G-92.2-2).
+// One argument per injected part: a parameter struct would only restate the list at each call site.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_ctx(
     host: Arc<StoreHost>,
     user_data: &Path,

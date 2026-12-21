@@ -403,3 +403,61 @@ fn a_fence_that_writes_the_store_returns_because_no_lock_is_held_while_it_runs()
     );
     assert_eq!(store.get("10"), Some(num(5)));
 }
+
+#[test]
+fn remove_if_unchanged_deletes_an_equal_value() {
+    let home = FakeHome::new("gamelib-store-cas-");
+    let (_host, store) = open(&home);
+    let mine = object(&[("score", num(1)), ("name", text("a"))]);
+    store.set("10", mine.clone()).unwrap();
+    let seen = listen(&store);
+
+    // Key order is not significant, as in the other compares.
+    let same = object(&[("name", text("a")), ("score", num(1))]);
+    let outcome = store
+        .remove_if_unchanged("10", &same, Origin::Rust)
+        .unwrap();
+    assert_eq!(outcome, CasOutcome::Applied(2));
+    assert_eq!(store.get("10"), None);
+    let written = parse(file_text(&home).as_bytes()).unwrap();
+    assert_eq!(written.get("10"), None);
+    wait_for("the delete change", || seen.lock().unwrap().len() == 1);
+    assert_eq!(seen.lock().unwrap()[0].rev, 2);
+}
+
+#[test]
+fn remove_if_unchanged_leaves_a_changed_value() {
+    let home = FakeHome::new("gamelib-store-cas-");
+    let (_host, store) = open(&home);
+    let mine = object(&[("score", num(1))]);
+    let theirs = object(&[("score", num(2))]);
+    store.set("10", theirs.clone()).unwrap();
+    let seen = listen(&store);
+    let bytes = file_text(&home);
+
+    let outcome = store
+        .remove_if_unchanged("10", &mine, Origin::Rust)
+        .unwrap();
+    assert_eq!(outcome, CasOutcome::Stale);
+    assert_eq!(store.get("10"), Some(theirs));
+    assert_eq!(store.rev(), 1);
+    assert_eq!(file_text(&home), bytes);
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn remove_if_unchanged_on_an_absent_key_is_absent() {
+    let home = FakeHome::new("gamelib-store-cas-");
+    let (_host, store) = open(&home);
+    let seen = listen(&store);
+
+    let outcome = store
+        .remove_if_unchanged("10", &num(1), Origin::Rust)
+        .unwrap();
+    assert_eq!(outcome, CasOutcome::Absent);
+    assert_eq!(store.rev(), 0);
+    assert!(!dir_of(&home).join("steam_metadata.json").exists());
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(seen.lock().unwrap().is_empty());
+}

@@ -258,6 +258,10 @@ pub trait Frontend: Send + Sync + 'static {
     fn emit(&self, channel: &str, payload: Value);
     /// An app-runtime event.
     fn bus(&self, event: &str, payload: Value);
+    /// Brings GameLib's main window to the front and focuses it, for a dialog the user must see
+    /// (90.5-17, D-12). The shell's implementation calls the same raise the bridge-notice dialogs use;
+    /// the default does nothing, which is what every test world and golden replay wants.
+    fn raise_main_window(&self) {}
 }
 
 /// Opens a `steam://` URL with the OS handler.

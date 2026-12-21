@@ -27,6 +27,10 @@
 //! when it is not) and on win32 as ever; the hand-back `[launching, playing]` on posix, `[launching]` and the poller's own `playing`
 //! on win32, where the watch holds the poller's claim ([`RunningClaims`]) until it ends.
 //!
+//! The direct launch's follow ([`FollowHooks`]) takes Steam's claim from two places: the RunningAppID
+//! poller (the only signal on Windows and Linux) and, on macOS only, Steam's own game log
+//! ([`crate::steam_log`]), because Mac Steam writes no RunningAppID.
+//!
 //! `launching` is decided once: as the watch starts on posix, once the claim has landed on win32 (after
 //! the install folder is resolved). [`WatchStart::wait_decided`] lets the launch op wait for that
 //! decision, bounded by `decideWaitMs`, so Play never blocks past it.
@@ -61,6 +65,7 @@ pub use gamelib_launch::CancellationToken;
 
 use crate::ports::{Clock, LaunchCtx};
 use crate::procscan::{self, StampedPid};
+use crate::steam_log::SteamLaunchLog;
 use crate::stop::{self, StopHost, GAME_STATUS_UPDATE};
 
 /// The longest one nap slice: a cancel is seen within this, a shutdown at once (the ctx's clock races
@@ -375,6 +380,10 @@ pub struct WatchOptions {
     pub max_empty_while_reported: u32,
     /// `decideWaitMs`: the bound on [`WatchStart::wait_decided`] (1000).
     pub decide_wait: Duration,
+    /// `noSuccessorGraceMs`: how long a follow with no declared launcher looks for a successor before the
+    /// early exit's offer to play goes out (90.5-10, D-07: 10000). A game that declares a launcher waits for
+    /// the whole start window instead (D-10).
+    pub no_successor_grace: Duration,
 }
 
 impl Default for WatchOptions {
@@ -388,6 +397,7 @@ impl Default for WatchOptions {
             alive_poll: Duration::from_millis(500),
             max_empty_while_reported: 5,
             decide_wait: Duration::from_millis(1_000),
+            no_successor_grace: Duration::from_millis(10_000),
         }
     }
 }
@@ -413,6 +423,8 @@ impl WatchOptions {
             max_empty_while_reported: count("maxEmptyWhileReported")
                 .unwrap_or(d.max_empty_while_reported),
             decide_wait: ms("decideWaitMs").map_or(d.decide_wait, Duration::from_millis),
+            no_successor_grace: ms("noSuccessorGraceMs")
+                .map_or(d.no_successor_grace, Duration::from_millis),
         }
     }
 
@@ -654,9 +666,31 @@ pub struct Handoff {
     /// The launch process's start stamp: only a launcher process stamped at or after it is a successor.
     /// Both stamps come from the same source (`StampedKill::stamp_of`), so the units match.
     pub after_stamp: Option<u64>,
-    /// The needs-Steam notice the early exit owes. Called once, before the follow's `done`, only when
-    /// the start window ends with no successor seen; dropped on every other end.
+    /// The offer to play the early exit owes. Called by the follow, at most once and before its `done`,
+    /// when no successor has shown by the grace (no declared launcher) or by the start window's end (a
+    /// declared launcher, D-10); never after a Stop. Dropped uncalled on every other end, including when
+    /// Steam attached to the launched process (the launch worked, 90.5-20).
     pub on_no_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
+    /// Called at most once, on the first pass whose RunningAppID claim is true, whether or not the game's
+    /// processes showed first (90.5-12, D-07). Only for a follow the caller armed; never after a Stop.
+    pub on_claim: Option<Box<dyn FnOnce() + Send + 'static>>,
+    /// Called at most once, on the first pass where a follow that has seen no successor sees the game's
+    /// (or the declared launcher's) processes with no claim: another process took the launch over (90.5-12,
+    /// D-07). Only for a follow the caller armed; never after a Stop.
+    pub on_other_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
+    /// The launch's mark on Steam's game log, macOS only (90.5-15, D-11). The follow reads it once per pass
+    /// and a Steam launch seen there is a claim, because Mac Steam writes no RunningAppID. It is read for
+    /// the attach too (Steam attaching to the pid GameLib spawned): evidence the launch ran, never a claim
+    /// (90.5-20).
+    pub claim_log: Option<SteamLaunchLog>,
+}
+
+/// What the follow itself calls, taken out of the [`Handoff`] so the loop owns it (90.5-10).
+struct FollowHooks {
+    on_no_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
+    on_claim: Option<Box<dyn FnOnce() + Send + 'static>>,
+    on_other_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
+    claim_log: Option<SteamLaunchLog>,
 }
 
 /// The follow (90.2-34, G-90.2-4-WATCH): after a game launched without Steam has lost its leader process
@@ -674,8 +708,15 @@ pub struct Handoff {
 /// A [`Handoff`] with a declared launcher and the launch process's stamp adds one look: when the claim and
 /// the install folder show nothing, the launcher's root is scanned too, and a process there that started at
 /// or after the launch process counts as the successor (an already-open launcher has an earlier stamp and
-/// never does). An owed needs-Steam notice is dropped when any successor shows inside the start window and
-/// is called once, before the follow's `done`, when the window ends with none.
+/// never does). An owed offer to play ([`Handoff::on_no_successor`]) is dropped when any successor shows
+/// (or Steam attached to the launched process) before it is due and is called once, from inside the follow loop, when it is due with none seen: at
+/// `noSuccessorGraceMs` for a game with no declared launcher (the follow then keeps looking), at the start
+/// window's end for a game that declares one (D-10). A Stop or cancel calls nothing. The other two hooks
+/// ([`Handoff::on_claim`], [`Handoff::on_other_successor`], 90.5-12) are called from the same loop, each at
+/// most once and never after a Stop: the claim's on the first claimed pass (even when pids showed first),
+/// the takeover's on the first unclaimed pass that sees pids with nothing seen before. An owed offer is
+/// also dropped when Steam's game log shows it attached to the launched process (90.5-20, D-12 case (b):
+/// the launch worked), without counting as a claim (D-11).
 ///
 /// `AlreadyWatching` (a watch for the appId is running, left in place) and `NotStarted` mean no follow runs
 /// and the caller owes the `done` (and any notice it deferred into the [`Handoff`]).
@@ -868,7 +909,8 @@ impl Watch {
         self.handle.notify();
     }
 
-    /// `pollerReports`: the RunningAppID poller reads this appId now. A failed read is `false`.
+    /// `pollerReports`: the RunningAppID poller reads this appId now. A failed read is `false`. The poller
+    /// only: the macOS claim from Steam's game log is read separately in [`Self::follow`].
     fn poller_reports(&self) -> bool {
         self.ctx
             .poll
@@ -888,13 +930,20 @@ impl Watch {
 
     /// `decideLaunching`: send `launching` unless the poller reports the game (it was running before
     /// this Play), or the watch was cancelled, has sent `playing` or `done`, or has finished.
+    ///
+    /// A decision made at or after `origin + decide_wait` sends nothing (90.5-07, todo 16): Play's wait
+    /// for the decision has answered by then, so a `launching` frame would arrive after Play returned.
+    /// The recorded TypeScript sent it anyway.
     fn decide_launching(&self) {
         let reports = self.poller_reports();
         let stopped = self.stopped();
+        let now = self.ctx.clock.now_ms();
+        let decide_wait = self.opts.decide_wait.as_millis() as u64;
         let shown = &self.handle;
         self.transition(|st| {
             st.decided = true;
-            if reports || stopped || st.done_sent || st.playing_sent || st.finished {
+            let late = now >= st.origin_ms.saturating_add(decide_wait);
+            if reports || stopped || late || st.done_sent || st.playing_sent || st.finished {
                 return None;
             }
             st.launching_sent = true;
@@ -917,8 +966,17 @@ impl Watch {
 
     /// `true` once the start window has passed since the origin.
     fn window_passed(&self) -> bool {
+        self.since_origin() >= self.opts.start_window.as_millis() as u64
+    }
+
+    /// `true` once the no-successor grace has passed since the origin.
+    fn grace_passed(&self) -> bool {
+        self.since_origin() >= self.opts.no_successor_grace.as_millis() as u64
+    }
+
+    fn since_origin(&self) -> u64 {
         let origin = self.handle.state().origin_ms;
-        self.ctx.clock.now_ms().saturating_sub(origin) >= self.opts.start_window.as_millis() as u64
+        self.ctx.clock.now_ms().saturating_sub(origin)
     }
 
     fn playing_sent(&self) -> bool {
@@ -1145,9 +1203,20 @@ impl Watch {
                 self.app_id
             );
         }
-        let owes_notice = handoff.on_no_successor.is_some();
+        if handoff.claim_log.is_some() {
+            log::info!(
+                "SteamGame.follow: appId {}: also watching Steam's game log for a Steam launch",
+                self.app_id
+            );
+        }
+        let hooks = FollowHooks {
+            on_no_successor: handoff.on_no_successor,
+            on_claim: handoff.on_claim,
+            on_other_successor: handoff.on_other_successor,
+            claim_log: handoff.claim_log,
+        };
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.follow(folder, kind, launcher, owes_notice)
+            self.follow(folder, kind, launcher, hooks)
         }));
         let end = match ran {
             Ok(end) => end,
@@ -1164,13 +1233,6 @@ impl Watch {
             self.app_id,
             end.why()
         );
-        // The window ended with nothing seen: the early exit's needs-Steam notice is true after all, and
-        // it goes out before the `done`, as it did at the exit. Every other end drops it uncalled.
-        if end == FollowEnd::WindowEnded && !self.stopped() {
-            if let Some(notice) = handoff.on_no_successor {
-                notice();
-            }
-        }
         if end != FollowEnd::Cancelled {
             self.send_follow_done();
         }
@@ -1189,9 +1251,11 @@ impl Watch {
         });
     }
 
-    /// The follow loop. [`FollowKind::Early`] looks every `poll` until something shows up or the start
-    /// window ends; [`FollowKind::Late`] looks once at once. What shows up is the RunningAppID claim, a
-    /// stamped pid under `folder`, or (a declared `launcher`, `(name, root, after_stamp)`) a pid under the
+    /// The follow loop (an owed offer to play is dropped when Steam's game log shows it attached to the
+    /// launched process, 90.5-20). [`FollowKind::Early`] looks every `poll` until something shows up or the start
+    /// window ends; [`FollowKind::Late`] looks once at once. What shows up is Steam's claim (the
+    /// RunningAppID poller on Windows and Linux, plus Steam's own game log on macOS, where Mac Steam writes
+    /// no RunningAppID: [`crate::steam_log`], D-11), a stamped pid under `folder`, or (a declared `launcher`, `(name, root, after_stamp)`) a pid under the
     /// launcher's root stamped at or after `after_stamp`; once seen, it is followed until `goneScans` looks
     /// in a row see none of them. The launcher root is looked at only when the claim and the folder show
     /// nothing.
@@ -1200,7 +1264,7 @@ impl Watch {
         folder: &str,
         kind: FollowKind,
         launcher: Option<(&'static str, &str, u64)>,
-        owes_notice: bool,
+        mut hooks: FollowHooks,
     ) -> FollowEnd {
         let app_id = &self.app_id;
         let mut seen = false;
@@ -1215,9 +1279,27 @@ impl Watch {
             if !at_once && !self.nap(self.opts.poll) {
                 return FollowEnd::Cancelled;
             }
-            let claim = self.poller_reports();
+            // The RunningAppID poller, or (macOS) Steam's own game log: a launch Steam logged and has not
+            // removed, or one logged since the last look while the claim hook is still owed (a game that
+            // exited between two looks still fires it once).
+            let by_poller = self.poller_reports();
+            let log_state = hooks
+                .claim_log
+                .as_mut()
+                .map(|log| log.poll(self.ctx.files.as_ref()));
+            let by_log =
+                log_state.is_some_and(|s| s.running || (s.launched && hooks.on_claim.is_some()));
+            let claim = by_poller || by_log;
             if self.stopped() {
                 return FollowEnd::Cancelled;
+            }
+            // 90.5-20 (D-12 case (b)): Steam attached to the process GameLib launched, so the launch ran
+            // and a quit is not a failed launch. The offer is dropped uncalled; `by_log` and `claim` are
+            // untouched (D-11), and the follow keeps looking to the window end.
+            if log_state.is_some_and(|s| s.attached) && hooks.on_no_successor.take().is_some() {
+                log::info!(
+                    "SteamGame.follow: appId {app_id}: Steam attached to the launched process; no offer"
+                );
             }
             let mut pids = 0usize;
             let mut failed = false;
@@ -1270,7 +1352,11 @@ impl Watch {
             if claim || pids > 0 {
                 gone = 0;
                 if !seen || by_claim != claim || by_launcher != launcher_look {
-                    if claim {
+                    if claim && !by_poller {
+                        log::info!(
+                            "SteamGame.follow: appId {app_id}: Steam's game log shows it launched the game; following"
+                        );
+                    } else if claim {
                         log::info!(
                             "SteamGame.follow: appId {app_id}: Steam reports it running (RunningAppID); following"
                         );
@@ -1284,10 +1370,28 @@ impl Watch {
                         );
                     }
                 }
-                if !seen && owes_notice {
+                if !seen && hooks.on_no_successor.is_some() {
                     log::info!(
-                        "SteamGame.follow: appId {app_id}: a successor took the launch over; no needs-Steam notice"
+                        "SteamGame.follow: appId {app_id}: a successor took the launch over; no offer to play"
                     );
+                    hooks.on_no_successor = None;
+                }
+                // 90.5-12 (D-07): Steam's claim fires its hook on the first claimed pass (even when pids
+                // showed first); a process takeover fires its hook on the first unclaimed pass that sees
+                // pids. Each is taken, so it runs at most once; `stopped()` was checked above this pass.
+                if claim {
+                    hooks.on_other_successor = None;
+                    if let Some(on_claim) = hooks.on_claim.take() {
+                        log::info!(
+                            "SteamGame.follow: appId {app_id}: Steam claimed the launch; reporting it"
+                        );
+                        on_claim();
+                    }
+                } else if let Some(other) = hooks.on_other_successor.take() {
+                    log::info!(
+                        "SteamGame.follow: appId {app_id}: another process took the launch over; reporting it"
+                    );
+                    other();
                 }
                 seen = true;
                 by_claim = claim;
@@ -1307,8 +1411,22 @@ impl Watch {
                 }
             } else if kind == FollowKind::Late {
                 return FollowEnd::NoSuccessor;
-            } else if self.window_passed() {
-                return FollowEnd::WindowEnded;
+            } else {
+                let window = self.window_passed();
+                // D-10: a declared launcher holds the offer for the whole window; any other game offers at
+                // the grace and keeps looking.
+                let due = window || (launcher.is_none() && self.grace_passed());
+                if due && !self.stopped() {
+                    if let Some(offer) = hooks.on_no_successor.take() {
+                        log::info!(
+                            "SteamGame.follow: appId {app_id}: no successor seen; offering to play"
+                        );
+                        offer();
+                    }
+                }
+                if window {
+                    return FollowEnd::WindowEnded;
+                }
             }
         }
     }
@@ -1459,6 +1577,8 @@ mod tests {
     struct Fake {
         statuses: Mutex<Vec<String>>,
         pending_claim: bool,
+        /// The pending ticket the last `hold` answered, so a test can land it late.
+        held: Mutex<Option<ClaimTicket>>,
     }
 
     impl LaunchOwner for Fake {
@@ -1647,7 +1767,9 @@ mod tests {
     impl RunningClaims for Fake {
         fn hold(&self, ctx: &LaunchCtx, app_id: &str) -> ClaimTicket {
             if self.pending_claim {
-                ClaimTicket::pending()
+                let ticket = ClaimTicket::pending();
+                *locked(&self.held) = Some(ticket.clone());
+                ticket
             } else {
                 PollRunningClaims.hold(ctx, app_id)
             }
@@ -1796,6 +1918,51 @@ mod tests {
         assert!(locked(&fake.statuses).is_empty());
         cancel_watch(&host.stop.watches, "900300");
         wait_until("the watch to settle", || started.settled());
+    }
+
+    /// A claim that lands after the decide wait has answered sends no `launching` (90.5-07, todo 16),
+    /// and one that lands inside it still does.
+    #[test]
+    fn a_claim_landing_after_the_decide_wait_sends_no_launching() {
+        let late = Arc::new(Fake {
+            pending_claim: true,
+            ..Fake::default()
+        });
+        let opts = WatchOptions {
+            decide_wait: Duration::from_millis(200),
+            ..WatchOptions::default()
+        };
+        let (ctx_late, host_late) = (ctx(&late, "win32"), host(&late));
+        let started = start_watch(&ctx_late, &host_late, "900300", opts);
+        started.wait_decided();
+        std::thread::sleep(Duration::from_millis(50));
+        locked(&late.held)
+            .as_ref()
+            .expect("a held claim")
+            .land(Some(7));
+        cancel_watch(&host_late.stop.watches, "900300");
+        wait_until("the watch to settle", || started.settled());
+        assert!(
+            locked(&late.statuses).is_empty(),
+            "a late claim sent {:?}",
+            locked(&late.statuses)
+        );
+
+        let early = Arc::new(Fake {
+            pending_claim: true,
+            ..Fake::default()
+        });
+        let (ctx_early, host_early) = (ctx(&early, "win32"), host(&early));
+        let started = start_watch(&ctx_early, &host_early, "900300", opts);
+        wait_until("the hold to be taken", || locked(&early.held).is_some());
+        locked(&early.held)
+            .as_ref()
+            .expect("a held claim")
+            .land(Some(7));
+        started.wait_decided();
+        cancel_watch(&host_early.stop.watches, "900300");
+        wait_until("the watch to settle", || started.settled());
+        assert_eq!(*locked(&early.statuses), vec!["launching"]);
     }
 
     /// A second Play while a watch runs joins it and is decided at once.

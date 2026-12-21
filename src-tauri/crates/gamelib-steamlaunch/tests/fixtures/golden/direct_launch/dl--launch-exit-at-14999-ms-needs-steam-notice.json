@@ -207,14 +207,14 @@
       },
       "rust": [
         {
-          "channel": "steampoll_next_notice_seq",
-          "args": [],
-          "reply": 1
-        },
-        {
           "channel": "steampoll_running_last_app_id",
           "args": [],
           "reply": 0
+        },
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 1
         }
       ],
       "emits": [
@@ -224,7 +224,7 @@
             {
               "appId": "900500",
               "title": "Oracle Game 900500",
-              "kind": "direct-launch-needs-steam",
+              "kind": "direct-launch-exit-offer-play",
               "seq": 1
             }
           ]
