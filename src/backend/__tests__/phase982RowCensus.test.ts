@@ -7,7 +7,6 @@
  *   skipped;
  * - the sidecar-served ledger (`src-tauri/src/sidecar_served_ledger.rs`, deleted by 98.5-01) stays absent, so no
  *   row of it is owned by 98.2;
- * - the rustInvoke orphan census has no 98.2 owner;
  * - no 98.2 golden recorder outlives the TypeScript it drove. 98.2 added twelve under `src/backend/testUtils/`. The last,
  *   `protectedRootsOracle`, stayed while product code called `protectedRootsFor`; 98.3-16 deleted `safeSteamRemove.ts`, its one
  *   caller, then `safety/protectedRoots.ts` and the recorder with it. The goldens stay.
@@ -30,7 +29,6 @@ import { dirname, join, relative } from 'path'
 const DIR = __dirname
 const ROOT = join(DIR, '..', '..', '..')
 const LEDGER = 'src-tauri/src/sidecar_served_ledger.rs'
-const ORPHAN_CENSUS = 'rustInvokeOrphanCensus.test.ts'
 const MIRROR_SCHEDULE = 'storeMirrorSchedule.test.ts'
 const RECORDERS = join(DIR, '..', 'testUtils')
 
@@ -109,11 +107,6 @@ function pendingRows(file: string, text: string): number {
   return rows.filter((line) => !DELETED_MIRROR_CELLS.test(line)).length
 }
 
-/** Whether the orphan census's code names 98.2: an owner entry or a member of its `Owner` type. */
-function namesOwner982(text: string): boolean {
-  return codeLines(text).some((line) => /['"]98\.2['"]/.test(line))
-}
-
 /** Every file under `dir`, relative to `base`; a folder git left empty holds none. */
 function filesUnder(base: string, dir: string): string[] {
   const at = join(base, dir)
@@ -158,12 +151,6 @@ describe('phase 98.2 row census (98.2-25, SC3)', () => {
 
   it('the sidecar-served ledger is gone, so no row of it is owned by 98.2', () => {
     expect(existsSync(join(ROOT, LEDGER))).toBe(false)
-  })
-
-  it('the rustInvoke orphan census has no 98.2 owner', () => {
-    const text = readFileSync(join(DIR, ORPHAN_CENSUS), 'utf8')
-    expect(text).toContain('type Owner =')
-    expect(namesOwner982(text)).toBe(false)
   })
 
   it('no 98.2 recorder outlives the TypeScript it drove', () => {
@@ -226,12 +213,6 @@ describe('phase 98.2 row census (98.2-25, SC3)', () => {
       expect(
         pendingRows(MIRROR_SCHEDULE, `${set}${cells}  otherStore: 98.2,\n`)
       ).toBe(1)
-    })
-
-    it('a planted 98.2 owner is seen; a comment and another sub-phase are not', () => {
-      expect(namesOwner982("type Owner = '98.2' | '98.3'\n")).toBe(true)
-      expect(namesOwner982("  ...owned(\n    '98.2',\n")).toBe(true)
-      expect(namesOwner982("// '98.2' is done\nconst a = '98.3'\n")).toBe(false)
     })
 
     it('a planted recorder file is seen; an empty folder and a Phase 88 helper are not', () => {

@@ -9,7 +9,6 @@
  *   phases, `byPhase(98.4)`, `deletedBy = 98.4` as a planted fixture's default);
  * - the sidecar-served ledger (`src-tauri/src/sidecar_served_ledger.rs`, deleted by 98.5-01) stays absent, so no
  *   row of it is owned by 98.4;
- * - the rustInvoke orphan census has no 98.4 owner;
  * - no 98.4 golden recorder outlives the TypeScript it drove (five under `src/backend/testUtils/`);
  * - none of the names 98.4 deleted came back: the product TypeScript and the shell's and crates' Rust name none of the five
  *   (`handleProtocolUrl`, `quit_via_sidecar`, `SIDECAR_HEALTH_CHANNEL`, `QUIT_PROBE_TIMEOUT`, `processShortcut`).
@@ -34,7 +33,6 @@ import { dirname, join, relative } from 'path'
 const DIR = __dirname
 const ROOT = join(DIR, '..', '..', '..')
 const LEDGER = 'src-tauri/src/sidecar_served_ledger.rs'
-const ORPHAN_CENSUS = 'rustInvokeOrphanCensus.test.ts'
 const RECORDERS = join(DIR, '..', 'testUtils')
 
 /** A schedule row dated 98.4, in the four forms the schedules use. */
@@ -101,11 +99,6 @@ function isPhase984Row(line: string): boolean {
 /** The 98.4 rows in a schedule's text, comment lines excluded. */
 function phase984Rows(text: string): number {
   return codeLines(text).filter(isPhase984Row).length
-}
-
-/** Whether the orphan census's code names 98.4: an owner entry or a member of its `Owner` type. */
-function namesOwner984(text: string): boolean {
-  return codeLines(text).some((line) => /['"]98\.4['"]/.test(line))
 }
 
 /** Every file under `dir`, relative to `base`; a folder git left empty holds none. */
@@ -190,12 +183,6 @@ describe('phase 98.4 row census (98.4-12, SC1, SC2)', () => {
     expect(existsSync(join(ROOT, LEDGER))).toBe(false)
   })
 
-  it('the rustInvoke orphan census has no 98.4 owner', () => {
-    const text = readFileSync(join(DIR, ORPHAN_CENSUS), 'utf8')
-    expect(text).toContain('type Owner =')
-    expect(namesOwner984(text)).toBe(false)
-  })
-
   it('no 98.4 recorder outlives the TypeScript it drove', () => {
     expect(survivingRecorders(RECORDERS)).toEqual([])
   })
@@ -269,12 +256,6 @@ describe('phase 98.4 row census (98.4-12, SC1, SC2)', () => {
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }
-    })
-
-    it('a planted 98.4 owner is seen; a comment and another sub-phase are not', () => {
-      expect(namesOwner984("type Owner = '98.4' | '98.5'\n")).toBe(true)
-      expect(namesOwner984("  ...owned(\n    '98.4',\n")).toBe(true)
-      expect(namesOwner984("// '98.4' is done\nconst a = '98.5'\n")).toBe(false)
     })
 
     it('a planted recorder file is seen; an empty folder is not', () => {

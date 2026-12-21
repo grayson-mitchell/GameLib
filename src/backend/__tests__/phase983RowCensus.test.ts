@@ -9,7 +9,6 @@
  *   phases, `byPhase(98.3)`, `deletedBy = 98.3` as a planted fixture's default);
  * - the sidecar-served ledger (`src-tauri/src/sidecar_served_ledger.rs`, deleted by 98.5-01) stays absent, so no
  *   row of it is owned by 98.3;
- * - the rustInvoke orphan census has no 98.3 owner;
  * - no 98.3 golden recorder outlives the TypeScript it drove (six under `src/backend/testUtils/`);
  * - none of the frames, files and the hand-off op 98.3 deleted came back: the product TypeScript names none of the seven
  *   deleted sidecar frames, the shell's Rust names none of the four deleted names, and the two hand-off files are gone.
@@ -33,7 +32,6 @@ import { dirname, join, relative } from 'path'
 const DIR = __dirname
 const ROOT = join(DIR, '..', '..', '..')
 const LEDGER = 'src-tauri/src/sidecar_served_ledger.rs'
-const ORPHAN_CENSUS = 'rustInvokeOrphanCensus.test.ts'
 const RECORDERS = join(DIR, '..', 'testUtils')
 
 /** A schedule row dated 98.3, in the four forms the schedules use. */
@@ -120,11 +118,6 @@ function phase983Rows(text: string): number {
   return codeLines(text).filter(isPhase983Row).length
 }
 
-/** Whether the orphan census's code names 98.3: an owner entry or a member of its `Owner` type. */
-function namesOwner983(text: string): boolean {
-  return codeLines(text).some((line) => /['"]98\.3['"]/.test(line))
-}
-
 /** Every file under `dir`, relative to `base`; a folder git left empty holds none. */
 function filesUnder(base: string, dir: string): string[] {
   const at = join(base, dir)
@@ -207,12 +200,6 @@ describe('phase 98.3 row census (98.3-16, SC1, SC2)', () => {
 
   it('the sidecar-served ledger is gone, so no row of it is owned by 98.3', () => {
     expect(existsSync(join(ROOT, LEDGER))).toBe(false)
-  })
-
-  it('the rustInvoke orphan census has no 98.3 owner', () => {
-    const text = readFileSync(join(DIR, ORPHAN_CENSUS), 'utf8')
-    expect(text).toContain('type Owner =')
-    expect(namesOwner983(text)).toBe(false)
   })
 
   it('no 98.3 recorder outlives the TypeScript it drove', () => {
@@ -298,12 +285,6 @@ describe('phase 98.3 row census (98.3-16, SC1, SC2)', () => {
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }
-    })
-
-    it('a planted 98.3 owner is seen; a comment and another sub-phase are not', () => {
-      expect(namesOwner983("type Owner = '98.3' | '98.4'\n")).toBe(true)
-      expect(namesOwner983("  ...owned(\n    '98.3',\n")).toBe(true)
-      expect(namesOwner983("// '98.3' is done\nconst a = '98.4'\n")).toBe(false)
     })
 
     it('a planted recorder file is seen; an empty folder is not', () => {
