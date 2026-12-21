@@ -334,16 +334,18 @@ fn host_flavour() -> Flavour {
     }
 }
 
-/// Shows a value exactly, with anything that could forge or hide a line in a dialog (control, line-separator and
-/// bidi-override characters) escaped as `\u{...}`.
+/// Shows a value exactly, with anything that could forge or hide a line in a dialog (control, line-separator, bidi-control and
+/// zero-width characters) escaped as `\u{...}`.
 pub fn quote_for_display(value: &str) -> String {
     let unsafe_char = |code: u32| {
         code < 0x20
             || (0x7f..=0x9f).contains(&code)
             || code == 0x2028
             || code == 0x2029
-            || code == 0x200e
-            || code == 0x200f
+            || code == 0x061c
+            || (0x200b..=0x200f).contains(&code)
+            || code == 0x2060
+            || code == 0xfeff
             || (0x202a..=0x202e).contains(&code)
             || (0x2066..=0x2069).contains(&code)
     };
@@ -747,6 +749,12 @@ mod tests {
             ('\u{2029}', "\\u{2029}"),
             ('\u{200e}', "\\u{200e}"),
             ('\u{200f}', "\\u{200f}"),
+            ('\u{61c}', "\\u{61c}"),
+            ('\u{200b}', "\\u{200b}"),
+            ('\u{200c}', "\\u{200c}"),
+            ('\u{200d}', "\\u{200d}"),
+            ('\u{2060}', "\\u{2060}"),
+            ('\u{feff}', "\\u{feff}"),
             ('\u{202a}', "\\u{202a}"),
             ('\u{202e}', "\\u{202e}"),
             ('\u{2066}', "\\u{2066}"),
