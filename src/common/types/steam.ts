@@ -224,6 +224,12 @@ export interface SteamRequestNoticePayload {
   code?: number
   /** only for adopt-restart-* kinds: the backend's direct-launch verdict applies (Phase 81 D-05) */
   launchWithoutSteam?: boolean
+  /**
+   * Frontend-only (90.5-18, D-12 case (a)): for `direct-launch-exit-steam-took-over` the handler
+   * sets it from the confirmed write turning Launch without Steam off for the game. Any value the
+   * push carries is replaced.
+   */
+  turnedOff?: boolean
   seq: number
 }
 
@@ -261,6 +267,12 @@ export type SteamRequestNoticeToastKind =
   /** quick 261120-8hb: a launch without Steam did not start, or its process ended within the early-exit window */
   | 'direct-launch-failed'
   | 'direct-launch-needs-steam'
+  /**
+   * 90.5-17/90.5-18, D-12 case (a): Steam started the game after a launch without Steam ended
+   * early while the setting was on. The renderer turns the setting off for that game and shows a
+   * notice with Undo; no dialog opens.
+   */
+  | 'direct-launch-exit-steam-took-over'
   /** quick 261220-kck: a Stop GameLib was not allowed to make; the game is still running */
   | 'stop-not-permitted'
   /**
