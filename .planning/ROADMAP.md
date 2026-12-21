@@ -3166,12 +3166,12 @@ Plans:
   4. OAuth capture and the remaining app-shell features, including the D-08 release check and changelog, login background and Snap warning, are served by Rust
   5. No renderer channel is served by the sidecar
 
-**Plans:** 13 plans
+**Plans:** 1/13 plans executed
 
 Plans:
 
 **Wave 1**
-- [ ] 98.4-01-PLAN.md — links and quit goldens recorded from the real protocol.ts and quitHandler.ts; pre-phase baseline
+- [x] 98.4-01-PLAN.md — links and quit goldens recorded from the real protocol.ts and quitHandler.ts; pre-phase baseline
 
 **Wave 2**
 - [ ] 98.4-02-PLAN.md — OAuth capture, app-shell (frontendReady boot work) and boot-job goldens recorded
