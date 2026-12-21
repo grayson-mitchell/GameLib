@@ -32,7 +32,7 @@
     "tauri:dev": "cross-env GAMELIB_DEV_SECRET_VAULT=1 pnpm tauri:dev:run",
     "tauri:dev:keyring": "cross-env GAMELIB_DEV_KEYRING=1 pnpm tauri:dev:run",
     "tauri:dev:vault": "pnpm tauri:dev",
-    "tauri:dev:run": "node meta/tauriDevPreflight.cjs && pnpm build:sidecar && tauri dev",
+    "tauri:dev:run": "node meta/tauriDevPreflight.cjs && tauri dev",
     "tauri:dev:packaged": "pnpm exec vite build && pnpm build:sidecar-sea && tauri build --debug",
     "build:sidecar": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/buildSidecar.ts",
     "build:sidecar-sea": "pnpm build:sidecar && node meta/runTs.cjs --bundle --platform=node --target=node22 meta/buildSidecarSea.ts",
