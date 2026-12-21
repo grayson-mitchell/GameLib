@@ -49,10 +49,10 @@ const REQUEST_KINDS: ReadonlySet<string> = new Set([
   'bridge-wait-steam-not-running',
   'bridge-wait-steam-not-signed-in',
   'bridge-wait-end',
-  // 90.5 D-07: the early-exit dialog's kinds. Validated here with the rest, then routed to the
-  // dialog store below; the toast never holds one (D-08).
+  // 90.5 D-12 case (b): the early-exit dialog's kinds, the offer to play and its retract.
+  // Validated here with the rest, then routed to the dialog store below; the toast never holds
+  // one (D-08). There is no turn-off dialog kind: Steam's takeover is the took-over notice below.
   'direct-launch-exit-offer-play',
-  'direct-launch-exit-offer-setting-off',
   'direct-launch-exit-retract',
   // 90.5 D-12 case (a): Steam started the game. A toast kind, but the handler also closes the
   // game's dialog and turns the setting off before it publishes (see the route below).

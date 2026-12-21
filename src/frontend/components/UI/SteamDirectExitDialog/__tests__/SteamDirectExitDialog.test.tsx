@@ -1,15 +1,14 @@
 /**
- * 90.5 D-07: the early-exit dialog. No jsdom here, so the component is driven with the same tiny
+ * 90.5 D-12 case (b): the early-exit dialog (one variant, the offer to play). No jsdom here, so the component is driven with the same tiny
  * hook harness SteamBridgeSetup.playHere.test.tsx uses: useState keeps slots, a state change is
  * seen by calling the component again, and button handlers are invoked straight off the returned
  * element tree. No jest.mock: React's hooks, the zustand hook and react-i18next are spied on their
  * real modules. The copy asserted is the shipped en catalogue, through the faithful translator.
  *
- * Pins: both variants' copy and buttons; Play with Steam turns the setting off, waits until a read
- * shows it landed, closes, then launches through the existing `launch` channel; a setting that
- * never lands shows the failed line and launches nothing; Not now / Keep it on only close; Turn
- * off writes the setting and closes without launching (D-09); a dialog retracted or replaced while
- * the write settled is not launched from.
+ * Pins: the offer's copy and buttons; Play with Steam turns the setting off through the shared
+ * helper, waits until a read shows it landed, closes, then launches through the existing `launch`
+ * channel; a setting that never lands shows the failed line and launches nothing; Not now only
+ * closes; a dialog retracted or replaced while the write settled is not launched from.
  */
 import 'frontend/testUtils/tauriWindow'
 import React from 'react'
@@ -21,7 +20,8 @@ const useTranslationModule = jest.requireActual<{
   '../../../../../../node_modules/react-i18next/dist/commonjs/useTranslation.js'
 )
 import { makeFaithfulT } from '../../../../screens/Game/GamePage/components/__tests__/faithfulTranslate'
-import SteamDirectExitDialog, { SETTING_POLL_TIMEOUT_MS } from '../index'
+import SteamDirectExitDialog from '../index'
+import { SETTING_POLL_TIMEOUT_MS } from 'frontend/state/launchWithoutSteamSetting'
 import * as dialogStore from 'frontend/state/SteamDirectExitDialog'
 
 const slots: unknown[] = []
@@ -155,15 +155,15 @@ function useApi(reads: unknown[] = [{ launchWithoutSteam: false }]) {
   }
 }
 
-const show = (
-  kind:
-    | 'direct-launch-exit-offer-play'
-    | 'direct-launch-exit-offer-setting-off' = 'direct-launch-exit-offer-play',
-  appId = '264160',
-  seq = 1
-) => realStore.getState().show({ appId, title: 'Some Game', kind, seq })
+const show = (appId = '264160', seq = 1) =>
+  realStore.getState().show({
+    appId,
+    title: 'Some Game',
+    kind: 'direct-launch-exit-offer-play',
+    seq
+  })
 
-describe('SteamDirectExitDialog (90.5 D-07)', () => {
+describe('SteamDirectExitDialog (90.5 D-12 case (b))', () => {
   it('renders nothing while no offer is open', () => {
     useApi()
     expect(render()).toBeNull()
@@ -184,18 +184,6 @@ describe('SteamDirectExitDialog (90.5 D-07)', () => {
     expect(text).toContain('Some Game closed right after starting')
     expect(text).toContain(
       'Some Game closed right after it started without Steam, so it probably needs the Steam app. Play it with Steam? This turns off Launch without Steam for this game.'
-    )
-  })
-
-  it('setting-off shows the Turn off copy', () => {
-    useApi()
-    show('direct-launch-exit-offer-setting-off')
-    const out = render()
-    expect(labels(out)).toEqual(['Turn off Launch without Steam', 'Keep it on'])
-    const text = collectText(out)
-    expect(text).toContain('Steam is running Some Game')
-    expect(text).toContain(
-      'Some Game needed the Steam app, so Steam started it. Turn off Launch without Steam for this game so it starts through Steam next time?'
     )
   })
 
@@ -258,30 +246,13 @@ describe('SteamDirectExitDialog (90.5 D-07)', () => {
     expect(launch).toHaveBeenCalledTimes(1)
   })
 
-  it.each([
-    ['Not now', 'direct-launch-exit-offer-play'],
-    ['Keep it on', 'direct-launch-exit-offer-setting-off']
-  ] as const)('%s only closes: no write, no launch', (label, kind) => {
+  it('Not now only closes: no write, no launch', () => {
     useApi()
-    show(kind)
-    buttonLabelled(render(), label)!.props.onClick()
+    show()
+    buttonLabelled(render(), 'Not now')!.props.onClick()
     expect(realStore.getState().open).toBeNull()
     expect(setSetting).not.toHaveBeenCalled()
     expect(requestGameSettings).not.toHaveBeenCalled()
-    expect(launch).not.toHaveBeenCalled()
-  })
-
-  it('Turn off writes the setting off and closes, and never launches (D-09)', async () => {
-    useApi()
-    show('direct-launch-exit-offer-setting-off')
-    buttonLabelled(render(), 'Turn off Launch without Steam')!.props.onClick()
-    await settle()
-    expect(setSetting).toHaveBeenCalledWith({
-      appName: '264160',
-      key: 'launchWithoutSteam',
-      value: false
-    })
-    expect(realStore.getState().open).toBeNull()
     expect(launch).not.toHaveBeenCalled()
   })
 
@@ -312,7 +283,7 @@ describe('SteamDirectExitDialog (90.5 D-07)', () => {
     buttonLabelled(render(), 'Play with Steam')!.props.onClick()
     await jest.advanceTimersByTimeAsync(SETTING_POLL_TIMEOUT_MS + 500)
     expect(findAlert(render())).not.toBeNull()
-    show('direct-launch-exit-offer-play', '264160', 2)
+    show('264160', 2)
     render()
     effects.forEach((e) => e.fn())
     expect(findAlert(render())).toBeNull()
