@@ -1568,7 +1568,7 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 **Goal:** Fix the Steam behaviour quirks that the Rust ports carried over from the old TypeScript, and settle the two that need a behaviour decision. Fix each in the Rust code with its golden case re-recorded; first check it is still real, and close the ones that are not.
 **Requirements**: TBD
 **Depends on:** Phase 90
-**Plans:** 19/19 plans executed (3 gap-closure plans outstanding: 90.5-17 to 90.5-19 close UAT gaps G-90.5-3 and G-90.5-4 under D-12)
+**Plans:** 20/20 plans executed (90.5-20 addresses UAT gap G-90.5-5, live re-test pending; 90.5-17 to 90.5-19 closed G-90.5-3 and G-90.5-4 under D-12)
 
 Source todos (`.planning/todos/pending/`):
 
@@ -1606,6 +1606,9 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [x] 90.5-19-PLAN.md — D-12 close-out: the turn-off dialog kind retired (D-09), the dialog on the shared setting helper, the dev preview's took-over route, UAT items 3 and 4 rewritten, VALIDATION rows, phase gate
+
+**Wave 7** *(gap closure G-90.5-5, D-12 case (b); blocked on Wave 6 completion)*
+- [x] 90.5-20-PLAN.md — G-90.5-5: Steam attaching to the launched pid (a no-command tracked-process line) drops the offer to play, so a user quit gets no dialog; the spawn pid and exit code logged; UAT item 5, VALIDATION rows, phase gate
 
 ### Phase 91: Epic (legendary) runner
 

@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.5"
 current_phase_name: Steam quirk fixes
 status: executing
-stopped_at: Phase 90.5 context gathered
-last_updated: "2026-12-21T06:09:02.765Z"
+stopped_at: Completed 90.5-20-PLAN.md
+last_updated: "2026-12-21T07:24:35.626Z"
 last_activity: 2026-12-21
-last_activity_desc: Phase 90.5 execution resumed (wave continue)
-state_head: e6f63ba01c8792dfcfcfd4f1497c65e04b14a021
+last_activity_desc: 90.5-20 executed (G-90.5-5 gap closure)
+state_head: 4ac5159e523a18efcf4f0e29eae7675275d3b822
 progress:
   total_phases: 48
   completed_phases: 32
-  total_plans: 965
-  completed_plans: 942
+  total_plans: 966
+  completed_plans: 946
   percent: 67
 ---
 
@@ -77,9 +77,9 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 90.5 (Steam quirk fixes) — EXECUTING
-Plan: 1 of 13
-Status: Executing Phase 90.5
-Last activity: 2026-12-21 — Phase 90.5 execution resumed (wave continue)
+Plan: 20 of 20
+Status: Executing Phase 90.5 (all plans executed; live UAT items 4 and 5 pending, G-90.5-5 still open)
+Last activity: 2026-12-21 — 90.5-20 executed (G-90.5-5 gap closure)
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 67%)
@@ -1026,6 +1026,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.3 P18 | 38 min | 3 tasks | 26 files |
 | Phase 97.3 P19 | 61min | 2 tasks | 22 files |
 | Phase 92.2 P37 | 6min | 3 tasks | 3 files |
+| Phase 90.5 P20 | 15 min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -2471,6 +2472,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.3]: battery_head for the live gate is 6fa711666e; only the named known-noise tests failed on it
 - [Phase 97.3]: 97.3-19 ran pnpm test with a scratch lsof wrapper: an unscoped lsof never returns on this machine while processes are wedged (deferred-items.md)
 - [Phase 92.2]: Plan 37: G-92.2-CI-2 fixed in the tests only (gog rig plain root, nile install_stub cut-independent); three-OS CI proof is owed to a human-gated push of main
+- [Phase 90.5]: 90.5-20: D-12 case (b) reads as 'the launch failed': Steam attaching to the spawn pid drops the offer to play; the attach is still never a claim (D-11)
+- [Phase 90.5]: 90.5-20: the spawn pid reaches the follow only through SteamLaunchLog::set_launch_pid; no new field on Handoff, DirectExit or FollowHooks
 
 ### Pending Todos
 
@@ -2515,6 +2518,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - Phase 90.2 live gate failed 3/6 (D-12 not passed): gap closure for todos 2026-12-06-steam-* (helper-spawn false failure blocks uninstall and Restart Steam now; update hand-off; stale update state; launch watch hand-off; Refresh not refreshing UI; pending-adoption record dropped), then a signed re-run of items 1, 2, 4.
 - [Phase 95] Open after re-verification: 7 Info review findings (95-REVIEW IN-01..IN-07, ledger in 95-REVIEW-DISPOSITION.md); TS bottle writers (originalRestore.ts, bridgeConfig.ts) are atomic and contained but cannot take the Rust per-bottle PlacementLock (WR-07 residue; moving the `.gamelib-orig` write behind a Rust channel is the full fix); a PICS read already in flight at quit can outlive the 1.5 s backfill grace (WR-02 residue, bounded by the bulk timeout).
 - 92.2-22: pre-push scan hit 1 (home path, 92.3 planner commit a6cdac2e3a); push and three-OS CI not run. Operator decision needed: accept, redact or rewrite.
+- 90.5-20 phase gate: gamelib-shell red outside the plan (1 steamlaunch_dispatch test, clippy too_many_arguments on build_ctx, cargo fmt in ipc_contract.rs and main.rs); see 90.5 deferred-items.md
 
 ### Quick Tasks Completed
 
@@ -2955,9 +2959,9 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-20T17:17:18.212Z
-Stopped at: Phase 90.5 context gathered
-Resume file: .planning/phases/90.5-steam-quirk-fixes/90.5-CONTEXT.md
+Last session: 2026-12-21T07:24:07.918Z
+Stopped at: Completed 90.5-20-PLAN.md
+Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 
