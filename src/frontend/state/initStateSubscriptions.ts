@@ -23,6 +23,11 @@ import type { GameInfo } from 'common/types'
 import { toShippedLanguage } from 'common/languages'
 import { hydrateFocusRowSelection } from 'common/focusRowMigration'
 import { applySavedZoomAtBoot } from './savedZoomBoot'
+import {
+  DIALOG_LISTENER_WAIT_MS,
+  __resetDialogListenerReadyForTests,
+  whenDialogListenerRegistered
+} from './dialogListenerReady'
 import { getGameInfo } from '../helpers'
 import {
   gogConfigStore,
@@ -610,6 +615,11 @@ let bootEffectRan = false
 /**
  * The former GlobalState.componentDidMount tail, in its original order. Runs
  * once; frontendReady stays the last step.
+ *
+ * It waits for the dialog listener first: the shell flushes its held dialogs on
+ * frontendReady, and DialogHandler sits in the lazy App chunk, so it can
+ * register after this boot has run. The wait is bounded, so a listener that
+ * never registers delays frontendReady instead of withholding it.
  */
 export async function runPostMountBoot(): Promise<void> {
   if (postMountStarted) return
@@ -655,6 +665,13 @@ export async function runPostMountBoot(): Promise<void> {
 
   applySavedFonts()
 
+  const listener = await whenDialogListenerRegistered(DIALOG_LISTENER_WAIT_MS)
+  if (listener === 'timeout') {
+    window.api.logInfo(
+      `[boot] frontendReady sent without a dialog listener after ${DIALOG_LISTENER_WAIT_MS} ms`
+    )
+  }
+
   window.api.frontendReady()
 }
 
@@ -678,4 +695,5 @@ export function __resetInitStateSubscriptionsGuardForTests(): void {
   initialised = false
   postMountStarted = false
   bootEffectRan = false
+  __resetDialogListenerReadyForTests()
 }
