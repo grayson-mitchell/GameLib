@@ -70,6 +70,7 @@ type RequestKind =
   | 'adopt-restart-quit-timeout'
   | 'direct-launch-failed'
   | 'direct-launch-needs-steam'
+  | 'direct-launch-exit-steam-took-over'
   | 'stop-not-permitted'
   | 'bridge-wait-steam-not-running'
   | 'bridge-wait-steam-not-signed-in'
@@ -88,6 +89,7 @@ const REQUEST_KINDS: readonly string[] = [
   'adopt-restart-quit-timeout',
   'direct-launch-failed',
   'direct-launch-needs-steam',
+  'direct-launch-exit-steam-took-over',
   'stop-not-permitted',
   'bridge-wait-steam-not-running',
   'bridge-wait-steam-not-signed-in'
@@ -106,6 +108,8 @@ interface ShownRequest {
   appId: string
   title: string
   launchWithoutSteam?: boolean
+  /** 90.5 D-12: for the took-over kind, whether GameLib confirmed turning Launch without Steam off */
+  turnedOff?: boolean
   code?: number
   seq: number
   phase: NoticePhase
@@ -439,6 +443,9 @@ export default function SteamEngineLaunchNotice() {
       title: typeof n.title === 'string' ? n.title : '',
       ...(n.launchWithoutSteam === true ? { launchWithoutSteam: true } : {}),
       ...(typeof n.code === 'number' ? { code: n.code } : {}),
+      ...(n.kind === 'direct-launch-exit-steam-took-over'
+        ? { turnedOff: n.turnedOff === true }
+        : {}),
       seq: n.seq,
       phase: 'in'
     }
@@ -836,6 +843,19 @@ export default function SteamEngineLaunchNotice() {
           '{{game}} closed right after starting without Steam, so it probably needs the Steam app. If Launch without Steam is on for this game, turn it off in its settings: Run > Launch without Steam.',
           { game }
         )
+      case 'direct-launch-exit-steam-took-over':
+        // 90.5 D-12 case (a): Steam already started the game; GameLib turned the setting off.
+        return req.turnedOff
+          ? t(
+              'steam.directLaunch.tookOver.body',
+              'Steam started {{game}}, so Launch without Steam is now off for this game.',
+              { game }
+            )
+          : t(
+              'steam.directLaunch.tookOver.failed',
+              "Steam started {{game}}, but GameLib couldn't turn off Launch without Steam for it. Turn it off in its settings: Run > Launch without Steam.",
+              { game }
+            )
       case 'stop-not-permitted':
         return t(
           'steam.stop.notPermitted',
