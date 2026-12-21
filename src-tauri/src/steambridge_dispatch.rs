@@ -2876,41 +2876,6 @@ mod tests {
         PathBuf::from("/gamelib-steambridge-test-home")
     }
 
-    #[test]
-    fn steambridge_dispatch_channels_are_the_ts_channels_and_name_crate_ops() {
-        let mut generated: Vec<&str> = RustInvokeChannel::ALL
-            .iter()
-            .map(|c| c.as_str())
-            .filter(|name| name.starts_with("steambridge_"))
-            .collect();
-        generated.sort_unstable();
-        // 96.4-06: a channel may be retired while its op stays for Rust's in-process callers, so the generated
-        // channels are not equal to the crate's ops. Each names a crate op. (98.3-15 retired the one the shell answered itself
-        // from the installed head, `steambridge_bridge_bottle_settings`, which named none: `wine_facts` calls
-        // [`rpc_steambridge_bridge_bottle_settings`] in process.)
-        assert!(RustInvokeChannel::from_name("steambridge_bridge_bottle_settings").is_none());
-        let unrouted: Vec<_> = generated
-            .iter()
-            .filter(|name| !gamelib_steambridge::ops::OPS.contains(name))
-            .collect();
-        assert!(
-            unrouted.is_empty(),
-            "a generated steambridge channel names no crate op: {unrouted:?}"
-        );
-        // The TS constants, read from the source.
-        let ts = include_str!("../../src/common/types/sidecarTransport.ts");
-        let mut declared: Vec<&str> = ts
-            .split('\'')
-            .filter(|word| {
-                word.starts_with("steambridge_")
-                    && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-            })
-            .collect();
-        declared.sort_unstable();
-        declared.dedup();
-        assert_eq!(declared, generated);
-    }
-
     /// 96.4-06: the redist pass's wire channel is retired; the op still runs in process (the bridge install and launch
     /// call it), so these tests reach it through the crate's own dispatch, the entry the shell's handlers used.
     fn redist_op(args: &[Value]) -> Result<Value, String> {
@@ -3806,11 +3771,6 @@ mod tests {
                 "appId": "219990", "drmWrapper": "steamstub", "cegMarkers": ["CEG"]
             })]),
             Ok(json!({ "status": "not-applicable" }))
-        );
-        // 98.3-15: the channel is retired; no arm names this op.
-        assert_eq!(
-            crate::ipc_contract::RustInvokeChannel::from_name("steambridge_drm_prefetch"),
-            None
         );
         gamelib_steambridge::drm::prefetch::reset_for_test();
     }

@@ -1,5 +1,5 @@
-//! Handlers for the 23 `steampoll_*` rustInvoke channels (Phase 80 plan 18, Phase 81 plan 02). Each validates through
-//! its generated Args struct then calls the Tauri-free `gamelib-steampoll` dispatch on the calling
+//! Handlers for the `steampoll_*` ops the shell calls in process (Phase 80 plan 18, Phase 81 plan 02). Each validates
+//! through its Args struct then calls the Tauri-free `gamelib-steampoll` dispatch on the calling
 //! worker thread (the four async ops block on the crate's own runtime and answer `wrong-thread` if
 //! called from inside one). Nothing here formats an argument, path or title into a log line (T-28-04).
 
@@ -9,6 +9,7 @@ use gamelib_steamlib::dispatch::facade as steamlib_facade;
 use gamelib_steamlib::owner::Owner;
 use gamelib_steampoll::host::{Notification, NotifyText, PollHost, StateSink};
 use gamelib_steampoll::profile::SidecarProfile;
+use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 pub(crate) fn rpc_steampoll_acf_read_update(args: &[Value]) -> Result<Value, String> {
@@ -224,6 +225,79 @@ pub(crate) fn install_steampoll_host(app: &AppHandle) {
     install_polls_over(host, profile, steamlib_facade::current());
 }
 
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteampollAcfReadUpdateArgs {
+    pub(crate) roots: SteampollAcfReadUpdateArgsRoots,
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) source: SteampollAcfReadUpdateArgsSource,
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteampollAcfReadUpdateArgsRoots {
+    #[serde(rename = "steamRoot")]
+    pub(crate) steam_root: String,
+    #[serde(rename = "bottleSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bottle_steamapps_root: Option<String>,
+    #[serde(rename = "bridgeSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bridge_steamapps_root: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteampollAcfReadUpdateArgsSource {
+    #[serde(rename = "native")]
+    Native,
+    #[serde(rename = "bottle")]
+    Bottle,
+    #[serde(rename = "bridge")]
+    Bridge,
+}
+
+impl SteampollAcfReadUpdateArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steampoll_acf_read_update:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "steampoll_acf_read_update:bad-args".to_string())
+    }
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteampollReadRunningAppIdArgs {
+    #[serde(default)]
+    pub(crate) strict: Option<bool>,
+}
+
+impl SteampollReadRunningAppIdArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .filter(|v| !v.is_null())
+            .cloned()
+            .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+        serde_json::from_value(first)
+            .map_err(|_| "steampoll_read_running_app_id:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SteampollStatusArgs;
+
+impl SteampollStatusArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -389,66 +463,6 @@ mod tests {
             render_notify_text(&c, &NotifyText::Literal(title.into())),
             title
         );
-    }
-
-    #[test]
-    fn adoption_watch_args_accept_the_zod_shaped_object() {
-        let a = SteampollAdoptionWatchArgs::from_args(&[json!({
-            "appId": "1234",
-            "manifestPath": "/steam/steamapps/appmanifest_1234.acf",
-            "baselineContent": "x",
-            "recordedAtMs": 1_700_000_000_000.0,
-            "steamPid": 0
-        })])
-        .unwrap();
-        assert_eq!(a.app_id, "1234");
-        assert_eq!(a.install_app_fallback, None);
-        let with = SteampollAdoptionWatchArgs::from_args(&[json!({
-            "appId": "1234",
-            "manifestPath": "/steam/steamapps/appmanifest_1234.acf",
-            "baselineContent": "x",
-            "recordedAtMs": 1.0,
-            "steamPid": 4242,
-            "installAppFallback": true
-        })])
-        .unwrap();
-        assert_eq!(with.install_app_fallback, Some(true));
-        assert_eq!(
-            SteampollAdoptionWatchArgs::from_args(&[]).unwrap_err(),
-            "steampoll_adoption_watch:bad-args"
-        );
-    }
-
-    #[test]
-    fn adoption_read_and_unwatch_args_accept_the_zod_shaped_object() {
-        let read = SteampollAdoptionReadArgs::from_args(&[json!({
-            "appId": "1234",
-            "manifestPath": "/steam/steamapps/appmanifest_1234.acf",
-            "baselineContent": "x",
-            "recordedAtMs": 1.0,
-            "steamPid": 7
-        })])
-        .unwrap();
-        assert_eq!(read.steam_pid, 7);
-        assert_eq!(
-            SteampollAdoptionReadArgs::from_args(&[json!({"appId": "1"})]).unwrap_err(),
-            "steampoll_adoption_read:bad-args"
-        );
-        let unwatch = SteampollAdoptionUnwatchArgs::from_args(&[json!({"appId": "1234"})]).unwrap();
-        assert_eq!(unwatch.app_id, "1234");
-        assert_eq!(
-            SteampollAdoptionUnwatchArgs::from_args(&[json!({"appId": 5})]).unwrap_err(),
-            "steampoll_adoption_unwatch:bad-args"
-        );
-    }
-
-    #[test]
-    fn hold_drain_takes_no_args_and_ignores_any_that_are_sent() {
-        // The store path is the crate profile's, never the caller's (T-81-35).
-        assert!(SteampollHoldDrainArgs::from_args(&[]).is_ok());
-        assert!(SteampollHoldDrainArgs::from_args(&[json!({"path": "/etc/passwd"})]).is_ok());
-        assert!(SteampollHoldDiscardArgs::from_args(&[]).is_ok());
-        assert!(SteampollHoldDiscardArgs::from_args(&[json!({"path": "/etc/passwd"})]).is_ok());
     }
 
     #[test]

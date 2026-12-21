@@ -6,8 +6,7 @@
  *   listed) is dated 98.1, own-line or inline, directly or as a `??` default. `98.10`, `98.12` and `981` are not 98.1. Comment
  *   lines are skipped;
  * - the sidecar-served ledger (`src-tauri/src/sidecar_served_ledger.rs`, deleted by 98.5-01) stays absent, so no
- *   row of it is owned by 98.1;
- * - the rustInvoke orphan census has no 98.1 owner.
+ *   row of it is owned by 98.1.
  *
  * What stays is named: a file's own planted detector fixtures (`PHASE_981_FIXTURES`) and the store-mirror cell of a mirror
  * 98.1 itself deleted (`DELETED_MIRROR_CELL`).
@@ -18,7 +17,6 @@ import { join } from 'path'
 const DIR = __dirname
 const ROOT = join(DIR, '..', '..', '..')
 const LEDGER = 'src-tauri/src/sidecar_served_ledger.rs'
-const ORPHAN_CENSUS = 'rustInvokeOrphanCensus.test.ts'
 const MIRROR_SCHEDULE = 'storeMirrorSchedule.test.ts'
 
 const PHASE_981_ROW =
@@ -78,11 +76,6 @@ function pendingRows(file: string, text: string): number {
   return rows.filter((line) => !DELETED_MIRROR_CELL.test(line)).length
 }
 
-/** Whether the orphan census's code names 98.1: an owner entry or a member of its `Owner` type. */
-function namesOwner981(text: string): boolean {
-  return codeLines(text).some((line) => /['"]98\.1['"]/.test(line))
-}
-
 describe('phase 98.1 row census (98.1-16, SC3)', () => {
   const files = readdirSync(DIR)
     .filter((f) => CENSUS_FILE.test(f))
@@ -111,12 +104,6 @@ describe('phase 98.1 row census (98.1-16, SC3)', () => {
 
   it('the sidecar-served ledger is gone, so no row of it is owned by 98.1', () => {
     expect(existsSync(join(ROOT, LEDGER))).toBe(false)
-  })
-
-  it('the rustInvoke orphan census has no 98.1 owner', () => {
-    const text = readFileSync(join(DIR, ORPHAN_CENSUS), 'utf8')
-    expect(text).toContain('type Owner =')
-    expect(namesOwner981(text)).toBe(false)
   })
 
   describe('self-tests', () => {
@@ -168,12 +155,6 @@ describe('phase 98.1 row census (98.1-16, SC3)', () => {
       expect(
         pendingRows(MIRROR_SCHEDULE, `${set}${cell}  otherStore: 98.1,\n`)
       ).toBe(1)
-    })
-
-    it('a planted 98.1 owner is seen; a comment and another sub-phase are not', () => {
-      expect(namesOwner981("type Owner = '98.1' | '98.2'\n")).toBe(true)
-      expect(namesOwner981("  ...owned(\n    '98.1',\n")).toBe(true)
-      expect(namesOwner981("// '98.1' is done\nconst a = '98.2'\n")).toBe(false)
     })
   })
 })

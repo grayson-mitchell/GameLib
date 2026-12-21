@@ -1,22 +1,16 @@
 /**
  * TS -> Rust IPC contract generator (Phase 67, D-16..D-18).
  *
- * Reads the TypeScript transport contract (`src/common/types/sidecarTransport.ts`) and the
- * per-channel zod schemas for Rust-owned channels (`src/common/types/ipc/rustInvoke.ts`) and writes
- * `src-tauri/src/ipc_contract.rs`: the five transport constants, the `RustInvokeChannel` name enum
- * and (as 67-06 fills `rustInvokeArgs`) one `<Channel>Args` struct per channel.
+ * Reads the renderer transport contract (`src/common/types/sidecarTransport.ts`), the channel
+ * schemas (`src/common/types/ipc/channelSchemas.ts`) and the native channel manifest
+ * (`src/common/types/ipc/nativeChannels.json`) and writes `src-tauri/src/ipc_contract.rs`: the
+ * transport constants the shell shares with the renderer, the renderer allow-list and the native
+ * invoke/send channel sets. It also writes the renderer channel snapshot
+ * (`src/common/types/ipc/ipcSchemaSnapshot.json`).
  *
- * Schemas go through `z.toJSONSchema(..., { io: 'input' })` and a project-owned emitter: no Rust
- * crate is added. The emitter supports ONLY string, integer, number, boolean, enum, const,
- * optional/nullable, array and object. Anything else throws naming the channel and JSON pointer; the
- * one way to ask for `serde_json::Value` is the explicit `x-rust-value: true` meta key.
- *
- * Tuple-level meta keys: `x-error-prefix` (error-string prefix, default the channel name) and
- * `x-field-errors: true` (single-object tuples only: `from_args` reports `<prefix>:bad-args` when
- * the object is missing, and `<prefix>:bad-args:<property>` naming the first property, in declared
- * order, that fails to deserialize). Leaf meta: `x-rust-value`, and `x-secret: true` on a field
- * whose value must never reach a log: its struct gets a hand-written `Debug` that prints
- * `<redacted>` for that field instead of `#[derive(Debug)]` (79 review B/IN-01, T-28-04).
+ * The `rustInvoke` half (the channel name enum and one `<Channel>Args` struct per channel) left in
+ * Phase 98.5 (98.5-10) with the Node sidecar that sent it: a native handler's argument decoder is
+ * hand-written beside the handler.
  *
  * Run with `pnpm gen:ipc-contract`. The generated file is COMMITTED so `cargo build` needs no Node;
  * `pnpm check:ipc-contract` (CI + path-filtered pre-commit) regenerates in memory and fails on any
@@ -31,14 +25,8 @@ import {
   FRONTEND_MESSAGE_EVENT,
   IPC_INVALID_ARGS,
   IPC_INVALID_ARGS_MARKER,
-  IPC_INVALID_CHANNEL_MARKER,
-  READY_SENTINEL,
-  RUST_INVOKE_CHANNELS,
-  RUST_INVOKE_KIND,
-  STORE_FRAME_KIND,
-  STORE_MIRROR_EVENT_CHANNEL
+  IPC_INVALID_CHANNEL_MARKER
 } from '../src/common/types/sidecarTransport'
-import { rustInvokeArgs } from '../src/common/types/ipc/rustInvoke'
 import {
   channelSchemas,
   collidingPushSchemas
@@ -52,476 +40,8 @@ const REGEN_CMD = 'pnpm gen:ipc-contract'
 
 type JsonNode = Record<string, unknown>
 
-export interface RenderCtx {
-  channel: string
-  /** Pascal-case prefix used to name nested decls (structs/enums). */
-  nameHint: string
-  /** JSON pointer of the node being rendered, for error messages. */
-  pointer: string
-  decls: string[]
-  usesValue: boolean
-  usesDeserialize: boolean
-}
-
-export function newCtx(channel: string): RenderCtx {
-  return {
-    channel,
-    nameHint: pascal(channel),
-    pointer: '#',
-    decls: [],
-    usesValue: false,
-    usesDeserialize: false
-  }
-}
-
-function fail(ctx: RenderCtx, what: string): never {
-  throw new Error(
-    `genIpcContract: channel "${ctx.channel}" at ${ctx.pointer}: ${what}`
-  )
-}
-
-function pascal(s: string): string {
-  return s
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-    .join('')
-}
-
-function snake(s: string): string {
-  return s
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/[^A-Za-z0-9]+/g, '_')
-    .toLowerCase()
-}
-
-const RUST_KEYWORDS = new Set([
-  'type',
-  'match',
-  'move',
-  'ref',
-  'self',
-  'fn',
-  'mod',
-  'use',
-  'loop',
-  'in',
-  'as',
-  'box',
-  'impl',
-  'trait',
-  'where',
-  'async',
-  'await',
-  'dyn',
-  'static',
-  'struct',
-  'enum',
-  'const',
-  'let',
-  'if',
-  'else',
-  'for',
-  'while',
-  'return',
-  'break',
-  'continue',
-  'pub',
-  'super',
-  'crate',
-  'mut',
-  'true',
-  'false',
-  'unsafe',
-  'extern',
-  'yield'
-])
-
-function fieldIdent(name: string): string {
-  const s = snake(name)
-  return RUST_KEYWORDS.has(s) ? `${s}_` : s
-}
-
-const ANNOTATION_KEYS = new Set([
-  'title',
-  'description',
-  'x-error-prefix',
-  'x-rust-value',
-  'x-field-errors',
-  'x-secret',
-  '$schema',
-  'minimum',
-  'maximum'
-])
-
-function checkKeys(node: JsonNode, allowed: string[], ctx: RenderCtx): void {
-  const ok = new Set([...allowed, ...ANNOTATION_KEYS])
-  for (const k of Object.keys(node)) {
-    if (!ok.has(k)) fail(ctx, `unsupported JSON Schema keyword "${k}"`)
-  }
-}
-
-function child(ctx: RenderCtx, seg: string, hint?: string): RenderCtx {
-  return {
-    ...ctx,
-    pointer: `${ctx.pointer}/${seg}`,
-    nameHint: hint ?? ctx.nameHint
-  }
-}
-
-function merge(into: RenderCtx, from: RenderCtx): void {
-  into.usesValue ||= from.usesValue
-  into.usesDeserialize ||= from.usesDeserialize
-}
-
 function rustStr(s: string): string {
   return JSON.stringify(s)
-}
-
-function renderEnum(name: string, values: unknown[], ctx: RenderCtx): string {
-  if (values.length === 0) fail(ctx, 'empty enum')
-  const seen = new Set<string>()
-  const variants = values.map((v) => {
-    if (typeof v !== 'string')
-      fail(ctx, 'only string enums/consts are supported')
-    let ident = pascal(v) || 'Empty'
-    if (/^[0-9]/.test(ident)) ident = `V${ident}`
-    if (seen.has(ident)) ident = `${ident}${seen.size}`
-    seen.add(ident)
-    return `    #[serde(rename = ${rustStr(v)})]\n    ${ident},`
-  })
-  ctx.usesDeserialize = true
-  return `#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]\npub(crate) enum ${name} {\n${variants.join('\n')}\n}`
-}
-
-/**
- * Rust type for one JSON-Schema node. Nested enums/structs are appended to `ctx.decls`.
- */
-export function rustTypeFor(node: JsonNode, ctx: RenderCtx): string {
-  if (node['x-rust-value'] === true) {
-    ctx.usesValue = true
-    return 'Value'
-  }
-  // A nullable non-primitive (`z.array(...).nullable()`) arrives as `anyOf: [X, { type: 'null' }]`
-  // (primitives collapse to a `type` array instead). That one shape is `Option<X>`; any other
-  // `anyOf` is a real union and stays unsupported.
-  if (Array.isArray(node.anyOf) && node.anyOf.length === 2) {
-    const [a, b] = node.anyOf as JsonNode[]
-    const isNull = (n: JsonNode | undefined): boolean =>
-      n !== undefined && n.type === 'null' && Object.keys(n).length === 1
-    const inner = isNull(b) ? a : isNull(a) ? b : undefined
-    if (inner !== undefined && !isNull(inner)) {
-      return `Option<${rustTypeFor(inner, ctx)}>`
-    }
-  }
-  for (const k of ['oneOf', 'anyOf', 'allOf', 'not', '$ref']) {
-    if (k in node) fail(ctx, `"${k}" is not supported`)
-  }
-  if ('propertyNames' in node) fail(ctx, 'record schemas are not supported')
-  if (Object.keys(node).filter((k) => !ANNOTATION_KEYS.has(k)).length === 0) {
-    fail(ctx, 'unknown/any schema ({}); use x-rust-value to opt in to Value')
-  }
-
-  if ('const' in node) {
-    checkKeys(node, ['const', 'type'], ctx)
-    const name = `${ctx.nameHint}Const`
-    ctx.decls.push(renderEnum(name, [node.const], ctx))
-    return name
-  }
-  if ('enum' in node) {
-    checkKeys(node, ['enum', 'type'], ctx)
-    const name = ctx.nameHint
-    ctx.decls.push(renderEnum(name, node.enum as unknown[], ctx))
-    return name
-  }
-
-  let type = node.type
-  let nullable = false
-  if (Array.isArray(type)) {
-    const rest = type.filter((t) => t !== 'null')
-    nullable = rest.length !== type.length
-    if (rest.length !== 1) fail(ctx, 'multi-type unions are not supported')
-    type = rest[0]
-  }
-  if (typeof type !== 'string') fail(ctx, 'schema has no usable "type"')
-
-  let out: string
-  switch (type) {
-    case 'string':
-      checkKeys(node, ['type'], ctx)
-      out = 'String'
-      break
-    case 'integer':
-      checkKeys(node, ['type'], ctx)
-      out = 'i64'
-      break
-    case 'number':
-      checkKeys(node, ['type'], ctx)
-      out = 'f64'
-      break
-    case 'boolean':
-      checkKeys(node, ['type'], ctx)
-      out = 'bool'
-      break
-    case 'null':
-      fail(ctx, 'a bare null schema is not supported')
-      break
-    case 'array': {
-      checkKeys(node, ['type', 'items', 'minItems', 'maxItems'], ctx)
-      if (!node.items || node.items === true) {
-        fail(ctx, 'array without an items schema (rest/unknown items)')
-      }
-      const inner = child(ctx, 'items', `${ctx.nameHint}Item`)
-      out = `Vec<${rustTypeFor(node.items as JsonNode, inner)}>`
-      merge(ctx, inner)
-      break
-    }
-    case 'object': {
-      checkKeys(
-        node,
-        ['type', 'properties', 'required', 'additionalProperties'],
-        ctx
-      )
-      const ap = node.additionalProperties
-      if (
-        ap !== undefined &&
-        ap !== false &&
-        !(typeof ap === 'object' && ap && Object.keys(ap).length === 0)
-      ) {
-        fail(ctx, 'record / typed additionalProperties is not supported')
-      }
-      const name = ctx.nameHint
-      ctx.decls.push(renderStruct(name, node, ctx))
-      out = name
-      break
-    }
-    default:
-      fail(ctx, `unsupported type "${String(type)}"`)
-  }
-  return nullable ? `Option<${out}>` : out
-}
-
-/**
- * `Debug` for a struct with `x-secret` fields: the secret fields print `<redacted>`, the rest
- * print as `#[derive(Debug)]` would. Field order is the declared order.
- */
-function renderRedactingDebug(
-  name: string,
-  fields: { ident: string; secret: boolean }[]
-): string {
-  const lines = fields.map(({ ident, secret }) =>
-    secret
-      ? `            .field(${rustStr(ident)}, &"<redacted>")`
-      : `            .field(${rustStr(ident)}, &self.${ident})`
-  )
-  return `impl std::fmt::Debug for ${name} {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        f.debug_struct(${rustStr(name)})\n${lines.join('\n')}\n            .finish()\n    }\n}`
-}
-
-/** The derive line plus, when any field is secret, the redacting `Debug` impl to append. */
-function debugParts(
-  name: string,
-  fields: { ident: string; secret: boolean }[],
-  derives: string
-): { derive: string; debugImpl: string } {
-  if (!fields.some((f) => f.secret)) {
-    return { derive: `#[derive(Debug, ${derives})]`, debugImpl: '' }
-  }
-  return {
-    derive: `#[derive(${derives})]`,
-    debugImpl: `\n\n${renderRedactingDebug(name, fields)}`
-  }
-}
-
-function renderStruct(name: string, node: JsonNode, ctx: RenderCtx): string {
-  const props = (node.properties ?? {}) as Record<string, JsonNode>
-  const required = new Set((node.required ?? []) as string[])
-  const lines: string[] = []
-  const fields: { ident: string; secret: boolean }[] = []
-  for (const [key, prop] of Object.entries(props)) {
-    const sub = child(ctx, `properties/${key}`, `${name}${pascal(key)}`)
-    let ty = rustTypeFor(prop, sub)
-    merge(ctx, sub)
-    ctx.decls.push(...sub.decls.splice(0))
-    if (!required.has(key) && !ty.startsWith('Option<')) ty = `Option<${ty}>`
-    const ident = fieldIdent(key)
-    const attrs: string[] = []
-    if (ident !== key) attrs.push(`    #[serde(rename = ${rustStr(key)})]`)
-    if (!required.has(key)) attrs.push('    #[serde(default)]')
-    lines.push([...attrs, `    pub(crate) ${ident}: ${ty},`].join('\n'))
-    fields.push({ ident, secret: prop['x-secret'] === true })
-  }
-  ctx.usesDeserialize = true
-  const body = lines.length ? `\n${lines.join('\n')}\n` : ''
-  const { derive, debugImpl } = debugParts(name, fields, 'Clone, Deserialize')
-  return `${derive}\npub(crate) struct ${name} {${body}}${debugImpl}`
-}
-
-/**
- * Struct + `from_args` for one channel's positional-argument tuple schema.
- * A single-object tuple maps to the object's fields; a multi-element tuple takes field names from
- * each prefixItem's `title`.
- */
-export function renderArgsStruct(
-  channel: string,
-  tuple: JsonNode,
-  ctxIn?: RenderCtx
-): { text: string; usesValue: boolean; usesDeserialize: boolean } {
-  const ctx = ctxIn ?? newCtx(channel)
-  const prefix = (tuple['x-error-prefix'] as string | undefined) ?? channel
-  const err = `${prefix}:bad-args`
-  const name = `${pascal(channel)}Args`
-  const items = (tuple.prefixItems ?? []) as JsonNode[]
-  if (tuple.type !== 'array') fail(ctx, 'args schema must be a tuple')
-  if (tuple.items !== false && tuple.items !== undefined) {
-    fail(ctx, 'rest items are not supported on an args tuple')
-  }
-  const minItems = (tuple.minItems as number | undefined) ?? 0
-
-  const decls: string[] = []
-  const firstItem = items[0]
-  let main: string
-  if (items.length === 0) {
-    main = `#[derive(Debug, Clone, Copy)]\npub(crate) struct ${name};\n\nimpl ${name} {\n    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {\n        Ok(Self)\n    }\n}`
-    ctx.usesValue = true
-  } else if (tuple['x-field-errors'] === true) {
-    if (
-      items.length !== 1 ||
-      firstItem === undefined ||
-      firstItem.type !== 'object'
-    ) {
-      fail(ctx, 'x-field-errors needs a tuple of exactly one object argument')
-    }
-    const sub: RenderCtx = {
-      ...ctx,
-      nameHint: name,
-      pointer: '#/prefixItems/0'
-    }
-    decls.push(renderStructInto(name, firstItem, sub))
-    merge(ctx, sub)
-    decls.push(...sub.decls)
-    const props = (firstItem.properties ?? {}) as Record<string, JsonNode>
-    const required = new Set(
-      (Array.isArray(firstItem.required) ? firstItem.required : []).filter(
-        (r): r is string => typeof r === 'string'
-      )
-    )
-    const lets: string[] = []
-    const names: string[] = []
-    for (const [key, prop] of Object.entries(props)) {
-      const scratch: RenderCtx = {
-        ...ctx,
-        nameHint: `${name}${pascal(key)}`,
-        pointer: `#/prefixItems/0/properties/${key}`,
-        decls: []
-      }
-      let ty = rustTypeFor(prop, scratch)
-      if (scratch.decls.length > 0) {
-        fail(
-          scratch,
-          'x-field-errors supports scalar and array properties only'
-        )
-      }
-      if (!required.has(key) && !ty.startsWith('Option<')) ty = `Option<${ty}>`
-      const ident = fieldIdent(key)
-      names.push(ident)
-      lets.push(
-        `        let ${ident}: ${ty} = serde_json::from_value(obj.get(${rustStr(key)}).cloned().unwrap_or(Value::Null)).map_err(|_| ${rustStr(`${err}:${key}`)}.to_string())?;`
-      )
-    }
-    ctx.usesValue = true
-    main = `impl ${name} {\n    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {\n        let obj = args.first().and_then(Value::as_object).ok_or_else(|| ${rustStr(err)}.to_string())?;\n${lets.join('\n')}\n        Ok(Self { ${names.join(', ')} })\n    }\n}`
-  } else if (
-    items.length === 1 &&
-    firstItem !== undefined &&
-    firstItem.type === 'object'
-  ) {
-    const sub: RenderCtx = {
-      ...ctx,
-      nameHint: name,
-      pointer: '#/prefixItems/0'
-    }
-    decls.push(renderStructInto(name, firstItem, sub))
-    merge(ctx, sub)
-    decls.push(...sub.decls)
-    ctx.usesValue = true
-    // An optional object (`z.tuple([z.object(...).optional()])`, so no `minItems`) accepts `[]`
-    // and `[null]` (`[undefined]` over JSON) as the empty object, as the zod schema does
-    // (80-REVIEW B/WR-03). Required fields still fail with `bad-args` then.
-    const first =
-      minItems === 0
-        ? `let first = args.first().filter(|v| !v.is_null()).cloned().unwrap_or_else(|| Value::Object(serde_json::Map::new()));\n        serde_json::from_value(first)`
-        : `let first = args.first().ok_or_else(|| ${rustStr(err)}.to_string())?;\n        serde_json::from_value(first.clone())`
-    main = `impl ${name} {\n    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {\n        ${first}.map_err(|_| ${rustStr(err)}.to_string())\n    }\n}`
-  } else {
-    const fields: string[] = []
-    const debugFields: { ident: string; secret: boolean }[] = []
-    const lets: string[] = []
-    const names: string[] = []
-    items.forEach((item, i) => {
-      const title = item.title
-      // Its own `decls`: the spread would share the parent's array, so a second struct-producing item re-pushed the first
-      // one's declaration (`decls.push(...sub.decls)` below), a duplicate type (92.1-02, `gog_uninstall`'s two objects).
-      const sub: RenderCtx = {
-        ...ctx,
-        nameHint: `${name}${pascal(String(title ?? i))}`,
-        pointer: `#/prefixItems/${i}`,
-        decls: []
-      }
-      if (typeof title !== 'string' || !title) {
-        fail(sub, `positional item ${i} has no title (use .meta({ title }))`)
-      }
-      const ident = fieldIdent(title)
-      let ty = rustTypeFor(item, sub)
-      merge(ctx, sub)
-      decls.push(...sub.decls)
-      if (i >= minItems && !ty.startsWith('Option<')) ty = `Option<${ty}>`
-      fields.push(`    pub(crate) ${ident}: ${ty},`)
-      debugFields.push({ ident, secret: item['x-secret'] === true })
-      names.push(ident)
-      // clippy::get_first is held at zero by the clippy ratchet
-      // (meta/clippyRatchet.cjs), so index 0 must be read with first().
-      const accessor = i === 0 ? 'args.first()' : `args.get(${i})`
-      if (i >= minItems) {
-        lets.push(
-          `        let ${ident} = ${accessor}.filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| ${rustStr(err)}.to_string())?;`
-        )
-      } else {
-        lets.push(
-          `        let ${ident} = serde_json::from_value(${accessor}.ok_or_else(|| ${rustStr(err)}.to_string())?.clone()).map_err(|_| ${rustStr(err)}.to_string())?;`
-        )
-      }
-    })
-    ctx.usesValue = true
-    ctx.usesDeserialize = true
-    const { derive, debugImpl } = debugParts(name, debugFields, 'Clone')
-    main = `${derive}\npub(crate) struct ${name} {\n${fields.join('\n')}\n}${debugImpl}\n\nimpl ${name} {\n    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {\n${lets.join('\n')}\n        Ok(Self { ${names.join(', ')} })\n    }\n}`
-  }
-  return {
-    text: [...decls, main].join('\n\n'),
-    usesValue: ctx.usesValue,
-    usesDeserialize: ctx.usesDeserialize
-  }
-}
-
-function renderStructInto(
-  name: string,
-  node: JsonNode,
-  ctx: RenderCtx
-): string {
-  checkKeys(
-    node,
-    ['type', 'properties', 'required', 'additionalProperties'],
-    ctx
-  )
-  const ap = node.additionalProperties
-  if (
-    ap !== undefined &&
-    ap !== false &&
-    !(typeof ap === 'object' && ap && Object.keys(ap).length === 0)
-  ) {
-    fail(ctx, 'record / typed additionalProperties is not supported')
-  }
-  return renderStruct(name, node, ctx)
 }
 
 /** One channel the Rust native router owns (Phase 83, D-06/D-07). */
@@ -600,9 +120,6 @@ export function parseNativeManifest(raw: unknown): NativeManifest {
 
 export interface ContractInput {
   constants: Record<string, string>
-  channels: readonly string[]
-  /** channel -> JSON Schema (input mode) of its positional-args tuple */
-  schemas: Record<string, JsonNode>
   /**
    * name -> caller/kind of the inbound-keyed channel map. Drives RENDERER_CHANNELS: caller
    * 'renderer' and kind invoke|send only. Omitted = no allow-list is emitted.
@@ -615,7 +132,7 @@ export interface ContractInput {
   native?: NativeManifest
   /**
    * Names in the colliding-push map (`collidingPushSchemas`). Together with `entries` they are the
-   * sidecar's schema names; a native channel naming one of them has two owners (83-05).
+   * inbound schema names; a native channel naming one of them has two owners (83-05).
    */
   collidingPush?: readonly string[]
 }
@@ -683,30 +200,6 @@ export function renderIpcContract(input: ContractInput): string {
     .map(([k, v]) => `pub(crate) const ${k}: &str = ${rustStr(v)};`)
     .join('\n')
 
-  let usesValue = false
-  let usesDeserialize = false
-  const structBlocks: string[] = []
-  for (const [channel, schema] of Object.entries(input.schemas)) {
-    const r = renderArgsStruct(channel, schema)
-    usesValue ||= r.usesValue
-    usesDeserialize ||= r.usesDeserialize
-    structBlocks.push(r.text)
-  }
-
-  const variants = input.channels.map((c) => `    ${pascal(c)},`).join('\n')
-  const all = input.channels
-    .map((c) => `        RustInvokeChannel::${pascal(c)},`)
-    .join('\n')
-  const fromName = input.channels
-    .map(
-      (c) =>
-        `            ${rustStr(c)} => Some(RustInvokeChannel::${pascal(c)}),`
-    )
-    .join('\n')
-  const asStr = input.channels
-    .map((c) => `            RustInvokeChannel::${pascal(c)} => ${rustStr(c)},`)
-    .join('\n')
-
   let allowList = ''
   if (input.entries) {
     const names = [
@@ -715,7 +208,7 @@ export function renderIpcContract(input: ContractInput): string {
         ...(input.native ? Object.keys(input.native.channels) : [])
       ])
     ].sort()
-    allowList = `/// Channel names the renderer may name through \`sidecar_invoke\` / \`sidecar_send\` (D-14): every\n/// schema entry with caller 'renderer' and kind invoke or send, plus every native channel, sorted.\n/// Shell-only, local and push channels are absent. Arguments are validated in the sidecar, or in\n/// Rust for NATIVE_* channels.\npub(crate) const RENDERER_CHANNELS: &[&str] = &[\n${names.map((n) => `    ${rustStr(n)},`).join('\n')}\n];\n\npub(crate) fn is_renderer_channel(name: &str) -> bool {\n    RENDERER_CHANNELS.binary_search(&name).is_ok()\n}`
+    allowList = `/// Channel names the renderer may name through \`sidecar_invoke\` / \`sidecar_send\` (D-14): every\n/// schema entry with caller 'renderer' and kind invoke or send, plus every native channel, sorted.\n/// Shell-only, local and push channels are absent. Arguments are validated by the native handler.\npub(crate) const RENDERER_CHANNELS: &[&str] = &[\n${names.map((n) => `    ${rustStr(n)},`).join('\n')}\n];\n\npub(crate) fn is_renderer_channel(name: &str) -> bool {\n    RENDERER_CHANNELS.binary_search(&name).is_ok()\n}`
   }
 
   let nativeBlock = ''
@@ -730,18 +223,11 @@ export function renderIpcContract(input: ContractInput): string {
     nativeBlock = `/// Renderer invoke channels owned by the Rust native router (Phase 83), sorted. Generated from\n/// src/common/types/ipc/nativeChannels.json.\npub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &${set('invoke')};\n\n/// Renderer send channels owned by the Rust native router (Phase 83), sorted.\npub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &${set('send')};\n\npub(crate) fn is_native_invoke_channel(name: &str) -> bool {\n    NATIVE_INVOKE_CHANNELS.binary_search(&name).is_ok()\n}\n\npub(crate) fn is_native_send_channel(name: &str) -> bool {\n    NATIVE_SEND_CHANNELS.binary_search(&name).is_ok()\n}`
   }
 
-  const uses: string[] = []
-  if (usesDeserialize) uses.push('use serde::Deserialize;')
-  if (usesValue) uses.push('use serde_json::Value;')
-
   const parts = [
-    `// @generated by ${GENERATOR} — DO NOT EDIT. Regenerate with: ${REGEN_CMD}\n//\n// Phase 67 (D-16..D-18): the TypeScript contract in src/common/types/sidecarTransport.ts and\n// src/common/types/ipc/rustInvoke.ts is the only source of these items. \`pnpm check:ipc-contract\`\n// fails CI when this file is stale.\n//\n// dead_code is allowed because members are consumed incrementally across plans and by\n// cfg-specific code.\n#![allow(dead_code)]`,
-    uses.join('\n'),
+    `// @generated by ${GENERATOR} — DO NOT EDIT. Regenerate with: ${REGEN_CMD}\n//\n// Phase 67 (D-16..D-18): src/common/types/sidecarTransport.ts, the channel schemas and\n// src/common/types/ipc/nativeChannels.json are the only source of these items.\n// \`pnpm check:ipc-contract\` fails CI when this file is stale.\n//\n// dead_code is allowed because members are consumed by tests and by cfg-specific code.\n#![allow(dead_code)]`,
     consts,
-    `#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub(crate) enum RustInvokeChannel {\n${variants}\n}\n\nimpl RustInvokeChannel {\n    pub(crate) const ALL: &'static [RustInvokeChannel] = &[\n${all}\n    ];\n\n    pub(crate) fn from_name(name: &str) -> Option<Self> {\n        match name {\n${fromName}\n            _ => None,\n        }\n    }\n\n    pub(crate) fn as_str(self) -> &'static str {\n        match self {\n${asStr}\n        }\n    }\n}`,
     allowList,
-    nativeBlock,
-    ...structBlocks
+    nativeBlock
   ].filter((p) => p.length > 0)
   return `${parts.join('\n\n')}\n`
 }
@@ -859,25 +345,14 @@ function loadNative(): NativeManifest {
   )
 }
 
-function buildContract(): string {
-  const schemas: Record<string, JsonNode> = {}
-  for (const channel of RUST_INVOKE_CHANNELS) {
-    const s = (rustInvokeArgs as Record<string, z.ZodType | undefined>)[channel]
-    if (s) schemas[channel] = z.toJSONSchema(s, { io: 'input' }) as JsonNode
-  }
+export function buildContract(): string {
   return renderIpcContract({
     constants: {
-      READY_SENTINEL,
       FRONTEND_MESSAGE_EVENT,
-      STORE_FRAME_KIND,
-      STORE_MIRROR_EVENT_CHANNEL,
-      RUST_INVOKE_KIND,
       IPC_INVALID_CHANNEL_MARKER,
       IPC_INVALID_ARGS_MARKER,
       IPC_INVALID_ARGS
     },
-    channels: RUST_INVOKE_CHANNELS,
-    schemas,
     // channelSchemas is inbound-keyed: pushes whose names collide with an inbound channel live
     // in collidingPushSchemas and are NOT here, so a push name never opens (or shadows) the
     // renderer invoke/send direction.

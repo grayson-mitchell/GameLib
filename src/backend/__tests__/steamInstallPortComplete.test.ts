@@ -371,21 +371,6 @@ describe('steam install port complete (Phase 90.1 SC2, SC4)', () => {
     expect(onDisk).toEqual([...manifests].sort())
   })
 
-  it('the generated contract names no retired depot job channel (90 P-11: proven from the contract)', () => {
-    const contract = readFileSync(
-      join(ROOT, 'src-tauri/src/ipc_contract.rs'),
-      'utf8'
-    )
-    for (const c of RETIRED_CHANNELS) expect(contract).not.toContain(c)
-    expect(contract).not.toMatch(
-      /\bDepot(JobRun|JobCancel|Finalize|ManifestSummary)\b/
-    )
-    // Anti-vacuity: the file is the contract, with a kept channel in it (98.3-15 retired the last steaminstall one; 98.4-12 retired the
-    // last steamlaunch ones, so the download queue's enqueue and info stand in).
-    expect(contract).toContain('"downloads_enqueue"')
-    expect(contract).toContain('"downloads_info"')
-  })
-
   it('anti-vacuity: the walk scanned a real tree, the shell included', () => {
     assertAtOrAboveFloor(
       'steamInstallPortComplete files',

@@ -34,9 +34,8 @@ pub fn select_notification_backend(
     }
 }
 
-/// The wire value the `notification_show` arm resolves (mirrored by
-/// `RustNotificationBackendLabel` in `src/common/types/sidecarTransport.ts`), so the sidecar
-/// can log which backend took a notification.
+/// The value `notification_show` answers with, so its caller can log which backend took a
+/// notification.
 pub fn backend_label(backend: NotificationBackend) -> &'static str {
     match backend {
         NotificationBackend::Plugin => "plugin",
@@ -117,8 +116,7 @@ pub fn auth_status_from_raw(raw: isize) -> AuthStatus {
     }
 }
 
-/// Maps an authorization status onto the error-string contract mirrored by
-/// `RUST_NOTIFICATION_AUTH_DENIED_PREFIX` in `src/common/types/sidecarTransport.ts`.
+/// Maps an authorization status onto the `notification:*` error strings.
 pub fn authorization_gate(status: AuthStatus, startup_error: Option<&str>) -> Result<(), String> {
     match status {
         AuthStatus::Authorized | AuthStatus::Provisional | AuthStatus::Ephemeral => Ok(()),

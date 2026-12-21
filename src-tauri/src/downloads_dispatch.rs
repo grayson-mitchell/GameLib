@@ -29,7 +29,6 @@ use crate::downloads_runners::ShellRunner;
 use crate::native_router::{self, NativeCtx, NativeFuture, SendPayload};
 
 use crate::inprocess_args::DownloadsIsRunningArgs;
-use crate::ipc_contract::{DownloadsEnqueueArgs, DownloadsInfoArgs};
 
 pub(crate) type Slot = OnceLock<DownloadsHandle>;
 
@@ -561,6 +560,35 @@ fn queue_information_in(slot: &Slot, args: &[Value]) -> Result<Value, String> {
 /// The native `getDMQueueInformation` handler: the last published queue and state with the persisted history.
 pub(crate) fn get_dm_queue_information(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move { queue_information_in(&HANDLE, &args) })
+}
+
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone)]
+pub(crate) struct DownloadsEnqueueArgs {
+    pub(crate) element: Value,
+}
+
+impl DownloadsEnqueueArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let element = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "downloads_enqueue:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "downloads_enqueue:bad-args".to_string())?;
+        Ok(Self { element })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DownloadsInfoArgs;
+
+impl DownloadsInfoArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
 }
 
 #[cfg(test)]

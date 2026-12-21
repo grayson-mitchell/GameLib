@@ -110,6 +110,26 @@ pub(crate) fn shell_open_path(app: &AppHandle, args: &[Value]) -> Result<Value, 
     Ok(Value::Null)
 }
 
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone)]
+pub(crate) struct ShellOpenPathArgs {
+    pub(crate) path: String,
+}
+
+impl ShellOpenPathArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let path = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "shell_open_path:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "shell_open_path:bad-args".to_string())?;
+        Ok(Self { path })
+    }
+}
+
 #[cfg(test)]
 mod shell_open_tests {
     use super::*;

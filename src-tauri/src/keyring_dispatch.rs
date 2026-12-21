@@ -305,6 +305,26 @@ where
     }
 }
 
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone)]
+pub(crate) struct KeyringAvailableArgs {
+    pub(crate) slot: Option<String>,
+}
+
+impl KeyringAvailableArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let slot = args
+            .first()
+            .filter(|v| !v.is_null())
+            .map(|v| serde_json::from_value(v.clone()))
+            .transpose()
+            .map_err(|_| "keyring:bad-args".to_string())?;
+        Ok(Self { slot })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

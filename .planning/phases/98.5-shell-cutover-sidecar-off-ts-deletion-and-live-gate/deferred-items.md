@@ -27,3 +27,15 @@
 - **Fixtures orphaned before this plan.** `src/backend/__tests__/test_data/custom_titlebar.css`,
   `.../test_data/github-api-heroic-test-data.json`, `storeManagers/steam/__tests__/fixtures/poolTestWorkerNative.js`
   and `storeManagers/steam/bridge/__tests__/fixtures/steamworksNetContextVersions.json` have no reader. Left in place.
+
+## From 98.5-10
+
+- **`src-tauri/crates/README.md` section 3 ("App path") is obsolete.** It tells a reader to add a `RUST_*` const,
+  a zod tuple in `rustInvoke.ts`, a generated `*Args` struct and an arm in `rust_dispatch.rs`; none of the four
+  exists. Not in this plan's files.
+- **Stale shell comments.** About 65 comment lines in `src-tauri/src/*_dispatch.rs` still say "generated decode" or
+  "generated Args" of channels that have no generated decoder.
+- **`*_library_snapshot` ops.** The gog, nile and legendary ops look unused by the app since 98.5-08. This plan only
+  removed their generated-contract items (the gog and nile decoders moved beside their dispatch). Phase 99.
+- **Argument decoders with no sender.** The decoders moved in 98.5-10 still decode JSON built in process. Some have
+  members no caller reads (`#[allow(dead_code)]`). Phase 99 can replace them with typed arguments.

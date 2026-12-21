@@ -1,91 +1,28 @@
 /**
- * Sidecar transport contract (Phase 27 — Tauri walking skeleton).
+ * Renderer transport contract: what the renderer (`src/preload`, `src/frontend`) and the Rust
+ * shell (`src-tauri`) share.
  *
- * Single source of truth for the JSON-RPC framing shared by the three legs of the
- * Tauri rearchitecture:
- *   - the Rust shell (27-01, `src-tauri/src/main.rs`) — spawns the sidecar, relays frames;
- *   - the Node sidecar RPC server (27-02) — the existing backend behind a stdio JSON-RPC loop;
- *   - the renderer bridge (27-03, `src/preload/ipc.ts` factories re-pointed onto Tauri commands).
+ *   - the relay command names behind the preload factories in `src/preload/ipc.ts`
+ *     (`makeHandlerInvoker`, `makeListenerCaller`) and the store snapshot command;
+ *   - the event name and shape of a backend-to-frontend push (`frontendListenerSlot`);
+ *   - the markers the renderer classifies a rejected invoke by;
+ *   - the store channel names, the snapshot rev key and the store push payload;
+ *   - the typed log target and entry shapes of the logger;
+ *   - the ready sentinel the build and smoke scripts in `meta/` wait for.
  *
- * Framing decision (per 27-CONTEXT "Claude's discretion"): stdio JSON-RPC over the
- * parent↔child pipe, NOT a loopback TCP port. Rationale (threat T-27-01): Wine on macOS
- * shares the host network namespace, so a loopback port would be reachable by bottled
- * processes; a private stdio pipe is not.
+ * The `rustInvoke` wire between the Node sidecar and the shell is gone (Phase 98.5, 98.5-10).
  *
- * The contract preserves the exact call/return shapes of the three preload factories in
- * `src/preload/ipc.ts` so the 379 `window.api.*` call-sites never change:
- *   - makeHandlerInvoker(channel) → invoke(channel, ...args) → Promise<Ret>  (req/resp)
- *   - makeListenerCaller(channel) → send(channel, ...args)                   (fire-and-forget)
- *   - frontendListenerSlot(channel) → on(channel, listener) → unsubscribe    (backend→frontend push)
- *
- * This module is TYPES + CONSTANTS ONLY. It must contain no runtime logic and must not
- * import the electron package — it is imported by the renderer, the sidecar, and (as the
- * naming reference) the Rust shell.
+ * The preload value-imports this module, so it holds types, constants and the pure invalid-args
+ * format/parse pair only. It must not import the electron package or zod.
  */
 
 /**
- * Discriminates the four request kinds that can cross the transport.
- * - 'invoke'       → req/resp (maps to the old `ipcRenderer.invoke`)
- * - 'send'         → fire-and-forget (maps to the old `ipcRenderer.send`)
- * - 'openExternal' → the `shell.openExternal` parity path (steam:// opens via tauri-plugin-opener)
- * - 'rustInvoke'   → sidecar→Rust req/resp (Phase 28 D-05). Direction asymmetry: `rustInvoke`
- *   frames only ever travel sidecar→Rust; the Rust shell must never send a `rustInvoke`
- *   request INTO the sidecar, which is why `isValidRequest()` in sidecarRpc.ts deliberately
- *   does NOT accept it as an inbound kind (T-28-03b).
- *
- * Not exported: used only within this module (ts-prune / `pnpm find-deadcode`
- * flagged the previously-exported form as a used-in-module finding -- there
- * is no external consumer, so the export served no purpose).
- */
-type SidecarRpcKind = 'invoke' | 'send' | 'openExternal' | 'rustInvoke'
-
-/**
- * A request frame written from the Rust shell to the sidecar's stdin (one JSON object per line).
- *
- * `id` is ALWAYS a string — Steam uses 64-bit ids and JavaScript numbers cannot hold them
- * without precision loss, so every id crosses the wire as a decimal/opaque string.
- *
- * `channel` is the IPC channel name (a key of AsyncIPCFunctions / SyncIPCFunctions), preserved
- * verbatim from the existing preload contract. `args` mirror the channel's parameter tuple.
- */
-export interface SidecarRpcRequest {
-  /** Correlation id for matching the response. String-safe for 64-bit values. */
-  id: string
-  /** Which transport verb this frame represents. */
-  kind: SidecarRpcKind
-  /** The IPC channel name (or, for 'openExternal', the parity command target). */
-  channel: string
-  /** The channel's argument tuple, forwarded unchanged. */
-  args: unknown[]
-}
-
-/**
- * A response frame written from the sidecar's stdout back to the Rust shell, correlated by `id`.
- *
- * `ok` is the success discriminant: on `true`, `result` holds the resolved value (mirrors the
- * Promise returned by `makeHandlerInvoker`); on `false`, `error` holds a serialized error message.
- * Only 'invoke' requests produce a response; 'send' and 'openExternal' are fire-and-forget.
- */
-export interface SidecarRpcResponse {
-  /** Correlation id matching the originating SidecarRpcRequest. */
-  id: string
-  /** Success discriminant. */
-  ok: boolean
-  /** Present when `ok` is true — the resolved invoke result. */
-  result?: unknown
-  /** Present when `ok` is false — a serialized error message. */
-  error?: string
-}
-
-/**
- * An unsolicited notification frame the sidecar pushes to the Rust shell (backend→frontend push),
- * which the shell re-emits to the webview as the FRONTEND_MESSAGE_EVENT Tauri event.
- *
- * This is the transport form of the old `ipcRenderer.on(channel, listener)` backend push
- * (`frontendListenerSlot`). It carries no `id` because it is not a reply to any request.
+ * A backend-to-frontend push, which the shell emits to the webview as the FRONTEND_MESSAGE_EVENT
+ * Tauri event: the transport form of `ipcRenderer.on(channel, listener)` (`frontendListenerSlot`).
+ * It carries no `id` because it is not a reply to any request.
  */
 export interface SidecarNotification {
-  /** Notification discriminant — the only kind in the skeleton is a frontend message push. */
+  /** Notification discriminant: the only kind is a frontend message push. */
   kind: 'frontendMessage'
   /** The FrontendMessages channel name the renderer listener is keyed on. */
   channel: string
@@ -94,1040 +31,48 @@ export interface SidecarNotification {
 }
 
 /**
- * Sentinel line the sidecar prints to stdout exactly once, after it has installed its Electron
- * shims and finished importing the backend modules, to signal the Rust shell that it is ready to
- * accept request frames. The shell must not write requests before observing this line.
+ * Tauri event name the Rust shell emits to the webview for every push. The renderer bridge
+ * subscribes via Tauri `listen` and dispatches to the per-channel listeners registered through
+ * `frontendListenerSlot`.
  */
-export const READY_SENTINEL = '__GAMELIB_SIDECAR_READY__' as const
+export const FRONTEND_MESSAGE_EVENT = 'frontend_message' as const
 
-/**
- * Tauri command name the renderer invokes for a req/resp `invoke` call.
- * The Rust `#[command]` of the same (snake_case) name writes a SidecarRpcRequest{kind:'invoke'}
- * and awaits the matching SidecarRpcResponse by id.
- */
+/** Tauri command name the renderer invokes for a req/resp `invoke` call. */
 export const SIDECAR_INVOKE = 'sidecar_invoke' as const
 
-/**
- * Tauri command name the renderer invokes for a fire-and-forget `send` call.
- * Writes a SidecarRpcRequest{kind:'send'}; no response is awaited.
- */
+/** Tauri command name the renderer invokes for a fire-and-forget `send` call. */
 export const SIDECAR_SEND = 'sidecar_send' as const
 
 /**
- * Channel name carried by the sidecar's `openExternal` frame (the `shell.openExternal` parity
- * path, steam:// opens). It is not a Tauri command: the Rust command of this name was removed in
- * Phase 83 plan 06 (D-17), and the shell reads the frame in `sidecar.rs` and opens the URL
- * through tauri-plugin-opener after the scheme check.
+ * The name of the `shell.openExternal` parity path (steam:// opens). It is not a Tauri command:
+ * the Rust command of this name was removed in Phase 83 plan 06 (D-17).
  */
 export const OPEN_EXTERNAL = 'open_external' as const
 
 /**
  * Tauri command name for the renderer's synchronous store snapshot bridge.
- * Returns the minimal store snapshot the skeleton read path needs (electron-store parity),
- * so the renderer's synchronous `configStore`-style reads resolve without a round-trip per key.
+ * Returns the minimal store snapshot the renderer's synchronous `configStore`-style reads resolve
+ * from, without a round-trip per key.
  */
 export const SIDECAR_STORE_SNAPSHOT = 'sidecar_store_snapshot' as const
 
 /**
- * SidecarRpcKind discriminant for the sidecar→Rust request/response channel (Phase 28 D-05).
- * Direction asymmetry: `rustInvoke` frames only ever travel sidecar→Rust; the Rust shell
- * must never send a `rustInvoke` request INTO the sidecar (T-28-03b) — see SidecarRpcKind's
- * own doc comment above.
+ * Sentinel line the sidecar stub prints to stdout exactly once, to signal that it is ready. The
+ * build and smoke scripts in `meta/` wait for it.
  */
-export const RUST_INVOKE_KIND = 'rustInvoke' as const
+export const READY_SENTINEL = '__GAMELIB_SIDECAR_READY__' as const
 
 /**
- * Frame `kind` of the sidecar's log frames (Phase 84, FND-05): a batch of log entries the sidecar
- * forwards on stdout for the Rust shell to write (`src-tauri/src/sidecar.rs`'s `LOG_FRAME_KIND`; a
- * Rust test pins the pair). Direction: sidecar to Rust only. The shell validates every frame
- * (closed sets, caps, no paths) and rejects a bad one whole; the shared vectors are
- * `src/common/__fixtures__/logFrameVectors.json`.
- */
-export const LOG_FRAME_KIND = 'log' as const
-
-/**
- * Frame `kind` of the sidecar's store writes (Phase 85, FND-06): one ordered frame per store write
- * the sidecar's mirror of a Rust-owned store makes, sent on stdout and applied by the shell's single
- * store worker in arrival order (`src-tauri/src/store_dispatch.rs`'s `STORE_FRAME_KIND`; the
- * generated `ipc_contract.rs` carries the same literal). Direction: sidecar to Rust only. Values
- * travel as JSON text (`valueJson`) so nested key order survives. The shell validates every frame
- * and refuses a bad one whole; the shared vectors are `src/common/__fixtures__/storeFrameVectors.json`.
- */
-export const STORE_FRAME_KIND = 'store' as const
-
-/**
- * `send`-kind channel the Rust shell fires into the sidecar after it handles a store frame
- * (Phase 85, FND-06): `{store, rev, op: 'applied' | 'refused' | 'flushed', originSeq, reason?}`, one
- * per frame, in apply order. The sidecar's mirror uses it to move an op from `pending` to its base
- * or to drop a refused one. Shell to sidecar only; it has no preload call site and no renderer caller.
- */
-export const STORE_MIRROR_EVENT_CHANNEL = 'storeMirrorEvent' as const
-
-/** Which game log a game target names. Moved here from `backend/logger/paths.ts`. */
-export type GameLogType =
-  | 'launch'
-  | 'install'
-  | 'import'
-  | 'repair'
-  | 'update'
-  | 'setup'
-
-/** A typed log target: never a path, the shell resolves the file. */
-export type LogFrameTarget =
-  | { kind: 'general' }
-  | { kind: 'gogRedist' }
-  | { kind: 'runner'; runner: string }
-  | { kind: 'game'; appName: string; runner: string; type: GameLogType }
-
-/**
- * One entry: a structured line (the shell formats it from `ts` epoch milliseconds and `tz` minutes
- * east of UTC taken at call time) or a raw chunk of child output (written as is).
- */
-export type LogFrameEntry =
-  | {
-      line: {
-        ts: number
-        tz: number
-        level: 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR'
-        prefix: string
-        msg: string
-      }
-    }
-  | { raw: string }
-
-/** The entries one writer sent for one target; `rotate` is true on a non-general writer's first. */
-export interface LogFrameBatch {
-  target: LogFrameTarget
-  rotate: boolean
-  entries: LogFrameEntry[]
-}
-
-/** The `kind:"log"` stdout frame. */
-export interface LogFrame {
-  kind: typeof LOG_FRAME_KIND
-  batch: LogFrameBatch[]
-}
-
-/**
- * Rust-side channel name: read the Steam refresh token from the OS Keychain via `keyring`.
+ * Marker prefixed to the `error` of an invoke response rejected because the channel has no
+ * handler: an endpoint deliberately left unported (see SEAM.md § Deferred), NOT a malfunction.
  *
- * 34.4.1 gap cycle 2 plan 26 (F-9 observability half, REQ-34.4.1-GAP-01/REQ-34.4.1-GAP-11): the
- * Rust-side arm bounds its own Keychain read at `KEYRING_READ_TIMEOUT` (`src-tauri/src/main.rs`)
- * and rejects with the classified `keyring:timeout` error string when that bound is exceeded —
- * well before this file's own `RUST_INVOKE_TIMEOUT_MS` (60s) generic RPC timeout would otherwise
- * fire. Seeing `keyring:timeout` for this channel is the EXPECTED, better-behaved outcome of a
- * blocked Keychain read (e.g. an unanswered Allow/Deny prompt); seeing the generic `rustInvoke
- * timed out after 60000ms: keyring_get` message for this channel AFTER this plan means something
- * else is wrong (the Rust-side bound itself failed to fire), not that the underlying Keychain
- * call is slow.
- */
-export const RUST_KEYRING_GET = 'keyring_get' as const
-
-/** Rust-side channel name: write the Steam refresh token to the OS Keychain via `keyring`. */
-export const RUST_KEYRING_SET = 'keyring_set' as const
-
-/** Rust-side channel name: delete the Steam refresh token entry from the OS Keychain. */
-export const RUST_KEYRING_DELETE = 'keyring_delete' as const
-
-/** Rust-side channel name: probe Keychain availability without assuming a static answer. */
-export const RUST_KEYRING_AVAILABLE = 'keyring_available' as const
-
-/**
- * Rust-side channel name: show a native message/error dialog via the Tauri dialog plugin
- * (Phase 31 Plan 02, D-03/REQ-31-03/REQ-31-05). Backs both `dialog.showMessageBox` and
- * `dialog.showErrorBox` (the latter forwards with an error `kind`). Resolves the underlying
- * `blocking_show()` bool result — platformApi maps `true`→`response:0`, `false`→`response:1`;
- * there is no v2 checkbox-return equivalent (documented accepted gap, zero real callers read
- * `checkboxChecked`).
- */
-export const RUST_DIALOG_MESSAGE = 'dialog_message' as const
-
-/**
- * Rust-side channel name: show a real OS notification via `tauri-plugin-notification`
- * (Phase 33 Plan 04, D-05). Backs `platform/index.ts`'s `Notification.show()`. Takes a single
- * `{ title?, body? }` object arg; resolves the backend label (see
- * `RustNotificationBackendLabel`) on success; an older shell resolves null. No icon/nativeImage
- * plumbing (33-RESEARCH confirmed the plugin's icon param is optional).
- */
-export const RUST_NOTIFICATION_SHOW = 'notification_show' as const
-
-/**
- * Mirrors `notification_backend::backend_label` / `user_notifications_label` in the Rust shell.
- * The UserNotifications form carries the settings read on the same call, e.g.
- * `user-notifications;auth=provisional;alert=disabled;style=none` (52-REVIEW WR-01); acceptance
- * is not proof of display. A shell that predates WR-01 resolves the bare `'user-notifications'`.
- */
-// Exported as the TS record of the Rust contract; the sidecar treats the label as an opaque string
-/** @public exported as the TS record of the Rust contract; the sidecar treats the label as an opaque string. */
-export type RustNotificationBackendLabel =
-  | 'user-notifications'
-  | `user-notifications;${string}`
-  | 'plugin'
-
-/**
- * Prefix of the `notification_show` rejection when macOS notification authorization is denied.
- * Mirrors the Rust `authorization_gate` contract in `src-tauri/src/notification_backend.rs`;
- * the sidecar matches it with `startsWith`. The other four prefixes the arm can return
- * (`notification:authorization-not-determined`, `notification:settings-timeout`,
- * `notification:delivery-failed: <reason>`, `notification:delivery-timeout`) need no constant,
- * because only a denial changes TS behaviour (it is logged once per process).
- */
-export const RUST_NOTIFICATION_AUTH_DENIED_PREFIX =
-  'notification:authorization-denied' as const
-
-/**
- * Rust-side channel name: reveal a path in the OS file manager via `tauri-plugin-opener`'s
- * `reveal_item_in_dir` (Phase 33 Plan 04, D-05). Backs `platform/index.ts`'s
- * `shell.showItemInFolder()`. Fire-and-forget from the caller's perspective (platformApi does
- * not await it), but a real request/response `rustInvoke` frame under the hood so failures are
- * observable (logged), never silent.
- */
-export const RUST_SHELL_SHOW_ITEM_IN_FOLDER =
-  'shell_show_item_in_folder' as const
-
-/**
- * Rust-side channel name: open a path with the default (or specified) program via
- * `tauri-plugin-opener`'s `open_path` (Phase 33 Plan 04, D-05). Backs `platform/index.ts`'s
- * `shell.openPath()`. Mirrors real Electron's `shell.openPath` contract: resolves an empty
- * string on success, or a human-readable error string on failure — never rejects.
- */
-export const RUST_SHELL_OPEN_PATH = 'shell_open_path' as const
-
-/**
- * Rust-side channel name: exit the real Tauri process via `AppHandle::exit()` (Phase 33 Plan 04,
- * D-05 app lifecycle essentials). Backs `platform/index.ts`'s `app.exit()`/`app.quit()`. The
- * sidecar-reachable call site (the `handleExit`-shaped uninstall/quit path) is a deliberate
- * user/exit action (T-33-12, accepted DoS disposition); Reset GameLib is Rust's since 98.2-24.
- */
-export const RUST_APP_EXIT = 'app_exit' as const
-
-/**
- * Rust-side channel name: restart the real Tauri process via `AppHandle::restart()` (Phase 33
- * Plan 04, D-05 app lifecycle essentials). Backs `platform/index.ts`'s `app.relaunch()`.
- */
-export const RUST_APP_RELAUNCH = 'app_relaunch' as const
-
-/**
- * Rust-side channel name: hide the real Tauri application via `AppHandle::hide()`
- * (quick/260815-vvz). Backs `platform/index.ts`'s `app.hide()` — the yield-fallback
- * `raiseFrontmostBottledProcess` (Steam bottle install/uninstall, bottle.ts) reaches
- * when no matching installer/uninstaller window could be raised within ~18s, so
- * GameLib at least steps aside instead of staying in front of an invisible dialog.
- * No-op off macOS by design (`AppHandle::hide()` does not exist there) — exact parity
- * with real Electron's own `app.hide()`, which is macOS-only.
- */
-export const RUST_APP_HIDE = 'app_hide' as const
-
-/**
- * Rust-side channel name: bring the main GameLib window to the front
- * (`unminimize()` + `show()` + `set_focus()`). On macOS the arm also requests Critical user
- * attention as a fallback (Dock bounce) when activation is declined with a game frontmost.
- * Takes no args; resolves null. The sidecar no longer sends it (98.4): the shell raises the
- * window itself before its own dialogs. It goes with the sidecar transport in 98.5.
- */
-export const RUST_MAIN_WINDOW_RAISE = 'main_window_raise' as const
-
-/**
- * Rust-side channel name: hide GameLib for a game launch (quick 261108-kpc). macOS uses
- * `AppHandle::hide()` (Cmd+H semantics; a Dock click restores it), other platforms hide the
- * main window (tray Show / relaunch restores it). Takes no args; resolves null. The sidecar no
- * longer sends it (98.4): links and launches are the shell's. It goes with the sidecar
- * transport in 98.5.
- */
-export const RUST_MAIN_WINDOW_HIDE = 'main_window_hide' as const
-
-/**
- * Rust-side channel name: bring Steam's own window forward on Windows. Backs the adoption note's
- * "Open Steam" (`openSteamForAdoption`): a signed-out Steam holds `steam://open/main` until login
- * finishes (measured in Steam's console_log), so the URL cannot raise the sign-in window. The shell
- * is the foreground process at click time, so it raises the window itself (restore if minimized,
- * then `SetForegroundWindow`). Picks the topmost visible, unowned, titled top-level window owned by
- * `steam.exe` or `steamwebhelper.exe`. Takes no args; resolves a boolean: `true` when a Steam window
- * was found and brought forward, `false` when none was (Steam not running or hidden to the tray)
- * or on any other OS (the arm is a no-op off Windows).
- */
-export const RUST_STEAM_WINDOW_RAISE = 'steam_window_raise' as const
-
-/**
- * Rust-side channel name: take an OS power assertion (Phase 35 Plan 08, D-08, REQ-35-06).
- * Backs `platform/index.ts`'s `powerSaveBlocker.start()`, which until Phase 35 was a logged no-op
- * returning `-1` and holding nothing — so the machine idle-slept mid depot download and
- * `launcher.ts`'s `prevent-display-sleep` did nothing while a game ran.
+ * The distinction is load-bearing for the renderer. Much of the frontend invokes channels at
+ * module scope with an uncaught `.then()` (e.g. `frontend/state/UploadedLogFiles.ts`), so without
+ * the marker it cannot tell such a rejection from a genuine bootstrap failure, and the on-page
+ * error surface hijacks the whole page for an expected seam gap.
  *
- * Takes ONE string arg, which must be exactly one of Electron's own two kind strings:
- * `'prevent-display-sleep'` (a game is running) or `'prevent-app-suspension'` (a download is in
- * progress). The Rust side REJECTS any other value rather than defaulting to one of them — a
- * silent default is how the two assertion kinds get collapsed, which would either let the screen
- * blank during play or hold the display awake through an eight-hour download (threat T-35-32).
- *
- * Resolves a `number`: the id that releases exactly this assertion via {@link RUST_WAKE_LOCK_STOP}.
- */
-export const RUST_WAKE_LOCK_START = 'wake_lock_start' as const
-
-/**
- * Rust-side channel name: release the OS power assertion a {@link RUST_WAKE_LOCK_START} call
- * created (Phase 35 Plan 08, D-08, REQ-35-06). Backs `platform/index.ts`'s `powerSaveBlocker.stop()`.
- *
- * Takes ONE numeric arg: the id `wake_lock_start` resolved. Rejects an unknown or
- * already-released id rather than silently succeeding, so a mismatch is observable — an
- * assertion that is never released outlives the app and keeps the machine awake with no UI left
- * to stop it (threat T-35-31).
- */
-export const RUST_WAKE_LOCK_STOP = 'wake_lock_stop' as const
-
-/**
- * Rust-side channel name: Phase 63 (D-03) executable scanner `scan_steam_api_imports`, a pass-through to the
- * Tauri-free `gamelib-scan` crate (the same dispatch `gamelib-scan-cli` uses).
- *
- * Takes ONE object arg (`{ exePath, appId }`), all string fields (D-08: paths in, never bytes).
- * Resolves a `SteamApiImportScanResult` (see `backend/scanners/scanTypes.ts`). Bad args reject
- * `scan_steam_api_imports:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_SCAN_STEAM_API_IMPORTS = 'scan_steam_api_imports' as const
-
-/**
- * Rust-side channel name: Phase 63 (D-03) executable scanner `scan_steam_drm`, a pass-through to the
- * Tauri-free `gamelib-scan` crate (the same dispatch `gamelib-scan-cli` uses).
- *
- * Takes ONE object arg (`{ exePath }`), all string fields (D-08: paths in, never bytes).
- * Resolves a `SteamDrmScanResult` (see `backend/scanners/scanTypes.ts`). Bad args reject
- * `scan_steam_drm:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_SCAN_STEAM_DRM = 'scan_steam_drm' as const
-
-/**
- * Rust-side channel name: Phase 63 (D-03) executable scanner `scan_steamstub_section`, a pass-through to the
- * Tauri-free `gamelib-scan` crate (the same dispatch `gamelib-scan-cli` uses).
- *
- * Takes ONE object arg (`{ exePath }`), all string fields (D-08: paths in, never bytes).
- * Resolves a `SteamstubSectionResult` (see `backend/scanners/scanTypes.ts`). Bad args reject
- * `scan_steamstub_section:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_SCAN_STEAMSTUB_SECTION = 'scan_steamstub_section' as const
-
-/**
- * Rust-side channel name: Phase 63 (D-03) executable scanner `scan_pe_imported_dlls`, a pass-through to the
- * Tauri-free `gamelib-scan` crate (the same dispatch `gamelib-scan-cli` uses).
- *
- * Takes ONE object arg (`{ exePath }`), all string fields (D-08: paths in, never bytes).
- * Resolves a `PeImportedDllsResult` (see `backend/scanners/scanTypes.ts`). Bad args reject
- * `scan_pe_imported_dlls:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_SCAN_PE_IMPORTED_DLLS = 'scan_pe_imported_dlls' as const
-
-/**
- * Rust-side channel name: Phase 63 (D-03) executable scanner `scan_contained_real`, a pass-through to the
- * Tauri-free `gamelib-scan` crate (the same dispatch `gamelib-scan-cli` uses).
- *
- * Takes ONE object arg (`{ path, rootDir }`), all string fields (D-08: paths in, never bytes).
- * Resolves a `ContainedRealResult` (see `backend/scanners/scanTypes.ts`). Bad args reject
- * `scan_contained_real:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_SCAN_CONTAINED_REAL = 'scan_contained_real' as const
-
-/**
- * Rust-side channel name: Phase 63 (D-03) executable scanner `scan_winemac_metal_exports`, a pass-through to the
- * Tauri-free `gamelib-scan` crate (the same dispatch `gamelib-scan-cli` uses).
- *
- * Takes ONE object arg (`{ wineBundlePath }`), all string fields (D-08: paths in, never bytes).
- * Resolves a `WinemacMetalCheck` (see `backend/scanners/scanTypes.ts`). Bad args reject
- * `scan_winemac_metal_exports:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_SCAN_WINEMAC_METAL_EXPORTS =
-  'scan_winemac_metal_exports' as const
-
-/**
- * Rust-side channel name: Phase 82 (D-07) destructive-path check `safety_check_removal`, a
- * pass-through to the Tauri-free `gamelib-safety` crate.
- *
- * Takes ONE object arg (a `SafetyRequest`, see `common/types/safety.ts`) validated in-crate with
- * `deny_unknown_fields`. Resolves a `SafetyReply` (verdict per target plus `overall`); a refusal or
- * an unreadable path RESOLVES as `no`/`unknown`. Bad args reject `safety_check_removal:bad-args`.
- * Callers go through `backend/safety/rustSafety.ts`, which reads any rejection as `unknown`.
- */
-export const RUST_SAFETY_CHECK_REMOVAL = 'safety_check_removal' as const
-
-/**
- * Rust-side channel name: Phase 82 (D-07) guarded delete `safety_remove_tree`, a pass-through to the
- * Tauri-free `gamelib-safety` crate. Re-runs every check inside the delete call (D-14).
- *
- * Takes ONE object arg (a `SafetyRequest`). Resolves a `SafetyRemoveReply` (`outcome` is `refused`,
- * `removed` or `failed`). Bad args reject `safety_remove_tree:bad-args`.
- */
-export const RUST_SAFETY_REMOVE_TREE = 'safety_remove_tree' as const
-
-// 2026-12-04 (90.1-27, SC2): the four Steam depot job channels (`depot_job_run`, `depot_job_cancel`,
-// `depot_finalize`, `depot_manifest_summary`) are retired. `gamelib-steaminstall` runs depot jobs in
-// process through its own host, so no depot job crosses the sidecar boundary; the `gamelib-depot`
-// ops stay for the CLI and that host. `depotChannelParity.test.ts` names them as retired.
-
-/**
- * Rust-side channel name: Phase 75 steamfiles op `steamfiles_find_acf`, a pass-through to the
- * Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
- *
- * Takes ONE object arg (`{ steamappsDirs, appId }`); paths in, typed result out. Resolves a `SteamAppManifestLookup`-shaped result. Bad args
- * reject `steamfiles_find_acf:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_STEAMFILES_FIND_ACF = 'steamfiles_find_acf' as const
-
-/**
- * Rust-side channel name: Phase 75 steamfiles op `steamfiles_parse_valve_manifest`, a pass-through to the
- * Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
- *
- * Takes ONE object arg (`{ path }`); paths in, typed result out. Resolves a parsed Valve manifest result. Bad args
- * reject `steamfiles_parse_valve_manifest:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_STEAMFILES_PARSE_VALVE_MANIFEST =
-  'steamfiles_parse_valve_manifest' as const
-
-/**
- * Rust-side channel name: Phase 75 steamfiles op `steamfiles_read_acf`, a pass-through to the
- * Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
- *
- * Takes ONE object arg (`{ path }`); paths in, typed result out. Resolves a parsed appmanifest result. Bad args
- * reject `steamfiles_read_acf:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_STEAMFILES_READ_ACF = 'steamfiles_read_acf' as const
-
-/**
- * Rust-side channel name: Phase 75 steamfiles op `steamfiles_read_installscript`, a pass-through to the
- * Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
- *
- * Takes ONE object arg (`{ path }`); paths in, typed result out. Resolves a parsed installscript result. Bad args
- * reject `steamfiles_read_installscript:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_STEAMFILES_READ_INSTALLSCRIPT =
-  'steamfiles_read_installscript' as const
-
-/**
- * Rust-side channel name: Phase 75 steamfiles op `steamfiles_read_library_folders`, a pass-through to the
- * Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
- *
- * Takes ONE object arg (`{ path }`); paths in, typed result out. Resolves the parsed library folders. Bad args
- * reject `steamfiles_read_library_folders:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_STEAMFILES_READ_LIBRARY_FOLDERS =
-  'steamfiles_read_library_folders' as const
-
-/**
- * Rust-side channel name: Phase 75 steamfiles op `steamfiles_read_localconfig_beta_key`, a pass-through to the
- * Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
- *
- * Takes ONE object arg (`{ path, appId }`); paths in, typed result out. Resolves the localconfig beta key result. Bad args
- * reject `steamfiles_read_localconfig_beta_key:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY =
-  'steamfiles_read_localconfig_beta_key' as const
-
-/**
- * Rust-side channel name: Phase 75 steamfiles op `steamfiles_read_running_app_id`, a pass-through to the
- * Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
- *
- * Takes ONE object arg (`{ path }`); paths in, typed result out. Resolves the running app id result. Bad args
- * reject `steamfiles_read_running_app_id:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_STEAMFILES_READ_RUNNING_APP_ID =
-  'steamfiles_read_running_app_id' as const
-
-/**
- * Rust-side channel name: Phase 75 steamfiles op `steamfiles_scan_acfs`, a pass-through to the
- * Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
- *
- * Takes ONE object arg (`{ steamappsDirs }`); paths in, typed result out. Resolves the scanned appmanifests. Bad args
- * reject `steamfiles_scan_acfs:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_STEAMFILES_SCAN_ACFS = 'steamfiles_scan_acfs' as const
-
-/**
- * Rust-side channel name: Phase 75 steamfiles op `steamfiles_shortcuts_apply`, a pass-through to the
- * Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
- *
- * Takes ONE object arg (`{ path, mutation }`); paths in, typed result out. Resolves a typed apply result. Bad args
- * reject `steamfiles_shortcuts_apply:bad-args`; unreadable or unparseable files RESOLVE with a typed result. A described mutation, never a buffer (63 D-08 exception named in 75-CONTEXT); the nested mutation is an opaque value validated in-crate with `deny_unknown_fields`.
- */
-export const RUST_STEAMFILES_SHORTCUTS_APPLY =
-  'steamfiles_shortcuts_apply' as const
-
-/**
- * Rust-side channel name: Phase 75 steamfiles op `steamfiles_shortcuts_read`, a pass-through to the
- * Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
- *
- * Takes ONE object arg (`{ path }`); paths in, typed result out. Resolves the parsed shortcuts. Bad args
- * reject `steamfiles_shortcuts_read:bad-args`; unreadable or unparseable files RESOLVE with a typed result.
- */
-export const RUST_STEAMFILES_SHORTCUTS_READ =
-  'steamfiles_shortcuts_read' as const
-
-// Phase 80: Rust steampoll channels, pass-throughs to the Tauri-free `gamelib-steampoll` crate.
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_acf_read_update`. Reads the ACF update state of an app. Args `{ roots, appId, source }`.
- * Bad args reject `steampoll_acf_read_update:bad-args`.
- */
-export const RUST_STEAMPOLL_ACF_READ_UPDATE =
-  'steampoll_acf_read_update' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_breadcrumb_installed_on_disk`. Whether the breadcrumb manifest says fully installed. Args `{ steamappsDir, appId }`.
- * Bad args reject `steampoll_breadcrumb_installed_on_disk:bad-args`.
- */
-export const RUST_STEAMPOLL_BREADCRUMB_INSTALLED_ON_DISK =
-  'steampoll_breadcrumb_installed_on_disk' as const
-
-/**
- * Rust-side channel name: Phase 81 steampoll op `steampoll_adoption_read`. Evaluates one pending adoption once, without registering a watch. Args as `steampoll_adoption_watch`.
- * Resolves `{ adopted, signedIn, steamRunning, helperState, evidence }`. Bad args reject `steampoll_adoption_read:bad-args`; a call from inside a runtime rejects `steampoll_adoption_read:wrong-thread`.
- */
-export const RUST_STEAMPOLL_ADOPTION_READ = 'steampoll_adoption_read' as const
-
-/**
- * Rust-side channel name: Phase 81 steampoll op `steampoll_adoption_unwatch`. Stops watching one app. Args `{ appId }`.
- * Resolves `true` when the app was watched, `false` otherwise. Bad args reject `steampoll_adoption_unwatch:bad-args`.
- */
-export const RUST_STEAMPOLL_ADOPTION_UNWATCH =
-  'steampoll_adoption_unwatch' as const
-
-/**
- * Rust-side channel name: Phase 81 steampoll op `steampoll_adoption_watch`. Starts (or replaces) the Rust watch of one pending adoption. Args `{ appId, manifestPath, baselineContent, recordedAtMs, steamPid, installAppFallback? }`.
- * Resolves `true`. Bad args reject `steampoll_adoption_watch:bad-args`.
- */
-export const RUST_STEAMPOLL_ADOPTION_WATCH = 'steampoll_adoption_watch' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_bridge_finalized`. Records that the bridge finalized an install. Args `{ appId, finalized }`.
- * Bad args reject `steampoll_bridge_finalized:bad-args`.
- */
-export const RUST_STEAMPOLL_BRIDGE_FINALIZED =
-  'steampoll_bridge_finalized' as const
-
-/**
- * Rust-side channel name: Phase 81 steampoll op `steampoll_hold_discard`. Deletes the old restart-hold store file (`steam_restart_hold.json`) and nothing else. No args; the store path is the Rust profile's, never the caller's.
- * Resolves `true` when the file is gone (a missing file counts), `false` on an I/O failure. Call it only after every drained record has been persisted elsewhere.
- */
-export const RUST_STEAMPOLL_HOLD_DISCARD = 'steampoll_hold_discard' as const
-
-/**
- * Rust-side channel name: Phase 81 steampoll op `steampoll_hold_drain`. Reads the restart-hold store an older build wrote (`steam_restart_hold.json`) and answers the records still worth adopting. No args; the store path is the Rust profile's, never the caller's.
- * Resolves `DrainedHold[]` (`{ appId, steamPid, recordedAtMs }`). Writes nothing.
- */
-export const RUST_STEAMPOLL_HOLD_DRAIN = 'steampoll_hold_drain' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_install_cancel_delegated`. Cancels a delegated install poll. Args `{ appId }`.
- * Bad args reject `steampoll_install_cancel_delegated:bad-args`.
- */
-export const RUST_STEAMPOLL_INSTALL_CANCEL_DELEGATED =
-  'steampoll_install_cancel_delegated' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_install_start`. Starts the install poll. Args `{ appId, title, roots, options? }`; options is validated in the crate.
- * Resolves a boolean: true when the appId's poll watches an update once the call returns (80-REVIEW C-WR-03).
- * Bad args reject `steampoll_install_start:bad-args`.
- */
-export const RUST_STEAMPOLL_INSTALL_START = 'steampoll_install_start' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_install_stop`. Stops the install poll. Args `{ appId }`.
- * Bad args reject `steampoll_install_stop:bad-args`.
- */
-export const RUST_STEAMPOLL_INSTALL_STOP = 'steampoll_install_stop' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_read_running_app_id`. Reads the running Steam app id. Args `[{ strict? }]` (the object is optional).
- * Bad args reject `steampoll_read_running_app_id:bad-args`.
- */
-export const RUST_STEAMPOLL_READ_RUNNING_APP_ID =
-  'steampoll_read_running_app_id' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_running_hold`. Takes a running-poll hold for an app id; resolves a numeric claim id. Args `{ appId }`.
- * Bad args reject `steampoll_running_hold:bad-args`.
- */
-export const RUST_STEAMPOLL_RUNNING_HOLD = 'steampoll_running_hold' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_running_last_app_id`. The last running app id the poller saw. No args.
- * Bad args reject `steampoll_running_last_app_id:bad-args`.
- */
-export const RUST_STEAMPOLL_RUNNING_LAST_APP_ID =
-  'steampoll_running_last_app_id' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_running_release`. Releases a running-poll hold. Args `{ claimId, terminalSent }`.
- * Bad args reject `steampoll_running_release:bad-args`.
- */
-export const RUST_STEAMPOLL_RUNNING_RELEASE =
-  'steampoll_running_release' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_running_start`. Starts the running poll. No args.
- * Bad args reject `steampoll_running_start:bad-args`.
- */
-export const RUST_STEAMPOLL_RUNNING_START = 'steampoll_running_start' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_running_stop`. Stops the running poll. No args.
- * Bad args reject `steampoll_running_stop:bad-args`.
- */
-export const RUST_STEAMPOLL_RUNNING_STOP = 'steampoll_running_stop' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_status`. The install poll status snapshot. No args.
- * Bad args reject `steampoll_status:bad-args`.
- */
-export const RUST_STEAMPOLL_STATUS = 'steampoll_status' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_uninstall_start`. Starts the uninstall poll. Args `{ appId, title, roots, source, intervalMs?, bridgeAuthoritative? }`.
- * Bad args reject `steampoll_uninstall_start:bad-args`.
- */
-export const RUST_STEAMPOLL_UNINSTALL_START =
-  'steampoll_uninstall_start' as const
-
-/**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_uninstall_stop`. Stops the uninstall poll. Args `{ appId }`.
- * Bad args reject `steampoll_uninstall_stop:bad-args`.
- */
-export const RUST_STEAMPOLL_UNINSTALL_STOP = 'steampoll_uninstall_stop' as const
-
-/**
- * Phase 89: the Steam library owner's channels, native `rustInvoke` ops the sidecar's shims call (D-19,
- * no sidecar fallback). Each takes ONE strict object arg; an appId is one to ten ASCII digits. A write
- * op answers `{ rev, entry }`: the owner's `rev` after it and the entry it left, so the shim applies the
- * reply to the mirror before it resolves. Bad args reject `<op>:bad-args`; with no owner installed an op
- * answers `<op>:no-owner`.
- *
- * Rust-side channel name: `steamlib_install_set`. Marks an existing entry installed from an ACF's facts.
- * Args `{ appId, installPath, sizeOnDisk, buildid?, source }`.
- */
-export const RUST_STEAMLIB_INSTALL_SET = 'steamlib_install_set' as const
-
-/** Rust-side channel name: `steamlib_apply_enrichment`. Merges an enriched game's owner_meta keys into the entry the owner holds. Args `{ appId, game }`. */
-export const RUST_STEAMLIB_APPLY_ENRICHMENT =
-  'steamlib_apply_enrichment' as const
-
-/** Rust-side channel name: `steamlib_bridge_failed`. Marks or clears an appId in the bridge-failed set. Args `{ appId, op: 'mark' | 'clear' }`; answers `{ rev, inFlight, aborted, bridgeFailed }`. */
-export const RUST_STEAMLIB_BRIDGE_FAILED = 'steamlib_bridge_failed' as const
-
-// 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamlib_resume` is retired as a rustInvoke channel. Its TS shim left
-// with its last caller in 90.1-26; `gamelib-steaminstall` writes the resume breadcrumbs on the owner in process, so the
-// crate op stays for that caller. `steamLibChannelParity.test.ts` names it as retired.
-
-/** Rust-side channel name: `steamlib_session_native`. Applies a native-install run token (begin, end, aborted). The token is a positive integer; a stale or out-of-order one moves nothing. Args `{ appId, token, op }`; answers `{ rev, inFlight, aborted, bridgeFailed }`. */
-export const RUST_STEAMLIB_SESSION_NATIVE = 'steamlib_session_native' as const
-
-/** Rust-side channel name: `steamlib_snapshot`. The whole library and what rides with it at one rev: the sidecar's boot pull. Args `[]` or `[{}]`; answers `{ rev, games, syncedAt, bridgeFailed, updates }`. */
-export const RUST_STEAMLIB_SNAPSHOT = 'steamlib_snapshot' as const
-
-// 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamlib_update_needs_pics`, `steamlib_update_observe` and
-// `steamlib_update_set_estimate` are retired as rustInvoke channels. Their TS shims left with `updateDetection.ts` in
-// 90.1-26; `gamelib-steaminstall`'s update detection asks, observes and records the estimate on the owner in process
-// (`update.rs`), so the crate ops stay for that caller. `steamLibChannelParity.test.ts` names them as retired.
-// 2026-12-10 (95.3-20): `steamlib_update_invalidate` is retired the same way. The bridge update's finish forgets the app's update
-// state in process through `MaintenanceLibrary`, and no TS caller remains.
-
-// 2026-12-17 (92.3-20): `steamsvc_probe_credential` is retired as a channel. Its one TS shim had no caller once the TypeScript boot sign-in
-// probe pass went (92.3-19); the shell's sign-in owner calls `rpc_steamsvc_probe_credential` in process.
-
-// Phase 90 (90-14): the Steam services channels, answered in-process by the shell over `gamelib-steamsvc`. None takes or returns a
-// refresh token (T-90-42).
-
-/** Rust-side channel name: `steamsvc_session_acquire_open`. Leases a session that is already open, never opening one. Args `{ reason }`; answers the acquire's success shape or `{ ok: false }`. */
-
-// 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamsvc_ensure_client_ready` is retired with its uncalled shim
-// (`steamsvcEnsureClientReady`, whose callers 90.1-22 deleted). The native-client gate runs in process inside
-// `steaminstall_install` and `steaminstall_handoff` (`gamelib-steaminstall`'s `ensure_client_ready` port).
-
-/** Rust-side channel name: `steamsvc_note_auth_trigger`. Notes a deliberate Steam trigger (never `boot-probe`, which only the probe op notes). Args `{ trigger }`; answers `{}`. */
-export const RUST_STEAMSVC_NOTE_AUTH_TRIGGER =
-  'steamsvc_note_auth_trigger' as const
-
-/** Rust-side channel name: `steaminstall_select_files`. Downloads selected depot files (the original-DLL restore). Args `{ appId, opts, selectPaths }`; answers `{ status, files, error? }`. Unbounded. */
-
-/**
- * Phase 90.2: the Steam launch, Mac Steam adoption and route channels, pass-throughs to the Tauri-free
- * `gamelib-steamlaunch` crate (`gamelib_steamlaunch::ops::dispatch`). Each takes one strict object whose appId is a
- * u32 in digits; the crate re-decodes it strictly and answers its own fixed refusal codes.
- */
-
-/**
- * Phase 95: the Steam bridge install channels, pass-throughs to the Tauri-free `gamelib-steambridge` crate
- * (`gamelib_steambridge::ops::dispatch`). Each takes one strict object; the crate re-decodes it strictly and answers its
- * own fixed refusal codes. The crate never calls TS (D-03).
- */
-
-/** Rust-side channel name: `steambridge_bottle_settle`. The exit settle of one app's own per-game bridge bottle (96.1-06; callers: 96.2): `action` `'schedule'` arms the settle (the 6 s default, or `delayMs` up to 600000) and answers `{ scheduled: boolean }`, `false` unless `bottleName` is exactly the bottle the numeric `appId` names; `'cancel'` drops a pending settle, waits for a reap already running (at most 10 s) and answers `{ cancelled: boolean }`, `true` when nothing is left running and `false` when a reap overran the wait. Args `{ action, appId, bottleName?, delayMs? }`: `schedule` requires `bottleName`, `cancel` takes neither `bottleName` nor `delayMs`. The settle's reap is idle-only (a process in use is kept) and a pending settle never fires once the app is quitting. Before the shell's boot it answers `steambridge:not-ready`, once shutdown began `steambridge:shutting-down`. Default ceiling: a cancel waits at most 10 s. */
-
-/** Rust-side channel name: `steambridge_launch`. A bridged Play, from the inputs the TypeScript head prepared (96.2-11, D-06): the helper ensure, the `gamelib_bridge.cfg` write, the launch deadline, the shared redist pass, the process monitor and the wine child's spawn. Args: one strict object `{ appId, offline, title, exePath, installRoot, helper, settings, redistSettings, commandParts, startFolder, facts, arms, wineLog, overlayShimLines }` (every list capped, every string bounded; `helper`, `installRoot` and `wineLog` are `null` for a launch without them). Answers `{ started, generation?, helper? }` once the wine child is spawned, never when the game ends: `started: false` is a launch that refused (a refusal sends its own `steamBridgeSetupRequired` frame), `helper` the ready helper's status word. Unbounded ceiling: the helper's Steam wait and the shared-redist installers outlast the long one; each is bounded in Rust and ends on quit. */
-/** Rust-side channel name: `steambridge_other_session`. One fresh guard reading for the DRM-mode launch's check (96-15, the correction to D-02; its TS caller is 97's): answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`. Args `{ appId }`. Default ceiling: the helper's own bound is 12 s. */
-/** Rust-side channel name: `steambridge_place_shim`. Places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its bridge bottle (the guards, the import scan, the coverage verdict, the withhold rules, the copy and the DRM stamp). Args `{ appId, gameExePath, bottleName?, persistedInterfaceVersions?, persistedOriginalFingerprints?, gameInstallRoot? }`; the built shim paths are the shell's, never an argument. Answers the `PlaceShimResult` object (`status` is `placed`, `already-placed`, `placed-miss`, `no-steam-api`, `withheld`, `shim-not-built` or `error`). Walks up to 512 PEs and writes the shim and its backup atomically. Long ceiling. */
-
-/** Rust-side channel name: `steambridge_resolve_launch_exe`. A bridge title's Windows launch executable from the stored `.bridge.launchTarget` under its bridge bottle. Args `{ appId, offline }`; answers `{ exe: string | null }`. A stored-target read, else an anonymous PICS read then an open-session PICS read (25 s each, never a new logon). Long ceiling. */
-
-/**
- * Phase 86 (SVC-01, 86-12): the anti-cheat data file `<appFolder>/areweanticheatyet.json`, served by
- * `gamelib-info`. Rust has no online logic in this phase (D-07): TS keeps its `releasesInfoReady`
- * listener and its online wait, and calls these between them (D-28).
- *
- * `info_anticheat_info`: args `{ appNamespace? }`. Resolves the data file's entry whose Epic namespace
- * contains the argument, or `null` (also on Windows, for no argument and for a missing or unreadable
- * file). TS's `gameAnticheatInfo` answered `undefined` for no match; Rust answers `null` (D-03).
- */
-export const RUST_INFO_ANTICHEAT_INFO = 'info_anticheat_info' as const
-
-/**
- * Phase 86 (SVC-01, 86-22, D-23): the wiki game info lookup, served by `gamelib-info` `wiki`. Args
- * `{ title, appName, runner, forceRefresh? }` with `runner` one of the five runner names. Resolves the
- * wiki object (`pcgamingwiki`, `applegamingwiki`, `codeweavers`, `howlongtobeat`, `gamesdb`, `steamInfo`,
- * `umuId`, `fetchStatus`) from the 30 day `wikigameinfo` cache, or `null` when the lookup failed (a
- * failure is logged, never thrown). The title is the caller's own. The one caller is the Rust
- * non-Steam shortcuts crate (Phase 94 plan 24 deleted the TS resolver), which reaches it in-process through the shell.
- */
-export const RUST_INFO_WIKI_GET = 'info_wiki_get' as const
-
-/**
- * Phase 87 (SVC-02, 87-20): the Rust wine-manager ops, pass-throughs to `gamelib-wine`. The sidecar's one
- * remaining caller, the `releasesInfoReady` listener, reaches them through the `backend/enginewine/wineManager.ts`
- * shim; the renderer's `refreshWineVersionInfo`, `installWineVersion` and `removeWineVersion` are native
- * channels over the same ops, so the wine-downloader-info store and `<tools>/wine` have one writer.
- * (88.1-19 deleted the `wine_manager_refresh`, `wine_manager_install` and `wine_manager_list` channels: the
- * default-wine download and the launch's refresh run in Rust, in process, and no TS calls them.)
- */
-
-/**
- * Phase 98 (98-09): the sidecar connectivity mirror's boot seed. `connectivity_status` takes `[]` and answers the Rust connectivity owner's
- * last push, `{ status, retryIn, epoch, seq }` (the same picture a `connectivityMirror` frame carries). A read of memory, so the channel is
- * bounded. Its one caller is `online_monitor.ts`'s mirror at start. Deleted with the mirror in Phase 98.5.
- */
-export const RUST_CONNECTIVITY_STATUS = 'connectivity_status' as const
-
-/**
- * Phase 98 (98-09): a fresh offline finding handed to the Rust connectivity owner. `connectivity_recheck` takes `[reason, finding]`, two
- * words of 1 to 128 bytes (`launch <appId>` and `dns-failed`, say), and resolves `null`. Rust moves an `online` status back to
- * `check-online` so the probe loop decides, and ignores the call at any other status. Bounded. Its one caller is `online_monitor.ts`'s
- * `recheckConnectivity`, fired by `connectivityNow.ts`. Deleted with the mirror in Phase 98.5.
- */
-export const RUST_CONNECTIVITY_RECHECK = 'connectivity_recheck' as const
-
-/**
- * Phase 87 (87-54): where CrossOver's `bin` directory is, over `{hintWineBins}`: answers the path or `null` for "not
- * installed". Its first shim is 87-55's; the channel and the shell arm land here with the decision ops. Bounded: the
- * Spotlight search it may run has its own 10 s limit.
- */
-export const RUST_ENGINE_CX_RESOLVE_BIN_DIR =
-  'engine_cx_resolve_bin_dir' as const
-
-/**
- * Quick 261128-7wv: the raw, unexpanded `User Shell Folders` value, read by the shell through RegGetValueW (UTF-16).
- * One object arg `{ name: 'Desktop' | 'Personal' }`. Resolves `{ type: 'REG_SZ' | 'REG_EXPAND_SZ', data }`, the raw
- * unexpanded value with its registry type (quick 261128-810), or `null` off Windows or when the value cannot be read.
- * The one caller is `readWindowsShellFolder` in `backend/sidecar/knownFolders.ts`, which expands `%VAR%` only for a
- * REG_EXPAND_SZ value, validates the result and falls back to `reg.exe`.
- */
-export const RUST_WINDOWS_SHELL_FOLDER_READ =
-  'windows_shell_folder_read' as const
-
-/**
- * Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): ends the run of the call that watches a stream. `launch_runner_kill` takes
- * `[streamId]` (the id the caller opened and sent as the call's `streamId`; the spawned handle's `kill()` sends it) and
- * answers `true` when a run answered to the id, `false` for an id no run holds (a run that has already ended included): a
- * kill never reaches another run. The run then answers its own call as ended. A lookup and a signal, so it stays bounded.
- */
-export const RUST_LAUNCH_RUNNER_KILL = 'launch_runner_kill' as const
-/**
- * Phase 88.2 (SVC-03, 88.2-15, D-02, D-19): `abortController.abort()` for a runner run. `launch_runner_abort` takes
- * `[abortId]` (the id the call was given as its `abortId`) and answers `true` when a run answered to the id, `false` for an
- * id no run holds; the run then answers its call `{ abort: true }`. A lookup and a signal, so it stays bounded.
- */
-export const RUST_LAUNCH_RUNNER_ABORT = 'launch_runner_abort' as const
-/**
- * Phase 88.2 (SVC-03, 88.2-17, D-02, D-19): `runWineCommand`, launch variant, as one streaming call. `launch_wine_command` takes
- * `[args]` (`{ streamId?, gameSettings?, commandParts, wait?, protonVerb?, installFolderName?, gameInstallPath?, options?,
- * startFolder?, skipPrefixCheckIKnowWhatImDoing?, ignoreLogging?, resolveOnExit?, logTargets?, logMessagePrefix?, observe?,
- * spawnClass? }`: `options` is only `{ env?, wrappers?, trackKey? }` (the functions and log writers of the TS options travel as
- * `streamId`, `observe` and `logTargets`); the shell appends the wine host facts (the process environment and the Darwin
- * release) itself, T-88.1-14) and answers `{ stdout, stderr, code? }` (`code` is absent when nothing ran, an invalid wine).
- * A call with `observe: true` is sent the output as it arrives: the shell writes `runnerOutput` `[{ streamId, seq, pipe,
- * chunk }]` and `runnerSpawned` `[{ streamId, pid }]` frames on the sidecar's stdin before the reply (one ordered pipe), and
- * `registerRunnerOutputListener` in `launchrust/runner.ts` hands each to the stream that asked.
- * A wine command runs as long as the game or installer it hosts, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); a
- * tracked kill and the app shutdown end it.
- */
-export const RUST_LAUNCH_WINE_COMMAND = 'launch_wine_command' as const
-/**
- * Phase 88.2 (SVC-03, 88.2-17, D-02, D-19): `spawnAsync`, one program run to its end. `launch_spawn_async` takes `[args]` only
- * (`{ streamId?, command, args?, cwd?, env?, timeoutMs?, windowsHide?, observe? }`: `env` is the whole environment when the
- * caller passes one, `timeoutMs` is `null` for a timeout the TS held as `NaN` or `Infinity`, which JSON cannot carry) and
- * answers `{ code, stdout, stderr, timedOut, aborted }`: the last 4 MiB of each stream, raw, `code` `null` for a child
- * a signal ended, a timeout answering `timedOut: true` and a `launch_runner_kill` on the stream id `aborted: true`. A program
- * that could not be started is the dispatch error, carrying the OS's text. A caller runs installers and archive moves for
- * hours, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); the kill and the app shutdown end it.
- */
-export const RUST_LAUNCH_SPAWN_ASYNC = 'launch_spawn_async' as const
-
-/**
- * Phase 88.3 (SVC-03, 88.3-13, D-19, D-21): `launch_window_raise` takes `[{ context, pids?, processNames? }]` and brings a Wine or
- * CrossOver game's window to the front on macOS (`osascript` as a Helper, the AppleScript constant, the pids and names only argv):
- * at most 12 attempts 1.5 s apart, stopping at the first raise, then one 2.5 s settle re-raise. It answers `null` once the raise is
- * over (a no-op off macOS and for empty input, and a failed `osascript` is a warning line, never an error). The raise is bounded at
- * about 21 s, so the channel stays inside the 60 s bound; the app shutdown ends it. The Steam bottle monitor, the bottled-Steam
- * launch and the common launch call it through `launchrust/raise.ts` until their bottle lifecycle moves (Phase 96).
- */
-export const RUST_LAUNCH_WINDOW_RAISE = 'launch_window_raise' as const
-
-/**
- * Phase 91.1 (STO-01, 91.1-17, D-23): the boot pull of the Epic library mirror. `legendary_library_snapshot` takes `[]` and answers
- * `{ rev, allGames, games, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as
- * `{ appName, info }` pairs. A read of memory (no runner, no network), so the channel is bounded; the sidecar's boot pull also races it
- * against its own 5 s bound (`LEGENDARY_LIBRARY_PULL_BOUND_MS`) and never awaits it past that.
- */
-export const RUST_LEGENDARY_LIBRARY_SNAPSHOT =
-  'legendary_library_snapshot' as const
-/**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the boot pull of the GOG library mirror. `gog_library_snapshot` takes `[]` and answers `{ rev, games, installed, missingInstallFolders }`: the whole Rust library state at one `rev`, as the mirror's full frame carries it. A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.1 router's mirror pull (92.1-06); until then nothing calls it.
- */
-export const RUST_GOG_LIBRARY_SNAPSHOT = 'gog_library_snapshot' as const
-
-/**
- * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the boot pull of the Amazon library mirror. `nile_library_snapshot` takes `[]` and answers `{ rev, entries, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as `{ appName, info }` pairs (the same picture a `full` `nileLibraryChanged` frame carries). A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.3 router's mirror pull (92.3-07); until then nothing calls it.
- */
-export const RUST_NILE_LIBRARY_SNAPSHOT = 'nile_library_snapshot' as const
-
-/**
- * Phase 93 (STO-04, 93-08, D-10): the Rust download manager's `downloads_enqueue` op. It takes `[element]`, one queue element, and answers `null` once the actor's command channel has taken it. `downloads_enqueue:not-ready` before the actor is booted, `:busy` when the channel had no room within 2 s, `:closed` when the actor is gone. Bounded.
- */
-export const RUST_DOWNLOADS_ENQUEUE = 'downloads_enqueue' as const
-/**
- * Phase 93 (STO-04, 93-08, D-10): the Rust download manager's `downloads_info` op. It takes `[]` and answers the last published `{ elements, finished, state }` without waiting on the actor. `downloads_info:not-ready` before the actor is booted. Bounded.
- */
-export const RUST_DOWNLOADS_INFO = 'downloads_info' as const
-
-/**
- * Rust-side channels for Humble's Next.js server-action POSTs from a real browser network
- * stack (debug `humble-library-cloudflare-403`, 2026-11-25). Cloudflare in front of
- * www.humblebundle.com blocks any POST carrying a `Next-Action` header from a non-browser
- * client (Node undici, curl and reqwest/rustls all get the WAF block page; Chrome and WKWebView
- * pass), so the `filterUserLibrary` library pages and the `redeemEntitlementAction` reveal must
- * be posted from inside a webview. These three channels are that op; GETs stay on the normal
- * HTTP client. They are a SESSION, not a one-shot like the reveal post they replaced (deleted by 94-32, D-26): one hidden
- * window serves a whole sync, so the page load is paid once.
- *
- * `humble_action_open`: `[{ pageUrl, userAgent? }]`. Opens ONE hidden window on `pageUrl` (https,
- * a humblebundle.com host) and resolves `{ sessionId, landedUrl }` once the main frame has
- * finished loading and the page has been quiet for 1.5 s (an unauthenticated `/home/library`
- * finishes on www and redirects to `auth.humblebundle.com/login` about 0.7 s later, so the first
- * finished event is not the final page). A page that ends on another origin REJECTS with
- * `humble_action_open:redirected:<host>` (host only, never a path or query): a sign-in redirect
- * means the session is gone. `landedUrl` is the page that settled, on the requested origin. The
- * session closes on `humble_action_close`, after 120 s without a post, and when GameLib exits.
- *
- * `humble_action_post`: `[{ sessionId, path, headers, bodyKind, text?, parts?, referrer?, redirect? }]`.
- * Runs one in-page `fetch()` POST and resolves `{ status, body, contentType, url, redirected,
- * type }`. A non-2xx `status` (including Cloudflare's 403) is a normal outcome, not a rejection;
- * only a structural failure (bad args, no session, a script error, a timeout, exit) rejects.
- * `headers` is `[{ name, value }]`, restricted to an allowlist (accept, content-type, next-action,
- * next-router-state-tree, next-url); the browser owns Cookie, Origin, Referer, User-Agent and
- * the multipart boundary. `bodyKind` is `'multipart'` (`parts` is an ordered `[{ name, value }]`
- * appended to an in-page `FormData` in exactly that order, so a caller keeps the root part `0`
- * last) or `'text'` (`text` is the raw body, `content-type` header optional). Posts on one session
- * are serialised.
- *
- * `humble_action_close`: `[{ sessionId }]`. Resolves `Bool(existed)`; a missing session is a
- * healthy already-closed state, never an error.
- *
- * Never carries or logs the session cookie: the cookie lives in the webview's own jar and is sent
- * by the engine.
- */
-export const RUST_HUMBLE_ACTION_OPEN = 'humble_action_open' as const
-export const RUST_HUMBLE_ACTION_POST = 'humble_action_post' as const
-export const RUST_HUMBLE_ACTION_CLOSE = 'humble_action_close' as const
-
-/**
- * Single source of truth for the sidecar→Rust `rustInvoke` channel allowlist (T-28-03).
- * `requestRustInvoke()` in sidecarRpc.ts refuses to emit a frame for any channel not listed
- * here. Must be kept in sync with Rust's `dispatch_rust_channel` match arms (plan 28-02).
- */
-export const RUST_INVOKE_CHANNELS = [
-  RUST_KEYRING_GET,
-  RUST_KEYRING_SET,
-  RUST_KEYRING_DELETE,
-  RUST_KEYRING_AVAILABLE,
-  RUST_DIALOG_MESSAGE,
-  RUST_NOTIFICATION_SHOW,
-  RUST_SHELL_SHOW_ITEM_IN_FOLDER,
-  RUST_SHELL_OPEN_PATH,
-  RUST_APP_EXIT,
-  RUST_APP_RELAUNCH,
-  RUST_APP_HIDE,
-  RUST_MAIN_WINDOW_RAISE,
-  RUST_MAIN_WINDOW_HIDE,
-  RUST_STEAM_WINDOW_RAISE,
-  RUST_HUMBLE_ACTION_OPEN,
-  RUST_HUMBLE_ACTION_POST,
-  RUST_HUMBLE_ACTION_CLOSE,
-  RUST_WAKE_LOCK_START,
-  RUST_WAKE_LOCK_STOP,
-  RUST_SCAN_STEAM_API_IMPORTS,
-  RUST_SCAN_STEAM_DRM,
-  RUST_SCAN_STEAMSTUB_SECTION,
-  RUST_SCAN_PE_IMPORTED_DLLS,
-  RUST_SCAN_CONTAINED_REAL,
-  RUST_SCAN_WINEMAC_METAL_EXPORTS,
-  RUST_SAFETY_CHECK_REMOVAL,
-  RUST_SAFETY_REMOVE_TREE,
-  RUST_STEAMFILES_FIND_ACF,
-  RUST_STEAMFILES_PARSE_VALVE_MANIFEST,
-  RUST_STEAMFILES_READ_ACF,
-  RUST_STEAMFILES_READ_INSTALLSCRIPT,
-  RUST_STEAMFILES_READ_LIBRARY_FOLDERS,
-  RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY,
-  RUST_STEAMFILES_READ_RUNNING_APP_ID,
-  RUST_STEAMFILES_SCAN_ACFS,
-  RUST_STEAMFILES_SHORTCUTS_APPLY,
-  RUST_STEAMFILES_SHORTCUTS_READ,
-  RUST_STEAMPOLL_ACF_READ_UPDATE,
-  RUST_STEAMPOLL_ADOPTION_READ,
-  RUST_STEAMPOLL_ADOPTION_UNWATCH,
-  RUST_STEAMPOLL_ADOPTION_WATCH,
-  RUST_STEAMPOLL_BREADCRUMB_INSTALLED_ON_DISK,
-  RUST_STEAMPOLL_BRIDGE_FINALIZED,
-  RUST_STEAMPOLL_HOLD_DISCARD,
-  RUST_STEAMPOLL_HOLD_DRAIN,
-  RUST_STEAMPOLL_INSTALL_CANCEL_DELEGATED,
-  RUST_STEAMPOLL_INSTALL_START,
-  RUST_STEAMPOLL_INSTALL_STOP,
-  RUST_STEAMPOLL_READ_RUNNING_APP_ID,
-  RUST_STEAMPOLL_RUNNING_HOLD,
-  RUST_STEAMPOLL_RUNNING_LAST_APP_ID,
-  RUST_STEAMPOLL_RUNNING_RELEASE,
-  RUST_STEAMPOLL_RUNNING_START,
-  RUST_STEAMPOLL_RUNNING_STOP,
-  RUST_STEAMPOLL_STATUS,
-  RUST_STEAMPOLL_UNINSTALL_START,
-  RUST_STEAMPOLL_UNINSTALL_STOP,
-  RUST_STEAMLIB_INSTALL_SET,
-  RUST_STEAMLIB_APPLY_ENRICHMENT,
-  RUST_STEAMLIB_BRIDGE_FAILED,
-  RUST_STEAMLIB_SESSION_NATIVE,
-  RUST_STEAMLIB_SNAPSHOT,
-  RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
-  RUST_INFO_ANTICHEAT_INFO,
-  RUST_INFO_WIKI_GET,
-  RUST_CONNECTIVITY_STATUS,
-  RUST_CONNECTIVITY_RECHECK,
-  RUST_ENGINE_CX_RESOLVE_BIN_DIR,
-  RUST_LAUNCH_RUNNER_KILL,
-  RUST_LAUNCH_RUNNER_ABORT,
-  RUST_LAUNCH_WINE_COMMAND,
-  RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_WINDOW_RAISE,
-  RUST_LEGENDARY_LIBRARY_SNAPSHOT,
-  RUST_GOG_LIBRARY_SNAPSHOT,
-  RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_DOWNLOADS_ENQUEUE,
-  RUST_DOWNLOADS_INFO,
-  RUST_WINDOWS_SHELL_FOLDER_READ
-] as const
-
-/** Phase 63 (D-03): the scanner channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_SCAN_CHANNELS = [
-  RUST_SCAN_STEAM_API_IMPORTS,
-  RUST_SCAN_STEAM_DRM,
-  RUST_SCAN_STEAMSTUB_SECTION,
-  RUST_SCAN_PE_IMPORTED_DLLS,
-  RUST_SCAN_CONTAINED_REAL,
-  RUST_SCAN_WINEMAC_METAL_EXPORTS
-] as const
-
-export type RustScanChannel = (typeof RUST_SCAN_CHANNELS)[number]
-
-/** Phase 82 (D-07): the safety channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_SAFETY_CHANNELS = [
-  RUST_SAFETY_CHECK_REMOVAL,
-  RUST_SAFETY_REMOVE_TREE
-] as const
-
-export type RustSafetyChannel = (typeof RUST_SAFETY_CHANNELS)[number]
-
-/** Phase 75: the steamfiles channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_STEAMFILES_CHANNELS = [
-  RUST_STEAMFILES_FIND_ACF,
-  RUST_STEAMFILES_PARSE_VALVE_MANIFEST,
-  RUST_STEAMFILES_READ_ACF,
-  RUST_STEAMFILES_READ_INSTALLSCRIPT,
-  RUST_STEAMFILES_READ_LIBRARY_FOLDERS,
-  RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY,
-  RUST_STEAMFILES_READ_RUNNING_APP_ID,
-  RUST_STEAMFILES_SCAN_ACFS,
-  RUST_STEAMFILES_SHORTCUTS_APPLY,
-  RUST_STEAMFILES_SHORTCUTS_READ
-] as const
-
-export type RustSteamFilesChannel = (typeof RUST_STEAMFILES_CHANNELS)[number]
-
-/** Phase 80: the steampoll channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_STEAMPOLL_CHANNELS = [
-  RUST_STEAMPOLL_ACF_READ_UPDATE,
-  RUST_STEAMPOLL_ADOPTION_READ,
-  RUST_STEAMPOLL_ADOPTION_UNWATCH,
-  RUST_STEAMPOLL_ADOPTION_WATCH,
-  RUST_STEAMPOLL_BREADCRUMB_INSTALLED_ON_DISK,
-  RUST_STEAMPOLL_BRIDGE_FINALIZED,
-  RUST_STEAMPOLL_HOLD_DISCARD,
-  RUST_STEAMPOLL_HOLD_DRAIN,
-  RUST_STEAMPOLL_INSTALL_CANCEL_DELEGATED,
-  RUST_STEAMPOLL_INSTALL_START,
-  RUST_STEAMPOLL_INSTALL_STOP,
-  RUST_STEAMPOLL_READ_RUNNING_APP_ID,
-  RUST_STEAMPOLL_RUNNING_HOLD,
-  RUST_STEAMPOLL_RUNNING_LAST_APP_ID,
-  RUST_STEAMPOLL_RUNNING_RELEASE,
-  RUST_STEAMPOLL_RUNNING_START,
-  RUST_STEAMPOLL_RUNNING_STOP,
-  RUST_STEAMPOLL_STATUS,
-  RUST_STEAMPOLL_UNINSTALL_START,
-  RUST_STEAMPOLL_UNINSTALL_STOP
-] as const
-
-export type RustSteamPollChannel = (typeof RUST_STEAMPOLL_CHANNELS)[number]
-
-/** Phase 89: the Steam library owner channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_STEAMLIB_CHANNELS = [
-  RUST_STEAMLIB_APPLY_ENRICHMENT,
-  RUST_STEAMLIB_BRIDGE_FAILED,
-  RUST_STEAMLIB_INSTALL_SET,
-  RUST_STEAMLIB_SESSION_NATIVE,
-  RUST_STEAMLIB_SNAPSHOT
-] as const
-
-export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]
-
-/** Phase 90: the Steam services channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_STEAMSVC_CHANNELS = [RUST_STEAMSVC_NOTE_AUTH_TRIGGER] as const
-
-/** Phase 86: the Rust leaf information channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_INFO_CHANNELS = [
-  RUST_INFO_ANTICHEAT_INFO,
-  RUST_INFO_WIKI_GET
-] as const
-
-/** The set of channel names `requestRustInvoke()` is allowed to target. */
-export type RustInvokeChannel = (typeof RUST_INVOKE_CHANNELS)[number]
-
-/**
- * Marker prefixed to the `error` of any invoke response rejected solely because the channel
- * has no handler registered in the sidecar — i.e. one of the ~217 endpoints this phase
- * deliberately leaves unported (see SEAM.md § Deferred), NOT a malfunction.
- *
- * This distinction is load-bearing for the renderer. Much of the existing frontend invokes
- * channels at module scope with an uncaught `.then()` (e.g.
- * `frontend/state/UploadedLogFiles.ts` → `getUploadedLogFiles()`), which under Electron can
- * never reject because every handler exists. Against the skeleton sidecar those same calls
- * reject and surface as unhandled rejections at boot. Without this marker the renderer
- * cannot tell them apart from a genuine bootstrap failure, and the on-page error surface
- * hijacks the whole page for what is really an expected, documented seam gap.
- *
- * Rejection semantics are deliberately preserved (the promise still rejects, honestly) —
- * this only classifies the reason.
+ * Rejection semantics are deliberately preserved (the promise still rejects): this only
+ * classifies the reason.
  */
 export const UNPORTED_CHANNEL_MARKER = '[GAMELIB_UNPORTED_CHANNEL]' as const
 
@@ -1136,10 +81,9 @@ export const IPC_INVALID_ARGS = 'IPC_INVALID_ARGS' as const
 
 /**
  * Marker prefixed to the `error` of an invoke response rejected because its args failed the
- * channel's schema at the sidecar boundary (Phase 67, D-08/D-11). The error stays a plain
- * string because the Rust reader takes `error` with `as_str()`; the typed part is a JSON tail
- * after the marker. The tail carries the channel, sanitised issue paths and issue codes ONLY,
- * never argument values, issue messages or unrecognized key names (D-10).
+ * channel's decoder (Phase 67, D-08/D-11). The error stays a plain string; the typed part is a
+ * JSON tail after the marker. The tail carries the channel, sanitised issue paths and issue codes
+ * ONLY, never argument values, issue messages or unrecognized key names (D-10).
  *
  * Pure and zod-free: the preload value-imports this file, and D-04 keeps zod out of the
  * renderer.
@@ -1148,8 +92,8 @@ export const IPC_INVALID_ARGS_MARKER = '[GAMELIB_IPC_INVALID_ARGS]' as const
 
 /**
  * Marker prefixed to the error the Rust relay returns when the renderer names a channel that is
- * not on the generated renderer allow-list (Phase 67, D-14). Rejected before anything crosses
- * the pipe. Mirrored as a literal in `src/frontend/bootErrorSurface.ts` (zero-import module).
+ * not on the generated renderer allow-list (Phase 67, D-14). Mirrored as a literal in
+ * `src/frontend/bootErrorSurface.ts` (zero-import module).
  */
 export const IPC_INVALID_CHANNEL_MARKER =
   '[GAMELIB_IPC_INVALID_CHANNEL]' as const
@@ -1200,17 +144,9 @@ export function parseIpcInvalidArgsError(
 }
 
 /**
- * Tauri event name the Rust shell emits to the webview for every SidecarNotification it reads
- * from the sidecar's stdout. The renderer bridge (27-03) subscribes via Tauri `listen` and
- * dispatches to the per-channel listeners registered through `frontendListenerSlot`.
- */
-export const FRONTEND_MESSAGE_EVENT = 'frontend_message' as const
-
-/**
- * Store channel constants (Phase 29 Plan 03, D-12) — generalizes the sidecar store beyond
- * the two skeleton stores (`configStore`/`steamConfigStore`). These are wire-protocol
- * literals; changing any value below is a breaking change to whichever side (renderer or
- * sidecar) is not updated in lockstep.
+ * Store channel constants (Phase 29 Plan 03, D-12). These are wire-protocol literals; changing
+ * any value below is a breaking change to whichever side (renderer or shell) is not updated in
+ * lockstep.
  */
 
 /**
@@ -1218,8 +154,7 @@ export const FRONTEND_MESSAGE_EVENT = 'frontend_message' as const
  * by `tauriTransport.ts`'s `snapshotSet()` (`send('storeSet', [storeName, key, value])`) —
  * this constant must match that literal exactly, or the renderer's existing writes silently
  * orphan. Since Phase 85 (85-17) it is a NATIVE channel (`nativeChannels.json`, slice `store`):
- * the Rust shell checks the policy and applies it through `StoreHost`. The sidecar has no handler
- * of its own (its shell-only fallback was deleted in 85-21, D-03).
+ * the Rust shell checks the policy and applies it through `StoreHost`.
  */
 export const STORE_SET_CHANNEL = 'storeSet' as const
 
@@ -1264,10 +199,8 @@ export const STORE_REV_KEY = '@rev' as const
 
 /**
  * `frontendMessage` push channel (D-06) carrying a single `StoreChangedPayload` argument,
- * so the renderer's local snapshot cache can be kept in sync when a store value changes on
- * the sidecar side without the renderer having written it itself. `pushFrontendMessage(channel,
- * ...args)` and `main.rs`'s reader are already generic over the channel name (see
- * `SidecarNotification` above), so wiring this channel requires ZERO Rust changes.
+ * so the renderer's local snapshot cache can be kept in sync when a store value changes in the
+ * shell without the renderer having written it itself.
  */
 export const STORE_CHANGED_CHANNEL = 'storeChanged' as const
 
@@ -1303,8 +236,59 @@ export interface StoreChangedPayload {
    * The store's change count after this change. Present when Rust owns the store (Phase 85, 85-17):
    * the shell emits every push in rev order and the boot snapshot (`STORE_REV_KEY`) and the lazy
    * fetch (`{ values, rev }`) carry the rev they were read at, so the renderer drops a push that is
-   * not newer than what it already holds. Absent on a push the sidecar makes itself (a store no
-   * Rust-owned file backs). Revs can skip: a change to a field the renderer may not read is never pushed.
+   * not newer than what it already holds. Absent on a push for a store no Rust-owned file backs.
+   * Revs can skip: a change to a field the renderer may not read is never pushed.
    */
   rev?: number
 }
+
+/** Which game log a game target names. Moved here from `backend/logger/paths.ts`. */
+export type GameLogType =
+  | 'launch'
+  | 'install'
+  | 'import'
+  | 'repair'
+  | 'update'
+  | 'setup'
+
+/** A typed log target: never a path, the shell resolves the file. */
+export type LogFrameTarget =
+  | { kind: 'general' }
+  | { kind: 'gogRedist' }
+  | { kind: 'runner'; runner: string }
+  | { kind: 'game'; appName: string; runner: string; type: GameLogType }
+
+/**
+ * One entry: a structured line (formatted from `ts` epoch milliseconds and `tz` minutes east of
+ * UTC taken at call time) or a raw chunk of child output (written as is).
+ */
+export type LogFrameEntry =
+  | {
+      line: {
+        ts: number
+        tz: number
+        level: 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR'
+        prefix: string
+        msg: string
+      }
+    }
+  | { raw: string }
+
+/** The entries one writer sent for one target; `rotate` is true on a non-general writer's first. */
+export interface LogFrameBatch {
+  target: LogFrameTarget
+  rotate: boolean
+  entries: LogFrameEntry[]
+}
+
+/** The `kind:"log"` frame the TypeScript logger's forwarder writes. */
+export interface LogFrame {
+  kind: typeof LOG_FRAME_KIND
+  batch: LogFrameBatch[]
+}
+
+/**
+ * Frame `kind` of the TypeScript logger's log frames (Phase 84, FND-05): a batch of log entries.
+ * The shared vectors are `src/common/__fixtures__/logFrameVectors.json`.
+ */
+export const LOG_FRAME_KIND = 'log' as const

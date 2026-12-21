@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   displayedTrayIconVariant,
   isTrayIconVariant,
   migrateTrayIconVariant,
-  trayIconVariantOptions
+  trayIconVariantOptions,
+  TRAY_ICON_VARIANTS
 } from '../trayIconVariant'
 
 describe('quick 260930-lyk: migrateTrayIconVariant', () => {
@@ -70,5 +73,21 @@ describe('quick 260930-lyk: trayIconVariantOptions / displayedTrayIconVariant', 
     expect(displayedTrayIconVariant('auto', 'linux')).toBe('light')
     expect(displayedTrayIconVariant('dark', 'linux')).toBe('dark')
     expect(displayedTrayIconVariant('auto', 'win32')).toBe('auto')
+  })
+})
+
+describe('the tray_set_icon argument fixture the Rust tray test reads', () => {
+  it('holds one {variant} object per tray variant', () => {
+    const fixture = JSON.parse(
+      readFileSync(
+        join(__dirname, '../../../meta/fixtures/tray-set-icon-wire-args.json'),
+        'utf8'
+      )
+    ) as { tray_set_icon: unknown }
+    expect(fixture.tray_set_icon).toEqual(
+      Object.fromEntries(
+        TRAY_ICON_VARIANTS.map((variant) => [variant, [{ variant }]])
+      )
+    )
   })
 })

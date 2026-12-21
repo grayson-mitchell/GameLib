@@ -225,33 +225,6 @@ mod tests {
         );
     }
 
-    /// B/IN-01: a `{:?}` on a secret-bearing args struct must never print the secret (T-28-04). The Steam
-    /// token-bearing channels are retired (P-11, 90-19; the `steamsvc_*` Args carry no token), so the keyring set
-    /// args are the one secret-bearing struct left in the contract.
-    #[test]
-    fn secret_bearing_args_debug_redacts_the_secret() {
-        use serde_json::json;
-        const SECRET: &str = "S3CRET-must-not-print";
-        let dump = format!(
-            "{:?}",
-            KeyringSetArgs::from_args(&[json!(SECRET), json!("slot-a")]).unwrap()
-        );
-        assert!(!dump.contains(SECRET), "secret printed: {dump}");
-        assert!(dump.contains("<redacted>"), "{dump}");
-        // Non-secret fields still print, so the Debug stays useful.
-        assert!(dump.contains("slot-a"), "{dump}");
-    }
-
-    /// P-11: no steamcm channel's args carry a Steam refresh token.
-    #[test]
-    fn no_steamcm_args_struct_carries_a_refresh_token() {
-        let contract = include_str!("ipc_contract.rs");
-        assert!(
-            !contract.contains("refresh_token"),
-            "an args struct in the generated contract names a refresh token"
-        );
-    }
-
     fn host_with(
         open_bound: Duration,
         opener: impl Fn(&'static str) -> Result<(), String> + Send + Sync + 'static,

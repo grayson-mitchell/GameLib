@@ -124,14 +124,14 @@ mod engine_log;
 mod files_native;
 mod frontend_ready_native;
 // 98.3-08: the game page's control channels (`repair`), over `gamelib_app::repair`.
-mod game_control_native;
-mod game_native;
 mod downloads_dispatch;
 mod downloads_host;
 mod downloads_launch_gate;
 mod downloads_native;
 mod downloads_runners;
 mod downloads_steam;
+mod game_control_native;
+mod game_native;
 mod gog_dispatch;
 mod gog_native;
 mod humble_action_transport;
@@ -2571,7 +2571,8 @@ mod tests {
         let stacked = "fn a() {}\n#[cfg(windows)]\n#[allow(dead_code)]\n#[cfg(test)]\nmod w {\n}\nfn b() {}\n";
         assert_eq!(cut_test_modules(stacked), "fn a() {}\nfn b() {}\n");
         let non_test = "#[cfg(windows)]\nmod win {\n}\nfn a() {}\n";
-        let visible = "fn a() {}\n#[cfg(test)]\npub(crate) mod tests {\n    fn t() {}\n}\nfn b() {}\n";
+        let visible =
+            "fn a() {}\n#[cfg(test)]\npub(crate) mod tests {\n    fn t() {}\n}\nfn b() {}\n";
         assert_eq!(cut_test_modules(visible), "fn a() {}\nfn b() {}\n");
         assert_eq!(cut_test_modules(non_test), non_test);
         assert!(!shell_production_source().contains("mod terminate_reply_tests"));
@@ -3245,65 +3246,6 @@ mod tests {
                 "slot {other:?} must be refused"
             );
         }
-    }
-
-    // ---- keyring slot argument (34.4.1 gap cycle plan 11, D-GAP-01; now the generated Args) ----
-    //
-    // Separate concern from keyring_account: this is the ONE deliberate default (absent slot
-    // arg -> steam-refresh-token), which is what keeps every pre-slot caller's frame valid.
-
-    #[test]
-    fn keyring_slot_defaults_to_steam_refresh_token_when_absent() {
-        // Absent is the shipping shape.
-        let a = KeyringGetArgs::from_args(&[]).unwrap();
-        assert_eq!(
-            a.slot.as_deref().unwrap_or(KEYRING_DEFAULT_SLOT),
-            "steam-refresh-token"
-        );
-    }
-
-    #[test]
-    fn keyring_slot_null_reads_as_the_default_slot() {
-        // JSON turns a positional `undefined` into `null`; it must read as absent, not
-        // `keyring:bad-args` (67 review WR-05).
-        let a = KeyringGetArgs::from_args(&[json!(null)]).unwrap();
-        assert_eq!(a.slot, None);
-        assert_eq!(
-            a.slot.as_deref().unwrap_or(KEYRING_DEFAULT_SLOT),
-            "steam-refresh-token"
-        );
-        let set = KeyringSetArgs::from_args(&[json!("a-secret"), json!(null)]).unwrap();
-        assert_eq!(set.slot, None);
-    }
-
-    #[test]
-    fn keyring_slot_non_string_is_bad_args_with_the_pinned_string() {
-        assert_eq!(
-            KeyringGetArgs::from_args(&[json!(1)]).unwrap_err(),
-            "keyring:bad-args"
-        );
-        assert_eq!(
-            KeyringSetArgs::from_args(&[json!(1)]).unwrap_err(),
-            "keyring:bad-args"
-        );
-        assert_eq!(
-            KeyringSetArgs::from_args(&[json!("a-secret"), json!(2)]).unwrap_err(),
-            "keyring:bad-args"
-        );
-    }
-
-    #[test]
-    fn keyring_slot_reads_a_present_string_slot_at_the_given_position() {
-        assert_eq!(
-            KeyringGetArgs::from_args(&[json!("humble-session")])
-                .unwrap()
-                .slot
-                .as_deref(),
-            Some("humble-session")
-        );
-        let set = KeyringSetArgs::from_args(&[json!("a-secret"), json!("humble-csrf")]).unwrap();
-        assert_eq!(set.secret, "a-secret");
-        assert_eq!(set.slot.as_deref(), Some("humble-csrf"));
     }
 
     // ---- keyring_available's non-prompting reachability probe (quick-260905-l8g) ----

@@ -1467,43 +1467,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn steaminstall_dispatch_channels_are_the_ts_channels_and_name_crate_ops() {
-        let mut generated: Vec<&str> = RustInvokeChannel::ALL
-            .iter()
-            .map(|c| c.as_str())
-            .filter(|name| name.starts_with("steaminstall_"))
-            .collect();
-        generated.sort_unstable();
-        // 96.4-06: a channel may be retired while its op stays for Rust's in-process callers, so the generated
-        // channels are a subset of the crate's ops, not equal to them.
-        assert!(
-            generated
-                .iter()
-                .all(|name| gamelib_steaminstall::ops::OPS.contains(name)),
-            "a generated steaminstall channel names no crate op"
-        );
+    fn steaminstall_dispatch_handlers_name_crate_ops() {
         // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify
         // channels (bridge_update_context, estimate_update, download_depots, verify, read_acf_installed_depots)
         // retired; the bridge crate calls their library functions in process.
         assert_eq!(gamelib_steaminstall::ops::OPS.len(), 17);
-        // The TS constants, read from the source (`sanitize_installdir` is not a channel: the TS keeps a pure twin).
-        let ts = include_str!("../../src/common/types/sidecarTransport.ts");
-        let mut declared: Vec<&str> = ts
-            .split('\'')
-            .filter(|word| {
-                word.starts_with("steaminstall_")
-                    && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-            })
-            .collect();
-        declared.sort_unstable();
-        declared.dedup();
-        assert_eq!(declared, generated);
-        // 98.3-15: the last two (`steaminstall_cancel`, `steaminstall_validate`) are retired; the shell calls both in process.
-        assert!(generated.is_empty(), "{generated:?}");
-        let names: Vec<&str> = every_channel().iter().map(|(n, _, _)| *n).collect();
-        assert!(names
+        assert!(every_channel()
             .iter()
-            .all(|name| gamelib_steaminstall::ops::OPS.contains(name)));
+            .all(|(name, _, _)| gamelib_steaminstall::ops::OPS.contains(name)));
     }
 
     #[test]

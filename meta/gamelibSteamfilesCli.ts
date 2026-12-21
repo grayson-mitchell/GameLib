@@ -23,7 +23,19 @@ import type {
   SteamFilesArgsFor,
   SteamFilesResultFor
 } from '../src/backend/storeManagers/steam/localFiles/steamFilesTypes'
-import type { RustSteamFilesChannel } from '../src/common/types/sidecarTransport'
+
+/** The `gamelib-steamfiles` ops this driver types; `SteamFilesArgsFor` holds each one's args. */
+type SteamfilesCliOp =
+  | 'steamfiles_find_acf'
+  | 'steamfiles_parse_valve_manifest'
+  | 'steamfiles_read_acf'
+  | 'steamfiles_read_installscript'
+  | 'steamfiles_read_library_folders'
+  | 'steamfiles_read_localconfig_beta_key'
+  | 'steamfiles_read_running_app_id'
+  | 'steamfiles_scan_acfs'
+  | 'steamfiles_shortcuts_apply'
+  | 'steamfiles_shortcuts_read'
 
 const STEAMFILES_CLI_BUILD_COMMAND =
   'cargo build -p gamelib-steamfiles-cli --manifest-path src-tauri/Cargo.toml'
@@ -76,7 +88,7 @@ export function parseSteamfilesCliResult(
   }
 }
 
-export function runSteamfilesCliSync<Op extends RustSteamFilesChannel>(
+export function runSteamfilesCliSync<Op extends SteamfilesCliOp>(
   op: Op,
   args: SteamFilesArgsFor<Op>
 ): SteamFilesResultFor<Op> {
