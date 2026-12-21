@@ -14,7 +14,7 @@
 //! sidecar's mirror, so each file has one writer.
 //!
 //! D-20 seams: the context also carries the crate's [`HumbleUi`] ([`ShellHumbleUi`]: the OS notification
-//! through `notification_show::show_notification` and a `kind: "send"` frame to the sidecar through
+//! through `notification_show::show_notification` and a `send` frame through
 //! `engine_dispatch::send_frame_to_sidecar`, the same delivery paths the engine uses) and the i18n
 //! [`Catalog`], loaded once at install from the bundled `locales` folder in the user's language.
 //!
@@ -85,14 +85,13 @@ impl HumbleLog for ShellHumbleLog {
 type NotifySink = Box<dyn Fn(&str, &str) + Send + Sync>;
 type SidecarSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
 
-/// The shell's [`HumbleUi`] (D-20): what a Humble op says to the operator and to the sidecar.
+/// The shell's [`HumbleUi`] (D-20): what a Humble op says to the operator and to the sign-in owner.
 ///
 /// - `notify` is the OS notification through `notification_show::show_notification`, the one delivery
 ///   path `Notification.show()`, the steampoll host and the engine share, with the title and body
 ///   unchanged.
-/// - `send_to_sidecar` is a `kind: "send"` frame written to the sidecar's stdin
-///   (`engine_dispatch::send_frame_to_sidecar`); with no sidecar (not yet spawned, or gone) it is
-///   dropped, as `sidecar_send` treats a dead pipe.
+/// - `send_to_sidecar` hands a `send` frame to `engine_dispatch::send_frame_to_sidecar`: the sign-in
+///   owner observes it, or it is dropped.
 ///
 /// Nothing here logs a title, a body or an argument (a title can carry a game name).
 pub(crate) struct ShellHumbleUi {

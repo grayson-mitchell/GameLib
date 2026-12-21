@@ -156,7 +156,6 @@ url = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 tauri-plugin-updater = "2"
-tauri-plugin-shell = "2"
 tauri-plugin-clipboard-manager = "2"
 # Phase 35 plan 07 (D-07, REQ-35-05/REQ-35-16): registers `gamelib://` with the OS, replacing
 # `src/backend/main.ts:501-507`'s `protocol.handle('gamelib', ...)` +
@@ -393,18 +392,13 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
     "UNError",
 ] }
 
-# Quick task 260907-juv (Layer B): the sidecar's process-group reap on quit
-# (`SidecarState::shutdown_child()` in `src/main.rs`) needs `libc::kill(-pgid, sig)` to signal
-# the sidecar's whole process group rather than the lone sidecar pid -- `std::process::Child`
-# exposes no group-signal API of its own. ALREADY resolved in this workspace's tree at this
-# exact version (a transitive dependency of `dispatch2`'s own default features, see that
-# crate's comment above, and of several other dependencies) -- this line only declares what
-# `src/main.rs` directly calls, same "declare what your own code directly needs, even if
-# already present" discipline the `dispatch2`/`objc2-core-foundation` comments above
-# established. `git diff --exit-code Cargo.lock` stays 0: no new crate enters the tree.
-# `target.'cfg(unix)'` (not macOS-only): the process-group reap applies to every unix target
-# this shell builds for (macOS AND Linux) -- only Windows gets the `#[cfg(not(unix))]`
-# degraded arm in `shutdown_child()` that keeps the pre-existing `child.kill()`.
+# Quick task 260907-juv (Layer B): direct `libc` calls on unix (the single-instance lock, among
+# others). ALREADY resolved in this workspace's tree at this exact version (a transitive dependency
+# of `dispatch2`'s own default features, see that crate's comment above, and of several other
+# dependencies) -- this line only declares what `src/` directly calls, same "declare what your own
+# code directly needs, even if already present" discipline the `dispatch2`/`objc2-core-foundation`
+# comments above established. `target.'cfg(unix)'` (not macOS-only): it applies to every unix
+# target this shell builds for (macOS AND Linux).
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.186"
 

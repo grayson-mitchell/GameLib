@@ -1767,17 +1767,14 @@ pub(crate) mod tests {
         assert!(gog_ctx().is_none());
     }
 
-    /// The UI behind the mirror must be a real `send_to_sidecar`, because a headless context only bumps `rev`: the shell's UI writes the
-    /// sidecar's stdin, and the reader thread calls the READY resend. A test cannot spawn the sidecar, so the call sites are pinned in
-    /// the source.
+    /// The UI behind the mirror must be a real `send_to_sidecar`, because a headless context only bumps `rev`. A test cannot run
+    /// `run_setup`, so the call sites are pinned in the source.
     #[test]
-    fn gog_dispatch_the_ready_line_resends_and_run_setup_installs_the_context() {
-        let sidecar = include_str!("sidecar.rs");
-        assert!(sidecar.contains("crate::gog_dispatch::on_sidecar_ready_gog();"));
+    fn gog_dispatch_run_setup_installs_the_context_over_the_real_sink() {
         let main = include_str!("main.rs");
         assert!(main.contains("gog_dispatch::install(app.handle());"));
         let engine = include_str!("engine_dispatch.rs");
-        // The sink takes the Epic 32-bit verdict in process (98.3-11) and writes every other frame to the sidecar.
+        // The sink takes the Epic 32-bit verdict in process (98.3-11) and hands every other frame to the sign-in owner's tap.
         assert!(engine.contains("if !legendary_dispatch::route_verdict_frame(channel, &args) {"));
         assert!(engine.contains("send_frame_to_sidecar(channel, args);"));
         let production = production_source();

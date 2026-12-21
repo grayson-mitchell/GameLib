@@ -566,7 +566,7 @@ impl VerdictSource for SteamSource {
 // The owner
 // ---------------------------------------------------------------------------------------------------------------------
 
-/// Whether the frame that was tapped still goes on to the sidecar.
+/// Whether the owner leaves a tapped frame unconsumed. An unconsumed frame is dropped (98.5-01).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Forward {
     Yes,
@@ -581,7 +581,7 @@ enum Change {
     Verdict(SignInProbeOutcome),
 }
 
-/// The store a tapped channel belongs to, and whether the frame still goes on to the sidecar (active or not, 92.3 WR-01).
+/// The store a tapped channel belongs to, and whether the owner consumes the frame (active or not, 92.3 WR-01).
 fn tapped(channel: &str) -> Option<(SignInStore, Forward)> {
     match channel {
         "gogSignInChanged" => Some((SignInStore::Gog, Forward::No)),
@@ -843,9 +843,9 @@ pub(crate) fn observe_connectivity(status: &str) {
     }
 }
 
-/// The tap `engine_dispatch::send_frame_to_sidecar` calls before it forwards a frame. Answers whether the frame still goes to the
-/// sidecar. With no owner yet, as with an inactive one, nothing is recorded and the GOG, Amazon and Humble frames are consumed all
-/// the same (the sidecar has no consumer for them, Steam's included since 98.3-14); every other frame goes on.
+/// The tap `engine_dispatch::send_frame_to_sidecar` hands every frame to. Answers whether the owner left the frame unconsumed, and
+/// an unconsumed frame is dropped. With no owner yet, as with an inactive one, nothing is recorded and the GOG, Amazon, Humble and
+/// Steam frames are consumed all the same.
 pub(crate) fn observe_frame(channel: &str, args: &[Value]) -> Forward {
     match SIGNIN.get() {
         Some(owner) => owner.observe(channel, args),
@@ -1738,20 +1738,13 @@ pub(crate) mod tests {
     }
 
     /// The owner is switched on from one place only: `run_setup` (`main.rs`) calls `signin_dispatch::activate` once, after the
-    /// connectivity owner starts and before the sidecar is spawned (98.4-11), so it no longer waits for the sidecar's READY line;
-    /// no other shell file calls it. The tap is called from the one place every frame passes, and the connectivity hand-off from
-    /// the one place the shell forwards the sidecar's frontend messages.
+    /// connectivity owner starts (98.4-11); no other shell file calls it. The tap is called from the one place every frame passes,
+    /// and the connectivity hand-off from the connectivity owner.
     #[test]
     fn signin_dispatch_run_setup_activates_the_owner_after_connectivity() {
         let here = include_str!("signin_dispatch.rs");
         assert!(here.contains("pub(crate) fn activate()"));
         let needle = ["signin_dispatch", "::activate"].concat();
-        let sidecar = include_str!("sidecar.rs");
-        assert_eq!(
-            sidecar.matches(&needle).count(),
-            0,
-            "the READY arm no longer activates"
-        );
         let main = include_str!("main.rs");
         assert_eq!(main.matches(&needle).count(), 1);
         let activate = main
@@ -1763,14 +1756,13 @@ pub(crate) mod tests {
         let boot_jobs = main
             .find(&["boot_native", "::start("].concat())
             .expect("the boot jobs");
-        let spawn = main.find("spawn_sidecar_state(app").expect("spawn");
         assert!(
-            connectivity < activate && activate < spawn,
-            "activation is after the connectivity owner and before the sidecar spawn"
+            connectivity < activate,
+            "activation is after the connectivity owner"
         );
         assert!(
-            connectivity < boot_jobs && boot_jobs < spawn,
-            "the boot jobs start after the connectivity owner and before the sidecar spawn"
+            connectivity < boot_jobs,
+            "the boot jobs start after the connectivity owner"
         );
         for (name, source) in [
             ("engine_dispatch.rs", include_str!("engine_dispatch.rs")),
@@ -1784,9 +1776,8 @@ pub(crate) mod tests {
         let engine = include_str!("engine_dispatch.rs");
         let tap = ["signin_dispatch", "::observe_frame"].concat();
         assert!(engine.contains(&tap));
-        // Phase 98 plan 09: the connectivity owner calls it, once; the sidecar's `connectivity-changed` sniff is gone.
+        // Phase 98 plan 09: the connectivity owner calls it, once.
         let connectivity = ["signin_dispatch", "::observe_connectivity"].concat();
-        assert_eq!(sidecar.matches(&connectivity).count(), 0);
         assert_eq!(
             include_str!("connectivity_native.rs")
                 .matches(&connectivity)

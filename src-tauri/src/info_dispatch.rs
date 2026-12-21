@@ -160,8 +160,7 @@ fn itad_key_source_word(env: &Option<String>, baked: &Option<String>) -> &'stati
 /// `[bootstrap]` line found the binary under `build/`. The D-41 dev check ran under `pnpm tauri:dev`, where
 /// both say `public`.
 pub(crate) fn bundled_public_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
-    // The same build-profile gate as `sidecar::use_dev_sidecar`: a release build spawns the SEA sidecar,
-    // whose `isPackagedSidecar()` is true, so its `assetDir` is `build`.
+    // The build profile picks the folder: a release build's assets are under `build`, a dev run's under `public`.
     let packaged = !cfg!(debug_assertions);
     let root = if packaged {
         resolve_packaged_app_root(app)
@@ -183,7 +182,7 @@ fn asset_dir(packaged: bool) -> &'static str {
 }
 
 /// `<root>/<asset_dir>`, or `None` for an empty root (what `app_root_env_value` yields when the root
-/// cannot be resolved, which the sidecar treats as unset).
+/// cannot be resolved).
 fn public_dir_under(root: &str, packaged: bool) -> Option<std::path::PathBuf> {
     if root.is_empty() {
         None

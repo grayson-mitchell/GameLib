@@ -3,7 +3,8 @@
 //!
 //! The decisions are `gamelib_app::connectivity::Monitor` (pure, pinned to goldens recorded from the TypeScript monitor). This file is
 //! the courier the sidecar's `online_monitor.ts` used to be: it feeds the machine its events, runs every effect it asks for, and pushes
-//! each change to the renderer and, as a `connectivityMirror` frame, to the sidecar's read-only mirror.
+//! each change to the renderer. The `connectivityMirror` frame it also raises has no reader since 98.5-01: it is observed by the
+//! sign-in owner's tap and dropped.
 //!
 //! **Rust shutdown contract.** Each probe round is one task holding a `gamelib_core::shutdown::global()` `Registrant` for exactly as long
 //! as it is in flight; every task (round, countdown tick) watches `global().token()`, so exit never waits on a probe. Each request is
@@ -68,7 +69,7 @@ const WATCH_REASON: &str = "periodic watch";
 pub(crate) trait Sinks: Send + Sync + 'static {
     /// One push to the renderer.
     fn emit_renderer(&self, channel: &str, args: Vec<Value>);
-    /// One one-way frame to the sidecar.
+    /// One one-way frame: observed by the sign-in owner or dropped.
     fn send_sidecar(&self, channel: &str, args: Vec<Value>);
     /// The status moved: the sign-in owner, the engine's online flag and its download-queue and GOG edges.
     fn status_changed(&self, status: ConnectivityStatus);

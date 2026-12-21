@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(target_os = "linux")]
+use std::process::Child;
 
 // ---- Wake lock (Phase 35 Plan 08, D-08, REQ-35-06) ----
 //

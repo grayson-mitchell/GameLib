@@ -106,9 +106,6 @@ pub(crate) fn rpc_app_exit(app: &AppHandle) -> Result<Value, String> {
         shell_eprintln!("[shell] app_exit: suppressed -- a relaunch is already in flight");
         return Ok(Value::Null);
     }
-    if let Some(state) = app.try_state::<Arc<SidecarState>>() {
-        state.begin_shutdown();
-    }
     app.exit(0);
     Ok(Value::Null)
 }
@@ -140,9 +137,6 @@ pub(crate) fn rpc_app_exit(app: &AppHandle) -> Result<Value, String> {
 // every existing app.exit() call in this codebase already depends on; the live-gate item above
 // is where that residual closes empirically.
 pub(crate) fn rpc_app_relaunch(app: &AppHandle) -> Result<Value, String> {
-    if let Some(state) = app.try_state::<Arc<SidecarState>>() {
-        state.begin_shutdown();
-    }
     app.restart();
 }
 
@@ -248,10 +242,9 @@ mod tests {
         assert!(!exit_suppressed(relaunch_latch()));
     }
 
-    /// `rpc_app_exit` needs an `AppHandle`, so the guard is pinned in the source: the latch is read before the sidecar is told to begin
-    /// its shutdown and before the app is asked to exit.
+    /// `rpc_app_exit` needs an `AppHandle`, so the guard is pinned in the source: the latch is read before the app is asked to exit.
     #[test]
-    fn rpc_app_exit_reads_the_latch_before_it_begins_the_shutdown_or_exits() {
+    fn rpc_app_exit_reads_the_latch_before_it_exits() {
         let source = include_str!("app_lifecycle.rs");
         let body_start = source
             .find("pub(crate) fn rpc_app_exit(")
@@ -260,12 +253,8 @@ mod tests {
         let guard = body
             .find("exit_suppressed(relaunch_latch())")
             .expect("the guard");
-        let shutdown = body.find("begin_shutdown()").expect("begin_shutdown");
         let exit = body.find(&["app.exit", "(0)"].concat()).expect("the exit");
-        assert!(
-            guard < shutdown && shutdown < exit,
-            "{guard} {shutdown} {exit}"
-        );
+        assert!(guard < exit, "{guard} {exit}");
     }
 
     #[test]

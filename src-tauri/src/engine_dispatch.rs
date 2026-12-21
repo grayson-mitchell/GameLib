@@ -96,8 +96,7 @@ type SidecarSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
 ///   Raising a hidden window for the dialog is the caller's (`raise_main_window`), not this method's.
 /// - `raise_main_window` is `app_lifecycle::rpc_main_window_raise`, the function the
 ///   `RUST_MAIN_WINDOW_RAISE` arm calls.
-/// - `send_to_sidecar` is a `kind: "send"` frame written to the sidecar's stdin; with no sidecar (not
-///   yet spawned, or gone) it is dropped, as `sidecar_send` treats a dead pipe.
+/// - `send_to_sidecar` frames are observed by the sign-in owner or dropped ([`send_frame_to_sidecar`]).
 ///
 /// Nothing here logs a title, a body or an argument (a title can carry a game name and a body a path).
 pub(crate) struct ShellEngineUi {
@@ -124,7 +123,7 @@ impl ShellEngineUi {
             raise: Box::new(move || {
                 let _ = app_lifecycle::rpc_main_window_raise(&raise_app);
             }),
-            // 98.3-11: the Epic 32-bit verdict is taken in process; every other frame goes to the sidecar.
+            // 98.3-11: the Epic 32-bit verdict is taken in process; every other frame is observed by the sign-in owner or dropped.
             sidecar: Box::new(|channel, args| {
                 if !legendary_dispatch::route_verdict_frame(channel, &args) {
                     send_frame_to_sidecar(channel, args);
@@ -191,24 +190,11 @@ impl EngineUi for ShellEngineUi {
     }
 }
 
-/// Writes one `kind: "send"` frame to the sidecar, if there is one. A dead pipe is the sidecar being
-/// gone, which its EOF handling owns, so the failure is not reported here.
+/// The frame seam every sign-in and engine `send` frame passes. The sign-in owner's tap observes it
+/// (92.3-08): it consumes the sign-in frames it owns. Nothing else receives a frame (98.5-01), so
+/// whatever the owner does not take is dropped.
 pub(crate) fn send_frame_to_sidecar(channel: &str, args: Vec<Value>) {
-    // 92.3-08: every sign-in frame passes the sign-in owner's tap first. It consumes the GOG, Amazon and Humble frames here, before
-    // READY as after (92.3 WR-01: the sidecar has no consumer for them), and Steam's since 98.3-14, and forwards every other frame.
-    if signin_dispatch::observe_frame(channel, &args) == signin_dispatch::Forward::No {
-        return;
-    }
-    let Some(state) = store_dispatch::sidecar_state() else {
-        return;
-    };
-    let frame = SidecarRpcRequest {
-        id: state.next_id(),
-        kind: "send",
-        channel: channel.to_string(),
-        args,
-    };
-    let _ = state.write_frame(&frame);
+    let _ = signin_dispatch::observe_frame(channel, &args);
 }
 
 /// Where [`ShellDxvk`] looks the wine context up, each call.

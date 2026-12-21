@@ -3293,37 +3293,6 @@ mod tests {
         assert_eq!(collect(&done_rx, 1), ["after"]);
     }
 
-    #[test]
-    fn a_native_queue_and_the_sidecar_send_queue_each_keep_their_own_order() {
-        // No order across the two queues is asserted (D-02): each only preserves its own.
-        let (native_tx, native_rx) = mpsc_channel::<String>();
-        let native = spawn_slice_worker("interleave-test", Shutdown::new(), move |job| {
-            let _ = native_tx.send(url_of(&job));
-            Ok(())
-        });
-        let (sidecar_tx, sidecar_rx) = mpsc_channel::<String>();
-        let sidecar = crate::relay_commands::spawn_send_writer(move |req| {
-            let _ = sidecar_tx.send(req.channel.clone());
-            Ok(())
-        });
-        for i in 0..20 {
-            native
-                .enqueue(job("openExternalUrl", &format!("n{i}")))
-                .unwrap();
-            sidecar
-                .send(crate::SidecarRpcRequest {
-                    id: i.to_string(),
-                    kind: "send",
-                    channel: format!("s{i}"),
-                    args: Vec::new(),
-                })
-                .unwrap();
-        }
-        let want = |p: &str| (0..20).map(|i| format!("{p}{i}")).collect::<Vec<_>>();
-        assert_eq!(collect(&native_rx, 20), want("n"));
-        assert_eq!(collect(&sidecar_rx, 20), want("s"));
-    }
-
     const BLOCKED_URL: &str = "https://blocked.example/";
 
     /// A host whose `open_url` blocks until released, for `BLOCKED_URL` only.

@@ -1,33 +1,27 @@
 // GameLib Tauri v2 shell — Phase 27 walking skeleton.
 //
-// Responsibilities (all additive; the Electron build is untouched):
+// Responsibilities:
 //   1. Host the plain-Vite renderer output (../build/renderer, via tauri.conf.json frontendDist).
-//   2. Spawn the Node sidecar (the existing backend behind a stdio JSON-RPC loop, produced
-//      by 27-02's `build:sidecar`) and hold its stdin/stdout.
-//   3. Expose three Tauri #[command]s that relay renderer↔sidecar traffic per the shared
-//      contract in src/common/types/sidecarTransport.ts:
+//   2. Expose three Tauri #[command]s that carry renderer traffic (`relay_commands.rs`):
 //        - sidecar_invoke        (req/resp   — ipcRenderer.invoke parity)
 //        - sidecar_send          (fire-and-forget — ipcRenderer.send parity)
-//        - sidecar_store_snapshot(minimal store snapshot for the synchronous store bridge)
-//      (shell.openExternal parity is not a command: renderer opens go through the native
-//      `openExternalUrl` channel, the sidecar's `openExternal` frame is read in sidecar.rs.)
-//   4. Read SidecarNotification lines from the sidecar's stdout and re-emit them to the
-//      webview as the `frontend_message` Tauri event (ipcRenderer.on backend→frontend parity).
-//   5. Build a bounded Tauri tray at setup (Phase 34.1 Plan 06, D-11) -- tooltip, left-click
+//        - sidecar_store_snapshot(the store snapshot for the synchronous store bridge)
+//      Every channel is answered by the Rust native router. The command names date from the Node
+//      sidecar, which the shell no longer starts (98.5-01).
+//   3. Push backend→frontend messages to the webview as the `frontend_message` Tauri event
+//      (ipcRenderer.on parity).
+//   4. Build a bounded Tauri tray at setup (Phase 34.1 Plan 06, D-11) -- tooltip, left-click
 //      show/focus, and a two-item Show/Quit menu; `changeTrayColor` swaps its image through
 //      `settings_native` (98.1-09). Deliberately out of scope: recent-games submenu, About/Reload/Debug,
 //      the macOS dock menu, language-driven rebuilds, and honouring `noTrayIcon`/`exitToTray`
 //      (all re-deferred to Phase 35 -- see 34.1-06-PLAN.md and 34.1-PORTED-CHANNELS.md).
-//
-// NOTE: attaching `window.api` + the six preload globals to the webview is 27-03's job; this
-// shell only relays transport. It does NOT modify anything under src/preload or src/backend.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::hash::BuildHasher;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{channel as mpsc_channel, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -43,10 +37,9 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_deep_link::DeepLinkExt;
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
-use tauri_plugin_shell::{process::Command as ShellCommand, ShellExt};
 
 /// Writes one formatted line (plus newline) to `w`, returning any write error.
 fn write_line_best_effort<W: std::io::Write>(
@@ -185,13 +178,8 @@ mod safety_native;
 mod scan_dispatch;
 mod settings_native;
 mod shell_open;
-mod shell_state;
 mod shortcuts_dispatch;
 mod shortcuts_native;
-mod sidecar;
-// Phase 98-13: the ledger of renderer channels the sidecar still serves and who takes each (tests only).
-#[cfg(test)]
-mod sidecar_served_ledger;
 // Phase 98.4-13: the sidecar-absent proof, one module that fails if links, quit, sign-in capture or boot regain a sidecar dependency (tests only).
 #[cfg(test)]
 mod sidecar_absent_proof;
@@ -232,7 +220,6 @@ mod wake_lock;
 mod wine_dispatch;
 mod wine_facts;
 use app_lifecycle::*;
-use depot_dispatch::*;
 use dialogs::*;
 use info_dispatch::*;
 use inprocess_args::*;
@@ -245,8 +232,6 @@ use relay_commands::*;
 use rust_dispatch::*;
 use safety_dispatch::*;
 use scan_dispatch::*;
-use shell_state::*;
-use sidecar::*;
 use single_instance::*;
 use steam_window::*;
 use steambridge_dispatch::*;
@@ -262,188 +247,6 @@ use store_embed::*;
 use terminate_veto::*;
 use tray::*;
 use wake_lock::*;
-
-/// Invoke response timeout — a skeleton guardrail so a hung sidecar cannot wedge a command.
-const INVOKE_TIMEOUT: Duration = Duration::from_secs(60);
-
-/// Channels whose work is legitimately unbounded in wall-clock terms and therefore must NOT
-/// be subject to `INVOKE_TIMEOUT` (CR-03, Phase 30 code review).
-///
-/// A Steam depot download runs for minutes to hours; bounding it at 60s made the renderer see
-/// a spurious `sidecar invoke timed out` failure while the install kept running in the sidecar,
-/// and the real (late) response was then dropped by the reader thread as an unknown id. The
-/// renderer-side symptom was an unhandled rejection out of
-/// `frontend/state/InstallGameModal.ts`'s `void window.api.install(...)`.
-///
-/// `uninstall` left the list at 98.2-11, `refreshLibrary` at 98.2-16 and `checkGameUpdates` (which fans out to
-/// legendary, gogdl, nile and Steam) at 98.2-22: each is a native invoke, with no sidecar transport bound.
-///
-/// The guardrail is not lost for the rest of the surface: every OTHER channel keeps the 60s
-/// bound, and a genuinely wedged long-running invoke now surfaces as a never-settling promise
-/// rather than a wrong answer — the honest failure mode. A crashed sidecar still fails fast, but
-/// only because the reader thread calls `drain_pending_invokes` when the sidecar's stdout ends:
-/// the `Sender`s live in `SidecarState::pending`, so the process dying does not by itself close
-/// any channel or wake `rx.recv()`.
-///
-/// Membership is not free and is not granted on reasoning: `getWikiGameInfo` was MEASURED and
-/// deliberately left on the 60s bound (three cold-cache calls at 1190/957/702ms — the full
-/// record is in `34.2-06-SUMMARY.md`). Per-channel rationale for the entries below lives
-/// inline on each entry, next to the channel it explains. `getCrossoverIndex` left the list in 98.1 (98.1-10): the Rust
-/// native router answers it, and a native invoke has no sidecar transport bound.
-const LONG_RUNNING_CHANNELS: &[&str] = &[
-    "install",
-    "updateGame",
-    // 98.3 (98.3-08): `repair` left this list. It is a native `app-shell` invoke now (`game_control_native::repair`), awaited for
-    // the whole verify with no sidecar transport bound.
-    // 98.4 (98.4-10): `oauthCaptureLogin` left this list. It is a native `app-shell` invoke now (`oauth_native::capture`): it waits on a
-    // person for up to its own 300_000 ms deadline with no sidecar transport bound, and settles `cancelled` when the app shuts down.
-    // 94-29: humbleStartLogin and humbleReconnect left this list. They are native `humble`-slice
-    // invokes now (the Rust login wait, bounded by its own 600_000ms), served in this shell and never
-    // forwarded to the sidecar, so this sidecar-forward bound does not apply to them.
-    // Phase 98 (98-11): `getInstallInfo` left this list. It is a native `app-shell` invoke now (the Rust `game_native::get_install_info`: the
-    // gogdl and legendary reads run in the crates, off the router's worker), so no sidecar transport bound applies to it.
-    // Phase 35 plan 07 added `openDialog` here (the folded todo `2026-08-24-opendialog-is-missing-from-long-running-channels-...`,
-    // threat T-35-30) on a measured 65 s picker session. Phase 98 (98-06) removed it: the Rust native router answers `openDialog` itself,
-    // and a native invoke has no transport bound, so a picker left open for minutes is no longer dropped by `INVOKE_TIMEOUT`.
-    // Todo 2026-10-05 (long-running Wine and sync channels): each awaits a child process or a
-    // network transfer that has no wall-clock ceiling of its own -- runWineCommand with
-    // `wait: true` (the sideload "Run Installer First" installer), callTool's winetricks branch
-    // (the GUI until the user closes it), installWineVersion (a multi-hundred-MB Wine/Proton
-    // download + extract), downloadRuntime (EAC/BattlEye download + extract) and the two
-    // cloud-save syncs (legendary sync-saves / gogdl save-sync; `syncSaves` left this list in 98.1-11, when it went
-    // native). Bounded at 60s, the renderer
-    // saw a rejection mid-run and re-enabled its controls while the work continued.
-    // addToSteam was reviewed and deliberately left bounded: a wiki lookup plus a few small
-    // artwork downloads, with its rejection now handled at the call site.
-    "runWineCommand",
-    "callTool",
-    "installWineVersion",
-    "downloadRuntime",
-    "syncGOGSaves",
-    // 98.2 (98.2-06): `launch` left this list. It is a native `steamlaunch` invoke now (`launch_native::launch`),
-    // awaited for the whole session, so no sidecar transport bound applies to it.
-    // 98.2 (98.2-20): `moveInstall` left this list. It is a native `game-actions` invoke now (`move_native::move_install`),
-    // awaited for the whole copy with no sidecar transport bound.
-    // Phase 98 (98-12): `changeInstallPath` left this list. It is a native `app-shell` invoke now (the Rust
-    // `game_native::change_install_path`: Epic and Amazon record the path through their crates in process, the other runners change
-    // nothing), so no sidecar transport bound applies to it.
-    // 98.3 (98.3-03): `steamRemoveAllCopies` left this list. It is a native `steamlaunch` invoke now
-    // (`steam_bridge_native::steam_remove_all_copies`), so no sidecar transport bound applies to it.
-];
-
-/// Cap on `SidecarState::abandoned`, oldest-dropped past this bound.
-///
-/// Mirrors `STORE_EMBED_NAV_EVENTS_CAP`'s rationale: a pathological run that times out
-/// repeatedly must not grow this table without bound for the life of the process. 64 is chosen
-/// over that queue's 50 only because nothing DRAINS this one — it is read opportunistically by
-/// the reader thread and never emptied — so it wants a little more headroom for the case the
-/// diagnostic exists to serve: several invokes abandoned in the same window, whose late
-/// responses then arrive interleaved and must each still find their channel.
-const ABANDONED_IDS_CAP: usize = 64;
-
-/// Rendered in place of a channel name when a late response's id is NOT in the abandoned ring
-/// (evicted past `ABANDONED_IDS_CAP`, or a frame the shell never sent).
-///
-/// A distinct literal rather than an empty string or a plausible-looking guess: the failure this
-/// whole path exists to prevent is an unknown being read as an answer. "unrecorded" cannot be
-/// mistaken for a channel name, so a reader correlating a scrollback is told plainly that the
-/// attribution is missing rather than being handed something to over-trust.
-const ABANDONED_CHANNEL_UNRECORDED: &str = "<unrecorded>";
-
-/// Push `id -> channel` onto the abandoned ring, evicting oldest-first past `ABANDONED_IDS_CAP`.
-fn push_abandoned(ring: &mut VecDeque<(String, String)>, id: &str, channel: &str) {
-    ring.push_back((id.to_string(), channel.to_string()));
-    while ring.len() > ABANDONED_IDS_CAP {
-        ring.pop_front();
-    }
-}
-
-/// The channel `id` was awaiting when it was abandoned, or `ABANDONED_CHANNEL_UNRECORDED`.
-///
-/// Searches newest-first: ids come from a monotonic counter and so do not repeat within a run,
-/// but scanning from the back means the common case (a response arriving shortly after its own
-/// timeout) hits immediately instead of walking the whole ring.
-fn abandoned_channel_for(ring: &VecDeque<(String, String)>, id: &str) -> String {
-    ring.iter()
-        .rev()
-        .find(|(recorded, _)| recorded == id)
-        .map(|(_, channel)| channel.clone())
-        .unwrap_or_else(|| ABANDONED_CHANNEL_UNRECORDED.to_string())
-}
-
-/// The one-shot sender `SidecarState::pending` holds for each in-flight invoke.
-type InvokeSender = Sender<Result<Value, String>>;
-
-/// Fail every still-pending invoke at once. The reader thread calls this when the sidecar's
-/// stdout ends (EOF or a read error): no response can arrive after that, but the `Sender`s in
-/// `pending` would otherwise stay alive in the map, so a long-running invoke's `rx.recv()` would
-/// never wake and a bounded one would wait out its full `INVOKE_TIMEOUT`.
-///
-/// Each waiter is SENT an `Err` rather than having its sender dropped: a dropped sender wakes a
-/// bounded `recv_timeout` with `Disconnected`, which its arm reports as a timeout — the wrong
-/// story. The text matches the long-running arm's own disconnect `Err`, so a consumer sees one
-/// message for "the sidecar went away" whichever arm it was waiting in. Each id is also recorded
-/// in `abandoned`, matching the other two abandonment paths.
-///
-/// Takes the two fields rather than `&SidecarState` so it is reachable from `#[cfg(test)] mod
-/// tests` without a live `Child`/`ChildStdin`. A poisoned lock is recovered, not skipped: this
-/// runs exactly once, on the path whose whole job is to unblock waiters. Returns the drained
-/// `(id, channel)` pairs so the caller can log them.
-fn drain_pending_invokes(
-    pending: &Mutex<HashMap<String, (String, InvokeSender)>>,
-    abandoned: &Mutex<VecDeque<(String, String)>>,
-) -> Vec<(String, String)> {
-    let drained: Vec<_> = pending
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .drain()
-        .collect();
-    let mut ring = abandoned.lock().unwrap_or_else(|e| e.into_inner());
-    drained
-        .into_iter()
-        .map(|(id, (channel, tx))| {
-            let _ = tx.send(Err("sidecar closed before responding".into()));
-            push_abandoned(&mut ring, &id, &channel);
-            (id, channel)
-        })
-        .collect()
-}
-
-/// The `Err` a bounded invoke rejects with when its channel does not answer in time.
-///
-/// Names the channel, mirroring the format the OPPOSITE leg of this transport already uses
-/// (`rustInvoke timed out after 60000ms: keyring_get`, `sidecarRpc.ts:385`, documented as that
-/// direction's diagnostic contract in `sidecarTransport.ts`). The `sidecar invoke timed out`
-/// prefix is preserved verbatim so any consumer matching on it by prefix/substring still does.
-fn invoke_timeout_message(channel: &str) -> String {
-    format!("sidecar invoke timed out: {channel}")
-}
-
-/// One shell diagnostic line for an invoke abandoned before the sidecar ever answered.
-///
-/// Split out as a pure function for the same reason `invoke_timeout_message` above is: the two
-/// call sites that use it live inside `SidecarState::invoke`, which needs a real `Child`/
-/// `ChildStdin` to construct and is therefore unreachable from `#[cfg(test)] mod tests`. The
-/// FORMAT can still be pinned; the call sites are pinned by
-/// `src/backend/__tests__/shellDiagPersistence.test.ts` instead.
-///
-/// Carries NO `[shell] ` prefix: `shell_log` prepends one, and a literal here would emit
-/// `[shell] [shell] ...`.
-///
-/// T-28-04 holds unchanged: `id` is a monotonic counter and `channel` is a fixed identifier from
-/// the registered set. No `result`, `error` or argument body is logged.
-fn invoke_abandoned_message(reason: &str, id: &str, channel: &str) -> String {
-    format!("invoke abandoned ({reason}): id={id} channel={channel}")
-}
-
-/// `None` means "wait indefinitely" (see `LONG_RUNNING_CHANNELS`).
-fn timeout_for(channel: &str) -> Option<Duration> {
-    if LONG_RUNNING_CHANNELS.contains(&channel) {
-        None
-    } else {
-        Some(INVOKE_TIMEOUT)
-    }
-}
 
 /// Keychain service/account identifying the Steam refresh token entry this shell owns
 /// (Phase 28, D-01: keyring-native storage, not OSCrypt-compatible ciphertext). These are
@@ -523,16 +326,6 @@ fn keyring_account(slot: &str) -> Result<&'static str, String> {
 /// (`keyring:unknown-slot`); a present non-string slot is rejected by the generated
 /// `Keyring*Args::from_args` (`keyring:bad-args`).
 const KEYRING_DEFAULT_SLOT: &str = "steam-refresh-token";
-
-/// A request frame written to the sidecar's stdin (one JSON object per line).
-/// Mirrors SidecarRpcRequest. `id` is always a string (64-bit-safe).
-#[derive(Serialize)]
-struct SidecarRpcRequest {
-    id: String,
-    kind: &'static str,
-    channel: String,
-    args: Vec<Value>,
-}
 
 /// Payload emitted to the webview alongside FRONTEND_MESSAGE_EVENT.
 #[derive(Clone, Serialize)]
@@ -923,9 +716,8 @@ fn hold_exit_drain_open() -> ! {
 /// 1. Drains, concurrently, each with the drain budget (3.5 s): the depot cancel-and-finalize
 ///    (D-08: the 1026 record lands before any kill), the steamcm owed-record restore and logoff
 ///    (Pitfall 1, D-03), the steampoll stop plus nettop kill (D-07) and the GOG presence delete (92.1-11, D-17). All finish, or reach the
-///    deadline, before the sidecar is signalled, which keeps the old order's intent.
-/// 2. Children, with the time left (at most 1.5 s): the sidecar's process group
-///    (`shutdown_child`), then every helper in the `ChildSet`.
+///    deadline, before any child is signalled.
+/// 2. Children, with the time left (at most 1.5 s): every helper in the `ChildSet`.
 /// 3. Finish, handed a `FinishContext`: the reaper disarm (D-11, a graceful quit makes the reaper
 ///    signal nothing), the OS power-assertion release (Phase 35 Plan 08) and the single-instance
 ///    socket cleanup (Phase 34.5 gap cycle 6 plan 44); then the two exit lines; then
@@ -939,10 +731,7 @@ fn hold_exit_drain_open() -> ! {
 /// only when a drain overran; registrant names and counts, never job detail (D-12). The
 /// milliseconds are measured when finish starts, so they exclude the final flush, which is bounded
 /// by `ctx.remaining_now()` and not a stage of its own.
-fn handle_exit(
-    app_handle: &tauri::AppHandle,
-    single_instance_socket_path: Option<&std::path::Path>,
-) {
+fn handle_exit(single_instance_socket_path: Option<&std::path::Path>) {
     use gamelib_core::shutdown::{global, run_exit, Drain, ExitBudget, FinishContext};
     // Phase 90 (90-14, D-19): the Steam services stop opening sessions, before any drain starts. A flag and no wait: the
     // `steamcm` drain below closes the session and pays any owed go-online within its own bound.
@@ -1049,30 +838,7 @@ fn handle_exit(
         ),
     ];
     let children = |grace: Duration| {
-        let stage = std::time::Instant::now();
-        if let Some(state) = app_handle.try_state::<Arc<SidecarState>>() {
-            state.shutdown_child(grace);
-        }
         let _ = gamelib_proc::children::global().terminate_all(grace);
-        // Phase 85 (B-WR-02, D-WR-01): the sidecar is the only source of store frames, and the
-        // `store` drain above sampled the queue while it was still alive. Frames it wrote while it
-        // handled the SIGTERM or the kill can still sit in the stdout pipe, so first wait for the
-        // reader thread to reach EOF (it enqueues store frames inline), then sample the queue once
-        // more. Both waits spend what is left of this stage's grace and no budget of their own.
-        // The sample is best-effort: a sidecar slow enough to use the whole grace leaves nothing
-        // to wait with, and a pending frame is named, never joined.
-        let left = grace.saturating_sub(stage.elapsed());
-        // A `match`, not `Option::is_none_or`: that is stable since 1.82 and the crate MSRV is 1.77.2.
-        let reader_ended = match app_handle.try_state::<Arc<SidecarState>>() {
-            Some(state) => state.reader_done.wait(left),
-            None => true,
-        };
-        if !reader_ended {
-            shell_log("sidecar stdout still open at the store frame sample");
-        }
-        if store_boot::drain(grace.saturating_sub(stage.elapsed())) {
-            shell_log("store frames still pending after the sidecar stopped");
-        }
     };
     let finish = |ctx: &FinishContext| {
         // The reaper is told first: from here a graceful quit signals nothing (D-11).
@@ -1102,100 +868,6 @@ fn handle_exit(
         let _ = gamelib_log::flush(ctx.remaining_now());
     };
     run_exit(global(), ExitBudget::DEFAULT, drains, children, finish);
-}
-
-/// Spawns the sidecar, wires its reader and stderr forwarder, and returns the shared state.
-fn spawn_sidecar_state(
-    app: &tauri::App,
-    store_boot_env: Option<&str>,
-) -> Result<Arc<SidecarState>, Box<dyn std::error::Error>> {
-    // A spawn failure used to propagate through this `?`. Tauri turns a setup error into
-    // a panic (`app.rs:1425`), and that panic unwinds out of `did_finish_launching` — an
-    // `extern "C"` ObjC callback — so it became `panic_cannot_unwind` -> `SIGABRT`. The
-    // user saw "GameLib quit unexpectedly" with no cause, and the crash report could only
-    // ever show the abort guard, never the origin. Nine such reports in one afternoon
-    // (2026-08-29), every one of them a `node` that was not on the LaunchServices PATH.
-    //
-    // The app genuinely cannot run without a sidecar, so this still ends the process.
-    // What changes is that it ends DELIBERATELY and says why, instead of aborting.
-    //
-    // `blocking_show()` is safe here: `.setup()` runs on the main thread from INSIDE the
-    // running event loop (`did_finish_launching` -> `AppState::launched` ->
-    // `make_run_event_loop_callback`, per the captured backtrace), so the modal has a
-    // run loop to spin. It is also on a path where the app is already dead either way.
-    let mut child = match spawn_sidecar(app.handle(), store_boot_env) {
-        Ok(child) => child,
-        Err(e) => {
-            // The io::ErrorKind is the category; the error itself (it can name the node path) stays
-            // on stderr: gamelib.log is the file users upload (WR-02).
-            let kind = e.kind();
-            shell_log_detail(
-                &format!("FATAL: sidecar spawn failed, exiting: {kind:?}"),
-                &e,
-            );
-            // The writer may not have drained the FATAL line yet; the dialog is about to block
-            // on the user, so give it a bounded moment to reach disk first.
-            let _ = gamelib_log::flush(Duration::from_millis(500));
-            let where_to_look = native_log_paths()
-                .and_then(|paths| {
-                    gamelib_core::paths::log_file(
-                        paths.platform,
-                        &paths.log_dir,
-                        &paths.user_data,
-                        &gamelib_core::paths::LogTarget::General,
-                    )
-                    .ok()
-                })
-                .unwrap_or_else(|| "the GameLib log directory".to_string());
-            app.dialog()
-                .message(format!(
-                    "GameLib could not start its backend process, so it cannot continue.\n\n\
-                     {e}\n\n\
-                     Details were written to:\n{where_to_look}"
-                ))
-                .kind(MessageDialogKind::Error)
-                .blocking_show();
-            // Exit, do NOT `?`. Propagating produces the abort described above.
-            std::process::exit(1);
-        }
-    };
-    // The sidecar is its own group leader (`configure_sidecar_process_group`, pgid == pid), so
-    // registering that group with the reaper makes a SIGKILL of GameLib kill the sidecar and every
-    // helper it spawned (D-10's TS-spawned case; D-15 records that this includes games the TS
-    // runner launched).
-    #[cfg(unix)]
-    gamelib_proc::reaper::register_group(child.id() as i32, "sidecar");
-    // D-20 / Phase 83: the kill-on-close Job (same flags, same log-and-fall-back rule) is now
-    // created by gamelib-proc; dropping it closes the last handle and kills every member.
-    #[cfg(windows)]
-    let job = {
-        use std::os::windows::io::AsRawHandle;
-        gamelib_proc::job::Job::create_for(child.as_raw_handle())
-    };
-    let stdin = child.stdin.take().ok_or("sidecar stdin unavailable")?;
-    let stdout = child.stdout.take().ok_or("sidecar stdout unavailable")?;
-    let stderr = child.stderr.take().ok_or("sidecar stderr unavailable")?;
-
-    let state = Arc::new(SidecarState {
-        stdin: Mutex::new(stdin),
-        pending: Mutex::new(HashMap::new()),
-        abandoned: Mutex::new(VecDeque::new()),
-        counter: AtomicU64::new(1),
-        child: Mutex::new(child),
-        shutting_down: AtomicBool::new(false),
-        eof_surfaced: AtomicBool::new(false),
-        tree_reaped: AtomicBool::new(false),
-        reader_done: shell_state::ReaderDone::default(),
-        #[cfg(windows)]
-        job: Mutex::new(job),
-    });
-
-    // Phase 85: the store dispatcher answers frames through this state; installed before the reader
-    // so a frame can never arrive with nowhere to answer.
-    store_dispatch::install_sidecar(&state);
-    start_reader(app.handle().clone(), state.clone(), stdout);
-    start_stderr_forwarder(stderr);
-    Ok(state)
 }
 
 /// Spawns the primary's deep-link accept loop on the single-instance listener.
@@ -1435,15 +1107,6 @@ fn register_os_deep_link_scheme(app: &tauri::App) {
     let _ = app;
 }
 
-/// Registers the sidecar send queue and the sidecar state itself as Tauri managed state.
-fn manage_sidecar_state(app: &tauri::App, state: Arc<SidecarState>) {
-    let send_state = state.clone();
-    app.manage(SidecarSendQueue(spawn_send_writer(move |req| {
-        send_state.write_frame(req)
-    })));
-    app.manage(state);
-}
-
 fn apply_start_in_tray(app: &tauri::App, tray_settings: &TraySettingsSnapshot) {
     // `startInTray`. Hidden inside `.setup()`, before the event loop runs, so the
     // window is never displayed rather than being shown and yanked away.
@@ -1489,7 +1152,7 @@ fn attach_main_window_close_handler(app: &tauri::App, tray_exists: bool) {
     // THE HANDLER IS ATTACHED UNCONDITIONALLY (todo 2026-10-05 cmd-q-and-red-x-quit-
     // bypass-the-pending-operations-confirm). It used to be gated on tray existence and
     // returned without `prevent_close()` whenever the window was not hiding, so the
-    // red X fell through to `RunEvent::Exit` and `shutdown_child()` killed a running
+    // red X fell through to `RunEvent::Exit` and the exit teardown killed a running
     // download with no confirm; with `noTrayIcon` on there was no handler at all.
     //
     // `prevent_close()` runs FIRST, before either branch: the "pending operations"
@@ -1913,32 +1576,28 @@ fn run_setup(
     // Wrap host first: macOS `steamcm_configure` fails without it (79-14).
     install_steamcm_host(app.handle());
     // Phase 80 D-03/D-04/D-05: the poll host (webview emits, translated notifications, acked
-    // state events) is installed before the sidecar is spawned.
+    // state events) is installed before the native router is built.
     // Phase 89 (89-13, D-21): the Steam library owner is opened first, on the store host, so the polls
     // (switched over by 89-14) find it. One file read; no waiting, no process, no flag (D-16).
     install_steamlib_owner(app.handle());
     install_steampoll_host(app.handle());
     // D-11/D-16: starts the running poll; returns at once.
     steampoll_boot();
-    // Phase 83: native channel ownership. Managed before the sidecar is spawned so a native hit
-    // never needs the sidecar.
+    // Phase 83: native channel ownership. The router built below answers every renderer channel.
     //
     // Phase 85 (FND-06): the one store host is opened here, in the primary instance only
     // (`acquire_single_instance` returned before `run_setup`, so a second launch never opens or
-    // migrates a store file), before the sidecar is spawned so the sidecar can be told which
-    // stores came up read-only. Bounded by BOOT_SWEEP_MAX_FILES / BOOT_SWEEP_MAX_MS and the
+    // migrates a store file). Bounded by BOOT_SWEEP_MAX_FILES / BOOT_SWEEP_MAX_MS and the
     // shutdown token; what it does not reach opens on first use.
     let log_paths = native_log_paths();
-    let store_report = match log_paths.as_ref() {
-        Some(paths) => store_boot::open_all(
+    if let Some(paths) = log_paths.as_ref() {
+        store_boot::open_all(
             store_boot::host(),
             std::path::Path::new(&paths.user_data),
             store_boot::BOOT_SWEEP_MAX_FILES,
             store_boot::BOOT_SWEEP_MAX_MS,
-        ),
-        None => store_boot::BootReport::default(),
-    };
-    let store_boot_env = store_boot::boot_env_value(&store_report);
+        );
+    }
     // Phase 86 (D-20): the one leaf-services context, built right after the host opened (the tray
     // seed below and every `info_*` op read through it). No Keychain read and no process spawn.
     if let Some(paths) = log_paths.as_ref() {
@@ -1949,7 +1608,7 @@ fn run_setup(
     if let Some(paths) = log_paths.as_ref() {
         engine_dispatch::install(app.handle(), std::path::Path::new(&paths.user_data));
         // Phase 98.1 (98.1-04): the boot's settings writes (the factory defaults of a fresh profile, then the settings mirror
-        // resync), over the engine context just built and before anything reads them or the sidecar is spawned. Two local
+        // resync), over the engine context just built and before anything reads them. Two local
         // document writes: no process, no network, no thread.
         settings_native::boot_settings();
         wine_dispatch::install(info_dispatch::bundled_public_dir(app.handle()));
@@ -2041,12 +1700,12 @@ fn run_setup(
         // holding a `humble-migration` shutdown registrant. The sidecar no longer migrates.
         humble_secrets::start_humble_migration();
     }
-    // Where the sidecar's store frames are resolved: the directory this boot opened.
+    // Where the store dispatcher resolves its files: the directory this boot opened.
     if let Some(paths) = log_paths.as_ref() {
         store_dispatch::configure(std::path::PathBuf::from(&paths.user_data));
     }
     // 85-17: every change of a store the renderer reads reaches it from Rust, in rev order, whoever
-    // made it (the sidecar's mirror, a native renderer write, a Rust module).
+    // made it (a native renderer write, a Rust module).
     store_native::install_renderer_push(
         store_boot::host(),
         Arc::new(steampoll_dispatch::TauriFrontendEmitter(
@@ -2054,7 +1713,7 @@ fn run_setup(
         )),
     );
     // Phase 98 (98-09): the one connectivity owner, after the engine, the download queue and the sign-in owner exist (their edges are
-    // called in process) and before the sidecar is spawned. It starts one bounded probe round and returns at once.
+    // called in process). It starts one bounded probe round and returns at once.
     connectivity_native::start_connectivity(app.handle());
     let log_paths_user_data = log_paths
         .as_ref()
@@ -2093,20 +1752,17 @@ fn run_setup(
     // 98.2-21: and the update check.
     updates_native::install(Arc::clone(&native_ctx));
     // 98.4-11: the boot jobs and the sign-in owner start here, after the connectivity owner (the jobs wait on it, the owner reads its
-    // last status) and before the sidecar is spawned, so neither waits for the sidecar's READY line. Every job is bounded and a
-    // failure is a warning line; nothing here blocks `run_setup`.
+    // last status). Every job is bounded and a failure is a warning line; nothing here blocks `run_setup`.
     let boot_host = Arc::new(boot_native::ShellBootHost::new(Arc::clone(&native_ctx)));
     app.manage(NativeRouter::new(native_ctx));
     signin_dispatch::activate();
     drop(boot_native::start(boot_host));
-    let state = spawn_sidecar_state(app, store_boot_env.as_deref())?;
     // 98.4-07: every `gamelib://` link is decided in Rust, so the three sources that can deliver one while this process runs start only
     // now that the native router (and so the link context) exists, and the cold-start link is dispatched from here, once.
     start_single_instance_accept_loop(app, primary_listener);
     install_os_deep_link_handler(app);
     dispatch_cold_start_link(app);
     register_os_deep_link_scheme(app);
-    manage_sidecar_state(app, state);
 
     // Real Tauri tray (Phase 34.1 Plan 06, D-11; EXTENDED by Phase 35 Plan 06,
     // D-05/D-06, REQ-35-04). 34.1's version was deliberately bounded -- tooltip,
@@ -2211,7 +1867,7 @@ fn main() {
     // ---- Single-instance guard + deep-link argv (Phase 34.5 gap cycle 6 plan 44,
     // REQ-34.5-01/05/12, F-34.5-G6-09, D-44-A; Windows half added Phase 46, REQ-46-01) -- runs
     // BEFORE the Tauri builder is constructed so a secondary process's `std::process::exit(0)`
-    // below fires before `.setup()` can ever call `spawn_sidecar`. This is the entire fix for the
+    // below fires before `.setup()` can ever run. This is the entire fix for the
     // "second full GameLib instance" half of F-34.5-G6-09/U-34.5-18. Unix uses the
     // `std::os::unix::net` socket guard (`acquire_single_instance`); Windows uses the
     // `windows-sys` mutex+pipe guard (`acquire_single_instance_windows`) -- both run here, before
@@ -2229,7 +1885,7 @@ fn main() {
     let single_instance_socket_path_var: Option<std::path::PathBuf> = None;
 
     // `primary_listener` is moved into the `.setup(move |app| ...)` closure below, where it
-    // becomes the deep-link accept loop's listener once the sidecar state is live.
+    // becomes the deep-link accept loop's listener once the native router is managed.
     #[cfg(unix)]
     let primary_listener: Option<PrimaryListener> = single_instance_socket_path_var
         .as_deref()
@@ -2287,7 +1943,7 @@ fn main() {
     // Phase 83 (FND-04, D-11): the SIGKILL reaper. Started only now that this process is the
     // primary instance (a secondary has already exited above, so it never spawns one) and before
     // the Tauri builder. A failure here is logged and startup continues: never `?`, never a
-    // panic out of `did_finish_launching` (the SIGABRT history in `spawn_sidecar_state`).
+    // panic out of `did_finish_launching` (a setup panic there aborts the process with SIGABRT).
     #[cfg(unix)]
     match gamelib_proc::reaper::start() {
         Ok(pid) => shell_log(&format!("reaper started (pid {pid})")),
@@ -2320,7 +1976,6 @@ fn main() {
         // pre-registered diagnostic tied to a NEW hypothesis.
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_deep_link::init())
         // Quick 261204-pn0: the offline art cache. Library art loads through `gamelib-art`, so a
@@ -2334,14 +1989,13 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("error while running the GameLib Tauri shell")
-        // WR-03: the sidecar child must not outlive the app, so the `RunEvent::Exit` arm below
-        // reaps it (an orphan would retain an authenticated Steam session, open sockets and file
-        // handles). Quits are ROUTED rather than skipping the prompt: the red X and Alt+F4 by the
+        // WR-03: no child may outlive the app, so the `RunEvent::Exit` arm below drains and reaps
+        // (`handle_exit`). Quits are ROUTED rather than skipping the prompt: the red X and Alt+F4 by the
         // main-window close handler, Cmd+Q by the macOS app menu, tray Quit by its menu arm and
         // Dock Quit by `macos_terminate_veto` -- all through `quit_native::quit_from_app`, which
         // asks in Rust (no sidecar involved) and then requests the exit. The `RunEvent::Exit`
         // reap remains the backstop for logout/shutdown (which must not be blocked).
-        .run(move |app_handle, event| match event {
+        .run(move |_app_handle, event| match event {
             // OBSERVED, NEVER PREVENTED. A routed quit arrives as `code: Some(0)` (`app.exit(0)`
             // from `AppOp::ExitApp`), which makes this line the live gate's proof that a quit
             // took the Rust quit path rather than `terminate:`. `code: None` is emitted only AFTER
@@ -2350,20 +2004,13 @@ fn main() {
             // `applicationWillTerminate:`; `macos_terminate_veto` vetoes it before that).
             tauri::RunEvent::ExitRequested { code, .. } => {
                 shell_log(&format!("exit requested (code={code:?})"));
-                // D-03: this arm never calls `prevent_exit()` (a vetoed quit never reaches it),
-                // so every arrival is an intentional exit: flag it before the sidecar closes.
-                if let Some(state) = app_handle.try_state::<Arc<SidecarState>>() {
-                    state.begin_shutdown();
-                }
                 // The shell's own exits carry `Some(_)`: from here a `terminate:` must not veto.
                 #[cfg(target_os = "macos")]
                 if code.is_some() {
                     macos_terminate_veto::mark_exiting();
                 }
             }
-            tauri::RunEvent::Exit => {
-                handle_exit(app_handle, single_instance_socket_path_var.as_deref())
-            }
+            tauri::RunEvent::Exit => handle_exit(single_instance_socket_path_var.as_deref()),
             _ => {}
         });
 }
@@ -2476,26 +2123,13 @@ fn dispatch_cold_start_link(app: &tauri::App) {
     }
 }
 
-/// Behavioral tests over `timeout_for()` (Phase 34.2 gap cycle 3, plan 22) — closes the warning
-/// carried forward across all three of this phase's verification rounds: no Rust-side test
-/// proved `timeout_for()` actually consults `LONG_RUNNING_CHANNELS`. The JS-side
-/// `src/backend/__tests__/longRunningChannels.test.ts` gate covers the array's CONTENTS (a
-/// comment-stripped source assertion, set-equality); this module covers the FUNCTION's
-/// BEHAVIOR — if `timeout_for` ever reverted to an unconditional `Some(INVOKE_TIMEOUT)` or an
-/// unconditional `None`, every test in that JS file would still pass unchanged, but the tests
-/// below would not (see `34.2-22-SUMMARY.md` for the hand-verified RED proof in both
-/// directions). This project's CI runs no cargo step at all (`.github/workflows/*.yml` contains
-/// neither `cargo test` nor `cargo check`), so these tests are run manually
-/// (`cd src-tauri && cargo test`) and their continued existence is pinned by a jest gate in the
-/// JS file above rather than by any automated Rust step.
+/// The shell's `main.rs` tests.
 ///
-/// Phase 34.3 Plan 03 / REQ-34.3-08 extends this module with the clipboard write args and
-/// `clipboard_read_value` — the pure, `AppHandle`-free surface extracted from the
-/// `clipboard_write_text`/`clipboard_read_text` dispatch arms, since those arms' own
-/// `app.clipboard()` calls need a live Tauri runtime a `#[test]` cannot construct. As with
-/// `timeout_for()` above, this project's CI runs no cargo step, so these are hand-run too —
-/// the arms' plugin calls themselves are proven by REQ-34.3-11's live-gate item 3, not by
-/// these tests.
+/// Phase 34.3 Plan 03 / REQ-34.3-08 covers the clipboard write args and `clipboard_read_value` —
+/// the pure, `AppHandle`-free surface extracted from the `clipboard_write_text` and
+/// `clipboard_read_text` handlers, since those handlers' own `app.clipboard()` calls need a live
+/// Tauri runtime a `#[test]` cannot construct. This project's CI runs no cargo step, so these are
+/// run by hand (`cd src-tauri && cargo test`).
 ///
 /// Phase 34.4.1 Plan 01 / REQ-34.4.1-01/-09 extends this module further with
 /// `next_login_window_label`, `login_window_url_arg`, `cookie_domain_matches` and
@@ -2639,13 +2273,10 @@ mod tests {
         "store_policy.rs",
         "steamcm_dispatch.rs",
         "steam_window.rs",
-        "shell_state.rs",
         "shell_open.rs",
         "shortcuts_dispatch.rs",
         "shortcuts_native.rs",
-        "sidecar.rs",
         "sidecar_absent_proof.rs",
-        "sidecar_served_ledger.rs",
         "sideload_dispatch.rs",
         "signin_dispatch.rs",
         "single_instance.rs",
@@ -2768,13 +2399,10 @@ mod tests {
         include_str!("store_policy.rs"),
         include_str!("steamcm_dispatch.rs"),
         include_str!("steam_window.rs"),
-        include_str!("shell_state.rs"),
         include_str!("shell_open.rs"),
         include_str!("shortcuts_dispatch.rs"),
         include_str!("shortcuts_native.rs"),
-        include_str!("sidecar.rs"),
         include_str!("sidecar_absent_proof.rs"),
-        include_str!("sidecar_served_ledger.rs"),
         include_str!("sideload_dispatch.rs"),
         include_str!("signin_dispatch.rs"),
         include_str!("single_instance.rs"),
@@ -3370,198 +2998,6 @@ mod tests {
     }
 
     #[test]
-    fn exempt_channel_waits_indefinitely() {
-        assert_eq!(timeout_for("install"), None);
-    }
-
-    #[test]
-    fn non_exempt_channel_is_bounded_at_invoke_timeout() {
-        // Fails if timeout_for ever reverts to an unconditional None.
-        assert_eq!(timeout_for("getGameInfo"), Some(INVOKE_TIMEOUT));
-    }
-
-    #[test]
-    fn repair_and_read_config_are_no_longer_sidecar_channels() {
-        // `repair` is native since 98.3-08 and `readConfig` since 91.2-06 (gap 3), so neither has a sidecar exemption: the bound
-        // applies to anything that ever reached the forward.
-        assert_eq!(timeout_for("repair"), Some(INVOKE_TIMEOUT));
-        assert_eq!(timeout_for("readConfig"), Some(INVOKE_TIMEOUT));
-    }
-
-    #[test]
-    fn launch_is_not_on_the_sidecar_exemption_list() {
-        // 98.2-06: the Rust router answers `launch`, so it never reaches the sidecar forward this list bounds.
-        assert_eq!(timeout_for("launch"), Some(INVOKE_TIMEOUT));
-    }
-
-    #[test]
-    fn oauth_capture_login_is_a_native_invoke_with_no_relay_bound() {
-        // 98.4-10: the capture drives a HUMAN interaction (credentials, a challenge, a mailed code) and carries its own 300_000 ms
-        // deadline, five times the sidecar relay's 60 s. It is a native invoke now, so it is on no relay list and the relay never
-        // forwards it; the bound it once escaped no longer applies. The two Humble login channels left in 94-29 for the same reason.
-        // Built in two halves so the plan's own check (no quoted name in the relay's list) reads the list, not this test.
-        let oauth = ["oauth", "CaptureLogin"].concat();
-        assert!(!LONG_RUNNING_CHANNELS.contains(&oauth.as_str()));
-        assert!(!LONG_RUNNING_CHANNELS.contains(&"humbleStartLogin"));
-        assert!(!LONG_RUNNING_CHANNELS.contains(&"humbleReconnect"));
-        assert!(crate::ipc_contract::NATIVE_INVOKE_CHANNELS.contains(&oauth.as_str()));
-    }
-
-    #[test]
-    fn native_install_location_and_remove_all_copies_channels_are_not_listed() {
-        // Phase 100 CR-02 (plan 100-11) exempted these from the 60s sidecar bound. Each is a native invoke now, with no
-        // sidecar transport bound, so the list names none of them.
-        // 98.2 (98.2-20): `moveInstall` is a native invoke now, so the list no longer names it.
-        assert!(!LONG_RUNNING_CHANNELS.contains(&"moveInstall"));
-        // Phase 98 (98-12): `changeInstallPath` is a native invoke now, so the list no longer names it.
-        assert!(!LONG_RUNNING_CHANNELS.contains(&"changeInstallPath"));
-        // 98.3 (98.3-03): so is `steamRemoveAllCopies`.
-        assert!(!LONG_RUNNING_CHANNELS.contains(&"steamRemoveAllCopies"));
-    }
-
-    #[test]
-    fn a_channel_not_on_the_list_is_still_bounded() {
-        // getUserInfo is definitely absent from LONG_RUNNING_CHANNELS -- pins that this task's
-        // exemption is scoped to the three named channels, not a relaxation of the guardrail.
-        assert_eq!(timeout_for("getUserInfo"), Some(INVOKE_TIMEOUT));
-    }
-
-    #[test]
-    fn every_long_running_channel_is_exempt_and_a_non_member_is_bounded() {
-        // Iterated over LONG_RUNNING_CHANNELS rather than a hardcoded literal list, so a ninth
-        // exempt channel does not require editing this test — the hardcoded-list responsibility
-        // already lives in the JS gate above, and duplicating it here would create a second list
-        // to keep in sync.
-        for channel in LONG_RUNNING_CHANNELS {
-            assert_eq!(
-                timeout_for(channel),
-                None,
-                "expected {channel} (a LONG_RUNNING_CHANNELS member) to wait indefinitely"
-            );
-        }
-        // Non-vacuous in both directions: an unconditional None would fail only this half, an
-        // unconditional Some would fail only the loop above. getGameSettings is a real,
-        // non-exempt channel this phase ported (src/backend/gamedetails/dispatch.ts), not a
-        // made-up string.
-        assert_eq!(timeout_for("getGameSettings"), Some(INVOKE_TIMEOUT));
-    }
-
-    #[test]
-    fn invoke_timeout_is_60_seconds() {
-        // Pins the bound so the D-10 boundary cannot be "solved" by raising the global timeout
-        // instead of exempting a specific channel (mirrors the JS gate's own reasoning,
-        // asserted here behaviorally).
-        assert_eq!(INVOKE_TIMEOUT, Duration::from_secs(60));
-    }
-
-    // ---- Abandoned-invoke attribution (F-9, quick task `260905-omc`) ----
-    //
-    // These cover the mechanism that makes an abandoned id ATTRIBUTABLE. They do NOT settle
-    // F-9's own question (did `id=1575` co-occur with a cookie operation?) — that stays
-    // UNDETERMINED and is unsettleable, because the scrollback for its window was never
-    // captured. What they pin is that the NEXT such event names its channel rather than
-    // repeating id=1575's dead end.
-
-    #[test]
-    fn an_abandoned_id_is_attributed_to_the_channel_it_was_awaiting() {
-        let mut ring = VecDeque::new();
-        push_abandoned(&mut ring, "1575", "getCookies");
-
-        assert_eq!(abandoned_channel_for(&ring, "1575"), "getCookies");
-    }
-
-    #[test]
-    fn an_unrecorded_id_renders_as_unrecorded_rather_than_guessing() {
-        // The whole point of the ring is to stop an unknown being read as an answer. An id the
-        // shell has no record of must say so, not borrow the nearest channel name -- rounding an
-        // unknown to a convenient answer is the F-10 correlation-as-cause mistake, and F-9's own
-        // todo exists because that mistake was already paid for once.
-        let mut ring = VecDeque::new();
-        push_abandoned(&mut ring, "1575", "getCookies");
-
-        assert_eq!(abandoned_channel_for(&ring, "9999"), "<unrecorded>");
-        // Non-vacuous: an implementation that returned the constant unconditionally would pass
-        // the line above and fail this one.
-        assert_eq!(abandoned_channel_for(&ring, "1575"), "getCookies");
-    }
-
-    #[test]
-    fn an_empty_ring_attributes_nothing() {
-        let ring = VecDeque::new();
-        assert_eq!(abandoned_channel_for(&ring, "1575"), "<unrecorded>");
-    }
-
-    #[test]
-    fn the_abandoned_ring_is_bounded_oldest_dropped() {
-        let mut ring = VecDeque::new();
-        // One past the cap, so exactly the oldest entry must have been evicted.
-        for n in 0..=ABANDONED_IDS_CAP {
-            push_abandoned(&mut ring, &n.to_string(), "someChannel");
-        }
-
-        assert_eq!(ring.len(), ABANDONED_IDS_CAP);
-        // id "0" was the oldest and is gone; the newest and the second-oldest both survive.
-        assert_eq!(abandoned_channel_for(&ring, "0"), "<unrecorded>");
-        assert_eq!(abandoned_channel_for(&ring, "1"), "someChannel");
-        assert_eq!(
-            abandoned_channel_for(&ring, &ABANDONED_IDS_CAP.to_string()),
-            "someChannel"
-        );
-    }
-
-    #[test]
-    fn distinct_ids_keep_their_own_distinct_channels() {
-        // Guards the case the diagnostic actually exists to serve: several invokes abandoned in
-        // the same window, whose late responses then arrive interleaved. A ring that collapsed
-        // to "last channel wins" would pass every single-entry test above.
-        let mut ring = VecDeque::new();
-        push_abandoned(&mut ring, "1575", "getCookies");
-        push_abandoned(&mut ring, "1576", "openDialog");
-        push_abandoned(&mut ring, "1577", "keyring_get");
-
-        assert_eq!(abandoned_channel_for(&ring, "1575"), "getCookies");
-        assert_eq!(abandoned_channel_for(&ring, "1576"), "openDialog");
-        assert_eq!(abandoned_channel_for(&ring, "1577"), "keyring_get");
-    }
-
-    #[test]
-    fn sidecar_exit_fails_every_pending_invoke_at_once() {
-        // Todo 2026-10-05 sidecar-death: nothing used to drain `pending`, so a waiter on a dead
-        // sidecar never woke (long-running) or waited the full 60s (bounded). Each waiter must
-        // receive an Err immediately -- `try_recv`, not a wait, is the assertion.
-        let pending = Mutex::new(HashMap::new());
-        let abandoned = Mutex::new(VecDeque::new());
-        let (tx_install, rx_install) = mpsc_channel::<Result<Value, String>>();
-        let (tx_cookies, rx_cookies) = mpsc_channel::<Result<Value, String>>();
-        {
-            let mut map = pending.lock().unwrap();
-            map.insert("7".to_string(), ("install".to_string(), tx_install));
-            map.insert("8".to_string(), ("getCookies".to_string(), tx_cookies));
-        }
-
-        let mut drained = drain_pending_invokes(&pending, &abandoned);
-        drained.sort();
-
-        assert_eq!(
-            drained,
-            vec![
-                ("7".to_string(), "install".to_string()),
-                ("8".to_string(), "getCookies".to_string()),
-            ]
-        );
-        for rx in [rx_install, rx_cookies] {
-            assert_eq!(
-                rx.try_recv(),
-                Ok(Err("sidecar closed before responding".to_string()))
-            );
-        }
-        assert!(pending.lock().unwrap().is_empty());
-        let ring = abandoned.lock().unwrap();
-        assert_eq!(abandoned_channel_for(&ring, "7"), "install");
-        assert_eq!(abandoned_channel_for(&ring, "8"), "getCookies");
-    }
-
-    #[test]
     fn two_button_dialog_dismissal_is_not_a_button() {
         // Todo 2026-10-05 dialog-dismiss: Esc / window close yields rfd `Cancel`, which must
         // NOT read as buttons[1] (the destructive "Yes" in askForceUninstall/handleExit).
@@ -3615,72 +3051,6 @@ mod tests {
             assert!(!is_bare_escape(53, 1 << bit));
         }
         assert!(!is_bare_escape(36, 0)); // Return
-    }
-
-    #[test]
-    fn draining_an_empty_pending_table_is_a_no_op() {
-        let pending = Mutex::new(HashMap::new());
-        let abandoned = Mutex::new(VecDeque::new());
-        assert!(drain_pending_invokes(&pending, &abandoned).is_empty());
-        assert!(abandoned.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn the_invoke_timeout_error_names_the_channel() {
-        // The asymmetry F-9 exposed: the sidecar->Rust leg of this same transport already names
-        // its channel (`rustInvoke timed out after 60000ms: keyring_get`, sidecarRpc.ts:385),
-        // while the Rust->sidecar leg rejected with a bare, unattributable string.
-        assert_eq!(
-            invoke_timeout_message("getCookies"),
-            "sidecar invoke timed out: getCookies"
-        );
-    }
-
-    #[test]
-    fn the_invoke_timeout_error_keeps_its_original_prefix() {
-        // The message was `sidecar invoke timed out` verbatim before this task. Preserving it as
-        // a prefix keeps any substring/startsWith consumer working; a rewrite that dropped it
-        // would be a silent contract break for anything matching the old text.
-        assert!(invoke_timeout_message("getCookies").starts_with("sidecar invoke timed out"));
-    }
-
-    // ---- invoke_abandoned_message (quick task `260907-j8n`) ----
-    //
-    // MANUAL gate: this project's CI runs no cargo step at all (`.github/workflows/*.yml`
-    // contains neither `cargo test` nor `cargo check`). The mechanical gate that actually runs on
-    // every push is `src/backend/__tests__/shellDiagPersistence.test.ts`; this module exists for
-    // local/manual verification of the pure helper only. It cannot reach the two `invoke()` call
-    // sites that consume the helper (both need a live `Child`/`ChildStdin`), which is exactly why
-    // the JS gate pins those call sites instead.
-
-    #[test]
-    fn invoke_abandoned_message_renders_both_reasons() {
-        assert_eq!(
-            invoke_abandoned_message("timeout", "1575", "getCookies"),
-            "invoke abandoned (timeout): id=1575 channel=getCookies"
-        );
-        assert_eq!(
-            invoke_abandoned_message("sidecar closed", "1575", "getCookies"),
-            "invoke abandoned (sidecar closed): id=1575 channel=getCookies"
-        );
-    }
-
-    #[test]
-    fn invoke_abandoned_message_carries_no_shell_prefix() {
-        // Double-prefix guard: `shell_log` prepends `[shell] ` itself. A literal here that
-        // already carried the prefix would emit `[shell] [shell] ...` at both call sites.
-        assert!(!invoke_abandoned_message("timeout", "1575", "getCookies").starts_with("[shell] "));
-    }
-
-    #[test]
-    fn invoke_abandoned_message_does_not_collide_with_the_capture_harness() {
-        // Non-collision guard: `meta/captureShellScrollback.ts`'s `LEGACY_TARGET_DROP_RE` exists
-        // to DETECT a stale shell binary by matching the pre-`260905-omc` bare-id form of the
-        // unrelated `response for unknown/timed-out` diagnostic. If this helper's rendered text
-        // ever contained that phrase, a new abandonment line could be misread as evidence of a
-        // stale binary rather than what it actually is.
-        assert!(!invoke_abandoned_message("timeout", "1575", "getCookies")
-            .contains("response for unknown/timed-out"));
     }
 
     // ---- humble_login_open args (Phase 34.4.1 Plan 01, REQ-34.4.1-01, T-34.4.1-08) ----
@@ -5497,15 +4867,5 @@ mod tests {
             let err = gamelib_steamfiles::dispatch(s, &[]).expect_err(s);
             assert!(err.ends_with(":bad-args"), "{s}: {err}");
         }
-    }
-
-    #[test]
-    fn steam_root_default_env_is_passed_on_both_spawn_paths() {
-        let src = include_str!("sidecar.rs");
-        assert_eq!(
-            src.matches(".env(\"GAMELIB_STEAM_ROOT_DEFAULT\"").count(),
-            2
-        );
-        assert!(src.contains("gamelib_steamfiles::discover::discover_default()"));
     }
 }
