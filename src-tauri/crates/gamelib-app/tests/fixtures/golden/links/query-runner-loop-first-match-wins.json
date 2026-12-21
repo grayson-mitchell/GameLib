@@ -1,0 +1,82 @@
+{
+  "case": "query-runner-loop-first-match-wins",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?appName=Quail"
+    ],
+    "library": {
+      "legendary": {
+        "Quail": {
+          "title": "Quail",
+          "installed": true,
+          "installPath": "/games/Quail"
+        }
+      },
+      "gog": {
+        "Quail": {
+          "title": "Quail on GOG",
+          "installed": true,
+          "installPath": "/games/gog/Quail"
+        }
+      },
+      "nile": {
+        "amzn1.adg.product.oracle": {
+          "title": "Oracle Nile",
+          "installed": true,
+          "installPath": "/games/nile/Oracle Nile"
+        }
+      },
+      "sideload": {
+        "sideload-app": {
+          "title": "Oracle Sideload",
+          "installed": true,
+          "installPath": "/games/sideload/Oracle Sideload"
+        }
+      },
+      "steam": {
+        "730": {
+          "title": "Oracle Steam",
+          "installed": true,
+          "installPath": "/games/steam/Oracle Steam"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?appName=Quail"
+      }
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "legendary",
+      "appName": "Quail"
+    },
+    {
+      "lookup": "getSettings",
+      "runner": "legendary",
+      "appName": "Quail"
+    },
+    {
+      "launch": {
+        "appName": "Quail",
+        "runner": "legendary",
+        "skipVersionCheck": false,
+        "args": []
+      },
+      "reply": {
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": {
+    "status": "done"
+  }
+}

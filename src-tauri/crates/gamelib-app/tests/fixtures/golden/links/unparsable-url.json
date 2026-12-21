@@ -1,0 +1,14 @@
+{
+  "case": "unparsable-url",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://["
+    ]
+  },
+  "effects": [],
+  "settle": "resolved",
+  "returned": null
+}

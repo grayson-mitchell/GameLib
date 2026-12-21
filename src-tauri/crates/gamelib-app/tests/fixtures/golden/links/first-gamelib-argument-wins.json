@@ -1,0 +1,30 @@
+{
+  "case": "first-gamelib-argument-wins",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://ping",
+      "gamelib://launch/legendary/Quail"
+    ]
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://ping"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received ping! Args: ?"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": null
+}

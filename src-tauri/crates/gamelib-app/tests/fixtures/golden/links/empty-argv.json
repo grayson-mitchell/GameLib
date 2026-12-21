@@ -1,0 +1,12 @@
+{
+  "case": "empty-argv",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": []
+  },
+  "effects": [],
+  "settle": "resolved",
+  "returned": null
+}

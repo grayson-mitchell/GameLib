@@ -1,0 +1,115 @@
+{
+  "case": "no-gui-install-dialog-rejects-then-quits",
+  "input": {
+    "noGui": true,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?appName=Quail&runner=legendary"
+    ],
+    "library": {
+      "legendary": {
+        "Quail": {
+          "title": "Quail",
+          "installed": false,
+          "installPath": "/games/Quail"
+        }
+      },
+      "gog": {
+        "1207658924": {
+          "title": "Oracle GOG",
+          "installed": true,
+          "installPath": "/games/gog/Oracle GOG"
+        }
+      },
+      "nile": {
+        "amzn1.adg.product.oracle": {
+          "title": "Oracle Nile",
+          "installed": true,
+          "installPath": "/games/nile/Oracle Nile"
+        }
+      },
+      "sideload": {
+        "sideload-app": {
+          "title": "Oracle Sideload",
+          "installed": true,
+          "installPath": "/games/sideload/Oracle Sideload"
+        }
+      },
+      "steam": {
+        "730": {
+          "title": "Oracle Steam",
+          "installed": true,
+          "installPath": "/games/steam/Oracle Steam"
+        }
+      }
+    },
+    "dialog": []
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?appName=Quail&runner=legendary"
+      }
+    },
+    {
+      "inAppDialogRaiseCount": 0
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "legendary",
+      "appName": "Quail"
+    },
+    {
+      "lookup": "getSettings",
+      "runner": "legendary",
+      "appName": "Quail"
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "\"Quail\" not installed."
+      }
+    },
+    {
+      "dialog": {
+        "buttons": [
+          "[[t box.yes | Yes | null]]",
+          "[[t box.no | No | null]]"
+        ],
+        "cancelId": 1,
+        "message": "Quail [[t box.protocol.install.not_installed | Is Not Installed, do you wish to Install it? | null]]",
+        "title": "Quail",
+        "icon": "/icon.png"
+      },
+      "reject": "unscripted dialog"
+    },
+    {
+      "log": {
+        "level": "error",
+        "prefix": "ProtocolHandler",
+        "message": "Protocol launch failed: Error: unscripted dialog"
+      }
+    },
+    {
+      "inAppDialogRaiseCount": 0
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "--no-gui launch ended without a game session, exiting app"
+      }
+    },
+    {
+      "window": "quit"
+    }
+  ],
+  "settle": "resolved",
+  "returned": {
+    "status": "error"
+  }
+}

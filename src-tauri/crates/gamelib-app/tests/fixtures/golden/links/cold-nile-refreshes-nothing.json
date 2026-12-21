@@ -1,0 +1,85 @@
+{
+  "case": "cold-nile-refreshes-nothing",
+  "input": {
+    "noGui": false,
+    "frontendReady": false,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?appName=amzn1.adg.product.oracle&runner=nile"
+    ],
+    "library": {
+      "legendary": {
+        "Quail": {
+          "title": "Quail",
+          "installed": true,
+          "installPath": "/games/Quail"
+        }
+      },
+      "gog": {
+        "1207658924": {
+          "title": "Oracle GOG",
+          "installed": true,
+          "installPath": "/games/gog/Oracle GOG"
+        }
+      },
+      "nile": {
+        "amzn1.adg.product.oracle": {
+          "title": "Oracle Nile",
+          "installed": true,
+          "installPath": "/games/nile/Oracle Nile"
+        }
+      },
+      "sideload": {
+        "sideload-app": {
+          "title": "Oracle Sideload",
+          "installed": true,
+          "installPath": "/games/sideload/Oracle Sideload"
+        }
+      },
+      "steam": {
+        "730": {
+          "title": "Oracle Steam",
+          "installed": true,
+          "installPath": "/games/steam/Oracle Steam"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?appName=amzn1.adg.product.oracle&runner=nile"
+      }
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "nile",
+      "appName": "amzn1.adg.product.oracle"
+    },
+    {
+      "lookup": "getSettings",
+      "runner": "nile",
+      "appName": "amzn1.adg.product.oracle"
+    },
+    {
+      "config": "getSettings"
+    },
+    {
+      "launch": {
+        "appName": "amzn1.adg.product.oracle",
+        "runner": "nile",
+        "skipVersionCheck": false,
+        "args": []
+      },
+      "reply": {
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": {
+    "status": "done"
+  }
+}

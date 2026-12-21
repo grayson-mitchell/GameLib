@@ -1,0 +1,100 @@
+{
+  "case": "not-installed-dismissed",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?appName=Quail&runner=legendary"
+    ],
+    "library": {
+      "legendary": {
+        "Quail": {
+          "title": "Quail",
+          "installed": false,
+          "installPath": "/games/Quail"
+        }
+      },
+      "gog": {
+        "1207658924": {
+          "title": "Oracle GOG",
+          "installed": true,
+          "installPath": "/games/gog/Oracle GOG"
+        }
+      },
+      "nile": {
+        "amzn1.adg.product.oracle": {
+          "title": "Oracle Nile",
+          "installed": true,
+          "installPath": "/games/nile/Oracle Nile"
+        }
+      },
+      "sideload": {
+        "sideload-app": {
+          "title": "Oracle Sideload",
+          "installed": true,
+          "installPath": "/games/sideload/Oracle Sideload"
+        }
+      },
+      "steam": {
+        "730": {
+          "title": "Oracle Steam",
+          "installed": true,
+          "installPath": "/games/steam/Oracle Steam"
+        }
+      }
+    },
+    "dialog": [
+      "dismiss"
+    ]
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?appName=Quail&runner=legendary"
+      }
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "legendary",
+      "appName": "Quail"
+    },
+    {
+      "lookup": "getSettings",
+      "runner": "legendary",
+      "appName": "Quail"
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "\"Quail\" not installed."
+      }
+    },
+    {
+      "dialog": {
+        "buttons": [
+          "[[t box.yes | Yes | null]]",
+          "[[t box.no | No | null]]"
+        ],
+        "cancelId": 1,
+        "message": "Quail [[t box.protocol.install.not_installed | Is Not Installed, do you wish to Install it? | null]]",
+        "title": "Quail",
+        "icon": "/icon.png"
+      },
+      "dismissed": true,
+      "response": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Not installing game"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": null
+}

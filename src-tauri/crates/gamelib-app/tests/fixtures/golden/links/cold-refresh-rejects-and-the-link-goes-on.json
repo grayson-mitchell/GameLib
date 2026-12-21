@@ -1,0 +1,120 @@
+{
+  "case": "cold-refresh-rejects-and-the-link-goes-on",
+  "input": {
+    "noGui": false,
+    "frontendReady": false,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?appName=1207658924"
+    ],
+    "library": {
+      "legendary": {
+        "Quail": {
+          "title": "Quail",
+          "installed": true,
+          "installPath": "/games/Quail"
+        }
+      },
+      "gog": {
+        "1207658924": {
+          "title": "Oracle GOG",
+          "installed": true,
+          "installPath": "/games/gog/Oracle GOG"
+        }
+      },
+      "nile": {
+        "amzn1.adg.product.oracle": {
+          "title": "Oracle Nile",
+          "installed": true,
+          "installPath": "/games/nile/Oracle Nile"
+        }
+      },
+      "sideload": {
+        "sideload-app": {
+          "title": "Oracle Sideload",
+          "installed": true,
+          "installPath": "/games/sideload/Oracle Sideload"
+        }
+      },
+      "steam": {
+        "730": {
+          "title": "Oracle Steam",
+          "installed": true,
+          "installPath": "/games/steam/Oracle Steam"
+        }
+      }
+    },
+    "refresh": {
+      "gog": {
+        "reject": "gog_refresh_installed:failed"
+      },
+      "legendary": {
+        "reject": "legendary_refresh_installed:failed"
+      }
+    }
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?appName=1207658924"
+      }
+    },
+    {
+      "refreshInstalled": "legendary",
+      "reject": "legendary_refresh_installed:failed"
+    },
+    {
+      "log": {
+        "level": "error",
+        "prefix": "ProtocolHandler",
+        "message": "Could not load installed state for legendary: Error: legendary_refresh_installed:failed"
+      }
+    },
+    {
+      "refreshInstalled": "gog",
+      "reject": "gog_refresh_installed:failed"
+    },
+    {
+      "log": {
+        "level": "error",
+        "prefix": "ProtocolHandler",
+        "message": "Could not load installed state for gog: Error: gog_refresh_installed:failed"
+      }
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "legendary",
+      "appName": "1207658924"
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "gog",
+      "appName": "1207658924"
+    },
+    {
+      "lookup": "getSettings",
+      "runner": "gog",
+      "appName": "1207658924"
+    },
+    {
+      "config": "getSettings"
+    },
+    {
+      "launch": {
+        "appName": "1207658924",
+        "runner": "gog",
+        "skipVersionCheck": false,
+        "args": []
+      },
+      "reply": {
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": {
+    "status": "done"
+  }
+}
