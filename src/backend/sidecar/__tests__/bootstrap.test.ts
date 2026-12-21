@@ -24,8 +24,8 @@
  * (see `onlineMonitorWiring.test.ts`). A no-op stub here remains sufficient.
  *
  * The mock covers the module's FULL exported surface, not just `initOnlineMonitor`:
- * `./handlers`'s transitive import graph (steamFlowRegistration -> storeManagers/index.ts ->
- * every store manager, plus `downloadmanager/downloadqueue.ts`, `utils.ts`, `launcher.ts`, etc.)
+ * `./handlers`'s transitive import graph (the flow registrations, plus `downloadmanager/downloadqueue.ts`,
+ * `utils.ts`, etc.)
  * pulls in numerous OTHER real (unmocked) modules that import `isOnline`/`runOnceWhenOnline`/
  * `onConnectivityChange` from this same module at their own module scope -- `downloadqueue.ts`
  * calls `onConnectivityChange(...)` immediately at import time, for example. Leaving any of
@@ -48,10 +48,7 @@ import {
   promises as fsPromises
 } from 'node:fs'
 import { createFakeHomeProfile } from '../../testUtils/fakeHomeProfile'
-import {
-  createTestManagers,
-  createTestServices
-} from '../../testUtils/testServices'
+import { createTestServices } from '../../testUtils/testServices'
 import { PassThrough } from 'node:stream'
 import * as util_os_processes from '../../utils/os/processes'
 import { createStoreRegistry } from '../../stores/storeRegistry'
@@ -125,10 +122,8 @@ describe('sidecar bootstrap (headless boot)', () => {
         'gogRuntime',
         'host',
         'infoCaches',
-        'launcher',
         'legendaryRuntime',
         'loginWindowSeam',
-        'managers',
         'nileRuntime',
         'onlineMonitor',
         'paths',
@@ -149,9 +144,9 @@ describe('sidecar bootstrap (headless boot)', () => {
     })
 
     it('a boot with prebuilt services uses them by reference', () => {
-      const managers = createTestManagers()
-      const { services } = bootFresh({ services: { managers } })
-      expect(services.managers).toBe(managers)
+      const config = createTestServices().config
+      const { services } = bootFresh({ services: { config } })
+      expect(services.config).toBe(config)
     })
 
     it('a boot with every service prebuilt never reports missing services', () => {
@@ -263,10 +258,8 @@ describe('sidecar bootstrap (headless boot)', () => {
   // Behavior 3: importing REAL backend modules under the installed stub does
   // not throw -- require('backend/typed_store') constructs a store
   // (electron-store wall shimmed) AND
-  // require('backend/storeManagers/steam/library') imports headlessly (the
-  // transitive Electron coupling the live 27-05 run hits -- it pulls in
-  // backend/utils.ts -> backend/storeManagers/index.ts, which eagerly
-  // constructs EVERY store manager at import time). At least one ipcMain
+  // (98.4-08: the `backend/storeManagers/steam/library` require went with the TS store managers.)
+  // At least one ipcMain
   // handler (bootstrap's own ./handlers import) is recorded in the
   // platformApi registry.
   it('imports real backend modules headlessly under the installed stub', () => {
@@ -286,11 +279,6 @@ describe('sidecar bootstrap (headless boot)', () => {
     )
     expect(typeof store.get).toBe('function')
     expect(typeof store.set).toBe('function')
-
-    // The assertion is literally that this require call does not throw; a static
-    // import would move the load to module-eval time and destroy the test.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    expect(() => require('backend/storeManagers/steam/library')).not.toThrow()
 
     const { services } = bootFresh()
     expect(services.host.ipc.handlerMap().has('health')).toBe(true)

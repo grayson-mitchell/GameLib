@@ -131,7 +131,7 @@ function violations(
 // 98.3-14 (2026-12-21): 190 -> 185, the session shim's lease side is deleted; measured 185.
 // 98.3-16 (2026-12-21): 185 -> 178, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 178.
 // 98.4-06 (2026-12-21): 178 -> 175, `quitHandler.ts`, `bridgeShims.ts` and `bridgeReplies.ts` are deleted; measured 175.
-const BACKEND_FILES_FLOOR = 175
+const BACKEND_FILES_FLOOR = 148 // 175 -> 148 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 148)
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

@@ -123,7 +123,7 @@ const RENDERER_CHANNELS_FLOOR = 231
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
-const BACKEND_FILES_FLOOR = 252
+const BACKEND_FILES_FLOOR = 224 // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

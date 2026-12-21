@@ -100,14 +100,15 @@ import { dirname, join } from 'path'
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
-const BACKEND_FILES_FLOOR = 252
+const BACKEND_FILES_FLOOR = 224 // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 // 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
 // starts the presence change); measured 25.
 // 4 -> 3 at 98.1-11 (2026-12-19): `gogrust/presenceShims.ts` deleted (`getAchievements` and `getPlaytimeFromRunner` are native); measured 3.
 // 3 -> 2 at 98.2-23 (2026-12-20): `gogrust/cacheShims.ts` deleted (Clear Cache is native); measured 2.
-const GOGRUST_FILES_FLOOR = 2
+// 98.4-08 (2026-12-21): 2 -> 1, `gogrust/saveShims.ts` is deleted with the router.
+const GOGRUST_FILES_FLOOR = 1
 // 25 -> 23 at 98.1-11 (2026-12-19): the `gogAchievements` and `gogPlaytimeGet` rows are deleted with their shims; measured 23.
 // 23 -> 22 at 98.1-14 (2026-12-19): the `gogCheckOfflineInstaller` row is deleted with its shim; measured 22.
 // 22 -> 21 at 98.2-04 (2026-12-19): the `gogAchievementsClear` row is deleted with its shim; measured 21.
@@ -120,17 +121,14 @@ const GOGRUST_FILES_FLOOR = 2
 // 98.3-08 (2026-12-21): 12 -> 11, the `gogRepair` row is deleted with its shim; measured 11.
 // 98.3-10 (2026-12-21): 11 -> 10, the kill helper row is deleted with its file; measured 10.
 // 98.3-12 (2026-12-21): 10 -> 9, the verdict listener row is deleted with its listener; measured 9.
-const SCHEDULE_ROWS_FLOOR = 9
+// 98.4-08 (2026-12-21): 9 -> 4, `gogInstallInfo`, `gogRefreshInstalled`, `gogSyncSaves`, `GogRouterGame` and `GogRouterLibrary` are deleted.
+const SCHEDULE_ROWS_FLOOR = 4
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
-const SAVE_FILE = `${GOGRUST_DIR}/saveShims.ts`
 // The non-router callers.
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
 
-const ROUTER_DIR = 'src/backend/storeManagers/gog/router'
-const ROUTER_GAME_FILE = `${ROUTER_DIR}/gogRouterGame.ts`
-const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/gogRouterLibrary.ts`
 const MIRROR_DIR = 'src/backend/storeManagers/gog/mirror'
 const MIRROR_FILE = `${MIRROR_DIR}/GogLibraryMirror.ts`
 const MIRROR_FRAMES_FILE = `${MIRROR_DIR}/oneWayFrames.ts`
@@ -141,15 +139,9 @@ const GOG_RUNTIME_FILE = 'src/backend/storeManagers/gog/gogRuntime.ts'
  * Directories outside `gogrust/` whose every exported value the schedule must list (the thin router and the mirror, added by the plans
  * that create them: 92.1-06 `storeManagers/gog/mirror/`, 92.1-07 `storeManagers/gog/router/`).
  */
-const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR, ROUTER_DIR]
+const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR]
 /** Single files outside those directories whose every exported value the schedule must list. None since 98.3-10 deleted the kill helper. */
 const SURVIVOR_FILES: readonly string[] = []
-
-/** The thin router pair's callers: the one file each shim row below is called from (92.1-07). */
-const GAME_CALLERS = [ROUTER_GAME_FILE] as const
-const LIBRARY_CALLERS = [ROUTER_LIBRARY_FILE] as const
-const STORE_MANAGERS_FILE = 'src/backend/storeManagers/index.ts'
-const SERVICE_TYPES_FILE = 'src/backend/services/types.ts'
 
 /**
  * Golden directories the TypeScript they were recorded from does not outlive (92-06: 92.1-16 deletes `gogOracle/` and the oracles with the TS
@@ -191,48 +183,14 @@ interface ScheduleRow {
 }
 
 /**
- * One router-called library or game shim row. Its callers are `GogRouterGame` and `GogRouterLibrary`; 98-03 (2026-12-18): the row goes with
- * the sub-phase (`deletedBy`) that deletes the function reaching the router member, the largest among them. 98 is left only for the
- * game-details channels (98-11 and 98-12).
- */
-const routerShim = (
-  name: string,
-  file: string,
-  channel: string,
-  callers: readonly string[],
-  deletedBy: number
-): ScheduleRow => ({
-  name,
-  file,
-  shape: 'shim',
-  channel,
-  callers,
-  deletedBy
-})
-
-/**
  * Rows are added by the plan that creates the survivor, in the same commit. Each row needs its file, name, shape and callers; a shim
  * needs a channel. `deletedBy` follows the last caller's phase.
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
-  routerShim(
-    'gogInstallInfo',
-    LIBRARY_SHIM_FILE,
-    'RUST_GOG_INSTALL_INFO',
-    LIBRARY_CALLERS,
-    // 98.3-16 (2026-12-21): 98.3 -> 98.5. `GogRouterLibrary.getInstallInfo` still calls it, reached from the sidecar's install-info
-    // handler; the router library goes with the sidecar (98.5).
-    98.5
-  ),
+  // 98.4-08 (2026-12-21): the `gogInstallInfo`, `gogRefreshInstalled` and `gogSyncSaves` shim rows and the `GogRouterGame` and
+  // `GogRouterLibrary` rows are deleted with the router pair; their three wires have no TS sender (98.4 orphans, `SHIMLESS_CHANNELS`).
   // 98.2-22 (2026-12-20): the `gogListUpdateable` row is deleted with its shim (the update check is Rust).
   // 98.2-16 (2026-12-20): the `gogRefresh` row is deleted with its shim (the refresh is Rust).
-  routerShim(
-    'gogRefreshInstalled',
-    LIBRARY_SHIM_FILE,
-    'RUST_GOG_REFRESH_INSTALLED',
-    LIBRARY_CALLERS,
-    98.4
-  ),
   // 98.2-13 (2026-12-19): the `gogExecutable` and `gogProductApi` rows are deleted with their shims: their last caller was
   // the TS shortcuts add the import used (`humbleshortcuts/shortcuts.ts`, deleted); the native import and the native
   // shortcut channels run the two ops in process.
@@ -246,15 +204,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [BOOTSTRAP_FILE],
     deletedBy: 98.5
   },
-  // 92-22: the router's cloud-save sync (98.2, 98-03: `launchrust/funnelHooks.ts`). The save-sync dialog's default locations went native in 92.3-11, with the
-  // cross-runner `getDefaultSavePath` channel, and their row is gone with the shim.
-  routerShim(
-    'gogSyncSaves',
-    SAVE_FILE,
-    'RUST_GOG_SYNC_SAVES',
-    GAME_CALLERS,
-    98.2
-  ),
   // 92-20's `gogClearCache` row went with the TS Clear Cache (98.2-23). 98.2-04: the achievement cache clear is a native send and its
   // shim is deleted.
   // D-22: the sign-in probe pass's GOG arm (`gogProbeSession`) is deleted with the TypeScript probe pass (92.3-19); the row and
@@ -262,21 +211,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // 92.1-07 (D-21): the thin GOG router pair over the shims and the mirror. `GogRouterLibrary` is constructed by `createStoreManagers`
   // from 92.1-10 and `GogRouterGame` by its `getGame`; 98-03: `GogRouterGame` goes in 98.4 (`protocol.ts` and the quit handler's `gameTitle` read `getGame(...).getGameInfo()`), `GogRouterLibrary` in 98.5
   // (the mirror's `oneWayFrames.ts` reads `getGameInfo` through it).
-  {
-    name: 'GogRouterGame',
-    file: ROUTER_GAME_FILE,
-    shape: 'relocated',
-    callers: LIBRARY_CALLERS,
-    deletedBy: 98.4
-  },
-  {
-    name: 'GogRouterLibrary',
-    file: ROUTER_LIBRARY_FILE,
-    shape: 'relocated',
-    // 92.1-16: `library.gog` is typed `GogRouterLibrary` in the service types, the Epic router's shape.
-    callers: [SERVICE_TYPES_FILE, STORE_MANAGERS_FILE],
-    deletedBy: 98.5
-  },
   // 92.1-06 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the cross-runner router members,
   // which go in 98.4; 98-03: the mirror and its pull go after them (98.5).
   {
@@ -514,6 +448,11 @@ describe('gogShimSchedule', () => {
   // retired (the channels are native; `game_native` calls the ops in process with hand-owned argument decodes in `inprocess_args.rs`).
   const SHIMLESS_CHANNELS: readonly string[] = [
     // 98.3-08: no shim left; the wire is on the orphan ledger until 98.3-15.
+    // 98.4-08 (2026-12-21): the thin router's three calls lost their shims with the router; the wires are on the orphan ledger
+    // (owner 98.4) until 98.4-12 retires them on both sides.
+    'RUST_GOG_INSTALL_INFO',
+    'RUST_GOG_REFRESH_INSTALLED',
+    'RUST_GOG_SYNC_SAVES'
   ]
 
   it('every RUST_GOG_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
@@ -557,21 +496,18 @@ describe('gogShimSchedule', () => {
     // called them (their channels are native), so no row is dated 98 now.
     expect(byPhase(98)).toEqual([])
     expect(byPhase(98.1)).toEqual([])
-    expect(byPhase(98.2)).toEqual([
-      // 98.2-13: `gogImport`, `gogExecutable` and `gogProductApi` left with the TS import and its shortcuts add.
-      // 98.2-23: `gogClearCache` left with the TS Clear Cache.
-      // 98.2-22: `gogListUpdateable` left with the TS update check.
-      'gogSyncSaves'
-    ])
+    // 98.2-13: `gogImport`, `gogExecutable` and `gogProductApi` left with the TS import and its shortcuts add.
+    // 98.2-23: `gogClearCache` left with the TS Clear Cache.
+    // 98.2-22: `gogListUpdateable` left with the TS update check.
+    // 98.4-08: `gogSyncSaves` left with the router.
+    expect(byPhase(98.2)).toEqual([])
     // 98.3-10: `bestEffortTrackedKill` left with the router's stop().
     // 98.3-12: `registerGogMacArchVerdictListener` left with its frame.
-    // 98.3-16: `gogInstallInfo` re-dated 98.5 (its caller is the router library); no row is dated 98.3.
+    // 98.4-08: `gogInstallInfo`, `gogRefreshInstalled`, `GogRouterGame` and `GogRouterLibrary` left with the router pair.
     expect(byPhase(98.3)).toEqual([])
-    expect(byPhase(98.4)).toEqual(['GogRouterGame', 'gogRefreshInstalled'])
+    expect(byPhase(98.4)).toEqual([])
     expect(byPhase(98.5)).toEqual([
       'GogLibraryMirror',
-      'GogRouterLibrary',
-      'gogInstallInfo',
       'gogLibrarySnapshot',
       'hydrateGogLibraryMirror',
       'registerGogLibraryChangedListener'
@@ -591,32 +527,20 @@ describe('gogShimSchedule', () => {
     // 98.2-23 (2026-12-20): 6 -> 5, the cache clear shim is deleted.
     // 98.3-08 (2026-12-21): 5 -> 4, the repair shim is deleted.
     // 98.3-12 (2026-12-21): the verdict hand-off listener is deleted, so the non-shim list is one shorter.
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(4)
+    // 98.4-08: 4 -> 1, `gogInstallInfo`, `gogRefreshInstalled` and `gogSyncSaves` are deleted with the router pair.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(1)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)
         .sort()
     ).toEqual([
       'GogLibraryMirror',
-      'GogRouterGame',
-      'GogRouterLibrary',
       'hydrateGogLibraryMirror',
       'registerGogLibraryChangedListener'
     ])
   })
 
-  it('the router pair is scheduled by last caller (98.4 game, 98.5 library) and the facade golden is kept past the TS it was recorded from', () => {
-    for (const [name, deletedBy] of [
-      ['GogRouterGame', 98.4],
-      ['GogRouterLibrary', 98.5]
-    ] as const) {
-      const row = SCHEDULE.find((r) => r.name === name)
-      expect({ name, shape: row?.shape, deletedBy: row?.deletedBy }).toEqual({
-        name,
-        shape: 'relocated',
-        deletedBy
-      })
-    }
+  it('the facade golden is kept past the TS it was recorded from (the router pair that replayed it is deleted, 98.4-08)', () => {
     expect(KEPT_FIXTURES).toEqual([
       'src-tauri/crates/gamelib-gog/tests/fixtures/golden/facade'
     ])

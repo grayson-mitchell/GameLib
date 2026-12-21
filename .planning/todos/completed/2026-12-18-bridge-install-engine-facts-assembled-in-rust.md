@@ -2,6 +2,9 @@
 created: 2026-12-18
 title: "The Steam router's getBottleGameSettings overlay still assembles its engine facts in TypeScript (the last of 98.1 SC2's exclusion, dated 98.4)"
 area: steam
+status: CLOSED
+closed: 2026-12-21
+closed_by: '98.4-08 (getBottleGameSettings and steamEngineDeps deleted with the Steam router)'
 severity: minor
 platform: macos
 ready: code
@@ -27,3 +30,8 @@ operator may overrule that and have Rust answer the overlay instead.
 - The Epic and GOG `stop()` paths no longer read the game's settings in TypeScript: the native `kill` channel runs the stop
   in Rust (98.3-10).
 - Gone since 98.1 and 98.2: the `launch_facts` hook (98.2-01) and `importGame`'s engine settings assembly (98.2-13).
+
+## Closed (98.4-08, 2026-12-21)
+
+`getBottleGameSettings` deleted in 98.4-08, with `steamEngineDeps.ts` and the Steam router that called it. The Rust twin
+(`gamelib-steambridge` `bottled/facts.rs`) is the only implementation.

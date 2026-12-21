@@ -133,7 +133,7 @@ describe('bootFresh harness', () => {
 })
 
 describe('boot-owned monitor (66.3-11, D-05)', () => {
-  it("builds the monitor in 'online-monitor-owner', before 'store-managers', and starts it in 'online-monitor' after rpc-server and before READY", () => {
+  it("builds the monitor in 'online-monitor-owner', before 'register-handlers', and starts it in 'online-monitor' after rpc-server and before READY", () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { BOOT_STEP_NAMES } = require('../bootstrap') as {
       BOOT_STEP_NAMES: readonly string[]
@@ -141,7 +141,7 @@ describe('boot-owned monitor (66.3-11, D-05)', () => {
     const at = (name: string) => BOOT_STEP_NAMES.indexOf(name)
 
     expect(at('online-monitor-owner')).toBeGreaterThan(-1)
-    expect(at('online-monitor-owner')).toBeLessThan(at('store-managers'))
+    expect(at('online-monitor-owner')).toBeLessThan(at('register-handlers'))
     expect(at('online-monitor')).toBeGreaterThan(at('rpc-server'))
     expect(at('online-monitor')).toBeLessThan(at('ready-sentinel'))
   })
@@ -150,9 +150,6 @@ describe('boot-owned monitor (66.3-11, D-05)', () => {
     const { services } = boot()
 
     expect(services.onlineMonitor).toBeDefined()
-    // The same instance reaches the ManagerDeps slice the managers were built with.
-    const { managers } = services
-    expect(managers).toBeDefined()
   })
 
   it('hands a prebuilt monitor through by reference and starts exactly that one', () => {

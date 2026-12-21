@@ -95,7 +95,7 @@ import { dirname, join } from 'path'
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
-const BACKEND_FILES_FLOOR = 252
+const BACKEND_FILES_FLOOR = 224 // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 // 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
 // 2 -> 1 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` is deleted; measured 1.
 const NILERUST_FILES_FLOOR = 1
@@ -109,24 +109,20 @@ const NILERUST_FILES_FLOOR = 1
 // 98.2-22 (2026-12-20): 13 -> 12, the update-list shim row is deleted; measured 12.
 // 98.3-08 (2026-12-21): 12 -> 11, the `nileRepair` row is deleted with its shim; measured 11.
 // 98.3-10 (2026-12-21): 11 -> 9, the two stop shim rows are deleted with their shims; measured 9.
-const SCHEDULE_ROWS_FLOOR = 9
+// 98.4-08 (2026-12-21): 9 -> 4, the three router shim rows and the two router rows are deleted.
+const SCHEDULE_ROWS_FLOOR = 4
 const NILERUST_DIR = 'src/backend/nilerust'
 const CHANNEL_PREFIXES = ['RUST_NILE_'] as const
 const LIBRARY_SHIM_FILE = `${NILERUST_DIR}/libraryShims.ts`
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
 const HANDLERS_FILE = 'src/backend/sidecar/handlers.ts'
-const STORE_MANAGERS_INDEX_FILE = 'src/backend/storeManagers/index.ts'
-const SERVICES_TYPES_FILE = 'src/backend/services/types.ts'
 const NILE_RUNTIME_FILE = 'src/backend/storeManagers/nile/nileRuntime.ts'
 const MIRROR_DIR = 'src/backend/storeManagers/nile/mirror'
 const MIRROR_FILE = `${MIRROR_DIR}/NileLibraryMirror.ts`
 const MIRROR_FRAMES_FILE = `${MIRROR_DIR}/oneWayFrames.ts`
-const ROUTER_DIR = 'src/backend/storeManagers/nile/router'
-const ROUTER_GAME_FILE = `${ROUTER_DIR}/nileRouterGame.ts`
-const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/nileRouterLibrary.ts`
 
-/** Directories outside `nilerust/` whose every exported value the schedule must list (the mirror and its listeners, 92.3-07; the router pair, 92.3-09). */
-const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR, ROUTER_DIR]
+/** Directories outside `nilerust/` whose every exported value the schedule must list (the mirror and its listeners, 92.3-07; the router pair, 92.3-09, is deleted in 98.4-08). */
+const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR]
 
 /**
  * The phases a row may be deleted by. 92.3 creates every row, so none can be deleted by it or by an earlier phase: 93 (the download
@@ -195,51 +191,15 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     98.5
   ),
   // 98.2-13 (2026-12-19): the `nileImport` row is deleted with its shim (the import is Rust).
-  routerShim(
-    'nileInstallInfo',
-    'RUST_NILE_INSTALL_INFO',
-    [ROUTER_LIBRARY_FILE],
-    // 98.3-16 (2026-12-21): 98.3 -> 98.5. `NileRouterLibrary.getInstallInfo` still calls it, reached from the sidecar's
-    // install-info handler; the router library goes with the sidecar (98.5).
-    98.5
-  ),
-  routerShim(
-    'nileInstallState',
-    'RUST_NILE_INSTALL_STATE',
-    [ROUTER_LIBRARY_FILE],
-    98.4
-  ),
+  // 98.4-08 (2026-12-21): the `nileInstallInfo`, `nileInstallState` and `nileRefreshInstalled` rows and the `NileRouterGame` and
+  // `NileRouterLibrary` rows are deleted with the router pair; their wires have no TS sender (98.4 orphans, `SHIMLESS_CHANNELS`).
   // 92.3-19: the three sign-in read shims 92.3-15 added ahead of a caller (`nileIsLoggedIn`, `nileProbeSession`, `nileUserData`) are
   // deleted with their channels: the sign-in owner calls the crate in process and nothing in TypeScript ever called them.
   // 98.2-22 (2026-12-20): the `nileListUpdates` row is deleted with its shim (the update check is Rust).
   // 98.2-16 (2026-12-20): the `nileRefresh` row is deleted with its shim (the refresh is Rust).
-  routerShim(
-    'nileRefreshInstalled',
-    'RUST_NILE_REFRESH_INSTALLED',
-    [ROUTER_LIBRARY_FILE],
-    98.4
-  ),
   // 98.3-08 (2026-12-21): the `nileRepair` row is deleted with its shim (Verify is the native `repair` channel).
   // 98.3-10 (2026-12-21): the `nileStop` and `nileStopGame` rows are deleted with their shims (the native `kill` channel runs
   // both ops in process); the wires are on the orphan ledger until 98.3-15.
-  // 92.3-09 (D-21): the thin router pair over the shims and the mirror. 92.3-12 constructs `NileRouterLibrary` in `createStoreManagers`
-  // (`storeManagers/index.ts`) and `NileRouterGame` is built by its `getGame`. 98-03: both go in 98.4, the largest sub-phase among the
-  // functions that reach them (`protocol.ts` deep-link lookups, the quit handler's `gameTitle`); the mirror they read goes after them (98.5).
-  {
-    name: 'NileRouterGame',
-    file: ROUTER_GAME_FILE,
-    shape: 'relocated',
-    callers: [ROUTER_LIBRARY_FILE],
-    deletedBy: 98.4
-  },
-  {
-    name: 'NileRouterLibrary',
-    file: ROUTER_LIBRARY_FILE,
-    shape: 'relocated',
-    // 92.3-18: `StoreManagers.library.nile` is typed as the router (the TypeScript `NileLibraryManager` it replaced is deleted).
-    callers: [STORE_MANAGERS_INDEX_FILE, SERVICES_TYPES_FILE],
-    deletedBy: 98.4
-  },
   // 92.3-07 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the router pair's members, which go
   // in 98.4 (98-03); the mirror and its pull are 98.5 (a mirror and the boot wiring that feeds it, as 98-02 dated the other mirrors).
   // `nileRuntime.ts` builds the mirror; `bootstrap.ts` runs the pull.
@@ -475,6 +435,10 @@ describe('nileShimSchedule', () => {
   const SHIMLESS_CHANNELS: readonly string[] = [
     // 98.3-08: no shim left; the wire is on the orphan ledger until 98.3-15.
     // 98.3-10: no shim left; both wires are on the orphan ledger until 98.3-15.
+    // 98.4-08 (2026-12-21): the router pair's three shims are deleted; the wires are 98.4 orphans (98.4-12 retires them).
+    'RUST_NILE_INSTALL_INFO',
+    'RUST_NILE_INSTALL_STATE',
+    'RUST_NILE_REFRESH_INSTALLED'
   ]
 
   it('every RUST_NILE_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
@@ -515,16 +479,11 @@ describe('nileShimSchedule', () => {
     expect(byPhase(98.2)).toEqual([])
     // 98.3-16: `nileInstallInfo` re-dated 98.5 (its caller is the router library); no row is dated 98.3.
     expect(byPhase(98.3)).toEqual([])
-    expect(byPhase(98.4)).toEqual([
-      'NileRouterGame',
-      'NileRouterLibrary',
-      'nileInstallState',
-      'nileRefreshInstalled'
-    ])
+    // 98.4-08: the router pair and its three shims are deleted, so no row is dated 98.4.
+    expect(byPhase(98.4)).toEqual([])
     expect(byPhase(98.5)).toEqual([
       'NileLibraryMirror',
       'hydrateNileLibraryMirror',
-      'nileInstallInfo',
       'nileLibrarySnapshot',
       'registerNileLibraryChangedListener'
     ])
@@ -538,15 +497,14 @@ describe('nileShimSchedule', () => {
     // 98.2-22 (2026-12-20): 8 -> 7, the update-list shim is deleted.
     // 98.3-08 (2026-12-21): 7 -> 6, the repair shim is deleted.
     // 98.3-10 (2026-12-21): 6 -> 4, the two stop shims are deleted.
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(4)
+    // 98.4-08: 4 -> 1, the router's three shims are deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(1)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)
         .sort()
     ).toEqual([
       'NileLibraryMirror',
-      'NileRouterGame',
-      'NileRouterLibrary',
       'hydrateNileLibraryMirror',
       'registerNileLibraryChangedListener'
     ])

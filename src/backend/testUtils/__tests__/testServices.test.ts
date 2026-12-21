@@ -1,36 +1,29 @@
 import {
-  createTestManagers,
+  createTestLibraryManagers,
   createTestServices,
   createTestStores
 } from '../testServices'
 import type { Game } from 'common/types/game_manager'
 
-describe('createTestManagers', () => {
+describe('createTestLibraryManagers', () => {
   it('throws a named error for an unscripted manager method', () => {
-    const managers = createTestManagers()
-    expect(() => managers.library.steam.getGame('1')).toThrow(
+    const library = createTestLibraryManagers()
+    expect(() => library.steam.getGame('1')).toThrow(
       'unscripted manager call: steam.getGame'
     )
   })
 
   it('uses an override verbatim', () => {
     const game = { id: 'g' } as unknown as Game
-    const managers = createTestManagers({
+    const library = createTestLibraryManagers({
       library: { gog: { getGame: () => game } }
     })
-    expect(managers.library.gog.getGame('x')).toBe(game)
-  })
-
-  it('has a throwing initAll', () => {
-    const managers = createTestManagers()
-    expect(() => managers.initAll()).toThrow('unscripted')
+    expect(library.gog.getGame('x')).toBe(game)
   })
 
   it('keeps an awaited fake safe (no then)', async () => {
-    const managers = createTestManagers()
-    await expect(Promise.resolve(managers.library.gog)).resolves.toBe(
-      managers.library.gog
-    )
+    const library = createTestLibraryManagers()
+    await expect(Promise.resolve(library.gog)).resolves.toBe(library.gog)
   })
 })
 
@@ -62,11 +55,8 @@ describe('createTestStores', () => {
 })
 
 describe('createTestServices', () => {
-  it('throws unscripted for launcher, command runner and spawnAsync', () => {
+  it('throws unscripted for the command runner and spawnAsync', () => {
     const services = createTestServices()
-    expect(() =>
-      (services.launcher.launchEventCallback as unknown as () => void)()
-    ).toThrow('unscripted launcher call: launchEventCallback')
     expect(() =>
       (services.commandRunner.runWineCommand as unknown as () => void)()
     ).toThrow('unscripted command runner call: runWineCommand')
@@ -74,7 +64,7 @@ describe('createTestServices', () => {
   })
 
   it('takes overrides by reference', () => {
-    const managers = createTestManagers()
-    expect(createTestServices({ managers }).managers).toBe(managers)
+    const config = createTestServices().config
+    expect(createTestServices({ config }).config).toBe(config)
   })
 })

@@ -1,12 +1,11 @@
 /**
  * Schemas for channels no `<Domain>` file declares (Phase 67, plan 18; RESEARCH open question 2).
  *
- * These are shell-originated (`health`, `handleProtocolUrl`, the steam-poll callbacks, `storeMirrorEvent`). They are NOT part of the `ipc/index.ts` umbrella types, so
+ * These are shell-originated (`health`, the steam-poll callbacks, `storeMirrorEvent`). They are NOT part of the `ipc/index.ts` umbrella types, so
  * they never appear on `window.api`. The map names carry no Sync/Async suffix so the census
  * parser (`ipcDomainParse`) does not treat them as a declared domain part.
  *
- * Envelope checks only (D-05, D-07): the `gamelib://` prefix check stays in bootstrap.ts, the
- * Epic-domain gate stays in the Rust arm, and store field policy is the shell's
+ * Envelope checks only (D-05, D-07): the Epic-domain gate stays in the Rust arm, and store field policy is the shell's
  * (`storeChannels.json`, `store_policy.rs`).
  */
 import { z } from 'zod'
@@ -309,9 +308,7 @@ export const nileLibrarySnapshotReply = nileLibraryFrameBase
 const noArgs = z.tuple([])
 
 export const sidecarInternalInvokeArgs = {
-  health: noArgs,
-  // The `gamelib://` prefix check stays in bootstrap.ts (D-05).
-  handleProtocolUrl: z.tuple([nonEmptyString(8192)])
+  health: noArgs
 }
 
 export const sidecarInternalSendArgs = {
@@ -338,7 +335,6 @@ export const sidecarInternalSendArgs = {
 /** Channels only the Rust shell invokes; the 67-19 relay allow-list excludes them. */
 export const sidecarInternalCallers = {
   health: 'shell',
-  handleProtocolUrl: 'shell',
   storeMirrorEvent: 'shell',
   steamLibraryChanged: 'shell',
   connectivityMirror: 'shell',

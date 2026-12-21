@@ -46,9 +46,7 @@ const MIN_FILES_SCANNED = 420
 const S = 'src/backend/storeManagers/steam/'
 // Phase 90 (90-17): user.ts, userSignIn.ts, userSignInState.ts, userRedeem.ts and anonymousClient.ts are deleted. The
 // session is Rust's; the one TS face of it is the shim below. 97.3-09 deleted session/anonPics.ts, the anonymous PICS view.
-// 90.2-25: games.ts is deleted; the Steam Game is the router (90.2-24).
-const ROUTER = `${S}router/steamRouter.ts`
-const MEMBER_READS = `${S}router/memberReads.ts`
+// 90.2-25: games.ts is deleted; the Steam Game was the router (90.2-24), deleted in turn at 98.4-08 with `memberReads.ts`.
 // 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts. 90.1-22 deleted
 // gameInstall.ts and gameInstallDepot.ts: the native install's lease is Rust's (steaminstall_install).
 // 95.2-14: gameInstallBridge.ts renamed to bridgeInstallDriver.ts. 98.3-13 (2026-12-21): the driver, the last TS caller of
@@ -137,14 +135,13 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
   // 97.3-09 deleted gameBridgeLaunch.ts, gameBridgeLaunchGate.ts, gameBridgeWineLaunch.ts (the TS bridge launch head) and gameEngineDialogs.ts, leaving 5.
   // 97.3-14 deleted gameDrmLaunch.ts (the TS DRM mode), leaving 4.
   // 98.3-03 deleted gameRequirements.ts (the pre-install size), leaving 3.
+  // 98.4-08 (2026-12-21): 3 -> 2, gameMaintenance.ts is deleted with the Steam router that called it.
   it('floor: every game*.ts module is discovered (anti-vacuity)', () => {
-    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(3)
+    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(2)
   })
 
   it('must-scan: every allow-listed and launch-path file is in the scanned set', () => {
     const must = new Set([
-      ROUTER,
-      MEMBER_READS,
       ...GAME_MODULES,
       ...ACQUIRE_AUTH_ALLOW,
       ...LAUNCH_PATH

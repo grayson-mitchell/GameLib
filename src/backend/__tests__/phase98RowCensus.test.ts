@@ -54,10 +54,13 @@ describe('phase 98 row census (98-13, SC3)', () => {
     (text.match(/^\s+deletedBy: \d/gm) ?? []).length
 
   it('anti-vacuity: the census reads the schedule files, they hold rows, and every allowance names a census file', () => {
+    // 98.4-08 (2026-12-21): 35 -> 33, `sideloadShimSchedule.test.ts` and `steamLaunchShimSchedule.test.ts` are deleted (their schedules held no row once
+    // the router pair, the Steam router and the launch shims went).
     // 35 files at 98-13, 12 of them holding own-line `deletedBy` rows (276 in all); a moved or emptied schedule reads fewer.
-    expect(files.length).toBeGreaterThanOrEqual(35)
+    expect(files.length).toBeGreaterThanOrEqual(33)
     const withRows = texts.filter(({ text }) => ownLineRows(text) > 0).length
-    expect(withRows).toBeGreaterThanOrEqual(12)
+    // 12 -> 10 (98.4-08, 2026-12-21): the deleted sideload and steam launch schedules held own-line `deletedBy` rows.
+    expect(withRows).toBeGreaterThanOrEqual(10)
     const total = texts.reduce((n, { text }) => n + ownLineRows(text), 0)
     // 200 -> 198 at 98.3-07 (2026-12-21): the hand-off, router update and update driver rows left the two Steam
     // schedules with their code; measured 198.
@@ -70,7 +73,10 @@ describe('phase 98 row census (98-13, SC3)', () => {
     // 98.3-16 (2026-12-21): 124 -> 123, the `removeBridgeBottle` row left the engine schedule with `enginewine/bottles.ts`; measured 123.
     // 98.4-06 (2026-12-21): 123 -> 116, seven rows left the schedules with their code (`trackedKillAll`, `gamesRunning`, `gamesList`,
     // `steambridgeHelperHosting`, `parseHelperHostingReply`, `releaseForShutdown`, `registerProcessShortcut`); measured 116.
-    expect(total).toBeGreaterThanOrEqual(116)
+    // 98.4-08 (2026-12-21): 116 -> 93, the store routers' rows, the router and member-read rows, the steamlaunch shim and parser rows and
+    // the three router-called library shims left the schedules with their code, and two whole schedules (sideload, steam launch) are deleted;
+    // measured 93.
+    expect(total).toBeGreaterThanOrEqual(93)
     for (const f of Object.keys(PHASE_98_FIXTURES)) {
       expect({
         f,

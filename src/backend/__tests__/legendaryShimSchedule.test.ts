@@ -96,18 +96,12 @@ import { dirname, join } from 'path'
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
-const BACKEND_FILES_FLOOR = 252
+const BACKEND_FILES_FLOOR = 224 // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
 const MIRROR_FILE =
   'src/backend/storeManagers/legendary/mirror/LegendaryLibraryMirror.ts'
-const LIBRARY_SHIM_FILE = `${LEGENDARYRUST_DIR}/libraryShims.ts`
-const ROUTER_DIR = 'src/backend/storeManagers/legendary/router'
-const ROUTER_GAME_FILE = `${ROUTER_DIR}/legendaryRouterGame.ts`
-const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/legendaryRouterLibrary.ts`
-/** The two router files, which import `libraryShims.ts` (the check is per file, so every row of it lists both). */
-const LIBRARY_SHIM_CALLERS = [ROUTER_GAME_FILE, ROUTER_LIBRARY_FILE] as const
 /** The files that import `auth.ts` (the check is per file, so every row of it lists all of them): the boot only since 92.3-19. */
 const AUTH_CALLERS = ['src/backend/sidecar/bootstrap.ts'] as const
 
@@ -135,25 +129,6 @@ export const ALLOWED_DELETED_BY: readonly number[] = [
 
 type Shape = 'shim' | 'relocated'
 const SHAPES: readonly Shape[] = ['shim', 'relocated']
-
-/**
- * One `libraryShims.ts` row: 91.2-11, D-42 wave G. 98-03 (2026-12-18): `deletedBy` is the sub-phase that deletes the router member calling
- * it (the largest among the functions that reach it); 98 itself is a game-details channel Phase 98 ports (98-10 to 98-12).
- */
-function libraryShim(
-  name: string,
-  channel: string,
-  deletedBy: number
-): ScheduleRow {
-  return {
-    name,
-    file: LIBRARY_SHIM_FILE,
-    shape: 'shim',
-    channel,
-    callers: LIBRARY_SHIM_CALLERS,
-    deletedBy
-  }
-}
 
 interface ScheduleRow {
   /** The exported name. */
@@ -203,47 +178,11 @@ export const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/storeManagers/legendary/legendaryRuntime.ts'
     ],
     deletedBy: 99
-  },
-  // 98.3-08 (2026-12-21): the `legendaryRepair` row is deleted with its shim (Verify is the native `repair` channel).
-  // 98.2-13 (2026-12-19): the `legendaryImport` row is deleted with its shim (the import is Rust).
-  // 98.2-20 (2026-12-20): the `legendaryMoveInstall` row is deleted with its shim (the move is Rust).
-  libraryShim('legendarySyncSaves', 'RUST_LEGENDARY_SYNC_SAVES', 98.2),
-  libraryShim(
-    'legendaryGetInstallInfo',
-    'RUST_LEGENDARY_GET_INSTALL_INFO',
-    // 98.3-16 (2026-12-21): 98.3 -> 98.5. `LegendaryRouterLibrary.getInstallInfo` still calls it, reached from the sidecar's
-    // install-info handler; the router library goes with the sidecar (98.5).
-    98.5
-  ),
-  // 98.2-22 (2026-12-20): the `legendaryListUpdateable` row is deleted with its shim (the update check is Rust).
-  // 98.2-16 (2026-12-20): the `legendaryRefresh` row is deleted with its shim (the refresh is Rust).
-  libraryShim(
-    'legendaryRefreshInstalled',
-    'RUST_LEGENDARY_REFRESH_INSTALLED',
-    98.4
-  ),
-  // 91.2-11, D-42 wave G: the Epic `Game` and `LibraryManager` routers (thin, stateless, over the shims and the mirror). The Game is
-  // built by the library router's `getGame`; the library router is constructed by `createStoreManagers`. 98-03: the Game goes in 98.4
-  // (`protocol.ts` and the quit handler's `gameTitle` read `getGame(...).getGameInfo()`); the library router goes in 98.5, because the
-  // mirror's `oneWayFrames.ts` reads `getGameInfo` through it. 98.3-12: that file is deleted with the verdict listener.
-  {
-    name: 'LegendaryRouterGame',
-    file: ROUTER_GAME_FILE,
-    shape: 'relocated',
-    callers: [ROUTER_LIBRARY_FILE],
-    deletedBy: 98.4
-  },
-  {
-    name: 'LegendaryRouterLibrary',
-    file: ROUTER_LIBRARY_FILE,
-    shape: 'relocated',
-    // 91.2-14: `library.legendary` is typed `LegendaryRouterLibrary` in the service types.
-    callers: [
-      'src/backend/services/types.ts',
-      'src/backend/storeManagers/index.ts'
-    ],
-    deletedBy: 98.5
   }
+  // 98.4-08 (2026-12-21): the `legendarySyncSaves`, `legendaryGetInstallInfo` and `legendaryRefreshInstalled` rows and the
+  // `LegendaryRouterGame` and `LegendaryRouterLibrary` rows are deleted with the router pair and `legendaryrust/libraryShims.ts`
+  // (98.3-08 had already deleted `legendaryRepair`; 98.2-13 `legendaryImport`; 98.2-20 `legendaryMoveInstall`). Their three wires have
+  // no TS sender: 98.4 orphans on the census ledger.
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`
@@ -251,21 +190,11 @@ const key = (file: string, name: string): string => `${file}#${name}`
 const inScopeFile = (path: string): boolean =>
   path.startsWith(`${LEGENDARYRUST_DIR}/`)
 
-/** The router classes (91.2-11): scheduled by file and export, found by walking the router directory. */
-const inRouterDir = (path: string): boolean => path.startsWith(`${ROUTER_DIR}/`)
-
 /** `file#name` for every survivor the schedule must list, found in `files`. */
 function discover(files: readonly StrippedFile[]): string[] {
   const found = new Set<string>()
   for (const f of files) {
     if (inScopeFile(f.path) && /\.tsx?$/.test(f.path)) {
-      for (const name of findExportedValues(f.path, f.code)) {
-        found.add(key(f.path, name))
-      }
-    }
-  }
-  for (const f of files) {
-    if (inRouterDir(f.path) && /\.tsx?$/.test(f.path)) {
       for (const name of findExportedValues(f.path, f.code)) {
         found.add(key(f.path, name))
       }
@@ -410,18 +339,13 @@ describe('legendaryShimSchedule', () => {
 
   // Phase 98 plan 98-12 (2026-12-18): `legendaryChangeInstallPath`, `legendaryLaunchOptions`, `legendaryExtraInfo` and `legendaryGameInfo` (the rows left
   // at 98) are deleted with the router members that called them (their channels are native `app-shell` channels), so none is dated 98 now.
-  it('the signed-in shim is scheduled for 99, the cache and library shims by last caller (98.2 to 98.4)', () => {
+  it('the signed-in shim is the one shim left, scheduled for 99 (98.4-08: the library shims left with the router pair)', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
         r.deletedBy
       ])
-    ).toEqual([
-      ['legendaryIsLoggedIn', 99],
-      ['legendarySyncSaves', 98.2],
-      ['legendaryGetInstallInfo', 98.5],
-      ['legendaryRefreshInstalled', 98.4]
-    ])
+    ).toEqual([['legendaryIsLoggedIn', 99]])
     // 93-22 (D-16): the progress listener row is deleted with its frame.
     expect(SCHEDULE.filter((r) => r.deletedBy === 93)).toEqual([])
   })
@@ -493,21 +417,6 @@ describe('legendaryShimSchedule', () => {
 describe('legendaryShimSchedule detector (planted fixtures)', () => {
   const SHIM =
     'export async function f(deps, a) { return deps.requestRustInvoke(RUST_LEGENDARY_X, [{ a }]) }'
-
-  it('finds an unscheduled class exported from the router directory, and not one outside it', () => {
-    const router = planted(
-      `${ROUTER_DIR}/extra.ts`,
-      'export class Extra {}\nexport const x = 1'
-    )
-    const elsewhere = planted(
-      'src/backend/storeManagers/legendary/other.ts',
-      'export class Other {}'
-    )
-    expect(discover([router, elsewhere])).toEqual([
-      key(router.path, 'Extra'),
-      key(router.path, 'x')
-    ])
-  })
 
   const makeTree = (
     files: Record<string, string>

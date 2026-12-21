@@ -29,12 +29,13 @@ const MOVED_OWNERS = [
 
 // Lifted method clusters (62-06..62-08): free functions taking the Steam game handle. 90.2-25 deleted gameEligibility.ts,
 // installRouteShell.ts, gameLaunch.ts, uninstallRouteShell.ts and gameMetadata.ts (the router's members call Rust).
-const LIFTED_OWNERS = [
+// 98.4-08 (2026-12-21): the last lifted module, gameMaintenance.ts, is deleted with the Steam router (its one caller), so the list is
+// empty and the cases run over the moved leaves alone.
+const LIFTED_OWNERS: readonly string[] = [
   // 98.3-13 (2026-12-21): installFlight.ts, bridgeInstallDriver.ts and bottleInstallRoute.ts are deleted with the TS bridge
   // install route (the shell runs the bridge install).
   // 97.3-09: gameBridgeLaunch.ts, gameBridgeLaunchGate.ts, gameBridgeWineLaunch.ts, gameEngineDialogs.ts and bridgeInstallState.ts
   // (the TS bridge launch head and what only it imported) are deleted.
-  'gameMaintenance.ts'
   // 90.1-24: the bridge half (95) and the bottle half (96) of the uninstall. The native terminals are Rust's.
   // 95.3-15: the bridge half was bridgeMaintenanceDriver.ts, deleted by 98.3-08 (its ops are Rust's).
   // 96.3-17: uninstallBottle.ts (the bottle half) is deleted; the bottled uninstall is Rust's.

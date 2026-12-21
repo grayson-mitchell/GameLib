@@ -77,6 +77,27 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_DOWNLOADS_MARK_QUITTING'
     ]
   ),
+  // 98.4-08 (2026-12-21): the wires whose one sender was TypeScript 98.4-08 deleted: the Epic, GOG and Amazon routers' library and save
+  // calls (`libraryShims.ts`, `saveShims.ts`), the launcher's `launchRun` and the Steam router's `launchShims.ts` (Play and Enrich). The arms and their schemas stay until 98.4-12 retires
+  // the wires on both sides.
+  ...owned(
+    '98.4',
+    'its one sender was the TypeScript store router or launcher, deleted at 98.4-08: 98.4-12 retires the wire',
+    [
+      'RUST_LAUNCH_RUN',
+      'RUST_STEAMLAUNCH_PLAY',
+      'RUST_STEAMLAUNCH_ENRICH',
+      'RUST_LEGENDARY_REFRESH_INSTALLED',
+      'RUST_LEGENDARY_GET_INSTALL_INFO',
+      'RUST_LEGENDARY_SYNC_SAVES',
+      'RUST_GOG_INSTALL_INFO',
+      'RUST_GOG_REFRESH_INSTALLED',
+      'RUST_GOG_SYNC_SAVES',
+      'RUST_NILE_INSTALL_INFO',
+      'RUST_NILE_INSTALL_STATE',
+      'RUST_NILE_REFRESH_INSTALLED'
+    ]
+  ),
   // 98.3-12 (2026-12-21): the poll ops that had no sender before Phase 98 either, unseen until `steamPollTypes.ts`
   // stopped counting as a caller.
   ...owned(

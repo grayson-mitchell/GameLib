@@ -35,7 +35,7 @@ import { i18nextLanguageOptions, localeFileSegments } from 'common/languages'
 
 import { registerHandlers } from './handlers'
 import { createHostServices, type HostServices } from '../host'
-import { createIpcRegistry, type IpcRegistry } from './ipcRegistry'
+import { createIpcRegistry } from './ipcRegistry'
 import { createStores } from '../stores/createStores'
 import { createStoreRegistry } from '../stores/storeRegistry'
 import {
@@ -43,18 +43,7 @@ import {
   readStoreBootEnv,
   type StoreRoot
 } from '../stores/storeRoot'
-import { createStoreManagers } from '../storeManagers'
 import type { BootServices, ShellState, Stores } from '../services/types'
-// Phase 34.5 gap cycle 6 plan 44 (F-34.5-G6-09, REQ-34.5-01/05/12): `protocol.ts` reads
-// `dialog`/`app` from `backend/platform`, so this import is safe ONLY because `../platform`
-// (Step 1, above) has already been evaluated by the time this
-// statement runs — ES modules evaluate every static import before a module's own executable
-// statements run, so the exact ordering that makes `import './handlers'` safe makes this safe
-// too. `bootstrap.ts` is deliberately absent from `electronReachLedger.test.ts`'s
-// `ENTRY_POINTS` list (confirmed at planning time): that ledger tracks registration modules,
-// and `bootstrap.ts` itself has never been a member.
-import { handleProtocol } from '../protocol'
-import type { ProtocolDeps } from '../protocol'
 import type { ProcessGuards } from './processGuards'
 import { createSidecarRpc, type SidecarRpc } from './sidecarRpc'
 import { createSteamBottle } from '../storeManagers/steam/bottle'
@@ -154,10 +143,6 @@ import { checkRosettaInstall } from '../utils'
 import { createRunnerAdapter } from '../runnerAdapter'
 import { createRunnerStreams } from '../runnerStream'
 import { createSpawnAsync } from '../spawnAsync'
-import {
-  createRustQueueClient,
-  type DownloadQueueClient
-} from '../downloads/queueClient'
 import { createSteamSessionShim } from '../storeManagers/steam/session/sessionShim'
 import { runnerAbort, runnerKill } from '../launchrust/runner'
 import { crossoverBinDirSync } from '../enginewine/twin'
@@ -178,14 +163,13 @@ import { createRustWindowRaiser } from '../launchrust/raise'
  * monitor come after the RPC server and transport and before READY; rosetta comes after i18n
  * (it awaits that boot's own `state.i18nReady`); register-handlers comes after the logger
  * (registration logs synchronously, C-04) and before rpc-server (no frame may arrive
- * before its channel exists); READY precedes the sign-in probe and the
- * startup protocol URL.
+ * before its channel exists). READY is the last boot step (98.4-08: the sign-in probe and the startup protocol URL are Rust's).
  *
  * 'app-folder' is FIRST (D-66.4-04): the heroic -> GameLib config-folder rename must
  * precede every step that reads under the app folder (pathsBootOrder.test.ts pins it).
  *
- * 'stores' follows 'logger' and precedes 'config'; 'command-runner' and 'store-managers'
- * follow 'config'. They fill the per-boot `BootServices` from `prebuilt` or the identity
+ * 'stores' follows 'logger' and precedes 'config'; 'command-runner' follows 'config'.
+ * (98.4-08: the 'store-managers' step is deleted with the TS store manager table.) They fill the per-boot `BootServices` from `prebuilt` or the identity
  * facades (66.1).
  *
  * Exit contract: no step may create an unref()-less handle or leave unbounded in-flight work.
@@ -216,7 +200,6 @@ export const BOOT_STEP_NAMES = [
   'legendary-runtime',
   'nile-runtime',
   'info-caches',
-  'store-managers',
   'boot-facts',
   'shell-exe-receipt',
   'asset-root-check',
@@ -224,7 +207,6 @@ export const BOOT_STEP_NAMES = [
   'app-shell-state',
   'register-handlers',
   'rpc-server',
-  'protocol-url-handler',
   'steam-library-mirror',
   'legendary-library-mirror',
   'gog-library-mirror',
@@ -235,8 +217,7 @@ export const BOOT_STEP_NAMES = [
   'legacy-zoom-cleanup',
   'store-user-reconcile',
   'rosetta',
-  'ready-sentinel',
-  'startup-protocol-url'
+  'ready-sentinel'
 ] as const
 
 type BootStepName = (typeof BOOT_STEP_NAMES)[number]
@@ -288,7 +269,7 @@ interface BootState {
    * been given up on at its 5 s bound with the mirror left empty. Nothing awaits it at boot, so a test can.
    */
   nileLibraryPulled: Promise<void>
-  /** The per-boot services, filled by the 'stores', 'command-runner' and 'store-managers' steps. */
+  /** The per-boot services, filled by the 'stores' and 'command-runner' steps. */
   services: Partial<BootServices>
   /**
    * The dev-only plaintext vault when this boot selected it ('secret-vault' step), else null. Held
@@ -342,18 +323,11 @@ function requireAppRuntime(state: BootState): AppRuntime {
   return appRuntime
 }
 
-/** The client of the shell's download queue. Call it late: it needs this boot's host. */
-function queueClientFor(state: BootState): DownloadQueueClient {
-  return createRustQueueClient(requireHost(state))
-}
-
 function requireServices(state: BootState): BootServices {
   const {
     stores,
     storeRegistry,
     storeRoot,
-    managers,
-    launcher,
     commandRunner,
     runnerStreams,
     runner,
@@ -383,8 +357,6 @@ function requireServices(state: BootState): BootServices {
     !stores ||
     !storeRegistry ||
     !storeRoot ||
-    !managers ||
-    !launcher ||
     !commandRunner ||
     !runnerStreams ||
     !runner ||
@@ -415,8 +387,6 @@ function requireServices(state: BootState): BootServices {
         'stores',
         'storeRegistry',
         'storeRoot',
-        'managers',
-        'launcher',
         'commandRunner',
         'runnerStreams',
         'runner',
@@ -449,8 +419,6 @@ function requireServices(state: BootState): BootServices {
     stores,
     storeRegistry,
     storeRoot,
-    managers,
-    launcher,
     commandRunner,
     runnerStreams,
     runner,
@@ -481,121 +449,6 @@ function requireServices(state: BootState): BootServices {
 interface BootStep {
   name: BootStepName
   run(ctx: AppContext, io: BootIo, state: BootState): void
-}
-
-/**
- * Delivers a startup (cold-start) `gamelib://` deep link to `handleProtocol`, if `argv`
- * carries one (Phase 34.5 gap cycle 6 plan 44, F-34.5-G6-09, REQ-34.5-01/05/12) — the sidecar
- * side of the shell's `sidecar_forward_args` allow-list (`src-tauri/src/main.rs`).
- *
- * Finds the first element starting `gamelib://` — mirrors `protocol.ts`'s own
- * `parseHeroicUrl`'s `args.find((arg) => arg.startsWith('gamelib://'))` exactly, so this
- * function's own pre-check can never diverge from what `handleProtocol` itself would accept.
- * Returns `false` with NO logging when absent — a normal boot has no deep link, and a
- * per-boot log line would be noise.
- *
- * When present, logs `[bootstrap] startup protocol URL present` at `LogPrefix.Backend` — the
- * URL itself is NOT logged here; `handleProtocol` (`protocol.ts:50`) logs it authoritatively
- * one line later, and double-logging would put two different renderings of the same value in
- * the gate's evidence.
- *
- * Calls `handleProtocol` wrapped in `Promise.resolve(...).catch(...)`: `handleProtocol` is not
- * `async`, and its `launch` arm returns `handleLaunch`'s promise un-awaited (`protocol.ts:56`)
- * — an unwrapped call would leave a floating rejection. The whole body is wrapped in
- * try/catch so a synchronous throw can never fail boot (T-34.5-G3-02, matching the two
- * existing boot-time diagnostic blocks above at `:161`/`:203`).
- *
- * `argv` defaults to `process.argv` but is injectable, so a test can drive this PRODUCTION
- * function with a synthetic argv instead of reconstructing the call site
- * (`test-must-exercise-production-call-shape`).
- */
-// Consumed by src/backend/sidecar/__tests__/bootstrapWirings.test.ts via
-// `const { init, deliverStartupProtocolUrl } = require('../bootstrap')`
-// (line ~253), then actually CALLED. `require()`'s return type is `any`, so
-// this reference is invisible to ts-prune despite both files being in
-// tsconfig `include`.
-/** The protocol handler's slice of the boot services (host members flattened). */
-function protocolDepsOf(services: BootServices): ProtocolDeps {
-  return {
-    managers: services.managers,
-    launcher: services.launcher,
-    stores: services.stores,
-    config: services.config,
-    dialogs: services.host.dialogs,
-    sendFrontendMessage: services.host.sendFrontendMessage,
-    requestRustInvoke: services.host.requestRustInvoke,
-    appState: services.host.appState,
-    notifications: services.host.notifications,
-    appRuntime: services.appRuntime,
-    paths: services.paths
-  }
-}
-
-export function deliverStartupProtocolUrl(
-  deps: ProtocolDeps,
-  argv: string[] = process.argv
-): boolean {
-  const hasProtocolUrl = argv.some((arg) => arg.startsWith('gamelib://'))
-  if (!hasProtocolUrl) return false
-
-  try {
-    logInfo('[bootstrap] startup protocol URL present', LogPrefix.Backend)
-    void Promise.resolve(handleProtocol(deps, argv)).catch((error) => {
-      logError(
-        `[bootstrap] deliverStartupProtocolUrl: handleProtocol rejected: ${error}`,
-        LogPrefix.Backend
-      )
-    })
-  } catch (error) {
-    logError(
-      `[bootstrap] deliverStartupProtocolUrl threw synchronously: ${error}`,
-      LogPrefix.Backend
-    )
-  }
-  return true
-}
-
-/**
- * Registers the `handleProtocolUrl` invoke channel — the sidecar-side entry point the Rust
- * shell's single-instance accept loop calls to deliver a WARM (already-running) deep link
- * (Phase 34.5 gap cycle 6 plan 44, D-44-A). Runs once, as a boot step (D-08).
- *
- * Rejects anything that is not a `string` beginning `gamelib://` by THROWING —
- * `new Error('handleProtocolUrl: rejected a non-gamelib argument')`, deliberately never
- * echoing the rejected value in the message (T-34.5-G6-25: the Rust accept loop that calls
- * this channel logs only the reason and byte count, never the payload, and this handler must
- * not undo that). A thrown handler produces an `ok:false` response frame back to the Rust
- * accept loop, which logs `ok`/`err` only.
- *
- * On acceptance, calls `handleProtocol` the same wrapped way `deliverStartupProtocolUrl` does
- * above, and returns `true` IMMEDIATELY — without awaiting the launch. This is load-bearing:
- * `handleProtocolUrl` is deliberately absent from `LONG_RUNNING_CHANNELS`
- * (`src-tauri/src/main.rs`'s `handle_protocol_url_channel_is_bounded_at_invoke_timeout` test,
- * Task 1), so a handler that awaited `handleLaunch` would block the shell's accept thread
- * until `INVOKE_TIMEOUT` (60s) fired mid-game.
- */
-// Not exported: no file imports `registerProtocolUrlHandler` from this
-// module -- the only outside references
-// (src/backend/sidecar/__tests__/bootstrapWirings.test.ts) are source-text
-// checks (`initBody.toContain('registerProtocolUrlHandler()')`), a call-site
-// string match indifferent to the `export` keyword. Called internally by
-// `init()` below.
-function registerProtocolUrlHandler(
-  ipc: Pick<IpcRegistry, 'handle'>,
-  getDeps: () => ProtocolDeps
-): void {
-  ipc.handle('handleProtocolUrl', (_event: unknown, url?: unknown) => {
-    if (typeof url !== 'string' || !url.startsWith('gamelib://')) {
-      throw new Error('handleProtocolUrl: rejected a non-gamelib argument')
-    }
-    void Promise.resolve(handleProtocol(getDeps(), [url])).catch((error) => {
-      logError(
-        `[bootstrap] registerProtocolUrlHandler: handleProtocol rejected: ${error}`,
-        LogPrefix.Backend
-      )
-    })
-    return true
-  })
 }
 
 /**
@@ -1139,7 +992,7 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       // single-flight glue left it in 90.2-25: the flight table is Rust's (88.3-18, D-04), and so is every
       // launch that enters it.
       // Construction only: no I/O, no timer, no listener. After 'abort-registry', before
-      // 'store-managers' (and every consumer of the bus and flags).
+      // every consumer of the bus.
       run: (_ctx, _io, state) => {
         state.services.appRuntime = prebuilt.appRuntime ?? createAppRuntime()
       }
@@ -1189,7 +1042,7 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       name: 'steam-user',
       // Builds the one Steam session shim of this boot (D-05, D-66.3-16, P-01): the `steamUser` slot
       // name is kept, the class is gone. The shim holds no lease (98.3-14) and reads one config key; the session, token and
-      // sign-in policy are Rust's (`gamelib-steamsvc`). Before 'store-managers' and 'rpc-server'.
+      // sign-in policy are Rust's (`gamelib-steamsvc`). Before 'rpc-server'.
       // Construction connects nothing and arms no timer: the Rust CM session is lazy.
       run: (_ctx, _io, state) => {
         const { stores } = state.services
@@ -1204,8 +1057,8 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       // Phase 92; the GOG, Epic and Amazon sign-in flows read it). The step keeps its name (pinned by
       // bootSourceShape) from when it also built the Humble user, library and sync fence; the Humble
       // services and the sidecar's Humble secret store are deleted (94-30, D-18, D-23: Rust owns the
-      // library, the session and the secret). Path taken: EARLY CONSTRUCTION, before 'store-managers'
-      // (ManagerDeps carries the seam slot) and 'register-handlers'. The seam slot starts empty; the
+      // library, the session and the secret). Path taken: EARLY CONSTRUCTION, before
+      // 'register-handlers' (ManagerDeps carries the seam slot). The seam slot starts empty; the
       // rustInvoke-backed seam is installed by registerLoginWindowSeam, before any handler runs.
       run: (_ctx, _io, state) => {
         state.services.loginWindowSeam =
@@ -1216,7 +1069,7 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       name: 'online-monitor-owner',
       // Builds the one monitor of this boot (D-05): since 98-09 a read-only mirror of the Rust connectivity owner. Construction does no I/O:
       // the frame listener and the seed call belong to the 'online-monitor' step (start()), whose position after rpc-server and before
-      // READY is load-bearing. Before 'store-managers' so ManagerDeps can carry the slice.
+      // READY is load-bearing. ManagerDeps carries the slice.
       run: (_ctx, _io, state) => {
         const host = requireHost(state)
         const monitor: OnlineMonitor =
@@ -1231,7 +1084,7 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       // registry, the DRM-mode notice latch and the platform-capture chain (the bottle process monitors and
       // the bottled-Steam raise loop are Rust's since 96.3). Construction allocates empty collections only:
       // no I/O, no timer, no handle, so nothing here can hold the sidecar open at stdin EOF. After
-      // 'online-monitor-owner' and before 'store-managers' so ManagerDeps carries it.
+      // 'online-monitor-owner' so ManagerDeps carries it.
       run: (_ctx, _io, state) => {
         state.services.steamLaunchRuntime =
           prebuilt.steamLaunchRuntime ?? createSteamLaunchRuntime()
@@ -1243,7 +1096,7 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       // the unattended-update marker, the notice seq and the adoption push state (S29; the depot appinfo
       // order tap and the Rust depot job registry left with depot/ and depotRust/ in 90.1-26). Construction
       // allocates empty maps and counters only: no I/O, no timer, no handle, so the sidecar exit contract
-      // holds. After 'steam-launch-runtime' and before 'store-managers' so ManagerDeps carries it.
+      // holds. After 'steam-launch-runtime' so ManagerDeps carries it.
       run: (_ctx, _io, state) => {
         state.services.steamInstallRuntime =
           prebuilt.steamInstallRuntime ?? createSteamInstallRuntime()
@@ -1253,7 +1106,7 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       name: 'gog-runtime',
       // Builds the one GOG runtime of this boot (D-05, 66.4-10, 92.1-16): the read-only mirror of Rust's GOG library, and
       // nothing else. Construction allocates an empty collection only: no I/O, no timer, no handle, so the sidecar exit
-      // contract holds. After 'steam-install-runtime' and before 'store-managers' so ManagerDeps carries it.
+      // contract holds. After 'steam-install-runtime' so ManagerDeps carries it.
       run: (_ctx, _io, state) => {
         state.services.gogRuntime = prebuilt.gogRuntime ?? createGogRuntime()
       }
@@ -1262,7 +1115,7 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       name: 'legendary-runtime',
       // Builds the one Legendary runtime of this boot (D-05, 66.4-11): the in-memory library, installed
       // and account-game collections plus the e2e legendary stub slot. Construction allocates empty
-      // collections only: no I/O, no timer, no handle. After 'gog-runtime' and before 'store-managers'.
+      // collections only: no I/O, no timer, no handle. After 'gog-runtime'.
       run: (_ctx, _io, state) => {
         state.services.legendaryRuntime =
           prebuilt.legendaryRuntime ?? createLegendaryRuntime()
@@ -1271,7 +1124,7 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     {
       name: 'nile-runtime',
       // Builds the one Nile runtime of this boot (D-05, 66.4-11): the login-data single-flight and the
-      // e2e nile stub slot. No I/O, no timer, no handle. After 'legendary-runtime', before 'store-managers'.
+      // e2e nile stub slot. No I/O, no timer, no handle. After 'legendary-runtime'.
       run: (_ctx, _io, state) => {
         state.services.nileRuntime = prebuilt.nileRuntime ?? createNileRuntime()
       }
@@ -1280,109 +1133,9 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       name: 'info-caches',
       // Builds the info caches of this boot (D-05, 66.4-12). None is left in TypeScript: HowLongToBeat credentials are
       // Rust's (86-21) and system information with its pci.ids caches is Rust's (88.1-18), so the record is empty.
-      // No I/O, no timer, no handle. After 'nile-runtime', before 'store-managers'.
+      // No I/O, no timer, no handle. After 'nile-runtime'.
       run: (_ctx, _io, state) => {
         state.services.infoCaches = prebuilt.infoCaches ?? {}
-      }
-    },
-    {
-      name: 'store-managers',
-      run: (ctx, _io, state) => {
-        const { stores, commandRunner, spawnAsync, runner } = state.services
-        const {
-          config,
-          gameConfigs,
-          paths,
-          appInfo,
-          host,
-          onlineMonitor,
-          steamLaunchRuntime,
-          steamInstallRuntime,
-          gogRuntime,
-          legendaryRuntime,
-          nileRuntime,
-          infoCaches,
-          aborts,
-          appRuntime,
-          windowRaiser,
-          steamSession,
-          steamBottle,
-          steamUser,
-          loginWindowSeam
-        } = state.services
-        if (
-          !stores ||
-          !commandRunner ||
-          !spawnAsync ||
-          !runner ||
-          !config ||
-          !gameConfigs ||
-          !paths ||
-          !appInfo ||
-          !host ||
-          !onlineMonitor ||
-          !steamLaunchRuntime ||
-          !steamInstallRuntime ||
-          !gogRuntime ||
-          !legendaryRuntime ||
-          !nileRuntime ||
-          !infoCaches ||
-          !aborts ||
-          !appRuntime ||
-          !windowRaiser ||
-          !steamSession ||
-          !steamBottle ||
-          !steamUser ||
-          !loginWindowSeam
-        ) {
-          throw new Error(
-            'store-managers step ran before stores/command-runner/config/host-services'
-          )
-        }
-        // The managers reach the shell's download queue through an accessor resolved when they enqueue.
-        // `runner: ctx.runner` is the runner commandRunner is built on: spawn and stop share one
-        // registry.
-        if (prebuilt.managers && prebuilt.launcher) {
-          state.services.managers = prebuilt.managers
-          state.services.launcher = prebuilt.launcher
-          return
-        }
-        const built = createStoreManagers({
-          stores,
-          commandRunner,
-          spawnAsync,
-          runner,
-          clock: ctx.clock,
-          getQueueClient: () => queueClientFor(state),
-          storeRoot: requireStoreRoot(state),
-          config,
-          gameConfigs,
-          paths,
-          appInfo,
-          dialogs: host.dialogs,
-          sendFrontendMessage: host.sendFrontendMessage,
-          requestRustInvoke: host.requestRustInvoke,
-          openExternal: host.openExternal,
-          notifications: host.notifications,
-          appState: host.appState,
-          imageTools: host.imageTools,
-          onlineMonitor,
-          steamLaunchRuntime,
-          steamInstallRuntime,
-          gogRuntime,
-          legendaryRuntime,
-          nileRuntime,
-          infoCaches,
-          aborts,
-          appRuntime,
-          windowRaiser,
-          steamSession,
-          steamBottle,
-          steamUser,
-          loginWindowSeam
-        })
-        state.services.managers = prebuilt.managers ?? built
-        state.services.launcher = prebuilt.launcher ?? built.launcher
       }
     },
     {
@@ -1667,17 +1420,6 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'protocol-url-handler',
-      run: (_ctx, _io, state) => {
-        // Phase 34.5 gap cycle 6 plan 44 (F-34.5-G6-09): registered immediately after
-        // startRpcServer() and BEFORE the READY_SENTINEL write below, so the shell can never send a
-        // handleProtocolUrl frame for an unregistered channel.
-        registerProtocolUrlHandler(requireServices(state).host.ipc, () =>
-          protocolDepsOf(requireServices(state))
-        )
-      }
-    },
-    {
       name: 'steam-library-mirror',
       // Phase 89 (89-15, D-01, D-13): the sidecar's Steam library is a read-only mirror of Rust's owner. Frames fill it as the
       // owner changes; this one pull catches it up on what changed before the listener existed. After 'rpc-server', because
@@ -1929,18 +1671,6 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       name: 'ready-sentinel',
       run: (_ctx, { output }) => {
         output.write(`${READY_SENTINEL}\n`)
-      }
-    },
-    {
-      name: 'startup-protocol-url',
-      run: (_ctx, _io, state) => {
-        // Phase 34.5 gap cycle 6 plan 44 (F-34.5-G6-09): the LAST statement of init(), deliberately
-        // AFTER the READY_SENTINEL write above — so the shell knows the sidecar is up before any
-        // launch begins, and so every store manager imported by ./handlers (Step 2, above) is fully
-        // constructed before handleProtocol can possibly touch the manager table. The sign-in probe
-        // pass is the shell's since 92.3-14, so nothing starts after READY but this, the last statement
-        // that does any work.
-        deliverStartupProtocolUrl(protocolDepsOf(requireServices(state)))
       }
     }
   ]

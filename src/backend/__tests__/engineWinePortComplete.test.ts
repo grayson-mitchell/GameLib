@@ -158,15 +158,14 @@ const WINE_CORE: SliceSpec = {
 describe('wineCorePortComplete', () => {
   runSlice(WINE_CORE)
 
-  it('launcher.ts is deleted (88.3-17), the boot launcher module carries no validWine, and enginewine/wineCore.ts is deleted (88.2-24)', () => {
+  it('launcher.ts is deleted (88.3-17), the boot launcher module is deleted (98.4-08), and enginewine/wineCore.ts is deleted (88.2-24)', () => {
     expect(tsWalk.files.some((f) => f.path === 'src/backend/launcher.ts')).toBe(
       false
     )
-    const launcher = tsWalk.files.find(
-      (f) => f.path === 'src/backend/launchrust/launcher.ts'
-    )
-    expect(launcher).toBeDefined()
-    expect(launcher?.code ?? '').not.toMatch(/\bvalidWine\b/)
+    // 98.4-08 (2026-12-21): the boot launcher module (`launchrust/launcher.ts`) is deleted too, so nothing carries `validWine`.
+    expect(
+      tsWalk.files.some((f) => f.path === 'src/backend/launchrust/launcher.ts')
+    ).toBe(false)
     expect(
       tsWalk.files.some((f) => f.path === 'src/backend/enginewine/wineCore.ts')
     ).toBe(false)

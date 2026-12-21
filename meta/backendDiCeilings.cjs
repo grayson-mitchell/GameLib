@@ -171,7 +171,11 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 98.3-14 (2026-12-21): 190 -> 185, the session shim's lease side, the two Steam sign-in listeners and `services/managerDeps.ts` (no caller left) are deleted; measured 185.
 // 98.3-16 (2026-12-21): 185 -> 178 (then `safeSteamRemove.ts` and `safety/protectedRoots.ts` went too), `bridge/bridgeVerdict.ts`, `bridge/bridgeRoute.ts`, `library/acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` (no production importer left) are deleted; measured 178.
 // 98.4-06 (2026-12-21): 178 -> 175, `quitHandler.ts`, `session/bridgeShims.ts` and `session/bridgeReplies.ts` are deleted; measured 175.
-const DEFAULT_MIN_BACKEND_FILES = 175
+// 98.4-08 (2026-12-21): 175 -> 148, `protocol.ts`, the five store router directories and `storeManagers/index.ts`, `launchrust/launcher.ts`
+// and `launchBuilderReply.ts`, the Steam router, `memberReads.ts`, `steamGameHandle.ts`, `library/index.ts`, `bottleGameSettings.ts`,
+// `steamEngineDeps.ts`, `gameMaintenance.ts`, `i18nFallback.ts`, `titleSettings.ts`, `metadataCapture.ts`, `launchShims.ts`, `launchReplies.ts`,
+// `gogrust/saveShims.ts` and `legendaryrust/libraryShims.ts` are deleted; measured 148.
+const DEFAULT_MIN_BACKEND_FILES = 148
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

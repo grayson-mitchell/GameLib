@@ -19,16 +19,7 @@
  * is necessary. `backend/store_backend` is not mocked (quick 261121-pwt): the
  * production conf-backed store runs.
  *
- * Mocked only at the DEEPEST boundary this plan's own module docstring names:
- *   - `storeManagers/steam/router/steamRouter` (the `SteamRouterGame` class, 90.2-24) — a factory mock
- *     whose `install`/`update`/`getGameInfo` are plain jest.fn()s
- *     exposed on the mocked constructor's own `__mocks` property (avoids the
- *     babel-jest-hoist "mock"-prefix TDZ hazard of referencing outer consts
- *     from inside a `jest.mock()` factory). This is what keeps a real
- *     `install` invoke from ever reaching the real depot-download
- *     orchestrator, PICS, or the filesystem — proving the WIRING, not the
- *     depot mechanics (already covered by
- *     `storeManagers/steam/__tests__/games.test.ts`).
+ * Mocked only at the DEEPEST boundary this plan's own module docstring names (98.4-08: the Steam router mock left with the router):
  *   - `backend/utils`'s `getSteamLibraries` (no real on-disk Steam install
  *     to scan in CI) — every OTHER export (notably `sendGameStatusUpdate`,
  *     the D-06 push this suite asserts on) is preserved via
@@ -146,29 +137,6 @@ jest.mock('backend/config', () => {
 // `steamlaunch` slice), so the eligibility-verdict, InstallApp-setting, bridge-bottle and install-root seams they
 // read are no longer mocked here; their cases moved to `steamlaunch_dispatch.rs`'s handler tests.
 
-// ── SteamGame — the deepest boundary this plan's install/updateGame
-// channels touch. Mocked so a real `install` invoke never reaches the real
-// depot-download orchestrator, PICS, or the filesystem. Mock fns are exposed
-// on the mocked constructor's own `__mocks` property rather than referenced
-// via outer `const`s, to avoid the babel-jest-hoist "mock"-prefix TDZ hazard. ─
-// 90.2-24: `LibraryManager.getGame` answers the Steam router (`SteamRouterGame`), so the router is the boundary mocked.
-jest.mock('../../storeManagers/steam/router/steamRouter', () => {
-  const install = jest.fn()
-  const update = jest.fn()
-  const getGameInfo = jest.fn()
-  const ctor = jest.fn().mockImplementation(() => ({
-    install,
-    update,
-    getGameInfo
-  }))
-  ;(ctor as unknown as { __mocks: Record<string, jest.Mock> }).__mocks = {
-    install,
-    update,
-    getGameInfo
-  }
-  return { __esModule: true, SteamRouterGame: ctor }
-})
-
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -189,9 +157,7 @@ let getSteamLibraries: typeof import('backend/utils').getSteamLibraries
 let createGlobalConfig: typeof import('backend/config').createGlobalConfig
 // One boot-owned Steam session cluster per case (D-05, D-66.3-13); the boot is handed it as a prebuilt service.
 let steamSession: import('backend/services/types').SteamSessionServices
-let SteamGame: typeof import('../../storeManagers/steam/router/steamRouter').SteamRouterGame
 let mockedGlobalConfigGet: jest.Mock
-let steamGameMocks: MockedSteamGame['__mocks']
 
 function freshRegistry(): void {
   jest.resetModules()
@@ -202,11 +168,8 @@ function freshRegistry(): void {
   steamSession = (
     require('backend/testUtils/testSteamSession') as typeof import('backend/testUtils/testSteamSession')
   ).createTestSteamSession()
-  SteamGame =
-    require('../../storeManagers/steam/router/steamRouter').SteamRouterGame
   /* eslint-enable @typescript-eslint/no-require-imports */
   mockedGlobalConfigGet = createGlobalConfig as jest.Mock
-  steamGameMocks = (SteamGame as unknown as MockedSteamGame).__mocks
 }
 
 const boot = () =>
@@ -233,14 +196,6 @@ function mockSettings(partial: Partial<AppSettings>) {
   })
 }
 
-type MockedSteamGame = {
-  __mocks: {
-    install: jest.Mock
-    update: jest.Mock
-    getGameInfo: jest.Mock
-  }
-}
-
 /** Waits a couple of microtask/macrotask turns for async invoke handlers to resolve. */
 async function flush(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
@@ -254,22 +209,6 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     // resetMocks:true (shared root config) wipes automock implementations
     // before every test — re-establish the defaults every test relies on.
     jest.mocked(getSteamLibraries).mockResolvedValue([])
-    steamGameMocks.install.mockReset().mockResolvedValue({ status: 'done' })
-    steamGameMocks.update
-      .mockReset()
-      .mockResolvedValue({ status: 'error', error: 'not implemented' })
-    steamGameMocks.getGameInfo
-      .mockReset()
-      .mockReturnValue({ title: 'Install Flows Test Game' })
-    // resetMocks:true wipes the mocked constructor's own mockImplementation
-    // too (not just steamGameMocks.*'s), so it must be re-established here —
-    // otherwise `new SteamGame(appName)` returns a bare `{}` with none of the
-    // steamGameMocks.* methods attached.
-    ;(SteamGame as unknown as jest.Mock).mockImplementation(() => ({
-      install: steamGameMocks.install,
-      update: steamGameMocks.update,
-      getGameInfo: steamGameMocks.getGameInfo
-    }))
     // Opt-in setting defaults to false (D-13 safety valve). defaultInstallPath is set here purely as a realistic
     // suite-wide settings default.
     mockSettings({

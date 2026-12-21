@@ -103,8 +103,10 @@ describe('phase 98.1 row census (98.1-16, SC3)', () => {
   }))
 
   it('anti-vacuity: the census reads the schedule files, and every allowance names one', () => {
+    // 98.4-08 (2026-12-21): 35 -> 33, `sideloadShimSchedule.test.ts` and `steamLaunchShimSchedule.test.ts` are deleted (their schedules held no row once
+    // the router pair, the Steam router and the launch shims went).
     // 35 files at 98-13 and at 98.1-16.
-    expect(files.length).toBeGreaterThanOrEqual(35)
+    expect(files.length).toBeGreaterThanOrEqual(33)
     expect(files).toEqual(expect.arrayContaining(HELD_98_1_ROWS))
     expect(files).toEqual(
       expect.arrayContaining(Object.keys(PHASE_981_FIXTURES))

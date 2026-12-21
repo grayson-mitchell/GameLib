@@ -43,10 +43,8 @@ import type { LibraryManager } from 'common/types/game_manager'
 import type {
   BootServices,
   CommandRunner,
-  Launcher,
   ManagerDeps,
   SpawnAsync,
-  StoreManagers,
   Stores
 } from '../services/types'
 
@@ -80,12 +78,10 @@ function unscriptedMembers<T extends object>(
   })
 }
 
-export function createTestManagers(
-  overrides: {
-    library?: { [R in Runner]?: Partial<LibraryManager> }
-    initAll?: StoreManagers['initAll']
-  } = {}
-): StoreManagers {
+/** The five library managers as throwing fakes: any member a test does not script throws a named error. */
+export function createTestLibraryManagers(
+  overrides: { library?: { [R in Runner]?: Partial<LibraryManager> } } = {}
+): ManagerDeps['libraryManagers'] {
   const library = {} as Record<string, unknown>
   for (const runner of RUNNERS) {
     library[runner] = unscriptedMembers<LibraryManager>(
@@ -95,15 +91,7 @@ export function createTestManagers(
     )
   }
   // The one cast: each runner object is a Proxy that throws on any unscripted member.
-  const typedLibrary = library as unknown as StoreManagers['library']
-  return {
-    library: typedLibrary,
-    initAll:
-      overrides.initAll ??
-      (() => {
-        throw new Error('unscripted manager call: initAll')
-      })
-  }
+  return library as unknown as ManagerDeps['libraryManagers']
 }
 
 const STORE_KEYS = [
@@ -177,8 +165,6 @@ export function createTestServices(
     stores,
     storeRegistry: overrides.storeRegistry ?? createStoreRegistry(),
     storeRoot,
-    managers: overrides.managers ?? createTestManagers(),
-    launcher: overrides.launcher ?? unscriptedMembers<Launcher>('launcher', {}),
     commandRunner:
       overrides.commandRunner ??
       unscriptedMembers<CommandRunner>('command runner', {}),
@@ -238,12 +224,11 @@ export function createTestManagerDeps(
   const stores = overrides.stores ?? createTestStores()
   const config = overrides.config ?? createTestGlobalConfig()
   return {
-    libraryManagers: overrides.libraryManagers ?? createTestManagers().library,
+    libraryManagers: overrides.libraryManagers ?? createTestLibraryManagers(),
     stores,
     commandRunner:
       overrides.commandRunner ??
       unscriptedMembers<CommandRunner>('command runner', {}),
-    launcher: overrides.launcher ?? unscriptedMembers<Launcher>('launcher', {}),
     spawnAsync:
       overrides.spawnAsync ??
       (() => {

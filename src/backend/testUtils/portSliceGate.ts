@@ -90,7 +90,12 @@ export const RUST_FILES_FLOOR = 40
 // 98.3-14 (2026-12-21): 196 -> 191, the session shim's lease side is deleted; measured 191.
 // 98.3-16 (2026-12-21): 191 -> 184, the five dead bridge and ACF files are deleted; measured 184.
 // 98.4-06 (2026-12-21): 184 -> 181, `quitHandler.ts`, `bridgeShims.ts` and `bridgeReplies.ts` are deleted; measured 181.
-export const BACKEND_FILES_FLOOR = 181
+// 98.4-08 (2026-12-21): 181 -> 180, `protocol.ts` is deleted; 180 -> 161, the TS store routers and their tail are deleted; measured 161.
+// 98.4-08 (2026-12-21): 161 -> 158, `gogrust/saveShims.ts` and `legendaryrust/libraryShims.ts` are deleted with the routers (the nile and gog
+// library shims stay); measured 158.
+// 98.4-08 (2026-12-21): 158 -> 156, `steam/session/launchShims.ts` and `launchReplies.ts` are deleted; measured 156.
+// 98.4-08 (2026-12-21): 156 -> 154, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted; measured 154.
+export const BACKEND_FILES_FLOOR = 154
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */
