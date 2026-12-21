@@ -3266,7 +3266,7 @@ Plans:
   4. `protocol.ts`, `quitHandler`, the TS boot sequence, `processGuards` and all remaining `sidecar/` registrations are replaced or deleted, with unreachable leftovers (`legacyZoomDataCleanup`, `devEpicCookieSweep`, `nativeImageShim`) deleted
   5. The single operator live gate (D-11, D-12) passes on the final tree
 
-**Plans:** 8/16 plans executed
+**Plans:** 9/16 plans executed
 
 Expected jest reds between plans (the post-wave `pnpm test` gate fails on these suites only; execution continues): 98.5-01 to
 98.5-04 (Backend source gates reading the deleted shell files; 98.5-04 ends it) and 98.5-09 to 98.5-11 (Backend and Meta gates and
@@ -3287,7 +3287,7 @@ Plans:
 - Wave 5
   - [x] 98.5-08-PLAN.md — Crate mirrors and emitters deleted; the trait seam renamed
 - Wave 6
-  - [ ] 98.5-09-PLAN.md — Stub entry, census with KEEP list, and the TS backend deleted down to it (EXPECTED RED until 98.5-11)
+  - [x] 98.5-09-PLAN.md — Stub entry, census with KEEP list, and the TS backend deleted down to it (EXPECTED RED until 98.5-11)
 - Wave 7
   - [ ] 98.5-10-PLAN.md — rustInvoke contract retired on both sides (EXPECTED RED until 98.5-11)
 - Wave 8
