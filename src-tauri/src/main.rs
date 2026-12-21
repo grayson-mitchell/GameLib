@@ -168,6 +168,7 @@ mod native_router;
 mod nile_dispatch;
 mod nile_native;
 mod notification_show;
+mod quit_native;
 mod refresh_native;
 mod relay_commands;
 mod reset_native;
@@ -1644,7 +1645,7 @@ fn build_tray_icon(app: &tauri::App, no_tray_icon: bool) {
                                 }
                             }
                             "about" => open_about_window_from_tray(app_handle),
-                            "quit" => quit_via_sidecar(app_handle, "tray Quit"),
+                            "quit" => quit_native::quit_from_app(app_handle, "tray Quit"),
                             // T-35-20: the appName reaching a launch is PARSED back out
                             // of the menu id through the same allow-list that built it,
                             // never taken from the id verbatim. A malformed id is

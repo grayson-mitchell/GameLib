@@ -414,6 +414,13 @@ pub(crate) enum AppOp {
     TraySetIcon,
     /// `app_lifecycle::rpc_main_window_hide` (98.2-05): no args; hides GameLib for a Steam game's Play.
     HideMainWindow,
+    /// `dialogs::rpc_dialog_message` (98.4-05): one `{ title, message, buttons }` object; shows the native message box and answers the
+    /// index of the button pressed, or null when it was dismissed. It blocks until the person answers, so the quit runs it on its
+    /// own thread and never a slice worker.
+    DialogMessage,
+    /// `app_lifecycle::rpc_app_exit` (98.4-05): no args; asks the shell to exit, through its one exit path. A relaunch in flight
+    /// suppresses it.
+    ExitApp,
 }
 
 /// The ten store-embed entry points an [`AppOp::StoreEmbed`] may name (the pure crate's own closed channel set).
@@ -462,6 +469,8 @@ impl NativeHost for AppNativeHost {
             AppOp::StoreEmbed(op) => crate::store_embed_native::run_op(op, &args, &self.0),
             AppOp::OpenPath => crate::shell_open::shell_open_path(&self.0, &args),
             AppOp::HideMainWindow => crate::app_lifecycle::rpc_main_window_hide(&self.0),
+            AppOp::DialogMessage => crate::dialogs::rpc_dialog_message(&args, &self.0),
+            AppOp::ExitApp => crate::app_lifecycle::rpc_app_exit(&self.0),
             AppOp::TraySetIcon => {
                 let app = self.0.clone();
                 self.0
