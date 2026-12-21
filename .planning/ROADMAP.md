@@ -3166,7 +3166,7 @@ Plans:
   4. OAuth capture and the remaining app-shell features, including the D-08 release check and changelog, login background and Snap warning, are served by Rust
   5. No renderer channel is served by the sidecar
 
-**Plans:** 1/13 plans executed
+**Plans:** 3/13 plans executed
 
 Plans:
 
@@ -3174,8 +3174,8 @@ Plans:
 - [x] 98.4-01-PLAN.md — links and quit goldens recorded from the real protocol.ts and quitHandler.ts; pre-phase baseline
 
 **Wave 2**
-- [ ] 98.4-02-PLAN.md — OAuth capture, app-shell (frontendReady boot work) and boot-job goldens recorded
-- [ ] 98.4-03-PLAN.md — gamelib-app links and quit ports replaying their goldens (D-05 delta, named quit answers)
+- [x] 98.4-02-PLAN.md — OAuth capture, app-shell (frontendReady boot work) and boot-job goldens recorded
+- [x] 98.4-03-PLAN.md — gamelib-app links and quit ports replaying their goldens (D-05 delta, named quit answers)
 
 **Wave 3**
 - [ ] 98.4-04-PLAN.md — gamelib-app oauth_capture, app_shell and boot_jobs ports replaying their goldens
