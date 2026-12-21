@@ -12,10 +12,11 @@
 //!
 //! `gamelib-humble` has no `keyring` dependency: this file is where the Keychain meets the crate.
 //!
-//! D-18 and 86 D-26: [`DevVaultHumbleSecretSource`] is the Rust port of the Humble half of the TS dev vault
-//! (`devSecretVault.ts`). It exists so `pnpm tauri:dev` keeps its no-Keychain-prompt property, and it is
-//! used only when `GAMELIB_DEV_SECRET_VAULT` is exactly `1` AND `tauri::is_dev()` is true: a packaged build
-//! can never reach it. It shares `<temp>/gamelib-dev-secret-vault.json` with the sidecar's vault and the
+//! D-18 and 86 D-26: [`DevVaultHumbleSecretSource`] is the Humble half of the plaintext dev vault.
+//! It exists so `pnpm tauri:dev` keeps its no-Keychain-prompt property, and it is
+//! used only when `GAMELIB_DEV_SECRET_VAULT` is exactly `1` AND `tauri::is_dev()` is true. The vault exists
+//! only in a `tauri dev` build (`cfg(all(dev, debug_assertions))`, emitted by tauri-build), so a release or
+//! packaged binary has no vault code. It shares the vault file, `<temp>/gamelib-dev-secret-vault.json`, with the
 //! info source (the O_NOFOLLOW read, the exclusive-create-then-rename write and the one in-process
 //! read-modify-write mutex all live in `info_secrets.rs`), under the keys the TS vault uses
 //! (`sessionCookie`, `csrfToken`).
@@ -31,9 +32,10 @@ use std::path::Path;
 use gamelib_humble::secrets::{HumbleSecretSource, HumbleSlot};
 
 use crate::info_secrets::{
-    keyring_delete_account, keyring_read_account, keyring_write_account, open_vault,
-    DevVaultSecretSource, SourceKind, DEV_SECRET_VAULT_ENV,
+    keyring_delete_account, keyring_read_account, keyring_write_account, SourceKind,
 };
+#[cfg(all(dev, debug_assertions))]
+use crate::info_secrets::{open_vault, DevVaultSecretSource, DEV_SECRET_VAULT_ENV};
 
 /// The renderer-facing slot name each crate slot lives under in the keyring allowlist.
 fn slot_name(slot: HumbleSlot) -> &'static str {
@@ -83,16 +85,19 @@ impl HumbleSecretSource for KeyringHumbleSecretSource {
     }
 }
 
+#[cfg(all(dev, debug_assertions))]
 /// The key each slot has in the vault file (the TS `VaultSlot` names, `HumbleSecretKey` verbatim).
 fn vault_key(slot: HumbleSlot) -> &'static str {
     slot.config_key()
 }
 
+#[cfg(all(dev, debug_assertions))]
 /// The plaintext dev vault for the two Humble slots.
 pub(crate) struct DevVaultHumbleSecretSource {
     vault: DevVaultSecretSource,
 }
 
+#[cfg(all(dev, debug_assertions))]
 impl HumbleSecretSource for DevVaultHumbleSecretSource {
     fn get(&self, slot: HumbleSlot) -> Result<Option<String>, String> {
         Ok(self.vault.read_key(vault_key(slot)))
@@ -120,22 +125,30 @@ fn choose_source(
     is_dev: bool,
     temp: &Path,
 ) -> (Arc<dyn HumbleSecretSource>, SourceKind) {
-    match open_vault(env, is_dev, temp, "humble") {
-        Some(vault) => (
+    #[cfg(all(dev, debug_assertions))]
+    if let Some(vault) = open_vault(env, is_dev, temp, "humble") {
+        return (
             Arc::new(DevVaultHumbleSecretSource { vault }),
             SourceKind::DevVault,
-        ),
-        None => (Arc::new(KeyringHumbleSecretSource), SourceKind::Keyring),
+        );
     }
+    #[cfg(not(all(dev, debug_assertions)))]
+    let _ = (env, is_dev, temp);
+    (Arc::new(KeyringHumbleSecretSource), SourceKind::Keyring)
 }
 
+#[cfg(all(dev, debug_assertions))]
 /// Which source `install` chose, for the boot migration's dev-vault skip.
 static SOURCE_KIND: OnceLock<SourceKind> = OnceLock::new();
 
 /// The source `humble_dispatch::install` hands the context. Reads the variable once, here.
 pub(crate) fn secret_source() -> Arc<dyn HumbleSecretSource> {
+    #[cfg(all(dev, debug_assertions))]
     let env = std::env::var(DEV_SECRET_VAULT_ENV).ok();
+    #[cfg(not(all(dev, debug_assertions)))]
+    let env: Option<String> = None;
     let (source, kind) = choose_source(env.as_deref(), tauri::is_dev(), &std::env::temp_dir());
+    #[cfg(all(dev, debug_assertions))]
     let _ = SOURCE_KIND.set(kind);
     shell_log(&format!("humble secret source: {}", kind.word()));
     source
@@ -156,6 +169,7 @@ pub(crate) fn start_humble_migration() {
     let Some(ctx) = humble_dispatch::humble_ctx() else {
         return;
     };
+    #[cfg(all(dev, debug_assertions))]
     if SOURCE_KIND.get() == Some(&SourceKind::DevVault) {
         shell_log(&migration_line("skipped-dev-vault"));
         return;
@@ -204,6 +218,7 @@ mod tests {
         }
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn the_vault_keys_are_the_ts_vault_keys() {
         assert_eq!(vault_key(HumbleSlot::Session), "sessionCookie");
@@ -218,12 +233,14 @@ mod tests {
         );
     }
 
+    #[cfg(all(dev, debug_assertions))]
     fn vault_source(home: &gamelib_testutil::FakeHome) -> Arc<dyn HumbleSecretSource> {
         let (source, kind) = choose_source(Some("1"), true, home.root());
         assert_eq!(kind, SourceKind::DevVault);
         source
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn choose_source_picks_the_vault_only_for_one_in_a_dev_build() {
         let home = gamelib_testutil::FakeHome::new("humble-vault-");
@@ -247,6 +264,7 @@ mod tests {
         );
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn a_vault_round_trips_both_slots_and_a_wipe_reads_as_empty() {
         let home = gamelib_testutil::FakeHome::new("humble-vault-");
@@ -276,6 +294,7 @@ mod tests {
         assert_eq!(file["csrfToken"], "fake-csrf-1");
     }
 
+    #[cfg(all(dev, debug_assertions))]
     /// The vault is one file for Steam, the info keys and Humble: a Humble write keeps all of them.
     #[test]
     fn a_humble_write_keeps_every_other_slot_in_the_vault() {
@@ -296,6 +315,7 @@ mod tests {
         assert_eq!(file["sessionCookie"], "fake-session-1");
     }
 
+    #[cfg(all(dev, debug_assertions))]
     /// WR-21: a vault that does not parse reads as empty, but a write refuses instead of rebuilding the
     /// file from one slot, which would erase the Steam slot the sidecar keeps in it.
     #[test]
@@ -312,6 +332,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "not json {");
     }
 
+    #[cfg(all(dev, debug_assertions))]
     /// WR-21: a link planted at the vault path after the source was made is never read or written
     /// through.
     #[cfg(unix)]
@@ -338,6 +359,7 @@ mod tests {
         );
     }
 
+    #[cfg(all(dev, debug_assertions))]
     /// The Humble migration and the info migration may race on the one vault file in a dev run; neither
     /// ever loses the other's key (the mutex is shared across the sources).
     #[test]

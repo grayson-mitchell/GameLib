@@ -13,10 +13,12 @@
 //! pool holding a `steam-keychain` shutdown registrant for exactly as long as it really runs: an exit waits for
 //! an abandoned call within the one exit budget, and once shutdown has begun no new call starts.
 //!
-//! [`DevVaultSteamTokenSource`] is the Rust port of the Steam half of the TS dev vault (`devSecretVault.ts`). It
+//! [`DevVaultSteamTokenSource`] is the Steam half of the plaintext dev vault. It
 //! exists so `pnpm tauri:dev` keeps its no-Keychain-prompt property, and it is used only when
-//! `GAMELIB_DEV_SECRET_VAULT` is exactly `1` AND `tauri::is_dev()` is true: a packaged build can never reach it.
-//! It shares `<temp>/gamelib-dev-secret-vault.json` with the sidecar's vault and the info and Humble sources
+//! `GAMELIB_DEV_SECRET_VAULT` is exactly `1` AND `tauri::is_dev()` is true.
+//! The vault exists only in a `tauri dev` build (`cfg(all(dev, debug_assertions))`, emitted by tauri-build), so
+//! a release or packaged binary has no vault code. It shares the vault file,
+//! `<temp>/gamelib-dev-secret-vault.json`, with the info and Humble sources
 //! (the O_NOFOLLOW read, the exclusive-create-then-rename write and the one in-process read-modify-write mutex
 //! all live in `info_secrets.rs`), under the key the TS vault uses (`steam-refresh-token`).
 //!
@@ -30,13 +32,15 @@ use gamelib_steamsvc::ports::{PortFuture, TokenFailure, TokenSource};
 use gamelib_steamsvc::trigger::SteamAuthTrigger;
 
 use crate::info_secrets::{
-    keyring_delete_account, keyring_read_account, keyring_write_account, open_vault,
-    DevVaultSecretSource, SourceKind, DEV_SECRET_VAULT_ENV,
+    keyring_delete_account, keyring_read_account, keyring_write_account, SourceKind,
 };
+#[cfg(all(dev, debug_assertions))]
+use crate::info_secrets::{open_vault, DevVaultSecretSource, DEV_SECRET_VAULT_ENV};
 
 /// The renderer-facing slot name of the Steam refresh token in the keyring allowlist.
 const SLOT_NAME: &str = "steam-refresh-token";
 
+#[cfg(all(dev, debug_assertions))]
 /// The key the token has in the vault file (the TS vault's Steam key, verbatim).
 const VAULT_KEY: &str = "steam-refresh-token";
 
@@ -143,11 +147,13 @@ impl TokenSource for KeyringSteamTokenSource {
     }
 }
 
+#[cfg(all(dev, debug_assertions))]
 /// The plaintext dev vault for the Steam slot.
 pub(crate) struct DevVaultSteamTokenSource {
     vault: Arc<DevVaultSecretSource>,
 }
 
+#[cfg(all(dev, debug_assertions))]
 impl TokenSource for DevVaultSteamTokenSource {
     fn read(&self, _trigger: String) -> PortFuture<'_, Result<Option<String>, TokenFailure>> {
         let vault = Arc::clone(&self.vault);
@@ -193,20 +199,24 @@ pub(crate) fn choose_steam_token_source(
     is_dev: bool,
     temp: &Path,
 ) -> (Arc<dyn TokenSource>, SourceKind) {
-    match open_vault(env, is_dev, temp, "steam") {
-        Some(vault) => (
-            Arc::new(DevVaultSteamTokenSource {
-                vault: Arc::new(vault),
-            }),
-            SourceKind::DevVault,
-        ),
-        None => (Arc::new(KeyringSteamTokenSource), SourceKind::Keyring),
+    #[cfg(all(dev, debug_assertions))]
+    if let Some(vault) = open_vault(env, is_dev, temp, "steam") {
+        let source = DevVaultSteamTokenSource {
+            vault: Arc::new(vault),
+        };
+        return (Arc::new(source), SourceKind::DevVault);
     }
+    #[cfg(not(all(dev, debug_assertions)))]
+    let _ = (env, is_dev, temp);
+    (Arc::new(KeyringSteamTokenSource), SourceKind::Keyring)
 }
 
 /// The source the Steam services are given. Reads the variable once, here.
 pub(crate) fn steam_token_source() -> Arc<dyn TokenSource> {
+    #[cfg(all(dev, debug_assertions))]
     let env = std::env::var(DEV_SECRET_VAULT_ENV).ok();
+    #[cfg(not(all(dev, debug_assertions)))]
+    let env: Option<String> = None;
     let (source, kind) =
         choose_steam_token_source(env.as_deref(), tauri::is_dev(), &std::env::temp_dir());
     shell_log(&format!("steam token source: {}", kind.word()));
@@ -303,6 +313,7 @@ mod tests {
         assert!(!leaked.contains("fake-refresh"));
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn the_vault_is_chosen_only_for_one_in_a_dev_build() {
         let home = gamelib_testutil::FakeHome::new("steam-vault-");
@@ -329,6 +340,7 @@ mod tests {
         );
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn the_vault_round_trips_the_token_keeps_other_slots_and_a_wipe_reads_as_empty() {
         let home = gamelib_testutil::FakeHome::new("steam-vault-");
@@ -370,6 +382,7 @@ mod tests {
         assert_eq!(file["sessionCookie"], "humble-1");
     }
 
+    #[cfg(all(dev, debug_assertions))]
     /// A vault that does not parse reads as empty, but a write refuses instead of rebuilding the file from
     /// one slot, which would erase the other slots the vault holds.
     #[test]
