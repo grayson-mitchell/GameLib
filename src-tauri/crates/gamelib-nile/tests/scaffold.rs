@@ -606,7 +606,6 @@ fn clones_share_the_state_cells_and_a_new_context_has_its_own() {
     let b = a.clone();
     assert!(std::ptr::eq(a.auth(), b.auth()));
     assert!(std::ptr::eq(a.library(), b.library()));
-    assert!(std::ptr::eq(a.mirror(), b.mirror()));
     let other = ctx(&home);
     assert!(!std::ptr::eq(a.auth(), other.auth()));
     assert!(!std::ptr::eq(a.library(), other.library()));

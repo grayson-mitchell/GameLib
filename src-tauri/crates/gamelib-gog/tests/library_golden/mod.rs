@@ -394,23 +394,10 @@ impl FrontendEmitter for RecordingEmitter {
     }
 }
 
-/// The UI the sidecar frames go to.
+/// The UI the sign-in frames go to.
 #[derive(Default)]
 pub struct RecordingUi {
     pub frames: Mutex<Vec<(String, Vec<Value>)>>,
-}
-
-impl RecordingUi {
-    /// The `gogLibraryChanged` frames sent so far.
-    pub fn library_frames(&self) -> Vec<Value> {
-        self.frames
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(channel, _)| channel == "gogLibraryChanged")
-            .filter_map(|(_, args)| args.first().cloned())
-            .collect()
-    }
 }
 
 impl EngineUi for RecordingUi {
@@ -1354,8 +1341,8 @@ fn library_file_games(text: &str) -> Value {
 /// What a compared case leaves for the caller to assert beyond the recording.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CaseReport {
-    /// How many `gogLibraryChanged` frames the UI was sent.
-    pub frames: usize,
+    /// The library's `rev` when the case ended: one per write that changed it.
+    pub rev: u64,
 }
 
 /// Replays one case. `Ok` is a compared case.
@@ -1422,11 +1409,9 @@ pub async fn replay_case(
             return Err(error);
         }
     };
-    gamelib_gog::mirror::wait_idle(&rig.ctx, Duration::from_secs(10));
-
     let outcome = compare(name, case, &rig, &expect, driven, elapsed);
     let report = CaseReport {
-        frames: rig.ui.library_frames().len(),
+        rev: gamelib_gog::library::snapshot(&rig.ctx).rev,
     };
     rig.finish();
     outcome.map(|()| report)

@@ -23,7 +23,6 @@ use indexmap::{IndexMap, IndexSet};
 use super::info_file::is_truthy;
 use super::{app_name_of, log, stored_games, write_failed, LibraryEvent, LibraryInner};
 use crate::ctx::GogCtx;
-use crate::mirror::{self, order_survives, Change};
 use crate::stores::{cache, store, GogCache, GogStore};
 
 /// The entry every refresh adds for GOG's redistributables: installed by definition, with no `installed.json` record.
@@ -88,10 +87,9 @@ fn installed_list(ctx: &GogCtx) -> Vec<Json> {
     }
 }
 
-/// `refreshInstalled()` without the commit: rebuilds the installed map from `installed.json` and tells `change` what moved, so
-/// a refresh pass makes one frame of everything it did. A game whose installed entry was added, replaced or removed also has
-/// its overlay moved, so it is named in `change.games` when the library holds it.
-pub(crate) fn refresh_installed_inner(ctx: &GogCtx, state: &mut LibraryInner, change: &mut Change) {
+/// `refreshInstalled()` without the commit: rebuilds the installed map from `installed.json` and sets `changed` when an
+/// entry was added, replaced, removed or moved.
+pub(crate) fn refresh_installed_inner(ctx: &GogCtx, state: &mut LibraryInner, changed: &mut bool) {
     let mut next: IndexMap<String, Json> = IndexMap::new();
     for entry in installed_list(ctx) {
         if let Some(name) = installed_name(&entry) {
@@ -99,33 +97,16 @@ pub(crate) fn refresh_installed_inner(ctx: &GogCtx, state: &mut LibraryInner, ch
         }
     }
     let old = std::mem::replace(&mut state.installed_games, next);
-    for (name, info) in &state.installed_games {
-        if old.get(name) != Some(info) {
-            change.installed(name);
-            if state.library.contains_key(name) {
-                change.game(name);
-            }
-        }
+    // In order: a map that only reordered has changed too, and `IndexMap`'s own equality ignores order.
+    if !old.iter().eq(state.installed_games.iter()) {
+        *changed = true;
     }
-    for name in old.keys() {
-        if !state.installed_games.contains_key(name) {
-            change.removed_installed(name);
-            if state.library.contains_key(name) {
-                change.game(name);
-            }
-        }
-    }
-    let old_keys: Vec<&String> = old.keys().collect();
-    let new_keys: Vec<&String> = state.installed_games.keys().collect();
-    if !order_survives(&old_keys, &new_keys) {
-        change.full = true;
-    }
-    mark_missing_folders(ctx, state, change);
+    mark_missing_folders(ctx, state, changed);
 }
 
 /// D-09: the installed games whose install folder is not on disk. A game that becomes missing is one Warning, never one per
 /// load; a game whose folder is back, or whose record is gone, leaves the set.
-fn mark_missing_folders(ctx: &GogCtx, state: &mut LibraryInner, change: &mut Change) {
+fn mark_missing_folders(ctx: &GogCtx, state: &mut LibraryInner, changed: &mut bool) {
     let next: IndexSet<String> = state
         .installed_games
         .iter()
@@ -143,17 +124,17 @@ fn mark_missing_folders(ctx: &GogCtx, state: &mut LibraryInner, change: &mut Cha
         }
     }
     if next != state.missing {
-        change.missing = true;
+        *changed = true;
     }
     state.missing = next;
 }
 
-/// `refreshInstalled()`: loads `installed.json` into the installed map and sends the frame of what moved.
+/// `refreshInstalled()`: loads `installed.json` into the installed map.
 pub fn refresh_installed(ctx: &GogCtx) {
     let mut state = ctx.library().lock();
-    let mut change = Change::default();
-    refresh_installed_inner(ctx, &mut state, &mut change);
-    mirror::commit(ctx, &mut state, change);
+    let mut changed = false;
+    refresh_installed_inner(ctx, &mut state, &mut changed);
+    state.commit(changed);
 }
 
 /// `getListOfGames()`: the persisted list, each installed game with the overlay. Copies; the store is never written.
@@ -190,12 +171,12 @@ pub fn game_info(ctx: &GogCtx, slug: &str) -> Option<Json> {
 /// on the persisted `games` list (the list is never rebuilt from the map), and the overlaid game is pushed live
 /// (`pushGameToLibrary`). A game neither holds is not pushed.
 pub fn apply_mac_arch(ctx: &GogCtx, app_name: &str, verdict: &str) {
-    let mut change = Change::default();
+    let mut changed = false;
     let pushed = {
         let mut state = ctx.library().lock();
         if let Some(cached) = state.library.get(app_name).cloned() {
             let updated = with_mac_arch(cached, verdict);
-            state.set_game(&mut change, app_name, updated);
+            state.set_game(&mut changed, app_name, updated);
         }
 
         let mut stored = stored_games(ctx);
@@ -221,7 +202,7 @@ pub fn apply_mac_arch(ctx: &GogCtx, app_name: &str, verdict: &str) {
             .cloned()
             .or_else(|| at.map(|at| stored[at].clone()));
         let pushed = base.map(|base| overlay_entry(&base, &state.installed_games));
-        mirror::commit(ctx, &mut state, change);
+        state.commit(changed);
         pushed
     };
     if let Some(game) = pushed {

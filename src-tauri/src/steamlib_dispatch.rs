@@ -9,8 +9,7 @@
 //! runtime (a multi-thread one), before the poll host, and installs the facade the channels answer from;
 //! [`steamlib_exit_flush`] is the `steamlib` exit drain's body, the owner's
 //! last write inside the bound `run_exit` hands the drain. The owner holds its own `steamlib-persist`
-//! registrant while a write is pending and a `steamlib-mirror` one while frames are queued, so the drain holds
-//! none of its own. A library file that is not a readable store opens as an empty owner that writes nothing.
+//! registrant while a write is pending, so the drain holds none of its own. A library file that is not a readable store opens as an empty owner that writes nothing.
 //!
 //! Nothing here formats an argument, path or title into a log line (T-28-04): counts and error kinds only.
 
@@ -225,7 +224,6 @@ pub(crate) fn steamlib_exit_flush(bound: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gamelib_steamlib::mirror::MIRROR_FRAME_CHANNEL;
     use gamelib_steamlib::persist::PersistClass;
     use gamelib_store::atomic::{write_atomic, Durability};
     use gamelib_store::host::Writer;
@@ -243,22 +241,17 @@ mod tests {
         turn
     }
 
-    /// An owner host that records the mirror frames it is sent.
+    /// An owner host that records the channels of the frames it is sent.
     #[derive(Default)]
     struct Recording {
-        mirror: Mutex<Vec<Value>>,
         other_frames: Mutex<Vec<String>>,
     }
 
     impl OwnerHost for Recording {
         fn emit_frontend(&self, _channel: &str, _args: Vec<Value>) {}
         fn notify(&self, _n: Notification) {}
-        fn send_frame(&self, channel: &str, args: Vec<Value>) {
-            if channel == MIRROR_FRAME_CHANNEL {
-                self.mirror.lock().unwrap().extend(args.into_iter().take(1));
-            } else {
-                self.other_frames.lock().unwrap().push(channel.to_string());
-            }
+        fn send_frame(&self, channel: &str, _args: Vec<Value>) {
+            self.other_frames.lock().unwrap().push(channel.to_string());
         }
         fn report_known_fix(&self, _report: KnownFixReport) {}
         fn log(&self, _line: &str) {}

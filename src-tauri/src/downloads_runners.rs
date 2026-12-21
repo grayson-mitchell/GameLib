@@ -208,9 +208,7 @@ impl Stores for InstalledStores {
                     let ctx = gog_dispatch::gog_ctx().cloned().ok_or_else(not_ready)?;
                     on_plain_thread(op, move || {
                         args.push(launch_dispatch::runner_host());
-                        let answer = gamelib_gog::dispatch_sync(op, &args, &ctx);
-                        gog_dispatch::wait_for_mirror_frames(&ctx, op);
-                        answer
+                        gamelib_gog::dispatch_sync(op, &args, &ctx)
                     })
                     .await?
                 }
@@ -220,9 +218,7 @@ impl Stores for InstalledStores {
                         .ok_or_else(not_ready)?;
                     on_plain_thread(op, move || {
                         args.push(launch_dispatch::runner_host());
-                        let answer = gamelib_legendary::dispatch_sync(op, &args, &ctx);
-                        legendary_dispatch::wait_for_mirror_frames(&ctx, op);
-                        answer
+                        gamelib_legendary::dispatch_sync(op, &args, &ctx)
                     })
                     .await?
                 }
@@ -230,9 +226,7 @@ impl Stores for InstalledStores {
                     let ctx = nile_dispatch::nile_ctx().cloned().ok_or_else(not_ready)?;
                     on_plain_thread(op, move || {
                         args.push(launch_dispatch::runner_host());
-                        let answer = gamelib_nile::dispatch_sync(op, &args, &ctx);
-                        nile_dispatch::wait_for_mirror_frames(&ctx, op);
-                        answer
+                        gamelib_nile::dispatch_sync(op, &args, &ctx)
                     })
                     .await?
                 }

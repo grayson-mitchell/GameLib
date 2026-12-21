@@ -14,7 +14,7 @@
 //! `JSON.parse`). Here a changed state (mtime, size) must be seen on one tick and still hold on a later tick at least
 //! [`INSTALLED_JSON_DEBOUNCE`] after the first sighting before the refresh runs; a state that moves again restarts the
 //! window, and one that moves back to the last refreshed state cancels it. A document that still does not parse after the
-//! window keeps the installed set and the mirror as they were ([`library::refresh_installed_keeping_on_failure`], T-91.1-34,
+//! window keeps the installed set as it was ([`library::refresh_installed_keeping_on_failure`], T-91.1-34,
 //! `golden/library/deltas.json` `watcher-keeps-installed-on-corrupt`): the state is committed all the same, so a file that stays
 //! truncated is looked at once, and the write that completes it is a new state that runs the refresh.
 //!
@@ -124,7 +124,7 @@ pub fn start(ctx: Arc<LegendaryCtx>, shutdown: Shutdown) -> JoinHandle<()> {
 
 /// Starts the watcher: the file is stat-ed once now (the boot's `init` has just read it, so that is the state the
 /// task starts from), then every [`WatchTiming::poll`]. A change that holds for [`WatchTiming::debounce`] runs
-/// [`library::refresh_installed_keeping_on_failure`] (which sends the mirror frame, and nothing when the content did not move, and
+/// [`library::refresh_installed_keeping_on_failure`] (which writes nothing when the content did not move, and
 /// keeps the old state when the file will not parse) and then pushes `refreshLibrary` `legendary` to the renderer, as the TS did. Must be called inside a tokio runtime.
 ///
 /// The task ends when `shutdown`'s token is cancelled. The registrant is taken here, before the spawn.

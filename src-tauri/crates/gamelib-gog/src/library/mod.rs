@@ -6,8 +6,8 @@
 //! changes: `lib.rs` already lists [`SLICE`], and `tests/scaffold.rs` checks the lists against the arms.
 //!
 //! 92-18 owns the in-memory library ([`LibraryState`]), the single-flight refresh ([`refresh`]), the installed overlay
-//! ([`overlay`]), the gamesdb and galaxy reads ([`gamesdb`]) and the `goggame-*.info` reader ([`info_file`]); every write goes
-//! through [`crate::mirror::commit`]. 92-19 adds the library reads beside them, in files of its own: install info
+//! ([`overlay`]), the gamesdb and galaxy reads ([`gamesdb`]) and the `goggame-*.info` reader ([`info_file`]); every write ends
+//! in [`LibraryInner::commit`]. 92-19 adds the library reads beside them, in files of its own: install info
 //! ([`install_info`]), builds, branches and the private branch password ([`branches`]), update checks and the pinned flag
 //! ([`updates`]), the small reads ([`reads`]), the offline-installer check ([`offline_installer`]) and the gogdl manifest
 //! restore ([`manifest`]).
@@ -25,7 +25,6 @@ use serde_json::{json, Value};
 use crate::command::GogdlCommand;
 use crate::command::Secret;
 use crate::ctx::GogCtx;
-use crate::mirror::{self, Change};
 use crate::runner::{run_gogdl, RunOptions};
 use crate::stores::{cache, store, GogCache, GogStore};
 use crate::{decode, decode_one, OpSlice, RouteFuture};
@@ -150,12 +149,12 @@ impl LibraryState {
 /// [`Json`], so a `GogGameInfo` keeps the key order of the TS object literal and a number keeps its JS text.
 ///
 /// `library` holds each game **without** the installed overlay: the overlay (`is_installed` and `install` from
-/// `installed_games`) is computed whenever an entry is read, framed or pushed ([`LibraryInner::game_overlaid`]), never stored, so
+/// `installed_games`) is computed whenever an entry is read or pushed ([`LibraryInner::game_overlaid`]), never stored, so
 /// a read can never be older than the installed map.
 #[derive(Debug, Default)]
 pub struct LibraryInner {
-    /// The owner revision: every write that changed the state moves it by one, in [`mirror::commit`], the one place a writer
-    /// ends. The mirror's frames and the snapshot carry it.
+    /// The owner revision: every write that changed the state moves it by one, in [`LibraryInner::commit`], the one place a
+    /// writer ends. The snapshot carries it.
     pub rev: u64,
     /// `library`: the `GogGameInfo` of every game the last loads and passes saw, by app name.
     pub library: IndexMap<String, Json>,
@@ -182,14 +181,63 @@ impl LibraryInner {
             .collect()
     }
 
+    /// Every library writer ends here: moves `rev` when the write changed something. The caller holds the library lock.
+    pub(crate) fn commit(&mut self, changed: bool) {
+        if changed {
+            self.rev += 1;
+        }
+    }
+
     /// `library.set(name, entry)`: the entry is added or replaced, and a change of it (a new name, or an entry that is not what
-    /// was there) is told to `change`. A replaced entry keeps its place, as a JavaScript `Map` keeps it.
-    pub(crate) fn set_game(&mut self, change: &mut Change, name: &str, entry: Json) {
+    /// was there) sets `changed`. A replaced entry keeps its place, as a JavaScript `Map` keeps it.
+    pub(crate) fn set_game(&mut self, changed: &mut bool, name: &str, entry: Json) {
         if self.library.get(name) == Some(&entry) {
             return;
         }
         self.library.insert(name.to_string(), entry);
-        change.game(name);
+        *changed = true;
+    }
+}
+
+/// What `gog_library_snapshot` answers: the whole state at one `rev`, in [`LibraryInner`] order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GogSnapshot {
+    pub rev: u64,
+    pub games: Vec<Json>,
+    pub installed: Vec<(String, Json)>,
+    /// D-09: the installed games whose install folder is not on disk.
+    pub missing_install_folders: Vec<String>,
+}
+
+impl GogSnapshot {
+    pub fn to_value(&self) -> Value {
+        json!({
+            "rev": self.rev,
+            "games": self.games.iter().map(Json::to_value).collect::<Vec<_>>(),
+            "installed": self
+                .installed
+                .iter()
+                .map(|(name, info)| json!({ "appName": name, "info": info.to_value() }))
+                .collect::<Vec<_>>(),
+            "missingInstallFolders": self.missing_install_folders,
+        })
+    }
+}
+
+/// The whole library and what rides with it, at one `rev` (`gog_library_snapshot`). An installed entry that is not a JSON
+/// object is left out.
+pub fn snapshot(ctx: &GogCtx) -> GogSnapshot {
+    let state = ctx.library().lock();
+    GogSnapshot {
+        rev: state.rev,
+        games: state.games_overlaid(),
+        installed: state
+            .installed_games
+            .iter()
+            .filter(|(_, info)| matches!(info, Json::Obj(_)))
+            .map(|(name, info)| (name.clone(), info.clone()))
+            .collect(),
+        missing_install_folders: state.missing.iter().cloned().collect(),
     }
 }
 
@@ -232,8 +280,8 @@ pub(crate) fn is_online(ctx: &GogCtx) -> bool {
 
 /// `loadLocalLibrary`: every persisted game becomes the in-memory entry of its name (the overlay is computed on read, so the
 /// entry is the persisted one), and the installed list is written back from the installed map (an entry with no app name is
-/// dropped there, as the TS did). Called by a refresh pass with the pass's `change`; the caller commits it.
-pub(crate) async fn load_local(ctx: &GogCtx, host: &RunnerHost, change: &mut Change) {
+/// dropped there, as the TS did). Called by a refresh pass with the pass's `changed`; the caller commits it.
+pub(crate) async fn load_local(ctx: &GogCtx, host: &RunnerHost, changed: &mut bool) {
     for game in stored_games(ctx) {
         let Some(name) = app_name_of(&game).map(str::to_string) else {
             continue;
@@ -241,9 +289,9 @@ pub(crate) async fn load_local(ctx: &GogCtx, host: &RunnerHost, change: &mut Cha
         let installed = ctx.library().lock().installed_games.contains_key(&name);
         if installed && is_online(ctx) {
             // library.ts:465-467: the game may have been changed outside GameLib; the check is its own file (92-19).
-            offline_installer::check_into(ctx, host, &name, change).await;
+            offline_installer::check_into(ctx, host, &name, changed).await;
         }
-        ctx.library().lock().set_game(change, &name, game);
+        ctx.library().lock().set_game(changed, &name, game);
     }
     let installed: Vec<Json> = ctx
         .library()
@@ -379,10 +427,10 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                 overlay::apply_mac_arch(ctx, &app_name, verdict.as_str());
                 Ok(Value::Null)
             }
-            // The whole in-memory library and installed map at one `rev`, as the mirror frames carry them. No arguments.
+            // The whole in-memory library and installed map at one `rev`. No arguments.
             "gog_library_snapshot" => {
                 no_args(op, args)?;
-                Ok(mirror::snapshot(ctx).to_value())
+                Ok(snapshot(ctx).to_value())
             }
             // `getInstallInfo(appName, installPlatform?, { branch?, build? }?)`: the install info of a game from `gogdl info`,
             // cached. Arguments `[appName, platform?, options?, host]` (a missing middle one is `null`). Answers the info, or

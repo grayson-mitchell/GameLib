@@ -1,4 +1,4 @@
-//! The Epic side of the cross-store census (92.2-21, HANDOFF [92-21] and [92-23]): the library entries the mirror carries,
+//! The Epic side of the cross-store census (92.2-21, HANDOFF [92-21] and [92-23]): the owner's library entries,
 //! read as [`CensusGame`]s. `getListOfGames` is `Array.from(library.values())`, so an installed game carries its
 //! `install_path` on `install` (the store's installed list put it there when the install completed); an install in
 //! progress has no folder yet and is outside the census, as in the TypeScript. The records of legendary's `installed.json`

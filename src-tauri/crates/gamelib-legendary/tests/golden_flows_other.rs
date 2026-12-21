@@ -955,11 +955,11 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             }
         }
     }
-    // Dropping the never-loaded title from the installed set is a write the mirror feed hears of (`mirror::commit`).
+    // Dropping the never-loaded title from the installed set is a library write: it moves `rev`.
     if never_loaded {
         let rev_after = rig.ctx.library().rev;
         check(rev_after > rev_before, || {
-            format!("the installed set changed without a mirror commit (rev {rev_before} -> {rev_after})")
+            format!("the installed set changed without a new rev (rev {rev_before} -> {rev_after})")
         })?;
     }
     // The caller's `addShortcuts` of an import loads the game's info into the library (`import-post-steps-run-in-ts`).

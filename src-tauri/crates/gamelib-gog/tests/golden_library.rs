@@ -678,7 +678,7 @@ fn the_core_prefixes_are_the_three_the_plan_names() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn tracer_gog_refresh_over_the_real_exchanges_writes_the_library_once_and_sends_one_frame() {
+async fn tracer_gog_refresh_over_the_real_exchanges_writes_the_library_once_and_moves_rev_once() {
     let (name, case) = golden_cases("library")
         .into_iter()
         .find(|(name, _)| name == "refresh--darwin--single-pass")
@@ -686,8 +686,8 @@ async fn tracer_gog_refresh_over_the_real_exchanges_writes_the_library_once_and_
     let report = replay_case(&name, &case, &hooks())
         .await
         .unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(report.frames, 1, "one library write, one frame");
-    println!("tracer {name} frames={}", report.frames);
+    assert_eq!(report.rev, 1, "one library write, one rev");
+    println!("tracer {name} rev={}", report.rev);
 }
 
 /// One family count: every 92-18 case, at the floor.
@@ -741,7 +741,7 @@ async fn a_missing_install_folder_is_marked_and_nothing_else_moves() {
     gamelib_gog::library::overlay::refresh_installed(ctx);
     gamelib_gog::library::overlay::refresh_installed(ctx);
 
-    let snapshot = gamelib_gog::mirror::snapshot(ctx);
+    let snapshot = gamelib_gog::library::snapshot(ctx);
     assert_eq!(snapshot.missing_install_folders, ["1542190742"]);
     let game = gamelib_gog::library::overlay::game_info(ctx, "1542190742").expect("the game");
     assert_eq!(game.get("is_installed"), Some(&Json::Bool(true)));

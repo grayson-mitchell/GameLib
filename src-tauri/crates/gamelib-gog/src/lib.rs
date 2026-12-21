@@ -26,7 +26,6 @@ pub mod game;
 pub mod http;
 pub mod launch;
 pub mod library;
-pub mod mirror;
 pub mod parse;
 pub mod playtime;
 pub mod presence;

@@ -8,7 +8,7 @@
 use crate::downloads_host::resolve_cancel_folder;
 use crate::gog_native::{check_save_locations, check_text, SaveLocationPaths};
 use crate::launch_dispatch::{launch_ctx, runner_host};
-use crate::legendary_dispatch::{legendary_ctx, wait_for_mirror_frames};
+use crate::legendary_dispatch::legendary_ctx;
 use crate::native_router::{invalid_args, NativeCtx, NativeFuture, NativeHost, SendPayload};
 use crate::relay_commands::open_external_scheme_check;
 use crate::{gog_dispatch, shortcuts_dispatch};
@@ -219,24 +219,15 @@ async fn documents_folder() -> Option<String> {
 }
 
 /// The legendary answer of `getDefaultSavePath`: the crate's `legendary_default_save_path` for the title, the runner host appended by the
-/// shell. The op changes the library (it refreshes the installed set), so the reply waits, bounded, for the mirror writer to hand its
-/// frames over, as the `rustInvoke` arm did. `<op>:not-ready` before the context is installed.
+/// shell. `<op>:not-ready` before the context is installed.
 fn legendary_default_save_path(app_name: String) -> NativeFuture {
     Box::pin(async move {
         let op = "legendary_default_save_path";
         let ctx = legendary_ctx()
             .cloned()
             .ok_or_else(|| [op, ":not-ready"].concat())?;
-        let answer =
-            gamelib_legendary::dispatch(op, &[json!({ "appName": app_name }), runner_host()], &ctx)
-                .await;
-        let waiting = Arc::clone(&ctx);
-        // The wait blocks on a condition variable: never on the async runtime.
-        drop(
-            tauri::async_runtime::spawn_blocking(move || wait_for_mirror_frames(&waiting, op))
-                .await,
-        );
-        answer
+        gamelib_legendary::dispatch(op, &[json!({ "appName": app_name }), runner_host()], &ctx)
+            .await
     })
 }
 

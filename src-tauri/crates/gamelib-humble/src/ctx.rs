@@ -375,12 +375,12 @@ mod tests {
         let ctx = base(PathBuf::new()).with_ui(ui.clone());
         let ui_ref = ctx.ui.as_ref().expect("the ui was set");
         ui_ref.notify("Humble", "A key expires soon");
-        ui_ref.send_shell_frame("humbleSettled", vec![Value::from(1)]);
+        ui_ref.send_shell_frame("humbleSignInChanged", vec![Value::from(1)]);
         assert_eq!(
             *ui.0.lock().unwrap(),
             [
                 "notify Humble|A key expires soon",
-                "sidecar humbleSettled [1]"
+                "sidecar humbleSignInChanged [1]"
             ]
         );
     }

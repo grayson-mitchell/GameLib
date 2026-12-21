@@ -42,7 +42,7 @@ use prepare::wine_finish::PrepareWineFinishArgs;
 use runner::call_runner::{abort_run, call_runner, RunnerCallArgs, RunnerHost};
 use runner::script::{run_script_for_game, ScriptRunArgs};
 use runner::spawn_async::{spawn_async, SpawnAsyncArgs};
-use runner::stream::{NullSink, OutputSink, UiOutputSink};
+use runner::stream::{NullSink, OutputSink};
 use runner::wine_command::{launch_wine_command, LaunchWineCommandArgs};
 use runner::wine_path::{wine_path, WinePathArgs};
 use serde::Deserialize;
@@ -229,7 +229,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         // process facts the shell read (`RunnerHost`: the environment the child inherits and the `PATH`).
         // Answers the `ExecResult`; a spawn failure, a signal or a non-zero exit is its `error`, a cancel its
         // `abort`. A run has no timeout, so its shim lists the channel as unbounded (the abort id and the app
-        // shutdown still end it). A caller that watches the stream gets `runnerOutput` frames.
+        // shutdown still end it).
         "launch_runner_call" => {
             let [call @ Value::Object(_), host] = args else {
                 return Err(bad());
@@ -240,11 +240,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
                 Value::Object(_) => serde_json::from_value(host.clone()).map_err(|_| bad())?,
                 _ => return Err(bad()),
             };
-            let sink: Arc<dyn OutputSink> = match (&ctx.engine.ui, call.observe) {
-                (Some(ui), true) => Arc::new(UiOutputSink::new(ui.clone(), call.stream_id.clone())),
-                _ => Arc::new(NullSink),
-            };
-            let result = call_runner(ctx, call, &host, sink).await;
+            let result = call_runner(ctx, call, &host, Arc::new(NullSink)).await;
             result_of(serde_json::to_value(result))
         }
         // `runWineCommand`, launch variant (88.2-12). Arguments `[args, host]`: the call (`LaunchWineCommandArgs`:
@@ -252,7 +248,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         // (the process environment the child inherits). Answers `{ stdout, stderr, code? }`; a refusal answers
         // `Invalid wine` with no code, a spawn failure an empty result with a `null` code. A wine command runs
         // as long as the game or installer it hosts, so its shim lists the channel as unbounded (the tracked
-        // kill and the app shutdown still end it). A caller that watches the stream gets `runnerOutput` frames.
+        // kill and the app shutdown still end it).
         "launch_wine_command" => {
             let [call @ Value::Object(_), host] = args else {
                 return Err(bad());
@@ -260,10 +256,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
             let call: LaunchWineCommandArgs =
                 serde_json::from_value(call.clone()).map_err(|_| bad())?;
             let host = host_arg(host).ok_or_else(bad)?;
-            let sink: Arc<dyn OutputSink> = match (&ctx.engine.ui, call.observe) {
-                (Some(ui), true) => Arc::new(UiOutputSink::new(ui.clone(), call.stream_id.clone())),
-                _ => Arc::new(NullSink),
-            };
+            let sink: Arc<dyn OutputSink> = Arc::new(NullSink);
             Ok(launch_wine_command(ctx, call, &host, sink).await.to_json())
         }
         // `runScriptForGame` (88.2-13). Arguments `[args, host]`: the script run (`ScriptRunArgs`: the script's path
@@ -300,11 +293,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
             if !call.stream_id.is_empty() && !run_id(&call.stream_id) {
                 return Err(bad());
             }
-            let sink: Arc<dyn OutputSink> = match (&ctx.engine.ui, call.observe) {
-                (Some(ui), true) => Arc::new(UiOutputSink::new(ui.clone(), call.stream_id.clone())),
-                _ => Arc::new(NullSink),
-            };
-            let result = spawn_async(ctx, call, sink).await?;
+            let result = spawn_async(ctx, call, Arc::new(NullSink)).await?;
             result_of(serde_json::to_value(result))
         }
         // The Rust launch funnel (88.3-06, D-19): one Play, `launchEventCallback`. Arguments `[params, host]`: the

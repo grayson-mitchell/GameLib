@@ -276,8 +276,6 @@ pub trait UninstallPorts {
     fn run_uninstall(&self, call: &RunnerCall) -> Result<Value, String>;
     fn remove_shortcuts(&self, game: &Self::Game) -> Result<(), String>;
     fn remove_steam_shortcut(&self, game: &Self::Game) -> Result<(), String>;
-    /// Drops the cached copy of a deleted settings document.
-    fn drop_settings_doc(&self, path: &str);
     fn forget_game_config(&self, app_name: &str);
 }
 
@@ -681,7 +679,6 @@ fn remove_settings_and_logs<P: UninstallPorts>(request: &UninstallRequest, ports
         ),
     ];
     if remove_app_data(ports, "remove-settings", &dir, &files) == Some(Removal::Removed) {
-        ports.drop_settings_doc(&files[0].1);
         ports.forget_game_config(app);
     }
 }

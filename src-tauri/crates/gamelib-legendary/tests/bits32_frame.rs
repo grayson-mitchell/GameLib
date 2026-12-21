@@ -34,7 +34,7 @@ struct FrameUi {
 }
 
 impl FrameUi {
-    /// The verdict frames only (the library mirror's frames share the pipe and are not this test's subject).
+    /// The verdict frames only.
     fn verdict_frames(&self) -> Vec<Value> {
         self.frames
             .lock()

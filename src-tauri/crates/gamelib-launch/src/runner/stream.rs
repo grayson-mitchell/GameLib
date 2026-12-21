@@ -8,18 +8,15 @@
 //! Every log entry here is a `gamelib_log` entry for a typed target, never a path; the sink is the one
 //! seam, so the app writes through `gamelib-log` and a test records.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use gamelib_core::clock::Clock;
 use gamelib_core::paths::LogTarget;
 use gamelib_core::process::Pipe;
-use gamelib_engine::sinks::EngineUi;
 use gamelib_log::format::is_js_space;
 use gamelib_log::frame::{target_of, FrameTarget};
 use gamelib_log::{Level, Prefix, SystemTz, TargetBatch, TzOffset};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 
 /// Where log entries go. The app's is [`GamelibLogSink`]; a test's records what it was given.
 pub trait LaunchLogSink: Send + Sync {
@@ -146,8 +143,8 @@ pub trait OutputSink: Send + Sync {
     /// reports through [`OutputSink::helper_spawned`].
     fn spawned(&self, _pid: u32) {}
     /// The helper path's child pid, right after the child started (96.2-13). A separate method from
-    /// [`OutputSink::spawned`]: the sink that tells the sidecar of a game's pid (`runnerSpawned`) must not hear of a
-    /// helper command, so only a sink that asks for a helper's pid (the bridge's wine launcher) overrides this.
+    /// [`OutputSink::spawned`]: a sink that follows a game's pid must not hear of a helper command, so only a sink that asks
+    /// for a helper's pid (the bridge's wine launcher) overrides this.
     fn helper_spawned(&self, _pid: u32) {}
 }
 
@@ -156,45 +153,6 @@ pub struct NullSink;
 
 impl OutputSink for NullSink {
     fn chunk(&self, _pipe: Pipe, _text: &str) {}
-}
-
-/// Sends each chunk to the sidecar as a `runnerOutput` frame, `[{ streamId, seq, pipe, chunk }]`, and a
-/// spawn as `runnerSpawned`, `[{ streamId, pid }]`, so the TS caller's `onOutput` runs.
-pub struct UiOutputSink {
-    ui: Arc<dyn EngineUi>,
-    stream_id: String,
-    seq: AtomicU64,
-}
-
-impl UiOutputSink {
-    pub fn new(ui: Arc<dyn EngineUi>, stream_id: String) -> UiOutputSink {
-        UiOutputSink {
-            ui,
-            stream_id,
-            seq: AtomicU64::new(0),
-        }
-    }
-}
-
-impl OutputSink for UiOutputSink {
-    fn chunk(&self, pipe: Pipe, text: &str) {
-        let seq = self.seq.fetch_add(1, Ordering::SeqCst);
-        let pipe = match pipe {
-            Pipe::Stdout => "stdout",
-            Pipe::Stderr => "stderr",
-        };
-        self.ui.send_shell_frame(
-            "runnerOutput",
-            vec![json!({ "streamId": self.stream_id, "seq": seq, "pipe": pipe, "chunk": text })],
-        );
-    }
-
-    fn spawned(&self, pid: u32) {
-        self.ui.send_shell_frame(
-            "runnerSpawned",
-            vec![json!({ "streamId": self.stream_id, "pid": pid })],
-        );
-    }
 }
 
 /// How many bytes of each stream a callRunner result keeps. The result travels back to the sidecar as one

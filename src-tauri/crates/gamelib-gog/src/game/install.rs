@@ -4,8 +4,7 @@
 //! an identical one), with the per-game `install` log writer, through [`crate::runner::run_gogdl`]. The result is `abort` for
 //! an aborted run (the resume baseline stays, so a resumed download counts the bytes finished before the pause), `error`
 //! (logged, baseline cleared but its saved total kept for a retry) for a failed one, and, for a finished one, the install record written to `installed.json`
-//! (the TS key order) and the in-memory installed map refreshed (`library::overlay::refresh_installed`, the frame the
-//! renderer's library mirror reads).
+//! (the TS key order) and the in-memory installed map refreshed (`library::overlay::refresh_installed`).
 //!
 //! **Secrets.** The branch password reaches gogdl only as a [`Secret`](crate::command::Secret) after `--password`: it is in
 //! no log line, no frame, no answer and no error. A thrown text is the fixed `gog_install:failed`.

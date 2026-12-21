@@ -13,8 +13,8 @@
  * 92.2's own rows (nile, sideload, the funnel line, the Keychain row); `92.2-HUMAN-UAT.md` is read, never edited.
  *
  * Shared text (`[Gog]` runner lines the TypeScript also wrote) proves the Rust path only paired with the
- * port-complete gate; the full-frame line, the D-09 line and the native-path notes are Rust-only text and prove it
- * alone. The mirror's full-frame test and the D-09 line test live in `gamelib-gog/tests/mirror.rs`.
+ * port-complete gate; the D-09 line and the native-path notes are Rust-only text and prove it alone. The D-09 line
+ * test lives in `gamelib-gog/tests/snapshot.rs`.
  *
  * Never lower a floor or widen the emitter table to turn a red run green.
  */
@@ -57,8 +57,6 @@ const SHELL = 'src-tauri/src'
  * fails the gate by name, so a row added to the contract is never silently skipped.
  */
 const EMITTERS: Readonly<Record<string, Emitter>> = {
-  'gog library mirror: full frame sent': { file: `${GOG}/mirror.rs` },
-  'rev=': { file: `${GOG}/mirror.rs`, also: 'games=' },
   'Installing ': { file: `${GOG}/game/install.rs` },
   'Progress for ': { file: `${GOG}/parse/progress.rs` },
   'Updating ': { file: `${GOG}/game/update.rs` },
@@ -92,7 +90,11 @@ interface LiteralRow {
  */
 const RETIRED_LITERALS: Readonly<Record<string, string>> = {
   'store frame rejected':
-    '98.5-02 deleted `store_dispatch.rs`, the sidecar store-frame path, its only emitter'
+    '98.5-02 deleted `store_dispatch.rs`, the sidecar store-frame path, its only emitter',
+  'gog library mirror: full frame sent':
+    '98.5-08 deleted the GOG library mirror writer (`mirror.rs`), its only emitter',
+  'rev=':
+    '98.5-08 deleted the GOG library mirror writer (`mirror.rs`), its only emitter'
 }
 
 /** The rows of `## Required literals`, every row read strictly: a row that is not six cells throws. */

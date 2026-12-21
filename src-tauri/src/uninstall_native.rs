@@ -542,9 +542,6 @@ impl UninstallPorts for ProdPorts<'_> {
         )
     }
 
-    // The removal's eviction (`safety_dispatch`) has already dropped the shell's copy of the document, the only one there is.
-    fn drop_settings_doc(&self, _path: &str) {}
-
     // The shell holds no per-game settings object: every read goes to the store host, which the eviction cleared.
     fn forget_game_config(&self, _app_name: &str) {}
 }

@@ -19,7 +19,6 @@ use super::overlay::object;
 use crate::auth::credentials;
 use crate::command::Secret;
 use crate::ctx::GogCtx;
-use crate::mirror::{self, Change};
 
 /// The product id of a file named `goggame-<digits>.info`: the first place in the name where that pattern matches, as the JS
 /// `file.match(..)` of it finds it (unanchored; the digits are ASCII, a `.` before `info` is a literal dot).
@@ -69,11 +68,11 @@ pub fn list_installed_products(ctx: &GogCtx, app_name: &str) -> Vec<String> {
         .collect()
 }
 
-/// Replaces the installed record of `app_name` with `edit` applied to what the map holds now, and tells `change`.
+/// Replaces the installed record of `app_name` with `edit` applied to what the map holds now, and sets `changed`.
 fn update_record(
     ctx: &GogCtx,
     app_name: &str,
-    change: &mut Change,
+    changed: &mut bool,
     edit: impl FnOnce(&mut json::Obj),
 ) {
     let mut state = ctx.library().lock();
@@ -84,10 +83,7 @@ fn update_record(
     state
         .installed_games
         .insert(app_name.to_string(), Json::Obj(record));
-    change.installed(app_name);
-    if state.library.contains_key(app_name) {
-        change.game(app_name);
-    }
+    *changed = true;
 }
 
 /// The DLC ids a record lists, as the strings they are.
@@ -135,12 +131,12 @@ fn rewrite_manifest_dlcs(ctx: &GogCtx, app_name: &str, dlcs: &[String]) {
     }
 }
 
-/// `checkForOfflineInstallerChanges`, into the pass's `change`: the caller commits it.
+/// `checkForOfflineInstallerChanges`, into the pass's `changed`: the caller commits it.
 pub(crate) async fn check_into(
     ctx: &GogCtx,
     host: &RunnerHost,
     app_name: &str,
-    change: &mut Change,
+    changed: &mut bool,
 ) {
     // Game could've been updated, DLC may've been installed.
     let Some(record) = ctx.library().lock().installed_games.get(app_name).cloned() else {
@@ -169,7 +165,7 @@ pub(crate) async fn check_into(
     let dlc_changed = before != dlcs;
     if dlc_changed {
         let new_list = dlcs.clone();
-        update_record(ctx, app_name, change, |fields| {
+        update_record(ctx, app_name, changed, |fields| {
             fields.insert_js(
                 "installedDLCs",
                 Json::Arr(new_list.into_iter().map(Json::Str).collect()),
@@ -180,7 +176,7 @@ pub(crate) async fn check_into(
     } else if listed_order != before {
         // The TS sorted the list it was holding in place whether or not it changed.
         let sorted = before.clone();
-        update_record(ctx, app_name, change, |fields| {
+        update_record(ctx, app_name, changed, |fields| {
             fields.insert_js(
                 "installedDLCs",
                 Json::Arr(sorted.into_iter().map(Json::Str).collect()),
@@ -212,18 +208,17 @@ pub(crate) async fn check_into(
             .and_then(|c| c.access_token())
             .map(Secret::new);
         create_missing_gogdl_manifest(ctx, host, app_name, token.as_ref()).await;
-        update_record(ctx, app_name, change, |fields| {
+        update_record(ctx, app_name, changed, |fields| {
             fields.insert_js("buildId", build_id);
         });
     }
 }
 
-/// `checkForOfflineInstallerChanges(appName)` on its own: the check, then the frame of what it moved.
+/// `checkForOfflineInstallerChanges(appName)` on its own: the check, then the commit of what it moved.
 pub async fn check_for_offline_installer_changes(ctx: &GogCtx, host: &RunnerHost, app_name: &str) {
-    let mut change = Change::default();
-    check_into(ctx, host, app_name, &mut change).await;
-    let mut state = ctx.library().lock();
-    mirror::commit(ctx, &mut state, change);
+    let mut changed = false;
+    check_into(ctx, host, app_name, &mut changed).await;
+    ctx.library().lock().commit(changed);
 }
 
 #[cfg(test)]
