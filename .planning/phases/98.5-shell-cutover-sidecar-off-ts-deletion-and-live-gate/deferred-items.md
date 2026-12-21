@@ -39,3 +39,12 @@
   removed their generated-contract items (the gog and nile decoders moved beside their dispatch). Phase 99.
 - **Argument decoders with no sender.** The decoders moved in 98.5-10 still decode JSON built in process. Some have
   members no caller reads (`#[allow(dead_code)]`). Phase 99 can replace them with typed arguments.
+
+## From 98.5-12, packaged build and launch smoke
+
+- **Launch smoke skipped: Keychain prompt.** The release package reads the real Keychain (no dev vault), and a
+  `SecurityAgent` process appeared while the parked app was up. Nobody was at the Mac, so the prompt was not answered and
+  the app was ended with SIGTERM. The normal quit and the 5 s exit budget are unproved. Owner: the 98.5 live gate
+  (98.5-14 / 98.5-15). The process list taken before the stop showed one child of the shell, its own reaper, and no
+  `node` or `gamelib-sidecar`.
+- The release-profile warning recorded under 98.5-05 (`unused import: devtools::*`) also shows in the packaged build.
