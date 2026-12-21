@@ -1,0 +1,12 @@
+{
+  "case": "match-legendary-match",
+  "input": {
+    "runner": "legendary",
+    "url": "http://localhost:8080/?code=fixture"
+  },
+  "effects": [],
+  "returned": {
+    "code": "fixture",
+    "redirectUrl": "http://localhost:8080/?code=fixture"
+  }
+}

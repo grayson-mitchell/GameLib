@@ -1,0 +1,9 @@
+{
+  "case": "match-legendary-malformed-url",
+  "input": {
+    "runner": "legendary",
+    "url": "not a url"
+  },
+  "effects": [],
+  "returned": null
+}

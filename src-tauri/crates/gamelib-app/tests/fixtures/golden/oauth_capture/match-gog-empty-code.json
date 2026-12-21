@@ -1,0 +1,9 @@
+{
+  "case": "match-gog-empty-code",
+  "input": {
+    "runner": "gog",
+    "url": "https://embed.gog.com/on_login_success?code="
+  },
+  "effects": [],
+  "returned": null
+}

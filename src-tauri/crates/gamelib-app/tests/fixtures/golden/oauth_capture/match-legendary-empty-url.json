@@ -1,0 +1,9 @@
+{
+  "case": "match-legendary-empty-url",
+  "input": {
+    "runner": "legendary",
+    "url": ""
+  },
+  "effects": [],
+  "returned": null
+}

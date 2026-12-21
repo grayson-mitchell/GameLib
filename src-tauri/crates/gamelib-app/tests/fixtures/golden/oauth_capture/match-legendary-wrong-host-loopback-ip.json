@@ -1,0 +1,9 @@
+{
+  "case": "match-legendary-wrong-host-loopback-ip",
+  "input": {
+    "runner": "legendary",
+    "url": "http://127.0.0.1:8080/?code=fixture"
+  },
+  "effects": [],
+  "returned": null
+}

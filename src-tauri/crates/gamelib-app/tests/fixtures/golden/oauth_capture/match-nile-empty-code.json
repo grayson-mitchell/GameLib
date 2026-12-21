@@ -1,0 +1,9 @@
+{
+  "case": "match-nile-empty-code",
+  "input": {
+    "runner": "nile",
+    "url": "https://www.amazon.com/ap/maplanding?openid.oa2.authorization_code="
+  },
+  "effects": [],
+  "returned": null
+}

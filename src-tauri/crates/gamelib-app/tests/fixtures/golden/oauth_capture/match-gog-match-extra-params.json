@@ -1,0 +1,12 @@
+{
+  "case": "match-gog-match-extra-params",
+  "input": {
+    "runner": "gog",
+    "url": "https://embed.gog.com/on_login_success?origin=client&code=fixture"
+  },
+  "effects": [],
+  "returned": {
+    "code": "fixture",
+    "redirectUrl": "https://embed.gog.com/on_login_success?origin=client&code=fixture"
+  }
+}

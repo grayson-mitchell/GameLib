@@ -1,0 +1,43 @@
+{
+  "case": "poll-default-deadline-is-not-reached-early",
+  "input": {
+    "runner": "legendary",
+    "url": "https://login.example.test/start",
+    "platform": "linux",
+    "env": {},
+    "options": {
+      "pollMs": 10000000
+    },
+    "open": {
+      "label": "oauth-capture-0"
+    },
+    "takes": [],
+    "close": null,
+    "advance": [
+      299999
+    ]
+  },
+  "effects": [
+    {
+      "at": 0,
+      "open": {
+        "url": "https://login.example.test/start",
+        "visible": true,
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EpicGamesLauncher"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=legendary label=oauth-capture-0",
+        "at": 0
+      }
+    },
+    {
+      "at": 0,
+      "takeEvents": "oauth-capture-0"
+    }
+  ],
+  "returned": "pending",
+  "timersLeft": 2
+}

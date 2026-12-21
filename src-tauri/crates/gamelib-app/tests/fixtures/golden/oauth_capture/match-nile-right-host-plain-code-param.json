@@ -1,0 +1,9 @@
+{
+  "case": "match-nile-right-host-plain-code-param",
+  "input": {
+    "runner": "nile",
+    "url": "https://www.amazon.com/ap/maplanding?code=fixture"
+  },
+  "effects": [],
+  "returned": null
+}

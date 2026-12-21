@@ -1,0 +1,9 @@
+{
+  "case": "match-legendary-code-in-fragment-only",
+  "input": {
+    "runner": "legendary",
+    "url": "http://localhost:8080/#code=fixture"
+  },
+  "effects": [],
+  "returned": null
+}

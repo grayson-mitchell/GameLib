@@ -1,0 +1,12 @@
+{
+  "case": "match-legendary-match-no-port",
+  "input": {
+    "runner": "legendary",
+    "url": "http://localhost/callback?code=fixture"
+  },
+  "effects": [],
+  "returned": {
+    "code": "fixture",
+    "redirectUrl": "http://localhost/callback?code=fixture"
+  }
+}

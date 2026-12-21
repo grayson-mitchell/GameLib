@@ -1,0 +1,29 @@
+{
+  "case": "validate-no-params-at-all",
+  "input": {
+    "channels": [
+      "oauthCaptureLogin"
+    ],
+    "args": [],
+    "seamThrows": null,
+    "takes": [],
+    "advance": [
+      0
+    ]
+  },
+  "effects": [
+    {
+      "at": 0,
+      "settled": {
+        "status": "error",
+        "message": "oauthCaptureLogin: unknown runner (expected one of legendary, gog, nile)"
+      }
+    }
+  ],
+  "returned": {
+    "status": "error",
+    "message": "oauthCaptureLogin: unknown runner (expected one of legendary, gog, nile)"
+  },
+  "rejected": null,
+  "timersLeft": 0
+}

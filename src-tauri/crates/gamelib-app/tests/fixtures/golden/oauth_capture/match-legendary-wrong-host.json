@@ -1,0 +1,9 @@
+{
+  "case": "match-legendary-wrong-host",
+  "input": {
+    "runner": "legendary",
+    "url": "http://example.com/?code=fixture"
+  },
+  "effects": [],
+  "returned": null
+}
