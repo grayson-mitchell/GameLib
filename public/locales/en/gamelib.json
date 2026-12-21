@@ -1127,12 +1127,6 @@
                     "confirm": "Play with Steam",
                     "decline": "Not now",
                     "title": "{{game}} closed right after starting"
-                },
-                "settingOff": {
-                    "body": "{{game}} needed the Steam app, so Steam started it. Turn off Launch without Steam for this game so it starts through Steam next time?",
-                    "confirm": "Turn off Launch without Steam",
-                    "decline": "Keep it on",
-                    "title": "Steam is running {{game}}"
                 }
             },
             "failed": "Could not launch {{game}} without Steam.",

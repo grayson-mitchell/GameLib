@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getGameInfo } from 'frontend/helpers'
 import { useSteamDirectExitDialog } from 'frontend/state/SteamDirectExitDialog'
+import { setLaunchWithoutSteam } from 'frontend/state/launchWithoutSteamSetting'
 import {
   Dialog,
   DialogContent,
@@ -9,48 +10,18 @@ import {
   DialogHeader
 } from 'frontend/components/UI/Dialog'
 
-// 90.5 D-07: the early-exit dialog. A Mac-native game started without Steam closed right after
-// it started (offer-play), or Steam ended up running a game whose Launch without Steam is on
-// (offer-setting-off). The Rust side pushes the kind on `steamRequestNotice`; the dialog store
-// holds it; nothing is written or launched without a click (T-90.5-29).
+// 90.5 D-12 case (b): the early-exit dialog. A Mac-native game started without Steam quit right
+// after it started and nothing came back, so the user is not in the game and can still act. The
+// Rust side pushes the offer on `steamRequestNotice` once the grace has passed and brings GameLib
+// to the front with it (90.5-17); the dialog store holds it; nothing is written or launched
+// without a click (T-90.5-29). When Steam itself takes the launch over there is no dialog at all:
+// the renderer turns the setting off and shows a notice with Undo (90.5-18).
 //
-// "Play with Steam" turns Launch without Steam off for this game, then starts it through the
-// normal Steam route with the existing `launch` invoke. It never goes through the game page's
-// Play button handler: that treats a click on a playing game as Stop, and the follow keeps the
-// card on playing. "Turn off" only writes the setting and closes (D-09): Steam already runs the
-// game, so there is nothing to relaunch.
-
-// A5, measured by reading the transport: `setSetting` is a `send` (preload/api/settings.ts ->
-// makeListenerCaller -> tauriTransport.send, a fire-and-forget SIDECAR_SEND invoke) while `launch`
-// is a separate `invoke`. Two independent Tauri commands carry no ordering guarantee, and Play's
-// dispatch reads the stored setting when it runs. So the order is not guaranteed and the write is
-// confirmed instead: poll the per-game settings read until Launch without Steam is no longer on.
-export const SETTING_POLL_INTERVAL_MS = 100
-export const SETTING_POLL_TIMEOUT_MS = 2000
-
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-
-/** Turns Launch without Steam off for one game; true once a read shows it is not on. */
-export const turnOffLaunchWithoutSteam = async (
-  appName: string
-): Promise<boolean> => {
-  window.api.setSetting({
-    appName,
-    key: 'launchWithoutSteam',
-    value: false
-  })
-  const deadline = Date.now() + SETTING_POLL_TIMEOUT_MS
-  for (;;) {
-    try {
-      const settings = await window.api.requestGameSettings(appName)
-      if (settings && settings.launchWithoutSteam !== true) return true
-    } catch {
-      // a failed read is a miss; the loop retries until the deadline
-    }
-    if (Date.now() >= deadline) return false
-    await sleep(SETTING_POLL_INTERVAL_MS)
-  }
-}
+// "Play with Steam" turns Launch without Steam off for this game through the shared
+// write-then-confirm helper (launchWithoutSteamSetting), then starts it through the normal Steam
+// route with the existing `launch` invoke. It never goes through the game page's Play button
+// handler: that treats a click on a playing game as Stop, and the follow keeps the card on
+// playing. "Not now" only closes.
 
 const SteamDirectExitDialog = () => {
   const { t } = useTranslation('gamelib')
@@ -84,21 +55,13 @@ const SteamDirectExitDialog = () => {
   if (!open || !appName) return null
 
   const game = payloadTitle || lookedUpTitle || appName
-  const offerPlay = open.kind === 'direct-launch-exit-offer-play'
   // Literal keys, so the catalogue extractor and the translation gates see every one.
-  const copy = offerPlay
-    ? {
-        title: t('steam.directLaunch.exitDialog.offerPlay.title', { game }),
-        body: t('steam.directLaunch.exitDialog.offerPlay.body', { game }),
-        confirm: t('steam.directLaunch.exitDialog.offerPlay.confirm'),
-        decline: t('steam.directLaunch.exitDialog.offerPlay.decline')
-      }
-    : {
-        title: t('steam.directLaunch.exitDialog.settingOff.title', { game }),
-        body: t('steam.directLaunch.exitDialog.settingOff.body', { game }),
-        confirm: t('steam.directLaunch.exitDialog.settingOff.confirm'),
-        decline: t('steam.directLaunch.exitDialog.settingOff.decline')
-      }
+  const copy = {
+    title: t('steam.directLaunch.exitDialog.offerPlay.title', { game }),
+    body: t('steam.directLaunch.exitDialog.offerPlay.body', { game }),
+    confirm: t('steam.directLaunch.exitDialog.offerPlay.confirm'),
+    decline: t('steam.directLaunch.exitDialog.offerPlay.decline')
+  }
 
   // The dialog may have been retracted or replaced while the write was settling.
   const stillShowing = () => {
@@ -111,7 +74,7 @@ const SteamDirectExitDialog = () => {
     setFailed(false)
     let landed = false
     try {
-      landed = await turnOffLaunchWithoutSteam(appName)
+      landed = await setLaunchWithoutSteam(appName, false)
     } catch {
       landed = false
     }
@@ -126,7 +89,6 @@ const SteamDirectExitDialog = () => {
     // Closed BEFORE the launch: that call can raise a dialog of its own, and closing after it
     // returned would close that one.
     close()
-    if (!offerPlay) return
     try {
       await window.api.launch({ appName, runner: 'steam', args: [] })
     } catch (error) {
