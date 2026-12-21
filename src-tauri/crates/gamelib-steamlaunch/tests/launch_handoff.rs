@@ -1420,6 +1420,75 @@ fn steam_attaching_to_the_launched_process_drops_the_offer() {
     );
 }
 
+/// D-12 case (b), D-10: Steam attached after the leader had already ended, but before the grace was due:
+/// the owed offer is dropped on the pass that reads the line, so nothing goes out.
+#[test]
+fn an_attach_seen_after_the_exit_but_before_the_grace_drops_the_offer() {
+    let rig = rig_with(
+        "910062",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910062".to_string());
+    rig.steam_attaches(1_500, "910062", SPAWN_PID);
+    rig.launch("910062");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910062");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        Vec::<String>::new(),
+        "the attach came before the offer was due at 2000 ms"
+    );
+    assert_eq!(rig.world.raises(), 0, "nothing offered, nothing raised");
+}
+
+/// D-11: an attach is never a claim. Steam attached to the launched process, then logged a command-bearing
+/// launch with the setting on: exactly the took-over notice follows (no offer, no raise).
+#[test]
+fn an_attach_then_a_steam_launch_still_turns_the_setting_off() {
+    let rig = rig_with(
+        "910063",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910063".to_string());
+    rig.steam_attaches(300, "910063", SPAWN_PID);
+    rig.steam_launches(2_500, "910063");
+    rig.steam_removes(3_000, "910063");
+    rig.launch("910063");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910063");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-steam-took-over"],
+        "the attach dropped the offer; the later Steam launch is still a claim"
+    );
+    assert_eq!(rig.world.raises(), 0, "a claim never raises GameLib");
+}
+
+/// D-10, D-12 case (b): a game that declares a launcher holds the offer to the window's end; one Steam
+/// attached to is offered nothing there.
+#[test]
+fn a_declared_launcher_game_that_attached_is_offered_nothing_at_the_window_end() {
+    let rig = rig_with("910064", vec![vec![]], vec![false], with_grace(3_000, 500));
+    rig.declare_launcher();
+    rig.steam_attaches(300, "910064", SPAWN_PID);
+    rig.launch("910064");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910064");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        Vec::<String>::new(),
+        "the window end is when the offer would have gone out"
+    );
+    assert_eq!(rig.world.raises(), 0, "nothing offered, nothing raised");
+}
+
 /// D-11: a launch line already in the log when the game was spawned is Steam's earlier run, not a claim: the
 /// byte mark taken at the spawn excludes it.
 #[test]

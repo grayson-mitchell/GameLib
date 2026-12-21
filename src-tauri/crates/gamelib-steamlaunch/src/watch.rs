@@ -709,7 +709,7 @@ struct FollowHooks {
 /// the install folder show nothing, the launcher's root is scanned too, and a process there that started at
 /// or after the launch process counts as the successor (an already-open launcher has an earlier stamp and
 /// never does). An owed offer to play ([`Handoff::on_no_successor`]) is dropped when any successor shows
-/// before it is due and is called once, from inside the follow loop, when it is due with none seen: at
+/// (or Steam attached to the launched process) before it is due and is called once, from inside the follow loop, when it is due with none seen: at
 /// `noSuccessorGraceMs` for a game with no declared launcher (the follow then keeps looking), at the start
 /// window's end for a game that declares one (D-10). A Stop or cancel calls nothing. The other two hooks
 /// ([`Handoff::on_claim`], [`Handoff::on_other_successor`], 90.5-12) are called from the same loop, each at

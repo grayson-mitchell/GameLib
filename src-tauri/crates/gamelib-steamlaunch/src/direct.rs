@@ -1406,7 +1406,8 @@ pub fn early_exit_hooks(
 /// the leader's start stamp, so processes the launcher starts after the launch are followed too. An early
 /// exit hands the follow the offer to play ([`early_exit_hooks`]): the follow pushes it when no successor
 /// has shown by the grace (`noSuccessorGraceMs`, 10 s), or by the start window's end for a game that
-/// declares a launcher (D-10), and drops it when one shows first; it keeps following after the grace's
+/// declares a launcher (D-10), and drops it when one shows first or when Steam attached to the launched
+/// process (the launch worked); it keeps following after the grace's
 /// push. With no follow host, or a follow that does not start, the offer goes out at once. The follow also
 /// reports Steam's claim and another process's takeover, each at most once and never after a Stop: a claim
 /// with the setting on pushes [`NOTICE_EXIT_STEAM_TOOK_OVER`] (no dialog, no raise; D-12 supersedes D-09),

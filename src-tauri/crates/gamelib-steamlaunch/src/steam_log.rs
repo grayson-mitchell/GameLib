@@ -286,6 +286,11 @@ mod tests {
         format!("[2026-12-07 21:23:56] Remove {app_id} from running list\n")
     }
 
+    /// A stamped tracked-process line with no launch command: the game attaching through the Steam API.
+    fn attach_line(app_id: &str, pid: u32) -> String {
+        format!("[2026-12-21 19:34:23] AppID {app_id} adding PID {pid} as a tracked process\n")
+    }
+
     fn begun(files: &MemFiles, app_id: &str) -> SteamLaunchLog {
         begin(files, Path::new(HOME), "darwin", app_id).expect("darwin arms the probe")
     }
@@ -299,6 +304,12 @@ mod tests {
         launched: true,
         running: false,
         attached: false,
+    };
+
+    const ATTACHED: SteamLaunchState = SteamLaunchState {
+        launched: false,
+        running: false,
+        attached: true,
     };
 
     /// Lines of `p` padding up to exactly `target` bytes.
@@ -522,6 +533,53 @@ mod tests {
         assert_eq!(log.poll(&files), REMOVED);
         files.append(launch_line(APP).as_bytes());
         assert_eq!(log.poll(&files), RUNNING);
+    }
+
+    #[test]
+    fn an_attach_to_the_launched_pid_is_seen_and_is_never_a_claim() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        log.set_launch_pid(38360);
+        files.append(attach_line(APP, 38360).as_bytes());
+        assert_eq!(
+            log.poll(&files),
+            ATTACHED,
+            "seen, and neither launched nor running"
+        );
+        files.append(remove_line(APP).as_bytes());
+        assert_eq!(log.poll(&files), ATTACHED, "the removal does not unsee it");
+        files.append(launch_line(APP).as_bytes());
+        assert_eq!(
+            log.poll(&files),
+            SteamLaunchState {
+                launched: true,
+                running: true,
+                attached: true
+            },
+            "a later command-bearing launch adds launched and running on top"
+        );
+    }
+
+    #[test]
+    fn an_attach_of_another_pid_or_app_or_before_the_pid_is_set_is_not_seen() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        files.append(attach_line(APP, 38360).as_bytes());
+        assert_eq!(
+            log.poll(&files),
+            SteamLaunchState::default(),
+            "no pid set yet: not kept"
+        );
+        log.set_launch_pid(38360);
+        files.append(attach_line(APP, 38361).as_bytes());
+        files.append(attach_line("26416", 38360).as_bytes());
+        assert_eq!(
+            log.poll(&files),
+            SteamLaunchState::default(),
+            "another pid and another app prove nothing"
+        );
+        files.append(attach_line(APP, 38360).as_bytes());
+        assert_eq!(log.poll(&files), ATTACHED);
     }
 
     #[test]
