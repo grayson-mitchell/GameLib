@@ -2,22 +2,9 @@
  * Types, consts and pure helpers; no work at import.
  *
  * Mirrors the result structs of the `gamelib-steamfiles` crate (serde camelCase; `Option` fields
- * serialise as null) and the args each rustInvoke channel takes. Args are strings, string arrays
+ * serialise as null) and the args each op takes. Args are strings, string arrays
  * or a typed mutation, never bytes (63 D-08).
  */
-import type {
-  RUST_STEAMFILES_FIND_ACF,
-  RUST_STEAMFILES_PARSE_VALVE_MANIFEST,
-  RUST_STEAMFILES_READ_ACF,
-  RUST_STEAMFILES_READ_INSTALLSCRIPT,
-  RUST_STEAMFILES_READ_LIBRARY_FOLDERS,
-  RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY,
-  RUST_STEAMFILES_READ_RUNNING_APP_ID,
-  RUST_STEAMFILES_SCAN_ACFS,
-  RUST_STEAMFILES_SHORTCUTS_APPLY,
-  RUST_STEAMFILES_SHORTCUTS_READ
-} from 'common/types/sidecarTransport'
-
 /** @public Equal to the crate's `OPS`, sorted; kept as the TS mirror of the Rust op list. */
 export const STEAMFILES_OPS = [
   'steamfiles_discover_root',
@@ -187,40 +174,40 @@ interface PathArgs {
 }
 
 interface SteamFilesShapes {
-  [RUST_STEAMFILES_FIND_ACF]: {
+  steamfiles_find_acf: {
     args: { steamappsDirs: string[]; appId: string }
     result: FindAcfResult
   }
-  [RUST_STEAMFILES_PARSE_VALVE_MANIFEST]: {
+  steamfiles_parse_valve_manifest: {
     args: PathArgs
     result: ValveManifestResult
   }
-  [RUST_STEAMFILES_READ_ACF]: { args: PathArgs; result: AcfReadResult }
-  [RUST_STEAMFILES_READ_INSTALLSCRIPT]: {
+  steamfiles_read_acf: { args: PathArgs; result: AcfReadResult }
+  steamfiles_read_installscript: {
     args: PathArgs
     result: InstallScriptResult
   }
-  [RUST_STEAMFILES_READ_LIBRARY_FOLDERS]: {
+  steamfiles_read_library_folders: {
     args: PathArgs
     result: LibraryFoldersResult
   }
-  [RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY]: {
+  steamfiles_read_localconfig_beta_key: {
     args: { path: string; appId: string }
     result: LocalConfigBetaKeyResult
   }
-  [RUST_STEAMFILES_READ_RUNNING_APP_ID]: {
+  steamfiles_read_running_app_id: {
     args: PathArgs
     result: RunningAppIdResult
   }
-  [RUST_STEAMFILES_SCAN_ACFS]: {
+  steamfiles_scan_acfs: {
     args: { steamappsDirs: string[] }
     result: ScanResult
   }
-  [RUST_STEAMFILES_SHORTCUTS_APPLY]: {
+  steamfiles_shortcuts_apply: {
     args: { path: string; mutation: ShortcutsMutation }
     result: ShortcutsApplyResult
   }
-  [RUST_STEAMFILES_SHORTCUTS_READ]: {
+  steamfiles_shortcuts_read: {
     args: PathArgs
     result: ShortcutsReadResult
   }
