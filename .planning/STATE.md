@@ -4,12 +4,12 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "98.5"
 current_phase_name: Shell cutover — sidecar off, TS deletion and live gate
-status: planning
+status: executing
 stopped_at: Completed 98.4-13-PLAN.md; phase 98.4 verified (passed)
-last_updated: "2026-12-21T10:37:42.466Z"
+last_updated: "2026-12-21T10:39:07.853Z"
 last_activity: 2026-12-21
-last_activity_desc: Phase 98.4 complete (13 plans, verified); live checks deferred to the 98.5 gate
-state_head: 3f9311a471aa868b7f3d176cd97c267af7317a51
+last_activity_desc: Phase 98.5 execution started
+state_head: cfd054c1160f1686c703f6bf6c499cff6e304a26
 progress:
   total_phases: 48
   completed_phases: 33
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 98.5 — Shell cutover — sidecar off, TS deletion and live gate (not planned)
+**Current focus:** Phase 98.5 — Shell cutover — sidecar off, TS deletion and live gate
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 98.5 (Shell cutover — sidecar off, TS deletion and live gate) — READY TO EXECUTE
-Plan: Not started
-Status: Phase 98.5 planned (16 plans, plan check passed); ready to execute. main (phase 90.5) merged in 2026-12-21. Phase 93 (UAT partial) is still open. Decision-coverage gate overridden at plan time: 98.5-CONTEXT.md is a smart-discuss file with no D-IDs of its own, so the gate reports could-not-parse.
-Last activity: 2026-12-21 — Phase 98.4 complete
+Phase: 98.5 (Shell cutover — sidecar off, TS deletion and live gate) — EXECUTING
+Plan: 1 of 16
+Status: Executing Phase 98.5
+Last activity: 2026-12-21 — Phase 98.5 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
