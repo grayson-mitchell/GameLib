@@ -6,7 +6,7 @@
   },
   {
     "file": "src/frontend/screens/WebView/useTauriOAuthLogin.ts",
-    "expectedCount": 2,
+    "expectedCount": 1,
     "reason": "D-17 -- deferred; Phase 34.5's open gate fails at this file's render layer (useTauriOAuthLogin), which is why the retrofit is blocked until that gate closes."
   },
   {

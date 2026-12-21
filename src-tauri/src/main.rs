@@ -192,6 +192,9 @@ mod sidecar;
 // Phase 98-13: the ledger of renderer channels the sidecar still serves and who takes each (tests only).
 #[cfg(test)]
 mod sidecar_served_ledger;
+// Phase 98.4-13: the sidecar-absent proof, one module that fails if links, quit, sign-in capture or boot regain a sidecar dependency (tests only).
+#[cfg(test)]
+mod sidecar_absent_proof;
 mod sideload_dispatch;
 mod signin_dispatch;
 mod single_instance;
@@ -2641,6 +2644,7 @@ mod tests {
         "shortcuts_dispatch.rs",
         "shortcuts_native.rs",
         "sidecar.rs",
+        "sidecar_absent_proof.rs",
         "sidecar_served_ledger.rs",
         "sideload_dispatch.rs",
         "signin_dispatch.rs",
@@ -2769,6 +2773,7 @@ mod tests {
         include_str!("shortcuts_dispatch.rs"),
         include_str!("shortcuts_native.rs"),
         include_str!("sidecar.rs"),
+        include_str!("sidecar_absent_proof.rs"),
         include_str!("sidecar_served_ledger.rs"),
         include_str!("sideload_dispatch.rs"),
         include_str!("signin_dispatch.rs"),

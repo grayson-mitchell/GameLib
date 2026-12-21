@@ -148,7 +148,7 @@ export default function WebView() {
    * the hook (see `useTauriOAuthLogin.ts`'s `onCancelled` call site), so gating navigation on the
    * hook's internal flag here would be checking the wrong thing.
    *
-   * Deliberately NOT wired to timeout/error/unsupported — those keep their own retry-affordance
+   * Deliberately NOT wired to timeout/error — those keep their own retry-affordance
    * surfaces (a Retry button); only the user-cancelled outcome exits automatically.
    */
   const handleTauriOAuthCancelled = useCallback(() => {

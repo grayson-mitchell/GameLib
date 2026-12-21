@@ -113,9 +113,12 @@ ELECTRON_STUB_PATH = SRC_DIR / "backend" / "platform" / "index.ts"
 # `site_paths_seen` (both directions -- a missing survivor AND an unexpected extra site both fail),
 # not merely "contains", because "contains" alone would silently tolerate any of the seven deleted
 # predicates regrowing elsewhere in `src/` without ever being noticed by this check.
-EXPECTED_AXIS_A_SURVIVOR_SET = {
-    "src/backend/sidecar/loginSeamRegistration.ts:301",  # the deliberately-kept smoke guard (301 since 94-32 deleted revealPost; 331 since 94-04 moved it verbatim out of humbleLoginFlowRegistration.ts into loginSeamRegistration.ts; 460 until 66.4-15 added the requestRustInvoke dep to registerHumbleLoginFlows; 454 until 66.3-17 moved it; 452 until 66.3-09)
-}
+# Emptied by Phase 98.4 plan 10 (planned deletion): the deliberately-kept smoke guard lived in
+# `src/backend/sidecar/loginSeamRegistration.ts` (301 since 94-32; 331 since 94-04), and 98.4-10 deleted that
+# whole file with the TypeScript login seam family when the Rust capture took the OAuth login. No
+# `getLoginWindowSeam()` call site survives anywhere in `src/`, so the exact-set check now asserts that none
+# REGROWS: any call site that appears is an unexpected extra and fails the gate.
+EXPECTED_AXIS_A_SURVIVOR_SET: set = set()
 # Updated Phase 34.4.1 Plan 18 (first regeneration since Plan 10): Plan 12 (already committed,
 # F-1/S-10 closure) moved the safeStorage import OUT of humble/user.ts entirely, into a new
 # dedicated seam module (secretStore.ts) that plan 13 installs a keyring-backed implementation
@@ -618,51 +621,9 @@ class Finding:
 # at all. Keeping the entries would leave two anchor-count checks that can never run, silently
 # masquerading as coverage. Only the entry for the ONE surviving site
 # (`humbleLoginFlowRegistration.ts::smokeHook`, see EXPECTED_AXIS_A_SURVIVOR_SET above) remains.
-SITE_PROFILES = {
-    "src/backend/sidecar/loginSeamRegistration.ts::smokeHook": {
-        # Line hint refreshed Phase 34.4.1 Plan 18 (first regeneration since Plan 10) — same site,
-        # shifted by intervening plans' additions to this file.
-        # Refreshed AGAIN in gap cycle 2 plan 28: 407 -> 436, shifted by plans 22-27's additions
-        # to this file. The +/-5 window in run_axis_a() means a 29-line drift is a hard stop, not
-        # a silent mismatch -- which is the design working, and the reason a regeneration always
-        # costs one hint sweep per cycle that moved code.
-        # Refreshed AGAIN 2026-08-23 (gap cycle 3, plan 31): 436 -> 457. Third and last of the
-        # three profiles that drifted on `fbbfa852e style: apply prettier repo-wide`.
-        # Refreshed AGAIN 2026-09-04 (Phase 40 plan 03, D-11 channel re-census, Rule 1 fix): 457 ->
-        # 447. Plan 40-03's Task 1 removed `humbleGetLoginUserAgent` and `humbleLoginNavigated`'s
-        # registration blocks from this file (both dead after plan 40-01 retired their only
-        # renderer caller), shifting every line below them up by 10 -- including this smoke guard,
-        # a 10-line drift that exceeded the +/-5 window and correctly hard-stopped this gate rather
-        # than silently mismatching.
-        # Refreshed AGAIN same day (Phase 40 plan 03, Task 3, Rule 1 fix): 447 -> 452. Task 3's own
-        # fix for the `flowRegistrationCensus.test.ts` regression (a 4th cross-phase fallout from
-        # Task 1's deletion, this one in the census EXPECTED table and a stale per-function
-        # docstring/inline-comment set) added a 5-line retirement note to the docstring immediately
-        # above `registerHumbleLoginFlows()`, shifting this site back down by 5 -- inside the +/-5
-        # window's boundary but requiring a hint refresh regardless since 447 no longer matched.
-        # Refreshed AGAIN (66.3-17): 452 -> 460 (the survivor set above says 454 -> 460). 66.3-09's
-        # pin (454) was one 2-line `deps` parameter past the old 452; 66.3-17 added the `humble`
-        # slice to `registerHumbleLoginFlows`'s deps and a `const { humble } = deps` line above the
-        # guard, shifting it to 460, and renamed the call to `humble.loginWindowSeam.get()`. The
-        # +/-5 window (452 vs 460) is exceeded, so the hint moves with the site: same guard.
-        # Refreshed AGAIN (66.4-15): 460 -> 466. `registerHumbleLoginFlows` gained a `requestRustInvoke` dep (a
-        # 6-line addition above this guard) so the login-window seam is built over the boot transport.
-        # Moved (94-04): 466 in humbleLoginFlowRegistration.ts -> 331 in loginSeamRegistration.ts. 94-04
-        # relocated createRustLoginWindowSeam and this smoke guard verbatim behind registerLoginWindowSeam.
-        # Moved (94-32): 331 -> 301. Deleting `revealPost` (D-26) removed the import and the method above this guard.
-        "line_hint": 301,
-        "anchors": [
-            "GAMELIB_LOGIN_SEAM_SMOKE",
-            "this is a FAIL, not a skip",
-        ],
-        "min_anchor_occurrences": {},
-        "id_anchor": None,
-        "electron_capability": "n/a — inert unless GAMELIB_LOGIN_SEAM_SMOKE=1 (debug-only diagnostic hook, not a shipped capability)",
-        "tauri_capability": "opens a diagnostic window against example.com, waits ~2s, closes it -- proves the seam construction path, not a user-facing feature",
-        "classification": "DECLARED",
-        "disposition": "correct — no action (env-gated diagnostic harness; no production capability on either branch to drop)",
-    },
-}
+# Emptied by Phase 98.4 plan 10: its one profile, `loginSeamRegistration.ts::smokeHook`, described the smoke guard in the
+# file that plan deleted (see EXPECTED_AXIS_A_SURVIVOR_SET). A new call site needs a new profile before this gate trusts it.
+SITE_PROFILES: dict = {}
 # RETIRED (Phase 39 Plan 08): the "src/backend/humble/library.ts::revealTransportLabel" profile
 # (line_hint 1211, F-8) formerly lived here. REQ-39-03 deleted `revealTransportLabel`'s
 # getLoginWindowSeam() call site outright (confirmed:
