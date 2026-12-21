@@ -476,8 +476,20 @@ pub(super) async fn ensure_engine(ctx: &OrchestrateCtx, run: &Run, pin_id: &str)
         let (fan_out, cancel_id) = (ctx.fan_out.clone(), cancel_id.clone());
         run.on_cancel(move || fan_out.cancel_engine_download(&cancel_id))
     };
-    ctx.creation.ensure(pin_id, run.app_id(), &cancel_id).await
+    let mut ensure = ctx.creation.ensure(pin_id, run.app_id(), &cancel_id);
+    loop {
+        match tokio::time::timeout(REISSUE_ENGINE_CANCEL_EVERY, &mut ensure).await {
+            Ok(answer) => return answer,
+            // The download registers its cancel id some time after the run's fan-out did, and a cancel that finds no
+            // id remembers nothing, so a cancelled run asks again until the download answers.
+            Err(_) if run.token().is_cancelled() => ctx.fan_out.cancel_engine_download(&cancel_id),
+            Err(_) => {}
+        }
+    }
 }
+
+/// How often a cancelled run asks the pinned-engine download to stop again, until it answers.
+const REISSUE_ENGINE_CANCEL_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// A cancel id no other download or provision of this process has: 1 to 64 of `[A-Za-z0-9_-]`, which is all the
 /// engine takes.
@@ -496,6 +508,7 @@ mod tests {
 
     use super::*;
     use crate::orchestrate::cancel::{self, begin};
+    use crate::orchestrate::ports::EngineCreation;
     use crate::orchestrate::test_fakes::{ctx, Fake};
 
     fn args() -> RunArgs {
@@ -597,6 +610,76 @@ mod tests {
         let calls = fake.calls.lock().unwrap().clone();
         assert!(calls.contains(&"engine_cancel".to_string()));
         assert!(!calls.contains(&"steambridge_install".to_string()));
+    }
+
+    /// A pinned download that registers its cancel id only after a while, as the engine's does once `spawned` has
+    /// started its task, and that stops only for a cancel that finds it registered.
+    #[derive(Default)]
+    struct LateState {
+        registered: std::sync::atomic::AtomicBool,
+        stop: tokio::sync::Notify,
+        cancels: std::sync::atomic::AtomicUsize,
+    }
+
+    struct Late(Arc<LateState>);
+
+    impl EngineCreation for Late {
+        fn decide_creation(
+            &self,
+            _app_id: &str,
+        ) -> gamelib_core::process::BoxFuture<Result<Value, String>> {
+            Box::pin(async { Err("unused".to_string()) })
+        }
+
+        fn current_pin_id(&self) -> String {
+            "pin".to_string()
+        }
+
+        fn ensure(
+            &self,
+            _pin_id: &str,
+            _app_id: &str,
+            _cancel_id: &str,
+        ) -> gamelib_core::process::BoxFuture<EngineDownload> {
+            let state = Arc::clone(&self.0);
+            Box::pin(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                state.registered.store(true, Ordering::SeqCst);
+                state.stop.notified().await;
+                EngineDownload::Aborted
+            })
+        }
+    }
+
+    impl super::super::ports::FanOut for Late {
+        fn cancel_depot_run(&self, _app_id: &str) {}
+        fn cancel_tracked_ops(&self, _app_id: &str) {}
+        fn cancel_provision(&self, _cancel_id: &str) {}
+        fn cancel_engine_download(&self, _cancel_id: &str) {
+            self.0.cancels.fetch_add(1, Ordering::SeqCst);
+            if self.0.registered.load(Ordering::SeqCst) {
+                self.0.stop.notify_one();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cancel_that_beat_the_engine_downloads_registration_is_issued_again() {
+        let fake = Fake::new(Vec::new());
+        let state = Arc::new(LateState::default());
+        let mut ctx = ctx(&fake, Catalog::default(), Shutdown::new());
+        ctx.creation = Arc::new(Late(Arc::clone(&state)));
+        ctx.fan_out = Arc::new(Late(Arc::clone(&state)));
+        let run = begin("7361");
+        assert!(cancel::cancel_app("7361"));
+        // The first fan-out finds nothing registered: it must be issued again until the download answers.
+        let answered = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            ensure_engine(&ctx, &run, "pin"),
+        )
+        .await;
+        assert!(matches!(answered, Ok(EngineDownload::Aborted)));
+        assert!(state.cancels.load(Ordering::SeqCst) >= 2);
     }
 
     #[test]
