@@ -172,7 +172,6 @@ mod refresh_native;
 mod relay_commands;
 mod reset_native;
 mod runner_misc_native;
-mod rust_dispatch;
 mod safety_dispatch;
 mod safety_native;
 mod scan_dispatch;
@@ -229,7 +228,6 @@ use login_window::*;
 use native_router::*;
 use notification_show::*;
 use relay_commands::*;
-use rust_dispatch::*;
 use safety_dispatch::*;
 use scan_dispatch::*;
 use single_instance::*;
@@ -2249,7 +2247,6 @@ mod tests {
         "reset_native.rs",
         "relay_commands.rs",
         "runner_misc_native.rs",
-        "rust_dispatch.rs",
         "safety_dispatch.rs",
         "safety_native.rs",
         "depot_dispatch.rs",
@@ -2375,7 +2372,6 @@ mod tests {
         include_str!("reset_native.rs"),
         include_str!("relay_commands.rs"),
         include_str!("runner_misc_native.rs"),
-        include_str!("rust_dispatch.rs"),
         include_str!("safety_dispatch.rs"),
         include_str!("safety_native.rs"),
         include_str!("depot_dispatch.rs"),
