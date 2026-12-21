@@ -596,7 +596,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
       expect(buttons).toEqual(['No', 'Yes'])
       // The lock file is the only pending state here, so the download sentence is the whole message.
       expect(options.message).toBe(
-        'A download is in progress. Quitting GameLib stops it. Quit anyway?'
+        'A download is in progress. It will pick up where it left off next time. Quit anyway?'
       )
       for (const label of [...buttons, options.message, options.title]) {
         expect(typeof label).toBe('string')

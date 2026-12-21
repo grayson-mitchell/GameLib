@@ -174,7 +174,7 @@ describe('createQuitHandler', () => {
     )
     await createQuitHandler(deps).handleExit()
     expect(dialogs[0]!.message).toBe(
-      'A download is in progress. Quitting GameLib stops it. Quit anyway?'
+      'A download is in progress. It will pick up where it left off next time. Quit anyway?'
     )
     expect(calls).toEqual(['dialog'])
   })
@@ -224,7 +224,8 @@ describe('createQuitHandler', () => {
   })
 
   const GAME = 'A game is running. Quitting GameLib closes it.'
-  const DOWNLOAD = 'A download is in progress. Quitting GameLib stops it.'
+  const DOWNLOAD =
+    'A download is in progress. It will pick up where it left off next time.'
   const BRIDGE =
     'A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?'
 
@@ -527,7 +528,7 @@ describe('createQuitHandler', () => {
       await createQuitHandler(deps).handleExit()
       expectSafeButtons(dialogs[0])
       expect(dialogs[0]!.message).toBe(
-        'SOMA is running. Quitting GameLib closes it. A download is in progress. Quitting GameLib stops it. Quit anyway?'
+        'SOMA is running. Quitting GameLib closes it. A download is in progress. It will pick up where it left off next time. Quit anyway?'
       )
     })
 

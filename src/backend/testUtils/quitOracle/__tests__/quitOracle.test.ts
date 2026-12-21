@@ -15,6 +15,7 @@ import {
   goldenOptions,
   messageOf,
   plain,
+  recordedDefault,
   renderLog,
   textToken,
   type Answer,
@@ -311,10 +312,11 @@ async function record(spec: CaseSpec): Promise<Golden> {
       return Promise.resolve({ response })
     },
     t: (key, fallback, values) => {
+      const recorded = recordedDefault(key, fallback)
       effects.push(
-        call('t', { key, default: fallback, params: plain(values ?? null) })
+        call('t', { key, default: recorded, params: plain(values ?? null) })
       )
-      return textToken(key, fallback, values)
+      return textToken(key, recorded, values)
     },
     abortAll: () => void effects.push(call('abortAll')),
     releaseSteam: () =>

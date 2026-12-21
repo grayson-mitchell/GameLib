@@ -102,6 +102,20 @@ export function renderLog(message: unknown): string {
   return JSON.stringify(message)
 }
 
+/**
+ * Defaults the goldens were recorded with, for a key whose TypeScript default changed afterwards. D-01 (98.4-05) rewrote the
+ * download sentence in `quitHandler.ts`; the recording is of the original wording, and the Rust replay applies the named
+ * `d01-download-text` delta to it. Deleted with this recorder (98.4-08).
+ */
+const RECORDED_DEFAULTS: Readonly<Record<string, string>> = {
+  'gamelib:box.quit.download':
+    'A download is in progress. Quitting GameLib stops it.'
+}
+
+/** The default the goldens carry for `key`: the TypeScript's own, unless it changed after the recording. */
+export const recordedDefault = (key: string, fallback: string): string =>
+  RECORDED_DEFAULTS[key] ?? fallback
+
 /** The token the `t` fake returns: it names the key, the default and the params. */
 export function textToken(
   key: string,

@@ -177,7 +177,7 @@ fn message(
     if downloading {
         sentences.push(Text::plain(
             "gamelib:box.quit.download",
-            "A download is in progress. Quitting GameLib stops it.",
+            "A download is in progress. It will pick up where it left off next time.",
         ));
     }
     sentences.push(Text::plain("gamelib:box.quit.confirm", "Quit anyway?"));

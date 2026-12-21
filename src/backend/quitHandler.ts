@@ -191,7 +191,7 @@ export function createQuitHandler(deps: QuitHandlerDeps): QuitHandler {
       sentences.push(
         deps.t(
           'gamelib:box.quit.download',
-          'A download is in progress. Quitting GameLib stops it.'
+          'A download is in progress. It will pick up where it left off next time.'
         )
       )
     }
