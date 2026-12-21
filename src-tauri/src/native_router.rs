@@ -24,6 +24,7 @@ use crate::connectivity_native;
 use crate::downloads_dispatch;
 use crate::engine_dispatch;
 use crate::files_native;
+use crate::frontend_ready_native;
 use crate::game_control_native;
 use crate::game_native;
 use crate::gog_native;
@@ -123,6 +124,9 @@ pub(crate) struct NativeCtx {
     /// What a `gamelib://` link reads and launches (98.4-07): the library lookups, the settings reads and the launch. Production is
     /// `DispatchLinkHost`; a test hands a fake, so a link runs with no sidecar and no engine.
     pub(crate) link_host: Arc<dyn links_native::LinkHost>,
+    /// What `frontendReady` reads and asks (98.4-09): the facts, the ready mark, the announce, the two settings and the VC probe's
+    /// runner. Production is `DispatchReadyHost`; a test hands a recording fake, so the send runs with no sidecar.
+    pub(crate) ready_host: Arc<dyn frontend_ready_native::ReadyHost>,
 }
 
 #[cfg(test)]
@@ -147,6 +151,7 @@ impl NativeCtx {
             quit_reads: Arc::new(quit_native::IdleQuitReads),
             quit_flight: Arc::new(quit_native::QuitFlight::new()),
             link_host: Arc::new(links_native::NullLinkHost),
+            ready_host: Arc::new(frontend_ready_native::RecordingReadyHost::new()),
         }
     }
 }
@@ -300,6 +305,8 @@ pub(crate) enum SendPayload {
     /// `quit` (98.4-06): no argument; the `app-shell` slice worker hands off to the Rust quit path, which asks and exits on a
     /// thread of its own.
     Quit,
+    /// `frontendReady` (98.4-09): no argument; the `app-shell` slice worker hands the run to the `frontend-ready` thread.
+    FrontendReady,
     /// `resetHeroic` (98.2-24): no argument; the `app-shell` slice worker starts `reset_native`, which returns at once.
     Reset,
     /// `dialogDisplayed` (98-06): the ack id the renderer echoes once an in-app dialog is on screen, already length-checked; the
@@ -833,6 +840,9 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
             app_shell_native::run_relaunch_app(&ctx.host, crate::app_lifecycle::relaunch_latch())
         }
         ("quit", SendPayload::Quit) => quit_native::run_quit_send(ctx),
+        ("frontendReady", SendPayload::FrontendReady) => {
+            frontend_ready_native::on_frontend_ready(ctx)
+        }
         ("resetHeroic", SendPayload::Reset) => reset_native::reset_in_process(Arc::clone(ctx)),
         ("setSetting", SendPayload::SetSetting(request)) => {
             settings_native::run_set_setting(ctx, request)
@@ -879,6 +889,14 @@ impl NativeRouter {
             "getAppManagementStatus",
             app_shell_native::get_app_management_status,
         );
+        // Phase 98.4 (98.4-09, D-08): the Manage Accounts background, the changelog entry and the (empty) releases list. The
+        // sidecar no longer registers them (one owner).
+        invoke.insert("getLoginBackground", app_shell_native::get_login_background);
+        invoke.insert(
+            "getCurrentChangelog",
+            app_shell_native::get_current_changelog,
+        );
+        invoke.insert("getLatestReleases", app_shell_native::get_latest_releases);
         // Phase 98 (98-06): the renderer's open-file dialog, shown by the host's `AppOp::DialogOpen` on the blocking pool. A native invoke
         // has no transport bound, so it needs no `LONG_RUNNING_CHANNELS` entry. The sidecar no longer registers it (one owner).
         invoke.insert("openDialog", app_shell_native::open_dialog);
@@ -1073,6 +1091,14 @@ impl NativeRouter {
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: app_shell_native::parse_quit,
+            },
+        );
+        // Phase 98.4 (98.4-09): the renderer's "my listeners are up" handshake and the boot work behind it.
+        send.insert(
+            "frontendReady",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_frontend_ready,
             },
         );
         // Phase 98.2 (98.2-24): Reset GameLib, `reset_native` over temp-dir-tested `reset_with`. It deletes app data and
@@ -2075,12 +2101,13 @@ mod tests {
     #[test]
     fn the_router_does_not_claim_sidecar_channels() {
         let router = router();
-        // Phase 98 (98-08): `pathExists` moved to the native router, so the sidecar-owned examples are `getLatestReleases` (an
-        // invoke) and `frontendReady` (a send; `quit` until 98.4-06). (98-11: `getInstallInfo` was the invoke example until it went native too, and `kill` until
-        // 98.3-10; 98.2-23: `clearCache` and, at 98.2-24, `resetHeroic` were the send one.)
-        assert!(router.invoke_handler("getLatestReleases").is_none());
-        assert!(router.send_validator("frontendReady").is_none());
-        assert!(router.route_send("frontendReady", &[]).is_none());
+        // The one channel the sidecar still answers is `oauthCaptureLogin` (an invoke; 98.4-09 took `getLatestReleases` and
+        // `frontendReady`). No send is sidecar-served any more, so the send half is held by a name no manifest holds.
+        // (98-11: `getInstallInfo` was the invoke example until it went native too, and `kill` until 98.3-10; 98.2-23:
+        // `clearCache` and, at 98.2-24, `resetHeroic` were the send one; `quit` until 98.4-06.)
+        assert!(router.invoke_handler("oauthCaptureLogin").is_none());
+        assert!(router.send_validator("notAChannel").is_none());
+        assert!(router.route_send("notAChannel", &[]).is_none());
         assert!(router.invoke_handler("").is_none());
         assert!(router.invoke_handler("getHeroicVersion").is_some());
     }
@@ -2804,6 +2831,9 @@ mod tests {
         "clipboardWriteText",
         "getMaxCpus",
         "getAppManagementStatus",
+        "getLoginBackground",
+        "getCurrentChangelog",
+        "getLatestReleases",
         "openDialog",
         "openAppManagementSettings",
         "openKofiPage",
@@ -2816,6 +2846,7 @@ mod tests {
         "unlock",
         "relaunchApp",
         "quit",
+        "frontendReady",
         "dialogDisplayed",
         // Phase 98.2 (98.2-04): the renderer's cancel of a Wine or EOS overlay install.
         "abort",

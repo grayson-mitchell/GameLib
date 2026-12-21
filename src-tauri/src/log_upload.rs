@@ -662,6 +662,7 @@ mod tests {
             quit_reads: Arc::new(crate::quit_native::IdleQuitReads),
             quit_flight: Arc::new(crate::quit_native::QuitFlight::new()),
             link_host: Arc::new(crate::links_native::NullLinkHost),
+            ready_host: Arc::new(crate::frontend_ready_native::RecordingReadyHost::new()),
         });
         Rig {
             _home: home,

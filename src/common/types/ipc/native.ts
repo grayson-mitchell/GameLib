@@ -28,6 +28,7 @@ import type {
   LaunchOption,
   LaunchParams,
   MoveGameArgs,
+  Release,
   Runner,
   ExecResult,
   StatusPromise,
@@ -211,6 +212,13 @@ export interface NativeAsync {
   // Phase 98 (98-01): the macOS App Management permission probe (quick 261026-b9r), run by the Rust `app-shell` slice only when asked:
   // `not-needed` off macOS or with no CrossOver, `denied` for an EPERM probe write, `unknown` for any other write error, else `granted`.
   getAppManagementStatus: () => Promise<AppManagementStatus>
+  // Phase 98.4 (98.4-09, D-08): the Manage Accounts background as a `data:` URL, or '' to mean "use the bundled default artwork" (the
+  // Rust `app-shell` slice reads the stored setting; the channel takes no path).
+  getLoginBackground: () => Promise<string>
+  // Phase 98.4 (98.4-09): the bundled `changelog.json` entry, or null when it cannot be read.
+  getCurrentChangelog: () => Promise<Release | null>
+  // Phase 98.4 (98.4-09): always an empty list: the update notice stays off until GameLib has its own release pipeline.
+  getLatestReleases: () => Promise<Release[]>
   // Phase 98 (98-06): the OS open dialog (a file or a folder by `properties`), shown by the Rust `app-shell` slice on the blocking pool and
   // answering the first chosen path, or `false` when cancelled, empty or failed. A native invoke has no transport bound, so a picker left
   // open for minutes is not dropped.
@@ -952,6 +960,10 @@ export interface NativeSync {
   // Phase 98.4 (98.4-06): the in-app Quit button, console mode and Ctrl+Q; the Rust quit path (`quit_native`) asks about what is
   // running and exits, the same one the tray, the window close and Cmd+Q run.
   quit: () => void
+  // Phase 98.4 (98.4-09): the renderer's listeners are up. The Rust shell marks it ready (releasing held pushes and starting the
+  // download queue's resume timing), announces re-adopted games, shows the Snap warning, and once per process runs the Windows VC
+  // runtime check and raises the read-only stores notice.
+  frontendReady: () => void
   // Phase 98.2 (98.2-24): Reset GameLib, a send of the Rust `app-shell` slice. It removes the per-game settings folder and
   // config.json through the guard, then restarts the app; a refused removal sends `removalRefusedNotice` instead.
   resetHeroic: () => void

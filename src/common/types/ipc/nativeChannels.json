@@ -370,6 +370,30 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [1, 2]]
     },
+    "getLoginBackground": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "string",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "getCurrentChangelog": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "Release | null",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "getLatestReleases": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "Release[]",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
     "getAppManagementStatus": {
       "kind": "invoke",
       "slice": "app-shell",
@@ -1624,6 +1648,14 @@
       "invalid": [[], [""], [1], [null], ["a", "b"]]
     },
     "unlock": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "frontendReady": {
       "kind": "send",
       "slice": "app-shell",
       "args": [],

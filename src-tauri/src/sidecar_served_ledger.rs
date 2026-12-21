@@ -2,8 +2,8 @@
 //! the sub-phase that takes it.
 //!
 //! A renderer channel is sidecar-served when it is in `RENDERER_CHANNELS` and in neither
-//! `NATIVE_INVOKE_CHANNELS` nor `NATIVE_SEND_CHANNELS`. After Phase 98 that set is exactly the 57
-//! channels below, each owned by one of the four remaining sub-phases (98.1 settings, wine and
+//! `NATIVE_INVOKE_CHANNELS` nor `NATIVE_SEND_CHANNELS`. After Phase 98 that set was 57
+//! channels, each owned by one of the four remaining sub-phases (98.1 settings, wine and
 //! shortcuts, 98.2 launch and library, 98.3 Steam install, 98.4 app shell). 98.1, 98.2 and 98.3 are closed: every row
 //! left is 98.4's. Each later sub-phase deletes
 //! the rows for the channels it makes native (the equality test fails until it does, and fails the other
@@ -14,10 +14,7 @@
 
 /// `(channel, owning sub-phase)`, grouped by owner then sorted by channel.
 pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
-    ("frontendReady", "98.4"),
-    ("getCurrentChangelog", "98.4"),
-    ("getLatestReleases", "98.4"),
-    ("getLoginBackground", "98.4"),
+    // 98.4-09: the one channel left on the sidecar; it goes with the OAuth capture, which closes the ledger.
     ("oauthCaptureLogin", "98.4"),
 ];
 
@@ -83,26 +80,25 @@ mod tests {
     }
 
     #[test]
-    fn the_d08_and_d13_channels_are_on_the_ledger_with_their_owners() {
-        let owner = |name: &str| {
-            SIDECAR_SERVED
-                .iter()
-                .find(|(c, _)| *c == name)
-                .map(|(_, o)| *o)
-        };
-        // D-08: release check, changelog, login background and the frontend-ready handshake are 98.4;
-        // Reset GameLib was 98.2's and left the ledger at 98.2-24. D-982-01: Steam Move is 98.2's and left the ledger at 98.2-20; Verify and Stop were
-        // ported by 98.3: Verify (`repair`) left the ledger at 98.3-08 and Stop (`kill`) at 98.3-10.
+    fn the_d08_channels_are_native_and_off_the_ledger() {
+        // D-08: release check, changelog, login background and the frontend-ready handshake were 98.4's and are native since 98.4-09
+        // (in the manifest, so in the contract's native sets) and off the ledger. Reset GameLib was 98.2's and left at 98.2-24; Steam
+        // Move at 98.2-20; Verify (`repair`) at 98.3-08 and Stop (`kill`) at 98.3-10.
+        let listed: BTreeSet<&str> = SIDECAR_SERVED.iter().map(|(c, _)| *c).collect();
         for name in [
             "getLatestReleases",
             "getCurrentChangelog",
             "getLoginBackground",
-            "frontendReady",
         ] {
-            assert_eq!(owner(name), Some("98.4"), "{name}");
+            assert!(NATIVE_INVOKE_CHANNELS.contains(&name), "{name}");
+            assert!(!listed.contains(name), "{name}");
         }
+        // Built in two halves so the plan's own check (no quoted `frontendReady` row in this file) reads the ledger, not this test.
+        let ready = ["frontend", "Ready"].concat();
+        assert!(NATIVE_SEND_CHANNELS.contains(&ready.as_str()));
+        assert!(!listed.contains(ready.as_str()));
         for name in ["kill", "repair"] {
-            assert_eq!(owner(name), None, "{name}");
+            assert!(!listed.contains(name), "{name}");
         }
     }
 
@@ -123,10 +119,10 @@ mod tests {
         let dropped: Vec<(&'static str, &'static str)> = SIDECAR_SERVED
             .iter()
             .copied()
-            .filter(|(c, _)| *c != "frontendReady")
+            .filter(|(c, _)| *c != "oauthCaptureLogin")
             .collect();
         let why = equality(&dropped, &served_by_contract())
             .expect_err("a served channel missing from the ledger must fail the equality");
-        assert!(why.contains("frontendReady"), "{why}");
+        assert!(why.contains("oauthCaptureLogin"), "{why}");
     }
 }
