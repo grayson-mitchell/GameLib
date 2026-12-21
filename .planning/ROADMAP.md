@@ -3166,7 +3166,7 @@ Plans:
   4. OAuth capture and the remaining app-shell features, including the D-08 release check and changelog, login background and Snap warning, are served by Rust
   5. No renderer channel is served by the sidecar
 
-**Plans:** 5/13 plans executed
+**Plans:** 6/13 plans executed
 
 Plans:
 
@@ -3182,7 +3182,7 @@ Plans:
 - [x] 98.4-05-PLAN.md — one Rust quit path for tray, window close, Cmd+Q and Dock; D-01 text; the sidecar quit hand-off deleted
 
 **Wave 4**
-- [ ] 98.4-06-PLAN.md — the renderer's quit is a native channel, shortcuts served in the renderer; quitHandler.ts deleted
+- [x] 98.4-06-PLAN.md — the renderer's quit is a native channel, shortcuts served in the renderer; quitHandler.ts deleted
 
 **Wave 5**
 - [ ] 98.4-07-PLAN.md — every gamelib:// link source handled in Rust (links_native, held pushes, D-05 message)
