@@ -1383,7 +1383,7 @@ fn register_os_deep_link_scheme(app: &tauri::App) {
     //     BEFORE this `.setup()` closure registers `on_open_url` -- Tauri does not
     //     replay past events to a listener registered after the fact, so that emission
     //     has no listener and is dropped. Argv delivery therefore stays exclusively
-    //     `sidecar_forward_args` -> `protocol_url_arg`, with no double dispatch. This
+    //     `dispatch_cold_start_link` -> `protocol_url_arg`, with no double dispatch. This
     //     holds for tauri 2.11.5 / tauri-plugin-deep-link 2.4.9 specifically (both
     //     version-pinned in `Cargo.lock`); re-verify on upgrade.
     //   - Ledger row `U-34.5-18` and the todo
@@ -2467,8 +2467,8 @@ fn install_os_deep_link_handler(app: &tauri::App) {
 /// The cold-start `gamelib://` link (98.4-07): the URL this process was started with, if any, taken from its own arguments
 /// through `protocol_url_arg` (the same choke point as every other source) and dispatched once, with source "cold start".
 /// Called from `run_setup` after the `NativeRouter` is managed, so the link has its context; `dispatch_from_app` starts the
-/// link's own thread and returns, so setup is not held. The URL is no longer forwarded to the sidecar
-/// (`sidecar_forward_args` keeps `--no-gui` only), so a cold link is handled exactly once.
+/// link's own thread and returns, so setup is not held. The sidecar is given none of this process's arguments, so a cold link is
+/// handled exactly once.
 fn dispatch_cold_start_link(app: &tauri::App) {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     if let Some(url) = protocol_url_arg(&argv) {

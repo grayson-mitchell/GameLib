@@ -191,11 +191,7 @@ pub(crate) fn app_root_env_value(app_root: Result<std::path::PathBuf, String>) -
 /// here on the dev path only, so the live gate can read it back from
 /// `~/Library/Logs/GameLib/gamelib.log`.
 ///
-/// `forward_args` is handed down from `spawn_sidecar` too (computed once via
-/// `sidecar_forward_args`, Phase 34.5 gap cycle 6 plan 44) and appended to the child's own
-/// argv AFTER the entry path -- the sidecar's `process.argv` becomes
-/// `[node, <entry>, ...forward_args]`, matching `environment.ts`'s `process.argv.includes(...)`
-/// checks.
+/// None of the shell's own arguments is passed on: the sidecar reads none (98.4 WR-05).
 /// Quick task 260907-juv (Layer B): puts the sidecar in its OWN process group (pgid == its
 /// own pid, `process_group(0)`) so `shutdown_child()` can signal the WHOLE group -- the
 /// sidecar plus every descendant it spawns (GOG's `comet`, the Steam bridge helper) -- with a
@@ -217,11 +213,7 @@ fn configure_sidecar_process_group(cmd: &mut Command) {
 #[cfg(not(unix))]
 fn configure_sidecar_process_group(_cmd: &mut Command) {}
 
-fn spawn_sidecar_dev(
-    shell_exe: &str,
-    forward_args: &[String],
-    store_boot_env: Option<&str>,
-) -> std::io::Result<Child> {
+fn spawn_sidecar_dev(shell_exe: &str, store_boot_env: Option<&str>) -> std::io::Result<Child> {
     let entry = resolve_sidecar_entry();
     let app_root = resolve_dev_app_root();
     let cwd = std::env::current_dir()
@@ -243,14 +235,11 @@ fn spawn_sidecar_dev(
     shell_eprintln!(
         "[shell]   GAMELIB_STEAM_ROOT_DEFAULT={steam_root} (source={steam_root_source})"
     );
-    shell_eprintln!("[shell]   forward_args={forward_args:?}");
-    let forward_arg_count = forward_args.len();
     shell_log(&format!(
-        "spawning sidecar (dev): entry_exists={exists} steam_root_source={steam_root_source} forward_args={forward_arg_count}"
+        "spawning sidecar (dev): entry_exists={exists} steam_root_source={steam_root_source}"
     ));
     let mut cmd = Command::new(&node);
     cmd.arg(&entry)
-        .args(forward_args)
         .env("GAMELIB_SHELL_EXE", shell_exe)
         .env("GAMELIB_APP_ROOT", &app_root)
         .env("GAMELIB_STEAM_ROOT_DEFAULT", &steam_root)
@@ -284,13 +273,9 @@ fn spawn_sidecar_dev(
 /// layouts; never a manual `cfg!(debug_assertions)` path branch here). The plugin's `Command`
 /// wrapper converts into a plain `std::process::Command` (`impl From<Command> for StdCommand`),
 /// so the rest of the spawn/pipe/diagnostic plumbing below is identical to the dev path.
-///
-/// `forward_args` is appended to `std_command`'s existing args (Phase 34.5 gap cycle 6 plan
-/// 44) -- the packaged sidecar's `process.argv` becomes `[gamelib-sidecar, ...forward_args]`.
 fn spawn_sidecar_packaged(
     app: &AppHandle,
     shell_exe: &str,
-    forward_args: &[String],
     store_boot_env: Option<&str>,
 ) -> std::io::Result<Child> {
     let shell_command: ShellCommand = app.shell().sidecar("gamelib-sidecar").map_err(|e| {
@@ -311,9 +296,7 @@ fn spawn_sidecar_packaged(
     shell_eprintln!(
         "[shell]   GAMELIB_STEAM_ROOT_DEFAULT={steam_root} (source={steam_root_source})"
     );
-    shell_eprintln!("[shell]   forward_args={forward_args:?}");
     std_command
-        .args(forward_args)
         .env("GAMELIB_SHELL_EXE", shell_exe)
         .env("GAMELIB_APP_ROOT", &app_root)
         .env("GAMELIB_STEAM_ROOT_DEFAULT", &steam_root)
@@ -338,21 +321,15 @@ fn spawn_sidecar_packaged(
 /// Dispatches to the dev or packaged spawn path per `use_dev_sidecar()`. Calls
 /// `std::env::current_exe()` exactly ONCE here and hands the formatted result down to both
 /// spawn paths (never re-derived per-path with two different fallbacks) — REQ-34.5-01, D-10.
-///
-/// Also computes `forward_args` exactly ONCE here (Phase 34.5 gap cycle 6 plan 44) via
-/// `sidecar_forward_args`, mirroring `shell_exe`'s own single-derivation discipline one line
-/// above, and hands it down to both spawn paths -- neither `spawn_sidecar_dev` nor
-/// `spawn_sidecar_packaged` calls `sidecar_forward_args` itself.
 pub(crate) fn spawn_sidecar(
     app: &AppHandle,
     store_boot_env: Option<&str>,
 ) -> std::io::Result<Child> {
     let shell_exe = shell_exe_env_value(std::env::current_exe());
-    let forward_args = sidecar_forward_args(&std::env::args().skip(1).collect::<Vec<String>>());
     if use_dev_sidecar() {
-        spawn_sidecar_dev(&shell_exe, &forward_args, store_boot_env)
+        spawn_sidecar_dev(&shell_exe, store_boot_env)
     } else {
-        spawn_sidecar_packaged(app, &shell_exe, &forward_args, store_boot_env)
+        spawn_sidecar_packaged(app, &shell_exe, store_boot_env)
     }
 }
 

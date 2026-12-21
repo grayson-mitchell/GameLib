@@ -302,8 +302,7 @@ impl LaunchSource for ShellLaunchSource {
     }
 }
 
-/// `isCLINoGui`: the sidecar's is `process.argv.includes('--no-gui')`, and the sidecar receives the flag from this process's own
-/// arguments (`single_instance::sidecar_forward_args`), so this process's arguments say the same.
+/// The TS `isCLINoGui`: whether this process was started with `--no-gui`.
 fn process_cli_no_gui() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
     single_instance::cli_no_gui(&args)

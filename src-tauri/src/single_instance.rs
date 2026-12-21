@@ -121,28 +121,6 @@ pub(crate) fn cli_no_gui(args: &[String]) -> bool {
     args.iter().any(|a| a == NO_GUI_FLAG)
 }
 
-/// The ALLOW-LIST deciding what the sidecar child's own `process.argv` receives
-/// (T-34.5-G6-22) -- emits `NO_GUI_FLAG` (if present) and NOTHING else, ever. Every other
-/// token -- a `gamelib://` URL, `--no-sandbox`, `--fullscreen`, `--console`, macOS's
-/// `-psn_0_...`, an unknown flag, a bare path -- is silently dropped. `--no-sandbox` in
-/// particular is an Electron-only flag the Steam VDF's `LaunchOptions` string carries
-/// verbatim; it has no meaning for this shell and must never reach the sidecar.
-///
-/// 98.4-07: the cold-start URL is no longer forwarded. The shell decides every `gamelib://`
-/// link itself (`links_native`), and `run_setup` dispatches this process's own argv link once,
-/// so a URL forwarded here would be handled twice. The flag stays while the sidecar lives:
-/// the sidecar's own `--no-gui` handling reads it until 98.5 removes the spawn.
-///
-/// Widening this list is a deliberate FUTURE decision, not something an executor may do
-/// opportunistically -- see this plan's own decision record (D-44-A/T-34.5-G6-22).
-pub(crate) fn sidecar_forward_args(args: &[String]) -> Vec<String> {
-    let mut forwarded = Vec::new();
-    if cli_no_gui(args) {
-        forwarded.push(NO_GUI_FLAG.to_string());
-    }
-    forwarded
-}
-
 /// Pure path join, no I/O -- the single-instance guard's Unix socket file, always named
 /// identically inside whatever directory `single_instance_dir` resolves.
 pub(crate) fn single_instance_socket_path(app_support_dir: &std::path::Path) -> std::path::PathBuf {
@@ -597,50 +575,6 @@ mod tests {
         assert!(!cli_no_gui(&["--nogui".to_string()]));
         assert!(!cli_no_gui(&["--no-sandbox".to_string()]));
         assert!(!cli_no_gui(&[]));
-    }
-
-    #[test]
-    fn sidecar_forward_args_drops_no_sandbox() {
-        let args = vec![
-            "--no-gui".to_string(),
-            "--no-sandbox".to_string(),
-            "gamelib://launch?appName=1207659037&runner=gog".to_string(),
-        ];
-        let forwarded = sidecar_forward_args(&args);
-        assert_eq!(forwarded, vec!["--no-gui".to_string()]);
-        assert!(!forwarded.iter().any(|a| a == "--no-sandbox"));
-    }
-
-    #[test]
-    fn sidecar_forward_args_drops_unknown_flags() {
-        let args = vec![
-            "--fullscreen".to_string(),
-            "--console".to_string(),
-            "-psn_0_12345".to_string(),
-            "/some/path".to_string(),
-        ];
-        assert_eq!(sidecar_forward_args(&args), Vec::<String>::new());
-    }
-
-    #[test]
-    fn sidecar_forward_args_never_forwards_a_url() {
-        // 98.4-07: the shell handles the cold-start link itself, so the sidecar must not be handed it as well.
-        let url = "gamelib://launch?appName=1207659037".to_string();
-        assert_eq!(
-            sidecar_forward_args(std::slice::from_ref(&url)),
-            Vec::<String>::new()
-        );
-        let with_flag = vec!["--no-gui".to_string(), url];
-        assert_eq!(
-            sidecar_forward_args(&with_flag),
-            vec!["--no-gui".to_string()]
-        );
-    }
-
-    #[test]
-    fn sidecar_forward_args_forwards_no_gui_without_a_url() {
-        let args = vec!["--no-gui".to_string()];
-        assert_eq!(sidecar_forward_args(&args), vec!["--no-gui".to_string()]);
     }
 
     #[test]

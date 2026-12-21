@@ -3109,7 +3109,7 @@ describe('Phase 34.4.2 Plan 14 — single-flight guard on visible login windows 
 
 /**
  * Phase 34.5 gap cycle 6 plan 44 (F-34.5-G6-09, REQ-34.5-01/05/12): pins the continued
- * existence of the five pure deep-link/single-instance argv helpers Task 1 added, and pins
+ * existence of the four pure deep-link/single-instance argv helpers Task 1 added, and pins
  * D-44-A structurally -- the comment-stripped source must never gain either of the two
  * rejected Tauri plugins (`tauri-plugin-single-instance`, `tauri-plugin-deep-link`), so a
  * future "simplification" back to a plugin-based guard cannot land silently.
@@ -3131,7 +3131,6 @@ describe('Phase 34.5 gap cycle 6 plan 44 (F-34.5-G6-09) deep-link/single-instanc
   const POSITIVE_TOKENS = [
     'fn protocol_url_arg(',
     'fn cli_no_gui(',
-    'fn sidecar_forward_args(',
     'fn single_instance_socket_path(',
     'fn single_instance_dir('
   ]
@@ -6314,11 +6313,11 @@ describe('98.4-07 links are handled in Rust from all four sources', () => {
     expect(setup.split('dispatch_cold_start_link(app)').length - 1).toBe(1)
   })
 
-  test('sidecar_forward_args forwards the --no-gui flag only, never the URL', () => {
-    const text = body('sidecar_forward_args')
-    expect(text).toContain('NO_GUI_FLAG')
-    expect(text).not.toContain('protocol_url_arg')
-    expect(text).not.toContain('url')
+  test("the sidecar is given none of this process's arguments, so never the URL", () => {
+    expect(body('spawn_sidecar')).not.toContain('env::args')
+    for (const name of ['spawn_sidecar_dev', 'spawn_sidecar_packaged']) {
+      expect(body(name)).not.toContain('.args(')
+    }
   })
 
   test('no shell source outside the relay deny test names the sidecar handleProtocolUrl channel', () => {

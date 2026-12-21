@@ -47,7 +47,6 @@ const isSteamDeckDesktopMode =
   env.DESKTOP_SESSION?.includes('steamos')
 export const isSteamDeck = isSteamDeckGameMode || isSteamDeckDesktopMode
 export const isCLIFullscreen = process.argv.includes('--fullscreen')
-export const isCLINoGui = process.argv.includes('--no-gui')
 export const isCLIConsoleMode = process.argv.includes('--console')
 export const isFlatpak = Boolean(env.FLATPAK_ID)
 export const isSnap = Boolean(env.SNAP)
