@@ -153,13 +153,12 @@ describe('openPolicy', () => {
       )
     })
 
-    it('ShellOpenPath arm delegates to the policy-checked function', () => {
-      const embed = stripSourceComments(
-        readTauriShellProductionFile('rust_dispatch.rs')
+    it('the native OpenPath op delegates to the policy-checked function', () => {
+      const router = stripSourceComments(
+        readTauriShellProductionFile('native_router.rs')
       )
-      expect(embed).toContain('shell_open::shell_open_path')
-      expect(embed).toMatch(
-        /^ {8}RustInvokeChannel::ShellOpenPath => shell_open::shell_open_path\(app, args\),$/m
+      expect(router).toMatch(
+        /^ {12}AppOp::OpenPath => crate::shell_open::shell_open_path\(&self\.0, &args\),$/m
       )
       const policyIdx = shellOpen.indexOf('open_path_policy_check(')
       const openIdx = shellOpen.indexOf('.open_path(')

@@ -358,6 +358,7 @@
     "src/frontend/state/ThemeSaveFailedNotice.ts",
     "src/frontend/state/accountHooks.ts",
     "src/frontend/state/authState.ts",
+    "src/frontend/state/dialogListenerReady.ts",
     "src/frontend/state/dialogQueue.ts",
     "src/frontend/state/downloadsState.ts",
     "src/frontend/state/initStateSubscriptions.ts",

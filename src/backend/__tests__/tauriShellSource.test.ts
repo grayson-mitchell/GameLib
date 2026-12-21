@@ -1,18 +1,12 @@
 /**
- * Phase 34 gap-closure suite (Plan 34-10) covering code-review findings WR-01 and WR-03
- * against `src-tauri/src/main.rs`. This extends the Wave-0 config-shape convention
- * (cargoFeatures.test.ts, tauriConf.test.ts) to the Rust shell source itself.
+ * Source gates over the Tauri shell, read as text. Began as the Phase 34 gap-closure suite
+ * (Plan 34-10, findings WR-01 and WR-03), extending the Wave-0 config-shape convention
+ * (cargoFeatures.test.ts, tauriConf.test.ts) to the Rust shell source itself. Phase 98.5 removed
+ * the Node child and the `rustInvoke` dispatcher, and the pins over them with it.
  *
- * WR-01: `use_dev_sidecar()` must not have a release-reachable env-var escape hatch into
- * `Command::new("node")` — it must reduce to `cfg!(debug_assertions)` alone.
- * WR-03: the sidecar child process must be explicitly killed and reaped on app exit
- * (`RunEvent::Exit`), not just held alive via an unused `_child` field.
- *
- * All assertions run against a COMMENT-STRIPPED copy of the source. main.rs's doc comments
- * quote the exact strings under assertion (e.g. the WR-01 doc comment literally contains
- * "GAMELIB_SIDECAR_ENTRY", and the WR-03 field comment contains "the child is not reaped"),
- * so an unfiltered grep/match would be self-satisfying and could pass on prose alone even if
- * the real code never changed.
+ * All assertions run against a COMMENT-STRIPPED copy of the source. main.rs's doc comments quote
+ * the exact strings under assertion, so an unfiltered grep/match would be self-satisfying and
+ * could pass on prose alone even if the real code never changed.
  */
 import {
   classifyCfgTestAttr,
@@ -61,10 +55,9 @@ const CAPABILITIES_PATH = join(
  *      removes `/* ... *\/` block comments, whose interior lines do NOT themselves start with
  *      a comment marker and therefore survive a line-prefix-only filter entirely. This stage
  *      is now LOAD-BEARING: Phase 34.3 Plan 07 adds positive-existence assertions (e.g.
- *      `fn clipboard_text_arg`) whose exact tokens also appear in main.rs's own prose (this
- *      file's pre-existing WR-03 gate has the identical property for `RunEvent::Exit` /
- *      `.kill()` / `try_state::<Arc<SidecarState>>`), so a block comment merely NAMING one of
- *      these tokens must not satisfy the gate.
+ *      `fn clipboard_text_arg`) whose exact tokens also appear in main.rs's own prose (the
+ *      WR-03 gate has the identical property for `RunEvent::Exit`), so a block comment merely
+ *      NAMING one of these tokens must not satisfy the gate.
  *   2. THEN a LOCAL trailing-`//` pass on that output — `stripSourceComments`'s own docstring
  *      directs callers needing trailing-comment stripping to layer its
  *      `stripTrailingLineComment` helper here. This drops:
@@ -249,11 +242,10 @@ describe('rpc_humble_login_open named steps (quick 261111-buh)', () => {
 
 describe('loadMainRsCode comment-stripping helper (self-test)', () => {
   test('a comment-only phrase from main.rs is NOT present in the stripped output', () => {
-    // Without correct stripping this phrase (from the pre-fix _child field doc comment)
-    // would leak through and make the WR-03 "_child is gone" assertion vacuously pass.
-    expect(loadMainRsCode()).not.toContain(
-      'Kept alive so the child is not reaped'
-    )
+    // Proof the stripper bites on the real source: the phrase is there before stripping.
+    const phrase = 'OBSERVED, NEVER PREVENTED'
+    expect(readTauriShellProductionSource()).toContain(phrase)
+    expect(loadMainRsCode()).not.toContain(phrase)
   })
 
   test('a /* */ block comment whose interior line names fn clipboard_text_arg does NOT survive stripping', () => {
@@ -279,43 +271,9 @@ describe('loadMainRsCode comment-stripping helper (self-test)', () => {
   })
 })
 
-describe('main.rs sidecar dispatch gate (WR-01 -- no release-reachable node override)', () => {
-  test('the stripped code does NOT contain the defective env-var-or-debug expression', () => {
-    expect(loadMainRsCode()).not.toContain(
-      'std::env::var("GAMELIB_SIDECAR_ENTRY").is_ok() ||'
-    )
-  })
-
-  test('use_dev_sidecar reduces to the debug-assertions gate alone', () => {
-    expect(loadMainRsCode()).toMatch(
-      /fn\s+use_dev_sidecar\s*\(\s*\)\s*->\s*bool\s*\{\s*cfg!\(debug_assertions\)\s*\}/
-    )
-  })
-
-  test('resolve_sidecar_entry still honors GAMELIB_SIDECAR_ENTRY (dev override preserved)', () => {
-    expect(loadMainRsCode()).toContain('std::env::var("GAMELIB_SIDECAR_ENTRY")')
-  })
-})
-
-describe('main.rs sidecar lifecycle (WR-03 -- sidecar terminated on app exit)', () => {
-  test('the stripped code contains a RunEvent::Exit handler', () => {
-    expect(loadMainRsCode()).toContain('RunEvent::Exit')
-  })
-
-  test('the stripped code contains a .kill() call', () => {
-    expect(loadMainRsCode()).toContain('.kill()')
-  })
-
-  test('the SidecarState field is no longer the unused-marked _child', () => {
-    // Deliberately narrower than a blanket `_child` substring check: the WR-03 fix adds a
-    // legitimately-named `shutdown_child()` method, which itself contains the substring
-    // `_child`. What must actually be gone is the stale FIELD declaration
-    // (`_child: Mutex<Child>`), not every symbol that happens to end in "_child".
-    expect(loadMainRsCode()).not.toMatch(/_child\s*:\s*Mutex<Child>/)
-  })
-
-  test('the exit handler reaches the managed SidecarState via try_state', () => {
-    expect(loadMainRsCode()).toContain('try_state::<Arc<SidecarState>>')
+describe('main.rs RunEvent::Exit runs the exit teardown (WR-03 -- no child outlives the app)', () => {
+  test('the stripped code routes RunEvent::Exit to handle_exit', () => {
+    expect(loadMainRsCode()).toContain('tauri::RunEvent::Exit => handle_exit(')
   })
 })
 
@@ -443,37 +401,6 @@ describe('REQ-34.1-07 macOS tray template wiring (gap G3 redirect, 34.1-13)', ()
   })
 })
 
-/**
- * The arm-scraping regexes for the census gate below (quick task `260905-foh`).
- *
- * MODULE SCOPE ON PURPOSE, not inlined at the call site where they used to live. The
- * self-test at the bottom of this file exercises THESE BINDINGS, so narrowing the character
- * class here fails that test. An earlier draft of the self-test hardcoded its own copies of
- * both the old and new patterns, which made it prove a fact about regexes in general and
- * NOTHING about the gate -- it passed cleanly with the real gate reverted. That is the
- * "gesture blind to its own defect" shape; sharing the binding is what closes it.
- *
- * `[a-z0-9_]+`, NOT `[a-z_]+` (widened by the same task). Under the original class an arm
- * whose name contained a DIGIT -- `wake_lock_2`, `oauth2_begin` -- was invisible to the scrape
- * and passed the gate BY NOT BEING SEEN: fail-open behaviour in a gate whose entire job is to
- * catch the undeclared, and the one shape of miss it could never report. Measured before
- * landing: on today's main.rs both classes scrape a byte-identical 36-name set, so this
- * changes nothing that exists and can only ever catch more.
- *
- * Safe to share despite the `g` flag: every consumer uses `String.prototype.match`, which
- * resets `lastIndex` before iterating. Do not switch a consumer to `.exec()` without making
- * these factories instead.
- */
-const DISPATCH_ARM_LINE_RE = /^ {8}RustInvokeChannel::[A-Za-z0-9]+\s*=>/gm
-const DISPATCH_ARM_NAME_RE = /RustInvokeChannel::([A-Za-z0-9]+)/
-/** `RustInvokeChannel::Oauth2Begin` arm line -> the wire name `oauth2_begin` (67-11: arms match the generated enum). */
-function dispatchArmName(line: string): string | undefined {
-  return line
-    .match(DISPATCH_ARM_NAME_RE)?.[1]
-    ?.replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .toLowerCase()
-}
-
 describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-11)', () => {
   // 98.1-09: the `rustInvoke` arm is gone; the one way to the tray icon is the shell's own `AppOp`.
   test('REQ-34.1-07 the shell asks for the tray icon at exactly one AppOp::TraySetIcon call site', () => {
@@ -481,688 +408,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     const matches = code.match(/app_call\(\s*AppOp::TraySetIcon\b/g) ?? []
     expect(matches.length).toBe(1)
     expect(code).not.toContain('RustInvokeChannel::TraySetIcon')
-  })
-
-  test('71-07 rust_dispatch.rs is a flat router: its one-line arms are counted and there is no catch-all arm', () => {
-    const router = readTauriShellProductionFile('rust_dispatch.rs')
-    // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
-    // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
-    // Phase 86 plan 10: 125 -> 129, the four info_overrides_* ops.
-    // Phase 86 plan 12: 129 -> 132, the three info_anticheat_* ops.
-    // Phase 86 plan 18: 132 -> 133, info_gog_discounts.
-    // Phase 86 plan 19: 133 -> 134, info_crossover_rating_map.
-    // Phase 86 plan 20: 134 -> 135, info_umu_get.
-    // Phase 86 plan 22: 135 -> 137, info_wiki_get and info_wiki_cache_clear.
-    // Phase 87 plan 18: 137 -> 139, wine_runtime_is_installed and wine_runtime_download.
-    // Phase 87 plan 20: 139 -> 143, the four wine-manager ops.
-    // Phase 87 plan 24: 143 -> 145, wine_valid and wine_run_command.
-    // Phase 87 plan 26: 145 -> 147, wine_discover_alternatives and wine_discover_crossover.
-    // Phase 87 plan 31: 147 -> 148, engine_set_online.
-    // Phase 87 plan 34: 148 -> 149, wine_dxvk_install_remove.
-    // Phase 87 plan 35: 149 -> 154, wine_winetricks_apply, _available, _installed, _install and _list_installed.
-    // Phase 87 plan 36: 154 -> 156, wine_run_command_for_game and wine_tool_call.
-    // Phase 87 plan 42: 156 -> 167, the eleven bottle, ledger and selection ops.
-    // Phase 87 plan 52: 167 -> 172, engine_launch_select, _arm_deadline, _end, _settings_get and engine_state_get.
-    // Phase 87 plan 53: 172 -> 173, engine_dialog_displayed.
-    // Phase 87 plan 54: 173 -> 183, the four decision ops, the CrossOver bin-dir lookup, the three engine-state writes and the two
-    // bridge-deadline ops.
-    // Phase 87 plan 55: 183 -> 185, engine_run_tool and engine_cancel.
-    // Phase 87 plan 56a: 185 -> 188, engine_resolve_tool_settings, engine_non_crossover_engine and engine_fallback_ensure.
-    // Phase 87 plan 70: 188 -> 189, engine_bottle_remove_per_game.
-    // Phase 88 plan 12: 189 -> 191, knownfix_launch_overrides and knownfix_fetch_remote.
-    // Phase 88 plan 13: 191 -> 193, knownfix_apply_profile_registry and knownfix_profile_overlay_env.
-    // Phase 88 plan 14: 193 -> 195, knownfix_apply_registry and knownfix_resolve_overlay_env.
-    // Phase 88 plan 15: 195 -> 196, knownfix_report_detected.
-    // Phase 94 plan 11: 189 -> 190, shortcuts_exist.
-    // Phase 94 plan 22: 190 -> 195, shortcuts_add, shortcuts_remove and the three shortcuts_steam_* ops.
-    // Debug humble-library-cloudflare-403: 202 -> 205, humble_action_open, _post and _close.
-    // Phase 88.1 plan 07: 205 -> 210, launch_setup_wrapper_env_vars, launch_setup_env_vars, launch_setup_wine_env_vars,
-    // launch_setup_wrappers and launch_known_fix_env.
-    // Phase 88.1 plan 08: 210 -> 211, launch_verify_wine_prefix.
-    // Phase 88.1 plan 11: 211 -> 213, launch_epic_service_offline and launch_prepare.
-    // Phase 88.1 plan 12: 213 -> 214, launch_prepare_wine_begin.
-    // Phase 88.1 plan 13: 214 -> 215, launch_prepare_wine_finish.
-    // Phase 88.1 plan 14: 215 -> 216, launch_check_wine_before_launch.
-    // Phase 88.1 plan 19: 216 -> 207, the nine channels no TS caller reaches any more (wine_runtime_is_installed,
-    // wine_runtime_download, wine_manager_install, wine_manager_list, wine_winetricks_list_installed,
-    // engine_launch_arm_deadline, knownfix_apply_profile_registry, knownfix_profile_overlay_env and wine_manager_refresh).
-    // Phase 88.2 plan 15: 207 -> 210, launch_runner_call, launch_runner_kill and launch_runner_abort.
-    // Phase 88.2 plan 17: 210 -> 213, launch_wine_command, launch_wine_path and launch_script_run.
-    // Phase 88.2 plan 17 task 2: 213 -> 217, launch_spawn_async, launch_tracked_kill, launch_tracked_kill_all and launch_games_running.
-    // Phase 88.2 plan 20: 217 -> 218, launch_ask_force_uninstall.
-    // Phase 88.3 plan 06: 218 -> 219, launch_run.
-    // Phase 88.3 plan 11: 219 -> 222, launch_flight_begin, launch_flight_wait and launch_flight_end.
-    // Phase 88.3 plan 12: 222 -> 223, launch_readopted_announce.
-    // Phase 88.3 plan 13: 223 -> 224, launch_window_raise.
-    // Phase 88.3 plan 19: 224 -> 223, launch_script_run, which no TS caller reaches any more (the Rust funnel runs the launch scripts).
-    // Phase 89 plan 12: 223 -> 240, the seventeen steamlib_* channels (the sixteen of the plan and steamlib_update_needs_pics).
-    // Phase 89 plan 18: 240 -> 239, steampoll_native_in_flight (the owner holds the flag, 89-18, D-26).
-    // Quick 261128-7wv: 239 -> 240, windows_shell_folder_read.
-    // Phase 90 plan 14: 240 -> 247, the seven steamsvc_* channels.
-    // Phase 90 plan 19: 247 -> 226, the twenty steamcm_* channels and steamlib_apply_refresh that carried session policy or a
-    // token (P-11).
-    // Phase 90.1 plan 19 (2026-12-04): 226 -> 227, steaminstall_install.
-    // Phase 90.1 plan 19 task 2 (2026-12-04): 227 -> 249, the other twenty-two steaminstall_* ops.
-    // Phase 90.1 plan 27 (2026-12-04): 249 -> 245, the four depot job channels (depot_job_run, depot_job_cancel, depot_finalize,
-    // depot_manifest_summary): gamelib-steaminstall runs depot jobs in process (SC2).
-    // Phase 90.2 plan 07 (2026-12-05): 245 -> 246, steamlib_bridge_running (ruling 5).
-    // Phase 90.2 plan 20 (2026-12-05): 246 -> 247, steamlaunch_play.
-    // Phase 90.2 plan 20 task 2 (2026-12-05): 247 -> 255, the other eight steamlaunch_* ops.
-    // Phase 90.2 plan 26 (2026-12-05): 255 -> 254, steamlib_update_set_estimate (the 90.1 deferred sweep): gamelib-steaminstall
-    // records the estimate on the owner in process, so the crate op stays and no TS caller reaches the channel.
-    // Phase 90.2 plan 26 task 2 (2026-12-05): 254 -> 250, steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe
-    // (crate ops kept for gamelib-steaminstall's in-process callers) and steamsvc_ensure_client_ready (no caller).
-    // Quick 261204-l6w (merged in 90.2-28): 250 -> 251, launch_games_list.
-    // Debug orphan-winedevice-stale-claim (2026-12-06): 251 -> 252, engine_bottle_reap_survivors.
-    // Phase 94 plan 29 (2026-12-07): 252 -> 255, humble_sign_in_probe, humble_is_logged_in and humble_recompute_ownership.
-    // Phase 94 plan 32 (D-26, 2026-12-07): 255 -> 254, humble_reveal_post, deleted once item 2 of the live gate reveal-posted through humble_action_post.
-    // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
-    // Phase 95 plan 01 (2026-12-08): 256 -> 257, steambridge_resolve_launch_exe.
-    // Phase 95 plan 10 (2026-12-08): 257 -> 258, steambridge_place_shim.
-    // 95-21 (2026-12-08): 258 -> 257, steamlib_bridge_uninstalled retired with its uncalled shim (95-20); the crate op stays for the 95.3 Rust bridge uninstall.
-    // 95.1-07 (2026-12-09): 257 -> 258, steambridge_redist_install.
-    // 95.1-14 (2026-12-09): 258 -> 259, engine_bottle_remove_bridge.
-    // 95.1-20 (2026-12-09): 259 -> 258, steaminstall_shared_redist retired (the bridge runner downloads in process).
-    // 95.1-21 (2026-12-09): 258 -> 256, store_version_gate and store_backup_file retired (Q3).
-    // 95.2-06 (2026-12-09): 256 -> 258, steambridge_install and steambridge_install_finish.
-    // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays for the bridge install op's in-process `OwnerInstallLibrary`.
-    // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
-    // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
-    // 95.3-20 (2026-12-10): 260 -> 254, six channels retired: steaminstall_bridge_update_context, steaminstall_estimate_update, steaminstall_download_depots, steaminstall_verify, steaminstall_read_acf_installed_depots and steamlib_update_invalidate (the crate ops and library functions stay for the in-process bridge update).
-    // 96-13 (2026-12-10): 254 -> 256, steambridge_helper_hosting and steambridge_helper_stop.
-    // 96-15 (2026-12-10): 256 -> 259, steambridge_helper_ensure, steambridge_other_session and steambridge_play_here.
-    // 96.1-06 (2026-12-10): 259 -> 261, steambridge_bottle_stop and steambridge_bottle_settle.
-    // 96.1-07 (2026-12-10): 261 -> 264, steambridge_bottle_provision, steambridge_bottle_provision_cancel and steambridge_bottle_discard.
-    // 96.1-09 (2026-12-10): 264 -> 259, the five bridge-only engine bottle channels retired (their engine ops stay for the in-process BridgeEngine).
-    // 96.2-11 (2026-12-11): 259 -> 262, steambridge_launch, steambridge_session_stop and steambridge_session_phase.
-    // 96.2-21 (2026-12-11): 262 -> 260, engine_deadline_arm and engine_deadline_cancel retired with the TS bridge deadline (SC2).
-    // Phase 91.1 plan 12 (2026-12-08): 256 -> 260, legendary_logout, legendary_login, legendary_probe and legendary_is_logged_in.
-    // Phase 91.1 plan 17 (2026-12-09): 260 -> 261, legendary_library_snapshot (the Epic mirror's boot pull).
-    // Phase 91.1 plans 21-23 (2026-12-09): 261 -> 278, the seventeen thin-stub channels (the eight read ops, apply_mac_arch, force_uninstall and the six long ops of the thin stub, plus extra_info).
-    // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
-    // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
-    // 96.3-12 (2026-12-12): 285 -> 286, steambridge_remove_all_copies.
-    // 96.4-06 (2026-12-12): 286 -> 285, steambridge_helper_stop retired (no TS sender since 96.2-20; HELPER_STOP_OP stays for the session's in-process stop).
-    // 96.4-06 (2026-12-12): 285 -> 280, steambridge_helper_ensure, steambridge_redist_install, engine_bottle_reap_survivors, engine_ledger_mark_running and engine_ledger_mark_stopped retired (their crate ops stay for the in-process session, launch and lifecycle).
-    // 96.4-06 (2026-12-12): 280 -> 275, steaminstall_install, steam_api_pin_resolve, steamfiles_read_loginusers_offline_mode, launch_flight_begin and launch_flight_wait retired (their ops stay: the install route, the bridge helper's pin resolver, the bridge launch's offline read and the funnel's flights run them in process).
-    // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
-    // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15).
-    // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed.
-    // 97.3-10 (2026-12-15): 305 -> 304, launch_flight_end retired.
-    // 97.3-17 (2026-12-15): 305 -> 287, steambridge_launch and 17 more channels without a TS sender retired end to end.
-    // 92.3-01 (2026-12-17): 287 -> 304, the seventeen Amazon channels (nile_library_snapshot and sixteen more) the 92.3 router reaches over `rustInvoke`.
-    // 92.3-06 (2026-12-17): 304 -> 306, sideload_stop and sideload_uninstall (the sideload router's stop and uninstall).
-    // 92.3-11 (2026-12-17): 306 -> 304, legendary_default_save_path and gog_default_save_paths (`getDefaultSavePath` went native; 306 - 2 = 304).
-    // 92.3-15 (2026-12-17): 304 -> 305, nile_is_logged_in, nile_probe_session and nile_user_data are added (+3) and legendary_login and legendary_logout (`login` and `logoutLegendary` went native) are gone (-2).
-    // 92.3-17 (2026-12-17): 305 -> 304, info_gog_discounts (item 18a: the native `getGogDiscounts` runs the info crate op in process, so the routed arm had no caller).
-    // 92.3-17 (2026-12-17): 304 -> 301, launch_setup_wine_env_vars, launch_wine_path and launch_ask_force_uninstall (item 18a: no TS caller; the funnel and the crate keep the functions).
-    // 92.3-20 (2026-12-17): 294 -> 293, `steamsvc_probe_credential` (its one TS shim had no caller; the sign-in owner calls the handler in process).
-    // 92.3-19 (2026-12-17): 301 -> 294, the seven sign-in probe channels (legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session, nile_user_data): the sign-in owner calls the ops in process.
-    // 93-08 (2026-12-17): 293 -> 297, the four download manager ops (downloads_enqueue, downloads_info, downloads_is_running, downloads_mark_quitting).
-    // 93-14 (2026-12-17): 297 -> 298, `downloads_run_settled` (the bridge hand-off's answer, deleted in Phase 98).
-    // Merge of main into 97.3 (2026-12-18): 298 -> 297, the union with the 97.3 security fix that retired steambridge_bottle_stop.
-    // 98-09 (2026-12-18): 297 -> 298, connectivity_status (the sidecar connectivity mirror's boot seed); 298 -> 299, connectivity_recheck (the mirror's
-    // fresh offline finding for the Rust owner). Re-measured at 299.
-    // 98-13 (2026-12-18): 299 -> 266, thirty-three arms retired: clipboard_read_text, clipboard_write_text, dialog_open, dialog_save,
-    // engine_dialog_displayed, steambridge_dialog_displayed, engine_set_online, info_overrides_{get,get_all,set,attach}, info_recent_add,
-    // info_recent_remove, info_umu_get, the ten store_embed_* arms, and the nine runner arms 98-11 and 98-12 freed (legendary_game_info,
-    // legendary_extra_info, legendary_launch_options, legendary_change_install_path, gog_extra_info, gog_launch_options, gog_change_pinned_status,
-    // nile_change_install_path, nile_change_version_pinned_status). The in-process functions behind them stay where a native handler calls them.
-    // 98.1-05 (2026-12-19): 266 -> 266, one arm added (settings_set) and one retired (gog_presence_setting_changed, now called in process by
-    // the settings write). Measured 266.
-    // 98.1-05 (2026-12-19): 266 -> 267, one arm added (settings_write_config). Measured 267.
-    // 98.1-06 (2026-12-19): 267 -> 266, one arm retired (wine_discover_alternatives; its TS shim is gone). Measured 266.
-    // 98.1-09 (2026-12-19): 266 -> 265, one arm retired (tray_set_icon; the shell applies the tray variant itself). Measured 265.
-    // 98.1-09 (2026-12-19): 265 -> 264, one arm retired (settings_set; `setSetting` and `changeLanguage` are native). Measured 264.
-    // 98.1-10 (2026-12-19): 264 -> 263, one arm retired (info_crossover_rating_map; `getCrossoverIndex` is native). Measured 263.
-    // 98.1-11 (2026-12-19): 263 -> 261, two arms retired (gog_achievements and gog_playtime_get; their channels are native). Measured 261.
-    // 98.1-12 (2026-12-19): 261 -> 257, four arms retired (wine_dxvk_install_remove and the three Winetricks calls). Measured 257.
-    // 98.1-13 (2026-12-19): 257 -> 256, one arm retired (engine_state_get; `getEngineState` is native). Measured 256.
-    // 256 -> 254 at the same plan: wine_run_command and wine_run_command_for_game (their channels are native).
-    // 98.1-14 (2026-12-19): 254 -> 253, one arm retired (wine_tool_call; `callTool` is native). Measured 253.
-    // 253 -> 250 at 98.1-14 (2026-12-19): the tool-settings, non-crossover-engine and GOG offline-installer arms are retired.
-    // 98.1-15 (2026-12-19): 250 -> 247, the shortcuts_exist, shortcuts_steam_add and shortcuts_steam_is_added arms are retired. Measured 247.
-    // 98.1-16 (2026-12-19): 247 -> 245, the wine_valid and wine_discover_crossover arms are retired (no TS sender). Measured 245.
-    // 98.2-02 (2026-12-19): 245 -> 233, twelve launch-path arms retired (no TS sender). Measured 233.
-    // 98.2-02 (2026-12-19): 233 -> 226, the six library and known-fix arms and the runner-call arm retired. Measured 226.
-    // 98.2-04 (2026-12-19): 226 -> 223, the direct-launch verdict, one-shot launch and Play-here arms retired. Measured 223.
-    // 98.2-04: 223 -> 222, the GOG achievement clear arm retired. Measured 222.
-    // 98.2-10 (2026-12-19): 222 -> 223, the app_uninstall arm (temporary, retired in 98.3). Measured 223.
-    // 98.2-11 (2026-12-19): 223 -> 210, the twelve uninstall and shortcut-removal arms and the
-    // notice-sequence arm (its one sender was the bridge uninstall) retired. Measured 210.
-    // 98.2-13 (2026-12-19): 210 -> 202, the three runner imports, the GOG executable and product API, the Epic status,
-    // shortcuts add and settings config write arms retired (the import is native). Measured 202.
-    // 98.2-16 (2026-12-20): 202 -> 196, the six refresh arms retired (the refresh is native). Measured 196.
-    // 98.2-20 (2026-12-20): 196 -> 190, the three runner moves, the two Steam helper ops and the Steam reconcile arms
-    // retired (the move is native). Measured 190.
-    // 98.2-22 (2026-12-20): 190 -> 186, the four update-list arms retired (the update check is native). Measured 186.
-    // 98.2-23 (2026-12-20): 186 -> 182, the four clear-cache arms retired (Clear Cache is native). Measured 182.
-    // 98.3-07 (2026-12-21): 182 -> 181, the downloads_run_settled arm is retired with the hand-off. Measured 181.
-    // 98.3-12 (2026-12-21): 181 -> 180, the app_uninstall arm retired. Measured 180.
-    // 98.3-15 (2026-12-21): 180 -> 117, the sixty-three wires 98.3's cutovers orphaned retired. Measured 117.
-    // 98.3-16 (2026-12-21): 117 -> 116, the engine_bottle_remove_bridge arm retired (its last TypeScript sender is deleted). Measured 116.
-    // 98.3-16 (2026-12-21): 116 -> 110, the five `steampoll_acf_*` arms `library/acfState.ts` alone sent and `steampoll_acf_read_update_from_dir` are retired. Measured 110.
-    // 98.4-12 (2026-12-21): 110 -> 79, the thirty-one arms 98.4's cutovers orphaned are retired with their wires. Measured 79.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(79)
-    expect(router).not.toContain('_ =>')
-  })
-
-  // 98.1-09 (2026-12-19): the test that ordered the tray_set_icon arm after the rustInvoke:unknown-channel guard is retired:
-  // no rustInvoke arm is left to order.
-
-  test('REQ-34.1-07 this is the ONLY new dispatch arm across the phase -- no other new match arm exists beyond the pre-34.1-06 set', () => {
-    const code = loadMainRsCode()
-    // Scoped to exactly the outer `match channel { ... }` arms of dispatch_rust_channel
-    // (8-space indent, verified against every existing arm) -- NOT nested inner matches
-    // like dialog_message's `"error"`/`"warning"` MessageDialogKind arms, and NOT the
-    // unrelated `"show"`/`"quit"` MenuId matches inside the tray's own on_menu_event
-    // closure (a different match statement entirely, at a different indent depth).
-    const armMatches = code.match(DISPATCH_ARM_LINE_RE) ?? []
-    const armNames = armMatches.map((line) => dispatchArmName(line))
-    const preExistingArms = [
-      'keyring_get',
-      'keyring_set',
-      'keyring_delete',
-      'keyring_available',
-      'dialog_message',
-      'notification_show',
-      'shell_show_item_in_folder',
-      'shell_open_path',
-      'app_exit',
-      'app_relaunch',
-      // Phase 34.4.1 Plan 01 (D-01/D-02, REQ-34.4.1-01) legitimately added exactly these five
-      // login-window arms -- main.rs's own #[cfg(test)] mod is the behavioral proof for their
-      // pure logic (URL/arg validation, label generation, cookie domain-suffix matching); this
-      // gate only pins that no OTHER, undeclared arm has crept in since.
-      'humble_login_open',
-      'humble_login_cookies',
-      'humble_login_take_events',
-      'humble_login_close',
-      'humble_login_clear_cookies',
-      // 34.4.1 gap cycle plan 15 (F-6 BLOCKING, REQ-34.4.1-06/REQ-34.4.1-GAP-03) legitimately
-      // added exactly this one origin-scoped storage-clear arm -- main.rs's own #[cfg(test)]
-      // mod is the behavioral proof for its pure logic (arg validation, script templating/
-      // escaping/await-ordering); this gate only pins that no OTHER, undeclared arm has crept
-      // in since.
-      'humble_login_clear_storage',
-      // Debug humble-library-cloudflare-403 (2026-11-25) legitimately added exactly these three
-      // server-action session arms: Cloudflare blocks `Next-Action` POSTs from non-browser
-      // clients, so Humble's library and reveal POSTs run as in-page `fetch()` from one hidden
-      // webview. `login_window/humble_action.rs`'s own #[cfg(test)] mod is the behavioral proof
-      // for their pure logic (arg validation, the script's fixed head + one JSON value, the
-      // base64url return channel, the bounded cancellable wait, the idle-TTL session table).
-      // PROOF STATUS: the window build, the page-load wait and the in-page POST need a live
-      // engine and an authenticated session, so they are proven only by the Phase 94 live gate
-      // (macOS, then WebKitGTK and WebView2, unverified). This gate only pins that no OTHER,
-      // undeclared arm has crept in since.
-      'humble_action_open',
-      'humble_action_post',
-      'humble_action_close',
-      // Phase 34.4.1 Plan 22 (F-6 Defect A, REQ-34.4.1-GAP-07) legitimately added exactly this
-      // one correctly-directed domain-scoped cookie-read arm -- main.rs's own #[cfg(test)] mod
-      // (the humble_login_cookies_for_domain_* cases) is the behavioral proof for its
-      // direction; the describe block below this one pins that direction specifically. This
-      // gate only pins that no OTHER, undeclared arm has crept in since.
-      'humble_login_cookies_for_domain',
-      // quick task 260815-vvz (commit 206a31db7, "wire platformApi app.hide to Tauri
-      // AppHandle::hide") legitimately added exactly this one arm; this gate only pins that no
-      // OTHER, undeclared arm has crept in since.
-      //
-      // PROOF STATUS -- deliberately weaker than every entry above, and recorded as such rather
-      // than papered over: main.rs's own #[cfg(test)] mod does NOT exercise app_hide, because
-      // there is no pure logic to exercise. The arm is a `#[cfg(target_os = "macos")]`
-      // `app.hide()` call (an AppHandle side effect) and a declared `eprintln!` no-op everywhere
-      // else. Its actual automated guard is quick-vvz's AST gate
-      // (`externalDynamicImportGate.test.ts`), which pins the static-import shape the arm's
-      // sidecar caller depends on -- that guards the CALLER, not this arm's behavior. The macOS
-      // hide itself is unproven by any automated test.
-      'app_hide',
-      // Bridge-notice display hardening (debug bridge-notice-display-unconfirm): raises the main
-      // window before a bridge-notice dialog. Same
-      // unminimize/show/set_focus calls as the tray About arm, plus a macOS
-      // Critical-attention fallback; no args, no pure logic to unit-test, so its proof is live only.
-      'main_window_raise',
-      // Quick 261108-kpc: hides GameLib for a game launch (macOS AppHandle::hide, elsewhere
-      // window.hide); no args, no pure logic to unit-test, so its proof is live only.
-      'main_window_hide',
-      // Phase 81 live gate item 10 (e): raises Steam's own window on Windows for the adoption
-      // note's "Open Steam" (a signed-out Steam holds steam://open/main until login). The pure
-      // window pick and the exe-name parse are unit-tested in `steam_window.rs`; the Win32 walk and
-      // raise are proven by its #[ignore]d live test plus the operator gate on Windows.
-      'steam_window_raise',
-      // Phase 35 Plan 08 (D-08/D-05, REQ-35-06) legitimately added exactly these two wake-lock
-      // arms, replacing platformApi's `powerSaveBlocker` logged no-op; this gate only pins that
-      // no OTHER, undeclared arm has crept in since.
-      //
-      // PROOF STATUS -- split, and recorded as such. main.rs's own #[cfg(test)] mod IS the
-      // behavioral proof for these arms' pure logic: kind validation (`wake_lock_kind` rejects
-      // anything that is not one of the two Electron literals rather than defaulting -- threat
-      // T-35-32) and the id registry (unique non-zero ids, `forget` returning the kind its id
-      // names, unknown/double `stop` erroring rather than panicking -- threat T-35-31). The
-      // SYSCALLS behind them are NOT unit-tested and deliberately so: `IOPMAssertionCreateWithName`
-      // and `SetThreadExecutionState` need a real OS power API a #[test] cannot stand up, and a
-      // mock would assert only that the mock was called. macOS is verified live at this plan's
-      // Task 3 against `pmset -g assertions`; Windows and Linux are recorded NOT ATTEMPTED.
-      'wake_lock_start',
-      'wake_lock_stop',
-      // Phase 63 plan 06 (D-03, D-08) -- six pass-through arms into the Tauri-free
-      // `gamelib-scan` crate, one per RUST_SCAN_* channel in sidecarTransport.ts. Each arm is
-      // `gamelib_scan::dispatch("scan_...", args)`, the same dispatch gamelib-scan-cli uses.
-      // PROVEN: `scan_channels_are_gamelib_scan_app_ops` (main.rs shell test) pins the arm set
-      // to the crate's app ops, and `scanChannelParity.test.ts` pins it to RUST_SCAN_CHANNELS.
-      // NOT ATTEMPTED here: a live rustInvoke round trip; that is the 63-12 live gate.
-      'scan_steam_api_imports',
-      'scan_steam_drm',
-      'scan_steamstub_section',
-      'scan_pe_imported_dlls',
-      'scan_contained_real',
-      'scan_winemac_metal_exports',
-
-      // Phase 82 plan 05 (D-06, D-07) -- two pass-through arms into the Tauri-free `gamelib-safety`
-      // crate, one per RUST_SAFETY_* channel. PROVEN: `safetyChannelParity.test.ts` pins arms ==
-      // crate OPS == RUST_SAFETY_CHANNELS, and the shell tests in main.rs
-      // (`safety_channels_are_gamelib_safety_app_ops`, the nested-known-install round trip) pin the
-      // arm through the generated Args. NOT ATTEMPTED here: a live sidecar round trip.
-      'safety_check_removal',
-      'safety_remove_tree',
-
-      // Phase 85 plan 18 (D-17) added `store_version_gate` and `store_backup_file`, two arms into
-      // `gamelib-store` for the bottle-local versioned files. 95.1-21 (Q3) retired both: after 95.1-19 no
-      // TS file called them, and the Rust bridge ledger asks `gamelib_store` in process. The retirement is
-      // pinned in `steamInstallPortComplete.test.ts` (RETIRED_CHANNELS).
-
-      // Phase 85 plan 16 (D-12) -- the read-only stores notice raised by Rust: TS's entries merged
-      // with the StoreHost's, mapped to areas, de-duplicated and pushed once per process. PROVEN:
-      // the `store_native` notice tests (merge, dedupe, once, bad args) and the appShellFlows
-      // rust-mode case for the sidecar side. NOT ATTEMPTED here: a live sidecar round trip.
-      'store_read_only_notice',
-
-      // Phase 73 plan 12 (D-03, D-06, D-08) added four pass-through arms into `gamelib-depot`
-      // (depot_finalize, depot_job_cancel, depot_job_run, depot_manifest_summary). Phase 90.1 plan 27
-      // (2026-12-04, SC2) retired all four: gamelib-steaminstall runs depot jobs in process, and
-      // `depotChannelParity.test.ts` pins that no constant, allowlist entry or arm remains.
-
-      // Phase 75 plan 12 (P75-F) -- ten pass-through arms into the Tauri-free `gamelib-steamfiles`
-      // crate. PROVEN: `steamFilesChannelParity.test.ts` pins arms == crate OPS minus CLI-only ==
-      // RUST_STEAMFILES_CHANNELS, and `steamfiles_channels_are_gamelib_steamfiles_app_ops` (main.rs).
-      // NOT ATTEMPTED here: a live rustInvoke round trip.
-      'steamfiles_find_acf',
-      'steamfiles_parse_valve_manifest',
-      'steamfiles_read_acf',
-      'steamfiles_read_installscript',
-      'steamfiles_read_library_folders',
-      'steamfiles_read_localconfig_beta_key',
-      'steamfiles_read_running_app_id',
-      'steamfiles_scan_acfs',
-      'steamfiles_shortcuts_apply',
-      'steamfiles_shortcuts_read',
-
-      // Phase 79 -- the gamelib-steamcm pass-through arms, declared late (they were never added to
-      // this list). PROVEN: `steamCmChannelParity.test.ts`.
-      'steamcm_content_servers',
-      'steamcm_depot_key',
-      'steamcm_manifest_request_code',
-      'steamcm_product_info',
-      'steamcm_session_release',
-      'steamcm_store_appdetails',
-      'steamcm_store_enrich',
-
-      // Phase 80 plan 18 -- 24 pass-through arms into the Tauri-free `gamelib-steampoll` crate.
-      // PROVEN: `steamPollChannelParity.test.ts` pins arms == crate OPS == RUST_STEAMPOLL_CHANNELS.
-      // NOT ATTEMPTED here: a live rustInvoke round trip.
-      'steampoll_acf_enumerate_copies',
-      'steampoll_acf_find_other_manifests',
-      'steampoll_acf_read_state',
-      'steampoll_acf_read_update',
-      'steampoll_acf_read_update_from_dir',
-      'steampoll_acf_remove_copy',
-      'steampoll_acf_scan_downloading',
-      'steampoll_adoption_read',
-      'steampoll_adoption_unwatch',
-      'steampoll_adoption_watch',
-      'steampoll_breadcrumb_installed_on_disk',
-      'steampoll_bridge_finalized',
-      'steampoll_hold_discard',
-      'steampoll_hold_drain',
-      'steampoll_install_cancel_delegated',
-      'steampoll_install_start',
-      'steampoll_install_stop',
-      'steampoll_mac_arch_verdict',
-      'steampoll_read_running_app_id',
-      'steampoll_running_hold',
-      'steampoll_running_last_app_id',
-      'steampoll_running_release',
-      'steampoll_running_start',
-      'steampoll_running_stop',
-      'steampoll_status',
-      'steampoll_uninstall_start',
-      'steampoll_uninstall_stop',
-
-      // Phase 89 plan 12 (D-19) -- the Steam library owner's channels, pass-through arms into the
-      // Tauri-free `gamelib-steamlib` dispatch (seventeen ops). No sidecar fallback; until plan 89-13 installs the owner
-      // each answers `{op}:no-owner`. PROVEN: `gamelib-steamlib` `tests/dispatch.rs` drives the op table
-      // (reply shape, bad-args, no-owner) and `rustInvokeSchemas.test.ts` the zod schemas. NOT ATTEMPTED
-      // here: a live rustInvoke round trip (no TS caller until 89-16).
-      'steamlib_install_set',
-      'steamlib_apply_enrichment',
-      'steamlib_bridge_failed',
-      // Phase 90.2 plan 07 (ruling 5): the bridge TS writes the union of its launch tables to the owner. PROVEN: the
-      // crate's `tests/bridge_running.rs` and `steamlib_dispatch::tests` drive the op and the EOF clear.
-      'steamlib_install_clear',
-      'steamlib_mac_arch',
-      'steamlib_session_native',
-      'steamlib_snapshot',
-      'steamlib_uninstall_observe',
-      // Phase 90.2 plan 26 (2026-12-05): steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe and
-      // steamlib_update_set_estimate are retired as channels (the 90.1 deferred sweep). `steamLibChannelParity.test.ts`
-      // pins that no constant, allowlist entry or arm remains; the crate ops stay for gamelib-steaminstall's in-process
-      // callers. 95-21 (2026-12-08) retires steamlib_bridge_uninstalled the same way (its only TS caller went in 95-20) and 95.2-16 (2026-12-09) steamlib_bridge_installed (its only TS caller, `markBridgeGameInstalled`, went with the install cutover). 95.3-20 (2026-12-10) retires steamlib_update_invalidate (its last TS caller, the update shim's finish, went with the TS bridge update).
-      // Phase 90 plan 14: the Steam services channels. PROVEN: `steamsvc_dispatch::tests` drives each arm's decode, not-ready and answer
-      // over fake ports; `gamelib-steamsvc`'s own goldens replay the crate.
-      'steamsvc_session_acquire',
-      // Phase 90.2 plan 26 (2026-12-05): steamsvc_ensure_client_ready is retired with its uncalled shim; the gate runs in
-      // process inside steaminstall_handoff (and the install op the steamlaunch and steambridge routes run).
-      'steamsvc_note_auth_trigger',
-      // Phase 90.1 plan 19: the Steam install ops. PROVEN: `steaminstall_dispatch::tests` drives each arm's two decodes, the
-      // not-ready answer and a scripted crate answer over fake ports; `gamelib-steaminstall`'s goldens replay the crate.
-      'steaminstall_cancel',
-      'steaminstall_delete_cancelled',
-      'steaminstall_handoff',
-      'steaminstall_prescreen',
-      'steaminstall_queue_head_installed',
-      'steaminstall_read_acf_installdir',
-      'steaminstall_resume',
-      'steaminstall_uninstall_native',
-      'steaminstall_update_native',
-      'steaminstall_update_prompt_answer',
-      'steaminstall_update_prompt_plan',
-      'steaminstall_validate',
-      // Phase 90.2 plan 20: the Steam launch, adoption and route ops. PROVEN: `steamlaunch_dispatch::tests` drives the arm's
-      // two decodes, the not-ready answer and Play and route answers over scripted hosts wired as the boot wires them;
-      // `gamelib-steamlaunch`'s `ops` tests decode every op strictly and its goldens replay the crate.
-      'steamlaunch_enrich',
-      'steamlaunch_install',
-      'steamlaunch_play',
-      'steamlaunch_route',
-      'steamlaunch_stop',
-      'steamlaunch_update',
-      // Phase 95 plan 01: the Steam bridge install ops (the tracer, `steambridge_resolve_launch_exe`). PROVEN:
-      // `steambridge_dispatch::tests` drives the arm's two decodes, the not-ready answer and a stored-target answer over a
-      // scripted store, and `gamelib-steambridge`'s own tests decode strictly and resolve every stored-target edge.
-      // NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95-13).
-      // Phase 95 plan 10: shim placement. PROVEN: `steambridge_dispatch::tests` drives the arm's generated and strict decodes,
-      // the not-ready answer, a typed refusal for an exe outside the bottle and a real placement over a temp bottle (the
-      // built shim copied, the original kept as .gamelib-orig); `gamelib-steambridge`'s golden_place replays all 83 recorded
-      // placements. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95-13).
-      // 95.1-07: the shared redist pass's own channel retired in 96.4-06 (the bridge install and launch run it in process).
-      // 95.2-06: the whole bridge install of one game and its owed finish. PROVEN: `steambridge_dispatch::tests` drives each
-      // arm's generated and strict decodes (an unknown member, another bottle, both or neither of settings and skip reason, a
-      // relative bin dir), the not-ready and not-macos answers and the finish's `{ sent: false }`; `gamelib-steambridge`'s install
-      // tests hold the entry rules, the cancel registration, the single flight, the depot exits and the owed finish. NOT
-      // ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.2-15).
-      'steambridge_install',
-      'steambridge_install_finish',
-      // 96.3-12: the remove-all-copies sweep of one Steam title: the safety pre-check and the removal of each copy, the app's own
-      // per-game bridge bottle through the engine's guarded op, and the owner's one closing observe. PROVEN: `golden_remove_all_copies`
-      // replays all 13 recorded remove_all_copies cases through `ops::dispatch` (the ordered steampoll, safety, engine and observe
-      // calls and the `{ removed, refused, error? }` tally), `gamelib-steambridge`'s `maintenance::remove_all` tests hold the strict
-      // decode, the bounds, the unresolved-root refusal, the unplaceable-copy refusal, the own-bottle-only rule, the shared flight and
-      // the not-ready and shutting-down words, and `steambridge_dispatch::tests` drives the arm's generated and strict decodes and the
-      // answers over the shell's boot contexts. NOT ATTEMPTED here: a live rustInvoke round trip (the TS handler that gathers the
-      // facts is this plan's `steamRemoveAllCopies` registration; a live sweep is the operator's).
-      'steambridge_remove_all_copies',
-      // 95.3-10: the bridge update and verify. PROVEN: `golden_update` replays every recorded update_flow case and `golden_verify`
-      // every verify_flow case through `ops::dispatch` (the ordered depot, library and follow-up calls and the answer the TS driver
-      // maps), `steambridge_dispatch::tests` drives each arm's generated and strict decodes (a planted bottle, both or neither of
-      // settings and skip reason, a repeated opt-in DLC id), the not-ready and not-macos answers, and
-      // `steambridge_rpc_verify_and_update_answer_in_the_profile_language` runs both ops through the real channel over the shell's
-      // own depot port under a `de` catalog. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.3-16).
-      'steambridge_update',
-      'steambridge_verify',
-      // 97.1-11 (D-15): the DRM downloads' install-time warm-up, separate from the install and the update. PROVEN:
-      // `gamelib-steambridge`'s `drm::prefetch` tests hold the strict decode, the three reply shapes, every failed stage's step word,
-      // the progress frames and the not-applicable and invalid-appId arms over scripted sub-steps; `shutdown_drm` holds the one
-      // `steambridge-drm` registrant and the quit; `drm_log_hygiene` holds the log lines; `steambridge_dispatch::tests` drives the
-      // arm's generated and strict decodes and the not-ready answer; `real_crossover::prefetch_real_warm_cache` runs the op's work over
-      // a copy of this Mac's warm caches and downloads nothing. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until
-      // 97.1-12).
-      'steambridge_drm_prefetch',
-      // 96-13: the native bridge helper's quit-dialog question (its per-app stop channel retired in 96.4-06). PROVEN: `gamelib-steambridge`'s `helper::ops` tests
-      // hold the registry answers (not-ready before boot, bad-args on any argument, `{ hosting }` following the registry, `{ stopped }`
-      // for only the named app), and `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over
-      // the installed helper context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96-17).
-      'steambridge_helper_hosting',
-      // 96.1-07: the bottle provision, its cancel and the discard. PROVEN: `gamelib-steambridge`'s `bottle::ops` tests hold the
-      // strict decode of all three (the both-or-neither fallback, the object checks, the cancel id rule, every bound), the
-      // answers over a scripted engine (a ready bottle reused with no call, a CrossOver and a built-in create with the pin
-      // recorded, a refused name answered and never used as a path, a cancel nobody knew, a discard of only a bottle this
-      // process created) and the not-ready and shutting-down words; `bottle::provision` holds the late-cancel removal;
-      // `steambridge_dispatch::tests` drives each arm's generated and strict decodes over the installed bottle context.
-      // NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96.4 moves the install driver onto them).
-      'steambridge_bottle_provision',
-      'steambridge_bottle_provision_cancel',
-      'steambridge_bottle_discard',
-      // 96.2-11: the bridged launch session on the wire: the user's Stop and the phase query (the launch op retired in 97.3-17). PROVEN:
-      // `gamelib-steambridge`'s `session::ops` tests hold the strict decode of all three (every member, the digits-only appId,
-      // the launch's caps and UTF-16 bounds), the launch answering `started` at the wine spawn with the generation and no other
-      // member while the child still runs, a refused spawn answering `started: false` with the session ended, the Stop ending the
-      // session once and answering `false` after, the phase answering `starting`, `running` or `null`, the not-ready and
-      // shutting-down words, and the dispatcher routing all three under the `steambridge` registrant;
-      // `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over the installed session
-      // context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96.2-12 gives the shims and 96.2-16 and
-      // 96.2-18 move the callers).
-      'steambridge_session_phase',
-      'steambridge_session_stop',
-
-      // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper). Its `steam_api_pin_resolve` channel retired
-      // in 96.4-06 (no TS sender); the helper context calls `depot_dispatch::resolve_steam_api_pin` in process, and
-      // `gamelib_depot::steam_api_pin` tests hold the cache, snapshot, CDN and every integrity failure.
-
-      // Phase 86 plan 12 -- anti-cheat, pass-through arms into `gamelib-info`. PROVEN:
-      // `golden_anticheat.rs` replays every 86-04 TS golden (lookups and the recorded downloads)
-      // against the crate's ops, and `info_dispatch::tests` drives the arms' validation against a
-      // FakeHome host. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 86-13,
-      // D-29 row 7).
-      'info_anticheat_download',
-      'info_anticheat_info',
-      'info_anticheat_status',
-
-      // Phase 86 plan 19's `info_crossover_rating_map` arm left this list in 98.1-10: its one caller, the TS resolver
-      // `info/crossover.ts`, is gone, and the native `getCrossoverIndex` calls the same function in process.
-
-      // Phase 86 plan 22 -- the wiki game info lookup, a pass-through arm into
-      // `gamelib-info` (the wiki cache clear's arm went with the TS Clear Cache, 98.2-23). PROVEN: `golden_wiki.rs` replays all 31 wiki 86-06 TS goldens through
-      // `info_wiki_get` (results, requests, cache bytes, the stale rules, the dotted title, the GOG
-      // `tsOnly` requests) and proves the clear empties the wiki cache and leaves umu untouched, twice
-      // over; `info_dispatch::tests` drives both ops' validation. The caller was the non-Steam shortcut
-      // resolver's shim (86-23).
-      'info_wiki_get',
-
-      // Phase 87 plan 18's two wine runtime arms (`wine_runtime_is_installed`, `wine_runtime_download`) went in 88.1-19:
-      // the launch's runtime check and download run in Rust, in process, over the crate's ops.
-
-      // Phase 87 plan 20 -- the wine-manager ops, pass-through arms into `gamelib-wine`. PROVEN:
-      // `golden_wine_manager.rs` replays every 87-07 TS golden (refresh, install, remove) against the
-      // crate's ops, and `wine_dispatch::tests` drives the arms' validation and the not-ready answer.
-      // The callers are the shims in enginewine/wineManager.ts (config.ts and the releasesInfoReady
-      // listener); `wine_manager_refresh`, `wine_manager_install` and `wine_manager_list` went in 88.1-19 (Rust runs them in process).
-      'wine_releases_info_ready',
-
-      // Phase 87 plan 24's wine-core op `wine_valid` and plan 26's `wine_discover_crossover` left this list in
-      // 98.1-16: neither had a TS sender, so their arms are retired. The crate ops stay (`golden_wine_core.rs`,
-      // `golden_discovery.rs`), and the native `wine.isValidVersion` calls `wine_valid` in process.
-
-      // Phase 87 plan 34 -- the DXVK family's one op. PROVEN: `wine_dispatch::tests` drives the arm's strict
-      // decode (one object, a fixed bad-args literal, not-ready before install) and the shell's own host facts
-      // (environment, Darwin release, public directory, online); `gamelib-wine`'s `golden_dxvk` and the
-      // op's own test drive the install. The callers are the three `engineWineResolvers.ts` toggles and the
-      // `dxvkInstallRemove` shim (enginewine/tools.ts).
-
-      // Phase 87 plan 35 -- the Winetricks family's five arms. PROVEN: `wine_dispatch::tests` drives each arm's strict
-      // decode (a fixed bad-args literal, the object and list shapes, not-ready before install), the shell's own
-      // wine host facts and the install arm's per-verb answers; `gamelib-wine`'s `golden_winetricks` and
-      // `run_for_game_guard` drive the ops. The callers are the three `engineWineResolvers.ts` Winetricks resolvers
-      // and the `winetricksInstallVerbs` and `winetricksListInstalled` shims (enginewine/tools.ts).
-
-      // Phase 87 plan 36 -- the Wine tool buttons. PROVEN: `wine_dispatch::tests` drives the arm's strict decode (a
-      // fixed bad-args literal, one object, not-ready before install) and the shell's own wine host facts;
-      // `gamelib-wine`'s `run_for_game_guard` drives the guards and the spawn. The `callTool` registration
-      // (`engineWineResolvers.ts`) is its one caller.
-      'wine_tool_call',
-
-      // Phase 87 plan 42 -- the bottle, ledger and selection ops. PROVEN: `engine_dispatch::tests` drives each arm's
-      // one-object decode (a fixed bad-args literal, not-ready before install) and the registry's change frame;
-      // `gamelib-engine`'s own tests drive the ops (strict arguments, the ledger, the quiet selection clear).
-      // 96.4-06 retired the survivor reap and the two ledger marks (no TS sender; the session and launch ops run them in process).
-      // 96.1-09 retired the five bridge-only ones (the fallback creation and its cancel, the created-bottle removal and the two
-      // creation markers); their engine ops stay in `gamelib-engine` for the in-process bridge engine. The callers are the shims in `enginewine/bottles.ts` and the bridge and engine files that use them.
-      'engine_bottle_prepare',
-      'engine_bottle_kill_wineserver',
-
-      // Phase 87 plan 52 -- the launch-time engine step. PROVEN: `engine_dispatch::tests` drives each arm's one-object
-      // decode (a fixed bad-args literal, not-ready before install); `gamelib-engine`'s own tests and the 77 launch
-      // goldens drive the ops (the step, the deadline and its watch, the end of a launch, the settings overlay). The
-      // callers are the shims in `enginewine/launch.ts`, reached through `launchEngineStep.ts` and the launcher.
-      'engine_launch_settings_get',
-      // Phase 87 plan 54: the Steam bridge's engine decisions (`enginewine/decision.ts` shims) and the CrossOver bin-dir
-      // lookup (its shim is 87-55's). PROVEN: `engine_dispatch::tests` drives each arm's decode and not-ready.
-      'engine_decide_launch',
-      'engine_decide_creation',
-      'engine_cx_resolve_bin_dir',
-      // Phase 87 plan 55: the bridge's tool runs (`enginewine/runTool.ts` shims). PROVEN: `engine_dispatch::tests` drives each
-      // arm's decode and not-ready.
-      'engine_cancel',
-      // Phase 87 plan 56a: the Wine tools' settings (`enginewine/toolSettings.ts` shim). PROVEN: `engine_dispatch::tests`
-      // drives the arm's decode and not-ready.
-      'engine_resolve_tool_settings',
-      'engine_non_crossover_engine',
-      // Phase 87 plan 56a: the first-need pinned-engine download (`enginewine/fallback.ts` shim). PROVEN: `engine_dispatch::tests`
-      // drives the arm's decode and not-ready.
-      'engine_fallback_ensure',
-      // 95.1-14: the Steam game's per-game bridge bottle removal (the `removePerGameBridgeBottle` shim lands in 95.1-15).
-      // PROVEN: `engine_dispatch::tests` drives the channel's resolution and the strict decode (an unknown member, a planted
-      // bottle name among them, answers the bad-args word) and pins the engine's bridge prefix to `bridge_facts`;
-      // `gamelib-engine`'s `golden_bridge_bottle_remove` replays the 26 recorded removals. NOT ATTEMPTED here: a live
-      // rustInvoke round trip (no TS caller until 95.1-15).
-      // Phase 88 plan 12: the download manager's install-time remote fixes fetch (`launchrust/knownFixes.ts` shim).
-      // PROVEN: `knownfix_dispatch::tests` drives the arm's decode, not-ready and the crate's strict decode.
-      'knownfix_fetch_remote',
-      // Phase 88.1 plan 11: the Epic status check (its shim is `launchrust/launchUtils.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode, not-ready and
-      // the offline answer over a FakeHome; `gamelib-launch`'s `utils_pieces.rs` replays golden/epic_status over recorded exchanges.
-      'launch_epic_service_offline',
-      // Phase 88.2 plan 15: ending a runner run (`runnerKill` and `runnerAbort` in `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives each arm's decode, not-ready,
-      // the false answer for an id no run holds and a real `/bin/sh` run ended by its stream id and by its abort id.
-      'launch_runner_kill',
-      'launch_runner_abort',
-      // Phase 88.2 plan 17: the wine command and the winepath translation (`wineCommandRun` and `winePathGet` in `launchrust/runner.ts`). PROVEN:
-      // `launch_dispatch::tests` drives each arm's decode, not-ready and the fixed bad-args, and a wine that is not installed refused without a spawn; `gamelib-launch`'s
-      // `golden_wine_launch.rs` and `golden_wine_path.rs` drive the crate. (`launch_script_run`, a game's launch script, was retired in 88.3-19: the Rust funnel runs it in process.)
-      'launch_wine_command',
-      // Phase 88.2 plan 17: `spawnAsync`, the tracked kill, the kill of every tracked run and the running-game query (`spawnAsyncRun`, `trackedKill`, `trackedKillAll` and `gamesRunning` in
-      // `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives each arm's decode, not-ready and the fixed bad-args, a real `/bin/sh` spawnAsync that answers its result and the OS's text
-      // for a program that cannot start, a tracked kill that ends a real run by its key and a kill-all that ends the rest; `gamelib-launch`'s `golden_spawn_async.rs` drives the crate.
-      'launch_spawn_async',
-      'launch_tracked_kill',
-      'launch_tracked_kill_all',
-      'launch_games_running',
-      // Quick 261204-l6w: the running-game list the quit dialog names (`gamesList` in `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives the arm's not-ready, the fixed
-      // bad-args, `[]` over an empty registry and over helper-only runs (helpers are not games); `gamelib-launch`'s `stub_game.rs` reads the list over a real running game.
-      'launch_games_list',
-      // Phase 88.3 plan 06: one Play through the Rust launch funnel (`launch_run`, `RUST_LAUNCH_RUN`). PROVEN: `launch_dispatch::tests` drives the arm's decode, not-ready, the fixed bad-args and a full
-      // run (native game, recording manager hooks) that answers `{ status: 'done' }` after `launch_facts` and `launch`, and the Steam refusal before any hook (98.2-01); `gamelib-launch`'s `funnel.rs` replays golden/funnel against the crate.
-      'launch_run',
-      // Phase 88.3 plan 12: the announcement of the games the shell re-adopted at boot (`announceReadoptedGames`, called from the sidecar's `frontendReady` on every delivery).
-      // PROVEN: `launch_dispatch::tests` drives the arm's not-ready and fixed bad-args and, over a real surviving game, the boot scan, the announce answering 1 with a `playing` push, `launch_games_running` reading
-      // true and the quit's kill ending it by its proof; `gamelib-launch`'s `readopt.rs` tests drive the crate.
-      'launch_readopted_announce',
-      // Phase 88.3 plan 13: the Wine window raiser (`raiseWineWindow`, the boot's `windowRaiser`). PROVEN: `launch_dispatch::tests` drives the arm's
-      // not-ready, its fixed bad-args and the no-op answer off macOS; `gamelib-launch`'s `golden_window_raise.rs` replays every recorded TS case.
-      'launch_window_raise',
-      // Phase 91 plan 19: the Rust Epic install and update (the D-12 shims of 91-20 are their callers). PROVEN: `legendary_dispatch::tests` drives each arm's decode, not-ready and the
-      // fixed bad-args (no echo), the crate's strict refusal, and a scripted install that answers `{ status: 'done' }` with the shell's runner host appended; `gamelib-legendary`'s
-      // `golden_flows_install.rs` replays every recorded TS install and update.
-      'legendary_install',
-      'legendary_update',
-      // Phase 91.1 plan 12: the signed-in check (the Epic sign-out and sign-in of that plan, `legendary_logout` and `legendary_login`, went native in 92.3-15: `login` and
-      // `logoutLegendary`; the session probe, `legendary_probe`, left in 92.3-19 with the TypeScript probe pass). PROVEN: `legendary_dispatch::tests` drives the arm's decode, not-ready and fixed bad-args.
-      'legendary_is_logged_in',
-      // Phase 91.1 plan 17: the Epic mirror's boot pull. PROVEN: `legendary_dispatch::tests` drives the arm's decode, not-ready and fixed bad-args (no echo), and the snapshot over a seeded context equals the crate's own `mirror::snapshot`.
-      'legendary_library_snapshot',
-      // Phase 91.1 plans 21-23: the thin legendary stub's rustInvoke channels. PROVEN: `legendary_dispatch::tests` and the crate's own op tests; this gate only pins that no OTHER, undeclared arm has crept in.
-      'legendary_repair',
-      'legendary_import',
-      'legendary_sync_saves',
-      'legendary_refresh_installed',
-      'legendary_get_install_info',
-      // Phase 92.1 plan 01: the twelve GOG library channels the 92.1 router reaches over `rustInvoke` (`gog_dispatch::rpc_gog_op`). PROVEN: `gog_dispatch::tests` drives the not-ready and fixed bad-args answers of every one, the runner host append, `disableLogs` from the stored setting, the mirror wait before a library-changing reply and the READY resend; `gogChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
-      'gog_library_snapshot',
-      'gog_install_info',
-      'gog_refresh_installed',
-      'gog_apply_mac_arch',
-      'gog_executable',
-      'gog_product_api',
-      'gog_check_offline_installer',
-      // Phase 92.1 plan 02 (2026-12-13): the presence, achievements and playtime channels (the GOG cache clear's arm went with the TS Clear Cache, 98.2-23). PROVEN: gog_dispatch::tests drives the optional arguments, the host append and the fixed bad-args of each.
-      'gog_presence_setting_changed',
-      'gog_achievements',
-      'gog_playtime_get',
-      // Phase 92.1 plan 02 (2026-12-13): nine more GOG channels (install, update, move_install, repair, import, force_uninstall, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
-      'gog_install',
-      'gog_update',
-      'gog_repair',
-      'gog_import',
-      'gog_sync_saves',
-      'gog_redist_queue_element',
-      // Phase 92.3 plan 01: the seventeen Amazon channels the 92.3 router reaches over `rustInvoke` (`nile_dispatch::rpc_nile_op`). PROVEN: `nile_dispatch::tests` drives the not-ready and fixed bad-args answers; `nileChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
-      'nile_library_snapshot',
-      'nile_refresh_installed',
-      'nile_install_info',
-      'nile_install_state',
-      'nile_install',
-      'nile_update',
-      'nile_repair',
-      'nile_stop',
-      'nile_import',
-      'nile_stop_game',
-      // Phase 92.3 plan 06: the sideload ops the 92.3 router reaches over `rustInvoke` (`sideload_dispatch::rpc_sideload_op`). PROVEN: `sideload_dispatch::tests` drives the not-ready and fixed bad-args answers and the crate op over an installed context; `sideloadChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
-      'sideload_stop',
-      'downloads_enqueue',
-      'downloads_info',
-      'downloads_is_running',
-      'downloads_mark_quitting',
-      // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
-      // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
-      'shortcuts_exist',
-      // Phase 94 plan 22: the shortcut writes (`humbleshortcuts/shortcuts.ts` resolvers). PROVEN: `shortcuts_dispatch::tests` drives each
-      // arm's decode and not-ready, and the real add, remove and Steam round trips on a FakeHome; `golden_add.rs`, `golden_remove.rs`
-      // and `golden_steam.rs` replay the TS goldens.
-      'shortcuts_add',
-      'shortcuts_steam_add',
-      'shortcuts_steam_is_added',
-      // Quick 261128-7wv: the raw Windows shell-folder read (`readWindowsShellFolder`). PROVEN: `shortcuts_dispatch::tests` drives the arm's decode,
-      // its fixed bad-args and the fake-source answers; `gamelib-shortcuts`' `registry` tests drive the real read on Windows.
-      'windows_shell_folder_read',
-      // Phase 98.1 plan 05: the sidecar's `setSetting` through the one writer. PROVEN: `settings_native::tests` drives the arm's decode,
-      // its refusals and the presence change; `rust_dispatch`'s routing is its exhaustive match.
-      'settings_set',
-      // Phase 98.1 plan 05: the writer's several-key write for one game. PROVEN: `settings_native::tests` drives the arm's merge,
-      // its refusals and its bad-args; `rust_dispatch`'s routing is its exhaustive match.
-      'settings_write_config',
-      // 97.3-12: the composed bridge bottle settings of one app. PROVEN: `steambridge_dispatch::session_tests` drives the strict decode and the
-      // not-ready word; `gamelib-steambridge`'s `head::settings` tests drive the runner, engine and stock arms and the live flag.
-      'steambridge_bridge_bottle_settings',
-      // 98-09 (2026-12-18): the sidecar connectivity mirror's boot seed (`online_monitor.ts`). PROVEN: `connectivity_native::tests` drives the arm's
-      // no-argument decode and its not-ready answer, and the owner it reads (first round, the countdown, a renderer claim, the shutdown token).
-      'connectivity_status',
-      // 98-09 (2026-12-18): the mirror's fresh offline finding (`online_monitor.ts` `recheckConnectivity`). PROVEN: `connectivity_native::tests` drives the
-      // arm's two-string decode (nine malformed shapes refused, the not-ready answer) and the owner it feeds (an online status moves to check-online, any other is ignored).
-      'connectivity_recheck'
-    ]
-    const newArms = armNames.filter(
-      (name) => name && !preExistingArms.includes(name)
-    )
-    // 98.1-09 (2026-12-19): the tray arm was the one new arm of that slice and is retired, so none is beyond the list.
-    expect(newArms).toEqual([])
   })
 })
 
@@ -1315,13 +560,12 @@ describe('main.rs tray Quit runs the Rust quit path (todo 2026-10-05 tray-quit-b
     expect(code).not.toContain('QUIT_PROBE_TIMEOUT')
   })
 
-  test('quit_from_app asks through the shared quit and requests the exit through the host, never the sidecar', () => {
+  test('quit_from_app asks through the shared quit and requests the exit through the host', () => {
     const code = loadMainRsCode()
     const fnIdx = code.indexOf('fn quit_from_app(')
     expect(fnIdx).toBeGreaterThan(-1)
     const body = code.slice(fnIdx, code.indexOf('\n}', fnIdx))
     expect(body).toContain('request_quit(')
-    expect(body).not.toContain('SidecarState')
     expect(code).toContain('gamelib_app::quit::run(')
     expect(code).toContain('AppOp::ExitApp')
   })
@@ -1330,7 +574,7 @@ describe('main.rs tray Quit runs the Rust quit path (todo 2026-10-05 tray-quit-b
 describe('main.rs Cmd+Q and the red X run the Rust quit (todo 2026-10-05 cmd-q-and-red-x-quit-bypass-the-pending-operations-confirm)', () => {
   // The defect: with `exitToTray` off the red X fell through `prevent_close()` (a bare early
   // return) and macOS Cmd+Q was AppKit's `terminate:`, so both reached `RunEvent::Exit` and
-  // `shutdown_child()` with no "pending operations" confirm. Cmd+Q never emits `ExitRequested`
+  // the exit teardown with no "pending operations" confirm. Cmd+Q never emits `ExitRequested`
   // on macOS in the pinned tao (no `applicationShouldTerminate:`), so it is fixed by replacing
   // the default app menu's predefined Quit with a custom item, not by intercepting an event.
   // The routing POLICY and `close_request_action` are covered by main.rs's own #[cfg(test)]
@@ -1419,7 +663,7 @@ describe('main.rs Cmd+Q and the red X run the Rust quit (todo 2026-10-05 cmd-q-a
 
   test('the .run closure observes ExitRequested but never prevents the exit', () => {
     const code = loadMainRsCode()
-    const runIdx = code.indexOf('.run(move |app_handle, event|')
+    const runIdx = code.indexOf('.run(move |_app_handle, event|')
     expect(runIdx).toBeGreaterThan(-1)
     let closure = code.slice(runIdx)
     const stops = [closure.indexOf('\nfn '), closure.indexOf('\nmod ')].filter(
@@ -1490,35 +734,6 @@ describe('loadMainRsCode comment-stripping self-test (REQ-34.1-07)', () => {
       .map((line) => line.replace(/\/\/.*$/, ''))
       .join('\n')
     expect(stripped).not.toContain('TrayIconBuilder')
-  })
-
-  // Quick task `260905-foh`. The sibling of the comment-stripping self-test above, and written
-  // for the same reason: it proves the HELPER -- here the arm-scraping regex -- not main.rs.
-  //
-  // It drives `DISPATCH_ARM_LINE_RE`/`DISPATCH_ARM_NAME_RE`, THE BINDINGS THE GATE ITSELF USES,
-  // never a local copy of the pattern. That distinction is the whole test: the first draft
-  // hardcoded its own `NARROW`/`WIDE` literals and was measured GREEN with the real gate
-  // reverted to the narrow class -- proving a fact about regexes and nothing about this file.
-  test('the arm scrape SEES a digit-bearing arm name -- the fail-open hole the widened character class closes', () => {
-    // Two synthetic arms at the same 8-space indent the real scrape targets. `plain_arm` is
-    // matched by either character class; `oauth2_begin` only by the widened one, so it is the
-    // discriminating case.
-    const synthetic = [
-      '        RustInvokeChannel::PlainArm => {',
-      '        RustInvokeChannel::Oauth2Begin => {'
-    ].join('\n')
-
-    const scraped = (synthetic.match(DISPATCH_ARM_LINE_RE) ?? []).map((line) =>
-      dispatchArmName(line)
-    )
-
-    // Narrowing the shared binding back to `[a-z_]+` drops the second entry and fails here.
-    expect(scraped).toEqual(['plain_arm', 'oauth2_begin'])
-
-    // Stated separately so the failure message names the PROPERTY, not just an array diff:
-    // an undeclared digit-bearing arm must never be absent from the set the gate subtracts
-    // the allowlist from, because absence there reads as "declared".
-    expect(scraped).toContain('oauth2_begin')
   })
 })
 
@@ -1613,32 +828,22 @@ describe('REQ-34.3-08 main.rs clipboard seam (Phase 34.3 Plan 03, D-01/D-02/D-07
     }
   })
 
-  test('REQ-34.3-08 / D-05 no-fix: shutdown_child() is NOT called inside the app_relaunch arm body', () => {
-    // Narrow, scoped to the app_relaunch arm's own body -- shutdown_child legitimately exists
-    // as a method AND is legitimately called from the RunEvent::Exit handler (WR-03), so a
-    // blanket substring check would be wrong. REQ-34.3-06 resolved to NO FIX: main.rs's own
-    // comment above this arm (see Task 1's docstring citation) records that RunEvent::Exit
-    // already fires and already kills the sidecar before the process re-execs.
+  test('REQ-34.3-08 / D-05 no-fix: the app_relaunch handler restarts and ends no child itself', () => {
+    // REQ-34.3-06 resolved to NO FIX: RunEvent::Exit already fires before the process re-execs.
     const armBody = readHandlerBody(
       loadMainRsCode(readTauriShellProductionSource()),
       'app_relaunch',
       1
     )
     expect(armBody).toContain('app.restart()')
-    // Phase 83: the method takes the caller's grace, so the old zero-arg text would now pass
-    // vacuously; the open-paren form catches a call with any argument.
-    expect(armBody).not.toContain('shutdown_child(')
+    expect(armBody).not.toContain('terminate_all(')
   })
 
-  test('REQ-34.3-08 / D-05 no-fix: shutdown_child( has exactly one call site in the whole shell, inside handle_exit (the RunEvent::Exit path)', () => {
+  test('REQ-34.3-08 / D-05 no-fix: the helper processes are ended at exactly one call site in the whole shell, inside handle_exit (the RunEvent::Exit path)', () => {
     const code = loadMainRsCode()
-    const calls = code.match(/shutdown_child\(/g) ?? []
-    const definitions = code.match(/fn shutdown_child\(/g) ?? []
-    // Exactly one definition, and one call once the definition is excluded.
-    expect(definitions.length).toBe(1)
-    expect(calls.length - definitions.length).toBe(1)
+    expect(code.match(/\.terminate_all\(/g) ?? []).toHaveLength(1)
     const exitBody = readTopLevelFnBody(code, 'handle_exit', 5)
-    expect(exitBody.match(/shutdown_child\(/g)?.length ?? 0).toBe(1)
+    expect(exitBody.match(/\.terminate_all\(/g) ?? []).toHaveLength(1)
   })
 
   test('REQ-34.3-08 / D-02 zero-capability-grant: capabilities/default.json contains no "clipboard" string', () => {
@@ -4227,7 +3432,7 @@ describe('Phase 46 Windows single-instance guard (REQ-46-01/03/04/07/08, U-34.5-
 
   test('46-06 self-test (RED proof, unminimize): a sentinel arm with show+set_focus but no unminimize fails', () => {
     const synthetic =
-      'fn run_windows_single_instance_accept_loop(primary: WindowsPrimaryPipe, accept_state: Arc<SidecarState>, accept_app_handle: AppHandle) {\n' +
+      'fn run_windows_single_instance_accept_loop(primary: WindowsPrimaryPipe, accept_app_handle: AppHandle) {\n' +
       '    if trimmed == SINGLE_INSTANCE_FOCUS_SENTINEL {\n' +
       '        let _ = window.show();\n' +
       '        let _ = window.set_focus();\n' +
@@ -4242,7 +3447,7 @@ describe('Phase 46 Windows single-instance guard (REQ-46-01/03/04/07/08, U-34.5-
 
   test('46-06 self-test (RED proof, unminimize ordering): unminimize AFTER set_focus fails the ordering', () => {
     const synthetic =
-      'fn run_windows_single_instance_accept_loop(primary: WindowsPrimaryPipe, accept_state: Arc<SidecarState>, accept_app_handle: AppHandle) {\n' +
+      'fn run_windows_single_instance_accept_loop(primary: WindowsPrimaryPipe, accept_app_handle: AppHandle) {\n' +
       '    if trimmed == SINGLE_INSTANCE_FOCUS_SENTINEL {\n' +
       '        let _ = window.show();\n' +
       '        let _ = window.set_focus();\n' +
@@ -4262,7 +3467,7 @@ describe('Phase 46 Windows single-instance guard (REQ-46-01/03/04/07/08, U-34.5-
 
   test('46-06 self-test (RED proof, region discipline): unminimize() OUTSIDE the sentinel arm is not picked up by the region gate', () => {
     const synthetic =
-      'fn run_windows_single_instance_accept_loop(primary: WindowsPrimaryPipe, accept_state: Arc<SidecarState>, accept_app_handle: AppHandle) {\n' +
+      'fn run_windows_single_instance_accept_loop(primary: WindowsPrimaryPipe, accept_app_handle: AppHandle) {\n' +
       '    if trimmed == SINGLE_INSTANCE_FOCUS_SENTINEL {\n' +
       '        let _ = window.show();\n' +
       '        let _ = window.set_focus();\n' +
@@ -4506,25 +3711,15 @@ describe('REQ-34.3-11 item 2 (debug session finder-reveal-no-selection) macOS Fi
     expect(code.slice(precedingCfg, fnIdx)).not.toContain(';')
   })
 
-  test('the shell_show_item_in_folder arm calls the workaround, macOS-gated, AFTER reveal_item_in_dir', () => {
+  test('reveal_item calls the workaround, macOS-gated, AFTER reveal_item_in_dir, and the native reveal runs it', () => {
     const code = loadMainRsCode()
-    const armStart = code.indexOf('RustInvokeChannel::ShellShowItemInFolder =>')
-    expect(armStart).toBeGreaterThan(-1)
-    const armEnd = code.indexOf('RustInvokeChannel::ShellOpenPath =>', armStart)
-    expect(armEnd).toBeGreaterThan(armStart)
-    // Phase 72-04 (D-15) moved the arm's body into shell_open.rs; the arm now only delegates,
-    // so the reveal + workaround ordering is pinned on the delegate's own body.
-    expect(code.slice(armStart, armEnd)).toContain(
-      'shell_open::shell_show_item_in_folder('
-    )
-    // Phase 84 (84-05): the reveal + workaround body is `reveal_item`, shared with the native
-    // `showLogFileInFolder` channel; `shell_show_item_in_folder` validates its args and calls it.
+    // 98.5-02 deleted the dispatcher arm; `reveal_item` is what the native `showLogFileInFolder` channel runs.
+    expect(code).toContain('crate::shell_open::reveal_item(&app, &path)')
     const fnStart = code.indexOf('pub(crate) fn reveal_item(')
     expect(fnStart).toBeGreaterThan(-1)
     const fnEnd = code.indexOf('pub(crate) fn shell_open_path(', fnStart)
     expect(fnEnd).toBeGreaterThan(fnStart)
     const armBody = code.slice(fnStart, fnEnd)
-    expect(armBody).toContain('reveal_item(app, a.path.as_str())')
 
     const revealIdx = armBody.indexOf('.reveal_item_in_dir(')
     const callIdx = armBody.indexOf('macos_finder_reselect_workaround(')
@@ -5114,22 +4309,6 @@ describe('quick 260930-q11: both login-sheet paths resolve their NSWindow handle
   })
 })
 
-describe('main.rs sidecar_send does not write the pipe on the main thread (todo 2026-10-05 tauri-rpc-transport-minor-defects, defect 2)', () => {
-  // A non-async `#[tauri::command]` runs on the main thread in Tauri v2. `sidecar_send` used to
-  // take the stdin mutex and do a blocking `write_all`/`flush` there, so a busy sidecar with a
-  // full pipe froze the UI. It now only enqueues onto a single FIFO writer thread (order across
-  // sends is preserved, which an `async` + `spawn_blocking` pool would not guarantee). The
-  // queue's behaviour is covered by main.rs's own `send_writer_*` tests.
-  test('the sidecar_send body enqueues and never calls write_frame itself', () => {
-    const code = loadMainRsCode()
-    const fnIdx = code.indexOf('fn sidecar_send(')
-    expect(fnIdx).toBeGreaterThan(-1)
-    const body = code.slice(fnIdx, code.indexOf('\n}', fnIdx))
-    expect(body).not.toContain('write_frame(')
-    expect(body).toContain('SidecarSendQueue')
-  })
-})
-
 /**
  * Guard for the shared shell-source helper (quick task 261106-ab1): `main.rs` was split into
  * module files, and every source-text test reads through `readTauriShellSource()`. These pins keep
@@ -5183,12 +4362,6 @@ describe('tauriShellSource helper scope', () => {
       'src/backend/testUtils/tauriShellSource.ts': 'the helper itself',
       'src/backend/__tests__/tauriShellSource.test.ts':
         'this guard (names main.rs as the last listed file)',
-      'src/backend/__tests__/longRunningChannels.test.ts':
-        "reads main.rs's OWN test module (71-19 D-10/WR-03), not the combined source",
-      'meta/captureShellScrollback.ts':
-        'assertRepoRoot only checks main.rs EXISTS, it never reads it',
-      'meta/__tests__/captureShellScrollback.test.ts':
-        'an exists() mock for assertRepoRoot, not a read',
       'src/backend/__tests__/shellLogCategoryOnly.test.ts':
         "names main.rs only to assert shell_log_at's definition there is not counted as a call (87-61), never reads it",
       'meta/__tests__/gamelibSteamcmCli.test.ts':
@@ -5579,17 +4752,9 @@ describe('raw shell-source readers are allow-listed (D-10, 71-19 WR-01)', () => 
       reason:
         'strip proofs and cutter cross-check must see the Rust test text they cut'
     },
-    'src/backend/__tests__/sidecarShutdownFlagSource.test.ts': {
-      count: 1,
-      reason: 'the mutation self-test needs the raw file as a vacuity witness'
-    },
     'src/backend/__tests__/loginChromeCssInjection.test.ts': {
       count: 1,
       reason: 'pins the survival of cargo test fns, which are test text'
-    },
-    'src/backend/__tests__/longRunningChannels.test.ts': {
-      count: 1,
-      reason: "reads main.rs's own test module"
     }
   }
 
@@ -5630,7 +4795,7 @@ describe('raw shell-source readers are allow-listed (D-10, 71-19 WR-01)', () => 
     const a = 'readTauri' + 'ShellSource()'
     const b = 'readTauri' + 'ShellFile'
     expect(countRawShellReads(`const x = ${a}`)).toBe(1)
-    expect(countRawShellReads(`${b}('sidecar.rs')`)).toBe(1)
+    expect(countRawShellReads(`${b}('main.rs')`)).toBe(1)
     expect(countRawShellReads(`stripRustTestModules(${b}('a.rs'))`)).toBe(0)
     expect(countRawShellReads("readTauriShellProductionFile('a.rs')")).toBe(0)
     expect(countRawShellReads(`// ${a}`)).toBe(0)
@@ -5695,7 +4860,7 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(body).toContain('Arc::new(owner)')
   })
 
-  test('handle_exit drains depot, steamcm, steampoll, steamlib and store before the children stage signals the sidecar (Phase 83, D-12; Phase 85 adds store; Phase 89 adds steamlib)', () => {
+  test('handle_exit drains depot, steamcm, steampoll, steamlib and store before the children stage signals the helpers (Phase 83, D-12; Phase 85 adds store; Phase 89 adds steamlib)', () => {
     const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
     const depot = body.indexOf('"depot"')
     const steamcm = body.indexOf('"steamcm"')
@@ -5726,10 +4891,9 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(body.slice(storeDrain, body.indexOf('}),', storeDrain))).toContain(
       'hold_exit_drain_open()'
     )
-    // The children closure is declared after every drain, holds the one shutdown_child call
-    // (and the ChildSet kill), and is the argument run_exit receives after the drains.
+    // The children closure is declared after every drain, holds the ChildSet kill, and is the
+    // argument run_exit receives after the drains.
     const children = body.indexOf('let children = |grace')
-    const sidecar = body.indexOf('shutdown_child(grace)')
     const helpers = body.indexOf('children::global().terminate_all(grace)')
     const run = body.search(
       /run_exit\(global\(\),\s*ExitBudget::DEFAULT,\s*drains,\s*children,\s*finish\s*\)/
@@ -5737,8 +4901,7 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(children).toBeGreaterThan(
       Math.max(cancel, cm, poll, libDrain, storeDrain)
     )
-    expect(sidecar).toBeGreaterThan(children)
-    expect(helpers).toBeGreaterThan(sidecar)
+    expect(helpers).toBeGreaterThan(children)
     expect(run).toBeGreaterThan(helpers)
     // The one deadline is the shared default budget, never a hand-rolled one.
     expect(body).toContain('ExitBudget::DEFAULT')
@@ -5814,43 +4977,6 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     }
   })
 
-  test('the sidecar EOF marks the download queue as quitting before any hook cancels a run (Phase 93, 93-17, D-02)', () => {
-    const src = readTauriShellProductionFile('sidecar.rs')
-    const mark = src.indexOf('downloads_dispatch::on_sidecar_eof();')
-    expect(mark).toBeGreaterThan(-1)
-    expect(mark).toBeLessThan(src.indexOf('on_sidecar_eof_cancel_jobs();'))
-    expect(mark).toBeLessThan(src.indexOf('on_sidecar_eof_cancel_installs();'))
-    expect(mark).toBeLessThan(
-      src.indexOf('steamlaunch_dispatch::on_sidecar_eof_steamlaunch();')
-    )
-  })
-
-  test('the sidecar EOF hook cancels every Steam install run beside the depot jobs (Phase 90.1, 90.1-19, D-19)', () => {
-    const src = readTauriShellProductionFile('sidecar.rs')
-    const jobs = src.indexOf('on_sidecar_eof_cancel_jobs();')
-    const installs = src.indexOf('on_sidecar_eof_cancel_installs();')
-    const teardown = src.indexOf('sidecar_eof_teardown(\n')
-    expect(jobs).toBeGreaterThan(-1)
-    // Right after the depot cancel and before the slow teardown, exactly once.
-    expect(installs).toBeGreaterThan(jobs)
-    expect(installs).toBeLessThan(teardown)
-    expect(src.match(/on_sidecar_eof_cancel_installs\(\)/g)).toHaveLength(1)
-    // The hook cancels the install runs and the cancellable ops, logs the count only and waits for nothing.
-    const dispatch = readTauriShellProductionFile('steaminstall_dispatch.rs')
-    const hook = readTopLevelFnBody(
-      dispatch,
-      'on_sidecar_eof_cancel_installs',
-      3
-    )
-    const cancel = readTopLevelFnBody(dispatch, 'cancel_install_runs', 1)
-    expect(hook).toContain('cancel_install_runs()')
-    expect(cancel).toContain('gamelib_steaminstall::install::cancel_all()')
-    expect(cancel).toContain('gamelib_steaminstall::ops::cancel_all_tracked()')
-    for (const body of [hook, cancel]) {
-      expect(body).not.toMatch(/sleep|recv_timeout|join\(|wait/)
-    }
-  })
-
   test('handle_exit cancels the Steam install runs inside the depot drain, before its wait, adding no drain and no wait (Phase 90.1, 90.1-19, D-19)', () => {
     const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
     const depot = body.indexOf('"depot"')
@@ -5868,22 +4994,6 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(body.slice(depot, wait)).not.toMatch(
       /sleep|recv_timeout|join\(|wait/
     )
-  })
-
-  test('the sidecar EOF hook cancels the Steam launch session beside the install runs, waiting for nothing (Phase 90.2, 90.2-20, D-19)', () => {
-    const src = readTauriShellProductionFile('sidecar.rs')
-    const installs = src.indexOf('on_sidecar_eof_cancel_installs();')
-    const launch = src.indexOf(
-      'steamlaunch_dispatch::on_sidecar_eof_steamlaunch();'
-    )
-    const teardown = src.indexOf('sidecar_eof_teardown(\n')
-    expect(launch).toBeGreaterThan(installs)
-    expect(launch).toBeLessThan(teardown)
-    expect(src.match(/on_sidecar_eof_steamlaunch\(\)/g)).toHaveLength(1)
-    const dispatch = readTauriShellProductionFile('steamlaunch_dispatch.rs')
-    const hook = readTopLevelFnBody(dispatch, 'on_sidecar_eof_steamlaunch', 3)
-    expect(hook).toContain('registry().cancel_all()')
-    expect(hook).not.toMatch(/sleep|recv_timeout|join\(|wait/)
   })
 
   test('handle_exit drains the Steam launch ops inside the bound it is handed and names them when they overrun (Phase 90.2, 90.2-20, D-19)', () => {
@@ -5965,34 +5075,6 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(work).not.toMatch(/ProcSpec|Command::|\.spawn\(\)/)
   })
 
-  test('the sidecar EOF hook stops the bridge helpers only and never ends a running bridged session (Phase 96.2, 96.2-13, Q5)', () => {
-    const src = readTauriShellProductionFile('sidecar.rs')
-    expect(src.match(/on_sidecar_eof_stop_helpers\(\)/g)).toHaveLength(1)
-    // A dead sidecar is no reason to end the player's game: no session stop, no exit stop, no record taken from EOF.
-    expect(src).not.toMatch(
-      /session_stop|stop_session|exit_stop|steambridge_exit_drain|registry\.take/
-    )
-    const dispatch = readTauriShellProductionFile('steambridge_dispatch.rs')
-    const hook = readTopLevelFnBody(dispatch, 'on_sidecar_eof_stop_helpers', 3)
-    expect(hook).toContain('helper::current()')
-    expect(hook).toContain('registry.stop_all()')
-    expect(hook).not.toMatch(
-      /session|exit_stop|stop_session|sleep|recv_timeout|join\(|wait/
-    )
-    // The decision is written where it lives.
-    expect(dispatch).toContain('Q5')
-  })
-
-  test('the sidecar EOF hook marks the Steam services shutting down before the steamcm close (Phase 90, D-19)', () => {
-    const src = readTauriShellProductionFile('sidecar.rs')
-    const teardown = src.indexOf('sidecar_eof_teardown(\n')
-    const mark = src.indexOf('steamsvc_mark_shutting_down()', teardown)
-    const drop = src.indexOf('on_sidecar_eof_drop_steamcm()', teardown)
-    expect(teardown).toBeGreaterThan(-1)
-    expect(mark).toBeGreaterThan(teardown)
-    expect(drop).toBeGreaterThan(mark)
-  })
-
   test('handle_exit finishes with reaper disarm, wake-lock release, socket removal, the two exit lines and the writer flush last (D-13 as amended, D-21)', () => {
     const code = loadMainRsCode()
     const body = readTopLevelFnBody(code, 'handle_exit', 5)
@@ -6031,44 +5113,37 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(code).not.toContain('polls still running at exit deadline')
   })
 
-  test('the Steam library owner is installed before the poll host, and READY resends its mirror (Phase 89, D-21)', () => {
+  test('the Steam library owner is installed before the poll host, once (Phase 89, D-21)', () => {
     const code = loadMainRsCode(readTauriShellProductionSource())
     const owner = code.indexOf('install_steamlib_owner(app.handle());')
     const pollHost = code.indexOf('install_steampoll_host(app.handle());')
-    const spawn = code.indexOf('spawn_sidecar_state(app, store_boot_env')
     expect(owner).toBeGreaterThan(-1)
     expect(pollHost).toBeGreaterThan(owner)
-    expect(spawn).toBeGreaterThan(pollHost)
     // One call each: a second install site would be a second owner.
     expect(code.split('install_steamlib_owner(app.handle());').length - 1).toBe(
       1
     )
-    // The READY branch resends one full frame; the poll hook it once stood beside is gone (89-14).
-    expect(code).toContain('on_sidecar_ready_steamlib();')
-    expect(code).not.toContain('on_sidecar_ready_steampoll();')
   })
 
-  test('steampoll_boot runs after the host install and before spawn_sidecar_state', () => {
+  test('steampoll_boot runs after the host install', () => {
     const code = loadMainRsCode()
     const install = code.indexOf('install_steampoll_host(app.handle());')
     const boot = code.indexOf('steampoll_boot();')
-    const spawn = code.indexOf('spawn_sidecar_state(app, store_boot_env')
     expect(install).toBeGreaterThan(-1)
     expect(boot).toBeGreaterThan(install)
-    expect(boot).toBeLessThan(spawn)
   })
 })
 
-// Phase 85 plan 09 (FND-06, D-01, D-21): the store boot open, the GAMELIB_STORE_BOOT hand-off and
+// Phase 85 plan 09 (FND-06, D-01, D-21): the store boot open and
 // the single-instance ordering that keeps a second GameLib from opening or migrating store files.
 describe('Phase 85 plan 09: store boot wiring', () => {
-  test('run_setup opens the stores before the sidecar is spawned, and only run_setup does', () => {
+  test('run_setup opens the stores before the native router is managed, and only run_setup does', () => {
     const code = loadMainRsCode()
     const setup = readTopLevelFnBody(code, 'run_setup', 5)
     const open = setup.indexOf('store_boot::open_all(')
-    const spawn = setup.indexOf('spawn_sidecar_state(app, store_boot_env')
+    const router = setup.indexOf('app.manage(NativeRouter::new(')
     expect(open).toBeGreaterThan(-1)
-    expect(spawn).toBeGreaterThan(open)
+    expect(router).toBeGreaterThan(open)
     // The host the boot opened is the host the native handlers write through.
     expect(setup).toContain('store_host: Arc::clone(store_boot::host())')
     // One call site in the whole shell: nothing else opens the profile's stores at boot.
@@ -6095,18 +5170,6 @@ describe('Phase 85 plan 09: store boot wiring', () => {
     expect(windowsGuard).toBeLessThan(setupCall)
   })
 
-  test('both sidecar spawn paths set GAMELIB_STORE_BOOT, only when there is something to say', () => {
-    const code = loadMainRsCode(readTauriShellProductionFile('sidecar.rs'))
-    for (const fn of ['fn spawn_sidecar_dev(', 'fn spawn_sidecar_packaged(']) {
-      const body = code.slice(code.indexOf(fn))
-      const end = body.indexOf('\n}\n')
-      const own = body.slice(0, end)
-      expect(own).toMatch(
-        /if let Some\(boot\) = store_boot_env \{\s*\w+\.env\("GAMELIB_STORE_BOOT", boot\);/
-      )
-    }
-  })
-
   test("85-21 (D-03): no ownership file and no store mode reach the shell; every openable row is Rust's", () => {
     expect(
       existsSync(
@@ -6125,27 +5188,10 @@ describe('Phase 85 plan 09: store boot wiring', () => {
     expect(boot).not.toContain('Ownership')
     expect(boot).not.toContain('StoreMode')
     expect(boot).toContain('row.family != Family::Excluded')
-    const setup = readTopLevelFnBody(loadMainRsCode(), 'run_setup', 5)
-    expect(setup).toContain(
-      'store_dispatch::configure(std::path::PathBuf::from(&paths.user_data))'
-    )
   })
 })
 
 describe('the tray recent-games feed is Rust-only (Phase 86 plan 09, D-08)', () => {
-  // The sidecar reader thread used to sniff `recentGamesChanged` frames to rebuild the tray,
-  // because the TS recent-games writer pushed them. That writer is deleted: recent games lives in
-  // `gamelib-info` and Rust's `TrayRecentSink` feeds the tray, so the sniff is dead code.
-  test('sidecar.rs no longer observes recentGamesChanged or rebuilds the tray from a sidecar frame', () => {
-    const code = loadMainRsCode(readTauriShellProductionFile('sidecar.rs'))
-    expect(code).not.toContain('RECENT_GAMES_CHANGED_CHANNEL')
-    expect(code).not.toContain('recentGamesChanged')
-    expect(code).not.toContain('update_tray_recent_games')
-    expect(code).not.toContain('tray_recent_games_from_value')
-    // The renderer relay of every frontend message is untouched.
-    expect(code).toContain('FRONTEND_MESSAGE_EVENT')
-  })
-
   test('the tray module no longer defines the sniffed channel constant', () => {
     const code = loadMainRsCode(readTauriShellProductionFile('tray/recent.rs'))
     expect(code).not.toContain('RECENT_GAMES_CHANGED_CHANNEL')
@@ -6262,8 +5308,7 @@ describe('dialog_message: a custom-label box on macOS is an in-process NSAlert, 
 
 // 98.4-07: every `gamelib://` link is decided in Rust. Four sources reach this process (the cold-start argument, a second
 // instance over the unix socket, the Windows named pipe, an OS deep link); each hands its already validated URL to
-// `links_native::dispatch_from_app`, and none of them (nor the forwarded sidecar arguments) names the sidecar's
-// `handleProtocolUrl` any more.
+// `links_native::dispatch_from_app`, and none of them names the retired `handleProtocolUrl` channel.
 describe('98.4-07 links are handled in Rust from all four sources', () => {
   const code = loadMainRsCode()
   const body = (name: string): string => readTopLevelFnBody(code, name, 3)
@@ -6313,28 +5358,8 @@ describe('98.4-07 links are handled in Rust from all four sources', () => {
     expect(setup.split('dispatch_cold_start_link(app)').length - 1).toBe(1)
   })
 
-  test("the sidecar is given none of this process's arguments, so never the URL", () => {
-    expect(body('spawn_sidecar')).not.toContain('env::args')
-    for (const name of ['spawn_sidecar_dev', 'spawn_sidecar_packaged']) {
-      expect(body(name)).not.toContain('.args(')
-    }
-  })
-
-  test('no shell source outside the relay deny test names the sidecar handleProtocolUrl channel', () => {
+  test('no shell source outside the relay deny test names the retired handleProtocolUrl channel', () => {
     expect(readTauriShellProductionSource()).not.toContain('handleProtocolUrl')
-  })
-
-  test('links_native and frontend_ready_native never name the sidecar state', () => {
-    const name = ['Sidecar', 'State'].join('')
-    for (const file of ['links_native.rs', 'frontend_ready_native.rs']) {
-      const text = loadMainRsCode(
-        readFileSync(
-          join(__dirname, '..', '..', '..', 'src-tauri', 'src', file),
-          'utf8'
-        )
-      )
-      expect(text).not.toContain(name)
-    }
   })
 
   test('the native frontendReady releases the held pushes, and the relay no longer names it', () => {

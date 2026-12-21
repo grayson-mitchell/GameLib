@@ -5,13 +5,14 @@
  * - no schedule row of any `*ShimSchedule.test.ts`, `*PortComplete.test.ts` or `storeMirrorSchedule.test.ts` (discovered, not
  *   listed) is dated 98.1, own-line or inline, directly or as a `??` default. `98.10`, `98.12` and `981` are not 98.1. Comment
  *   lines are skipped;
- * - no row of the sidecar-served ledger (`src-tauri/src/sidecar_served_ledger.rs`) is owned by 98.1;
+ * - the sidecar-served ledger (`src-tauri/src/sidecar_served_ledger.rs`, deleted by 98.5-01) stays absent, so no
+ *   row of it is owned by 98.1;
  * - the rustInvoke orphan census has no 98.1 owner.
  *
  * What stays is named: a file's own planted detector fixtures (`PHASE_981_FIXTURES`) and the store-mirror cell of a mirror
  * 98.1 itself deleted (`DELETED_MIRROR_CELL`).
  */
-import { readdirSync, readFileSync } from 'fs'
+import { existsSync, readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 
 const DIR = __dirname
@@ -77,17 +78,6 @@ function pendingRows(file: string, text: string): number {
   return rows.filter((line) => !DELETED_MIRROR_CELL.test(line)).length
 }
 
-/** The `(channel, owner)` rows of the ledger's `SIDECAR_SERVED` const; `null` when the const is not found. */
-function ledgerRows(rust: string): [string, string][] | null {
-  const block = /const SIDECAR_SERVED:[^=]*=\s*&\[([\s\S]*?)\n\];/.exec(rust)
-  if (block === null) return null
-  return [
-    ...codeLines(block[1] ?? '')
-      .join('\n')
-      .matchAll(/\(\s*"([^"]+)",\s*"([^"]+)",?\s*\)/g)
-  ].map((m) => [m[1] as string, m[2] as string])
-}
-
 /** Whether the orphan census's code names 98.1: an owner entry or a member of its `Owner` type. */
 function namesOwner981(text: string): boolean {
   return codeLines(text).some((line) => /['"]98\.1['"]/.test(line))
@@ -119,10 +109,8 @@ describe('phase 98.1 row census (98.1-16, SC3)', () => {
     ).toEqual(texts.map(({ f }) => ({ f, rows: PHASE_981_FIXTURES[f] ?? 0 })))
   })
 
-  it('no sidecar-served ledger row is owned by 98.1', () => {
-    const rows = ledgerRows(readFileSync(join(ROOT, LEDGER), 'utf8'))
-    expect(rows).not.toBeNull()
-    expect((rows ?? []).filter(([, owner]) => owner === '98.1')).toEqual([])
+  it('the sidecar-served ledger is gone, so no row of it is owned by 98.1', () => {
+    expect(existsSync(join(ROOT, LEDGER))).toBe(false)
   })
 
   it('the rustInvoke orphan census has no 98.1 owner', () => {
@@ -180,24 +168,6 @@ describe('phase 98.1 row census (98.1-16, SC3)', () => {
       expect(
         pendingRows(MIRROR_SCHEDULE, `${set}${cell}  otherStore: 98.1,\n`)
       ).toBe(1)
-    })
-
-    it('a planted 98.1 ledger row is read, on one line or four; a row outside the const is not', () => {
-      const rust = [
-        'pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[',
-        '    ("one", "98.1"),',
-        '    (',
-        '        "aVeryLongChannelName",',
-        '        "98.2",',
-        '    ),',
-        '];',
-        'planted.push(("outside", "98.1"));'
-      ].join('\n')
-      expect(ledgerRows(rust)).toEqual([
-        ['one', '98.1'],
-        ['aVeryLongChannelName', '98.2']
-      ])
-      expect(ledgerRows('const OTHER: u8 = 0;')).toBeNull()
     })
 
     it('a planted 98.1 owner is seen; a comment and another sub-phase are not', () => {

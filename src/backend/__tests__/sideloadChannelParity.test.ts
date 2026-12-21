@@ -1,10 +1,10 @@
 /**
  * Phase 92.3 (plan 92.3-06, D-20, D-21), the sideload twin of `nileChannelParity.test.ts`: the gamelib-sideload `ops` (the ops with an
- * app channel, read from `ops()` in the crate's `lib.rs`), the `RUST_SIDELOAD_*` channel wire names, their zod argument tuples and the
- * shell's `RustInvokeChannel::Sideload*` arms must not drift, in both directions:
- *   - every `RUST_SIDELOAD_*` constant has a zod tuple and a router arm that dispatches its own op, and its op is in the crate's `ops`;
+ * app channel, read from `ops()` in the crate's `lib.rs`), the `RUST_SIDELOAD_*` channel wire names and their zod argument
+ * tuples must not drift, in both directions. Phase 98.5 deleted the shell's router arms, and their pins here.
+ *   - every `RUST_SIDELOAD_*` constant has a zod tuple, and its op is in the crate's `ops`;
  *   - every op in the crate's `ops` has a constant, unless `NATIVE_ONLY_OPS` names it (an op whose channel is native, not `rustInvoke`);
- *   - an op still in `CLI_ONLY_OPS` has none of the four.
+ *   - an op still in `CLI_ONLY_OPS` has none of the three.
  * Each channel's timeout class (bounded or unbounded) is a recorded decision, compared both ways with the sidecar's
  * `UNBOUNDED_RUST_CHANNELS`, so a channel added without one fails. Static reads only, no spawn.
  *
@@ -15,9 +15,6 @@
  * `sideload_game_info` and `sideload_list_of_games` stay CLI-only by design (Decision F: the router reads the read-only
  * `sideloadedStore` view); `sideload_add_new_app` is a native-only op (92.3-11: the `addNewApp` send).
  *
- * An arm counts only when its right-hand side dispatches the arm's own op: the shared `sideload_dispatch::rpc_sideload_op("<op>", args)`
- * whose string literal equals the arm's snake name and is in `ops`. Registration alone is not wiring.
- *
  * Every extractor is proved able to fail: it throws on a source with nothing to find, the counts have floors, and each rule has a
  * planted-violation self-test that goes red on an in-memory copy.
  */
@@ -25,7 +22,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { defined } from 'backend/testUtils/indexed'
-import { readTauriShellProductionFile } from 'backend/testUtils/tauriShellSource'
 import * as transport from '../../common/types/sidecarTransport'
 import { rustInvokeArgs } from '../../common/types/ipc/rustInvoke'
 
@@ -34,7 +30,6 @@ const crateLibRs = readFileSync(
   join(ROOT, 'src-tauri/crates/gamelib-sideload/src/lib.rs'),
   'utf8'
 )
-const routerRs = readTauriShellProductionFile('rust_dispatch.rs')
 const sidecarRpcTs = readFileSync(
   join(ROOT, 'src/backend/sidecar/sidecarRpc.ts'),
   'utf8'
@@ -88,38 +83,6 @@ function extractWireNames(
   return found
 }
 
-function pascalToSnake(name: string): string {
-  return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
-}
-
-/**
- * The snake-case names of the `RustInvokeChannel::Sideload*` arms whose right-hand side dispatches the arm's own op, on one line or
- * (when rustfmt wraps a long one) in a block: `sideload_dispatch::rpc_sideload_op("<op>", args)` whose literal equals the arm's name
- * and is one of `ops`. Any other right-hand side is not counted, so the comparison with `ops` goes red.
- */
-function extractArms(
-  router: string,
-  ops: readonly string[],
-  allowNone = false
-): string[] {
-  const arms: string[] = []
-  for (const m of router.matchAll(
-    /RustInvokeChannel::(Sideload[A-Za-z0-9]*)\s*=>\s*\{?\s*sideload_dispatch::rpc_sideload_op\(\s*"(\w+)"\s*,\s*args\s*,?\s*\)/g
-  )) {
-    const arm = pascalToSnake(defined(m[1], 'arm variant'))
-    if (m[2] === arm && ops.includes(arm)) arms.push(arm)
-  }
-  if (arms.length === 0 && !allowNone) throw new Error('no Sideload arm found')
-  return arms
-}
-
-/** Every `Sideload*` variant the router mentions, whatever its right-hand side (an arm that does not call the handler is drift too). */
-function extractSideloadVariants(router: string): string[] {
-  return [...router.matchAll(/RustInvokeChannel::(Sideload[A-Za-z0-9]*)\s*=>/g)]
-    .map((m) => pascalToSnake(defined(m[1], 'variant')))
-    .sort()
-}
-
 /** The constant names listed in the sidecar's `UNBOUNDED_RUST_CHANNELS` array. */
 function extractUnbounded(source: string): string[] {
   const m =
@@ -132,7 +95,7 @@ function extractUnbounded(source: string): string[] {
   )
 }
 
-/** The ops whose app channel is native (not `rustInvoke`), with the plan that gives each one: no constant, tuple or arm, by design. */
+/** The ops whose app channel is native (not `rustInvoke`), with the plan that gives each one: no constant or tuple, by design. */
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   sideload_add_new_app: '92.3-11: addNewApp, a native `sideload` send',
   sideload_stop:
@@ -143,8 +106,8 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
 
 /**
  * Ops that stay in `CLI_ONLY_OPS` by design, with no channel (92.3-06, Decision F): the router reads the read-only `sideloadedStore`
- * view for `sideload_game_info` and `sideload_list_of_games`. The parity rules hold for them as for any CLI-only op: no constant,
- * tuple or arm.
+ * view for `sideload_game_info` and `sideload_list_of_games`. The parity rules hold for them as for any CLI-only op: no constant
+ * or tuple.
  */
 const CLI_ONLY_BY_DESIGN: Readonly<Record<string, string>> = {
   sideload_game_info:
@@ -160,13 +123,12 @@ const CLI_ONLY_BY_DESIGN: Readonly<Record<string, string>> = {
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {}
 
-/** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
+/** What the three-way comparison finds wrong, as readable lines: empty when the crate, the wire and the tuples agree. */
 function parityProblems(input: {
   ops: readonly string[]
   cliOnly: readonly string[]
   wire: ReadonlyMap<string, string>
   tuples: readonly string[]
-  arms: readonly string[]
   nativeOnly: Readonly<Record<string, string>>
 }): string[] {
   const problems: string[] = []
@@ -175,8 +137,7 @@ function parityProblems(input: {
     if (op in input.nativeOnly) {
       for (const [what, has] of [
         ['a wire constant', wires.includes(op)],
-        ['a zod tuple', input.tuples.includes(op)],
-        ['a router arm', input.arms.includes(op)]
+        ['a zod tuple', input.tuples.includes(op)]
       ] as const) {
         if (has) problems.push(`${op} is native-only but has ${what}`)
       }
@@ -186,7 +147,6 @@ function parityProblems(input: {
       problems.push(`${op} has no RUST_SIDELOAD_ constant`)
     }
     if (!input.tuples.includes(op)) problems.push(`${op} has no zod tuple`)
-    if (!input.arms.includes(op)) problems.push(`${op} has no router arm`)
   }
   for (const [constant, op] of input.wire) {
     if (!input.ops.includes(op)) {
@@ -194,12 +154,6 @@ function parityProblems(input: {
     }
     if (!input.tuples.includes(op)) {
       problems.push(`${constant} has no zod tuple`)
-    }
-    if (!input.arms.includes(op)) problems.push(`${constant} has no router arm`)
-  }
-  for (const op of input.arms) {
-    if (!input.ops.includes(op)) {
-      problems.push(`the router arm ${op} is not in the crate's ops`)
     }
   }
   for (const op of Object.keys(input.nativeOnly)) {
@@ -212,8 +166,7 @@ function parityProblems(input: {
   for (const op of input.cliOnly) {
     for (const [what, has] of [
       ['a wire constant', wires.includes(op)],
-      ['a zod tuple', input.tuples.includes(op)],
-      ['a router arm', input.arms.includes(op)]
+      ['a zod tuple', input.tuples.includes(op)]
     ] as const) {
       if (has) problems.push(`${op} is CLI-only but has ${what}`)
     }
@@ -256,14 +209,12 @@ function forbiddenMembers(tuple: z.ZodType): string[] {
 const OPS = extractOps(crateLibRs)
 const CLI_ONLY = extractCliOnly(crateLibRs)
 const WIRE = extractWireNames(transport, true)
-const ARMS = extractArms(routerRs, OPS, true)
 const TUPLES = Object.keys(rustInvokeArgs)
 const REAL = {
   ops: OPS,
   cliOnly: CLI_ONLY,
   wire: WIRE,
   tuples: TUPLES,
-  arms: ARMS,
   nativeOnly: NATIVE_ONLY_OPS
 }
 
@@ -277,7 +228,6 @@ describe('sideload channel parity (92.3-06, D-20, D-21)', () => {
     // 98.3-15 (2026-12-21): 1 -> 0, `sideload_stop` lost its channel; the family has none, and the extractors are proved on fixtures.
     expect(WIRE.size).toBe(0)
     expect(Object.keys(TIMEOUT_CLASS)).toEqual([])
-    expect(ARMS).toEqual([])
     expect(
       extractWireNames({ RUST_SIDELOAD_FIXTURE: 'sideload_fixture' })
     ).toEqual(new Map([['RUST_SIDELOAD_FIXTURE', 'sideload_fixture']]))
@@ -288,10 +238,6 @@ describe('sideload channel parity (92.3-06, D-20, D-21)', () => {
     expect(() => extractWireNames({ RUST_OTHER: 'x' })).toThrow(
       'no RUST_SIDELOAD_ constant found'
     )
-    expect(() => extractArms('nothing here', OPS)).toThrow(
-      'no Sideload arm found'
-    )
-    expect(extractArms('nothing here', OPS, true)).toEqual([])
     expect(() => extractUnbounded('nothing here')).toThrow(
       'UNBOUNDED_RUST_CHANNELS not found'
     )
@@ -318,16 +264,11 @@ describe('sideload channel parity (92.3-06, D-20, D-21)', () => {
     expect(OPS.filter((op) => CLI_ONLY.includes(op))).toEqual([])
   })
 
-  it('the crate, the wire names, the tuples and the router arms agree both ways', () => {
+  it('the crate, the wire names and the tuples agree both ways', () => {
     expect(parityProblems(REAL)).toEqual([])
     // The same comparison as plain set equalities: the ops with a channel are the crate's ops less the native-only ones.
     const withChannel = OPS.filter((op) => !(op in NATIVE_ONLY_OPS)).sort()
     expect([...WIRE.values()].sort()).toEqual(withChannel)
-    expect([...ARMS].sort()).toEqual(withChannel)
-  })
-
-  it('every Sideload variant of the router is an arm that dispatches its own op (no stray arm)', () => {
-    expect(extractSideloadVariants(routerRs)).toEqual([...ARMS].sort())
   })
 
   it('every sideload channel is on the rustInvoke allowlist and every wire name is sideload_-prefixed', () => {
@@ -360,7 +301,6 @@ describe('sideload channel parity (92.3-06, D-20, D-21)', () => {
       expect(CLI_ONLY).toContain(op)
       expect([...WIRE.values()]).not.toContain(op)
       expect(TUPLES).not.toContain(op)
-      expect(ARMS).not.toContain(op)
     }
     expect(Object.keys(CLI_ONLY_BY_DESIGN).sort()).toEqual([...CLI_ONLY].sort())
   })
@@ -387,14 +327,13 @@ describe('sideload channel parity (92.3-06, D-20, D-21)', () => {
 
   it('a planted violation of each rule makes the comparison go red', () => {
     const wire = new Map(WIRE)
-    // A crate op with no constant, no tuple and no arm.
+    // A crate op with no constant and no tuple.
     expect(
       parityProblems({ ...REAL, ops: [...OPS, 'sideload_ghost'] })
     ).toEqual(
       expect.arrayContaining([
         'sideload_ghost has no RUST_SIDELOAD_ constant',
-        'sideload_ghost has no zod tuple',
-        'sideload_ghost has no router arm'
+        'sideload_ghost has no zod tuple'
       ])
     )
     // The same op named native-only is not a problem, but a native-only op that still has a channel is.
@@ -408,14 +347,12 @@ describe('sideload channel parity (92.3-06, D-20, D-21)', () => {
     const stopWired = {
       ...REAL,
       wire: new Map([['RUST_SIDELOAD_STOP', 'sideload_stop']]),
-      tuples: [...TUPLES, 'sideload_stop'],
-      arms: ['sideload_stop']
+      tuples: [...TUPLES, 'sideload_stop']
     }
     expect(parityProblems(stopWired)).toEqual(
       expect.arrayContaining([
         'sideload_stop is native-only but has a wire constant',
-        'sideload_stop is native-only but has a zod tuple',
-        'sideload_stop is native-only but has a router arm'
+        'sideload_stop is native-only but has a zod tuple'
       ])
     )
     // A native-only entry for an op the crate does not list.
@@ -431,8 +368,7 @@ describe('sideload channel parity (92.3-06, D-20, D-21)', () => {
     expect(parityProblems({ ...REAL, wire })).toEqual(
       expect.arrayContaining([
         "RUST_SIDELOAD_GHOST (sideload_ghost) is not in the crate's ops",
-        'RUST_SIDELOAD_GHOST has no zod tuple',
-        'RUST_SIDELOAD_GHOST has no router arm'
+        'RUST_SIDELOAD_GHOST has no zod tuple'
       ])
     )
     // A CLI-only op that has a channel.
@@ -447,48 +383,5 @@ describe('sideload channel parity (92.3-06, D-20, D-21)', () => {
         'sideload_stop is CLI-only but has a wire constant'
       ])
     )
-    // A router arm for an op the crate does not list.
-    expect(
-      parityProblems({ ...REAL, arms: [...ARMS, 'sideload_ghost'] })
-    ).toEqual(
-      expect.arrayContaining([
-        "the router arm sideload_ghost is not in the crate's ops"
-      ])
-    )
-  })
-
-  it('the arm extractor reads a block-bodied arm (rustfmt wraps a long one), and an arm whose literal names another op is not counted', () => {
-    const wrapped =
-      'RustInvokeChannel::SideloadStop => {\n    sideload_dispatch::rpc_sideload_op("sideload_stop", args)\n}'
-    expect(extractArms(wrapped, OPS)).toEqual(['sideload_stop'])
-    // The op literals of two arms swapped: both arms register, neither dispatches its own op.
-    const router = [
-      'RustInvokeChannel::SideloadStop => sideload_dispatch::rpc_sideload_op("sideload_stop", args),',
-      'RustInvokeChannel::SideloadUninstall => sideload_dispatch::rpc_sideload_op("sideload_uninstall", args),'
-    ].join('\n')
-    const ops = ['sideload_stop', 'sideload_uninstall']
-    expect(extractArms(router, ops).sort()).toEqual([...ops].sort())
-    const swapped = router
-      .replace('"sideload_stop"', '"__A__"')
-      .replace('"sideload_uninstall"', '"sideload_stop"')
-      .replace('"__A__"', '"sideload_uninstall"')
-    expect(swapped).not.toEqual(router)
-    expect(() => extractArms(swapped, ops)).toThrow('no Sideload arm found')
-    expect(extractSideloadVariants(swapped)).toEqual([
-      'sideload_stop',
-      'sideload_uninstall'
-    ])
-    // A literal that names an op outside `ops` is not counted either, even for its own arm.
-    expect(extractArms(router, ['sideload_stop'])).toEqual(['sideload_stop'])
-  })
-
-  it('a Sideload arm planted in a copy of the real router is a stray arm, and a hollow one is still a variant', () => {
-    // 98.3-15: the router has no Sideload arm, so one planted into a copy is found by both readers, and a hollow one by the variant read.
-    const planted = `${routerRs}\nRustInvokeChannel::SideloadStop => sideload_dispatch::rpc_sideload_op("sideload_stop", args),\n`
-    expect(extractArms(planted, OPS, true)).toEqual(['sideload_stop'])
-    expect(extractSideloadVariants(planted)).toEqual(['sideload_stop'])
-    const hollow = `${routerRs}\nRustInvokeChannel::SideloadStop => Ok(Value::Null),\n`
-    expect(extractArms(hollow, OPS, true)).toEqual([])
-    expect(extractSideloadVariants(hollow)).toEqual(['sideload_stop'])
   })
 })

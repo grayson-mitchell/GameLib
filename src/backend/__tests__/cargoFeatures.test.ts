@@ -1,9 +1,8 @@
 /**
  * Phase 34 Plan 01 (Wave-0 config-shape scaffold): asserts the TARGET shape
- * of src-tauri/Cargo.toml's `keyring` feature list and the two new Tauri
- * plugin dependencies. RED today (keyring only has `apple-native`,
- * tauri-plugin-updater/tauri-plugin-shell are not yet dependencies) --
- * turned GREEN by Plan 34-02.
+ * of src-tauri/Cargo.toml's `keyring` feature list and the Tauri plugin
+ * dependencies Plan 34-02 added. Phase 98.5 removed tauri-plugin-shell with
+ * the sidecar spawn, so its pin is now the absence.
  *
  * Text/regex assertions against the raw TOML (no TOML-parser dependency),
  * per the plan's stated approach.
@@ -85,9 +84,11 @@ describe('Cargo.toml Tauri updater/shell plugin dependencies (D-06 / D-07 / D-08
     expect(source).toMatch(/^tauri-plugin-updater\s*=/m)
   })
 
-  test('tauri-plugin-shell is a declared dependency', () => {
+  // Phase 98.5: the shell spawns no sidecar, so the plugin that spawned it is gone and stays gone.
+  test('tauri-plugin-shell is not a declared dependency', () => {
     const source = loadCargoToml()
-    expect(source).toMatch(/^tauri-plugin-shell\s*=/m)
+    expect(source).not.toMatch(/^tauri-plugin-shell\b/m)
+    expect(loadCargoLock()).not.toContain('name = "tauri-plugin-shell"')
   })
 })
 
@@ -290,8 +291,8 @@ const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "scopeguard", "security-framework", "security-framework-sys", "selectors", "semver", "serde",
   "serde-untagged", "serde_core", "serde_derive", "serde_derive_internals", "serde_json", "serde_repr",
   "serde_spanned", "serde_with", "serde_with_macros", "serialize-to-javascript", "serialize-to-javascript-impl", "servo_arc",
-  "sha-1", "sha1", "sha1_smol", "sha2", "sharded-slab", "shared_child", "shlex",
-  "sigchld", "signal-hook", "signal-hook-registry", "signature", "simd-adler32", "simd_cesu8",
+  "sha-1", "sha1", "sha1_smol", "sha2", "sharded-slab", "shlex",
+  "signal-hook-registry", "signature", "simd-adler32", "simd_cesu8",
   "simdutf8", "siphasher", "slab", "smallvec", "socket2", "softbuffer",
   "soup3", "soup3-sys", "spin", "spki", "stable_deref_trait", "steam-machine-id",
   "steam-vent", "steam-vent-core", "steam-vent-crypto", "steam-vent-proto", "steam-vent-proto-common", "steam-vent-proto-steam",
@@ -299,7 +300,7 @@ const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "syn", "sync_wrapper", "synstructure", "system-configuration", "system-configuration-sys", "system-deps",
   "tao", "tao-macros", "tar", "target-lexicon", "tauri", "tauri-build",
   "tauri-codegen", "tauri-macros", "tauri-plugin", "tauri-plugin-clipboard-manager", "tauri-plugin-deep-link", "tauri-plugin-dialog",
-  "tauri-plugin-fs", "tauri-plugin-notification", "tauri-plugin-opener", "tauri-plugin-shell", "tauri-plugin-updater", "tauri-runtime",
+  "tauri-plugin-fs", "tauri-plugin-notification", "tauri-plugin-opener", "tauri-plugin-updater", "tauri-runtime",
   "tauri-runtime-wry", "tauri-utils", "tauri-winres", "tauri-winrt-notification", "tempfile", "tendril",
   "thiserror", "thiserror-impl", "thread_local", "tiff", "time", "time-core", "time-macros",
   "tiny-keccak", "tinystr", "tinyvec", "tinyvec_macros", "tokio", "tokio-macros",

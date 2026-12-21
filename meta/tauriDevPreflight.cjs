@@ -31,9 +31,8 @@
  *
  * WHY A PLAIN `.cjs` RUN BY BARE `node`, NOT `meta/*.ts` VIA `meta/runTs.cjs`.
  * `runTs.cjs`'s esbuild shim breaks on Windows (see
- * `runts-cjs-esbuild-shim-breaks-every-meta-script-on-windows.md`, cited at
- * `meta/captureShellScrollback.ts:52-55`), and Windows is exactly where this
- * trap was hit. CommonJS + node built-ins only, no bundling step.
+ * `runts-cjs-esbuild-shim-breaks-every-meta-script-on-windows.md`), and Windows
+ * is exactly where this trap was hit. CommonJS + node built-ins only, no bundling step.
  *
  * THE FAIL-SAFE ASYMMETRY. Every query failure, timeout, unreadable exe path,
  * or parse error produces a WARN and exits 0 -- it never blocks. ONLY a
@@ -62,7 +61,7 @@
  * THE SECRET-STORE ARM GUARD (quick 261103-x0l). The operator was prompted for
  * the macOS Keychain password on EVERY dev launch because they ran bare
  * `pnpm tauri:dev:run`: that skips the `GAMELIB_DEV_SECRET_VAULT=1` that
- * `pnpm tauri:dev` sets, the sidecar bootstrap takes the keyring arm, and every
+ * `pnpm tauri:dev` sets, the shell takes the keyring arm, and every
  * rebuilt unsigned dev binary re-triggers the Keychain prompt. So `main()` now
  * first requires a DELIBERATE arm: `GAMELIB_DEV_SECRET_VAULT === '1'` (dev
  * vault) or `GAMELIB_DEV_KEYRING === '1'` (`pnpm tauri:dev:keyring`). The
@@ -285,7 +284,7 @@ function checkSecretStoreArm(env) {
       arm: 'dev-vault',
       note:
         `${DEV_KEYRING_ENV_VAR}=1 is ignored because ${DEV_SECRET_VAULT_ENV_VAR}=1 ` +
-        `is also set -- the sidecar takes the dev-vault arm.`
+        `is also set -- the shell takes the dev-vault arm.`
     }
   }
   if (vault) return { ok: true, arm: 'dev-vault' }
@@ -293,7 +292,7 @@ function checkSecretStoreArm(env) {
   return {
     ok: false,
     message: [
-      `neither ${DEV_SECRET_VAULT_ENV_VAR}=1 nor ${DEV_KEYRING_ENV_VAR}=1 is set, so the sidecar`,
+      `neither ${DEV_SECRET_VAULT_ENV_VAR}=1 nor ${DEV_KEYRING_ENV_VAR}=1 is set, so the shell`,
       'would use the OS keyring and every rebuilt unsigned dev binary would re-prompt for the macOS Keychain password.',
       'Run one of:',
       '  pnpm tauri:dev          (dev vault, no Keychain prompts)',

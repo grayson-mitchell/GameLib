@@ -1,15 +1,11 @@
 /**
  * Phase 75 plan 12 (P75-F): one implementation, two front ends. The rustInvoke steamfiles
- * channels, the shell arms and the gamelib-steamfiles library ops must not drift.
+ * channels and the gamelib-steamfiles library ops must not drift. Phase 98.5 deleted the shell arms.
  * Static reads only, no spawn.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defined } from 'backend/testUtils/indexed'
-import {
-  readHandlerBody,
-  readTauriShellProductionSource
-} from 'backend/testUtils/tauriShellSource'
 import {
   RUST_INVOKE_CHANNELS,
   RUST_STEAMFILES_CHANNELS
@@ -20,7 +16,6 @@ const libRs = readFileSync(
   join(ROOT, 'src-tauri/crates/gamelib-steamfiles/src/lib.rs'),
   'utf8'
 )
-const shellSource = readTauriShellProductionSource()
 
 function extractConst(source: string, name: string): string[] {
   const m = new RegExp(`pub const ${name}:[^=]*=\\s*&\\[([^\\]]*)\\]`).exec(
@@ -58,36 +53,6 @@ describe('steamfiles channel parity (P75-F)', () => {
         false
       )
     }
-  })
-
-  it('every shell steamfiles arm validates via its generated Args then passes straight to gamelib_steamfiles::dispatch', () => {
-    const router = [
-      ...shellSource.matchAll(
-        // rustfmt wraps arms past the line width into `=> {\n rpc_x(args)\n }`,
-        // so accept both the one-line and the block form.
-        /^ {8}RustInvokeChannel::(Steamfiles[A-Za-z0-9]+) => (?:rpc_(\w+)\(args\),|\{\n {12}rpc_(\w+)\(args\)\n {8}\})$/gm
-      )
-    ]
-    const arms: string[] = []
-    for (const m of router) {
-      const snakeArm = defined(m[1], 'steamfiles arm name')
-        .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-        .toLowerCase()
-      expect(defined(m[2] ?? m[3], 'steamfiles handler name')).toBe(snakeArm)
-      arms.push(snakeArm)
-      const body = readHandlerBody(shellSource, snakeArm, 2)
-        .split('\n')
-        .filter((l) => l.trim() !== '')
-      const [first, second] = body
-      expect(body).toHaveLength(2)
-      expect(first).toMatch(/^\s*[A-Za-z]+Args::from_args\(args\)\?;$/)
-      expect(second).toContain(
-        `gamelib_steamfiles::dispatch("${snakeArm}", args)`
-      )
-    }
-    expect(arms.length).toBeGreaterThanOrEqual(10)
-    expect(arms.length).toBe(RUST_STEAMFILES_CHANNELS.length)
-    expect(arms.sort()).toEqual([...RUST_STEAMFILES_CHANNELS].sort())
   })
 
   it('every steamfiles channel is allow-listed in RUST_INVOKE_CHANNELS', () => {

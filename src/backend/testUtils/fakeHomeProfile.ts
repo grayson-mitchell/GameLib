@@ -91,12 +91,7 @@ export const FAKE_HOME_ENV_KEYS = [
   'XDG_CACHE_HOME'
 ] as const
 
-// Parked (260922-vzw decision, ledger entry closed): imported by
-// meta/captureShellScrollback.ts:71-72 (`import { ... type FakeHomeEnvKey }
-// ... from '../src/backend/testUtils/fakeHomeProfile'`, used at its own line
-// 596). That file is only ever spawned, never imported -- outside the
-// analysed tsconfig project.
-export type FakeHomeEnvKey = (typeof FAKE_HOME_ENV_KEYS)[number]
+type FakeHomeEnvKey = (typeof FAKE_HOME_ENV_KEYS)[number]
 
 export interface FakeHomeProfile {
   /** The `mkdtemp` 0700 root. Every one of the eight variables points inside it. */
@@ -127,15 +122,6 @@ export interface FakeHomeProfile {
   dispose(): void
 }
 
-// Not exported: used only within this module (ts-prune / `pnpm find-deadcode`
-// flagged the previously-exported form as a used-in-module finding -- there
-// is no external consumer, so the export served no purpose). `FakeHomeEnvKey`
-// above stays exported deliberately: `meta/captureShellScrollback.ts` imports
-// it directly (`import { ... type FakeHomeEnvKey } ... from
-// '../src/backend/testUtils/fakeHomeProfile'`, used at its own line 596),
-// which the ledger's own bucketing missed because that importer lives under
-// `meta/`, outside the analysed tsconfig project -- what decides bucket
-// membership is where the IMPORTER lives, not where the declaration lives.
 interface CreateFakeHomeProfileOptions {
   /**
    * `mkdtemp` prefix, so a stranded directory names the suite that leaked it.
