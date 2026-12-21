@@ -11,6 +11,8 @@
 //! - `drop_calls { calls }`: removes every effect whose `call` is named.
 //! - `drop_from_call { call }`: removes the first effect whose `call` is named and every effect after it.
 //! - `replace_message { from, to }`: replaces text in the `message` of every `showMessageBox` effect's options.
+//! - `replace_log_message { from, to }`: replaces text in the `message` of every `log` effect (98.4-04).
+//! - `drop_log_containing { contains }`: removes every `log` effect whose message contains the text (98.4-04).
 //! - `set_effects { effects }`: replaces the whole effect list.
 //! - `set_settle { settle }` and `set_returned { returned }`: replace how the case settled and what it returned.
 
@@ -153,6 +155,24 @@ fn apply_op(delta: &str, op: &Value, expected: &mut Expected) {
                     effect["options"]["message"] = Value::String(replaced);
                 }
             }
+        }
+        "replace_log_message" => {
+            let from = op["from"].as_str().unwrap();
+            let to = op["to"].as_str().unwrap();
+            for effect in effects_mut(expected) {
+                if let Some(message) = effect["log"]["message"].as_str() {
+                    let replaced = message.replace(from, to);
+                    effect["log"]["message"] = Value::String(replaced);
+                }
+            }
+        }
+        "drop_log_containing" => {
+            let needle = op["contains"].as_str().unwrap();
+            effects_mut(expected).retain(|effect| {
+                !effect["log"]["message"]
+                    .as_str()
+                    .is_some_and(|message| message.contains(needle))
+            });
         }
         "set_effects" => *effects_mut(expected) = op["effects"].as_array().unwrap().clone(),
         "set_settle" => expected.settle = op["settle"].clone(),

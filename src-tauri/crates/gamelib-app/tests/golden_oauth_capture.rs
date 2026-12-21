@@ -282,6 +282,7 @@ impl OAuthPorts for Script {
 
     fn log(&self, level: LogLevel, message: &str) {
         let level = match level {
+            LogLevel::Debug => "debug",
             LogLevel::Info => "info",
             LogLevel::Warning => "warning",
             LogLevel::Error => "error",

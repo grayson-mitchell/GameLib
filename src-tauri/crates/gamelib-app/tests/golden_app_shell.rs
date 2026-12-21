@@ -218,6 +218,7 @@ impl Script<'_> {
 impl FrontendReadyPorts for Script<'_> {
     fn log(&self, level: LogLevel, message: &str) {
         let level = match level {
+            LogLevel::Debug => "debug",
             LogLevel::Info => "info",
             LogLevel::Warning => "warning",
             LogLevel::Error => "error",
