@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "98.3"
-current_phase_name: Shell cutover — bridge install and maintenance orchestrator
-status: executing
-stopped_at: Completed 98.2-25-PLAN.md
+current_phase: "98.4"
+current_phase_name: Shell cutover — sign-in capture, links, quit and boot
+status: planning
+stopped_at: Completed 98.3-16-PLAN.md; phase 98.3 verified (passed)
 last_updated: "2026-12-20T10:49:10.730Z"
-last_activity: 2026-12-20
-last_activity_desc: Phase 98.3 execution started
+last_activity: 2026-12-21
+last_activity_desc: Phase 98.3 complete (16 plans, verified); live checks deferred to the 98.5 gate
 state_head: ab6d3c02b6787e9e4278d607dba79e7352a215fb
 progress:
   total_phases: 47
   completed_phases: 32
   total_plans: 1004
-  completed_plans: 981
+  completed_plans: 997
   percent: 68
 ---
 
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 98.3 — Shell cutover — bridge install and maintenance orchestrator
+**Current focus:** Phase 98.4 — Shell cutover — sign-in capture, links, quit and boot (not planned)
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 98.3 (Shell cutover — bridge install and maintenance orchestrator) — EXECUTING
-Plan: 1 of 16
-Status: Executing Phase 98.3
-Last activity: 2026-12-20 — Phase 98.3 execution started
+Phase: 98.4 (Shell cutover — sign-in capture, links, quit and boot) — NOT PLANNED
+Plan: Not started
+Status: Phase 98.3 complete; ready to discuss and plan 98.4
+Last activity: 2026-12-21 — Phase 98.3 complete
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
