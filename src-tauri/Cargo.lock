@@ -1672,8 +1672,10 @@ version = "0.1.0"
 dependencies = [
  "gamelib-info",
  "libc",
+ "percent-encoding",
  "serde",
  "serde_json",
+ "url",
 ]
 
 [[package]]
