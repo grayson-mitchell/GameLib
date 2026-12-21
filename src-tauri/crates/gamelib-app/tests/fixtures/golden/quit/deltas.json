@@ -120,6 +120,19 @@
           ]
         }
       ]
+    },
+    {
+      "name": "d01-download-text",
+      "decision": "D-01",
+      "reason": "A download the quit ends is now resumable, so the prompt says it picks up where it left off, not that quitting stops it. The recorded default is the old sentence; the port's is the new one.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "replace_message",
+          "from": "A download is in progress. Quitting GameLib stops it.",
+          "to": "A download is in progress. It will pick up where it left off next time."
+        }
+      ]
     }
   ]
 }

@@ -68,7 +68,7 @@
         "quit": {
             "bridgeHosting": "A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?",
             "confirm": "Quit anyway?",
-            "download": "A download is in progress. Quitting GameLib stops it.",
+            "download": "A download is in progress. It will pick up where it left off next time.",
             "gameRunning": "A game is running. Quitting GameLib closes it.",
             "gameRunningNamed": "{{title}} is running. Quitting GameLib closes it.",
             "gamesRunning": "Several games are running. Quitting GameLib closes them."

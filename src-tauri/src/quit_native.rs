@@ -453,8 +453,10 @@ mod tests {
             "the title shows as typed, never escaped: {message}"
         );
         assert!(
-            message.contains("A download is in progress."),
-            "the download sentence: {message}"
+            message.contains(
+                "A download is in progress. It will pick up where it left off next time."
+            ),
+            "the D-01 download sentence: {message}"
         );
         assert!(message.ends_with("Quit anyway?"), "{message}");
     }
