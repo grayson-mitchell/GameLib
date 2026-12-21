@@ -27,6 +27,10 @@
 //! when it is not) and on win32 as ever; the hand-back `[launching, playing]` on posix, `[launching]` and the poller's own `playing`
 //! on win32, where the watch holds the poller's claim ([`RunningClaims`]) until it ends.
 //!
+//! The direct launch's follow ([`FollowHooks`]) takes Steam's claim from two places: the RunningAppID
+//! poller (the only signal on Windows and Linux) and, on macOS only, Steam's own game log
+//! ([`crate::steam_log`]), because Mac Steam writes no RunningAppID.
+//!
 //! `launching` is decided once: as the watch starts on posix, once the claim has landed on win32 (after
 //! the install folder is resolved). [`WatchStart::wait_decided`] lets the launch op wait for that
 //! decision, bounded by `decideWaitMs`, so Play never blocks past it.
@@ -900,7 +904,8 @@ impl Watch {
         self.handle.notify();
     }
 
-    /// `pollerReports`: the RunningAppID poller reads this appId now. A failed read is `false`.
+    /// `pollerReports`: the RunningAppID poller reads this appId now. A failed read is `false`. The poller
+    /// only: the macOS claim from Steam's game log is read separately in [`Self::follow`].
     fn poller_reports(&self) -> bool {
         self.ctx
             .poll
@@ -1242,8 +1247,9 @@ impl Watch {
     }
 
     /// The follow loop. [`FollowKind::Early`] looks every `poll` until something shows up or the start
-    /// window ends; [`FollowKind::Late`] looks once at once. What shows up is the RunningAppID claim, a
-    /// stamped pid under `folder`, or (a declared `launcher`, `(name, root, after_stamp)`) a pid under the
+    /// window ends; [`FollowKind::Late`] looks once at once. What shows up is Steam's claim (the
+    /// RunningAppID poller on Windows and Linux, plus Steam's own game log on macOS, where Mac Steam writes
+    /// no RunningAppID: [`crate::steam_log`], D-11), a stamped pid under `folder`, or (a declared `launcher`, `(name, root, after_stamp)`) a pid under the
     /// launcher's root stamped at or after `after_stamp`; once seen, it is followed until `goneScans` looks
     /// in a row see none of them. The launcher root is looked at only when the claim and the folder show
     /// nothing.

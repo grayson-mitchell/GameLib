@@ -15,6 +15,11 @@
 //! GameLib launched without Steam that then calls the Steam API shows up in the log too) and is never a
 //! claim. `Remove <id> from running list` ends the run.
 //!
+//! The two-signal rule, per platform: the follow's claim is the RunningAppID poller on Windows and Linux,
+//! and on macOS (where Mac Steam writes no RunningAppID) this log. A launch command on the tracked-process
+//! line is Steam's own launch; none is the game attaching itself. The log evidence is D-11 in
+//! `90.5-CONTEXT.md`, which also records why nothing else (a timestamp, a process scan) was used.
+//!
 //! The probe only reads. [`begin`] marks the log's length when the launch spawns, [`SteamLaunchLog::poll`]
 //! reads at most [`MAX_READ`] bytes appended after the mark per call, so a line from before the launch can
 //! never count and no timestamp is compared. Nothing here logs a line, a launch command or a path (the log
@@ -165,7 +170,109 @@ fn apply(state: &mut SteamLaunchState, app_id: &str, line: &str) {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+
     use super::*;
+    use crate::ports::FileStat;
+
+    const APP: &str = "264160";
+    const HOME: &str = "/Users/test";
+
+    /// The log in memory: `None` is a file that does not exist.
+    struct MemFiles {
+        path: PathBuf,
+        data: Mutex<Option<Vec<u8>>>,
+        fail_reads: AtomicBool,
+    }
+
+    impl MemFiles {
+        fn new(initial: Option<&[u8]>) -> MemFiles {
+            MemFiles {
+                path: Path::new(HOME).join(LOG_PATH),
+                data: Mutex::new(initial.map(<[u8]>::to_vec)),
+                fail_reads: AtomicBool::new(false),
+            }
+        }
+
+        fn append(&self, bytes: &[u8]) {
+            self.data
+                .lock()
+                .unwrap()
+                .get_or_insert_with(Vec::new)
+                .extend_from_slice(bytes);
+        }
+
+        fn replace(&self, bytes: Option<&[u8]>) {
+            *self.data.lock().unwrap() = bytes.map(<[u8]>::to_vec);
+        }
+    }
+
+    impl Files for MemFiles {
+        fn stat(&self, path: &Path) -> Option<FileStat> {
+            if path != self.path {
+                return None;
+            }
+            let data = self.data.lock().unwrap();
+            data.as_ref().map(|d| FileStat {
+                is_file: true,
+                is_dir: false,
+                len: d.len() as u64,
+                mtime_ms: Some(1),
+            })
+        }
+        fn read(&self, _path: &Path, _max_len: u64) -> Result<Vec<u8>, String> {
+            Err("mem:read".to_string())
+        }
+        fn read_range(&self, path: &Path, offset: u64, len: u64) -> Result<Vec<u8>, String> {
+            if path != self.path || self.fail_reads.load(Ordering::SeqCst) {
+                return Err("mem:read".to_string());
+            }
+            let data = self.data.lock().unwrap();
+            let d = data.as_ref().ok_or_else(|| "mem:missing".to_string())?;
+            let from = usize::try_from(offset).unwrap_or(usize::MAX).min(d.len());
+            let to = from
+                .saturating_add(usize::try_from(len).unwrap_or(usize::MAX))
+                .min(d.len());
+            Ok(d[from..to].to_vec())
+        }
+        fn list_dir(&self, _path: &Path, _max_entries: usize) -> Result<Vec<String>, String> {
+            Err("mem:list".to_string())
+        }
+    }
+
+    fn launch_line(app_id: &str) -> String {
+        format!("[2026-12-07 21:23:17] AppID {app_id} adding PID 38360 as a tracked process \"'/Users/test/Steam/Game.app'\"\n")
+    }
+
+    fn remove_line(app_id: &str) -> String {
+        format!("[2026-12-07 21:23:56] Remove {app_id} from running list\n")
+    }
+
+    fn begun(files: &MemFiles, app_id: &str) -> SteamLaunchLog {
+        begin(files, Path::new(HOME), "darwin", app_id).expect("darwin arms the probe")
+    }
+
+    const RUNNING: SteamLaunchState = SteamLaunchState {
+        launched: true,
+        running: true,
+    };
+    const REMOVED: SteamLaunchState = SteamLaunchState {
+        launched: true,
+        running: false,
+    };
+
+    /// Lines of `p` padding up to exactly `target` bytes.
+    fn filler(target: usize) -> String {
+        let mut out = String::new();
+        while out.len() < target {
+            let room = target - out.len();
+            out.push_str(&"p".repeat(40.min(room - 1)));
+            out.push('\n');
+        }
+        out
+    }
 
     #[test]
     fn a_tracked_process_line_with_a_launch_command_is_a_launch() {
@@ -218,5 +325,204 @@ mod tests {
             parse_line("[2026-12-21 14:15:54] Remove from running list"),
             None
         );
+    }
+
+    #[test]
+    fn a_line_split_across_two_polls_is_applied_once_whole() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        let whole = launch_line(APP);
+        let (first, second) = whole.split_at(whole.len() / 2);
+        files.append(first.as_bytes());
+        assert_eq!(log.poll(&files), SteamLaunchState::default());
+        files.append(second.as_bytes());
+        assert_eq!(log.poll(&files), RUNNING);
+        files.append(remove_line(APP).as_bytes());
+        assert_eq!(log.poll(&files), REMOVED);
+        assert_eq!(log.poll(&files), REMOVED, "nothing new, nothing changes");
+    }
+
+    #[test]
+    fn a_replaced_log_is_read_again_from_the_start() {
+        let old = filler(600);
+        let files = MemFiles::new(Some(old.as_bytes()));
+        let mut log = begun(&files, APP);
+        assert_eq!(log.poll(&files), SteamLaunchState::default());
+        let fresh = launch_line(APP);
+        assert!(fresh.len() < old.len());
+        files.replace(Some(fresh.as_bytes()));
+        assert_eq!(log.poll(&files), RUNNING);
+    }
+
+    #[test]
+    fn a_log_that_appears_after_the_mark_is_read_from_the_start() {
+        let files = MemFiles::new(None);
+        let mut log = begun(&files, APP);
+        assert_eq!(log.poll(&files), SteamLaunchState::default());
+        files.replace(Some(launch_line(APP).as_bytes()));
+        assert_eq!(log.poll(&files), RUNNING);
+    }
+
+    #[test]
+    fn an_unreadable_log_keeps_the_state() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        files.append(launch_line(APP).as_bytes());
+        assert_eq!(log.poll(&files), RUNNING);
+        files.append(remove_line(APP).as_bytes());
+        files.fail_reads.store(true, Ordering::SeqCst);
+        assert_eq!(log.poll(&files), RUNNING, "a failed read changes nothing");
+        files.replace(None);
+        assert_eq!(log.poll(&files), RUNNING, "a missing file changes nothing");
+        files.replace(Some(
+            format!("{}{}", launch_line(APP), remove_line(APP)).as_bytes(),
+        ));
+        files.fail_reads.store(false, Ordering::SeqCst);
+        assert_eq!(log.poll(&files), REMOVED, "the next good read catches up");
+    }
+
+    #[test]
+    fn a_log_longer_than_one_read_is_caught_up_over_several_polls() {
+        let max = usize::try_from(MAX_READ).unwrap();
+        // The launch line starts 10 bytes before the first read ends, so it straddles the cut.
+        let mut text = filler(max - 10);
+        text.push_str(&launch_line(APP));
+        text.push_str(&filler(2 * max));
+        text.push_str(&remove_line(APP));
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        files.append(text.as_bytes());
+        assert_eq!(log.poll(&files), SteamLaunchState::default(), "first read");
+        assert_eq!(
+            log.poll(&files),
+            RUNNING,
+            "second read completes the cut line"
+        );
+        let mut polls = 2;
+        while log.poll(&files) != REMOVED {
+            polls += 1;
+            assert!(polls < 10, "the removal was never reached");
+        }
+        assert!(polls >= 3, "the removal needed more than one more read");
+    }
+
+    #[test]
+    fn a_line_past_the_partial_cap_is_dropped_and_the_next_line_still_counts() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        files.append("z".repeat(MAX_PARTIAL + 10).as_bytes());
+        assert_eq!(log.poll(&files), SteamLaunchState::default());
+        assert!(log.partial.is_empty(), "the oversized fragment was dropped");
+        files.append(format!("zz\n{}", launch_line(APP)).as_bytes());
+        assert_eq!(log.poll(&files), RUNNING);
+    }
+
+    #[test]
+    fn a_carriage_return_and_bad_utf8_do_not_lose_the_next_line() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        let mut bytes = b"\xff\xfe not text \x80\r\n".to_vec();
+        bytes.extend_from_slice(launch_line(APP).trim_end().as_bytes());
+        bytes.extend_from_slice(b"\r\n");
+        files.append(&bytes);
+        assert_eq!(log.poll(&files), RUNNING);
+        files.append(remove_line(APP).trim_end().as_bytes());
+        files.append(b"\r\n");
+        assert_eq!(log.poll(&files), REMOVED);
+    }
+
+    #[test]
+    fn a_shortcut_app_id_is_compared_as_text() {
+        let shortcut = "17477521618921062400";
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, shortcut);
+        files.append(launch_line("17477521618921062401").as_bytes());
+        assert_eq!(log.poll(&files), SteamLaunchState::default());
+        files.append(launch_line(shortcut).as_bytes());
+        assert_eq!(log.poll(&files), RUNNING);
+        files.append(remove_line(shortcut).as_bytes());
+        assert_eq!(log.poll(&files), REMOVED);
+    }
+
+    #[test]
+    fn another_apps_lines_are_ignored() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        for other in ["26416", "2641600", "1"] {
+            files.append(launch_line(other).as_bytes());
+            files.append(remove_line(other).as_bytes());
+        }
+        assert_eq!(log.poll(&files), SteamLaunchState::default());
+        files.append(launch_line(APP).as_bytes());
+        files.append(remove_line("26416").as_bytes());
+        assert_eq!(
+            log.poll(&files),
+            RUNNING,
+            "another app's removal ends nothing"
+        );
+    }
+
+    #[test]
+    fn a_second_launch_after_the_removal_runs_again() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        files.append(launch_line(APP).as_bytes());
+        assert_eq!(log.poll(&files), RUNNING);
+        files.append(remove_line(APP).as_bytes());
+        assert_eq!(log.poll(&files), REMOVED);
+        files.append(launch_line(APP).as_bytes());
+        assert_eq!(log.poll(&files), RUNNING);
+    }
+
+    #[test]
+    fn begin_arms_only_on_darwin() {
+        let files = MemFiles::new(Some(b""));
+        for platform in ["linux", "win32", "", "Darwin"] {
+            assert!(
+                begin(&files, Path::new(HOME), platform, APP).is_none(),
+                "{platform:?}"
+            );
+        }
+        assert!(begin(&files, Path::new(HOME), "darwin", APP).is_some());
+    }
+
+    #[test]
+    fn begin_marks_the_log_length_now() {
+        let before = format!("{}{}", filler(300), launch_line(APP));
+        let files = MemFiles::new(Some(before.as_bytes()));
+        let mut log = begun(&files, APP);
+        assert_eq!(log.offset, before.len() as u64);
+        assert_eq!(
+            log.poll(&files),
+            SteamLaunchState::default(),
+            "a launch from before the mark never counts"
+        );
+        files.append(launch_line(APP).as_bytes());
+        assert_eq!(log.poll(&files), RUNNING);
+        let absent = MemFiles::new(None);
+        assert_eq!(begun(&absent, APP).offset, 0, "no file marks 0");
+    }
+
+    #[test]
+    fn the_probe_reads_a_real_log_that_grows() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join(LOG_PATH);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, launch_line(APP)).unwrap();
+        // Armed on every host OS: the platform is a parameter, the files are the production port.
+        let files = crate::prod::StdFiles;
+        let mut log = begin(&files, home.path(), "darwin", APP).expect("armed");
+        assert_eq!(log.poll(&files), SteamLaunchState::default());
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        file.write_all(launch_line("1").as_bytes()).unwrap();
+        file.write_all(launch_line(APP).as_bytes()).unwrap();
+        file.flush().unwrap();
+        assert_eq!(log.poll(&files), RUNNING);
+        file.write_all(remove_line(APP).as_bytes()).unwrap();
+        file.flush().unwrap();
+        assert_eq!(log.poll(&files), REMOVED);
     }
 }

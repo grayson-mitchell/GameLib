@@ -1390,7 +1390,9 @@ pub fn early_exit_hooks(
 /// push. With no follow host, or a follow that does not start, the offer goes out at once. The follow also
 /// reports Steam's claim and another process's takeover, each at most once and never after a Stop: a claim
 /// with the setting on pushes [`NOTICE_EXIT_OFFER_SETTING_OFF`], a claim with the setting off or a takeover
-/// pushes [`NOTICE_EXIT_RETRACT`] when the offer to play was shown, and nothing otherwise.
+/// pushes [`NOTICE_EXIT_RETRACT`] when the offer to play was shown, and nothing otherwise. The claim probe
+/// on Steam's game log ([`crate::steam_log`]) is armed at spawn, before the game starts, so a line Steam
+/// logged earlier never counts.
 pub fn launch_mac_native_without_steam(
     ctx: &LaunchCtx,
     host: &Arc<DirectHost>,
