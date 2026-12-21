@@ -94,7 +94,7 @@ pub(crate) enum DeepLinkDecision {
 }
 
 /// The THIRD source of a `gamelib://` URL into this process -- after argv
-/// (`sidecar_forward_args`) and the single-instance socket accept loop in `main()` -- and, like
+/// (`dispatch_cold_start_link`) and the single-instance socket accept loop in `main()` -- and, like
 /// the socket, NOT trusted for being "internal". Defence in depth (T-34.5-G6-20): it re-validates
 /// through `protocol_url_arg`, the same allow-list the other two use, which is this file's single
 /// input-validation choke point (ASVS V5). A FOURTH source belongs here too; the validation does
@@ -102,8 +102,8 @@ pub(crate) enum DeepLinkDecision {
 ///
 /// Unlike argv and the socket, the candidate here arrives as an ALREADY-PARSED `url::Url` from
 /// the plugin, so there is no original byte string left to preserve -- the caller re-serialises
-/// it and this function validates that. `protocol.ts`'s own `new URL()` remains the sole
-/// authority on interpretation either way.
+/// it and this function validates that. `gamelib_app::links::parse` is the sole authority on
+/// interpretation either way.
 pub(crate) fn deep_link_decision(candidate: &str) -> DeepLinkDecision {
     match protocol_url_arg(&[candidate.to_string()]) {
         Some(url) => DeepLinkDecision::Dispatch(url),
@@ -122,12 +122,16 @@ pub(crate) fn cli_no_gui(args: &[String]) -> bool {
 }
 
 /// The ALLOW-LIST deciding what the sidecar child's own `process.argv` receives
-/// (T-34.5-G6-22) -- emits, in order, `NO_GUI_FLAG` (if present) then a validated deep-link
-/// URL (if present), and NOTHING else, ever. Every other token -- `--no-sandbox`,
-/// `--fullscreen`, `--console`, macOS's `-psn_0_...`, an unknown flag, a bare path -- is
-/// silently dropped. `--no-sandbox` in particular is an Electron-only flag the Steam VDF's
-/// `LaunchOptions` string carries verbatim; it has no meaning for this shell and must never
-/// reach the sidecar.
+/// (T-34.5-G6-22) -- emits `NO_GUI_FLAG` (if present) and NOTHING else, ever. Every other
+/// token -- a `gamelib://` URL, `--no-sandbox`, `--fullscreen`, `--console`, macOS's
+/// `-psn_0_...`, an unknown flag, a bare path -- is silently dropped. `--no-sandbox` in
+/// particular is an Electron-only flag the Steam VDF's `LaunchOptions` string carries
+/// verbatim; it has no meaning for this shell and must never reach the sidecar.
+///
+/// 98.4-07: the cold-start URL is no longer forwarded. The shell decides every `gamelib://`
+/// link itself (`links_native`), and `run_setup` dispatches this process's own argv link once,
+/// so a URL forwarded here would be handled twice. The flag stays while the sidecar lives:
+/// the sidecar's own `--no-gui` handling reads it until 98.5 removes the spawn.
 ///
 /// Widening this list is a deliberate FUTURE decision, not something an executor may do
 /// opportunistically -- see this plan's own decision record (D-44-A/T-34.5-G6-22).
@@ -135,9 +139,6 @@ pub(crate) fn sidecar_forward_args(args: &[String]) -> Vec<String> {
     let mut forwarded = Vec::new();
     if cli_no_gui(args) {
         forwarded.push(NO_GUI_FLAG.to_string());
-    }
-    if let Some(url) = protocol_url_arg(args) {
-        forwarded.push(url);
     }
     forwarded
 }
@@ -606,13 +607,7 @@ mod tests {
             "gamelib://launch?appName=1207659037&runner=gog".to_string(),
         ];
         let forwarded = sidecar_forward_args(&args);
-        assert_eq!(
-            forwarded,
-            vec![
-                "--no-gui".to_string(),
-                "gamelib://launch?appName=1207659037&runner=gog".to_string()
-            ]
-        );
+        assert_eq!(forwarded, vec!["--no-gui".to_string()]);
         assert!(!forwarded.iter().any(|a| a == "--no-sandbox"));
     }
 
@@ -628,9 +623,18 @@ mod tests {
     }
 
     #[test]
-    fn sidecar_forward_args_forwards_a_url_without_no_gui() {
+    fn sidecar_forward_args_never_forwards_a_url() {
+        // 98.4-07: the shell handles the cold-start link itself, so the sidecar must not be handed it as well.
         let url = "gamelib://launch?appName=1207659037".to_string();
-        assert_eq!(sidecar_forward_args(std::slice::from_ref(&url)), vec![url]);
+        assert_eq!(
+            sidecar_forward_args(std::slice::from_ref(&url)),
+            Vec::<String>::new()
+        );
+        let with_flag = vec!["--no-gui".to_string(), url];
+        assert_eq!(
+            sidecar_forward_args(&with_flag),
+            vec!["--no-gui".to_string()]
+        );
     }
 
     #[test]

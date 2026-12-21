@@ -555,7 +555,7 @@ fn wait_for_pipe_client(pipe: &std::os::windows::io::OwnedHandle) -> std::io::Re
 /// `#[cfg(unix)] if let Some(listener) = primary_listener { ... listener.incoming() ... }` loop
 /// above byte-for-byte in intent: a bounded (4096-byte) single-line read, the
 /// `__GAMELIB_FOCUS__` sentinel's show+focus dance, and re-validation of every non-sentinel
-/// payload through `protocol_url_arg` before it ever reaches the sidecar -- this pipe is the
+/// payload through `protocol_url_arg` before it is handed to the Rust link handler -- this pipe is the
 /// THIRD `gamelib://` source into this process (after argv and the Unix single-instance socket
 /// accept loop above; see the OS deep-link section below for the fourth). It is a trust boundary
 /// even with the per-user owner-only DACL `windows_pipe_sddl` builds (T-34.5-G6-20, defence in
@@ -572,7 +572,6 @@ fn wait_for_pipe_client(pipe: &std::os::windows::io::OwnedHandle) -> std::io::Re
 #[cfg(windows)]
 pub(crate) fn run_windows_single_instance_accept_loop(
     primary: WindowsPrimaryPipe,
-    accept_state: Arc<SidecarState>,
     accept_app_handle: AppHandle,
 ) {
     let WindowsPrimaryPipe {
@@ -631,11 +630,7 @@ pub(crate) fn run_windows_single_instance_accept_loop(
                 // pipe buffer and silently never read, for the rest of the session. Handing
                 // the connection off means a stalled client can only ever park its own worker,
                 // which ends by itself the moment that client writes or closes its handle.
-                spawn_windows_single_instance_connection_worker(
-                    current,
-                    &accept_state,
-                    &accept_app_handle,
-                );
+                spawn_windows_single_instance_connection_worker(current, &accept_app_handle);
                 current = next;
             }
             Err(e) => {
@@ -644,11 +639,7 @@ pub(crate) fn run_windows_single_instance_accept_loop(
                 );
                 // Inline is deliberate here: the loop is ending, so parking this now-terminal
                 // thread on a stalled client costs no future delivery.
-                handle_windows_single_instance_connection(
-                    current,
-                    &accept_state,
-                    &accept_app_handle,
-                );
+                handle_windows_single_instance_connection(current, &accept_app_handle);
                 return;
             }
         }
@@ -663,16 +654,12 @@ pub(crate) fn run_windows_single_instance_accept_loop(
     // (fail-open, T-34.5-G6-24); the WARN makes that loss observable rather than silent.
     fn spawn_windows_single_instance_connection_worker(
         handle: std::os::windows::io::OwnedHandle,
-        accept_state: &Arc<SidecarState>,
         accept_app_handle: &AppHandle,
     ) {
-        let worker_state = Arc::clone(accept_state);
         let worker_app_handle = accept_app_handle.clone();
         let spawned = thread::Builder::new()
             .name("gamelib-single-instance-conn".to_string())
-            .spawn(move || {
-                handle_windows_single_instance_connection(handle, &worker_state, &worker_app_handle)
-            });
+            .spawn(move || handle_windows_single_instance_connection(handle, &worker_app_handle));
         if let Err(e) = spawned {
             shell_eprintln!(
                 "[shell] WARN: could not spawn a single-instance connection worker ({e}) -- dropping this one connection; the accept loop keeps listening (fail-open, T-34.5-G6-24)"
@@ -690,7 +677,6 @@ pub(crate) fn run_windows_single_instance_accept_loop(
     // reassignment and a listening instance is never left absent.
     fn handle_windows_single_instance_connection(
         handle: std::os::windows::io::OwnedHandle,
-        accept_state: &Arc<SidecarState>,
         accept_app_handle: &AppHandle,
     ) {
         let file = std::fs::File::from(handle);
@@ -755,19 +741,7 @@ pub(crate) fn run_windows_single_instance_accept_loop(
         // pipe is a trust boundary even inside an owner-only DACL.
         match protocol_url_arg(&[trimmed.to_string()]) {
             Some(url) => {
-                match accept_state.invoke("handleProtocolUrl".to_string(), vec![Value::String(url)])
-                {
-                    Ok(_) => {
-                        shell_eprintln!(
-                            "[shell] delivered single-instance deep link to sidecar: ok"
-                        )
-                    }
-                    Err(e) => {
-                        shell_eprintln!(
-                            "[shell] delivered single-instance deep link to sidecar: err={e}"
-                        )
-                    }
-                }
+                links_native::dispatch_from_app(accept_app_handle, url, "windows pipe");
             }
             None => {
                 // T-34.5-G6-25: the REASON and byte count only, never the payload.

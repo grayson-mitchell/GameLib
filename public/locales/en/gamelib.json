@@ -62,7 +62,8 @@
                 "decline": "Don't launch",
                 "defaultExecutable": "(the game's usual executable)",
                 "executable": "Executable",
-                "noArguments": "(none)"
+                "noArguments": "(none)",
+                "notFound": "Couldn't find that game in your library."
             }
         },
         "quit": {

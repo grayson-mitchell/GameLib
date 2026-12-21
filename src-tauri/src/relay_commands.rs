@@ -160,6 +160,8 @@ pub(crate) fn sidecar_send(
     // `frontendReady`. Observed only: the send goes on to the sidecar, whose own boot work needs it.
     if channel == "frontendReady" {
         downloads_dispatch::on_frontend_ready();
+        // 98.4-07: the renderer can now be pushed to, so a link's held pushes are released and a later link is not a cold one.
+        frontend_ready_native::mark_ready();
     }
     let req = SidecarRpcRequest {
         id: state.next_id(),

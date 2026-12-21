@@ -102,9 +102,8 @@ pub(crate) enum RaisePolicy {
 /// How many dialogs raised the window because GameLib had hidden it, since the process started.
 static IN_APP_DIALOG_RAISES: AtomicU64 = AtomicU64::new(0);
 
-/// How many in-app dialogs raised a window GameLib had hidden (the TS `inAppDialogRaiseCount`). The quit and boot work of the later 98
-/// plans reads it; nothing in the shell does yet.
-#[cfg_attr(not(test), allow(dead_code))]
+/// How many in-app dialogs raised a window GameLib had hidden (the TS `inAppDialogRaiseCount`). A `--no-gui` link reads it to tell
+/// whether a dialog was left on screen for the person to read (98.4-07).
 pub(crate) fn raise_count() -> u64 {
     IN_APP_DIALOG_RAISES.load(Ordering::SeqCst)
 }
