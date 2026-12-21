@@ -806,6 +806,7 @@ describe('initStateSubscriptions', () => {
       })
       ;(window as unknown as { api: unknown }).api = api
       init.initStateSubscriptions()
+      markDialogListenerRegistered()
       await init.runPostMountBoot()
       await init.runPostMountBoot()
       expect(order.filter((o) => o === 'frontendReady')).toHaveLength(1)
@@ -821,6 +822,7 @@ describe('initStateSubscriptions', () => {
       })
       ;(window as unknown as { api: unknown }).api = api
       init.initStateSubscriptions()
+      markDialogListenerRegistered()
       init.bootSequenceEffect()
       init.bootSequenceEffect()
       await new Promise((r) => setTimeout(r, 20))
@@ -897,6 +899,7 @@ describe('initStateSubscriptions', () => {
       expect(i18next.isInitialized).toBeFalsy()
 
       init.initStateSubscriptions()
+      markDialogListenerRegistered()
       init.runWhenI18nextInitialized(() => ready.push('ran'))
       init.bootSequenceEffectWhenI18nReady()
       expect(useSettingsState.getState().language).toBe('en')
