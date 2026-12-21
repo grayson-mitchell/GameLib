@@ -70,3 +70,12 @@ Case (a) is no longer a dialog: when Steam takes the launch over, GameLib turns 
 itself and shows a notice with Undo. Case (b)'s dialog (the offer to play) now brings GameLib to the front when it
 appears. D-09 (the Turn off variant that only closed) is superseded and its dialog kind is gone. The live check is UAT
 items 3 and 4 of `90.5-UAT.md`.
+
+## Amended 2026-12-21 (G-90.5-5, 90.5-20)
+
+Case (b) no longer reads "nothing came back" as a failed launch on its own. When Steam attached to the process
+GameLib started (Steam's game log, a tracked-process line with no launch command naming that pid), the launch worked
+and no offer is made; an exit before any attach, or an attach of another process, still offers. The pid and exit code
+are logged at exit. Known limit, which stays: a game that never talks to the Steam API and is quit inside 15 s still
+gets the offer, and the two at-once paths (no follow host, a follow that does not start) offer without reading Steam's
+log. The live check is UAT item 5 of `90.5-UAT.md`.
