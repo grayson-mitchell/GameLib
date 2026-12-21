@@ -1,0 +1,159 @@
+//! Holds the `golden/quit` family to its floor (98.4-01); 98.4-03 adds the replay.
+//!
+//! The goldens were recorded from the real TypeScript `createQuitHandler` (`src/backend/testUtils/quitOracle/`, deleted with
+//! `quitHandler.ts` in 98.4-06): a case holds the facts the run read (`input`: the lock flag, each read's reply or
+//! rejection, the running-game list, the title lookups, the scripted dialog answer), every call the run made in order
+//! (`effects`: each `t` call as key, default and params, the dialog as passed, then the teardown calls) and how it settled.
+//! Texts are recorded as keys, never catalogue wording. This file loads the family and refuses a shrunken one: the case count is held
+//! by `QUIT_CASE_FLOOR` here as well as by `MANIFEST.json`, so a family cannot shrink by editing one file, and each
+//! group of cases has its own floor so one behaviour cannot be deleted while the total stays up.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+/// The fewest cases the family may hold, so deleting goldens (or lowering the JSON alone) cannot turn the replay vacuous.
+const QUIT_CASE_FLOOR: usize = 62;
+
+/// The fewest cases each group of the family holds, by case-name prefix.
+const GROUP_FLOORS: [(&str, usize); 10] = [
+    ("games-", 25),
+    ("yes-", 5),
+    ("hosting-", 4),
+    ("game-read-", 3),
+    ("queue-", 2),
+    ("download-only-", 3),
+    ("game-only-", 3),
+    ("bridge-hosting-only-", 3),
+    ("lock-file-", 5),
+    ("everything-running-", 3),
+];
+
+fn family_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden/quit")
+}
+
+fn read_json(path: &Path) -> Value {
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// Every case of the family in `dir`: its name and its golden, sorted by name.
+fn goldens(dir: &Path) -> Vec<(String, Value)> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name != "MANIFEST.json" && name != "deltas.json")
+        .map(|name| name.strip_suffix(".json").unwrap().to_string())
+        .collect();
+    names.sort();
+    names
+        .into_iter()
+        .map(|name| {
+            let golden = read_json(&dir.join(format!("{name}.json")));
+            (name, golden)
+        })
+        .collect()
+}
+
+/// Why the family in `dir` is below its floors, or `Ok` when it holds them.
+fn check_family(dir: &Path) -> Result<(), String> {
+    let cases = goldens(dir);
+    let manifest = read_json(&dir.join("MANIFEST.json"));
+    if cases.len() < QUIT_CASE_FLOOR {
+        return Err(format!(
+            "{} cases, below the floor of {QUIT_CASE_FLOOR}",
+            cases.len()
+        ));
+    }
+    let count = manifest["count"].as_u64().unwrap() as usize;
+    if count != cases.len() {
+        return Err(format!(
+            "MANIFEST count {count} but {} cases on disk",
+            cases.len()
+        ));
+    }
+    let floor = manifest["floor"].as_u64().unwrap() as usize;
+    if floor < QUIT_CASE_FLOOR {
+        return Err(format!("MANIFEST floor {floor} below {QUIT_CASE_FLOOR}"));
+    }
+    for (prefix, group_floor) in GROUP_FLOORS {
+        let held = cases
+            .iter()
+            .filter(|(name, _)| name.starts_with(prefix))
+            .count();
+        if held < group_floor {
+            return Err(format!("{prefix}: {held} cases, below {group_floor}"));
+        }
+    }
+    for (name, golden) in &cases {
+        if golden["case"] != name.as_str() {
+            return Err(format!("{name}: the file names another case"));
+        }
+        for member in ["input", "effects", "settle"] {
+            if golden.get(member).is_none() {
+                return Err(format!("{name}: no `{member}`"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A copy of the family under a fresh temp directory, for the planted-shrink tests.
+fn copy_family(tag: &str) -> PathBuf {
+    let copy = std::env::temp_dir().join(format!(
+        "gamelib-app-golden-quit-{}-{tag}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&copy);
+    fs::create_dir_all(&copy).unwrap();
+    for entry in fs::read_dir(family_dir()).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(entry.path(), copy.join(entry.file_name())).unwrap();
+    }
+    copy
+}
+
+#[test]
+fn the_family_holds_its_floor_of_cases() {
+    check_family(&family_dir()).unwrap();
+}
+
+#[test]
+fn a_planted_family_with_one_case_removed_fails() {
+    let copy = copy_family("removed");
+    fs::remove_file(copy.join("nothing-running.json")).unwrap();
+    let error = check_family(&copy).unwrap_err();
+    assert!(error.contains("below the floor"), "{error}");
+    fs::remove_dir_all(&copy).unwrap();
+}
+
+#[test]
+fn a_planted_shrink_with_the_manifest_lowered_to_match_fails() {
+    let copy = copy_family("lowered");
+    fs::remove_file(copy.join("nothing-running.json")).unwrap();
+    let count = QUIT_CASE_FLOOR - 1;
+    fs::write(
+        copy.join("MANIFEST.json"),
+        format!("{{ \"count\": {count}, \"floor\": {count} }}\n"),
+    )
+    .unwrap();
+    let error = check_family(&copy).unwrap_err();
+    assert!(error.contains("below the floor"), "{error}");
+    fs::remove_dir_all(&copy).unwrap();
+}
+
+#[test]
+fn a_planted_group_shrink_fails() {
+    let copy = copy_family("group");
+    // Swap one `games-` case for a case of another name: the total holds, the group does not.
+    let from = copy.join("games-several.json");
+    let to = copy.join("zz-extra.json");
+    let mut golden = read_json(&from);
+    golden["case"] = Value::String("zz-extra".to_string());
+    fs::remove_file(&from).unwrap();
+    fs::write(&to, golden.to_string()).unwrap();
+    let error = check_family(&copy).unwrap_err();
+    assert!(error.contains("games-"), "{error}");
+    fs::remove_dir_all(&copy).unwrap();
+}

@@ -1,0 +1,66 @@
+{
+  "case": "hosting-read-throws-before-a-promise-asks",
+  "input": {
+    "locked": false,
+    "answer": "no",
+    "hosting": {
+      "throws": "hosting:sync"
+    }
+  },
+  "effects": [
+    {
+      "call": "isLocked",
+      "reply": false
+    },
+    {
+      "call": "isBridgeHosting",
+      "throws": "hosting:sync"
+    },
+    {
+      "call": "isRunning",
+      "reply": false
+    },
+    {
+      "call": "isGameRunning",
+      "reply": false
+    },
+    {
+      "call": "t",
+      "key": "box.no",
+      "default": "No",
+      "params": null
+    },
+    {
+      "call": "t",
+      "key": "box.yes",
+      "default": "Yes",
+      "params": null
+    },
+    {
+      "call": "t",
+      "key": "box.quit.bridgeHosting",
+      "default": "A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?",
+      "params": null
+    },
+    {
+      "call": "t",
+      "key": "box.quit.title",
+      "default": "Exit",
+      "params": null
+    },
+    {
+      "call": "showMessageBox",
+      "options": {
+        "buttons": [
+          "[[t box.no | No | null]]",
+          "[[t box.yes | Yes | null]]"
+        ],
+        "cancelId": 0,
+        "message": "[[t box.quit.bridgeHosting | A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway? | null]]",
+        "title": "[[t box.quit.title | Exit | null]]"
+      },
+      "response": 0
+    }
+  ],
+  "settle": "resolved"
+}

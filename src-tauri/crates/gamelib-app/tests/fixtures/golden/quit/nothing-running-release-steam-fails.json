@@ -1,0 +1,35 @@
+{
+  "case": "nothing-running-release-steam-fails",
+  "input": {
+    "locked": false,
+    "answer": "no",
+    "releaseSteam": {
+      "reject": "release failed"
+    }
+  },
+  "effects": [
+    {
+      "call": "isLocked",
+      "reply": false
+    },
+    {
+      "call": "isBridgeHosting",
+      "reply": false
+    },
+    {
+      "call": "isRunning",
+      "reply": false
+    },
+    {
+      "call": "isGameRunning",
+      "reply": false
+    },
+    {
+      "call": "releaseSteam",
+      "reject": "release failed"
+    }
+  ],
+  "settle": {
+    "rejected": "release failed"
+  }
+}
