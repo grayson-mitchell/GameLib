@@ -1232,7 +1232,7 @@ pub(crate) mod tests {
             store: "steam_store/config".to_string(),
             rev: 4,
             op,
-            origin: Origin::Sidecar { seq: 1 },
+            origin: Origin::Rust,
             value: value.map(Arc::new),
         };
         // A secret field: no renderer name may read it, so nothing is pushed.
