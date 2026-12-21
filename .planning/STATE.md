@@ -6,15 +6,15 @@ current_phase: "90.5"
 current_phase_name: Steam quirk fixes
 status: executing
 stopped_at: Phase 90.5 context gathered
-last_updated: "2026-12-20T20:26:50.089Z"
+last_updated: "2026-12-21T06:09:02.765Z"
 last_activity: 2026-12-21
-last_activity_desc: Phase 90.5 execution started
-state_head: 6fdeb9e6b8c24fa0cb9009fc7c77416173be42e1
+last_activity_desc: Phase 90.5 execution resumed (wave continue)
+state_head: e6f63ba01c8792dfcfcfd4f1497c65e04b14a021
 progress:
   total_phases: 48
   completed_phases: 32
-  total_plans: 959
-  completed_plans: 926
+  total_plans: 965
+  completed_plans: 942
   percent: 67
 ---
 
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 90.5 (Steam quirk fixes) — EXECUTING
 Plan: 1 of 13
 Status: Executing Phase 90.5
-Last activity: 2026-12-21 — Phase 90.5 execution started
+Last activity: 2026-12-21 — Phase 90.5 execution resumed (wave continue)
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 67%)
