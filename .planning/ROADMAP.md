@@ -1568,7 +1568,7 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 **Goal:** Fix the Steam behaviour quirks that the Rust ports carried over from the old TypeScript, and settle the two that need a behaviour decision. Fix each in the Rust code with its golden case re-recorded; first check it is still real, and close the ones that are not.
 **Requirements**: TBD
 **Depends on:** Phase 90
-**Plans:** 13/13 plans executed
+**Plans:** 13/16 plans executed (3 gap-closure plans outstanding)
 
 Source todos (`.planning/todos/pending/`):
 
@@ -1596,6 +1596,9 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 90.5-13-PLAN.md — D-07 close-out: the dev preview, the toast-exclusion test, the phase gate and the D-07 todo closed (after 90.5-11 and 90.5-12)
+- [ ] 90.5-14-PLAN.md — Gap closure G-90.5-1, wave 1: Launch without Steam runs the pending-adoption gate before spawning a steam-api game
+- [ ] 90.5-15-PLAN.md — Gap closure G-90.5-2, wave 1: macOS Steam-claim signal from Steam's gameprocess_log (feasibility verdict D-11, probe, follow wiring)
+- [ ] 90.5-16-PLAN.md — Gap closure G-90.5-1 and G-90.5-2, wave 2: claim scenarios through the real probe, UAT items 3 and 4, VALIDATION rows, phase gate
 
 ### Phase 91: Epic (legendary) runner
 
