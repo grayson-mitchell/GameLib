@@ -16,7 +16,9 @@
 //!   `steam_reconcile.rs`.
 //! - [`import`]: the import orchestration over ports (98.2-12); the shell adapts it in `import_native.rs`.
 //! - [`kill`]: Stop for every store over ports (98.3-09), and the Steam cascade the download queue shares.
+//! - [`links`]: the `gamelib://` link decisions over ports (98.4-03); the shell adapts it in 98.4-07.
 //! - [`mac32`]: the 32-bit macOS recovery offer over ports (98.3-11); the shell adapts it in `mac32_offers.rs`.
+//! - [`quit`]: the quit decision over ports (98.4-03): the fail-closed reads, the prompt and the teardown order.
 //! - [`move_game`]: the move orchestration over ports (98.2-18, 98.2-19): the handler and every runner's move; the shell
 //!   adapts it in `move_native.rs`.
 //! - [`refresh`]: the library refresh orchestration over a per-runner port (98.2-15); the shell adapts it in `refresh_native.rs`.
@@ -35,8 +37,10 @@ pub mod import;
 pub mod install_reconcile;
 pub mod kill;
 pub mod launch;
+pub mod links;
 pub mod mac32;
 pub mod move_game;
+pub mod quit;
 pub mod refresh;
 pub mod repair;
 pub mod steam_actions;

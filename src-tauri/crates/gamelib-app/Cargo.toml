@@ -23,6 +23,12 @@ serde_json = "1"
 # in `gamelib-info` (a Tauri-free leaf already in the workspace), not a second copy.
 gamelib-info = { path = "../gamelib-info" }
 
+# The `gamelib://` link parse (98.4-03): `url` is the WHATWG parser, the same standard as the JS `URL` the TypeScript used, so a link reads
+# the same in both; `percent-encoding` decodes an argument the second time `decodeURIComponent` did. Both are already in the lockfile
+# (shell, gamelib-info, gamelib-humble), so no new package enters the tree.
+url = "2"
+percent-encoding = "2"
+
 # The unix writability test is `access(path, W_OK)`, the question the install dialog's warning asks (98-08). `libc` is already in the
 # lockfile through the shell.
 [target.'cfg(unix)'.dependencies]

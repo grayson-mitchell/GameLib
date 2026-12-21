@@ -1,0 +1,78 @@
+{
+  "family": "links",
+  "deltas": [
+    {
+      "name": "d05-unknown-game",
+      "decision": "D-05",
+      "reason": "A link to a game that is not in the library brings GameLib forward with a message instead of only logging; under --no-gui the app exits once the message is dismissed (the existing exit rule).",
+      "cases": [
+        "no-gui-unknown-game-quits",
+        "query-runner-given-searches-only-that-runner",
+        "query-unknown-game-with-runner",
+        "query-unknown-game-without-runner"
+      ],
+      "ops": [
+        {
+          "op": "insert_after_log",
+          "contains": "Could not receive game data for",
+          "effects": [
+            {
+              "notice": {
+                "key": "gamelib:box.protocol.launch.notFound",
+                "default": "Couldn't find that game in your library."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "malformed-escape-ignored",
+      "decision": "T-98.4-06",
+      "reason": "A lone percent in an arg threw 'URI malformed' out of the handler and rejected it; the port ignores the link with a logged error and settles normally.",
+      "cases": [
+        "args-lone-percent-throws"
+      ],
+      "ops": [
+        {
+          "op": "append",
+          "effects": [
+            {
+              "log": {
+                "level": "error",
+                "prefix": "ProtocolHandler",
+                "message": "Ignoring protocol link: malformed percent escape in an arg or altExe"
+              }
+            }
+          ]
+        },
+        {
+          "op": "set_settle",
+          "settle": "resolved"
+        }
+      ]
+    },
+    {
+      "name": "steam-launch-argc-dropped",
+      "decision": "D-07",
+      "reason": "The TypeScript passed an undefined log writer to the Steam router's launch, which the recorder counted as one argument; the port's Steam launch takes only the app id.",
+      "cases": [
+        "hide-steam-gui-false",
+        "no-gui-steam-launch-done",
+        "no-gui-steam-launch-fails-quits",
+        "path-form-steam",
+        "query-form-steam",
+        "query-runner-loop-finds-steam",
+        "steam-args-and-alt-exe-are-never-passed-on",
+        "steam-launch-fails"
+      ],
+      "ops": [
+        {
+          "op": "strip_key",
+          "effect": "steamLaunch",
+          "key": "argc"
+        }
+      ]
+    }
+  ]
+}
