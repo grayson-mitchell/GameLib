@@ -8,3 +8,8 @@
 - **Verify-command false positive.** A `<verify>` that fails on any line containing `panicked` fails on a passing shell test
   run, because a native-router test prints `[shell] native send handler panicked (slice panic-test)` to stderr. Filter that
   line, or match `panicked at`.
+
+## From 98.5-05
+
+- **Release-profile warning.** `cargo build --release --bin gamelib-shell` warns `unused import: devtools::*` at
+  `src-tauri/src/login_window.rs:12`. Present in the release profile only; not one of the three secrets modules; not fixed.
