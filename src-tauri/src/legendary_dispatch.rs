@@ -1510,7 +1510,7 @@ pub(crate) mod tests {
         let engine = include_str!("engine_dispatch.rs");
         // The sink takes the Epic 32-bit verdict in process (98.3-11) and hands every other frame to the sign-in owner's tap.
         assert!(engine.contains("if !legendary_dispatch::route_verdict_frame(channel, &args) {"));
-        assert!(engine.contains("send_frame_to_sidecar(channel, args);"));
+        assert!(engine.contains("observe_shell_frame(channel, args);"));
         assert!(engine
             .contains("let ui = Arc::new(ShellEngineUi::for_app(app, Arc::clone(&emitter)));"));
         assert!(engine.contains(".with_ui(ui)"));

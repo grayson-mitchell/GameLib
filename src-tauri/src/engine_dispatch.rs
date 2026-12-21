@@ -7,7 +7,7 @@
 //! `ReqwestFetch` and the shell's `FrontendEmitter`. The DXVK installer is [`ShellDxvk`] (87-29, D-25 (a)):
 //! it resolves the wine context at call time and hands the request to `gamelib-wine`'s
 //! `WineDxvkInstaller`, so the engine crate never names the wine crate. The context's `ui` is the [`ShellEngineUi`] (87-18, D-02, D-10): the one shell
-//! path for a notification, an in-app dialog, a main-window raise and a frame for the sidecar, so every
+//! path for a notification, an in-app dialog, a main-window raise and a sign-in frame for its owner, so every
 //! Rust slice that needs one (the wine manager first, 87-20) reaches it through `ctx.ui`. Building the
 //! context spawns nothing, connects to nothing and waits for nothing: the HTTP client is built on
 //! first use. Until [`install`] has run, an op answers `<op>:not-ready` (see `wine_dispatch`).
@@ -79,11 +79,11 @@ fn user_home() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// One way the shell reaches the operator or the sidecar, as a plain function so a test can record
+/// One way the shell reaches the operator or takes an op's frame, as a plain function so a test can record
 /// what the [`ShellEngineUi`] did without an `AppHandle`.
 type NotifySink = Box<dyn Fn(&str, &str) + Send + Sync>;
 type RaiseSink = Box<dyn Fn() + Send + Sync>;
-type SidecarSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
+type FrameSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
 
 /// The shell's [`EngineUi`] (D-02, D-10): what an engine op says to the operator.
 ///
@@ -96,18 +96,18 @@ type SidecarSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
 ///   Raising a hidden window for the dialog is the caller's (`raise_main_window`), not this method's.
 /// - `raise_main_window` is `app_lifecycle::rpc_main_window_raise`, the function the
 ///   `RUST_MAIN_WINDOW_RAISE` arm calls.
-/// - `send_to_sidecar` frames are observed by the sign-in owner or dropped ([`send_frame_to_sidecar`]).
+/// - `send_to_sidecar` frames are observed by the sign-in owner or dropped ([`observe_shell_frame`]).
 ///
 /// Nothing here logs a title, a body or an argument (a title can carry a game name and a body a path).
 pub(crate) struct ShellEngineUi {
     emitter: Arc<dyn FrontendEmitter>,
     notify: NotifySink,
     raise: RaiseSink,
-    sidecar: SidecarSink,
+    frames: FrameSink,
 }
 
 impl ShellEngineUi {
-    /// The production sinks over the app handle and the sidecar's state.
+    /// The production sinks over the app handle.
     pub(crate) fn for_app(app: &AppHandle, emitter: Arc<dyn FrontendEmitter>) -> ShellEngineUi {
         let notify_app = app.clone();
         let raise_app = app.clone();
@@ -124,9 +124,9 @@ impl ShellEngineUi {
                 let _ = app_lifecycle::rpc_main_window_raise(&raise_app);
             }),
             // 98.3-11: the Epic 32-bit verdict is taken in process; every other frame is observed by the sign-in owner or dropped.
-            sidecar: Box::new(|channel, args| {
+            frames: Box::new(|channel, args| {
                 if !legendary_dispatch::route_verdict_frame(channel, &args) {
-                    send_frame_to_sidecar(channel, args);
+                    observe_shell_frame(channel, args);
                 }
             }),
         }
@@ -138,13 +138,13 @@ impl ShellEngineUi {
         emitter: Arc<dyn FrontendEmitter>,
         notify: NotifySink,
         raise: RaiseSink,
-        sidecar: SidecarSink,
+        frames: FrameSink,
     ) -> ShellEngineUi {
         ShellEngineUi {
             emitter,
             notify,
             raise,
-            sidecar,
+            frames,
         }
     }
 
@@ -186,14 +186,14 @@ impl EngineUi for ShellEngineUi {
     }
 
     fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
-        (self.sidecar)(channel, args);
+        (self.frames)(channel, args);
     }
 }
 
-/// The frame seam every sign-in and engine `send` frame passes. The sign-in owner's tap observes it
-/// (92.3-08): it consumes the sign-in frames it owns. Nothing else receives a frame (98.5-01), so
-/// whatever the owner does not take is dropped.
-pub(crate) fn send_frame_to_sidecar(channel: &str, args: Vec<Value>) {
+/// The shell's one frame seam: the sign-in frames (`gogSignInChanged`, `nileSignInChanged`,
+/// `steamSignInChanged`, `humbleSignInChanged`) reach their owner's tap (92.3-08). A frame on any
+/// other channel has no reader and is dropped there.
+pub(crate) fn observe_shell_frame(channel: &str, args: Vec<Value>) {
     let _ = signin_dispatch::observe_frame(channel, &args);
 }
 
@@ -1222,7 +1222,7 @@ mod tests {
                 serde_json::json!("engine:1"),
             ]
         );
-        // The dialog is a frame for the renderer: nothing was notified, raised or sent to the sidecar.
+        // The dialog is a frame for the renderer: nothing was notified, raised or sent on as a frame.
         assert!(seen.lock().unwrap().is_empty());
     }
 

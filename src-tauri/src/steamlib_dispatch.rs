@@ -58,21 +58,16 @@ impl OwnerHost for ShellSteamLibHost {
     }
 
     fn send_frame(&self, channel: &str, args: Vec<Value>) {
-        // 90.2-25: the adoption reading is handled in process by the steamlaunch slice
-        // (`adoption::on_adoption_state`); the sidecar's `steamAdoptionState` listener is gone, so it is never sent
-        // there. Every other frame is observed by the sign-in owner or dropped: the renderer learns of the library
-        // through the store pushes and the boot pull (89-15).
+        // 90.2-25: the adoption reading is handled in process by the steamlaunch slice (`adoption::on_adoption_state`), and a 32-bit
+        // verdict is offered the Windows version here (98.3-11). No other frame has a reader, so it is dropped: the renderer learns of
+        // the library through the store pushes and the boot pull (89-15).
         if channel == gamelib_steamlib::sink::ADOPTION_STATE_FRAME {
             for payload in &args {
                 steamlaunch_dispatch::on_steamlaunch_adoption_event(payload);
             }
-            return;
+        } else if channel == gamelib_steamlib::mac_arch::MAC_ARCH_VERDICT_FRAME {
+            offer_32_bit(&args, mac32_offers::offer);
         }
-        // 98.3-11: a 32-bit verdict is offered the Windows version in this process; the sidecar never sees the frame.
-        if channel == gamelib_steamlib::mac_arch::MAC_ARCH_VERDICT_FRAME {
-            return offer_32_bit(&args, mac32_offers::offer);
-        }
-        engine_dispatch::send_frame_to_sidecar(channel, args);
     }
 
     fn report_known_fix(&self, report: KnownFixReport) {

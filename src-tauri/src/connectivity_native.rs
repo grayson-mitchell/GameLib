@@ -3,8 +3,7 @@
 //!
 //! The decisions are `gamelib_app::connectivity::Monitor` (pure, pinned to goldens recorded from the TypeScript monitor). This file is
 //! the courier the sidecar's `online_monitor.ts` used to be: it feeds the machine its events, runs every effect it asks for, and pushes
-//! each change to the renderer. The `connectivityMirror` frame it also raises has no reader since 98.5-01: it is observed by the
-//! sign-in owner's tap and dropped.
+//! each change to the renderer.
 //!
 //! **Rust shutdown contract.** Each probe round is one task holding a `gamelib_core::shutdown::global()` `Registrant` for exactly as long
 //! as it is in flight; every task (round, countdown tick) watches `global().token()`, so exit never waits on a probe. Each request is
@@ -43,9 +42,8 @@ const TIMEOUT_REASON: &str = "ECONNABORTED";
 /// What a request that failed before any answer reports: a fixed word, never the transport's own text (which carries the URL).
 const REQUEST_FAILED_REASON: &str = "request-failed";
 
-/// The channel the renderer receives each change on, and the sidecar's mirror frame that carries the same payload.
+/// The channel the renderer receives each change on.
 const RENDERER_CHANNEL: &str = "connectivity-changed";
-const MIRROR_FRAME: &str = "connectivityMirror";
 
 /// One request of a probe round: the HTTP status it answered, or the reason word it failed with.
 pub(crate) type ProbeFuture = Pin<Box<dyn Future<Output = Result<u16, String>> + Send>>;
@@ -69,8 +67,6 @@ const WATCH_REASON: &str = "periodic watch";
 pub(crate) trait Sinks: Send + Sync + 'static {
     /// One push to the renderer.
     fn emit_renderer(&self, channel: &str, args: Vec<Value>);
-    /// One one-way frame: observed by the sign-in owner or dropped.
-    fn send_sidecar(&self, channel: &str, args: Vec<Value>);
     /// The status moved: the sign-in owner, the engine's online flag and its download-queue and GOG edges.
     fn status_changed(&self, status: ConnectivityStatus);
     /// One log line, under the `Connection` prefix.
@@ -296,9 +292,7 @@ impl ConnectivityOwner {
             Effect::Publish(push) => {
                 // A push is plain data; a serialisation failure cannot happen for these fields and would only drop the push.
                 if let Ok(value) = serde_json::to_value(&push) {
-                    self.sinks
-                        .emit_renderer(RENDERER_CHANNEL, vec![value.clone()]);
-                    self.sinks.send_sidecar(MIRROR_FRAME, vec![value]);
+                    self.sinks.emit_renderer(RENDERER_CHANNEL, vec![value]);
                 }
             }
             Effect::StartRound { round } => {
@@ -530,7 +524,7 @@ impl EngineEdge {
     }
 }
 
-/// The production sinks: the renderer through the shell's emitter, the sidecar through its frame writer, and the in-process listeners.
+/// The production sinks: the renderer through the shell's emitter, and the in-process listeners.
 struct ShellSinks {
     emitter: Arc<dyn gamelib_core::emitter::FrontendEmitter>,
     edge: EngineEdge,
@@ -539,10 +533,6 @@ struct ShellSinks {
 impl Sinks for ShellSinks {
     fn emit_renderer(&self, channel: &str, args: Vec<Value>) {
         self.emitter.emit(channel, args);
-    }
-
-    fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
-        crate::engine_dispatch::send_frame_to_sidecar(channel, args);
     }
 
     fn status_changed(&self, status: ConnectivityStatus) {
@@ -735,7 +725,6 @@ mod tests {
     #[derive(Debug, Clone, PartialEq)]
     enum Out {
         Renderer(String, Vec<Value>),
-        Sidecar(String, Vec<Value>),
         Changed(ConnectivityStatus),
         Log(String),
     }
@@ -787,12 +776,6 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(Out::Renderer(channel.to_string(), args));
-        }
-        fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
-            self.out
-                .lock()
-                .unwrap()
-                .push(Out::Sidecar(channel.to_string(), args));
         }
         fn status_changed(&self, status: ConnectivityStatus) {
             self.out.lock().unwrap().push(Out::Changed(status));
@@ -859,20 +842,6 @@ mod tests {
             rig.rec.changes(),
             vec![ConnectivityStatus::CheckOnline, ConnectivityStatus::Online]
         );
-        // The sidecar's mirror frame carries the very payload the renderer got, on the same two pushes.
-        let frames: Vec<Value> = rig
-            .rec
-            .all()
-            .into_iter()
-            .filter_map(|o| match o {
-                Out::Sidecar(channel, mut args) => {
-                    assert_eq!(channel, "connectivityMirror");
-                    args.pop()
-                }
-                _ => None,
-            })
-            .collect();
-        assert_eq!(frames, pushes);
         // The answer is logged with the TypeScript's wording; a status of any HTTP code counts.
         assert!(rig
             .rec

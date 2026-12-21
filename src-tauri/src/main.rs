@@ -1635,7 +1635,7 @@ fn run_setup(
         // Building it reads nothing and spawns nothing; a sideload channel before this answers not ready.
         sideload_dispatch::install(app.handle());
         // Phase 92.3 (92.3-08, D-22): the sign-in owner, built complete and switched OFF. It holds the five probe sources, the real flag
-        // store and the outcome map, and the frame tap in `send_frame_to_sidecar` sees every sign-in frame, but until 92.3-14 switches
+        // store and the outcome map, and the frame tap in `observe_shell_frame` sees every sign-in frame, but until 92.3-14 switches
         // ownership from the TypeScript in one commit the tap forwards everything unchanged and no pass starts. Building it reads
         // nothing, spawns nothing and waits on nothing.
         signin_dispatch::install(app.handle());

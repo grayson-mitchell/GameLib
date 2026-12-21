@@ -813,7 +813,7 @@ mod tests {
         assert_eq!(failing, json!("invalid"));
     }
 
-    /// What the crate sends the sidecar, through the sign-in owner's tap exactly as `engine_dispatch::send_frame_to_sidecar` does: a frame
+    /// What the crate's frames meet in the shell, the sign-in owner's tap exactly as `engine_dispatch::observe_shell_frame` does: a frame
     /// the owner consumes goes no further, the rest is recorded as forwarded.
     struct TapUi {
         tap: Arc<ActiveTap>,
