@@ -13,7 +13,6 @@ import { BACKEND_FILES_FLOOR } from '../../testUtils/portSliceGate'
 import { stripSourceComments } from '../../testUtils/stripSourceComments'
 
 const REGISTRATIONS = [
-  'registerWineReleasesListener',
   // 98.4-06: `registerProcessShortcut` is deleted with the `processShortcut` channel (the renderer serves the keys).
   'registerStoreWriteHandlers',
   // 92.3 WR-14: the Rust-frame listeners Phase 92.3 added (less the progress and awaiting-user ones, deleted in 93-22). A second call

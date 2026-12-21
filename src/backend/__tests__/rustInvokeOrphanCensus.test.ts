@@ -125,6 +125,20 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_HUMBLE_LOGIN_CLEAR_STORAGE'
     ]
   ),
+  // 98.4-11 (2026-12-21): the four wires whose one sender was a TypeScript boot step or its shim. The boot's `releasesInfoReady` listener
+  // (the anticheat status and download) and the wine releases listener (`wineReleasesInfoReady`) and the boot's user reconcile (the Epic
+  // signed-in check) are the shell's boot job now (`boot_native.rs`, in process), so no TypeScript sends them; the arms and their schemas
+  // stay until 98.4-12 retires the wires on both sides.
+  ...owned(
+    '98.4',
+    'its one sender was a TypeScript boot step, deleted at 98.4-11 (the shell runs the job in process): 98.4-12 retires the wire',
+    [
+      'RUST_INFO_ANTICHEAT_STATUS',
+      'RUST_INFO_ANTICHEAT_DOWNLOAD',
+      'RUST_WINE_RELEASES_INFO_READY',
+      'RUST_LEGENDARY_IS_LOGGED_IN'
+    ]
+  ),
   // 98.3-12 (2026-12-21): the poll ops that had no sender before Phase 98 either, unseen until `steamPollTypes.ts`
   // stopped counting as a caller.
   ...owned(

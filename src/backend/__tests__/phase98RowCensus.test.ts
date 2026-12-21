@@ -78,7 +78,8 @@ describe('phase 98 row census (98-13, SC3)', () => {
     // measured 93.
     // 98.4-09 (2026-12-21): 93 -> 92, the `announceReadoptedGames` row left the launch schedule with `launchrust/funnel.ts`; measured 92.
     // 98.4-10 (2026-12-21): 92 -> 87, the five login-window seam rows left the humble-shortcuts schedule; measured 87.
-    expect(total).toBeGreaterThanOrEqual(87)
+    // 98.4-11 (2026-12-21): 87 -> 83, the `anticheatStatus`, `anticheatDownload`, `wineReleasesInfoReady` and `legendaryIsLoggedIn` rows left their schedules; measured 83.
+    expect(total).toBeGreaterThanOrEqual(83)
     for (const f of Object.keys(PHASE_98_FIXTURES)) {
       expect({
         f,

@@ -463,23 +463,18 @@ const IN_SCOPE_SUITES = [
  * `createAppShellState()` instances, with no path
  * module, `homedir()`, filesystem or child process.
  *
- * `wineReleasesListener.test.ts` (98.1-14, from the Phase 87 Plan 34 resolver suite) is structurally contained: it
- * drives the listener over a fake `requestRustInvoke` and an in-memory event emitter, and reaches no path module,
- * `homedir()`, filesystem or child process.
- *
  * `ipcRegistry.test.ts` (Phase 66.3 Plan 03) is structurally contained: it exercises
  * `createIpcRegistry()` instances with in-memory handlers, and reaches no path module, `homedir()`,
  * filesystem or child process.
  */
+// 98.4-11 (2026-12-21): `appFolderStep.test.ts`, `pathsBootOrder.test.ts` and `wineReleasesListener.test.ts` are deleted with the boot steps they covered.
 // 98.4-09 (2026-12-21): `appShellFlows.test.ts` and `appShellState.test.ts` are deleted with the app-shell flow module and its state.
 const STRUCTURALLY_CONTAINED_SUITES = [
-  'appFolderStep.test.ts',
   'appRootResolution.test.ts',
   'appShellImportGate.test.ts',
   'bootSourceShape.test.ts',
   'bootstrap.steamcm.test.ts',
   'bootstrap.test.ts',
-  'bootstrapUserReconcile.test.ts',
   'bootstrapWirings.test.ts',
   'configBootOrder.test.ts',
   'devSecretVault.test.ts',
@@ -515,15 +510,12 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'openPolicy.test.ts',
   'outboundHttpRegistry.test.ts',
   'outputStreamBinding.test.ts',
-  'pathsBootOrder.test.ts',
   'phase70PassthroughCensus.test.ts',
   'playtimeLockBootClear.test.ts',
   'playtimeQueueBootDrain.test.ts',
   'rendererAllowList.test.ts',
   'rendererPathGuard.test.ts',
   'resolveAppPaths.test.ts',
-  'rosettaBootWiring.test.ts',
-  'rosettaPlatformGate.test.ts',
   'registrationOncePerBoot.test.ts',
   'rustInvokeChannel.test.ts',
   'rustInvokeSchemas.test.ts',
@@ -538,8 +530,7 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'storeLayer.test.ts',
   'structuralContainment.test.ts',
   'testContainment.test.ts',
-  'wakeLock.test.ts',
-  'wineReleasesListener.test.ts'
+  'wakeLock.test.ts'
 ]
 
 describe('Block B: declared-list source gate over the in-scope suites (34.2 gap cycle 2, plan 34.2-18; two since 98.3-10)', () => {

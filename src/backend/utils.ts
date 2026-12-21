@@ -11,7 +11,6 @@ import https from 'node:https'
 // SEA sidecar binary, so it cannot be the source of the User-Agent version below.
 import pkg_json from 'backend/../../package.json'
 import { existsSync, mkdirSync } from 'graceful-fs'
-import i18next from 'i18next'
 
 import {
   logError,
@@ -24,7 +23,6 @@ import { basename, dirname, join } from 'path'
 import * as fileSize from 'filesize'
 import type { SendFrontendMessage } from './host/frontendMessage'
 import type { GlobalConfigSlice } from './config'
-import type { Dialogs } from './host/dialogs'
 import type { AppPaths } from './process/context'
 import { readdir, lstat } from 'fs/promises'
 import type { StatusUpdateDeps } from './appRuntime'
@@ -380,7 +378,6 @@ const formatEpicStoreUrl = (title: string) => {
 }
 
 const RSYNC_PROBE_TIMEOUT_MS = 5_000
-const ROSETTA_PROBE_TIMEOUT_MS = 10_000
 
 export async function moveOnWindows(
   deps: {
@@ -622,43 +619,6 @@ async function getPathDiskSize(path: string): Promise<number> {
   }
 
   return statData.size
-}
-
-export async function checkRosettaInstall(deps: {
-  runner: Pick<ProcessRunner, 'run'>
-  paths: Pick<AppPaths, 'windowIcon'>
-  dialogs: Pick<Dialogs, 'showMessageBox'>
-}) {
-  // the spawn itself fails when Rosetta is not installed
-  const result = await deps.runner
-    .run('arch', ['-x86_64', '/usr/sbin/sysctl', 'sysctl.proc_translated'], {
-      timeoutMs: ROSETTA_PROBE_TIMEOUT_MS
-    })
-    .then((r) => !r.timedOut && r.code === 0)
-    .catch(() => false)
-
-  logInfo(
-    `Rosetta is ${result ? 'available' : 'not available'} on this system.`,
-    LogPrefix.Backend
-  )
-
-  if (!result) {
-    // show a dialog saying that Heroic wont run without rosetta and add information on how to install it
-    await deps.dialogs.showMessageBox({
-      title: i18next.t('box.warning.rosetta.title', 'Rosetta not found'),
-      message: i18next.t(
-        'box.warning.rosetta.message',
-        'GameLib requires Rosetta to run correctly on macOS with Apple Silicon chips. Please install it from the macOS terminal using the following command: "softwareupdate --install-rosetta" and restart GameLib. '
-      ),
-      buttons: ['OK'],
-      icon: deps.paths.windowIcon
-    })
-
-    logInfo(
-      'Rosetta is not available, install it with: softwareupdate --install-rosetta from the terminal',
-      LogPrefix.Backend
-    )
-  }
 }
 
 function sendGameStatusUpdate(deps: StatusUpdateDeps, payload: GameStatus) {

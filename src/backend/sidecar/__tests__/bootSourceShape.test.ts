@@ -60,8 +60,6 @@ describe('bootstrap.ts source shape (D-08)', () => {
       // is bound. The orphaned-token cleanup is Rust's now.
       'secret-stores',
       'online-monitor',
-      // Runs after the RPC server and transport are bound, before READY.
-      'rosetta',
       // 92.3-14: the shell's sign-in owner starts the probe pass; no boot step does (`sign-in-probe` is gone).
       // 98.4-08: `startup-protocol-url` is deleted (every link is Rust's), so READY is the last step.
       'ready-sentinel'

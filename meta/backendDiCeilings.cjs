@@ -177,7 +177,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // `gogrust/saveShims.ts` and `legendaryrust/libraryShims.ts` are deleted; measured 148.
 // 98.4-09 (2026-12-21): 148 -> 144, `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `testShellState.ts` are deleted; measured 144.
 // 144 -> 139 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam, its install and the user agent helper are deleted; measured 139.
-const DEFAULT_MIN_BACKEND_FILES = 139
+// 139 -> 134 at 98.4-11 (2026-12-21): `utils/releases.ts`, `sidecar/wineReleasesListener.ts`, `sidecar/appFolderStep.ts`, `enginewine/wineManager.ts` and `legendaryrust/auth.ts` are deleted; measured 134.
+const DEFAULT_MIN_BACKEND_FILES = 134
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

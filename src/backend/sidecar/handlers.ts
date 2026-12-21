@@ -49,7 +49,6 @@
 import type { LogSink } from '../process/types'
 import type { BootServices } from '../services/types'
 
-import { registerWineReleasesListener } from './wineReleasesListener'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
 import { registerRunnerOutputListener } from 'backend/launchrust/runner'
 import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/mirror/LegendaryLibraryMirror'
@@ -89,13 +88,9 @@ export function registerHandlers(deps: {
   // registers none of them.
   // The runner auth channels (`login`, `logoutLegendary`, `authAmazon`, `getAmazonUserInfo`, `logoutAmazon` and the GOG pair before them) are
   // native channels of the Rust shell (92.3-15 retired the last of them with `runnerAuthFlowRegistration.ts`): nothing registers them here.
-  // Phase 87 (D-23): the wine releases listener, all that is left of the engine and wine resolvers. The DXVK toggles
-  // and the Winetricks channels are native since 98.1-12, the engine state and the run-command channels since 98.1-13,
-  // the Wine tool buttons since 98.1-14.
-  registerWineReleasesListener({
-    appRuntime: deps.services.appRuntime,
-    requestRustInvoke: deps.services.host.requestRustInvoke
-  })
+  // Phase 87 (D-23): the engine and wine resolvers are gone. The DXVK toggles and the Winetricks channels are native since 98.1-12,
+  // the engine state and the run-command channels since 98.1-13, the Wine tool buttons since 98.1-14, and the releases check that
+  // followed the boot's release fetch is the shell's boot job since 98.4-11 (`boot_native.rs`).
   // Phase 89 (89-15, D-01): Rust's Steam library owner tells the read-only mirror what changed. Read per frame, because
   // the library state is built at boot after the handlers are registered.
   registerSteamLibraryMirror(

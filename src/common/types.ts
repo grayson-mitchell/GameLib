@@ -1221,25 +1221,3 @@ export interface SGDBGame {
   id: number
   name: string
 }
-
-export type ReleasesInfo = Record<
-  | 'ge-proton'
-  | 'wine-ge'
-  | 'game-porting-toolkit'
-  | 'proton-cachyos'
-  | 'wine-staging'
-  | 'wine-crossover'
-  | 'dxvk'
-  | 'dxvk-mac'
-  | 'dxmt'
-  | 'vkd3d',
-  {
-    tag: string
-    published_at: string
-  }
-> & {
-  anticheatFiles: {
-    shaMac: string
-    shaLinux: string
-  }
-}

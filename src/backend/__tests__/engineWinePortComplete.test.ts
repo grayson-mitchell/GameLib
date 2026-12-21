@@ -705,7 +705,6 @@ const rowsOf = (
 ): Survivor[] => names.map((name) => ({ file, name, shape }))
 
 const EXPECTED_SURVIVORS: readonly Survivor[] = [
-  ...rowsOf(`${ENGINEWINE}/wineManager.ts`, 'shim', ['wineReleasesInfoReady']),
   ...rowsOf('src/backend/utils/compatibility_layers.ts', 'twin', [
     'getDefaultWineBinary'
   ]),
@@ -850,13 +849,14 @@ describe('engineWineSurvivors', () => {
   // 98.3-13 (2026-12-21): 21 -> 15 rows (the bottle preparation, the two engine decisions, the pinned-engine cancel and
   // fallback download shims and the `pinById` twin go with the TS bridge install route).
   // 98.3-16 (2026-12-21): 15 -> 14 rows (the `removeBridgeBottle` shim goes with `enginewine/bottles.ts`).
-  it('the table holds 14 rows, none of them naming a wiring helper (anti-vacuity)', () => {
+  // 98.4-11 (2026-12-21): 14 -> 13 rows (the `wineReleasesInfoReady` shim goes with `enginewine/wineManager.ts`).
+  it('the table holds 13 rows, none of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      14
+      13
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(14)
+    expect(EXPECTED_SURVIVORS).toHaveLength(13)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual([])
@@ -938,9 +938,10 @@ describe('engineWineSurvivors', () => {
       // 98.3-10: 7 -> 6 (`enginewine/launch.ts` is deleted; measured 6).
       // 98.3-13: 6 -> 4 (`enginewine/fallback.ts` and `enginewine/runTool.ts` are deleted; measured 4).
       // 98.3-16: 4 -> 3 (`enginewine/bottles.ts` is deleted; measured 3).
+      // 98.4-11: 3 -> 2 (`enginewine/wineManager.ts` is deleted; measured 2).
       'engineWineSurvivors files naming a channel constant',
       naming.length,
-      3
+      2
     )
     expect(
       unscheduledChannelFiles(
@@ -973,9 +974,10 @@ describe('engineWineSurvivors', () => {
       // 98.3-10: 10 -> 8 calls (`killBottleWineServerWith` and `getLaunchSettings`; measured 8).
       // 98.3-13: 8 -> 3 calls (the bottle preparation, the two decisions, the cancel and the fallback download; measured 3).
       // 98.3-16: 3 -> 2 calls (the bridge bottle removal shim; measured 2).
+      // 98.4-11: 2 -> 1 call (the wine releases shim `wineManager.ts` is deleted with the releases listener; measured 1).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      2
+      1
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)
@@ -1011,7 +1013,7 @@ describe('engineWineSurvivors', () => {
     it('self-test: a changed shape, a changed wiring helper and a duplicated row each fail', () => {
       const first = base[0]!
       const shapeChanged = compareSurvivors(EXPECTED_SURVIVORS, [
-        { ...first, shape: 'twin' },
+        { ...first, shape: first.shape === 'twin' ? 'shim' : 'twin' },
         ...base.slice(1)
       ])
       expect(shapeChanged.missing).toHaveLength(1)
@@ -1031,7 +1033,7 @@ describe('engineWineSurvivors', () => {
     it('self-test: a planted file naming a channel constant outside the table and the channel list is caught', () => {
       const files = [
         planted(
-          'src/backend/enginewine/wineManager.ts',
+          'src/backend/enginewine/twin.ts',
           'requestRustInvoke(RUST_WINE_RUNTIME_DOWNLOAD)'
         ),
         planted(

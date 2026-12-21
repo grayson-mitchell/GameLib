@@ -2,13 +2,8 @@
  * Proves REQ-34.2-07 gap #2 / code-review CR-02 is actually closed (Phase 34.2 Plan 09,
  * Task 3) and pins the contract of the two mitigations Tasks 1/2 landed:
  *
- * Group 1 drives the REAL, unmocked `bootstrap.ts` `releasesInfoReady` listener with a
- * REJECTED `info_anticheat_status` frame (Phase 86, 86-13: the crate rejects when the local data
- * file is unreadable -- the T-34.2-38 fault, an `EACCES`/is-a-directory fault on
- * `<appFolder>/areweanticheatyet.json`) and proves the
- * sidecar survives: no `unhandledRejection` fires, a warning is logged, and the listener still
- * ran. This is the RED case this whole plan exists to fix -- see the `RED-PROOF` comment on
- * the first test in that group for exactly which line makes it fail if reverted.
+ * Group 1 (a rejected `info_anticheat_status` frame cannot kill the sidecar) was deleted at 98.4-11 with the boot's `releasesInfoReady`
+ * listener, which is the shell's boot job now.
  *
  * Group 2 unit-tests `installUnhandledRejectionGuard` in isolation against a fake
  * `EventEmitter` (never the real jest worker `process`): idempotency, that it logs without
@@ -161,100 +156,16 @@ jest.mock('backend/config', () => {
 // specifier mid-evaluation. `jest.spyOn` below wraps the REAL, already-fully-loaded module object in
 // place instead of re-triggering module resolution, so the require path is never disturbed.
 
-/** Waits a few microtask/macrotask turns for fire-and-forget async work to progress (mirrors
- * bootstrapWirings.test.ts's own `flush`). */
-async function flush(times = 6): Promise<void> {
-  for (let i = 0; i < times; i++) {
-    await new Promise((res) => setImmediate(res))
-  }
-}
-
 // Comment-stripping now delegates to the shared
 // `backend/testUtils/stripSourceComments` util (strips block comments first,
 // then the line-prefix filter), imported above as `stripComments`.
-
-/**
- * Requires the sidecar bootstrap graph fresh inside its own `jest.isolateModules()` sandbox
- * (see module docstring for why this is required, not cosmetic) and returns the handles
- * Group 1's tests need, including the `info_anticheat_*` frames the listener sent and the wrapped
- * `logWarning` spy from THIS SAME isolated registry -- the one `bootstrap.ts`'s Block A
- * listener actually calls.
- *
- * `eslint-disable @typescript-eslint/no-require-imports` throughout: `jest.isolateModules()`'s
- * callback must run synchronously, so these must be CommonJS `require()` calls, not dynamic
- * `import()` (mirrors bootstrapWirings.test.ts's own precedent).
- */
-function setupIsolatedBootstrapHarness(): {
-  appRuntime: any
-  backendEvents: any
-  anticheatFramesSent: () => Array<{ channel?: string; args?: unknown }>
-  logWarningMock: jest.SpyInstance
-} {
-  let harness!: ReturnType<typeof setupIsolatedBootstrapHarness>
-  // D-08: one boot per case through bootFresh(); the handles are read from the SAME fresh
-  // registry the boot runs in. Require order is unchanged (bootstrap before logger).
-  const sidecar = bootFresh({
-    // The shell rejects the status frame: the crate errors when the local data file is unreadable
-    // (what TS's `createMD5` did with an EACCES / is-a-directory fault).
-    rustAnswers: {
-      info_anticheat_status: () => {
-        throw new Error(
-          "EACCES: permission denied, open 'areweanticheatyet.json'"
-        )
-      }
-    },
-    // The boot's app runtime, built in the same fresh registry by `before` below: its event bus is
-    // the one the boot's Block A listener subscribes to.
-    services: {
-      get appRuntime() {
-        return harness.appRuntime
-      }
-    },
-    before: () => {
-      /* eslint-disable @typescript-eslint/no-require-imports */
-      const { createGlobalConfig } = require('backend/config')
-      ;(createGlobalConfig as jest.Mock).mockReturnValue({
-        getSettings: () => ({ language: 'en' }),
-        setSetting: jest.fn(),
-        set: jest.fn(),
-        flush: jest.fn()
-      })
-
-      const { createTestAppRuntime } = require('../../testUtils/testAppRuntime')
-      const appRuntime = createTestAppRuntime()
-      require('../bootstrap')
-      const loggerModule = require('backend/logger')
-      /* eslint-enable @typescript-eslint/no-require-imports */
-
-      // spyOn (not jest.mock) — wraps the real, already-loaded module object in place so
-      // logWarning's actual implementation still runs (observable call history) without
-      // disturbing backend/logger's own circular require graph. See the module-level comment
-      // above the `jest.mock('electron', ...)` block for why a factory-based mock breaks here.
-      const logWarningSpy = jest.spyOn(loggerModule, 'logWarning')
-
-      harness = {
-        appRuntime,
-        backendEvents: appRuntime.events,
-        anticheatFramesSent: () =>
-          sidecar.frames.filter(
-            (f) =>
-              f.kind === 'rustInvoke' &&
-              typeof f.channel === 'string' &&
-              f.channel.startsWith('info_anticheat_')
-          ) as Array<{ channel?: string; args?: unknown }>,
-        logWarningMock: logWarningSpy
-      }
-    }
-  })
-  return harness
-}
 
 /**
  * Resolves the boot's AppPaths (`resolveAppPaths`) fresh inside its own `jest.isolateModules()`
  * sandbox and returns just the three paths the containment tripwire below needs.
  *
  * Refinement (gap cycle 2, plan 34.2-18, IN-03): the tripwire previously called the full
- * `setupIsolatedBootstrapHarness()` above -- building the entire bootstrap graph (backend
+ * a full bootstrap harness -- building the entire bootstrap graph (backend
  * events, the `logWarning` spy, GlobalConfig) and leaving an
  * unrestored `jest.spyOn` -- just to read one module's constants. This narrower helper reads
  * only the path derivation, still inside `jest.isolateModules()`, without the unrelated side
@@ -526,8 +437,7 @@ describe('sidecarRejectionGuard (Phase 34.2 Plan 09 Task 3 -- REQ-34.2-07 gap #2
     mockTestHomeSuffix += 1
   })
 
-  // IN-03 (Phase 34.2 gap cycle 2): `setupIsolatedBootstrapHarness()` and
-  // `loadFreshProcessGuards()` each create a `jest.spyOn(loggerModule, 'logWarning')`
+  // IN-03 (Phase 34.2 gap cycle 2): `loadFreshProcessGuards()` creates a `jest.spyOn(loggerModule, 'logWarning')`
   // and neither restored it. Plan 34.2-18 had already narrowed
   // `loadConstantsPaths()` specifically to avoid "leaving an unrestored
   // `jest.spyOn`", so the stated rationale was only half-applied.
@@ -542,64 +452,8 @@ describe('sidecarRejectionGuard (Phase 34.2 Plan 09 Task 3 -- REQ-34.2-07 gap #2
     jest.restoreAllMocks()
   })
 
-  describe('Group 1: survival proof -- a rejected info_anticheat_status frame cannot kill the sidecar', () => {
-    // RED-PROOF: reverting the `.catch()` on the `anticheatStatus(...)` chain in
-    // `bootstrap.ts`'s Block A back to a bare `void anticheatStatus(...)` makes THIS
-    // test fail -- the local `process.on('unhandledRejection', ...)` spy below observes the
-    // rejection instead of it being caught at the call site. Verified by hand during this
-    // task's execution (recorded in the plan SUMMARY's RED spot-check note) and restored
-    // immediately afterwards.
-    it('RED-PROOF REQ-34.2-07: no unhandledRejection fires when the status frame is rejected', async () => {
-      const { backendEvents } = setupIsolatedBootstrapHarness()
-
-      const unhandledRejectionSpy = jest.fn()
-      process.on('unhandledRejection', unhandledRejectionSpy)
-      try {
-        backendEvents.emit('releasesInfoReady', {
-          anticheatFiles: { shaMac: 'mock-sha-mac', shaLinux: 'mock-sha-linux' }
-        })
-        await flush()
-
-        expect(unhandledRejectionSpy).toHaveBeenCalledTimes(0)
-      } finally {
-        process.off('unhandledRejection', unhandledRejectionSpy)
-      }
-    })
-
-    it('REQ-34.2-07/CR-02: logs a warning containing "[bootstrap] anticheatStatus failed:"', async () => {
-      const { backendEvents, logWarningMock } = setupIsolatedBootstrapHarness()
-
-      backendEvents.emit('releasesInfoReady', {
-        anticheatFiles: { shaMac: 'mock-sha-mac', shaLinux: 'mock-sha-linux' }
-      })
-      await flush()
-
-      const matched = logWarningMock.mock.calls.some(
-        ([message]) =>
-          typeof message === 'string' &&
-          message.includes('[bootstrap] anticheatStatus failed:')
-      )
-      expect(matched).toBe(true)
-    })
-
-    it('REQ-34.2-07: the listener still ran -- the status op was sent exactly once with the platform-selected hash and no download followed', async () => {
-      const { backendEvents, anticheatFramesSent } =
-        setupIsolatedBootstrapHarness()
-
-      backendEvents.emit('releasesInfoReady', {
-        anticheatFiles: { shaMac: 'mock-sha-mac', shaLinux: 'mock-sha-linux' }
-      })
-      await flush()
-
-      // isMac:false/isLinux:true (mocked above) -> Block A selects shaLinux, never shaMac.
-      expect(anticheatFramesSent()).toEqual([
-        expect.objectContaining({
-          channel: 'info_anticheat_status',
-          args: [{ latestFileHash: 'mock-sha-linux' }]
-        })
-      ])
-    })
-  })
+  // 98.4-11 (2026-12-21): Group 1 (a rejected `info_anticheat_status` frame cannot kill the sidecar) is deleted with the boot's
+  // `releasesInfoReady` listener; the data check is the shell's boot job now (`boot_native.rs`, `sidecar_absent_boot_*`).
 
   describe('Group 1b: WR-04 late-bound sink -- bootstrap.init() is what connects the guard to the logger', () => {
     // The zero-imports gate in Group 3 proves `processGuards.ts` CANNOT reach the

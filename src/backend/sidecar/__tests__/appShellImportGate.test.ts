@@ -62,7 +62,7 @@ function listTsFiles(dir: string): string[] {
 // 98.3-10 (2026-12-21): 26 -> 25, `gameDetailsFlowRegistration.ts` is deleted; measured 25.
 // 98.4-09 (2026-12-21): 25 -> 24, `appShellFlowRegistration.ts` is deleted; measured 24.
 // 98.4-10 (2026-12-21): 24 -> 21, `oauthLoginCapture.ts`, `oauthLoginFlowRegistration.ts` and `loginSeamRegistration.ts` are deleted; measured 21.
-const SIDECAR_FILES_FLOOR = 21
+const SIDECAR_FILES_FLOOR = 19 // 21 -> 19 (98.4-11, 2026-12-21: appFolderStep.ts and wineReleasesListener.ts are deleted; measured 19)
 
 describe('appShellImportGate (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-12)', () => {
   // ── Gate 1: no file directly under src/backend/sidecar/ imports the real
