@@ -302,5 +302,4 @@ types	src/frontend/types.ts	StoresFilters
 unlisted	meta/__tests__/runTs.test.ts	esbuild
 unlisted	meta/esbuildWorkerBundleShared.ts	esbuild
 unlisted	meta/runTs.cjs	esbuild
-unlisted	src/backend/__mocks__/config.ts	common
 unresolved	tsconfig.json	tslib

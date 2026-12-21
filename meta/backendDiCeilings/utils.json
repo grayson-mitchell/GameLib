@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/utils/aborthandler/__tests__/aborthandler.test.ts": 1
-  }
-}

@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/storeManagers/steam/__tests__/bottle.test.ts": 4
-  }
-}

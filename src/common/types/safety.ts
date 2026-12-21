@@ -67,14 +67,11 @@ export const REMOVAL_REASONS = [
   ...BOTTLE_REMOVAL_REASONS
 ] as const
 
-export type SafetyVerdict = (typeof SAFETY_VERDICTS)[number]
 /** @public Wire type exported ahead of its first cross-module import (the guard sites of plans 82-07 to 82-09). */
 export type SafetyTargetKind = (typeof SAFETY_TARGET_KINDS)[number]
 /** @public Wire type exported ahead of its first cross-module import (the guard sites of plans 82-07 to 82-09). */
 export type SafetyReason = (typeof SAFETY_REASONS)[number]
 export type RemovalReason = (typeof REMOVAL_REASONS)[number]
-export type SafetyOutcome = (typeof SAFETY_OUTCOMES)[number]
-
 /** @public Wire type exported ahead of its first cross-module import (the guard sites of plans 82-07 to 82-09). */
 export interface SafetyTarget {
   id: string
@@ -88,39 +85,4 @@ export interface SafetyTarget {
   trustRoot?: string | null
   /** A sideload game's own executable (absolute, or relative to the folder). */
   executable?: string | null
-}
-
-export interface SafetyKnownInstall {
-  key: string
-  path: string
-}
-
-export interface SafetyRequest {
-  targets: SafetyTarget[]
-  /** `null` means the list could not be read; the verdict is then `unknown`. */
-  knownInstalls: SafetyKnownInstall[] | null
-  /** The key of the game being removed; its own entry is not a sibling. */
-  selfKey?: string | null
-  protectedRoots: string[]
-}
-
-export interface SafetyItem {
-  id: string
-  verdict: SafetyVerdict
-  reason: RemovalReason
-  /** The other game's key, on `nested-known-install` and `inside-known-install`. */
-  otherKey?: string
-  /** The target is a symlink or junction and is removed as a link. */
-  isLink: boolean
-  /** Nothing exists at the target. */
-  absent: boolean
-}
-
-export interface SafetyReply {
-  overall: SafetyVerdict
-  items: SafetyItem[]
-}
-
-export interface SafetyRemoveReply extends SafetyReply {
-  outcome: SafetyOutcome
 }

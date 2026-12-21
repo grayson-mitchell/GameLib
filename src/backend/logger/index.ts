@@ -1,4 +1,4 @@
-import { LogPrefix, RunnerToLogPrefixMap } from './constants'
+import { LogPrefix } from './constants'
 import { LogForwarder } from './forwarder'
 import LogWriter from './targetWriter'
 
@@ -31,16 +31,19 @@ function logGeneral(
   logForwarder.logLine({ kind: 'general' }, false, level, prefix, message)
 }
 
-const logDebug = (message: unknown, options?: LogOptions): void => {
+/** @public Test-loaded by require(); see the note at the end of this file. */
+export const logDebug = (message: unknown, options?: LogOptions): void => {
   logGeneral('DEBUG', message, options)
 }
-const logInfo = (message: unknown, options?: LogOptions): void => {
+/** @public Test-loaded by require(); see the note at the end of this file. */
+export const logInfo = (message: unknown, options?: LogOptions): void => {
   logGeneral('INFO', message, options)
 }
 const logWarning = (message: unknown, options?: LogOptions): void => {
   logGeneral('WARNING', message, options)
 }
-const logError = (message: unknown, options?: LogOptions): void => {
+/** @public Test-loaded by require(); see the note at the end of this file. */
+export const logError = (message: unknown, options?: LogOptions): void => {
   logGeneral('ERROR', message, options)
 }
 
@@ -72,8 +75,10 @@ const logError = (message: unknown, options?: LogOptions): void => {
  * Deliberately NOT applied to `logDebug`/`logWarning`/`logError` above: widening the shared
  * wrappers to return a promise would add roughly 309 floating-promise warnings at the
  * statement-position call sites with no runtime change (the 34.2-26 audit).
+ *
+ * @public Test-loaded by require(); see the note at the end of this file.
  */
-const logErrorSettled = (
+export const logErrorSettled = (
   message: unknown,
   options?: LogOptions
 ): Promise<void> => {
@@ -87,8 +92,10 @@ const logErrorSettled = (
  * `meta/logSecretGate.ts` (IN-13). It shares `flush`, so a future caller would carry the same
  * coupling to the target writers' held Promise messages (IN-11, see `logErrorSettled`): up to the
  * full `LOG_FLUSH_TIMEOUT_MS` while any writer holds one that has not settled.
+ *
+ * @public Test-loaded by require(); see the note at the end of this file.
  */
-const logInfoSettled = (
+export const logInfoSettled = (
   message: unknown,
   options?: LogOptions
 ): Promise<void> => {
@@ -146,16 +153,20 @@ function logLine(
 /**
  * Binds the stdout transport the forwarder sends frames on (the 'sidecar-rpc' boot step). Lines
  * logged before this call wait in the forwarder's queue, up to its caps.
+ *
+ * @public Test-loaded by require(); see the note at the end of this file.
  */
-function bindLogTransport(transport: LogTransport): void {
+export function bindLogTransport(transport: LogTransport): void {
   logForwarder.bind(transport)
 }
 
 /**
  * Hands every queued line to stdout and waits for the write (bounded, never rejects). Called last
  * by `releaseOnStdinEof`, so the loop can drain with nothing left in the queue.
+ *
+ * @public Test-loaded by require(); see the note at the end of this file.
  */
-function flushLogForwarder(): Promise<void> {
+export function flushLogForwarder(): Promise<void> {
   return logForwarder.flush()
 }
 
@@ -163,8 +174,10 @@ function flushLogForwarder(): Promise<void> {
  * The caller passes `disableLogs` (66.3-06): this module reads no config. The writer is
  * cached per runner on first use, so a later call with a different `disableLogs` returns the
  * first writer.
+ *
+ * @public Test-loaded by require(); see the note at the end of this file.
  */
-function getRunnerLogWriter(
+export function getRunnerLogWriter(
   runner: RunnerOrComet,
   settings: { disableLogs: boolean }
 ) {
@@ -182,8 +195,10 @@ function getRunnerLogWriter(
 /**
  * `verboseLogs` is the per-game setting; it only matters for the 'launch' log type. Both
  * settings are required (no defaults) so a caller cannot silently skip them.
+ *
+ * @public Test-loaded by require(); see the note at the end of this file.
  */
-async function createGameLogWriter(
+export async function createGameLogWriter(
   appName: string,
   runner: Runner,
   type: GameLogType,
@@ -197,31 +212,7 @@ async function createGameLogWriter(
   )
 }
 
-/**
- * The 'logger' boot step's marker. The general log has no writer to create any more: it is the
- * forwarder (`logForwarder` above), usable from module load, and the shell owns the file. Kept so
- * the boot step order and the `initHeadless as initLogger` import stay as they were.
- */
-function initHeadless(): void {
-  // Nothing to do: see above.
-}
-
-export {
-  bindLogTransport,
-  enqueueLogEntry,
-  oweLogRotation,
-  trackLogSettle,
-  logLine,
-  flushLogForwarder,
-  initHeadless,
-  logDebug,
-  logInfo,
-  logInfoSettled,
-  logWarning,
-  logError,
-  logErrorSettled,
-  getRunnerLogWriter,
-  createGameLogWriter,
-  LogPrefix,
-  RunnerToLogPrefixMap
-}
+// 98.5-11 (2026-12-22): no production module outside `./targetWriter` imports this module's functions any more (the
+// sidecar backend is deleted; `LogWriter` survives as a type). It stays on the 98.5 census KEEP list, driven by its own
+// tests, which load it through require() where the dead-code scan cannot follow: the exports tagged public above.
+export { enqueueLogEntry, oweLogRotation, trackLogSettle, logLine, logWarning }

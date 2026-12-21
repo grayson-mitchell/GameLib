@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/dialog/__tests__/showDialogBoxModalAutoPushFailure.test.ts": 2
-  }
-}

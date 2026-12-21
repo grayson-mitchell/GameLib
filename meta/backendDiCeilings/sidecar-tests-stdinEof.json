@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/sidecar/__tests__/stdinEofRelease.test.ts": 1
-  }
-}

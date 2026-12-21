@@ -357,6 +357,7 @@ interface SteamExtraInfo extends ExtraInfo {
   steamLastPlayed?: number
 }
 
+/** @public Declared here and pinned to this file by common/__tests__/typesHomes.test.ts. */
 export interface SteamInstalledInfo extends InstalledInfo {
   // steam-startup-resume-crash (2026-07-18) / D-04 softened: set true when
   // SteamLibraryManager.init() detects a leftover interrupted (StateFlags

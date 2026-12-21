@@ -13,22 +13,8 @@
  * The `rustInvoke` wire between the Node sidecar and the shell is gone (Phase 98.5, 98.5-10).
  *
  * The preload value-imports this module, so it holds types, constants and the pure invalid-args
- * format/parse pair only. It must not import the electron package or zod.
+ * parse function only. It must not import the electron package or zod.
  */
-
-/**
- * A backend-to-frontend push, which the shell emits to the webview as the FRONTEND_MESSAGE_EVENT
- * Tauri event: the transport form of `ipcRenderer.on(channel, listener)` (`frontendListenerSlot`).
- * It carries no `id` because it is not a reply to any request.
- */
-export interface SidecarNotification {
-  /** Notification discriminant: the only kind is a frontend message push. */
-  kind: 'frontendMessage'
-  /** The FrontendMessages channel name the renderer listener is keyed on. */
-  channel: string
-  /** The push payload tuple, forwarded unchanged to the renderer listener. */
-  args: unknown[]
-}
 
 /**
  * Tauri event name the Rust shell emits to the webview for every push. The renderer bridge
@@ -46,6 +32,8 @@ export const SIDECAR_SEND = 'sidecar_send' as const
 /**
  * The name of the `shell.openExternal` parity path (steam:// opens). It is not a Tauri command:
  * the Rust command of this name was removed in Phase 83 plan 06 (D-17).
+ *
+ * @public The documented name of the shell's `steam://` path; kept at 98.5-10 although nothing imports it.
  */
 export const OPEN_EXTERNAL = 'open_external' as const
 
@@ -103,11 +91,6 @@ export interface IpcInvalidArgsPayload {
   channel: string
   paths: string[]
   codes: string[]
-}
-
-/** Builds the wire `error` string for a rejected invoke. */
-export function formatIpcInvalidArgsError(p: IpcInvalidArgsPayload): string {
-  return `${IPC_INVALID_ARGS_MARKER} ${JSON.stringify(p)}`
 }
 
 /** Parses a wire `error` string back to its payload; null on any mismatch, never throws. */

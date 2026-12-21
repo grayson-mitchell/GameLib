@@ -101,14 +101,3 @@ export const channelSchemas: Readonly<Record<string, ChannelEntry>> =
       )
     )
   )
-
-/** The push schema for a channel name, whichever map holds it. */
-export function pushSchemaFor(name: string): ChannelEntry | undefined {
-  if (Object.prototype.hasOwnProperty.call(collidingPushSchemas, name)) {
-    return collidingPushSchemas[name]
-  }
-  const entry = Object.prototype.hasOwnProperty.call(channelSchemas, name)
-    ? channelSchemas[name]
-    : undefined
-  return entry?.kind === 'push' ? entry : undefined
-}
