@@ -41,6 +41,7 @@ use crate::log_upload::{self, PasteClient};
 use crate::move_native;
 use crate::native_handlers;
 use crate::nile_native;
+use crate::oauth_native;
 use crate::quit_native;
 use crate::refresh_native;
 use crate::relay_commands::echo_channel;
@@ -448,6 +449,11 @@ pub(crate) enum AppOp {
     /// `app_lifecycle::rpc_app_exit` (98.4-05): no args; asks the shell to exit, through its one exit path. A relaunch in flight
     /// suppresses it.
     ExitApp,
+    /// `login_window::rpc_humble_login_open` (98.4-10): `[url, visible, userAgent]`; opens a login window and answers its label. The
+    /// sign-in capture opens a visible one. It waits on page-load replies, so callers run it off the main thread and off a slice worker.
+    LoginWindowOpen,
+    /// `login_window::rpc_humble_login_close` (98.4-10): `[label]`; closes the window and answers whether one existed.
+    LoginWindowClose,
 }
 
 /// The ten store-embed entry points an [`AppOp::StoreEmbed`] may name (the pure crate's own closed channel set).
@@ -499,6 +505,8 @@ impl NativeHost for AppNativeHost {
             AppOp::RaiseMainWindow => crate::app_lifecycle::rpc_main_window_raise(&self.0),
             AppOp::DialogMessage => crate::dialogs::rpc_dialog_message(&args, &self.0),
             AppOp::ExitApp => crate::app_lifecycle::rpc_app_exit(&self.0),
+            AppOp::LoginWindowOpen => crate::login_window::rpc_humble_login_open(&args, &self.0),
+            AppOp::LoginWindowClose => crate::login_window::rpc_humble_login_close(&args, &self.0),
             AppOp::TraySetIcon => {
                 let app = self.0.clone();
                 self.0
@@ -897,6 +905,9 @@ impl NativeRouter {
             app_shell_native::get_current_changelog,
         );
         invoke.insert("getLatestReleases", app_shell_native::get_latest_releases);
+        // Phase 98.4 (98.4-10, D-08): the Epic, GOG and Amazon sign-in capture, over `gamelib_app::oauth_capture`. A native invoke has no
+        // transport timeout, so the person's five minutes are the capture's own deadline. The sidecar no longer registers it.
+        invoke.insert("oauthCaptureLogin", oauth_native::capture);
         // Phase 98 (98-06): the renderer's open-file dialog, shown by the host's `AppOp::DialogOpen` on the blocking pool. A native invoke
         // has no transport bound, so it needs no `LONG_RUNNING_CHANNELS` entry. The sidecar no longer registers it (one owner).
         invoke.insert("openDialog", app_shell_native::open_dialog);
@@ -2101,11 +2112,12 @@ mod tests {
     #[test]
     fn the_router_does_not_claim_sidecar_channels() {
         let router = router();
-        // The one channel the sidecar still answers is `oauthCaptureLogin` (an invoke; 98.4-09 took `getLatestReleases` and
-        // `frontendReady`). No send is sidecar-served any more, so the send half is held by a name no manifest holds.
-        // (98-11: `getInstallInfo` was the invoke example until it went native too, and `kill` until 98.3-10; 98.2-23:
-        // `clearCache` and, at 98.2-24, `resetHeroic` were the send one; `quit` until 98.4-06.)
-        assert!(router.invoke_handler("oauthCaptureLogin").is_none());
+        // The sidecar answers no renderer channel (98.4-10 took `oauthCaptureLogin`, the last; 98.4-09 took `getLatestReleases` and
+        // `frontendReady`), so both halves are held by a name no manifest holds. (98-11: `getInstallInfo` was the invoke example until
+        // it went native too, and `kill` until 98.3-10; 98.2-23: `clearCache` and, at 98.2-24, `resetHeroic` were the send one;
+        // `quit` until 98.4-06.)
+        assert!(router.invoke_handler("notAChannel").is_none());
+        assert!(router.invoke_handler("oauthCaptureLogin").is_some());
         assert!(router.send_validator("notAChannel").is_none());
         assert!(router.route_send("notAChannel", &[]).is_none());
         assert!(router.invoke_handler("").is_none());

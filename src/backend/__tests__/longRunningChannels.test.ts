@@ -49,11 +49,9 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   // 98.2-16 (2026-12-20): `refreshLibrary` left this list; it is a native invoke, with no sidecar bound.
   // 98.1 (98.1-10): `getCrossoverIndex` left this list; the Rust native router answers it.
   // 98.3 (98.3-08): `repair` left this list; the Rust native router answers it.
-  // Phase 34.5 gap cycle 3, F-34.5-G6-02 (plan 34.5-23): oauthCaptureLogin's own
-  // DEFAULT_DEADLINE_MS (300_000ms, src/backend/sidecar/oauthLoginCapture.ts) far exceeds the
-  // 60s INVOKE_TIMEOUT bound. 94-29: humbleStartLogin and humbleReconnect left this list with
-  // their sidecar handlers (they are native invokes now; a native invoke has no sidecar bound).
-  'oauthCaptureLogin',
+  // 98.4-10 (2026-12-21): `oauthCaptureLogin` left this list (it had been added at Phase 34.5 gap cycle 3, F-34.5-G6-02, plan 34.5-23,
+  // for its own 300_000ms deadline against the 60s INVOKE_TIMEOUT). It is a native `app-shell` invoke now (`oauth_native::capture`), so no
+  // sidecar bound applies. 94-29: humbleStartLogin and humbleReconnect left this list the same way.
   // Phase 34.5 gap cycle 6 plan 44 listed `getInstallInfo` here (gogdl over the network, closing ledger row U-34.5-16); Phase 98 (98-11)
   // removed it: the Rust native router answers it, and a native invoke has no sidecar transport bound.
   // Phase 35 plan 07 listed `openDialog` here (an OS picker has no internal deadline); Phase 98 (98-06) removed it: the Rust native
@@ -509,10 +507,20 @@ describe('REQ-34.2-12 main.rs LONG_RUNNING_CHANNELS exemption list (D-10)', () =
     expect(extractLongRunningChannels()).not.toContain('getWikiGameInfo')
   })
 
-  test('F-34.5-G6-02 oauthCaptureLogin is a member (plan 34.5-23, gap cycle 3); 94-29 removed the two native Humble login channels', () => {
+  test('oauthCaptureLogin is NOT a member (98.4-10: it is a native invoke, with no sidecar bound); 94-29 removed the two native Humble login channels', () => {
     const channels = extractLongRunningChannels()
-    expect(channels).toContain('oauthCaptureLogin')
+    expect(channels).not.toContain('oauthCaptureLogin')
     expect(channels.filter((c) => c.startsWith('humble'))).toEqual([])
+    // Native: the contract lists it as a native invoke, so the relay never forwards it and the bound it escaped never applied.
+    const manifest = JSON.parse(
+      readFileSync(
+        join(__dirname, '../../common/types/ipc/nativeChannels.json'),
+        'utf-8'
+      )
+    ) as { channels: Record<string, { kind: string; slice: string }> }
+    expect(manifest.channels['oauthCaptureLogin']).toEqual(
+      expect.objectContaining({ kind: 'invoke', slice: 'app-shell' })
+    )
   })
 
   test.each([
@@ -833,8 +841,9 @@ describe('stripper integrity (WR-08)', () => {
  * specifically so IT can go red on the next occurrence.
  *
  * `DEADLINE_CONSTANT_TABLE` is a declared, explicit table (channel name -> the source file/
- * constant that bounds it) rather than a scan, per the plan's own scope: at minimum
- * `oauthCaptureLogin` -> `DEFAULT_DEADLINE_MS` (`oauthLoginCapture.ts`). It named
+ * constant that bounds it) rather than a scan, per the plan's own scope. It held `oauthCaptureLogin` -> `DEFAULT_DEADLINE_MS`
+ * (`oauthLoginCapture.ts`) until 98.4-10 made that channel native (its 300_000ms deadline is `gamelib_app::oauth_capture`'s, and a native
+ * invoke has no relay bound), leaving the table EMPTY: no sidecar handler carries a deadline of its own. It named
  * `humbleStartLogin`/`humbleReconnect` -> `LOGIN_WATCH_TIMEOUT_MS` (`humble/user.ts`) too (34.5-22 Task 2's
  * recurrence count) until 94-29 made both native.
  */
@@ -843,11 +852,7 @@ const DEADLINE_CONSTANT_TABLE: Array<{
   sourcePath: string
   constantName: string
 }> = [
-  {
-    channel: 'oauthCaptureLogin',
-    sourcePath: join(__dirname, '..', 'sidecar', 'oauthLoginCapture.ts'),
-    constantName: 'DEFAULT_DEADLINE_MS'
-  }
+  // 98.4-10: the `oauthCaptureLogin` row (-> `DEFAULT_DEADLINE_MS`, `oauthLoginCapture.ts`) is gone: the channel is native.
   // 94-29: the `humbleStartLogin` and `humbleReconnect` rows (-> `LOGIN_WATCH_TIMEOUT_MS`, `humble/user.ts`) are gone:
   // both are native invokes with no sidecar bound.
 ]
@@ -953,6 +958,9 @@ describe('F-34.5-G6-02 standing guard: a channel whose internal deadline exceeds
       deadlineMs: parseMsConstantFromFile(row.sourcePath, row.constantName)
     }))
 
+    // 98.4-10: the table is empty (no sidecar handler carries a deadline), so there is nothing to bound; the self-tests below keep the
+    // guard's own logic honest, and a row added later must still exceed the bound or this loop fails it.
+    expect(DEADLINE_CONSTANT_TABLE).toEqual([])
     // Non-vacuous: every row's real deadline genuinely exceeds the bound (otherwise this test
     // would pass even if the throw-on-violation logic below were deleted entirely).
     for (const row of rows) {

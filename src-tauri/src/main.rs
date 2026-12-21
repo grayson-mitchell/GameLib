@@ -171,6 +171,8 @@ mod native_router;
 mod nile_dispatch;
 mod nile_native;
 mod notification_show;
+// 98.4-10: the Epic, GOG and Amazon sign-in capture, over `gamelib_app::oauth_capture`.
+mod oauth_native;
 mod quit_native;
 mod refresh_native;
 mod relay_commands;
@@ -289,14 +291,8 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     "updateGame",
     // 98.3 (98.3-08): `repair` left this list. It is a native `app-shell` invoke now (`game_control_native::repair`), awaited for
     // the whole verify with no sidecar transport bound.
-    // Phase 34.5 gap cycle 3, F-34.5-G6-02: oauthCaptureLogin drives a HUMAN interaction (typing
-    // credentials, solving a challenge, fetching a mailed verification code) and carries its own
-    // 300_000ms deadline (DEFAULT_DEADLINE_MS, src/backend/sidecar/oauthLoginCapture.ts) -- five
-    // times this shell's 60s bound. The 2026-08-01 live gate measured every real attempt exceeding
-    // 60s (GOG captured at 68s, Amazon at 91s, Epic timed out at 300s x3); with the bound in place
-    // the shell returns Err("sidecar invoke timed out") at 60s AND the real late response is
-    // dropped by the reader thread as an unknown id, so the outcome can never arrive.
-    "oauthCaptureLogin",
+    // 98.4 (98.4-10): `oauthCaptureLogin` left this list. It is a native `app-shell` invoke now (`oauth_native::capture`): it waits on a
+    // person for up to its own 300_000 ms deadline with no sidecar transport bound, and settles `cancelled` when the app shuts down.
     // 94-29: humbleStartLogin and humbleReconnect left this list. They are native `humble`-slice
     // invokes now (the Rust login wait, bounded by its own 600_000ms), served in this shell and never
     // forwarded to the sidecar, so this sidecar-forward bound does not apply to them.
@@ -2602,6 +2598,7 @@ mod tests {
         "nile_dispatch.rs",
         "nile_native.rs",
         "notification_show.rs",
+        "oauth_native.rs",
         "quit_native.rs",
         "refresh_native.rs",
         "reset_native.rs",
@@ -2728,6 +2725,7 @@ mod tests {
         include_str!("nile_dispatch.rs"),
         include_str!("nile_native.rs"),
         include_str!("notification_show.rs"),
+        include_str!("oauth_native.rs"),
         include_str!("quit_native.rs"),
         include_str!("refresh_native.rs"),
         include_str!("reset_native.rs"),
@@ -3383,13 +3381,16 @@ mod tests {
     }
 
     #[test]
-    fn oauth_capture_login_channel_is_exempt() {
-        // Phase 34.5 gap cycle 3, F-34.5-G6-02 (plan 34.5-23): it carries its own internal
-        // deadline (300_000ms) far exceeding INVOKE_TIMEOUT's 60s. The two Humble login channels
-        // left this list in 94-29: they are native, so no sidecar bound applies.
-        assert_eq!(timeout_for("oauthCaptureLogin"), None);
+    fn oauth_capture_login_is_a_native_invoke_with_no_relay_bound() {
+        // 98.4-10: the capture drives a HUMAN interaction (credentials, a challenge, a mailed code) and carries its own 300_000 ms
+        // deadline, five times the sidecar relay's 60 s. It is a native invoke now, so it is on no relay list and the relay never
+        // forwards it; the bound it once escaped no longer applies. The two Humble login channels left in 94-29 for the same reason.
+        // Built in two halves so the plan's own check (no quoted name in the relay's list) reads the list, not this test.
+        let oauth = ["oauth", "CaptureLogin"].concat();
+        assert!(!LONG_RUNNING_CHANNELS.contains(&oauth.as_str()));
         assert!(!LONG_RUNNING_CHANNELS.contains(&"humbleStartLogin"));
         assert!(!LONG_RUNNING_CHANNELS.contains(&"humbleReconnect"));
+        assert!(crate::ipc_contract::NATIVE_INVOKE_CHANNELS.contains(&oauth.as_str()));
     }
 
     #[test]

@@ -10,7 +10,6 @@ import type { HumbleFrontendMessages } from './humble'
 import type { LegendaryFrontendMessages } from './legendary'
 import type { LoggerFrontendMessages } from './logger'
 import type { NativeAsync, NativeSync } from './native'
-import type { OauthLoginAsync } from './oauthLogin'
 import type { RunnerMiscAsync } from './runnerMisc'
 import type { SteamFrontendMessages } from './steam'
 import type { TestStubsSync, TestStubsAsync } from './testStubs'
@@ -27,7 +26,6 @@ export type SyncIPCFunctions = AppShellSync &
 export type AsyncIPCFunctions = AppShellAsync &
   EngineAsync &
   NativeAsync &
-  OauthLoginAsync &
   RunnerMiscAsync &
   TestStubsAsync &
   WindowAsync &

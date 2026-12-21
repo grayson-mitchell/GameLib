@@ -4,23 +4,22 @@
 //! A renderer channel is sidecar-served when it is in `RENDERER_CHANNELS` and in neither
 //! `NATIVE_INVOKE_CHANNELS` nor `NATIVE_SEND_CHANNELS`. After Phase 98 that set was 57
 //! channels, each owned by one of the four remaining sub-phases (98.1 settings, wine and
-//! shortcuts, 98.2 launch and library, 98.3 Steam install, 98.4 app shell). 98.1, 98.2 and 98.3 are closed: every row
-//! left is 98.4's. Each later sub-phase deletes
-//! the rows for the channels it makes native (the equality test fails until it does, and fails the other
-//! way if a channel falls off the contract unannounced); 98.4 leaves the ledger empty, which is its close
-//! condition. No channel of a Phase 98 family (the 43 made native and the 5 deleted here) is on it.
+//! shortcuts, 98.2 launch and library, 98.3 Steam install, 98.4 app shell). Each sub-phase deleted
+//! the rows for the channels it made native (the equality test fails until it does, and fails the other
+//! way if a channel falls off the contract unannounced). 98.4-10 deleted the last row, `oauthCaptureLogin`,
+//! so the ledger is empty: the sidecar serves no renderer channel, which is 98.4's close condition.
+//! The equality test still guards the empty ledger: a channel that reaches the sidecar unlisted fails it.
 //!
 //! Test-only: nothing in this module ships.
 
-/// `(channel, owning sub-phase)`, grouped by owner then sorted by channel.
+/// `(channel, owning sub-phase)`, grouped by owner then sorted by channel. Empty since 98.4-10.
 pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
-    // 98.4-09: the one channel left on the sidecar; it goes with the OAuth capture, which closes the ledger.
-    ("oauthCaptureLogin", "98.4"),
+    // 98.4-10: the last row, the OAuth capture, is deleted with its channel going native. Nothing is owned by anyone.
 ];
 
-/// The sub-phases that may still own a sidecar-served channel. 98.1 and 98.2 are closed (98.2-25), and 98.3 with its last
-/// row (98.3-10): a row any of them owns fails `every_owner_is_a_remaining_sub_phase`.
-const OWNERS: &[&str] = &["98.4"];
+/// The sub-phases that may still own a sidecar-served channel: none. A row any sub-phase owns fails
+/// `every_owner_is_a_remaining_sub_phase`.
+const OWNERS: &[&str] = &[];
 
 #[cfg(test)]
 mod tests {
@@ -63,12 +62,23 @@ mod tests {
 
     #[test]
     fn every_owner_is_a_remaining_sub_phase() {
+        // No sub-phase remains, so the ledger and its owner list are both empty; a row would name an owner that is not on the list.
+        assert!(OWNERS.is_empty(), "{OWNERS:?}");
+        assert!(SIDECAR_SERVED.is_empty(), "{SIDECAR_SERVED:?}");
         for (channel, owner) in SIDECAR_SERVED {
             assert!(
                 OWNERS.contains(owner),
                 "{channel} is owned by {owner:?}, not one of {OWNERS:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_contract_leaves_no_channel_on_the_sidecar() {
+        // The sidecar serves no renderer channel (98.4 SC5): every renderer channel is a native invoke or a native send.
+        let served = served_by_contract();
+        assert!(served.is_empty(), "sidecar-served: {served:?}");
+        assert!(NATIVE_INVOKE_CHANNELS.contains(&"oauthCaptureLogin"));
     }
 
     #[test]
@@ -113,16 +123,15 @@ mod tests {
         assert!(why.contains("clipboardReadText"), "{why}");
     }
 
-    /// And a ledger missing a still-served channel fails the other way.
+    /// An empty ledger must still catch a channel that reaches the sidecar unlisted: the contract's served set is compared with the
+    /// ledger, so a served channel the ledger does not hold fails the equality. The served set is planted (the real one is empty).
     #[test]
-    fn a_dropped_channel_fails_the_equality() {
-        let dropped: Vec<(&'static str, &'static str)> = SIDECAR_SERVED
-            .iter()
-            .copied()
-            .filter(|(c, _)| *c != "oauthCaptureLogin")
-            .collect();
-        let why = equality(&dropped, &served_by_contract())
-            .expect_err("a served channel missing from the ledger must fail the equality");
-        assert!(why.contains("oauthCaptureLogin"), "{why}");
+    fn an_empty_ledger_fails_on_a_planted_sidecar_served_channel() {
+        let mut served = served_by_contract();
+        served.insert("plantedSidecarChannel");
+        let why = equality(SIDECAR_SERVED, &served)
+            .expect_err("a served channel missing from the empty ledger must fail the equality");
+        assert!(why.contains("plantedSidecarChannel"), "{why}");
+        assert!(why.contains("give it an owner"), "{why}");
     }
 }

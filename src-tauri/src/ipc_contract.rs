@@ -839,6 +839,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "logoutAmazon",
     "logoutLegendary",
     "moveInstall",
+    "oauthCaptureLogin",
     "openDialog",
     "pathExists",
     "persistBottleWineVersion",
