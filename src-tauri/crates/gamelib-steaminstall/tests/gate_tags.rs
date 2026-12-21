@@ -3,9 +3,9 @@
 //! need at least [`TAG_FLOOR`] tagged cases across the 90.1 families, so a live 90.2 failure maps to a
 //! recorded case. Prints `gate tag <tag>: <n>` per tag, past libtest's capture.
 //!
-//! Also fails when a case carries a tag outside the shared vocabulary (the TypeScript oracle's
-//! `GATE_TAGS`, read from its source so the two cannot drift), and when a family directory exists without
-//! a `MANIFEST.json` (a family nothing would ever replay). The 82 D-05 guards prove each check can fail.
+//! Also fails when a case carries a tag outside the shared vocabulary, and when a family directory exists
+//! without a `MANIFEST.json` (a family nothing would ever replay). The 82 D-05 guards prove each check can
+//! fail.
 
 mod common;
 
@@ -26,8 +26,10 @@ const GATE_ITEMS: [&str; 4] = [
 /// The fewest tagged cases a gate item may have across the families.
 const TAG_FLOOR: usize = 5;
 
-/// The shared vocabulary, in the TypeScript oracle's order. `sign-in` and `redeem-errors` are Phase 90's
-/// items, kept for vocabulary parity; `none` is a case that localises no gate item.
+/// The shared vocabulary: the `GATE_TAGS` literal of the TypeScript `steamInstallOracle` harness (deleted with the
+/// backend; last at commit 16a81270e6), in its order.
+/// `sign-in` and `redeem-errors` are Phase 90's items, kept for vocabulary parity; `none` is a case that
+/// localises no gate item.
 const VOCABULARY: [&str; 7] = [
     "sign-in",
     "redeem-errors",
@@ -117,26 +119,6 @@ fn under_floor(counts: &BTreeMap<String, usize>) -> Vec<String> {
         .collect()
 }
 
-/// The `GATE_TAGS` literal in the TypeScript oracle harness, in order.
-fn ts_gate_tags() -> Vec<String> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../src/backend/testUtils/steamInstallOracle/harness.ts");
-    let text = fs::read_to_string(&path).expect("the TypeScript oracle harness is readable");
-    let start = text
-        .find("export const GATE_TAGS = [")
-        .expect("GATE_TAGS is declared in the harness");
-    let body = &text[start..];
-    let end = body
-        .find("] as const")
-        .expect("GATE_TAGS ends with `] as const`");
-    body[..end]
-        .split('\'')
-        .skip(1)
-        .step_by(2)
-        .map(str::to_string)
-        .collect()
-}
-
 #[test]
 fn every_gate_item_has_at_least_five_tagged_cases_across_the_90_1_families() {
     let root = golden_root();
@@ -160,10 +142,7 @@ fn every_gate_item_has_at_least_five_tagged_cases_across_the_90_1_families() {
 }
 
 #[test]
-fn the_vocabulary_is_the_typescript_oracles_gate_tags() {
-    let ts = ts_gate_tags();
-    let rust: Vec<String> = VOCABULARY.iter().map(|t| t.to_string()).collect();
-    assert_eq!(ts, rust);
+fn every_gate_item_is_in_the_vocabulary() {
     for item in GATE_ITEMS {
         assert!(VOCABULARY.contains(&item));
     }

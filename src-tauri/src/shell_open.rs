@@ -183,6 +183,28 @@ mod shell_open_tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// Held by `openPolicy.test.ts` until 98.5-09 deleted it with the TS policy: the native `OpenPath` op reaches
+    /// `shell_open_path`, and that body runs the policy check before the OS opener.
+    #[test]
+    fn shell_open_path_runs_the_policy_check_before_the_opener() {
+        // Cut at the test module, so this test's own text cannot satisfy it.
+        let body = include_str!("shell_open.rs")
+            .split("mod shell_open_tests")
+            .next()
+            .expect("production source")
+            .split("pub(crate) fn shell_open_path(")
+            .nth(1)
+            .expect("shell_open_path is declared");
+        let policy = body.find("open_path_policy_check(").expect("policy check");
+        let opener = body.find(".open_path(").expect("opener call");
+        assert!(policy < opener, "the opener runs before the policy check");
+        assert!(
+            include_str!("native_router.rs")
+                .contains("AppOp::OpenPath => crate::shell_open::shell_open_path(&self.0, &args),"),
+            "the OpenPath op no longer reaches the policy-checked function"
+        );
+    }
+
     #[test]
     fn shell_open_bundle_detection_is_case_insensitive() {
         assert!(is_launchable_bundle(std::path::Path::new("/x/A.App")));
