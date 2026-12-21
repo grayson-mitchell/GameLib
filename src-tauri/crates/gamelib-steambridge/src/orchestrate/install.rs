@@ -139,6 +139,8 @@ async fn run_held(terminal: &mut Terminal<'_>, run: &Run, bottle: &str, args: Ru
         return abort();
     }
     let mut install_engine = None;
+    // Whether this run made the bottle: a cancel at any later check discards it, as no install used it.
+    let mut made_here = false;
     if !ctx.bottles.is_ready(bottle) {
         match provision_for_install(ctx, run, bottle).await {
             Provisioned::Ready {
@@ -153,6 +155,7 @@ async fn run_held(terminal: &mut Terminal<'_>, run: &Run, bottle: &str, args: Ru
                     return abort();
                 }
                 install_engine = Some(engine);
+                made_here = created_here;
             }
             Provisioned::SetupRequired => {
                 terminal.done();
@@ -181,6 +184,9 @@ async fn run_held(terminal: &mut Terminal<'_>, run: &Run, bottle: &str, args: Ru
     };
     let removal = removal_facts(ctx, app_id).await;
     if cancelled(ctx, run) {
+        if made_here {
+            discard(ctx, app_id, bottle).await;
+        }
         terminal.done();
         return abort();
     }
@@ -198,7 +204,11 @@ async fn run_held(terminal: &mut Terminal<'_>, run: &Run, bottle: &str, args: Ru
             terminal.owed = Owed::Nothing;
             result.unwrap_or_else(|| generic(ctx))
         }
+        // This run waited for another's cancelled flight and ran no op, so the bottle it made has no user.
         Joined::Cancelled => {
+            if made_here {
+                discard(ctx, app_id, bottle).await;
+            }
             terminal.done();
             abort()
         }
@@ -705,6 +715,83 @@ mod tests {
         ]);
         fake.bottle_missing.store(true, Ordering::SeqCst);
         fake
+    }
+
+    /// The script of a run whose bottle is made here by CrossOver, up to its settings read, ending with the discard.
+    fn made_here(app_id: &str) -> Arc<Fake> {
+        let script = script(app_id);
+        let fake = Fake::new(vec![
+            script[0].clone(),
+            json!({ "channel": "engine_decide_creation", "args": [{ "key": app_id }],
+                    "reply": { "decision": { "kind": "crossover", "createTimeoutMs": 1 } } }),
+            json!({ "channel": "steambridge_bottle_provision", "args": [{
+                    "bottleName": format!("GameLibSteamBridge-{app_id}"), "createTimeoutMs": 1,
+                    "hintWineBins": [], "cancelId": "<id-1>" }],
+                "reply": { "status": "done", "createdHere": true } }),
+            json!({ "channel": "steambridge_bridge_bottle_settings", "args": [{ "appId": app_id }],
+                "reply": { "settings": {} } }),
+            json!({ "channel": "steambridge_bottle_discard", "args": [{
+                    "bottleName": format!("GameLibSteamBridge-{app_id}") }],
+                "reply": { "removed": true } }),
+            script[5].clone(),
+        ]);
+        fake.bottle_missing.store(true, Ordering::SeqCst);
+        fake
+    }
+
+    #[tokio::test]
+    async fn a_cancel_after_provisioning_discards_the_bottle_this_run_made() {
+        let fake = made_here("7371");
+        // The cancel lands in the engine settings step, after the bottle was made and past the first check.
+        fake.during("steambridge_bridge_bottle_settings", || {
+            cancel::cancel_app("7371");
+        });
+        let answer = run(&fake, "7371", Shutdown::new()).await.expect("answers");
+        assert_eq!(answer, abort());
+        assert_eq!(*fake.dones.lock().unwrap(), 1);
+        let calls = fake.calls.lock().unwrap().clone();
+        assert!(
+            calls.contains(&"steambridge_bottle_discard".to_string()),
+            "{calls:?}"
+        );
+        assert!(!calls.contains(&"steambridge_install".to_string()));
+        assert!(
+            fake.problems.lock().unwrap().is_empty() && fake.remaining().is_empty(),
+            "{:?}",
+            fake.problems.lock().unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_run_cancelled_while_it_waits_for_a_cancelled_flight_discards_the_bottle_it_made() {
+        let fake = made_here("7372");
+        // A cancelled flight of the title that has not settled: the run waits for it at the install.
+        let old = tokio_util::sync::CancellationToken::new();
+        old.cancel();
+        let (settle, settled) = tokio::sync::oneshot::channel::<()>();
+        let leader = tokio::spawn(async move {
+            joined("7372", &old, || async {
+                let _ = settled.await;
+                json!("old")
+            })
+            .await;
+        });
+        tokio::task::yield_now().await;
+        let canceller = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            cancel::cancel_app("7372");
+            let _ = settle.send(());
+        });
+        let answer = run(&fake, "7372", Shutdown::new()).await.expect("answers");
+        canceller.await.expect("canceller");
+        leader.await.expect("leader");
+        assert_eq!(answer, abort());
+        let calls = fake.calls.lock().unwrap().clone();
+        assert!(
+            calls.contains(&"steambridge_bottle_discard".to_string()),
+            "{calls:?}"
+        );
+        assert!(!calls.contains(&"steambridge_install".to_string()));
     }
 
     #[tokio::test]
