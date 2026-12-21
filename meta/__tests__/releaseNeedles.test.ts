@@ -23,7 +23,7 @@ const NEEDLES = [
   'gamelib-dev-secret-vault.json',
   '[dev-secret-vault]',
   'skipped-dev-vault'
-]
+] as const
 
 /** Stand-in binary bytes around the needles, to prove none of them reaches the output. */
 const NEIGHBOUR = 'neighbouring-binary-bytes'
@@ -41,7 +41,7 @@ afterEach(() => {
   profile.dispose()
 })
 
-function binary(name: string, strings: string[]): string {
+function binary(name: string, strings: readonly string[]): string {
   const path = join(dir, name)
   const parts = strings.map((text) => `\0${NEIGHBOUR}${text}${NEIGHBOUR}\0`)
   writeFileSync(path, Buffer.from(`\x7fELF${parts.join('')}`, 'latin1'))
