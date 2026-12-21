@@ -99,6 +99,26 @@ fn cancelled_during(case: &Case, channels: &[Value]) -> Option<&'static str> {
     }
 }
 
+/// The cases replayed as a documented delta from the recording (`bridge_install/deltas.json`).
+const DELTAS: [&str; 1] = ["bridge_install--abort-while-reading-settings"];
+
+/// The recording's calls, with a delta's one change. The TypeScript left the bottle it had just made when a cancel
+/// landed after provisioning and before the install op; the Rust discards it (98.3 WR-03), so the run's last call
+/// before the lease's release is the discard of the title's own bottle.
+fn delta_script(case: &Case, mut rust: Vec<Value>) -> Vec<Value> {
+    if case.id == "abort-while-reading-settings" {
+        let release = rust.len() - 1;
+        assert_eq!(rust[release]["channel"], "lease_release");
+        rust.insert(
+            release,
+            json!({ "channel": "steambridge_bottle_discard",
+                    "args": [{ "bottleName": "GameLibSteamBridge-730" }],
+                    "reply": { "removed": true } }),
+        );
+    }
+    rust
+}
+
 async fn replay(case: &Case) -> Vec<String> {
     let app_id = case.seed_config().expect("config")["appId"]
         .as_str()
@@ -106,7 +126,7 @@ async fn replay(case: &Case) -> Vec<String> {
         .to_string();
     let mut problems = Vec::new();
     for step in case.steps() {
-        let fake = Fake::new(step.rust());
+        let fake = Fake::new(delta_script(case, step.rust()));
         if let Some(entries) = case.seed_stores().get("steam_metadata") {
             let mut metadata = fake.metadata.lock().unwrap();
             for (key, entry) in entries.as_object().expect("metadata") {
@@ -221,4 +241,26 @@ async fn every_install_golden_replays_exactly() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     assert_eq!(compared, manifest.count, "every case is compared");
     report("bridge_install", compared, manifest.floor);
+}
+
+/// `bridge_install/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with its reason.
+#[test]
+fn the_documented_install_deltas_are_exactly_those_this_replay_treats_differently() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(common::GOLDEN_ROOT)
+        .join("bridge_install")
+        .join("deltas.json");
+    let text = fs::read_to_string(&path).expect("bridge_install/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut named: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    named.sort_unstable();
+    assert_eq!(named, DELTAS);
+    for (case, reason) in deltas {
+        let reason = reason.as_str().unwrap_or_default();
+        assert!(reason.len() > 80, "{case}: a delta carries its reason");
+        for needle in ["WR-03", "standing rule", "discard"] {
+            assert!(reason.contains(needle), "{case}: the reason names {needle}");
+        }
+    }
 }

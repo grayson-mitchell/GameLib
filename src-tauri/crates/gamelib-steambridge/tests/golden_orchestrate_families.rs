@@ -65,7 +65,8 @@ fn a_family_with_one_case_removed_fails_even_when_its_manifest_agrees() {
         for entry in fs::read_dir(golden_root().join(family)).expect("list the family") {
             let entry = entry.expect("read the family");
             let name = entry.file_name();
-            if name == "MANIFEST.json" {
+            // Neither the manifest nor the named deltas is a case.
+            if name == "MANIFEST.json" || name == "deltas.json" {
                 continue;
             }
             if !removed {
