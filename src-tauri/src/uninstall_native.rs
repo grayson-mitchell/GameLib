@@ -55,6 +55,9 @@ const REGISTRANT: &str = "app-uninstall";
 /// What an uninstall answers when the engine context is not installed yet.
 const NOT_READY: &str = "uninstall:not-ready";
 
+/// What an uninstall answers for an app name that is empty or not a plain name: it goes into file names, so nothing runs.
+const BAD_APP_NAME: &str = "uninstall:bad-app-name";
+
 /// What an uninstall answers once exit has begun: nothing destructive starts then.
 const SHUTTING_DOWN: &str = "uninstall:shutting-down";
 
@@ -574,6 +577,11 @@ pub(crate) async fn uninstall_with(
     env: UninstallEnv,
     request: UninstallRequest,
 ) -> Result<(), String> {
+    // Every caller passes here, the renderer's channel and the in-process recovery offers, whose names come from a
+    // verdict frame or a library file. The app name goes into file names that are removed.
+    if request.app_name.is_empty() || !is_plain_app_name(&request.app_name) {
+        return Err(BAD_APP_NAME.to_string());
+    }
     if let Some(native) = &env.native {
         settings_barrier(native).await?;
     }
@@ -1132,6 +1140,29 @@ mod tests {
                 self.root(),
                 Some(&Value::Object(merged))
             ))
+        }
+    }
+
+    #[test]
+    fn uninstall_native_the_in_process_body_refuses_a_malformed_app_name_and_runs_nothing() {
+        for bad in ["../x", "a/b", "a\\b", "a\0b", ".", "..", ""] {
+            let rig = Rig::new();
+            let request = UninstallRequest {
+                app_name: bad.to_string(),
+                runner: Runner::Legendary,
+                should_remove_prefix: true,
+                should_remove_setting: true,
+            };
+            assert_eq!(
+                tauri::async_runtime::block_on(uninstall_with(rig.env(), request)),
+                Err(BAD_APP_NAME.to_string()),
+                "{bad:?}"
+            );
+            assert!(
+                rig.shell.called("legendary_uninstall").is_empty(),
+                "{bad:?}"
+            );
+            assert!(rig.statuses().is_empty(), "{bad:?}");
         }
     }
 

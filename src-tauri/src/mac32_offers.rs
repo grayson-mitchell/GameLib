@@ -40,6 +40,8 @@ const MAX_HELD_OFFERS: usize = 16;
 /// The fixed lines of the chain itself: no title, path or app name.
 const HELD_DROPPED: &str = "mac32 offers: held offers reached the cap, the oldest was dropped";
 const THREAD_FAILED: &str = "mac32 offers: the offer thread could not be started";
+const NAME_REFUSED: &str =
+    "mac32 offers: an offer with an app name that is not a plain name was refused";
 const OFFER_PANICKED: &str = "mac32 offers: an offer panicked; the next one still runs";
 
 /// What running one offer means.
@@ -85,6 +87,10 @@ impl Offers {
     fn offer(&self, offer: Offer) {
         if self.shutdown.token().is_cancelled() {
             return;
+        }
+        // The name came from a verdict frame or a library file and ends up in file names the offer removes.
+        if offer.app_name.is_empty() || !uninstall_native::is_plain_app_name(&offer.app_name) {
+            return (self.line)(NAME_REFUSED);
         }
         let mut state = self.lock();
         if state.ready {
@@ -490,6 +496,26 @@ mod tests {
         expected.push("later".to_string());
         assert_eq!(order, expected);
         assert!(started.recv_timeout(Duration::from_millis(100)).is_err());
+    }
+
+    static REFUSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    fn count_refusals(line: &str) {
+        REFUSED.lock().unwrap().push(line.to_string());
+    }
+
+    #[test]
+    fn an_offer_whose_app_name_is_not_a_plain_name_is_refused_and_runs_nothing() {
+        let shutdown = Shutdown::new();
+        let (offers, started, _release) = gated(&shutdown, count_refusals);
+        offers.ready();
+        let bad = ["../x", "a/b", "a\\b", "a\0b", ".", "..", ""];
+        for name in bad {
+            offers.offer(offer_of(name));
+        }
+        assert!(started.recv_timeout(Duration::from_millis(100)).is_err());
+        assert!(offers.lock().queue.is_none());
+        assert_eq!(REFUSED.lock().unwrap().len(), bad.len());
     }
 
     #[test]
