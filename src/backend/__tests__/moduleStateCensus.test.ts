@@ -132,7 +132,8 @@ function violations(
 // 98.3-16 (2026-12-21): 185 -> 178, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 178.
 // 98.4-06 (2026-12-21): 178 -> 175, `quitHandler.ts`, `bridgeShims.ts` and `bridgeReplies.ts` are deleted; measured 175.
 // 148 -> 144 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `testShellState.ts` are deleted; measured 144.
-const BACKEND_FILES_FLOOR = 144 // 175 -> 148 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 148)
+// 144 -> 139 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; measured 139.
+const BACKEND_FILES_FLOOR = 139 // 175 -> 148 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 148)
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

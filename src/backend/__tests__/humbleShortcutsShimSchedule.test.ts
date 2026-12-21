@@ -122,7 +122,8 @@ import * as ts from 'typescript'
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
 // 224 -> 218 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 218.
-const BACKEND_FILES_FLOOR = 218 // // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
+// 218 -> 211 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; `testUtils/ipcViews.ts`, the helper only the deleted capture test imported, goes too; measured 211.
+const BACKEND_FILES_FLOOR = 211 // // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const
@@ -177,75 +178,11 @@ interface ScheduleRow {
  * Rows are added by the plan that creates the survivor, in the same commit. Each row needs its file,
  * name, shape and callers; shims and resolvers a channel; twins and views a vectors test.
  */
-/** The non-test importers of `src/backend/login/loginWindowSeam.ts` (94-04): the boot, the OAuth flows, the test services (the legendary oracle login rig and the Epic `user.ts` left with the Epic TypeScript, 91.2-14) (Humble's three importers and testHumble.ts left with the Humble TS, 94-30). */
-const LOGIN_SEAM_CALLERS: readonly string[] = [
-  'src/backend/services/types.ts',
-  'src/backend/sidecar/bootstrap.ts',
-  'src/backend/sidecar/loginSeamRegistration.ts',
-  'src/backend/sidecar/oauthLoginCapture.ts',
-  'src/backend/sidecar/oauthLoginFlowRegistration.ts',
-  'src/backend/testUtils/testServices.ts'
-]
-
 export const SCHEDULE: readonly ScheduleRow[] = [
-  // The Phase 91 login-window seam implementation (D-03). 94-04 moved the factory verbatim to
-  // `src/backend/sidecar/loginSeamRegistration.ts` and repointed this row at the new file, deletedBy 98 (92-02 flag F-D, resolved at 92.2-01).
-  {
-    name: 'createRustLoginWindowSeam',
-    file: 'src/backend/sidecar/loginSeamRegistration.ts',
-    shape: 'relocated',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 92-02 flag F-D (the seam rows below carry the same), resolved at 92.2-01 by a move to 98 (operator decision 2026-12-15, H3):
-    // `oauthLoginCapture.ts`, `oauthLoginFlowRegistration.ts` and `runnerAuthFlowRegistration.ts` read the seam, and the store embed
-    // do too. They outlive nile's `user.ts` (92.3), so the seam's last caller is 98. (`devEpicCookieSweepRegistration.ts`, the other reader, was deleted by 98-05.)
-    // 98-02 (2026-12-17): 98 -> 98.4. The login-window seam family (`loginSeamRegistration.ts`, `login/*`, `oauthLoginCapture.ts`, `oauthLoginFlowRegistration.ts`) is the OAuth capture and login seam family (98.4); the store embed (98-07) that also reads the seam leaves earlier (the dev cookie sweep, 98-05, already left).
-    deletedBy: 98.4
-  },
-  // The install registration (94-04, D-03): installs the seam into the boot slot and carries the
-  // GAMELIB_LOGIN_SEAM_SMOKE hook. Called first in handlers.ts so it outlives registerHumbleLoginFlows
-  // (deleted with the Humble TypeScript in 94). it goes with the seam it installs (98; F-D, H3).
-  {
-    name: 'registerLoginWindowSeam',
-    file: 'src/backend/sidecar/loginSeamRegistration.ts',
-    shape: 'relocated',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 92-02 flag F-D: see `createRustLoginWindowSeam`.
-    // 98-02 (2026-12-17): 98 -> 98.4. Same family as `createRustLoginWindowSeam` (98.4).
-    deletedBy: 98.4
-  },
-  // The login-window seam module (94-04, D-03), moved unchanged from src/backend/humble/. The GOG,
-  // Epic and Amazon sign-in flows (oauthLoginCapture and the three user.ts) still drive it until the
-  // `oauthCaptureLogin` and the store embed outlive the OAuth ports (98, H3), so the Humble deletion in 94 must not take it.
-  {
-    name: 'createLoginWindowSeamSlot',
-    file: 'src/backend/login/loginWindowSeam.ts',
-    shape: 'relocated',
-    callers: LOGIN_SEAM_CALLERS,
-    // 92-02 flag F-D: see `createRustLoginWindowSeam` (the slot's one non-test caller is the boot).
-    // 98-02 (2026-12-17): 98 -> 98.4. Same family (`login/*`, 98.4); its boot construction in `sidecar/bootstrap.ts` leaves with it.
-    deletedBy: 98.4
-  },
-  {
-    name: 'classifyCookieRead',
-    file: 'src/backend/login/loginWindowSeam.ts',
-    shape: 'relocated',
-    callers: LOGIN_SEAM_CALLERS,
-    // 92-02 flag F-D: see `createRustLoginWindowSeam`; the file's own seam is its only user, so it goes with the slot.
-    // 98-02 (2026-12-17): 98 -> 98.4. Same family (`login/*`, 98.4).
-    deletedBy: 98.4
-  },
-  // The DEV-ONLY Epic cookie-host sweep row (`registerDevEpicCookieSweepFlow`) was deleted with its file by 98-05 (D-10).
-  // The browser user agent helper (94-04, D-03), moved unchanged. The Epic sign-in flow that read it
-  // was deleted in 91.2-14; the login-seam registration reads it until 98 (H3). The Rust user agent port (94-17) is pinned to the vectors in the moved test.
-  {
-    name: 'standardBrowserUserAgent',
-    file: 'src/backend/login/userAgent.ts',
-    shape: 'twin',
-    vectors: 'src/backend/login/__tests__/userAgent.test.ts',
-    callers: ['src/backend/sidecar/loginSeamRegistration.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.4. Only caller `loginSeamRegistration.ts` (98.4).
-    deletedBy: 98.4
-  }
+  // 98.4-10 (2026-12-21): the login-window seam family's five rows are gone with the family: `createRustLoginWindowSeam` and
+  // `registerLoginWindowSeam` (`sidecar/loginSeamRegistration.ts`), `createLoginWindowSeamSlot` and `classifyCookieRead`
+  // (`login/loginWindowSeam.ts`) and `standardBrowserUserAgent` (`login/userAgent.ts`, and its vectors test). `oauthCaptureLogin` is a native
+  // `app-shell` invoke that opens the login window in Rust, so the schedule is empty again, as 94-03 started it.
   // 94-22, the store managers' same-signature resolvers (D-04). 98.2-13 (2026-12-19): the last one, `addShortcuts`, is
   // deleted with `humbleshortcuts/shortcuts.ts`: its callers were the router games' `addShortcuts` members, run by the TS
   // import alone by then, and the native import adds the shortcuts itself.

@@ -107,6 +107,24 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
     'its one sender was the TypeScript frontendReady handler, deleted at 98.4-09: 98.4-12 retires the wire',
     ['RUST_LAUNCH_READOPTED_ANNOUNCE', 'RUST_STORE_READ_ONLY_NOTICE']
   ),
+  // 98.4-10 (2026-12-21): the seven login-window wires the TypeScript login seam (`loginSeamRegistration.ts`) alone sent. The seam, the
+  // OAuth capture that drove it and the user agent helper are deleted; `oauthCaptureLogin` opens and closes the window in process
+  // (`oauth_native.rs`, over the `LoginWindowOpen` and `LoginWindowClose` app ops), and Humble's own Rust sign-in reaches the same
+  // `rpc_humble_login_*` functions directly (`humble_login.rs`), so the functions stay and only the rustInvoke wires lose their sender. The
+  // arms and their schemas stay until 98.4-12 retires the wires on both sides.
+  ...owned(
+    '98.4',
+    'its one sender was the TypeScript login-window seam, deleted at 98.4-10: 98.4-12 retires the wire',
+    [
+      'RUST_HUMBLE_LOGIN_OPEN',
+      'RUST_HUMBLE_LOGIN_COOKIES',
+      'RUST_HUMBLE_LOGIN_COOKIES_FOR_DOMAIN',
+      'RUST_HUMBLE_LOGIN_TAKE_EVENTS',
+      'RUST_HUMBLE_LOGIN_CLOSE',
+      'RUST_HUMBLE_LOGIN_CLEAR_COOKIES',
+      'RUST_HUMBLE_LOGIN_CLEAR_STORAGE'
+    ]
+  ),
   // 98.3-12 (2026-12-21): the poll ops that had no sender before Phase 98 either, unseen until `steamPollTypes.ts`
   // stopped counting as a caller.
   ...owned(

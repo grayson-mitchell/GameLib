@@ -49,8 +49,6 @@
 import type { LogSink } from '../process/types'
 import type { BootServices } from '../services/types'
 
-import { registerLoginWindowSeam } from './loginSeamRegistration'
-import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
 import { registerWineReleasesListener } from './wineReleasesListener'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
 import { registerRunnerOutputListener } from 'backend/launchrust/runner'
@@ -71,15 +69,9 @@ export function registerHandlers(deps: {
   const ipc = deps.services.host.ipc
   ipc.handle('health', async () => 'ok')
 
-  // Phase 94 Plan 04 (D-03, T-94-07): install the rustInvoke-backed login-window seam FIRST, before
-  // any registration that reads the slot (the dev Epic sweep, the Humble login, the OAuth capture
-  // and the runner auth flows below). A scheduled survivor, deleted by Phase 92.2 (moved 92 -> 92.2): the GOG, Epic and
-  // Amazon sign-in flows still drive it, so it does not live with the Humble registration.
-  registerLoginWindowSeam(
-    deps.services.loginWindowSeam,
-    deps.services.host.requestRustInvoke,
-    deps.services.appInfo
-  )
+  // Phase 98.4 (98.4-10): the login-window seam, its install and the OAuth capture are deleted. `oauthCaptureLogin` is a native
+  // `app-shell` invoke of the Rust router (nativeChannels.json) that opens and closes the login window in process, so the sidecar holds
+  // no login window and registers no renderer channel.
 
   // Phase 98 (98-05, D-10): the dev-only `devSweepEpicCookieDomain` channel and its registration are gone (unreachable from the
   // renderer, and the Rust cookie-clear arm it drove is still the logout path's).
@@ -94,19 +86,7 @@ export function registerHandlers(deps: {
   // deleteUploadedLogFile) is answered by the Rust native router (nativeChannels.json).
   // Phase 94 (94-29, D-16): every Humble renderer channel (the library, the key state, the overrides, the
   // sign-in and the reveal) is a native `humble` channel answered by Rust (nativeChannels.json); the sidecar
-  // registers none of them. The login-window seam they drove is still installed by registerLoginWindowSeam,
-  // above, for the GOG, Epic and Amazon sign-in flows.
-  // Phase 34.4.1 Plan 09 (REQ-34.4.1-08): the `oauthCaptureLogin` handle channel, which
-  // drives the four OAuth runners' (legendary/gog/nile) redirect capture through the SAME
-  // login-window seam registerLoginWindowSeam installed above -- a completely separate concern from
-  // Humble's own browser-auth channels (this captures a redirect code, it does not
-  // authenticate). No ordering constraint relative to the other calls above (own channel name,
-  // no cross-module runtime dependency at registration time), placed alongside them, before
-  // `registerStoreWriteHandlers()`.
-  registerOAuthLoginFlows({
-    ipc,
-    loginWindowSeam: deps.services.loginWindowSeam
-  })
+  // registers none of them.
   // The runner auth channels (`login`, `logoutLegendary`, `authAmazon`, `getAmazonUserInfo`, `logoutAmazon` and the GOG pair before them) are
   // native channels of the Rust shell (92.3-15 retired the last of them with `runnerAuthFlowRegistration.ts`): nothing registers them here.
   // Phase 87 (D-23): the wine releases listener, all that is left of the engine and wine resolvers. The DXVK toggles

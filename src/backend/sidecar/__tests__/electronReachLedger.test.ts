@@ -99,8 +99,10 @@ const ENTRY_POINTS = [
   // (wave 5), specifically so this regeneration sees the phase's COMPLETE
   // diff -- a ledger measured before the last code plan lands is a ledger
   // that has to be measured twice.
-  // 94-29: humbleLoginFlowRegistration.ts is deleted likewise; loginSeamRegistration.ts (last entry) keeps the seam walked.
-  join(REPO_ROOT, 'src/backend/sidecar/oauthLoginFlowRegistration.ts'),
+  // 94-29: humbleLoginFlowRegistration.ts is deleted likewise.
+  // 98.4-10 (2026-12-21): `oauthLoginFlowRegistration.ts` and `loginSeamRegistration.ts` (the last two registration entries) are deleted
+  // with the OAuth capture and the login seam. The walk is rooted at `handlers.ts` instead, the one module that registers everything the
+  // sidecar still answers, so the ledger keeps walking the whole registration graph rather than an empty list.
   // Phase 34.5 Plan 13 (REQ-34.5-10, 34.3 D-10 / 34.4 D-10 standing obligation): this
   // slice's four registration modules. See SUMMARY for the full before/after measurement --
   // the plan-time prediction that `save_sync.ts` would enter the measured baseline via
@@ -135,7 +137,7 @@ const ENTRY_POINTS = [
   // browser user agent it reads stay walked. Its imports (login/userAgent.ts, login/loginWindowSeam.ts)
   // were already in the visited set through the Humble and OAuth registrations; the measured electron
   // reach set stays unchanged.
-  join(REPO_ROOT, 'src/backend/sidecar/loginSeamRegistration.ts')
+  join(REPO_ROOT, 'src/backend/sidecar/handlers.ts')
 ]
 
 // Regenerated at plan-execution time (2026-07-26, Phase 34.3 Plan 07), not
@@ -613,9 +615,8 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
       // fails this test instead of silently shrinking the measured set.
       // Phase 94 Plan 30: the three `src/backend/humble/` edges (user.ts, adapter.ts, expirationAlerts.ts) died with the
       // directory (the Humble services are Rust's); the visited-files floor below is untouched (about 522 visited files).
-      // Phase 94 Plan 04 (D-03): userAgent.ts moved from src/backend/humble to src/backend/login (a
-      // scheduled survivor, deleted by 92.2); the same edge, so the same anti-vacuity protection.
-      'src/backend/login/userAgent.ts',
+      // 98.4-10 (2026-12-21): `src/backend/login/userAgent.ts` left this list with the file: a deleted module is absent from the measured
+      // set trivially, so keeping it would be a tripwire that cannot fire.
       // Phase 34.4.1 Plan 06 (D-08): no new edge was added here -- the
       // measurement confirmed humbleLoginFlowRegistration.ts and
       // oauthLoginFlowRegistration.ts contribute ZERO new electron-importing

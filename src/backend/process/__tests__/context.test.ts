@@ -16,7 +16,6 @@ describe('createAppContext', () => {
     const appInfo = {
       name: 'GameLib',
       version: '0',
-      userAgentFallback: 'ua',
       isPackaged: false
     }
     const ctx = createAppContext({
@@ -56,7 +55,6 @@ describe('createAppContext', () => {
       appInfo: {
         name: 'GameLib',
         version: '0',
-        userAgentFallback: 'ua',
         isPackaged: false
       },
       log: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },

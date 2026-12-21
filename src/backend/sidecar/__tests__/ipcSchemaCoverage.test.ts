@@ -221,7 +221,9 @@ describe('IPC schema coverage (D-15)', () => {
     // 6 -> 5 at 98.3-10 (2026-12-21): `kill` went native; measured 6.
     // 98.4-08 (2026-12-21): 5 -> 4, `handleProtocolUrl` is deleted; measured 5.
     // 98.4-09 (2026-12-21): 4 -> 1, `appShellFlowRegistration.ts` is deleted (the three app-shell invokes are native); measured 2.
-    expect(reg.invoke.size).toBeGreaterThan(1)
+    // 98.4-10 (2026-12-21): 1 -> 0, `oauthCaptureLogin` went native and its registration is deleted; measured 1 (`health`, the sidecar's
+    // own liveness handle, the one invoke left on the sidecar).
+    expect(reg.invoke.size).toBeGreaterThan(0)
     // The send floor 22 -> 20 at 98.2-04: `abort` and `clearAchievementCache` went native; measured 21.
     // 20 -> 19 at 98.2-17 (2026-12-20): the window-focus frame is deleted; measured 20.
     // 19 -> 18 at 98.2-23 (2026-12-20): `clearCache` went native; measured 19.

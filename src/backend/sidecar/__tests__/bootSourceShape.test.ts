@@ -51,7 +51,6 @@ describe('bootstrap.ts source shape (D-08)', () => {
       // owner left with Phase 86 Plan 15 and the ITAD owner with Plan 17: Rust owns both keys.)
       'secret-vault',
       'command-runner',
-      'humble-services',
       'online-monitor-owner',
       // 87-56c: 'engine-state' left the anchors with its boot step (the engine state is Rust's).
       'i18n',
@@ -231,7 +230,10 @@ describe('66.1 MH-3: registrations take slices', () => {
     // 5 -> 4 at 98.3-03 (2026-12-21): `steamAuthFlowRegistration.ts` is deleted; measured 4.
     // 4 -> 3 at 98.3-10 (2026-12-21): `gameDetailsFlowRegistration.ts` is deleted; measured 3.
     // 3 -> 2 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts` is deleted; measured 2.
-    expect(allFiles.length).toBeGreaterThanOrEqual(2)
+    // 2 -> 0 at 98.4-10 (2026-12-21): `oauthLoginFlowRegistration.ts` and `loginSeamRegistration.ts` are deleted; measured 0. The
+    // sidecar registers no renderer channel, so no registration module remains: the scan below is over nothing by design, and a
+    // `*Registration.ts` that appears again fails this equality and then has to pass the checks that follow.
+    expect(allFiles).toEqual([])
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {
@@ -343,7 +345,8 @@ describe('66.1 MH-3: registrations take slices', () => {
         }
       }
     }
-    expect(checked).toBeGreaterThan(0)
+    // 98.4-10 (2026-12-21): no `*Registration.ts` remains, so none is checked (the first test above holds the directory empty).
+    expect(checked).toBe(0)
     expect(offenders).toEqual([])
     // No stale entries: every allowlisted name still exists as a zero-param registration.
     expect(zeroParam.sort()).toEqual(

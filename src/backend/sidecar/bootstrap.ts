@@ -47,7 +47,6 @@ import type { ProcessGuards } from './processGuards'
 import { createSidecarRpc, type SidecarRpc } from './sidecarRpc'
 import { createSteamBottle } from '../storeManagers/steam/bottle'
 import { crossoverHintWineBins } from '../storeManagers/steam/engine/crossoverBinDir'
-import { createLoginWindowSeamSlot } from '../login/loginWindowSeam'
 // 34.5 gap cycle 4 plan 36 (developer-scoped Routing addition): the dev-only plaintext vault
 // that this branch installs INSTEAD OF the two keyring stores below, when opted into. Import
 // only — no module-scope call. See installDevSecretVault()'s own header for the full guardrail
@@ -191,7 +190,6 @@ export const BOOT_STEP_NAMES = [
   'app-runtime',
   'command-runner',
   'steam-user',
-  'humble-services',
   'online-monitor-owner',
   'steam-launch-runtime',
   'steam-install-runtime',
@@ -338,8 +336,7 @@ function requireServices(state: BootState): BootServices {
     windowRaiser,
     steamSession,
     steamBottle,
-    steamUser,
-    loginWindowSeam
+    steamUser
   } = state.services
   if (
     !stores ||
@@ -367,8 +364,7 @@ function requireServices(state: BootState): BootServices {
     !windowRaiser ||
     !steamSession ||
     !steamBottle ||
-    !steamUser ||
-    !loginWindowSeam
+    !steamUser
   ) {
     const missing = (
       [
@@ -397,8 +393,7 @@ function requireServices(state: BootState): BootServices {
         'windowRaiser',
         'steamSession',
         'steamBottle',
-        'steamUser',
-        'loginWindowSeam'
+        'steamUser'
       ] as const
     ).filter((name) => !state.services[name])
     throw new Error(`boot services missing: ${missing.join(', ')}`)
@@ -429,8 +424,7 @@ function requireServices(state: BootState): BootServices {
     windowRaiser,
     steamSession,
     steamBottle,
-    steamUser,
-    loginWindowSeam
+    steamUser
   }
 }
 
@@ -1036,20 +1030,6 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         if (!stores) throw new Error('boot: stores step must run first')
         state.services.steamUser =
           prebuilt.steamUser ?? createSteamSessionShim({ stores })
-      }
-    },
-    {
-      name: 'humble-services',
-      // Builds the boot's one login-window seam slot (94-04, D-03: a scheduled survivor, deleted by
-      // Phase 92; the GOG, Epic and Amazon sign-in flows read it). The step keeps its name (pinned by
-      // bootSourceShape) from when it also built the Humble user, library and sync fence; the Humble
-      // services and the sidecar's Humble secret store are deleted (94-30, D-18, D-23: Rust owns the
-      // library, the session and the secret). Path taken: EARLY CONSTRUCTION, before
-      // 'register-handlers' (ManagerDeps carries the seam slot). The seam slot starts empty; the
-      // rustInvoke-backed seam is installed by registerLoginWindowSeam, before any handler runs.
-      run: (_ctx, _io, state) => {
-        state.services.loginWindowSeam =
-          prebuilt.loginWindowSeam ?? createLoginWindowSeamSlot()
       }
     },
     {

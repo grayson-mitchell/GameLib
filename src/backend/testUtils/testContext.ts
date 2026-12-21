@@ -20,7 +20,6 @@ import {
 export const TEST_APP_INFO: AppInfo = {
   name: 'GameLib',
   version: '0.0.0-test',
-  userAgentFallback: 'test-ua',
   isPackaged: false
 }
 

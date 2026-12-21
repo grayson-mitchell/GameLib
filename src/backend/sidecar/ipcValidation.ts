@@ -79,7 +79,7 @@ export function validateInbound(
   return { ok: false, channel, paths, codes }
 }
 
-export function formatRejectionLog(
+function formatRejectionLog(
   kind: 'invoke' | 'send',
   verdict: Extract<InboundVerdict, { ok: false }>
 ): string {

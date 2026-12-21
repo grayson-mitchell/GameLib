@@ -22,11 +22,10 @@ export interface AppPaths extends DerivedAppPaths {
   knownFolder: (name: 'desktop' | 'documents') => string
 }
 
-/** App name, version, user agent and packaged flag (structurally the host/appInfo AppInfo). */
+/** App name, version and packaged flag (structurally the host/appInfo AppInfo). */
 export interface AppInfo {
   name: string
   version: string
-  userAgentFallback: string
   isPackaged: boolean
 }
 
