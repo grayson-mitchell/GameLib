@@ -1568,7 +1568,7 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 **Goal:** Fix the Steam behaviour quirks that the Rust ports carried over from the old TypeScript, and settle the two that need a behaviour decision. Fix each in the Rust code with its golden case re-recorded; first check it is still real, and close the ones that are not.
 **Requirements**: TBD
 **Depends on:** Phase 90
-**Plans:** 18/19 plans executed (3 gap-closure plans outstanding: 90.5-17 to 90.5-19 close UAT gaps G-90.5-3 and G-90.5-4 under D-12)
+**Plans:** 19/19 plans executed (3 gap-closure plans outstanding: 90.5-17 to 90.5-19 close UAT gaps G-90.5-3 and G-90.5-4 under D-12)
 
 Source todos (`.planning/todos/pending/`):
 
@@ -1605,7 +1605,7 @@ Plans:
 - [x] 90.5-18-PLAN.md — D-12 frontend: the took-over notice closes the game's dialog, turns Launch without Steam off for that game by itself, and shows a notice with Undo
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 90.5-19-PLAN.md — D-12 close-out: the turn-off dialog kind retired (D-09), the dialog on the shared setting helper, the dev preview's took-over route, UAT items 3 and 4 rewritten, VALIDATION rows, phase gate
+- [x] 90.5-19-PLAN.md — D-12 close-out: the turn-off dialog kind retired (D-09), the dialog on the shared setting helper, the dev preview's took-over route, UAT items 3 and 4 rewritten, VALIDATION rows, phase gate
 
 ### Phase 91: Epic (legendary) runner
 
