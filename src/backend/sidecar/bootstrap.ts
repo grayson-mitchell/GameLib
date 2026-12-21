@@ -20,7 +20,7 @@ import {
 } from './outboundHttpRegistry'
 
 import type { Readable, Writable } from 'node:stream'
-import { existsSync, renameSync } from 'graceful-fs'
+import { existsSync } from 'graceful-fs'
 import { join } from 'node:path'
 import Backend from 'i18next-fs-backend'
 import i18next from 'i18next'
@@ -42,7 +42,7 @@ import {
   readStoreBootEnv,
   type StoreRoot
 } from '../stores/storeRoot'
-import type { BootServices, Stores } from '../services/types'
+import type { BootServices } from '../services/types'
 import type { ProcessGuards } from './processGuards'
 import { createSidecarRpc, type SidecarRpc } from './sidecarRpc'
 import { createSteamBottle } from '../storeManagers/steam/bottle'
@@ -67,10 +67,6 @@ import { createLegendaryRuntime } from '../storeManagers/legendary/legendaryRunt
 import { createNileRuntime } from '../storeManagers/nile/nileRuntime'
 import { createSteamInstallRuntime } from '../storeManagers/steam/steamInstallRuntime'
 import type { OnlineMonitor } from '../online_monitor'
-// Block E (todo 2026-09-06, quick-260908-fre). The Epic half asks Rust through the `legendaryIsLoggedIn` shim (91.1-12), a one-call
-// file the handlers already import, so this adds NO new module to the sidecar bundle. (92.1-10: the GOG half is Rust's.)
-import { legendaryIsLoggedIn } from '../legendaryrust/auth'
-import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import { createAuthTriggerShim } from '../storeManagers/steam/session/authTriggerShim'
 import { createSteamLibraryState } from '../storeManagers/steam/state'
 import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLibraryMirror'
@@ -102,12 +98,10 @@ import { createSteamGameSessionState } from '../storeManagers/steam/gameSessionS
 // side effects — not a reimplementation of logging itself.
 import {
   initHeadless as initLogger,
-  logDebug,
   logInfo,
   logWarning,
   logError,
   logErrorSettled,
-  logBootFacts,
   flushLogForwarder,
   bindLogTransport,
   LogPrefix
@@ -116,7 +110,6 @@ import { createGlobalConfig } from '../config'
 import { createGameConfigs } from '../game_config'
 import { resolveAppInfo } from '../host/appInfo'
 import { isPackagedSidecar } from './isPackagedSidecar'
-import { prepareAppFolder } from './appFolderStep'
 import { readXdgUserDir } from './knownFolders'
 import { homedir, release as osRelease, tmpdir } from 'os'
 import {
@@ -126,18 +119,10 @@ import {
 } from '../process/appPaths'
 import { createAppContext } from '../process/context'
 import type { AppContext, AppPaths } from '../process/context'
-import type { LogSink, ProcessRunner } from '../process/types'
+import type { LogSink } from '../process/types'
 import { createIpcValidator } from './ipcValidation'
 import { createAppRuntime } from '../appRuntime'
-import type { AppRuntime } from '../appRuntime'
-import { fetchLastestReleases } from '../utils/releases'
-import { anticheatDownload, anticheatStatus } from '../info/anticheat'
-import { isMac, isSnap } from '../constants/environment'
-// Block F (todo 2026-09-06, quick-260908-k3x). `checkRosettaInstall()` has no static import
-// edge back into `sidecar/` (`grep -n "from './sidecar\|from '\.\./sidecar" src/backend/
-// utils.ts` returns nothing), so this import introduces no cycle. `isMac` above is already
-// imported for other blocks -- not duplicated here.
-import { checkRosettaInstall } from '../utils'
+import { isSnap } from '../constants/environment'
 import { createRunnerAdapter } from '../runnerAdapter'
 import { createRunnerStreams } from '../runnerStream'
 import { createSpawnAsync } from '../spawnAsync'
@@ -158,13 +143,13 @@ import { createRustWindowRaiser } from '../launchrust/raise'
  * i18next init); a second boot now throws instead, and tests boot once per fresh registry.
  *
  * Ordering constraints each step records on itself, summarised: the logger step binds the processGuards sinks once (WR-04); secret stores and the online
- * monitor come after the RPC server and transport and before READY; rosetta comes after i18n
- * (it awaits that boot's own `state.i18nReady`); register-handlers comes after the logger
+ * monitor come after the RPC server and transport and before READY; register-handlers comes after the logger
  * (registration logs synchronously, C-04) and before rpc-server (no frame may arrive
  * before its channel exists). READY is the last boot step (98.4-08: the sign-in probe and the startup protocol URL are Rust's).
  *
- * 'app-folder' is FIRST (D-66.4-04): the heroic -> GameLib config-folder rename must
- * precede every step that reads under the app folder (pathsBootOrder.test.ts pins it).
+ * 98.4-11: the boot jobs with a live effect (the release data and its two consumers, the store-user reconcile, the Rosetta probe, the
+ * boot-facts and asset-root lines) are the shell's (`boot_native.rs`), and the 'app-folder' step (the heroic -> GameLib config-folder
+ * move) is dropped, not ported: there are no users yet, so no legacy folder to move (D-09).
  *
  * 'stores' follows 'logger' and precedes 'config'; 'command-runner' follows 'config'.
  * (98.4-08: the 'store-managers' step is deleted with the TS store manager table.) They fill the per-boot `BootServices` from `prebuilt` or the identity
@@ -176,7 +161,6 @@ import { createRustWindowRaiser } from '../launchrust/raise'
  * which knip cannot see.
  */
 export const BOOT_STEP_NAMES = [
-  'app-folder',
   'outbound-http-tracking',
   'logger',
   'sidecar-rpc',
@@ -197,9 +181,7 @@ export const BOOT_STEP_NAMES = [
   'legendary-runtime',
   'nile-runtime',
   'info-caches',
-  'boot-facts',
   'shell-exe-receipt',
-  'asset-root-check',
   'i18n',
   'register-handlers',
   'rpc-server',
@@ -208,11 +190,7 @@ export const BOOT_STEP_NAMES = [
   'gog-library-mirror',
   'secret-stores',
   'online-monitor',
-  'anticheat-listener',
-  'releases-fetch',
   'legacy-zoom-cleanup',
-  'store-user-reconcile',
-  'rosetta',
   'ready-sentinel'
 ] as const
 
@@ -236,12 +214,9 @@ interface BootIo {
 /** Values one boot produces for later steps; created inside `bootSidecar`, one per boot. */
 interface BootState {
   /**
-   * The i18next init promise for this boot, chained so a step can await CATALOG READINESS
-   * rather than mere init()-was-called (D-02 area, Block F). Holds the CAUGHT promise, not the
-   * raw `i18next.use(Backend).init(...)` one, because a failed i18n init must still let the
-   * Rosetta check run (falling back to i18next's inline defaults). If the i18n step's own
-   * outer `try` throws before reaching `init(...)` this stays `Promise.resolve()`, which is
-   * the correct degrade.
+   * The i18next init promise for this boot (D-02 area): the CAUGHT promise, not the raw `i18next.use(Backend).init(...)` one. If
+   * the i18n step's own outer `try` throws before reaching `init(...)` this stays `Promise.resolve()`. Nothing awaits it since
+   * 98.4-11: its one reader was the Rosetta check, which is the shell's now.
    */
   i18nReady: Promise<void>
   /**
@@ -301,12 +276,6 @@ function requireStoreRoot(state: BootState): StoreRoot {
   const { storeRoot } = state.services
   if (!storeRoot) throw new Error('stores step has not run')
   return storeRoot
-}
-
-function requireAppRuntime(state: BootState): AppRuntime {
-  const { appRuntime } = state.services
-  if (!appRuntime) throw new Error('app-runtime step has not run')
-  return appRuntime
 }
 
 function requireServices(state: BootState): BootServices {
@@ -431,141 +400,6 @@ function requireServices(state: BootState): BootServices {
 interface BootStep {
   name: BootStepName
   run(ctx: AppContext, io: BootIo, state: BootState): void
-}
-
-/**
- * Restores the boot-time Epic user reconciliation deleted with `src/backend/main.ts` in commit `5643c7583` ("feat(35-14)!: delete
- * the Electron entry points") (todo 2026-09-06, quick-260908-fre). The deleted source, `main.ts:442-457`, ran inside
- * `app.whenReady()`:
- *
- *     runOnceWhenOnline(async () => {
- *       if (!<LegendaryUser's isLoggedIn>(deps.gogUser)) {
- *         logInfo('User Not Found, removing it from Store', { prefix: ..., forceLog: true })
- *         configStore.delete('userInfo')
- *       }
- *       if (GOGUser.isLoggedIn()) GOGUser.getUserDetails()
- *     })
- *
- * 92.1-10 (D-17): the GOG half of that callback is Rust's now (`gamelib_gog::boot::when_online`'s user reconcile, run by the shell at
- * the online transition), so only the Epic leg stays here.
- *
- * Honesty note (established fact 4): `LegendaryUser.getUserInfo()` (`legendary/user.ts:679-681`)
- * already does `configStore.delete('userInfo')` lazily, whenever something calls it while
- * logged out. This function restores the EAGER boot-time leg only — it is a second, earlier
- * trigger for the same delete, not the sole reconciliation mechanism.
- *
- * 91.1-12 (D-24, RESEARCH wave C): the Epic half asks Rust (`legendary_is_logged_in` through the `legendaryIsLoggedIn` shim: the
- * existence of legendary's `user.json`) instead of the TS `LegendaryUser` one, so nothing in the bootstrap reads that file or imports the
- * TS `LegendaryUser` for it. The callback is `async` for that one `await`, and the leg has its own try/catch (below), so the
- * discarded promise can never reject. Only an answer of exactly `false` deletes `userInfo`: a rejected call, a malformed answer or a
- * not-ready shell is logged and leaves the stored account alone (the TS read of the file could not fail that way, and deleting a
- * signed-in user's account on a transport hiccup would be worse than the stale value the lazy `getUserInfo` delete corrects later).
- *
- * The guards. `runOnceWhenOnline` either invokes the callback immediately (if already online) or defers it to
- * `connectivityEmitter.once('online', ...)` (if offline), so when offline the callback body runs on a LATER turn, outside the stack
- * frame of any `try` wrapping the `runOnceWhenOnline(...)` call itself. The outer `try { runOnceWhenOnline(cb) } catch {}` therefore
- * protects only the registration, never the deferred work. This repo's standing rule is that a boot-time block must never fail boot.
- *
- * The ported `logInfo` line is deliberately VERBATIM, including `forceLog: true`, and does NOT
- * carry this file's local `[bootstrap] ` message-prefix convention: the literal
- * `'User Not Found, removing it from Store'` is the exact string the todo's bundle-level evidence
- * greps for, and it is the receipt that proves this port shipped. Prefixing it would silently
- * invalidate that evidence. The catch-arm diagnostics below are new lines, so they DO follow
- * the local `[bootstrap] ` convention.
- *
- * @public Consumed by sidecar tests through require() in a fresh module registry (D-08),
- * which knip cannot see.
- */
-export function reconcileStoreUsersWhenOnline(
-  deps: {
-    kvs: Pick<Stores['kvs'], 'configStore'>
-    onlineMonitor: Pick<OnlineMonitor, 'runOnceWhenOnline'>
-  } & RustInvokeDeps
-): void {
-  const { runOnceWhenOnline } = deps.onlineMonitor
-  const { configStore } = deps.kvs
-  try {
-    runOnceWhenOnline(async () => {
-      // Epic leg. Its own guard: a rejected question must never reject the discarded promise.
-      try {
-        if ((await legendaryIsLoggedIn(deps)) === false) {
-          // Verbatim, unprefixed — see the doc comment above (D5).
-          logInfo('User Not Found, removing it from Store', {
-            prefix: LogPrefix.Backend,
-            forceLog: true
-          })
-          configStore.delete('userInfo')
-        }
-      } catch (error) {
-        logWarning(
-          `[bootstrap] reconcileStoreUsersWhenOnline: Epic signed-in check failed: ${String(error)}`,
-          LogPrefix.Backend
-        )
-      }
-    })
-  } catch (error) {
-    logWarning(
-      `[bootstrap] reconcileStoreUsersWhenOnline: could not be started: ${String(error)}`,
-      LogPrefix.Backend
-    )
-  }
-}
-
-/**
- * Restores the boot-time Rosetta-availability probe deleted with `src/backend/main.ts` in
- * commit `5643c7583` ("feat(35-14)!: delete the Electron entry points") (todo 2026-09-06,
- * quick-260908-k3x). The old caller was `main.ts:241` -- that file no longer exists, so this
- * is a port into the sidecar's own boot path, not a re-wire of an existing call site.
- * `checkRosettaInstall({ runner })` itself (`utils.ts`) takes the boot runner for its bounded
- * (10 000 ms) probe and has no platform guard of its own, so the caller must gate it, which is
- * this function's whole job.
- *
- * FIVE decisions this function's shape encodes:
- *
- * 1. **Why the mac gate lives HERE and not in `checkRosettaInstall()`**: the probe shells
- *    `arch -x86_64 /usr/sbin/sysctl`, which is meaningless off macOS. Gating the caller
- *    instead of the callee leaves `checkRosettaInstall()`'s own test suite
- *    (`checkRosettaInstall.test.ts`) valid and unmodified.
- * 2. **Why floated, not awaited**: `init()` is synchronous by contract -- `src/sidecar/
- *    index.ts` and ~10 test suites call it as such.
- * 3. **Why chained off `i18nReady` rather than relying on statement order**: the dialog's
- *    title/message come from `i18next.t()`, and `i18next.use(Backend).init()` is
- *    asynchronous (installed i18next is 22.5.1; `i18next-fs-backend` reads catalogs off
- *    disk). Statement order alone would only guarantee `i18next.init()` had been *called*,
- *    not that the catalog had *loaded* -- so a non-English user would get the inline English
- *    defaults baked into `checkRosettaInstall()`'s `t()` calls. Chaining makes the ordering
- *    exact rather than probable.
- * 4. **Why it cannot fail boot**: `dialog.showMessageBox` is a total method under the sidecar
- *    (never rejects -- `platform/index.ts`), the chained promise is `.catch()`-guarded, and
- *    the whole synchronous body is wrapped in try/catch too.
- * 5. **`icon: windowIcon`** (inside `checkRosettaInstall()`) is inert under the Rust dialog
- *    forward, which passes only `message`/`title`/`kind`/`buttons` -- named here so a reader
- *    does not go looking for a missing icon.
- */
-export function checkRosettaWhenMac(
-  i18nReady: Promise<void>,
-  deps: {
-    runner: Pick<ProcessRunner, 'run'>
-    paths: Pick<AppPaths, 'windowIcon'>
-    dialogs: Pick<HostServices['dialogs'], 'showMessageBox'>
-  }
-): void {
-  if (!isMac) return
-  try {
-    i18nReady
-      .then(() => checkRosettaInstall(deps))
-      .catch((error: unknown) => {
-        logWarning(
-          `[bootstrap] checkRosettaInstall() failed: ${String(error)}`,
-          LogPrefix.Backend
-        )
-      })
-  } catch (error) {
-    logWarning(
-      `[bootstrap] checkRosettaWhenMac() could not be started: ${String(error)}`,
-      LogPrefix.Backend
-    )
-  }
 }
 
 function runBootSteps(
@@ -712,23 +546,8 @@ function createBackendLogSink(): LogSink {
 
 // Kept LAST in the file: `bootstrapWirings.test.ts` slices from `export function init(` to EOF
 // to source-gate the call order of the steps below.
-/**
- * @public The 98.4-02 boot-jobs recorder (`testUtils/bootJobsOracle`) runs single steps over fakes, which no other entry reaches.
- * Temporary: it goes with the recorder (98.4-11).
- */
-export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
+function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
   return [
-    {
-      name: 'app-folder',
-      // The heroic -> GameLib config-folder move, ahead of every step that
-      // reads under the app folder (D-66.4-04). Synchronous and bounded; holds no handle.
-      run: (ctx) => {
-        prepareAppFolder(ctx.paths, {
-          fs: { existsSync, renameSync },
-          logError: (line) => console.error(line)
-        })
-      }
-    },
     {
       name: 'outbound-http-tracking',
       run: (_ctx, _io, state) => {
@@ -1106,14 +925,6 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'boot-facts',
-      run: () => {
-        // No System Information dump at boot (A-CR-1): the full probe set is lazy (getSystemInfo
-        // RPC). Only cheap static facts are logged.
-        logBootFacts()
-      }
-    },
-    {
       name: 'shell-exe-receipt',
       run: () => {
         // ---- Boot-time receipt logging (Phase 34.5 G-3, plan 34.5-18) -----------
@@ -1151,102 +962,6 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
             LogPrefix.Backend
           )
         }
-      }
-    },
-    {
-      name: 'asset-root-check',
-      run: (ctx) => {
-        // ---- Boot-time asset-root self-check (Phase 34.5 G-1/G-3, plan 34.5-18) -------------------
-        // Makes plan 34.5-16's GAMELIB_APP_ROOT handoff observable at the exact boot moment, before
-        // any login can be attempted: on 2026-08-01 the `spawn ./{legendary,gogdl,nile} ENOENT` lines
-        // fired at 00:06:26, six seconds before the first login interaction at 00:06:32
-        // (`34.5-LIVE-GATE.md`'s "Root cause" section) -- this diagnosis must be present by then, so
-        // it runs directly after the receipt log above and before the i18next block below (the first
-        // other startup diagnostic, and cannot be outrun by a login attempt).
-        //
-        // This is the FOURTH recurrence of the `publicdir-getapppath-chunking` family. The `locales`
-        // existsSync warning immediately below (D-02) already half-knew this in 2026 -- it added a
-        // loud existsSync check for ONE publicDir-relative consumer and never generalised the
-        // implication to every other one (`bin/`, the most costly). This block is that
-        // generalisation, named here so a future reader sees the lesson at the exact site where it
-        // was previously missed.
-        //
-        // Deliberately does NOT import `archSpecificBinary` (private to `utils.ts`) -- widening that
-        // module's public surface just for a diagnostic costs more than duplicating its four-line
-        // join here, and `appRootResolution.test.ts`'s real-filesystem block is what keeps the two
-        // resolutions honest (it fails if they diverge). Under the packaged Tauri build this check is
-        // EXPECTED to report `exists=false` until residual R-34.5-G1-PKG (`34.5-16-SUMMARY.md`) is
-        // resolved -- that is the point of this check: loud, not silent. Wrapped in try/catch -- a
-        // diagnostic must never fail boot (T-34.5-G3-02).
-        try {
-          const appRootEnv = process.env.GAMELIB_APP_ROOT
-          const appRootSource = appRootEnv ? 'GAMELIB_APP_ROOT' : 'process.cwd'
-          logInfo(
-            `[bootstrap] appRoot resolved=${ctx.paths.appRoot} source=${appRootSource}`,
-            LogPrefix.Backend
-          )
-
-          const publicDirExists = existsSync(ctx.paths.publicDir)
-          logInfo(
-            `[bootstrap] publicDir resolved=${ctx.paths.publicDir} exists=${publicDirExists}`,
-            LogPrefix.Backend
-          )
-
-          let assetMissing = !publicDirExists
-          for (const runnerBinaryName of [
-            'legendary',
-            'gogdl',
-            'nile',
-            'comet'
-          ]) {
-            // Mirrors archSpecificBinary's own arch-native-first, x64-fallback resolution
-            // (utils.ts:517-527) without importing it -- see comment above.
-            const archNativePath = join(
-              ctx.paths.publicDir,
-              'bin',
-              process.arch,
-              process.platform,
-              runnerBinaryName
-            )
-            const x64FallbackPath = join(
-              ctx.paths.publicDir,
-              'bin',
-              'x64',
-              process.platform,
-              runnerBinaryName
-            )
-            const resolvedRunnerPath = existsSync(archNativePath)
-              ? archNativePath
-              : x64FallbackPath
-            const runnerExists = existsSync(resolvedRunnerPath)
-            if (!runnerExists) assetMissing = true
-            logInfo(
-              `[bootstrap] runner binary ${runnerBinaryName} path=${resolvedRunnerPath} exists=${runnerExists}`,
-              LogPrefix.Backend
-            )
-          }
-
-          if (assetMissing) {
-            logError(
-              `[bootstrap] SIDECAR ASSET ROOT DEFECT -- resolved publicDir "${ctx.paths.publicDir}" is missing required assets; see 34.5-APP-ROOT-SWEEP.md for the full consumer sweep`,
-              LogPrefix.Backend
-            )
-          }
-        } catch (error) {
-          logWarning(
-            `[bootstrap] Asset-root self-check failed: ${error}`,
-            LogPrefix.Backend
-          )
-        }
-
-        // i18next initialization (D-02): mirrors main.ts:460-472's
-        // `i18next.use(Backend).init({...})` call -- the ONLY i18next.init() call site in the
-        // whole backend, which only ever runs inside Electron's `app.whenReady()` and therefore
-        // never executes under the headless sidecar. Without it, `i18next.t()` returns
-        // `undefined` for every one of the 103 backend `t()` call sites reachable from the
-        // sidecar (verified against installed i18next 22.5.1 -- it does not throw and there is
-        // no rescuing inline English default).
-        //
       }
     },
     {
@@ -1471,103 +1186,6 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         onlineMonitor.start()
       }
     },
-    {
-      name: 'anticheat-listener',
-      run: (_ctx, _io, state) => {
-        // Block A — re-homed `releasesInfoReady` anticheat listener (D-04). The data file check, the
-        // download and the per-game lookup are Rust's now (Phase 86, 86-13, `gamelib-info`
-        // `anticheat`); this listener keeps TS's check-then-wait order (D-07, D-28): it asks
-        // `info_anticheat_status` first and only when the file is stale waits for the network
-        // (`onlineMonitor.runOnceWhenOnline`) and sends `info_anticheat_download`. Rust has no
-        // online logic, so the wait stays here until Phase 88 ports `online_monitor`.
-        // This listener is the only `releasesInfoReady` anticheat listener of the process: a second
-        // registration would double-fire the download (T-86-26; the single-listener assertion is in
-        // bootstrapWirings.test.ts).
-        //
-        // Must be registered before Block B's fetch, below, so the listener exists before the
-        // event it responds to can possibly fire.
-        //
-        // CR-02 (34.2-09): the outer `try`/`catch` below covers ONLY the synchronous
-        // `backendEvents.on(...)` registration call, which cannot itself throw — it gives ZERO
-        // coverage to the listener body, which runs later from the emitter, outside this stack
-        // frame. The `.catch()` attached to the status-then-download chain is what covers that
-        // body: the status op REJECTS when the local data file is unreadable (an `EACCES`/
-        // is-a-directory fault, as TS's `createMD5` did), and the shell can reject a frame, so an
-        // unguarded promise would otherwise reach `unhandledRejection`.
-        try {
-          requireAppRuntime(state).events.on(
-            'releasesInfoReady',
-            (releasesInfo) => {
-              logDebug(
-                'Releases info ready, checking anticheat data',
-                LogPrefix.Backend
-              )
-              const host = requireHost(state)
-              const latestFileHash = isMac
-                ? releasesInfo.anticheatFiles.shaMac
-                : releasesInfo.anticheatFiles.shaLinux
-              anticheatStatus(host, { latestFileHash })
-                .then((status) => {
-                  if (!(status as { needed: boolean }).needed) return
-                  // `runOnceWhenOnline` drops the callback's return, so the download carries its
-                  // own `.catch` (a rejected frame must not reach `unhandledRejection`).
-                  requireServices(state).onlineMonitor.runOnceWhenOnline(() =>
-                    anticheatDownload(host)
-                      .then((result) => {
-                        // The crate has no logger: a failed fetch or write comes back as `warning`.
-                        const { written, warning } = result as {
-                          written: boolean
-                          warning?: string
-                        }
-                        if (!written && warning) {
-                          logWarning(warning, LogPrefix.Backend)
-                        }
-                      })
-                      .catch((error) => {
-                        logWarning(
-                          `[bootstrap] anticheatDownload failed: ${String(error)}`,
-                          LogPrefix.Backend
-                        )
-                      })
-                  )
-                })
-                .catch((error) => {
-                  logWarning(
-                    `[bootstrap] anticheatStatus failed: ${String(error)}`,
-                    LogPrefix.Backend
-                  )
-                })
-            }
-          )
-        } catch (error) {
-          logWarning(
-            `[bootstrap] Failed to register releasesInfoReady anticheat listener: ${error}`,
-            LogPrefix.Backend
-          )
-        }
-      }
-    },
-    {
-      name: 'releases-fetch',
-      run: (_ctx, _io, state) => {
-        // Block B — fetchLastestReleases() (D-07). Must run AFTER initOnlineMonitor() above,
-        // because fetchLastestReleases wraps its work in runOnceWhenOnline, and AFTER Block A so
-        // the releasesInfoReady listener exists before the event it responds to can fire. Its own
-        // `isWindows` early-return is preserved unchanged by
-        // calling it as-is — not replicated or bypassed here.
-        try {
-          fetchLastestReleases({
-            onlineMonitor: requireServices(state).onlineMonitor,
-            appRuntime: requireAppRuntime(state)
-          })
-        } catch (error) {
-          logWarning(
-            `[bootstrap] fetchLastestReleases() failed: ${error}`,
-            LogPrefix.Backend
-          )
-        }
-      }
-    },
     // 91.2-28: the Rust watcher (legendary_watch) is the only installed.json watcher; the TS file goes in 91.2-14.
     // 92.1-10: the stranded GOG playtime lock clear is Rust's (`playtime::clear_stranded_lock`, inside the boot init).
     {
@@ -1577,49 +1195,6 @@ export function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         // Fire-and-forget: never awaited before READY, never rejects, creates no handle (see the
         // module header for the sidecar exit-contract reasoning).
         void removeLegacyZoomData(ctx.paths.userData)
-      }
-    },
-    {
-      name: 'store-user-reconcile',
-      run: (_ctx, _io, state) => {
-        // Block E — boot-time Epic/GOG user reconciliation (todo 2026-09-06, quick-260908-fre).
-        // Placement (D2): must be after `initLogger()` above (the helper logs, and `heroicLogWriter`
-        // is unset before that — the standing `sidecar-console-and-logger-are-invisible` finding);
-        // must be after `initOnlineMonitor()` above (it calls `runOnceWhenOnline`, the same
-        // requirement Block B's `fetchLastestReleases()` comment already records); and runs before
-        // READY so the reconciliation is at least queued before the frontend can issue its first
-        // `getUserInfo`-shaped RPC. Appending after Block D satisfies all three while leaving the
-        // existing A→B→C→D sequence byte-identical. `reconcileStoreUsersWhenOnline()` itself never
-        // fails boot (see its own header), so no additional try/catch is needed at this call site —
-        // matches Block D's call site shape, which wraps its own body rather than duplicating that
-        // here too.
-        reconcileStoreUsersWhenOnline({
-          kvs: requireServices(state).stores.kvs,
-          onlineMonitor: requireServices(state).onlineMonitor,
-          requestRustInvoke: requireHost(state).requestRustInvoke
-        })
-      }
-    },
-    {
-      name: 'rosetta',
-      run: (ctx, _io, state) => {
-        // Block F — boot-time Rosetta-availability probe (todo 2026-09-06, quick-260908-k3x).
-        // Placement is constrained from both sides:
-        //   - Must be AFTER the i18next block above so `i18nReady` holds the real init promise
-        //     rather than the `Promise.resolve()` initial value.
-        //   - Must be AFTER `startRpcServer(input, output)`
-        //     above, because the dialog reaches the shell via `requestRustInvoke`, which needs a
-        //     live write stream -- do not rely on the `i18nReady` await pushing this into a later
-        //     macrotask; the placement itself must carry it.
-        // Runs before READY_SENTINEL below, but deliberately does NOT delay it: boot is not
-        // blocked on a warning dialog (see `checkRosettaWhenMac(state.i18nReady)`'s own header for why it can
-        // never fail boot). The guard flag lives at this call site, matching Blocks A/B/E, not
-        // inside `checkRosettaWhenMac(state.i18nReady)` -- see `rosettaCheckInitialized`'s declaration comment.
-        checkRosettaWhenMac(state.i18nReady, {
-          runner: ctx.runner,
-          paths: ctx.paths,
-          dialogs: requireHost(state).dialogs
-        })
       }
     },
     // 92.1-10: the queued GOG playtime drain is Rust's (`playtime::drain_when_online`, from the boot task and the online transition).

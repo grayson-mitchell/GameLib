@@ -86,7 +86,7 @@ import { join } from 'path'
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
 // 224 -> 218 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 218.
 // 218 -> 211 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; `testUtils/ipcViews.ts`, the helper only the deleted capture test imported, goes too; measured 211.
-const BACKEND_FILES_FLOOR = 211 // // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
+const BACKEND_FILES_FLOOR = 205 // 211 -> 205 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 205); // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 const INFO_DIR = 'src/backend/info'
 
 /** The integer phases a row may be deleted by (87..99). */
@@ -112,11 +112,10 @@ interface ScheduleRow extends ShimRow {
 }
 
 /**
- * `anticheat.ts` is imported by the sidecar boot alone (the `releasesInfoReady` listener calls the status
- * and download shims); the launcher's launch-time lookup left with `prepareWineLaunch` in 88.1-15. `callers` is
- * per FILE, so all three rows list the one importer.
+ * `anticheat.ts` has no importer left but the schedule's own row: the sidecar boot's listener that called the status and download
+ * shims is deleted (98.4-11), and the launcher's launch-time lookup left with `prepareWineLaunch` in 88.1-15.
  */
-const ANTICHEAT_CALLERS = ['src/backend/sidecar/bootstrap.ts'] as const
+const ANTICHEAT_CALLERS = [] as const
 
 const SCHEDULE: readonly ScheduleRow[] = [
   // 86-09, recent games: `info/recentGames.ts` held two one-call shims (`addRecentGame`, `removeRecentGame`). 90.2-25 deleted the Steam
@@ -125,27 +124,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 86-11, per-game overrides: four one-call shims over `gamelib-info` `overrides` (`info/gameOverrides.ts`). Phase 98 plan 98-10
   // (2026-12-18) deleted the file and its four rows: `getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels that
   // call the overrides ops in process, so the shims' last callers (`gamedetails/dispatch.ts`, `gamedetails/overrides.ts`) are gone.
-  // 86-13, anti-cheat: three one-call shims over `gamelib-info` `anticheat`. The sidecar boot's
-  // `releasesInfoReady` listener keeps TS's check-then-wait order: it calls `anticheatStatus`, and
-  // only when the file is stale waits for the network and calls `anticheatDownload`. That online
-  // wait is TS until phase 88 ports `online_monitor`, which deletes both; the launcher's launch-time
-  // lookup (`gameAnticheatInfo`) goes with phase 88's launch rewrite.
-  {
-    name: 'anticheatStatus',
-    file: 'src/backend/info/anticheat.ts',
-    shape: 'shim',
-    channel: 'RUST_INFO_ANTICHEAT_STATUS',
-    callers: ANTICHEAT_CALLERS,
-    deletedBy: 88
-  },
-  {
-    name: 'anticheatDownload',
-    file: 'src/backend/info/anticheat.ts',
-    shape: 'shim',
-    channel: 'RUST_INFO_ANTICHEAT_DOWNLOAD',
-    callers: ANTICHEAT_CALLERS,
-    deletedBy: 88
-  },
+  // 86-13, anti-cheat: one-call shims over `gamelib-info` `anticheat`. 98.4-11 (2026-12-21): the `anticheatStatus` and `anticheatDownload`
+  // rows are deleted with the boot's `releasesInfoReady` listener (the data check and the download are the shell's boot job,
+  // `boot_native.rs`); the launcher's launch-time lookup (`gameAnticheatInfo`) goes with phase 88's launch rewrite.
   {
     name: 'gameAnticheatInfo',
     file: 'src/backend/info/anticheat.ts',

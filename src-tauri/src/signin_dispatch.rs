@@ -16,7 +16,7 @@
 //!   Amazon, Humble and Steam frames are always consumed (the sidecar has no schema or listener for them: since 92.3-14 for the
 //!   first three, since 98.3-14 for Steam's, whose only listener dropped TypeScript leases that no TypeScript takes any more; a
 //!   forwarded one would be refused as `no_schema`, 92.3 WR-01). While the owner is inactive (or not built) nothing is recorded: the first pass at [`activate`] re-derives the
-//!   state. Once [`activate`] ran (at the sidecar's READY line, `sidecar.rs`) it notes `signedIn` and `signedOut` and applies a
+//!   state. Once [`activate`] ran (from `run_setup`, after the connectivity owner starts, 98.4-11) it notes `signedIn` and `signedOut` and applies a
 //!   `verdict` (the Amazon library refresh's included) with the epoch captured at receipt.
 //! - [`observe_connectivity`] and [`get_sign_in_probe_outcomes`] are the other two doors: the shell's connectivity owner
 //!   (`connectivity_native.rs`, Phase 98 plan 09) feeds the pass's non-online to online edge, and the native
@@ -825,8 +825,9 @@ pub(crate) fn install(app: &AppHandle) {
 }
 
 /// Switches the owner on: the tap starts acting and the pass starts with the last connectivity status the shell saw (online when
-/// it saw none). Called from the one place, the sidecar's READY line (`sidecar.rs`), in the same commit that retired the
-/// TypeScript owner, so two owners never probe or write flags at once. A second READY switches nothing on again.
+/// it saw none). Called from the one place, `run_setup` (`main.rs`), after the connectivity owner starts and before the sidecar is
+/// spawned (98.4-11; before that it was the sidecar's READY line), so the owner never waits for the sidecar. A second call
+/// switches nothing on again.
 pub(crate) fn activate() {
     let Some(owner) = SIGNIN.get() else {
         return;
@@ -1736,30 +1737,47 @@ pub(crate) mod tests {
         assert!(owner.outcomes.snapshot().is_empty(), "offline: no pass ran");
     }
 
-    /// The owner is switched on from one place only: `sidecar.rs` calls `signin_dispatch::activate` once, at the READY line, and no
-    /// other shell file does; the tap is called from the one place every frame passes, and the connectivity hand-off from the
-    /// one place the shell forwards the sidecar's frontend messages.
+    /// The owner is switched on from one place only: `run_setup` (`main.rs`) calls `signin_dispatch::activate` once, after the
+    /// connectivity owner starts and before the sidecar is spawned (98.4-11), so it no longer waits for the sidecar's READY line;
+    /// no other shell file calls it. The tap is called from the one place every frame passes, and the connectivity hand-off from
+    /// the one place the shell forwards the sidecar's frontend messages.
     #[test]
-    fn signin_dispatch_nothing_but_the_ready_line_activates_the_owner() {
+    fn signin_dispatch_run_setup_activates_the_owner_after_connectivity() {
         let here = include_str!("signin_dispatch.rs");
         assert!(here.contains("pub(crate) fn activate()"));
         let needle = ["signin_dispatch", "::activate"].concat();
         let sidecar = include_str!("sidecar.rs");
-        assert_eq!(sidecar.matches(&needle).count(), 1);
-        let ready = sidecar.find(&needle).expect("activator");
-        let ready_line = sidecar.find("if trimmed == READY_SENTINEL").expect("READY");
-        let next_continue =
-            ready_line + sidecar[ready_line..].find("continue;").expect("end of arm");
+        assert_eq!(
+            sidecar.matches(&needle).count(),
+            0,
+            "the READY arm no longer activates"
+        );
+        let main = include_str!("main.rs");
+        assert_eq!(main.matches(&needle).count(), 1);
+        let activate = main
+            .find(&[needle.as_str(), "()"].concat())
+            .expect("activator");
+        let connectivity = main
+            .find("connectivity_native::start_connectivity(")
+            .expect("start_connectivity");
+        let boot_jobs = main
+            .find(&["boot_native", "::start("].concat())
+            .expect("the boot jobs");
+        let spawn = main.find("spawn_sidecar_state(app").expect("spawn");
         assert!(
-            (ready_line..next_continue).contains(&ready),
-            "the activator is inside the READY arm"
+            connectivity < activate && activate < spawn,
+            "activation is after the connectivity owner and before the sidecar spawn"
+        );
+        assert!(
+            connectivity < boot_jobs && boot_jobs < spawn,
+            "the boot jobs start after the connectivity owner and before the sidecar spawn"
         );
         for (name, source) in [
-            ("main.rs", include_str!("main.rs")),
             ("engine_dispatch.rs", include_str!("engine_dispatch.rs")),
             ("nile_dispatch.rs", include_str!("nile_dispatch.rs")),
             ("gog_dispatch.rs", include_str!("gog_dispatch.rs")),
             ("native_router.rs", include_str!("native_router.rs")),
+            ("boot_native.rs", include_str!("boot_native.rs")),
         ] {
             assert!(!source.contains(&needle), "{name} calls the activator");
         }

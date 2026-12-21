@@ -237,7 +237,8 @@ describe('phase 98.3 row census (98.3-16, SC1, SC2)', () => {
     // A walk that read a handful of files would pass vacuously.
     // 800 -> 798 at 98.4-09 (2026-12-21): the app-shell flow module and its helpers are deleted; measured 799.
     // 799 -> 793 at 98.4-10 (2026-12-21): the OAuth capture and login seam family are deleted; measured 793.
-    expect(product.length).toBeGreaterThan(792)
+    // 793 -> 788 at 98.4-11 (2026-12-21): the releases fetch, the wine releases listener, the app-folder step, the wine manager and Epic sign-in shims are deleted; measured 788.
+    expect(product.length).toBeGreaterThan(787)
     expect(filesNaming(ROOT, product, DELETED_FRAMES)).toEqual([])
     expect(existsSync(src)).toBe(true)
   })

@@ -184,7 +184,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.4-08 (2026-12-21): 149 -> 147, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted with the Steam router's last callers; measured 147.
     // 98.4-09 (2026-12-21): 147 -> 143, `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `launchrust/funnel.ts` are deleted; measured 143.
     // 98.4-10 (2026-12-21): 143 -> 138, the OAuth capture, its registration, the login seam, its install and the user agent helper are deleted; measured 138.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 138)
+    // 138 -> 133 (98.4-11, 2026-12-21: five non-test sources are deleted with the boot jobs; measured 133)
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 133)
   })
 
   const FORBIDDEN = [
@@ -519,7 +520,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.4-08 (2026-12-21): 149 -> 147, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted; measured 147.
     // 98.4-09 (2026-12-21): 147 -> 143, see the 66.1 floor above; measured 143.
     // 98.4-10 (2026-12-21): 143 -> 138, see the 66.1 floor above; measured 138.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 138)
+    // 138 -> 133 (98.4-11, 2026-12-21: as 66.1; measured 133)
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 133)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -945,13 +947,14 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
       ).not.toContain('moduleState')
   })
 
-  it('app-folder is the first boot step', () => {
+  it('has no app-folder boot step (98.4-11, D-09: dropped, no users and no legacy folder to move)', () => {
     const match = /export const BOOT_STEP_NAMES = \[([\s\S]*?)\] as const/.exec(
       readFileSync(join(BACKEND, 'sidecar/bootstrap.ts'), 'utf-8')
     )
     const names = [...(match?.[1] ?? '').matchAll(/'([^']+)'/g)].map(
       (m) => m[1]
     )
-    expect(names[0]).toBe('app-folder')
+    expect(names).not.toContain('app-folder')
+    expect(names[0]).toBe('outbound-http-tracking')
   })
 })

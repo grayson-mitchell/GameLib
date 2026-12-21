@@ -216,7 +216,7 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 98.3-16 (2026-12-21): 1008 -> 999, five non-test files are deleted (the carry-forward dead bridge and ACF TypeScript); measured 999.
 // 971 -> 965 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 965.
 // 965 -> 957 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; `testUtils/ipcViews.ts`, the helper only the deleted capture test imported, goes too; measured 957.
-const SCANNED_FILES_FLOOR = 957 // // 999 -> 971 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 971)
+const SCANNED_FILES_FLOOR = 951 // 957 -> 951 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 951); // 999 -> 971 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 971)
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

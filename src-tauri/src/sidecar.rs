@@ -451,9 +451,7 @@ pub(crate) fn start_reader(
                 crate::gog_dispatch::on_sidecar_ready_gog();
                 // Phase 92.3 (92.3-01): and for the Amazon library mirror.
                 crate::nile_dispatch::on_sidecar_ready_nile();
-                // Phase 92.3 (92.3-14): and the shell's sign-in owner goes live, the one owner of the boot probe pass, the
-                // outcome map and every sign-in frame. A second READY switches nothing on again.
-                crate::signin_dispatch::activate();
+                // 98.4-11: the sign-in owner is no longer switched on here; `run_setup` activates it after the connectivity owner starts.
                 continue;
             }
             let value: Value = match serde_json::from_str(trimmed) {

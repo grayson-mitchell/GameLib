@@ -118,7 +118,6 @@ const SPEC: SliceSpec = {
     'src-tauri/crates/gamelib-legendary/tests/fixtures/transcripts/MANIFEST.json',
     'src/backend/__tests__/legendaryFixtureRedaction.test.ts',
     'src/backend/storeManagers/legendary/mirror/LegendaryLibraryMirror.ts',
-    'src/backend/legendaryrust',
     'src/backend/storeManagers/legendary/legendaryRuntime.ts'
   ],
   forbiddenIdentifiers: [

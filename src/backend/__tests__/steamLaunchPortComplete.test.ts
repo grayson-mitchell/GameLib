@@ -423,7 +423,7 @@ const SELF = join(__dirname, 'steamLaunchPortComplete.test.ts')
 // 98.3-16 (2026-12-21): 1998 -> 1982, the five dead bridge and ACF files and six of their tests are deleted; measured 1982.
 // 1935 -> 1923 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 1923.
 // 1923 -> 1910 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; `testUtils/ipcViews.ts`, the helper only the deleted capture test imported, goes too; measured 1910.
-const SCANNED_FILES_FLOOR = 1910 // // 1982 -> 1935 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 1935)
+const SCANNED_FILES_FLOOR = 1895 // 1896 -> 1895 (98.4-11, 2026-12-21: `pathsBootOrder.test.ts` is deleted too; measured 1895); 1910 -> 1896 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 1896); // 1982 -> 1935 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 1935)
 
 /** Throws unless the deletion list names at least one source, each with a path (an empty list proves nothing). */
 function assertDeletionList(list: readonly Deleted[]): void {
@@ -1173,7 +1173,8 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {}
 // 98.4-06 (2026-12-21): 95 -> 88, the seven rows of the deleted quit-side shims left the schedules; measured 88.
 // 75 -> 74 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 74.
 // 74 -> 69 at 98.4-10 (2026-12-21): the five login-window seam rows left the humble-shortcuts schedule with the OAuth capture and the login seam; measured 69.
-const PHASE_97_ROWS_FLOOR = 69 // // 88 -> 75 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 75)
+// 69 -> 66 at 98.4-11 (2026-12-21): the `anticheatStatus`, `anticheatDownload`, `wineReleasesInfoReady` and `legendaryIsLoggedIn` rows left their schedules; measured 66.
+const PHASE_97_ROWS_FLOOR = 66 // // 88 -> 75 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 75)
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

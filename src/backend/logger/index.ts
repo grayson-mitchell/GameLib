@@ -1,5 +1,3 @@
-import os from 'os'
-
 import { LogPrefix, RunnerToLogPrefixMap } from './constants'
 import { LogForwarder } from './forwarder'
 import LogWriter from './targetWriter'
@@ -206,28 +204,6 @@ async function createGameLogWriter(
  */
 function initHeadless(): void {
   // Nothing to do: see above.
-}
-
-/**
- * Logs one boot line of cheap, static facts (platform, arch, OS release, CPU model/count, total
- * memory). Everything here is an in-process `os` read: no child process, no I/O, nothing to bound.
- *
- * The full System Information dump (GPU via lspci/powershell, OS name, runner `--version` probes,
- * comet `spawnSync`) is deliberately NOT run at boot. It is spawn-heavy, referenced and (before
- * the probes were bounded) unbounded, so running it at boot violated the sidecar's exit contract
- * (A-CR-1, 66.1 review). It is fetched lazily by the `getSystemInfo` RPC and by launch-time logging.
- */
-export function logBootFacts(): void {
-  const cpus = os.cpus()
-  logInfo(
-    [
-      'System facts:',
-      `${process.platform} ${process.arch} ${os.release()},`,
-      `CPU: ${cpus[0]?.model ?? 'unknown'} x${cpus.length},`,
-      `memory: ${Math.round(os.totalmem() / 1024 ** 3)} GiB`
-    ],
-    LogPrefix.Backend
-  )
 }
 
 export {

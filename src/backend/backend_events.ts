@@ -1,19 +1,13 @@
 import EventEmitter from 'events'
 
 import type TypedEventEmitter from 'typed-emitter'
-import type {
-  GameStatus,
-  RecentGame,
-  ReleasesInfo,
-  WineVersionInfo
-} from 'common/types'
+import type { GameStatus, RecentGame, WineVersionInfo } from 'common/types'
 
 type BackendEvents = {
   gameStatusUpdate: (payload: GameStatus) => void
   recentGamesChanged: (recentGames: RecentGame[]) => void
   wineVersionInstalled: (versionInfo: WineVersionInfo, path: string) => void
   wineVersionUninstalled: (versionInfo: WineVersionInfo) => void
-  releasesInfoReady: (releasesInfo: ReleasesInfo) => void
 }
 
 // The boot-owned event bus (66.4-17, D-05): one emitter per AppRuntime, never a module singleton, so two

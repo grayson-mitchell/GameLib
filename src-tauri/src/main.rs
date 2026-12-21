@@ -118,6 +118,7 @@ mod epic_embed_js_dialog;
 mod app_lifecycle;
 mod app_shell_native;
 mod art_scheme;
+mod boot_native;
 mod bridge_orchestrator;
 mod clear_cache_native;
 mod clipboard;
@@ -2088,7 +2089,13 @@ fn run_setup(
     move_native::install(Arc::clone(&native_ctx));
     // 98.2-21: and the update check.
     updates_native::install(Arc::clone(&native_ctx));
+    // 98.4-11: the boot jobs and the sign-in owner start here, after the connectivity owner (the jobs wait on it, the owner reads its
+    // last status) and before the sidecar is spawned, so neither waits for the sidecar's READY line. Every job is bounded and a
+    // failure is a warning line; nothing here blocks `run_setup`.
+    let boot_host = Arc::new(boot_native::ShellBootHost::new(Arc::clone(&native_ctx)));
     app.manage(NativeRouter::new(native_ctx));
+    signin_dispatch::activate();
+    drop(boot_native::start(boot_host));
     let state = spawn_sidecar_state(app, store_boot_env.as_deref())?;
     // 98.4-07: every `gamelib://` link is decided in Rust, so the three sources that can deliver one while this process runs start only
     // now that the native router (and so the link context) exists, and the cold-start link is dispatched from here, once.

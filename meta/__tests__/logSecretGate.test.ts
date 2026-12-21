@@ -407,7 +407,8 @@ describe('logSecretGate', () => {
     it('actually scanned the tree — a scan of nothing would also report zero', () => {
       const report = auditReport()
 
-      expect(report.scannedFiles).toBeGreaterThan(200)
+      // 200 -> 198 at 98.4-11 (2026-12-21): the releases fetch, the wine releases listener, the app-folder step, the wine manager and Epic sign-in shims are deleted; measured 199.
+      expect(report.scannedFiles).toBeGreaterThan(198)
     })
 
     // 13th added 2026-10-12: `wine --version` stdout in tools/index.ts's

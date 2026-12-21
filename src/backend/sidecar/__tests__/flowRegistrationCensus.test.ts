@@ -470,9 +470,10 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 98.4-06 (2026-12-21): 11 -> 10, the `registerProcessShortcut` call is deleted; measured 10.
       // 98.4-09 (2026-12-21): 10 -> 9, the `registerAppShellFlows` call is deleted; measured 9.
       // 98.4-10 (2026-12-21): 9 -> 7, the `registerLoginWindowSeam` and `registerOAuthLoginFlows` calls are deleted; measured 7.
-      expect(sites.length).toBeGreaterThanOrEqual(7)
+      // 98.4-11 (2026-12-21): 7 -> 6, the `registerWineReleasesListener` call is deleted; measured 6.
+      expect(sites.length).toBeGreaterThanOrEqual(6)
       expect(sites.filter((s) => s.comment.length > 0).length).toBeGreaterThan(
-        6
+        5
       )
     })
   })

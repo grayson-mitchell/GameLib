@@ -1,6 +1,6 @@
 /**
- * Non-mocked proof for the two startup wirings landed by 34.2 Plan 01 (D-02, D-04, D-07) --
- * i18next initialization and the `releasesInfoReady` -> anticheat status -> online wait -> Rust download chain.
+ * Non-mocked proof for the startup wiring landed by 34.2 Plan 01 (D-02, D-04) -- i18next initialization. (98.4-11: the
+ * `releasesInfoReady` -> anticheat status -> online wait -> Rust download chain it also proved is the shell's boot job now.)
  *
  * Phase 34.1's CR-01 finding (an un-init'd i18next silently swallowing the whole
  * `changeLanguage` persist path) was invisible to its OWN test suite specifically because
@@ -8,9 +8,7 @@
  * This suite exists to not repeat that mistake: it mocks ONLY the OS boundary (`os.homedir`,
  * `electron`/`electron-store` redirects, `axios`, `backend/constants/environment`,
  * `backend/config`) and the online-monitor (same reasoning as `bootstrap.test.ts`'s own
- * block -- see that file's header). It NEVER mocks `i18next`, `backend_events`,
- * `backend/utils/releases`, or the `backend/info/anticheat` shims -- the exact four things Task 1/2
- * wired up. Test 2 below is a by-construction guard (reads this file's own source) that a
+ * block -- see that file's header). It NEVER mocks `i18next` or `backend_events`. Test 2 below is a by-construction guard (reads this file's own source) that a
  * future edit cannot quietly reintroduce an `i18next` mock into this file.
  *
  * Each test boots ONCE via `bootFresh()` (D-08), which resets the module registry first.
@@ -33,11 +31,7 @@ import { bootFresh, handlerRegistry } from './helpers/sidecarHarness'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
-import {
-  READY_SENTINEL,
-  RUST_INFO_ANTICHEAT_DOWNLOAD,
-  RUST_INFO_ANTICHEAT_STATUS
-} from 'common/types/sidecarTransport'
+import { READY_SENTINEL } from 'common/types/sidecarTransport'
 import type { LogFrame } from 'common/types/sidecarTransport'
 import { stripSourceComments as stripComments } from 'backend/testUtils/stripSourceComments'
 import type { BootServices } from '../../services/types'
@@ -365,114 +359,8 @@ describe('sidecar bootstrap wirings (Phase 34.2 Plan 01 -- REQ-34.2-02/04/07/14)
     expect(stripped).not.toMatch(/jest\.mock\(\s*['"]i18next['"]/)
   })
 
-  it('REQ-34.2-07: releasesInfoReady genuinely fires with the fetched payload', async () => {
-    const spy = jest.fn()
-    const { axiosGet } = bootWirings(({ backendEvents }) => {
-      backendEvents.on('releasesInfoReady', spy)
-    })
-    await flush()
-
-    expect(spy).toHaveBeenCalledTimes(1)
-    expect(spy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        anticheatFiles: { shaMac: mockShaMac, shaLinux: mockShaLinux }
-      })
-    )
-    expect(
-      axiosGet.mock.calls.some(([url]: [string]) =>
-        String(url).includes('release-data.json')
-      )
-    ).toBe(true)
-  })
-
-  /** The `info_anticheat_*` frames the boot sent, in order. */
-  const anticheatFrames = (
-    frames: Array<{ kind?: string; channel?: string; args?: unknown }>
-  ) =>
-    frames.filter(
-      (f) =>
-        f.kind === 'rustInvoke' &&
-        (f.channel === RUST_INFO_ANTICHEAT_STATUS ||
-          f.channel === RUST_INFO_ANTICHEAT_DOWNLOAD)
-    )
-
-  it('Phase 86 (D-07, D-28): the listener asks Rust whether the data file is stale with the platform hash, and downloads nothing when it is not', async () => {
-    const { frames } = bootWirings()
-    await waitFor(() => anticheatFrames(frames).length > 0)
-    await flush()
-
-    // isMac is false here, so the Linux hash is the one sent.
-    expect(anticheatFrames(frames)).toEqual([
-      expect.objectContaining({
-        channel: RUST_INFO_ANTICHEAT_STATUS,
-        args: [{ latestFileHash: mockShaLinux }]
-      })
-    ])
-  })
-
-  it('Phase 86 (D-07, D-28): a stale file is downloaded only once the monitor says online, after the status answer', async () => {
-    const onlineMonitor = createTestOnlineMonitor({ online: false })
-    const { frames, backendEvents } = bootWirings(undefined, {
-      onlineMonitor,
-      rustAnswers: {
-        [RUST_INFO_ANTICHEAT_STATUS]: () => ({ needed: true }),
-        [RUST_INFO_ANTICHEAT_DOWNLOAD]: () => ({ written: true })
-      }
-    })
-    // Offline, the boot's own releases fetch is held back too, so the event is emitted by hand.
-    backendEvents.emit('releasesInfoReady', {
-      anticheatFiles: { shaMac: mockShaMac, shaLinux: mockShaLinux }
-    })
-    await waitFor(() => anticheatFrames(frames).length > 0)
-    await flush()
-
-    // Offline: status went out, the wait holds the download back.
-    expect(anticheatFrames(frames).map((f) => f.channel)).toEqual([
-      RUST_INFO_ANTICHEAT_STATUS
-    ])
-
-    // Going online also releases the boot's own held releases fetch, which emits the event again,
-    // so only the first two frames are the ones this case is about.
-    onlineMonitor.setOnline(true)
-    await waitFor(() => anticheatFrames(frames).length >= 2)
-    expect(
-      anticheatFrames(frames)
-        .slice(0, 2)
-        .map((f) => f.channel)
-    ).toEqual([RUST_INFO_ANTICHEAT_STATUS, RUST_INFO_ANTICHEAT_DOWNLOAD])
-    expect(anticheatFrames(frames)[1]?.args).toEqual([{}])
-  })
-
-  it('REQ-34.2-07 one boot yields exactly one fetch and one listener', async () => {
-    // `backendEvents` is this boot's real, unmocked event bus -- the `./handlers` import
-    // graph already registers its OWN unrelated `releasesInfoReady` listeners
-    // (backend/wine/manager/ipc_handler.ts), so a raw
-    // `listenerCount('releasesInfoReady')` would be polluted by those legitimate,
-    // out-of-scope features. `jest.spyOn` wraps (never replaces) the real `.on` method --
-    // it is instrumentation, not a mock of `backend_events` itself -- so it isolates
-    // exactly the `.on('releasesInfoReady', ...)` calls made by Block A's own guard,
-    // installed before the boot below.
-    let onSpy!: jest.SpyInstance
-    const { axiosGet } = bootWirings(({ backendEvents }) => {
-      onSpy = jest.spyOn(backendEvents, 'on')
-    })
-    await flush()
-
-    const releaseDataCalls = axiosGet.mock.calls.filter(([url]: [string]) =>
-      String(url).includes('release-data.json')
-    )
-    expect(releaseDataCalls).toHaveLength(1)
-
-    const releasesInfoReadyRegistrations = onSpy.mock.calls.filter(
-      ([eventName]) => eventName === 'releasesInfoReady'
-    )
-    // Block A's own and `registerWineToolsFlows()`'s listener (handler registration is the
-    // 'register-handlers' boot step, D-08), both of which run after the spy is installed. The DXMT
-    // census listener is not among them: DXMT's boot update is Rust's since 87-31 (it started in the
-    // 'secret-stores' boot step from 66.3-15 until then). The wine manager's listener still
-    // registers at its own module scope.
-    expect(releasesInfoReadyRegistrations).toHaveLength(2)
-  })
+  // 98.4-11 (2026-12-21): the `releasesInfoReady` fetch, its anticheat listener and the status-then-download chain are deleted with the
+  // boot steps `releases-fetch` and `anticheat-listener`; the shell's boot job (`boot_native.rs`, `sidecar_absent_boot_*`) covers them.
 
   it('REQ-34.2-14: the sidecar still reaches READY_SENTINEL and does not throw', async () => {
     let lines: string[] = []

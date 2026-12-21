@@ -28,7 +28,7 @@ export function createAppRuntime(): AppRuntime {
 }
 
 /** What a consumer reads from the boot's app runtime: exactly the members it uses (D-01 slice). */
-export interface AppRuntimeSlice<K extends keyof AppRuntime> {
+interface AppRuntimeSlice<K extends keyof AppRuntime> {
   appRuntime: Pick<AppRuntime, K>
 }
 

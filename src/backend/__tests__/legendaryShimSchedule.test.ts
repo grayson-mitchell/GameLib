@@ -98,14 +98,11 @@ import { dirname, join } from 'path'
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
 // 224 -> 218 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 218.
 // 218 -> 211 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; `testUtils/ipcViews.ts`, the helper only the deleted capture test imported, goes too; measured 211.
-const BACKEND_FILES_FLOOR = 211 // // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
+const BACKEND_FILES_FLOOR = 205 // 211 -> 205 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 205); // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
-const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
 const MIRROR_FILE =
   'src/backend/storeManagers/legendary/mirror/LegendaryLibraryMirror.ts'
-/** The files that import `auth.ts` (the check is per file, so every row of it lists all of them): the boot only since 92.3-19. */
-const AUTH_CALLERS = ['src/backend/sidecar/bootstrap.ts'] as const
 
 /**
  * The phases a row may be deleted by: 88 to 99, with the inserted 90.x and 91.1 phases, and (98-03) every `98.N` the ROADMAP declares.
@@ -155,16 +152,9 @@ interface ScheduleRow {
 export const SCHEDULE: readonly ScheduleRow[] = [
   // 92.3-19: the `legendaryProbe` row is gone with its shim; its only callers were the TypeScript probe pass and `runnerProbes.ts`,
   // and the shell's sign-in owner runs the Rust `auth::probe` itself.
-  // 91.1-12, RESEARCH wave C: the boot user reconcile's Epic half asks Rust whether `user.json` exists instead of reading it. Phase 99
-  // deletes it with the sidecar.
-  {
-    name: 'legendaryIsLoggedIn',
-    file: AUTH_FILE,
-    shape: 'shim',
-    channel: 'RUST_LEGENDARY_IS_LOGGED_IN',
-    callers: AUTH_CALLERS,
-    deletedBy: 99
-  },
+  // 98.4-11 (2026-12-21): the `legendaryIsLoggedIn` row (91.1-12) is deleted with `legendaryrust/auth.ts`, the boot user reconcile's
+  // shim: the reconcile is the shell's boot job (`boot_native.rs`), so `legendaryrust/` is gone and `RUST_LEGENDARY_IS_LOGGED_IN` is a
+  // 98.4 orphan on the census ledger.
   // 91.2-10's two cache rows (`legendaryClearCache`, `legendaryCleanup`) went with the TS Clear Cache (98.2-23).
   // 91.1-17, D-23: the sidecar mirror's boot pull of Rust's Epic library (the Rust `mirror::snapshot`), raced against a 5 s bound
   // and never awaited at boot. Not a shim shape (the call sits in a `.then` of the race, not a returned typed call), so the row is
@@ -321,15 +311,15 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 const allWalk = walkStripped(['src', 'meta'], { ext: /\.tsx?$/ })
 
 describe('legendaryShimSchedule', () => {
-  it('anti-vacuity: the walk read a real src/backend tree and the legendaryrust directory', () => {
+  it('anti-vacuity: the walk read a real src/backend tree (98.4-11: `legendaryrust/` is deleted, so the directory holds no file to read)', () => {
     assertAtOrAboveFloor(
       'legendaryShimSchedule src/backend files',
       backendWalk.count,
       BACKEND_FILES_FLOOR
     )
     expect(
-      allWalk.files.filter((f) => inScopeFile(f.path)).length
-    ).toBeGreaterThan(0)
+      allWalk.files.filter((f) => inScopeFile(f.path)).map((f) => f.path)
+    ).toEqual([])
   })
 
   it('the discovered survivors equal the schedule rows, by file and name', () => {
@@ -341,13 +331,13 @@ describe('legendaryShimSchedule', () => {
 
   // Phase 98 plan 98-12 (2026-12-18): `legendaryChangeInstallPath`, `legendaryLaunchOptions`, `legendaryExtraInfo` and `legendaryGameInfo` (the rows left
   // at 98) are deleted with the router members that called them (their channels are native `app-shell` channels), so none is dated 98 now.
-  it('the signed-in shim is the one shim left, scheduled for 99 (98.4-08: the library shims left with the router pair)', () => {
+  it('no shim is left (98.4-08: the library shims left with the router pair; 98.4-11: the signed-in shim left with the boot reconcile)', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
         r.deletedBy
       ])
-    ).toEqual([['legendaryIsLoggedIn', 99]])
+    ).toEqual([])
     // 93-22 (D-16): the progress listener row is deleted with its frame.
     expect(SCHEDULE.filter((r) => r.deletedBy === 93)).toEqual([])
   })
@@ -522,14 +512,6 @@ describe('legendaryShimSchedule detector (planted fixtures)', () => {
           ])
         )
       ).toEqual({ unscheduled: [], orphaned: [] })
-    })
-
-    it('removing the signed-in shim row leaves the shim unscheduled (the real schedule, a scratch copy)', () => {
-      const stripped = SCHEDULE.filter((r) => r.name !== 'legendaryIsLoggedIn')
-      expect(stripped).toHaveLength(SCHEDULE.length - 1)
-      expect(
-        diff(discover(allWalk.files), scheduledKeys(stripped)).unscheduled
-      ).toEqual([key(AUTH_FILE, 'legendaryIsLoggedIn')])
     })
 
     it('a wiring entry that is not file#name, not a register* helper, not exported or imported by nothing is refused', () => {

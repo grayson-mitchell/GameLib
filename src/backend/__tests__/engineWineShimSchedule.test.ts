@@ -114,7 +114,7 @@ import { dirname, join } from 'path'
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
 // 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts`, `launchrust/funnel.ts`, `testShellState.ts` and the app-shell oracle's harness are deleted; floor 224 -> 218, measured 218.
 // 218 -> 211 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; `testUtils/ipcViews.ts`, the helper only the deleted capture test imported, goes too; measured 211.
-const BACKEND_FILES_FLOOR = 211 // 224 -> 218 (98.4-09: the app-shell TypeScript is deleted; measured 218); 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
+const BACKEND_FILES_FLOOR = 205 // 211 -> 205 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 205); 224 -> 218 (98.4-09: the app-shell TypeScript is deleted; measured 218); 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -236,22 +236,8 @@ const RUNNER_SHIM_IMPORTERS: readonly string[] = [
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
   // 87-18 (D-15): the launcher's pre-launch runtime step. Phase 88 moves launch into Rust and deletes both.
-  // 87-20 (D-15): the wine manager. The `releasesInfoReady` listener's shim goes with the config in Phase 98. `callers`
-  // lists every importer of the file (the check is per file), so each row names the same set (87-26: config.ts no longer
-  // imports it, the empty-list refresh inside `getAlternativeWine` is Rust's own). 88.1-17 deleted `installWineVersion`
-  // and `listWineReleases` with `downloadDefaultWine` (the wine self-heal is Rust's since 88.1-16), which also took
-  // `utils.ts` off the importer list; 88.1-19 deleted `updateWineVersionInfos` (no TS caller left) with its channel.
-  {
-    name: 'wineReleasesInfoReady',
-    file: 'src/backend/enginewine/wineManager.ts',
-    shape: 'shim',
-    channel: 'RUST_WINE_RELEASES_INFO_READY',
-    callers: ['src/backend/sidecar/wineReleasesListener.ts'],
-    // Only caller: the `releasesInfoReady` listener in engineWineResolvers.ts:426, emitted by utils/releases.ts; not a launch path, so it goes with the resolvers in 98 (88-02, RESEARCH open question 8).
-    // 98-02 (2026-12-17): 98 -> 98.4. The listener in `engineWineResolvers.ts` is fed by `utils/releases.ts` (98.4, app-shell releases), so it must outlive that emitter or the wine list refresh drops silently; the file's `registerEngineWineResolvers` wiring follows this row when the 98.1 channels leave.
-    // 98.1-14 (2026-12-19): the listener moved to `sidecar/wineReleasesListener.ts` with `callTool` native.
-    deletedBy: 98.4
-  },
+  // 98.4-11 (2026-12-21): the `wineReleasesInfoReady` row (87-20, the wine manager's one shim) is deleted with `enginewine/wineManager.ts`
+  // and the `releasesInfoReady` listener: the releases check after the boot fetch is the shell's boot job (`boot_native.rs`).
   // 98.3-13 (2026-12-21): the `prepareBottleForEngine` row is gone with the shim and `steam/engine/prepareBottle.ts`; the bridge
   // install prepares its bottle in Rust.
   // 87-42 (D-03, D-15): the rest of the bottle shims. Each is one typed call; the callers are the bridge's bottle

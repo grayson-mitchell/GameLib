@@ -97,7 +97,8 @@ export const RUST_FILES_FLOOR = 40
 // 98.4-08 (2026-12-21): 156 -> 154, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted; measured 154.
 // 98.4-09 (2026-12-21): 154 -> 150, `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `launchrust/funnel.ts` are deleted; measured 150.
 // 150 -> 145 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam, its install and the user agent helper are deleted; measured 145; 145 -> 144 the same day, `testUtils/ipcViews.ts` (only the deleted capture test imported it) goes too; measured 144.
-export const BACKEND_FILES_FLOOR = 144
+// 144 -> 140 at 98.4-11 (2026-12-21): the releases fetch, the wine releases listener, the wine manager shim and the Epic sign-in shim are deleted; measured 140.
+export const BACKEND_FILES_FLOOR = 140
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

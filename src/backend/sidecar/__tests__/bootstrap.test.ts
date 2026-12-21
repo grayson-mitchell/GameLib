@@ -33,20 +33,10 @@
  * crash this suite exists to catch.
  */
 
-import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
-import { createTestHostServices } from 'backend/testUtils/testHostServices'
-import { defined } from 'backend/testUtils/indexed'
 import { yieldUntil } from 'backend/testUtils/yieldUntil'
-import { createScriptedRunner } from 'backend/testUtils/scriptedRunner'
-import { tmpdir } from 'os'
 import { join } from 'path'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  promises as fsPromises
-} from 'node:fs'
+import { existsSync, mkdirSync, promises as fsPromises } from 'node:fs'
 import { createFakeHomeProfile } from '../../testUtils/fakeHomeProfile'
 import { createTestServices } from '../../testUtils/testServices'
 import { PassThrough } from 'node:stream'
@@ -354,85 +344,6 @@ describe('sidecar bootstrap (headless boot)', () => {
     })
   })
 
-  // Phase 34.5 Plan 18, Task 2 (G-1/G-3, REQ-34.5-12). `publicDir` (`constants/paths.ts:73`) is
-  // a MODULE-SCOPE constant computed once, at import time, from `platformApi.app.getAppPath()`
-  // -- so each arm needs a fresh module instance so `publicDir` gets recomputed against whatever
-  // `GAMELIB_APP_ROOT` the arm sets. `bootFresh()` (D-08) resets the module registry and boots
-  // once, against the REAL, unmocked `platformApi`.
-  describe('boot-time asset-root self-check (Phase 34.5 G-1/G-3, plan 34.5-18)', () => {
-    const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
-
-    /**
-     * Boots once via bootFresh() (so `publicDir` is recomputed in a fresh module registry
-     * against whatever `GAMELIB_APP_ROOT` the calling arm set, against the REAL,
-     * unmocked `platformApi`), and returns the isolated `logError` spy's
-     * calls plus the transport output lines -- so each arm below only supplies the env var and
-     * the assertions.
-     */
-    function runIsolatedInitAndCollectLogErrors(): {
-      defectCalls: unknown[][]
-      lines: string[]
-    } {
-      let logErrorSpy!: jest.SpyInstance
-      const { lines } = bootWithLines({
-        before: () => {
-          logErrorSpy = jest.spyOn(
-            fresh<typeof import('../../logger')>('../../logger'),
-            'logError'
-          )
-        }
-      })
-      return {
-        defectCalls: logErrorSpy.mock.calls.filter(([message]) =>
-          String(message).includes('SIDECAR ASSET ROOT DEFECT')
-        ),
-        lines
-      }
-    }
-
-    it('healthy arm: emits no SIDECAR ASSET ROOT DEFECT line when GAMELIB_APP_ROOT resolves the real repo assets, and the boot still reaches READY_SENTINEL', () => {
-      const savedAppRoot = process.env.GAMELIB_APP_ROOT
-      process.env.GAMELIB_APP_ROOT = REPO_ROOT
-
-      try {
-        const { defectCalls, lines } = runIsolatedInitAndCollectLogErrors()
-
-        expect(defectCalls).toHaveLength(0)
-        expect(lines).toContain(READY_SENTINEL)
-      } finally {
-        if (savedAppRoot === undefined) {
-          delete process.env.GAMELIB_APP_ROOT
-        } else {
-          process.env.GAMELIB_APP_ROOT = savedAppRoot
-        }
-      }
-    })
-
-    it('missing-asset arm: emits exactly ONE SIDECAR ASSET ROOT DEFECT line when GAMELIB_APP_ROOT points at an empty temp directory, and the boot still reaches READY_SENTINEL', () => {
-      const savedAppRoot = process.env.GAMELIB_APP_ROOT
-      const emptyAppRoot = mkdtempSync(
-        join(tmpdir(), 'gamelib-bootstrap-assetroot-')
-      )
-      process.env.GAMELIB_APP_ROOT = emptyAppRoot
-
-      try {
-        const { defectCalls, lines } = runIsolatedInitAndCollectLogErrors()
-
-        expect(defectCalls).toHaveLength(1)
-        expect(
-          String(defined(defectCalls[0], 'first defect call')[0])
-        ).toContain(emptyAppRoot)
-        expect(lines).toContain(READY_SENTINEL)
-      } finally {
-        if (savedAppRoot === undefined) {
-          delete process.env.GAMELIB_APP_ROOT
-        } else {
-          process.env.GAMELIB_APP_ROOT = savedAppRoot
-        }
-      }
-    })
-  })
-
   // Phase 90 (90-17, D-10, T-90-52): the sidecar holds no Steam token machinery. The token store slot, its
   // 'steam-token-store' and 'secret-stores' configure calls and the 'orphaned-token-cleanup' step are gone: the
   // refresh token is Rust's alone, and Rust runs the orphaned-key cleanup (90-14). These tests exercise it at the
@@ -607,61 +518,5 @@ describe('one-shot boot (D-08)', () => {
 
     expect(lines.filter((line) => line === READY_SENTINEL)).toHaveLength(1)
     expect(start).toHaveBeenCalledTimes(1)
-  })
-
-  describe('rosetta step on macOS', () => {
-    const bootAsMac = () => {
-      let checkRosettaInstall!: jest.SpyInstance
-      bootFresh({
-        before: () => {
-          jest.replaceProperty(
-            fresh<typeof import('../../constants/environment')>(
-              '../../constants/environment'
-            ),
-            'isMac',
-            true
-          )
-          checkRosettaInstall = jest
-            .spyOn(
-              fresh<typeof import('../../utils')>('../../utils'),
-              'checkRosettaInstall'
-            )
-            .mockResolvedValue(undefined)
-        }
-      })
-      return checkRosettaInstall
-    }
-
-    it('probes exactly once per boot', async () => {
-      const checkRosettaInstall = bootAsMac()
-      await flush()
-
-      expect(checkRosettaInstall).toHaveBeenCalledTimes(1)
-    })
-
-    it('does not probe before the i18n promise it is given resolves', async () => {
-      const checkRosettaInstall = bootAsMac()
-      await flush()
-      checkRosettaInstall.mockClear()
-
-      let release!: () => void
-      const i18nReady = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      fresh<typeof import('../bootstrap')>('../bootstrap').checkRosettaWhenMac(
-        i18nReady,
-        {
-          runner: createScriptedRunner([]),
-          paths: createTestAppPaths('/fake/root'),
-          dialogs: createTestHostServices().dialogs
-        }
-      )
-      await flush()
-      expect(checkRosettaInstall).not.toHaveBeenCalled()
-
-      release()
-      await flush()
-      expect(checkRosettaInstall).toHaveBeenCalledTimes(1)
-    })
   })
 })
