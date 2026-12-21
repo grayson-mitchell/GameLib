@@ -3266,7 +3266,7 @@ Plans:
   4. `protocol.ts`, `quitHandler`, the TS boot sequence, `processGuards` and all remaining `sidecar/` registrations are replaced or deleted, with unreachable leftovers (`legacyZoomDataCleanup`, `devEpicCookieSweep`, `nativeImageShim`) deleted
   5. The single operator live gate (D-11, D-12) passes on the final tree
 
-**Plans:** 2/16 plans executed
+**Plans:** 3/16 plans executed
 
 Expected jest reds between plans (the post-wave `pnpm test` gate fails on these suites only; execution continues): 98.5-01 to
 98.5-04 (Backend source gates reading the deleted shell files; 98.5-04 ends it) and 98.5-09 to 98.5-11 (Backend and Meta gates and
@@ -3277,7 +3277,7 @@ Plans:
   - [x] 98.5-01-PLAN.md — Sidecar spawn off: relay fails closed, exit stage cut, no-spawn pin, shell plugin removed (EXPECTED RED until 98.5-04)
   - [x] 98.5-03-PLAN.md — frontendReady waits (bounded) for the dialog listener (98.4 warning 2)
 - Wave 2
-  - [ ] 98.5-02-PLAN.md — Dead Rust cascade: the TS-to-Rust dispatcher and everything only it reached (EXPECTED RED until 98.5-04)
+  - [x] 98.5-02-PLAN.md — Dead Rust cascade: the TS-to-Rust dispatcher and everything only it reached (EXPECTED RED until 98.5-04)
 - Wave 3
   - [ ] 98.5-04-PLAN.md — TS source gates and the dev script follow the spawn-free shell (ends the 98.5-01 red)
   - [ ] 98.5-05-PLAN.md — Dev vault compiled out of release builds, proved by a release-binary needle check (RET-04)
