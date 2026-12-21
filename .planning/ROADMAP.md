@@ -199,7 +199,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — 41/41 plans in 13 waves plus 4 gap waves; completed 2026-12-08, verified passed 4/4 (STM-02 part 3); Gate (90.2): passed 6/6 (first run 3/6 on v0.15.0, gaps re-run 5/5 on v0.15.1 and v0.15.2)
 - [x] **Phase 90.3: Steam install, uninstall and launch defect fixes** — 11/11 plans; UAT, Nyquist validation and security verified (completed 2026-12-07)
 - [x] **Phase 90.4: Steam redundant-work and consistency tidy-up** — 14/14 plans; UAT gaps G-90.4-1, -2 and -5 closed by 90.4-09 to 90.4-14; verified 2026-12-10
-- [ ] **Phase 90.5: Steam quirk fixes**
+- [x] **Phase 90.5: Steam quirk fixes** (completed 2026-12-21)
 - [x] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; UAT 5/5 (live gate on signed v0.15.5, Windows host check); secure 82/82; re-verified 8/8 2026-12-12 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
 - [x] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 26/26 plans executed; UAT gaps G-91.1-3 and G-91.1-4 closed by 91.1-25 and 91.1-26; verified 2026-12-09 (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
 - [x] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 37/37 plans executed; live gate passed 6/6 on signed v0.15.5; gap round 33-37 closed CR-30; verified 2026-12-12 (runs the 91 live gate)
@@ -1568,7 +1568,7 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 **Goal:** Fix the Steam behaviour quirks that the Rust ports carried over from the old TypeScript, and settle the two that need a behaviour decision. Fix each in the Rust code with its golden case re-recorded; first check it is still real, and close the ones that are not.
 **Requirements**: TBD
 **Depends on:** Phase 90
-**Plans:** 20/20 plans executed (90.5-20 addresses UAT gap G-90.5-5, live re-test pending; 90.5-17 to 90.5-19 closed G-90.5-3 and G-90.5-4 under D-12)
+**Plans:** 20/20 plans complete (90.5-20 addresses UAT gap G-90.5-5, live re-test passed 2026-12-21; 90.5-17 to 90.5-19 closed G-90.5-3 and G-90.5-4 under D-12)
 
 Source todos (`.planning/todos/pending/`):
 

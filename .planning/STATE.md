@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "90.5"
-current_phase_name: Steam quirk fixes
-status: executing
-stopped_at: Completed 90.5-20-PLAN.md
+current_phase: "98.1"
+current_phase_name: "Shell cutover — settings, engine facts and shortcuts"
+status: planning
+stopped_at: Phase 90.5 complete, ready to plan Phase 98.1
 last_updated: "2026-12-21T07:24:35.626Z"
 last_activity: 2026-12-21
-last_activity_desc: 90.5-20 executed (G-90.5-5 gap closure)
+last_activity_desc: Phase 90.5 complete (UAT and verification passed)
 state_head: 4ac5159e523a18efcf4f0e29eae7675275d3b822
 progress:
   total_phases: 48
-  completed_phases: 32
+  completed_phases: 33
   total_plans: 966
   completed_plans: 946
   percent: 67
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 90.5 (Steam quirk fixes) — EXECUTING
-Plan: 20 of 20
-Status: Executing Phase 90.5 (all plans executed; live UAT items 4 and 5 pending, G-90.5-5 still open)
-Last activity: 2026-12-21 — 90.5-20 executed (G-90.5-5 gap closure)
+Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-21 — Phase 90.5 complete (20/20 plans, UAT and verification passed). Phase 93 (UAT partial) and the Phase 98 live gate (run at 98.5) are still open.
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 67%)
@@ -2960,7 +2960,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-21T07:24:07.918Z
-Stopped at: Completed 90.5-20-PLAN.md
+Stopped at: Phase 90.5 complete, ready to plan Phase 98.1
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
