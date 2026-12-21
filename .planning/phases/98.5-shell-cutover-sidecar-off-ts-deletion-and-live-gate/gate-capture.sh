@@ -143,6 +143,7 @@ cmd_probe() {
   children=$(pgrep -P "$pid" -l || true)
   {
     printf '=== PROBE %s — %s — shell pid %s ===\n' "$ordinal" "$(utc_now)" "$pid"
+    printf 'shell: %s\n' "$(ps -o command= -p "$pid" 2>/dev/null || true)"
     printf '%s\n' "${children:-(no child processes)}"
   } | tee -a "$session/probe-$ordinal.txt"
   if printf '%s\n' "$children" | grep -qE '^[0-9]+ (node|gamelib-sidecar)'; then
