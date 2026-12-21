@@ -37,8 +37,10 @@
 //! it is answered. A relative PICS `workingdir` is joined onto the install folder and used when it exists
 //! inside it (90.5-07; the TS resolved it against the sidecar's cwd and always ran in the binary's folder).
 //!
-//! The early-exit notice (90.5-10, D-07, D-08, D-12). A Mac-native game that ends on its own inside
-//! [`DIRECT_LAUNCH_EARLY_EXIT_MS`] pushes [`NOTICE_EXIT_OFFER_PLAY`] when nothing took the launch over, and
+//! The early-exit notice (90.5-10, D-07, D-08, D-12). A Mac-native game that ends inside
+//! [`DIRECT_LAUNCH_EARLY_EXIT_MS`] by an exit GameLib did not cause pushes [`NOTICE_EXIT_OFFER_PLAY`] when
+//! nothing took the launch over and Steam never attached to the launched process (90.5-20: an attach means
+//! the launch worked, so a quit the user made gets no offer), and
 //! brings GameLib's window to the front with it (D-12 case (b), [`report_early_exit`]): the follow decides
 //! (at the grace, or the window's end for a declared launcher) and calls the hook [`early_exit_hooks`] built;
 //! with no follow it goes out at once. Two more hooks cover what takes the launch over (90.5-12): Steam's
@@ -80,8 +82,9 @@ use crate::watch::{self, FollowKind, Handoff, LauncherRoot, WatchHost, WatchOpti
 /// The cache record version (`CACHE_VERSION`). v3 added the `libsteam_api.bundle` detection, v4 the
 /// runnable-arch check; a record of any other version is a miss.
 pub const CACHE_VERSION: u64 = 4;
-/// A game launched without Steam that is gone sooner than this after it started probably needs the
-/// Steam app (`DIRECT_LAUNCH_EARLY_EXIT_MS`).
+/// A game launched without Steam that is gone sooner than this after it started, by an exit GameLib did
+/// not cause and with Steam never attached to the launched process, probably needs the Steam app
+/// (`DIRECT_LAUNCH_EARLY_EXIT_MS`).
 pub const DIRECT_LAUNCH_EARLY_EXIT_MS: u64 = 15_000;
 /// The anonymous connect bound (`STEAM_INSTALLDIR_CONNECT_TIMEOUT_MS`).
 pub const PICS_CONNECT_TIMEOUT: Duration = Duration::from_millis(20_000);
@@ -1393,8 +1396,9 @@ pub fn early_exit_hooks(
 /// `launchMacNativeWithoutSteam`: starts the plan's binary when it is inside the install folder and
 /// exists, in the plan's working folder when that is inside the install folder too, else the binary's
 /// own. `true` once it started: `playing` is sent then, and `done` when it ends, with the offer to play
-/// ([`NOTICE_EXIT_OFFER_PLAY`]) when it ended on its own inside [`DIRECT_LAUNCH_EARLY_EXIT_MS`] and nothing
-/// took the launch over. `false` when it never did (a
+/// ([`NOTICE_EXIT_OFFER_PLAY`]) when it ended inside [`DIRECT_LAUNCH_EARLY_EXIT_MS`] by an exit GameLib did
+/// not cause, nothing took the launch over and Steam never attached to the launched process (a quit the
+/// user made after Steam attached is a launch that worked, D-12 case (b)). `false` when it never did (a
 /// refusal or a failed spawn): no status frame is sent. The caller pushes the `direct-launch-failed`
 /// notice, and on a Play the funnel's own terminal `done` closes the `launching` status.
 ///
@@ -1409,7 +1413,14 @@ pub fn early_exit_hooks(
 /// a claim with the setting off or a takeover pushes [`NOTICE_EXIT_RETRACT`] when the offer to play was
 /// shown, and nothing otherwise. Only the offer to play raises GameLib's window. The claim probe
 /// on Steam's game log ([`crate::steam_log`]) is armed at spawn, before the game starts, so a line Steam
-/// logged earlier never counts.
+/// logged earlier never counts. The spawn pid reaches the probe (`set_launch_pid`, from the exit callback,
+/// before the follow starts) so the follow can tell Steam attaching to this process from any other; an
+/// attach is evidence the launch ran, never a claim (D-11).
+///
+/// Known limits (90.5-20, recorded not fixed): a game that never talks to the Steam API and is quit by the
+/// user inside the window still gets the offer, because nothing in Steam's game log or the process table
+/// separates it from a failed launch; and the two at-once paths (no follow host, a follow that does not
+/// start) offer without reading Steam's game log.
 pub fn launch_mac_native_without_steam(
     ctx: &LaunchCtx,
     host: &Arc<DirectHost>,
@@ -1443,32 +1454,39 @@ pub fn launch_mac_native_without_steam(
     // start has been announced (the TS `onSpawn` ran before any exit could settle the run).
     let gate = Arc::new(Mutex::new(()));
     let announced = locked(&gate);
-    // The leader's start stamp, set once it started and read by the exit callback after the gate.
-    let leader_stamp: Arc<Mutex<Option<u64>>> = Arc::new(Mutex::new(None));
+    // What `start` answered (the spawn pid and the leader's start stamp), set once it started and read by
+    // the exit callback after the gate.
+    let leader: Arc<Mutex<Option<GameStarted>>> = Arc::new(Mutex::new(None));
     let spawned_at = ctx.clock.now_ms();
     // The mark on Steam's game log (macOS): only lines Steam appends after this launch can count (D-11).
-    let claim_log = steam_log::begin(ctx.files.as_ref(), &ctx.paths.home, ctx.platform, app_id);
+    let mut claim_log = steam_log::begin(ctx.files.as_ref(), &ctx.paths.home, ctx.platform, app_id);
     let on_exit: OnDirectExit = {
         let ctx = ctx.clone();
         let host = Arc::clone(host);
         let app_id = app_id.to_string();
         let install_path = install_path.to_string();
         let gate = Arc::clone(&gate);
-        let leader_stamp = Arc::clone(&leader_stamp);
+        let leader = Arc::clone(&leader);
         Box::new(move |exit: DirectExit| {
             drop(locked(&gate));
             let stopped_at = ctx.clock.now_ms();
             let early = !exit.killed_by_us
                 && stopped_at >= spawned_at
                 && stopped_at - spawned_at < DIRECT_LAUNCH_EARLY_EXIT_MS;
+            let spawned = *locked(&leader);
+            // Only GameLib's own spawn pid and the exit code are logged (T-90.5-49); "not ended by GameLib"
+            // because a quit the user made lands here too.
             log::info!(
-                "launch without Steam: appId {app_id}: the launch process exited {} ms after start ({})",
+                "launch without Steam: appId {app_id}: the launch process exited {} ms after start ({}), pid {}, exit code {}",
                 stopped_at.saturating_sub(spawned_at),
                 if exit.killed_by_us {
                     "ended by GameLib"
                 } else {
-                    "on its own"
-                }
+                    "not ended by GameLib"
+                },
+                spawned.map_or_else(|| "unknown".to_string(), |s| s.pid.to_string()),
+                exit.code
+                    .map_or_else(|| "none (ended by a signal)".to_string(), |c| c.to_string())
             );
             // A leader GameLib killed (Stop) is never followed; any other exit may be a hand-off to a
             // second process (a Steam relaunch, a launcher), which the follow looks for (G-90.2-4-WATCH).
@@ -1482,7 +1500,7 @@ pub fn launch_mac_native_without_steam(
             };
             let elapsed_ms = stopped_at - spawned_at;
             let mut launcher = declared_launcher(&ctx, &install_path);
-            let stamp = *locked(&leader_stamp);
+            let stamp = spawned.and_then(|s| s.stamp);
             if launcher.is_some() && stamp.is_none() {
                 log::info!(
                     "launch without Steam: appId {app_id}: the launch process has no start stamp; following the install folder only"
@@ -1493,6 +1511,11 @@ pub fn launch_mac_native_without_steam(
             // took the launch over, and the follow picks the grace or, for a declared launcher, the window
             // (D-10).
             let defer_notice = early;
+            // The follow learns the spawn pid only through the claim log (no field on `Handoff`): a
+            // no-command attach line naming it proves the launch ran (90.5-20, G-90.5-5).
+            if let (Some(log), Some(spawned)) = (claim_log.as_mut(), spawned) {
+                log.set_launch_pid(spawned.pid);
+            }
             let mut handoff = Handoff {
                 claim_log,
                 ..Handoff::default()
@@ -1537,7 +1560,7 @@ pub fn launch_mac_native_without_steam(
             log::info!(
                 "launch without Steam started for appId {app_id}: kind mac-native, binary {binary}"
             );
-            *locked(&leader_stamp) = started.stamp;
+            *locked(&leader) = Some(started);
             send_status(ctx, app_id, "playing");
             drop(announced);
             true

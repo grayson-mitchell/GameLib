@@ -668,7 +668,8 @@ pub struct Handoff {
     pub after_stamp: Option<u64>,
     /// The offer to play the early exit owes. Called by the follow, at most once and before its `done`,
     /// when no successor has shown by the grace (no declared launcher) or by the start window's end (a
-    /// declared launcher, D-10); never after a Stop. Dropped uncalled on every other end.
+    /// declared launcher, D-10); never after a Stop. Dropped uncalled on every other end, including when
+    /// Steam attached to the launched process (the launch worked, 90.5-20).
     pub on_no_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
     /// Called at most once, on the first pass whose RunningAppID claim is true, whether or not the game's
     /// processes showed first (90.5-12, D-07). Only for a follow the caller armed; never after a Stop.
@@ -678,7 +679,9 @@ pub struct Handoff {
     /// D-07). Only for a follow the caller armed; never after a Stop.
     pub on_other_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
     /// The launch's mark on Steam's game log, macOS only (90.5-15, D-11). The follow reads it once per pass
-    /// and a Steam launch seen there is a claim, because Mac Steam writes no RunningAppID.
+    /// and a Steam launch seen there is a claim, because Mac Steam writes no RunningAppID. It is read for
+    /// the attach too (Steam attaching to the pid GameLib spawned): evidence the launch ran, never a claim
+    /// (90.5-20).
     pub claim_log: Option<SteamLaunchLog>,
 }
 
@@ -711,7 +714,9 @@ struct FollowHooks {
 /// window's end for a game that declares one (D-10). A Stop or cancel calls nothing. The other two hooks
 /// ([`Handoff::on_claim`], [`Handoff::on_other_successor`], 90.5-12) are called from the same loop, each at
 /// most once and never after a Stop: the claim's on the first claimed pass (even when pids showed first),
-/// the takeover's on the first unclaimed pass that sees pids with nothing seen before.
+/// the takeover's on the first unclaimed pass that sees pids with nothing seen before. An owed offer is
+/// also dropped when Steam's game log shows it attached to the launched process (90.5-20, D-12 case (b):
+/// the launch worked), without counting as a claim (D-11).
 ///
 /// `AlreadyWatching` (a watch for the appId is running, left in place) and `NotStarted` mean no follow runs
 /// and the caller owes the `done` (and any notice it deferred into the [`Handoff`]).
@@ -1246,7 +1251,8 @@ impl Watch {
         });
     }
 
-    /// The follow loop. [`FollowKind::Early`] looks every `poll` until something shows up or the start
+    /// The follow loop (an owed offer to play is dropped when Steam's game log shows it attached to the
+    /// launched process, 90.5-20). [`FollowKind::Early`] looks every `poll` until something shows up or the start
     /// window ends; [`FollowKind::Late`] looks once at once. What shows up is Steam's claim (the
     /// RunningAppID poller on Windows and Linux, plus Steam's own game log on macOS, where Mac Steam writes
     /// no RunningAppID: [`crate::steam_log`], D-11), a stamped pid under `folder`, or (a declared `launcher`, `(name, root, after_stamp)`) a pid under the
@@ -1286,6 +1292,14 @@ impl Watch {
             let claim = by_poller || by_log;
             if self.stopped() {
                 return FollowEnd::Cancelled;
+            }
+            // 90.5-20 (D-12 case (b)): Steam attached to the process GameLib launched, so the launch ran
+            // and a quit is not a failed launch. The offer is dropped uncalled; `by_log` and `claim` are
+            // untouched (D-11), and the follow keeps looking to the window end.
+            if log_state.is_some_and(|s| s.attached) && hooks.on_no_successor.take().is_some() {
+                log::info!(
+                    "SteamGame.follow: appId {app_id}: Steam attached to the launched process; no offer"
+                );
             }
             let mut pids = 0usize;
             let mut failed = false;

@@ -11,9 +11,13 @@
 //! - `Remove <id> from running list`.
 //!
 //! The rule (D-11, measured against the real logs): a tracked-process line that carries a launch command
-//! means Steam created the process; one without is the game attaching itself through the Steam API (a game
-//! GameLib launched without Steam that then calls the Steam API shows up in the log too) and is never a
-//! claim. `Remove <id> from running list` ends the run.
+//! means Steam created the process and is a claim. One without is the game attaching itself through the
+//! Steam API (a game GameLib launched without Steam that then calls the Steam API shows up in the log too)
+//! and is NEVER a claim: it sets neither `launched` nor `running`. It is, though, the proof the launch ran
+//! when it names the pid GameLib spawned (90.5-20, G-90.5-5, D-12 case (b)): [`SteamLaunchState::attached`]
+//! carries that, and the follow reads it to stop owing the offer to play to a launch that worked (a quit
+//! the user made). An attach of another pid, or of another app, proves nothing. `Remove <id> from running
+//! list` ends the run.
 //!
 //! The two-signal rule, per platform: the follow's claim is the RunningAppID poller on Windows and Linux,
 //! and on macOS (where Mac Steam writes no RunningAppID) this log. A launch command on the tracked-process
@@ -23,8 +27,8 @@
 //! The probe only reads. [`begin`] marks the log's length when the launch spawns, [`SteamLaunchLog::poll`]
 //! reads at most [`MAX_READ`] bytes appended after the mark per call, so a line from before the launch can
 //! never count and no timestamp is compared. Nothing here logs a line, a launch command or a path (the log
-//! carries the user's folders and launch options, T-90.5-35); [`LogEvent`] hands back only the event kind
-//! and the app id.
+//! carries the user's folders and launch options, T-90.5-35); [`LogEvent`] hands back only the event kind,
+//! the app id and (for an attach) the pid.
 
 use std::path::{Path, PathBuf};
 
@@ -45,6 +49,10 @@ const LOG_PATH: &str = "Library/Application Support/Steam/logs/gameprocess_log.t
 pub enum LogEvent<'a> {
     /// A tracked-process line for the app that carries a launch command: Steam created the process.
     Launched { app_id: &'a str },
+    /// A tracked-process line for the app with no launch command: the game attached itself through the
+    /// Steam API, naming `pid`. Never a claim (D-11); the proof the launch ran when `pid` is the one GameLib
+    /// spawned (90.5-20).
+    Attached { app_id: &'a str, pid: u32 },
     /// `Remove <id> from running list`: the run is over.
     Removed { app_id: &'a str },
 }
@@ -57,16 +65,23 @@ fn digits(text: &str) -> Option<(&str, &str)> {
     (end > 0).then(|| text.split_at(end))
 }
 
-/// The event one line of `gameprocess_log.txt` names, if any. Everything else (`no longer tracking`,
-/// `Client version`, blank and malformed lines, a tracked-process line with no launch command) is `None`.
+/// The event one line of `gameprocess_log.txt` names, if any. A tracked-process line with a launch command
+/// is `Launched`, one without is `Attached` (its pid parsed; one that does not fit `u32` is `None`).
+/// Everything else (`no longer tracking`, `Client version`, blank and malformed lines) is `None`.
 pub fn parse_line(line: &str) -> Option<LogEvent<'_>> {
     let (_, rest) = line.split_once("] ")?;
     if let Some(after) = rest.strip_prefix("AppID ") {
         let (app_id, after) = digits(after)?;
         let after = after.strip_prefix(" adding PID ")?;
-        let (_, after) = digits(after)?;
+        let (pid, after) = digits(after)?;
         let command = after.strip_prefix(" as a tracked process")?;
-        return (!command.trim().is_empty()).then_some(LogEvent::Launched { app_id });
+        if !command.trim().is_empty() {
+            return Some(LogEvent::Launched { app_id });
+        }
+        return pid
+            .parse::<u32>()
+            .ok()
+            .map(|pid| LogEvent::Attached { app_id, pid });
     }
     let after = rest.strip_prefix("Remove ")?;
     let (app_id, after) = digits(after)?;
@@ -82,6 +97,10 @@ pub struct SteamLaunchState {
     pub launched: bool,
     /// The app was launched and Steam has not yet logged its removal from the running list.
     pub running: bool,
+    /// Steam attached to the process GameLib launched: a no-command line for this app naming the pid given
+    /// to [`SteamLaunchLog::set_launch_pid`] (stays true once seen). Evidence the launch ran, never a claim:
+    /// `launched` and `running` are untouched by it (90.5-20, D-11).
+    pub attached: bool,
 }
 
 /// A launch's mark on Steam's game log and what it has read since.
@@ -92,6 +111,8 @@ pub struct SteamLaunchLog {
     /// The unfinished last line, as bytes.
     partial: Vec<u8>,
     app_id: String,
+    /// The pid GameLib spawned for the launch; `None` until [`SteamLaunchLog::set_launch_pid`].
+    launch_pid: Option<u32>,
     state: SteamLaunchState,
 }
 
@@ -113,11 +134,18 @@ pub fn begin(
         offset,
         partial: Vec::new(),
         app_id: app_id.to_string(),
+        launch_pid: None,
         state: SteamLaunchState::default(),
     })
 }
 
 impl SteamLaunchLog {
+    /// Tells the probe which pid GameLib spawned, so an attach line naming it counts as `attached`. Set
+    /// before the log is next polled (an attach read earlier, with no pid known, is not kept).
+    pub fn set_launch_pid(&mut self, pid: u32) {
+        self.launch_pid = Some(pid);
+    }
+
     /// Reads what was appended since the last look (at most [`MAX_READ`] bytes) and returns the state. An
     /// absent file or a read error changes nothing; a file shorter than the consumed offset was replaced,
     /// so it is read from its start.
@@ -145,7 +173,12 @@ impl SteamLaunchLog {
         while let Some(at) = self.partial[start..].iter().position(|b| *b == b'\n') {
             let end = start + at;
             let text = String::from_utf8_lossy(&self.partial[start..end]);
-            apply(&mut self.state, &self.app_id, text.trim_end_matches('\r'));
+            apply(
+                &mut self.state,
+                &self.app_id,
+                self.launch_pid,
+                text.trim_end_matches('\r'),
+            );
             start = end + 1;
         }
         self.partial.drain(..start);
@@ -157,8 +190,11 @@ impl SteamLaunchLog {
 }
 
 /// Applies one line's event to the state, for the app the log was begun for only.
-fn apply(state: &mut SteamLaunchState, app_id: &str, line: &str) {
+fn apply(state: &mut SteamLaunchState, app_id: &str, launch_pid: Option<u32>, line: &str) {
     match parse_line(line) {
+        Some(LogEvent::Attached { app_id: id, pid }) if id == app_id && launch_pid == Some(pid) => {
+            state.attached = true;
+        }
         Some(LogEvent::Launched { app_id: id }) if id == app_id => {
             state.launched = true;
             state.running = true;
@@ -257,10 +293,12 @@ mod tests {
     const RUNNING: SteamLaunchState = SteamLaunchState {
         launched: true,
         running: true,
+        attached: false,
     };
     const REMOVED: SteamLaunchState = SteamLaunchState {
         launched: true,
         running: false,
+        attached: false,
     };
 
     /// Lines of `p` padding up to exactly `target` bytes.
@@ -291,17 +329,29 @@ mod tests {
     }
 
     #[test]
-    fn a_tracked_process_line_without_one_is_ignored() {
-        // The game attaching through the Steam API (WazHack 2026-12-21 14:15:39): not a claim.
+    fn a_tracked_process_line_without_a_launch_command_is_an_attach() {
+        // The game attaching through the Steam API (WazHack 2026-12-21 14:15:39): never a claim, but an
+        // event of its own (90.5-20).
+        let attached = Some(LogEvent::Attached {
+            app_id: "264160",
+            pid: 72743,
+        });
         assert_eq!(
             parse_line("[2026-12-21 14:15:39] AppID 264160 adding PID 72743 as a tracked process"),
-            None
+            attached
         );
         assert_eq!(
             parse_line(
                 "[2026-12-21 14:15:39] AppID 264160 adding PID 72743 as a tracked process  "
             ),
-            None
+            attached
+        );
+        assert_eq!(
+            parse_line(
+                "[2026-12-21 14:15:39] AppID 264160 adding PID 99999999999 as a tracked process"
+            ),
+            None,
+            "a pid that does not fit u32 is nothing"
         );
         for other in [
             "[2026-12-21 14:15:54] AppID 264160 no longer tracking PID 72743, exit code -1",

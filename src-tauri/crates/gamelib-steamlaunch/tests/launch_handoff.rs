@@ -63,6 +63,9 @@ const STEAM_GAME_LOG: &str =
     "/nonexistent-home/Library/Application Support/Steam/logs/gameprocess_log.txt";
 /// A launch option the scripted Steam log line carries, which no captured log line may repeat (T-90.5-35).
 const SECRET_OPTION: &str = "-secret-launch-option";
+/// The pid the world's `start` answers for the leader; a scripted attach line names the same pid when
+/// Steam attached to the process GameLib launched (90.5-20, G-90.5-5).
+const SPAWN_PID: u32 = 4_000;
 const PARADOX_BOOTSTRAPPER: &str =
     "/nonexistent-home/Library/Application Support/Paradox Interactive/bootstrapper-v2";
 /// A Stellaris-shaped `launcher-settings.json`.
@@ -574,8 +577,8 @@ impl DirectGames for World {
     ) -> Result<GameStarted, String> {
         locked(&self.exits).push(on_exit);
         Ok(GameStarted {
-            pid: 4_000,
-            stamp: Some(stamp(4_000)),
+            pid: SPAWN_PID,
+            stamp: Some(stamp(SPAWN_PID)),
         })
     }
 }
@@ -805,11 +808,13 @@ impl Rig {
         );
     }
 
-    /// The game attaches itself through the Steam API: a tracked-process line with no launch command.
-    fn steam_attaches(&self, at_ms: u64, app_id: &str) {
+    /// The game attaches itself through the Steam API: a tracked-process line with no launch command,
+    /// naming `pid`. With [`SPAWN_PID`] it is Steam attaching to the process GameLib launched; with any
+    /// other pid it is another process.
+    fn steam_attaches(&self, at_ms: u64, app_id: &str, pid: u32) {
         self.world.script_steam_log(
             at_ms,
-            &format!("[2026-12-21 14:15:39] AppID {app_id} adding PID 72743 as a tracked process"),
+            &format!("[2026-12-21 14:15:39] AppID {app_id} adding PID {pid} as a tracked process"),
         );
     }
 
@@ -1349,7 +1354,9 @@ fn claim_after_the_offer_with_the_setting_off_retracts() {
 }
 
 /// D-11: a tracked-process line with no launch command is the game attaching through the Steam API, never
-/// Steam launching it: no claim, so the offer to play goes out at the grace and no took-over notice follows.
+/// Steam launching it: no claim, so no took-over notice follows. This one names another process (not the
+/// pid GameLib launched), so it is no proof the launch worked and the offer to play still goes out at the
+/// grace (90.5-20: only an attach of the launched pid drops it).
 #[test]
 fn a_tracked_line_without_a_launch_command_is_no_claim() {
     let rig = rig_with(
@@ -1359,12 +1366,58 @@ fn a_tracked_line_without_a_launch_command_is_no_claim() {
         with_grace(3_000, 1_000),
     );
     locked(&rig.world.setting_on).insert("910051".to_string());
-    rig.steam_attaches(1_400, "910051");
+    rig.steam_attaches(1_400, "910051", 72_743);
     rig.launch("910051");
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910051");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
     assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);
+    let lines = lines_for("910051");
+    assert!(
+        !has(&lines, "Steam attached to the launched process"),
+        "an attach of another pid drops nothing: {lines:?}"
+    );
+}
+
+/// D-12 case (b), G-90.5-5: Steam attached to the process GameLib launched (a tracked-process line with no
+/// launch command naming the spawn pid), then the leader ended and GameLib did not end it (a quit the user
+/// made): the launch worked, so there is no offer to play, no took-over notice (an attach is never a claim,
+/// D-11) and no raise. The follow still runs to the window end for its one `done` and logs the drop.
+#[test]
+fn steam_attaching_to_the_launched_process_drops_the_offer() {
+    let rig = rig_with(
+        "910061",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910061".to_string());
+    rig.steam_attaches(300, "910061", SPAWN_PID);
+    rig.launch("910061");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910061");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        Vec::<String>::new(),
+        "no offer to play and no took-over notice: an attach is never a claim"
+    );
+    assert_eq!(rig.world.raises(), 0, "nothing offered, nothing raised");
+    let lines = lines_for("910061");
+    assert!(
+        has(&lines, "Steam attached to the launched process; no offer"),
+        "{lines:?}"
+    );
+    assert!(
+        !has(&lines, "offering to play"),
+        "the offer was never made: {lines:?}"
+    );
+    assert!(
+        lines.iter().all(|l| !l.contains("14:15:39")
+            && !l.contains(SECRET_OPTION)
+            && !l.contains("gameprocess_log")),
+        "no text from Steam's game log is logged: {lines:?}"
+    );
 }
 
 /// D-11: a launch line already in the log when the game was spawned is Steam's earlier run, not a claim: the
@@ -2066,7 +2119,7 @@ fn the_watch_and_the_follow_log_their_decisions() {
     assert!(
         has(
             &lines,
-            "the launch process exited 2000 ms after start (on its own)"
+            "the launch process exited 2000 ms after start (not ended by GameLib), pid 4000, exit code 0"
         ),
         "{lines:?}"
     );
