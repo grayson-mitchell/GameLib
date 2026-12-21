@@ -79,7 +79,10 @@ pub(crate) trait BootHost: Send + Sync + 'static {
         bound: Duration,
         work: Box<dyn FnOnce() + Send>,
     );
-    /// One GET of the release document, bounded by `timeout`, parsed. `Err` is the failure as the log renders it.
+    /// Whether the app's exit has begun: a job starts no further step after it.
+    fn exiting(&self) -> bool;
+    /// One GET of the release document, bounded by `timeout`, parsed. `Err` is the failure as the log renders it; an exit
+    /// that begins ends the wait with one.
     fn fetch_release_data(&self, url: &str, timeout: Duration) -> Result<Value, String>;
     /// The wine releases check, given the whole document.
     fn wine_releases_info_ready(&self, document: &Value) -> Result<Value, String>;
@@ -152,6 +155,19 @@ fn start_releases(host: &Arc<dyn BootHost>) {
     );
 }
 
+/// Runs `work` unless the app's exit begins first, which drops it. The release job's thread holds a shutdown registrant, so a
+/// fetch stalled on a half-open network would otherwise hold the exit for its whole drain budget (98.4 WR-04).
+async fn unless_exiting<T>(
+    token: &gamelib_launch::CancellationToken,
+    work: impl std::future::Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    tokio::select! {
+        biased;
+        _ = token.cancelled() => Err("the app is exiting".to_string()),
+        done = work => done,
+    }
+}
+
 /// The fetch and its two consumers. Runs on the thread `run_once_when_online` gave it, already online.
 fn releases_job(host: &Arc<dyn BootHost>, url: &str, timeout: Duration) {
     let data = match host.fetch_release_data(url, timeout) {
@@ -165,6 +181,9 @@ fn releases_job(host: &Arc<dyn BootHost>, url: &str, timeout: Duration) {
             return;
         }
     };
+    if host.exiting() {
+        return;
+    }
     let split = match boot_jobs::split_release_data(&data, host.platform()) {
         Ok(split) => split,
         Err(line) => {
@@ -184,6 +203,9 @@ fn releases_job(host: &Arc<dyn BootHost>, url: &str, timeout: Duration) {
             LogLevel::Error,
             &boot_jobs::wine_check_failed_line(&error),
         );
+    }
+    if host.exiting() {
+        return;
     }
     host.log(
         Channel::Backend,
@@ -412,9 +434,14 @@ impl BootHost for ShellBootHost {
         }
     }
 
+    fn exiting(&self) -> bool {
+        gamelib_core::shutdown::global().token().is_cancelled()
+    }
+
     fn fetch_release_data(&self, url: &str, timeout: Duration) -> Result<Value, String> {
         // Runs on the plain thread `run_once_when_online` made, so blocking on the shell's runtime is allowed.
-        tauri::async_runtime::block_on(get_release_data(url, timeout))
+        let token = gamelib_core::shutdown::global().token();
+        tauri::async_runtime::block_on(unless_exiting(&token, get_release_data(url, timeout)))
     }
 
     fn wine_releases_info_ready(&self, document: &Value) -> Result<Value, String> {
@@ -531,6 +558,7 @@ impl BootHost for ShellBootHost {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Mutex;
 
     /// A job held until the network is back: its name and its work.
@@ -553,6 +581,9 @@ mod tests {
         rosetta: Mutex<Result<Option<RosettaProbe>, String>>,
         public_dir: Option<PathBuf>,
         missing: Mutex<Vec<String>>,
+        /// The step (an event's first word) whose call begins the app's exit.
+        exit_after: Option<&'static str>,
+        exiting: AtomicBool,
     }
 
     impl FakeHost {
@@ -575,11 +606,17 @@ mod tests {
                 }))),
                 public_dir: Some(PathBuf::from("/app/public")),
                 missing: Mutex::new(Vec::new()),
+                exit_after: None,
+                exiting: AtomicBool::new(false),
             }
         }
 
         fn note(&self, event: impl Into<String>) {
-            self.events.lock().unwrap().push(event.into());
+            let event = event.into();
+            if self.exit_after == event.split(' ').next() {
+                self.exiting.store(true, Ordering::SeqCst);
+            }
+            self.events.lock().unwrap().push(event);
         }
 
         fn events(&self) -> Vec<String> {
@@ -626,6 +663,9 @@ mod tests {
             } else {
                 self.waiting.lock().unwrap().push((name, work));
             }
+        }
+        fn exiting(&self) -> bool {
+            self.exiting.load(Ordering::SeqCst)
         }
         fn fetch_release_data(&self, url: &str, timeout: Duration) -> Result<Value, String> {
             self.note(format!("fetch {url} {}ms", timeout.as_millis()));
@@ -695,6 +735,40 @@ mod tests {
         let as_host: Arc<dyn BootHost> = host.clone();
         for handle in start(as_host) {
             handle.join().unwrap();
+        }
+    }
+
+    /// 98.4 WR-04: a stalled fetch ends with the exit, and no later step starts after it.
+    #[test]
+    fn a_release_fetch_ends_when_the_exit_begins() {
+        let token = gamelib_launch::CancellationToken::new();
+        let running = async_runtime_answer(&token, async { Ok::<_, String>(1) });
+        assert_eq!(running, Ok(1));
+        token.cancel();
+        let stalled = async_runtime_answer(&token, std::future::pending::<Result<i32, String>>());
+        assert_eq!(stalled, Err("the app is exiting".to_string()));
+    }
+
+    fn async_runtime_answer<T>(
+        token: &gamelib_launch::CancellationToken,
+        work: impl std::future::Future<Output = Result<T, String>>,
+    ) -> Result<T, String> {
+        tauri::async_runtime::block_on(unless_exiting(token, work))
+    }
+
+    #[test]
+    fn no_release_step_starts_once_the_exit_has_begun() {
+        for (exit_after, last) in [("fetch", "fetch "), ("wine", "wine ")] {
+            let mut host = FakeHost::new(Platform::Linux);
+            host.exit_after = Some(exit_after);
+            let as_host: Arc<FakeHost> = Arc::new(host);
+            let job: Arc<dyn BootHost> = as_host.clone();
+            releases_job(&job, boot_jobs::RELEASES_URL, Duration::from_secs(30));
+            let events = as_host.events();
+            assert!(
+                events.last().is_some_and(|event| event.starts_with(last)),
+                "{exit_after}: {events:?}"
+            );
         }
     }
 
