@@ -14,8 +14,7 @@
 //! the next sidecar; [`OpRegistry::exit_drain`] (exit) closes the registry, cancels the session and joins
 //! what is left within the bound it is handed. Nothing here starts a thread or waits at load.
 //!
-//! The shell's sidecar-EOF hook empties the owner's `bridge_running` set (90.2-07). No flight is handed to
-//! the sidecar since 97.3-10: every Play's flight is Rust's own.
+//! No flight is handed to the sidecar since 97.3-10: every Play's flight is Rust's own.
 //!
 //! Secret hygiene (T-28-04): nothing here logs an argument; errors are fixed codes.
 

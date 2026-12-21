@@ -34,7 +34,7 @@
 //! push the page status). The signed-in notes and the push sequence are Rust's ([`AdoptionState`]), so
 //! 90.2-25 can retire the frame and its listener.
 //!
-//! Ruling 5. The restart refusal reads the owner's `bridge_running` set first
+//! Ruling 5. The restart refusal reads the owner's bridge-session set first
 //! ([`LaunchOwner::running_bridged_app_id`](crate::ports::LaunchOwner::running_bridged_app_id), the
 //! lowest appId), then the Mac running-appId read (`steampoll_read_running_app_id`), and refuses while
 //! either is non-zero. An owner that cannot say refuses too (fail closed): Steam is never quit while a
@@ -1274,7 +1274,7 @@ fn relaunch(ctx: &LaunchCtx, how: &Relaunch) {
     }
 }
 
-/// Ruling 5: a game running in Steam, or a bridged session GameLib launched. The owner's `bridge_running`
+/// Ruling 5: a game running in Steam, or a bridged session GameLib launched. The owner's bridge-session
 /// set first (a read that cannot be slow), then the Mac running-appId read. `true` refuses; an owner or a
 /// poll read that cannot say refuses too.
 fn game_running(ctx: &LaunchCtx, app_id: &str) -> bool {

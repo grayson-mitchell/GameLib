@@ -55,13 +55,10 @@ const OPS = extractOps(dispatchRs)
  * - `steamlib_install_clear`, `steamlib_mac_arch` and `steamlib_uninstall_observe` (98.3-15, 2026-12-21): the shell's offers, library
  *   owner and orchestrator call them in process (`mac32_offers.rs`, `steam_reconcile.rs`, the bridge run), and the TypeScript that sent
  *   them is deleted, so the channels retire; the crate ops stay for those in-process callers.
- * - `steamlib_bridge_running` (97.3-17, 2026-12-15): its two TS shims lost their one caller with the TS launch head
- *   (97.3-16), so the channel retires; the crate op and the owner's `bridge_running` stay for the in-process caller.
  */
 const RETIRED_OPS = [
   'steamlib_apply_refresh',
   'steamlib_bridge_installed',
-  'steamlib_bridge_running',
   'steamlib_bridge_uninstalled',
   'steamlib_install_clear',
   'steamlib_mac_arch',
@@ -76,13 +73,13 @@ const ROUTED_OPS = OPS.filter((op) => !RETIRED_OPS.includes(op))
 
 describe('steamlib channel parity (plan 89-12)', () => {
   it('anti-vacuity: extraction found the ops and the extractor rejects a missing const', () => {
-    // The sixteen channels of the plan, plus steamlib_update_needs_pics (89-10's handoff, for 89-19's batched PICS shim),
-    // plus steamlib_bridge_running (90.2-07, ruling 5). 98.2-20: 18 -> 17, steamlib_reconcile deleted (no caller left).
-    expect(OPS).toHaveLength(17)
+    // The sixteen channels of the plan, plus steamlib_update_needs_pics (89-10's handoff, for 89-19's batched PICS shim).
+    // 98.2-20: 18 -> 17, steamlib_reconcile deleted (no caller left). 98.5-06: 17 -> 16, steamlib_bridge_running
+    // deleted with the bridge-running set.
+    expect(OPS).toHaveLength(16)
     expect(RETIRED_OPS).toEqual([
       'steamlib_apply_refresh',
       'steamlib_bridge_installed',
-      'steamlib_bridge_running',
       'steamlib_bridge_uninstalled',
       'steamlib_install_clear',
       'steamlib_mac_arch',
