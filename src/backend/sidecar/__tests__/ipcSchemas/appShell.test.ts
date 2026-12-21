@@ -12,19 +12,11 @@ import {
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 
-const syncTable: FixtureTable<typeof appShellSyncArgs> = {
-  // Phase 98.4 (98.4-06): `processShortcut` is deleted; the renderer serves the keys.
-  // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router;
-  // their vectors are pinned in `nativeChannels.json`, and so are `dialogDisplayed`'s (98-06).
-  frontendReady: noArgs
-  // Phase 98.2 (98.2-04): `abort` is a native send; its vectors are pinned in `nativeChannels.json`, and so are `quit`'s (98.4-06).
-}
+// Every app-shell send and invoke is native since 98.4-09: the vectors are pinned in `nativeChannels.json` and the decode is the Rust
+// parser's, so these tables are empty and the coverage check proves no channel came back without one.
+const syncTable: FixtureTable<typeof appShellSyncArgs> = {}
 
-const asyncTable: FixtureTable<typeof appShellAsyncArgs> = {
-  getLatestReleases: noArgs,
-  getCurrentChangelog: noArgs,
-  getLoginBackground: noArgs
-}
+const asyncTable: FixtureTable<typeof appShellAsyncArgs> = {}
 
 // `message` is variadic and accepts any argument list, so it has no invalid fixture; it is
 // covered by its own case below.

@@ -471,12 +471,11 @@ const IN_SCOPE_SUITES = [
  * `createIpcRegistry()` instances with in-memory handlers, and reaches no path module, `homedir()`,
  * filesystem or child process.
  */
+// 98.4-09 (2026-12-21): `appShellFlows.test.ts` and `appShellState.test.ts` are deleted with the app-shell flow module and its state.
 const STRUCTURALLY_CONTAINED_SUITES = [
   'appFolderStep.test.ts',
   'appRootResolution.test.ts',
-  'appShellFlows.test.ts',
   'appShellImportGate.test.ts',
-  'appShellState.test.ts',
   'bootSourceShape.test.ts',
   'bootstrap.steamcm.test.ts',
   'bootstrap.test.ts',

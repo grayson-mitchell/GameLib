@@ -76,7 +76,8 @@ describe('phase 98 row census (98-13, SC3)', () => {
     // 98.4-08 (2026-12-21): 116 -> 93, the store routers' rows, the router and member-read rows, the steamlaunch shim and parser rows and
     // the three router-called library shims left the schedules with their code, and two whole schedules (sideload, steam launch) are deleted;
     // measured 93.
-    expect(total).toBeGreaterThanOrEqual(93)
+    // 98.4-09 (2026-12-21): 93 -> 92, the `announceReadoptedGames` row left the launch schedule with `launchrust/funnel.ts`; measured 92.
+    expect(total).toBeGreaterThanOrEqual(92)
     for (const f of Object.keys(PHASE_98_FIXTURES)) {
       expect({
         f,

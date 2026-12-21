@@ -175,7 +175,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // and `launchBuilderReply.ts`, the Steam router, `memberReads.ts`, `steamGameHandle.ts`, `library/index.ts`, `bottleGameSettings.ts`,
 // `steamEngineDeps.ts`, `gameMaintenance.ts`, `i18nFallback.ts`, `titleSettings.ts`, `metadataCapture.ts`, `launchShims.ts`, `launchReplies.ts`,
 // `gogrust/saveShims.ts` and `legendaryrust/libraryShims.ts` are deleted; measured 148.
-const DEFAULT_MIN_BACKEND_FILES = 148
+// 98.4-09 (2026-12-21): 148 -> 144, `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `testShellState.ts` are deleted; measured 144.
+const DEFAULT_MIN_BACKEND_FILES = 144
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

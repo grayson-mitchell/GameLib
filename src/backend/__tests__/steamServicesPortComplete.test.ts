@@ -214,7 +214,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 98.3-13 (2026-12-21): 1026 -> 1013, the TS bridge install route is deleted with its tests; measured 1013.
 // 98.3-14 (2026-12-21): 1013 -> 1008, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 1008.
 // 98.3-16 (2026-12-21): 1008 -> 999, five non-test files are deleted (the carry-forward dead bridge and ACF TypeScript); measured 999.
-const SCANNED_FILES_FLOOR = 971 // 999 -> 971 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 971)
+// 971 -> 965 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 965.
+const SCANNED_FILES_FLOOR = 965 // // 999 -> 971 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 971)
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

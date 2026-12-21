@@ -39,7 +39,7 @@ function listTsFiles(dir: string): string[] {
 
 /**
  * Scan floors (D-05), replacing the old `files.length > 0`. Measured at 1080f5c25 (2026-11-20):
- * 53 .ts files directly under src/backend/sidecar/ and 4 under src/backend/appshell/. Each is
+ * 53 .ts files directly under src/backend/sidecar/ (and 4 under src/backend/appshell/, deleted at 98.4-09). Each is
  * pinned with a margin just below the measure so a legitimate merge does not turn the gate red,
  * while a mis-rooted or emptied scan still does. Never lower.
  */
@@ -60,9 +60,8 @@ function listTsFiles(dir: string): string[] {
 // 30 -> 29 at 98.2-17 (2026-12-20): `steamFlowRegistration.ts` is deleted; measured 29.
 // 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted, and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 29 -> 26, measured 26.
 // 98.3-10 (2026-12-21): 26 -> 25, `gameDetailsFlowRegistration.ts` is deleted; measured 25.
-const SIDECAR_FILES_FLOOR = 25
-// 3 -> 2 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); the scan reads 2.
-const APPSHELL_FILES_FLOOR = 2
+// 98.4-09 (2026-12-21): 25 -> 24, `appShellFlowRegistration.ts` is deleted; measured 24.
+const SIDECAR_FILES_FLOOR = 24
 
 describe('appShellImportGate (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-12)', () => {
   // ── Gate 1: no file directly under src/backend/sidecar/ imports the real
@@ -98,41 +97,9 @@ describe('appShellImportGate (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-12)', 
     expect(stripped).not.toMatch(/from\s+['"]electron['"]/)
   })
 
-  // ── Gate 2: appShellFlowRegistration.ts never reaches utils/ipc_handler or
-  // backend/ipc (D-09's hard rule — see the module's own docstring) ─────────
-  it('REQ-34.1-12/D-09 Gate 2: appShellFlowRegistration.ts references neither utils/ipc_handler nor backend/ipc', () => {
-    const source = readFileSync(
-      join(__dirname, '../appShellFlowRegistration.ts'),
-      'utf-8'
-    )
-    const stripped = stripComments(source)
-    expect(stripped).not.toMatch(/utils\/ipc_handler/)
-    expect(stripped).not.toMatch(/(^|['"])backend\/ipc['"]/)
-    expect(stripped).not.toMatch(/from\s+['"]\.\.\/ipc['"]/)
-  })
-
-  // ── Gate 3: independent guard on src/backend/appshell/ — plan 34.1-02
-  // already has its own copy of this exact gate in
-  // appshellModules.test.ts; both existing is deliberate (they guard
-  // different directories, and this plan's own D-09 obligation is scoped to
-  // the sidecar's import graph as a whole, not just its own new file) ───────
-  it('REQ-34.1-12/D-09 Gate 3: no .ts file under src/backend/appshell/ imports the real electron module', () => {
-    const appshellDir = join(__dirname, '../../appshell')
-    const files = listTsFiles(appshellDir)
-    assertAtOrAboveFloor(
-      'appShellImportGate appshell files',
-      files.length,
-      APPSHELL_FILES_FLOOR
-    )
-
-    for (const file of files) {
-      const stripped = stripComments(
-        readFileSync(join(appshellDir, file), 'utf-8')
-      )
-      expect(stripped).not.toMatch(/from\s+['"]electron['"]/)
-      expect(stripped).not.toMatch(/require\(\s*['"]electron['"]\s*\)/)
-    }
-  })
+  // Gates 2 and 3 (the app-shell registration reaches neither utils/ipc_handler nor backend/ipc; no file under src/backend/appshell/
+  // imports electron) were REMOVED by 98.4-09, which deleted `appShellFlowRegistration.ts` and the whole `src/backend/appshell/`
+  // directory: they read files that no longer exist. Gate 1 still covers every file directly under src/backend/sidecar/.
 
   // Gate 4 (D-08 shape gate: main.ts delegates to the extracted appshell/* bodies rather
   // than reimplementing them inline) was REMOVED by Phase 35 Plan 14, which deleted
@@ -141,33 +108,8 @@ describe('appShellImportGate (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-12)', 
   // and that process no longer exists. The appshell/* modules themselves and the
   // Electron-free import gates above are untouched. See D-35-14-02.
 
-  // ── Gate 5: D-02 — appShellFlowRegistration.ts registers none of the ten
-  // D-01 window-chrome channels (the preload short-circuit already owns them
-  // — a sidecar registration here would be unreachable dead code) ───────────
-  it('REQ-34.1-05/D-02 Gate 5: appShellFlowRegistration.ts does not register any of the ten D-01 window-chrome channels', () => {
-    const source = readFileSync(
-      join(__dirname, '../appShellFlowRegistration.ts'),
-      'utf-8'
-    )
-    const stripped = stripComments(source)
-    const windowChromeChannels = [
-      'minimizeWindow',
-      'maximizeWindow',
-      'unmaximizeWindow',
-      'closeWindow',
-      'isMaximized',
-      'isMinimized',
-      'isFullscreen',
-      'setFullscreen',
-      'isFrameless',
-      'setZoomFactor'
-    ]
-    for (const channel of windowChromeChannels) {
-      expect(stripped).not.toMatch(
-        new RegExp(`ipcMain\\.(handle|on)\\(\\s*['"]${channel}['"]`)
-      )
-    }
-  })
+  // Gate 5 (the registration registers none of the ten D-01 window-chrome channels) was REMOVED by 98.4-09 with the file: the sidecar
+  // registers no app-shell channel at all, and `nativeChannelOwnership.test.ts` holds the one-owner rule.
 
   // ── Gate 6: electronUntouched.test.ts (the Phase 28 guard) is untouched by
   // this plan — a silent weakening of that file must not land inside this
@@ -210,8 +152,7 @@ describe('appShellImportGate (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-12)', 
         const files = listTsFiles(dir)
         expect(files).toHaveLength(0)
         for (const [label, floor] of [
-          ['appShellImportGate sidecar files', SIDECAR_FILES_FLOOR],
-          ['appShellImportGate appshell files', APPSHELL_FILES_FLOOR]
+          ['appShellImportGate sidecar files', SIDECAR_FILES_FLOOR]
         ] as const) {
           expect(() =>
             assertAtOrAboveFloor(label, files.length, floor)

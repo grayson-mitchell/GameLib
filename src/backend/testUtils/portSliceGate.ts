@@ -95,7 +95,8 @@ export const RUST_FILES_FLOOR = 40
 // library shims stay); measured 158.
 // 98.4-08 (2026-12-21): 158 -> 156, `steam/session/launchShims.ts` and `launchReplies.ts` are deleted; measured 156.
 // 98.4-08 (2026-12-21): 156 -> 154, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted; measured 154.
-export const BACKEND_FILES_FLOOR = 154
+// 98.4-09 (2026-12-21): 154 -> 150, `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `launchrust/funnel.ts` are deleted; measured 150.
+export const BACKEND_FILES_FLOOR = 150
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

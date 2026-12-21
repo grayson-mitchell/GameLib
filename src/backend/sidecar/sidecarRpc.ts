@@ -383,7 +383,7 @@ function isValidRequest(value: unknown): value is SidecarRpcRequest {
   )
 }
 
-export type DispatchRegistry = Pick<IpcRegistry, 'getHandler' | 'getListeners'>
+type DispatchRegistry = Pick<IpcRegistry, 'getHandler' | 'getListeners'>
 
 /**
  * The head of an inbound `invoke` frame as the Rust shell serialises it (`SidecarRpcRequest`'s

@@ -13,7 +13,6 @@ import type {
   DialogType,
   GameStatus,
   RecentGame,
-  Release,
   WineManagerStatus
 } from '../../types'
 import type { RunsForMeState } from '../../runsForMe'
@@ -27,13 +26,15 @@ import {
 
 const noArgs = z.tuple([])
 
+// Every app-shell send and invoke is native (`nativeChannels.json`), so this domain declares no zod send or invoke: the strict
+// decodes live in the Rust parsers beside each channel and their vectors in the manifest.
 export const appShellSyncArgs = {
   // Phase 98.4 (98.4-06): the ctrl+q/k/j/l hotkey send is deleted; the renderer serves the keys (`shortcuts.ts`).
   // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router
   // (nativeChannels.json); so is `dialogDisplayed` (98-06).
-  frontendReady: noArgs
   // Phase 98.4 (98.4-06): `quit` is a native `app-shell` send of the Rust router (nativeChannels.json): it runs the one Rust quit
   // path the OS gestures use.
+  // Phase 98.4 (98.4-09): `frontendReady` is a native `app-shell` send too: the Rust shell runs the ready mark and the boot work.
   // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (nativeChannels.json).
   // Phase 98.2 (98.2-04): `abort` is a native `app-shell` send of the Rust router (nativeChannels.json).
   // Phase 98 (98-05, D-10): `setTitleBarOverlay` is deleted (a logged no-op with no caller left).
@@ -43,18 +44,10 @@ export const appShellSyncArgs = {
 
 export const appShellAsyncArgs = {
   // Phase 98 (98-01): `getAppManagementStatus` is a native `app-shell` invoke of the Rust router (nativeChannels.json).
-  getLatestReleases: noArgs,
-  getCurrentChangelog: noArgs,
-  getLoginBackground: noArgs
+  // Phase 98.4 (98.4-09): so are `getLatestReleases`, `getCurrentChangelog` and `getLoginBackground` (D-08).
 }
 
-interface AppShellAsyncReturns {
-  getLatestReleases: Promise<Release[]>
-  getCurrentChangelog: Promise<Release | null>
-  // Resolves a `data:` URL for the configured Manage Accounts background, or
-  // '' to mean "use the bundled default artwork".
-  getLoginBackground: Promise<string>
-}
+type AppShellAsyncReturns = Record<never, never>
 
 // D-12: typing only, never parsed at runtime. Every payload originates in the backend.
 export const appShellFrontendMessagesArgs = {

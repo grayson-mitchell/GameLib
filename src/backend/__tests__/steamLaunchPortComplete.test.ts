@@ -421,7 +421,8 @@ const SELF = join(__dirname, 'steamLaunchPortComplete.test.ts')
  */
 // 98.3-14 (2026-12-21): 2000 -> 1998, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 1998.
 // 98.3-16 (2026-12-21): 1998 -> 1982, the five dead bridge and ACF files and six of their tests are deleted; measured 1982.
-const SCANNED_FILES_FLOOR = 1935 // 1982 -> 1935 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 1935)
+// 1935 -> 1923 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 1923.
+const SCANNED_FILES_FLOOR = 1923 // // 1982 -> 1935 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 1935)
 
 /** Throws unless the deletion list names at least one source, each with a path (an empty list proves nothing). */
 function assertDeletionList(list: readonly Deleted[]): void {
@@ -1169,7 +1170,8 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {}
 // 98.3-14 (2026-12-21): 108 -> 96, the lease half of the session shim left the services schedule (the acquire shim, `acquireAuthenticated`, `dropLeases`, the lease client and the relocated type rows) and the two listener rows left it with their code; measured 96.
 // 98.3-16 (2026-12-21): 96 -> 95, the `removeBridgeBottle` row left the engine schedule with `enginewine/bottles.ts`; measured 95.
 // 98.4-06 (2026-12-21): 95 -> 88, the seven rows of the deleted quit-side shims left the schedules; measured 88.
-const PHASE_97_ROWS_FLOOR = 75 // 88 -> 75 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 75)
+// 75 -> 74 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 74.
+const PHASE_97_ROWS_FLOOR = 74 // // 88 -> 75 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 75)
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

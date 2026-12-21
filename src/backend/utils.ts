@@ -1,6 +1,5 @@
 import {
   WineInstallation,
-  Release,
   GameInfo,
   GameSettings,
   GameStatus
@@ -11,8 +10,8 @@ import https from 'node:https'
 // `sidecar/platform/index.ts`: `process.env.npm_package_version` is UNSET in the packaged
 // SEA sidecar binary, so it cannot be the source of the User-Agent version below.
 import pkg_json from 'backend/../../package.json'
-import { existsSync, mkdirSync, readFileSync } from 'graceful-fs'
-import i18next, { t } from 'i18next'
+import { existsSync, mkdirSync } from 'graceful-fs'
+import i18next from 'i18next'
 
 import {
   logError,
@@ -23,17 +22,14 @@ import {
 } from 'backend/logger'
 import { basename, dirname, join } from 'path'
 import * as fileSize from 'filesize'
-import { showDialogBoxModalAuto, type DialogBoxDeps } from './dialog/dialog'
 import type { SendFrontendMessage } from './host/frontendMessage'
 import type { GlobalConfigSlice } from './config'
 import type { Dialogs } from './host/dialogs'
 import type { AppPaths } from './process/context'
-import type { Stores } from './services/types'
 import { readdir, lstat } from 'fs/promises'
 import type { StatusUpdateDeps } from './appRuntime'
 
 import { isUmuSupported, type UmuDeps } from './utils/compatibility_layers'
-import { isWindows } from './constants/environment'
 import { fixAsarPath } from './process/appPaths'
 
 import type { ProcessRunner } from 'backend/process/types'
@@ -381,177 +377,6 @@ const cleanTitle = (title: string) =>
 const formatEpicStoreUrl = (title: string) => {
   const storeUrl = `https://www.epicgames.com/store/product/`
   return `${storeUrl}${cleanTitle(title)}`
-}
-
-// Quick task 260922-v2e (D3/D4): the probe is referenced work -- its process
-// handle and its stdout/stderr pipes each hold the sidecar's event loop open
-// (CLAUDE.md "The sidecar's exit contract", half 2, in-flight work).
-// `unref()` is the wrong tool here (it would have to cover the child AND all
-// three stdio pipes, and would silently drop the result on a quick quit), so
-// the probe is bounded instead: `runner.run(..., { timeoutMs, windowsHide })` kills
-// the child at this bound, the pipes close, and the loop drains normally.
-// Value: must be >= 3x the worst measured probe wall time on the operator's
-// Windows 11 box (cold + warm) and <= 30_000 (D4) -- see quick 260922-v2e's
-// SUMMARY.md for the Task 3 measurement this value is derived from.
-const VC_REDIST_PROBE_TIMEOUT_MS = 15_000
-
-/**
- * Detects MS Visual C++ Redistributable and prompts for its installation if it's not found
- * Many games require this while not actually specifying it, so it's good to have
- *
- * Only works on Windows of course
- *
- * Quick task 260922-v2e: called exactly once per sidecar process, from
- * `appShellFlowRegistration.ts`'s `frontendReady` handler (inside its
- * one-shot boot-work block) -- NOT from `bootstrap.ts`'s `init()` -- because
- * the in-app dialog path (`showDialogBoxModalAuto` ->
- * `sendFrontendMessage('showDialog')`) is one-way and is silently dropped if
- * no renderer listener is mounted yet; `frontendReady` is the earliest point
- * a renderer is guaranteed to exist. The powershell probe below is bounded
- * (see `VC_REDIST_PROBE_TIMEOUT_MS` above) so a hung/slow child cannot keep
- * the sidecar process alive past the exit contract's in-flight-work bound.
- */
-async function detectVCRedist(
-  deps: {
-    stores: Pick<Stores, 'kvs'>
-    runner: Pick<ProcessRunner, 'run'>
-  } & DialogBoxDeps
-): Promise<void> {
-  if (!isWindows) {
-    return
-  }
-
-  const skip = deps.stores.kvs.configStore.get('skipVcRuntime', false)
-
-  if (skip) {
-    logInfo('VCRuntime check skipped (skipVcRuntime is set)', LogPrefix.Backend)
-    return
-  }
-
-  // According to this article avoid using wmic and Win32_Product
-  // https://xkln.net/blog/please-stop-using-win32product-to-find-installed-software-alternatives-inside/
-  // wmic is also deprecated
-  const probeStartedAt = Date.now()
-
-  // get applications
-  //
-  // D6 (260922-v2e): `-NoProfile -NonInteractive` prepended so a user's
-  // powershell profile script cannot add seconds to every probe or hang a
-  // prompt until the timeout below fires. The Get-ItemProperty /
-  // Select-Object / Format-Table tail stays byte-identical.
-  let result
-  try {
-    result = await deps.runner.run(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        'Get-ItemProperty',
-        'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*,',
-        'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
-        '|',
-        'Select-Object',
-        'DisplayName',
-        '|',
-        'Format-Table',
-        '-AutoSize'
-      ],
-      // D3: bounded so a hung/slow probe cannot keep the sidecar's event loop
-      // open past this timeout; windowsHide keeps no console flash on launch.
-      { timeoutMs: VC_REDIST_PROBE_TIMEOUT_MS, windowsHide: true }
-    )
-  } catch (error) {
-    logError(['Check of VCRuntime crashed with:', error], LogPrefix.Backend)
-    return
-  }
-
-  const { code, stderr, stdout, timedOut } = result
-  const detectedVCRInstallations = stdout
-    .split('\n')
-    .filter(
-      (installation) =>
-        installation && installation.includes('Microsoft Visual C++ 2022')
-    )
-
-  // D5 (260922-v2e): timeout-safe. A timeout kill reports `timedOut` with
-  // `code === null`; `null` is falsy, so a bare `if (code)` guard would fall
-  // through to "fewer than 4 lines -> show the dialog" -- a false nag caused
-  // purely by the bound above. The timedOut branch returns first and never
-  // shows a dialog; any other non-zero code keeps the pre-existing
-  // logError behaviour, also without a dialog.
-  if (timedOut) {
-    logWarning(
-      `VCRuntime check killed after exceeding VC_REDIST_PROBE_TIMEOUT_MS (${VC_REDIST_PROBE_TIMEOUT_MS}ms)`,
-      LogPrefix.Backend
-    )
-    return
-  }
-  if (code) {
-    // log-secret-gate-exempt: stderr of the powershell Get-ItemProperty VCRuntime probe
-    logError(
-      `Failed to check for VCRuntime installations\n${stderr}`,
-      LogPrefix.Backend
-    )
-    return
-  }
-  // VCR installers install both the "Minimal" and "Additional" runtime, and we have 2 installers (x86 and x64) -> 4 installations in total
-  if (detectedVCRInstallations.length < 4) {
-    // 260919-sch: moved off the native 3-button dialog.showMessageBox onto
-    // showDialogBoxModalAuto because the Rust dialog command's `buttons`
-    // array only maps to a native dialog when its length is exactly 2 --
-    // it cannot express a third "don't show again" button. Do not restore
-    // this natively; see dialog.ts's policy docstring.
-    showDialogBoxModalAuto(deps, {
-      type: 'MESSAGE',
-      title: t('box.vcruntime.notfound.title', 'VCRuntime not installed'),
-      message: t(
-        'box.vcruntime.notfound.message',
-        'The Microsoft Visual C++ Runtimes are not installed, which are required by some games'
-      ),
-      buttons: [
-        {
-          text: t('box.downloadNow', 'Download now'),
-          action: 'vcRuntimeDownload'
-        },
-        { text: t('box.ok', 'OK') },
-        {
-          text: t('box.dontShowAgain', "Don't show again"),
-          action: 'vcRuntimeSkip'
-        }
-      ]
-    })
-  } else {
-    // D7 (260922-v2e): count + elapsed only -- no DisplayNames, no stderr.
-    const elapsedMs = Date.now() - probeStartedAt
-    logInfo(
-      `VCRuntime is installed (${detectedVCRInstallations.length} matching entries, probe ${elapsedMs} ms)`,
-      LogPrefix.Backend
-    )
-  }
-}
-
-const getLatestReleases = async (): Promise<Release[]> => {
-  // Suppressed: GameLib at 1.0.0 vs Heroic 2.22+ always triggers the update
-  // notice and points users at Heroic downloads, not GameLib. Re-enable when
-  // the GameLib release pipeline ships and this function is repointed at
-  // GameLib's own GitHub releases.
-  return []
-}
-
-const getCurrentChangelog = async (deps: {
-  paths: Pick<AppPaths, 'publicDir'>
-}): Promise<Release | null> => {
-  try {
-    const changelogPath = join(deps.paths.publicDir, 'changelog.json')
-    const content = readFileSync(changelogPath, 'utf-8')
-    return JSON.parse(content) as Release
-  } catch (error) {
-    logError(
-      ['Error reading local GameLib changelog:', error],
-      LogPrefix.Backend
-    )
-    return null
-  }
 }
 
 const RSYNC_PROBE_TIMEOUT_MS = 5_000
@@ -972,7 +797,6 @@ const axiosClient = axios.create({
 })
 
 export {
-  getCurrentChangelog,
   removeSpecialcharacters,
   getLegendaryBin,
   getGOGdlBin,
@@ -981,9 +805,6 @@ export {
   archSpecificBinary,
   MACOS_ONEDIR_RUNNERS,
   formatEpicStoreUrl,
-  detectVCRedist,
-  VC_REDIST_PROBE_TIMEOUT_MS,
-  getLatestReleases,
   getWineFromProton,
   getFileSize,
   getPathDiskSize,

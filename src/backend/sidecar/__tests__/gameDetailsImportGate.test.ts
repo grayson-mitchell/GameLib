@@ -81,7 +81,8 @@ function listTsFiles(dir: string): string[] {
 // 30 -> 29 at 98.2-17 (2026-12-20): `steamFlowRegistration.ts` is deleted; measured 29.
 // 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted, and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 29 -> 26, measured 26.
 // 98.3-10 (2026-12-21): 26 -> 25, `gameDetailsFlowRegistration.ts` is deleted; measured 25.
-const SIDECAR_FILES_FLOOR = 25
+// 98.4-09 (2026-12-21): 25 -> 24, `appShellFlowRegistration.ts` is deleted; measured 24.
+const SIDECAR_FILES_FLOOR = 24
 
 describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/REQ-34.2-10/REQ-34.2-14)', () => {
   // ── Gate 1: no file directly under src/backend/sidecar/ imports the real
