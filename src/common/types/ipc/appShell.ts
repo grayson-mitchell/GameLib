@@ -19,7 +19,6 @@ import type {
 import type { RunsForMeState } from '../../runsForMe'
 import type { SignInProbeOutcomeMap } from '../../signInState'
 import {
-  nonEmptyString,
   runnerArg,
   type InvokeFns,
   type PushFns,
@@ -29,12 +28,12 @@ import {
 const noArgs = z.tuple([])
 
 export const appShellSyncArgs = {
-  // The ctrl+q/k/j/l hotkey. Moved here from the shortcuts domain with its handler (Phase 94 Plan 22, D-27).
-  processShortcut: z.tuple([nonEmptyString(1024)]),
+  // Phase 98.4 (98.4-06): the ctrl+q/k/j/l hotkey send is deleted; the renderer serves the keys (`shortcuts.ts`).
   // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router
   // (nativeChannels.json); so is `dialogDisplayed` (98-06).
-  frontendReady: noArgs,
-  quit: noArgs
+  frontendReady: noArgs
+  // Phase 98.4 (98.4-06): `quit` is a native `app-shell` send of the Rust router (nativeChannels.json): it runs the one Rust quit
+  // path the OS gestures use.
   // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (nativeChannels.json).
   // Phase 98.2 (98.2-04): `abort` is a native `app-shell` send of the Rust router (nativeChannels.json).
   // Phase 98 (98-05, D-10): `setTitleBarOverlay` is deleted (a logged no-op with no caller left).

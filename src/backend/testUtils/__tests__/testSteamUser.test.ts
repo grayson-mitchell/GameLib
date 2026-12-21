@@ -26,11 +26,7 @@ describe('createTestSteamUser', () => {
     expect(Object.keys(inert).sort()).toEqual(
       Object.keys(createMockSteamUser()).sort()
     )
-    expect(Object.keys(inert).sort()).toEqual([
-      'isLoggedIn',
-      'releaseForShutdown'
-    ])
+    expect(Object.keys(inert).sort()).toEqual(['isLoggedIn'])
     expect(inert.isLoggedIn()).toBe(false)
-    await expect(inert.releaseForShutdown()).resolves.toBeUndefined()
   })
 })

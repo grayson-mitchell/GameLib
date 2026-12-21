@@ -949,6 +949,9 @@ export interface NativeSync {
   abort: (id: string) => void
   // Phase 98 (98-05): restarts the app (the Rust `rpc_app_relaunch`); an exit requested while the relaunch is in flight is dropped.
   relaunchApp: () => void
+  // Phase 98.4 (98.4-06): the in-app Quit button, console mode and Ctrl+Q; the Rust quit path (`quit_native`) asks about what is
+  // running and exits, the same one the tray, the window close and Cmd+Q run.
+  quit: () => void
   // Phase 98.2 (98.2-24): Reset GameLib, a send of the Rust `app-shell` slice. It removes the per-game settings folder and
   // config.json through the guard, then restarts the app; a refused removal sends `removalRefusedNotice` instead.
   resetHeroic: () => void

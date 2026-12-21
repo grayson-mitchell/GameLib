@@ -13,7 +13,6 @@ import type { AppShellState } from '../sidecar/appShellFlowRegistration'
 import type { StoreRegistry } from 'backend/stores/storeRegistry'
 import type { StoreRoot } from 'backend/stores/storeRoot'
 import type { SpawnAsync } from 'backend/spawnAsync'
-import type { QuitHandler } from 'backend/quitHandler'
 import type { Runner } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
 import type { DownloadQueueClient } from 'backend/downloads/queueClient'
@@ -94,7 +93,7 @@ export type { Launcher }
  */
 export type CommandRunner = RunnerAdapter
 
-export type { SpawnAsync, QuitHandler }
+export type { SpawnAsync }
 
 /** What every library manager receives through its constructor (66.1, R2). */
 /**
@@ -229,7 +228,6 @@ export interface BootServices {
   /** ctx.clock: the boot clock, read by ManagerDeps.clock (66.2). */
   clock: ManagerDeps['clock']
   spawnAsync: SpawnAsync
-  quit: QuitHandler
   /** Tauri-native host services (D-66.3-01), built once by the 'host-services' boot step. */
   host: HostServices
   /** Built once by the 'config' boot step (D-66.3-03). */

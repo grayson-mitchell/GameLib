@@ -116,7 +116,6 @@ export const getGamelibFixStatus = makeHandlerInvoker('getGamelibFixStatus')
 export const clipboardReadText = makeHandlerInvoker('clipboardReadText')
 export const clipboardWriteText = makeListenerCaller('clipboardWriteText')
 export const pathExists = makeHandlerInvoker('pathExists')
-export const processShortcut = makeListenerCaller('processShortcut')
 export const handleGoToScreen = frontendListenerSlot('openScreen')
 export const handleShowDialog = frontendListenerSlot('showDialog')
 

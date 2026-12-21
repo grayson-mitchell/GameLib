@@ -11,6 +11,7 @@ import StoresPanel from './components/StoresPanel'
 import SettingsPanel from './components/SettingsPanel'
 import HeroicVersion from './components/HeroicVersion'
 import NavShellTour from './components/NavShellTour'
+import { registerShortcutNavigator } from '../../../helpers/shortcuts'
 import './index.scss'
 
 /**
@@ -63,6 +64,12 @@ export default function NavShell() {
     return window.api.handleGoToScreen((e, screen) => {
       navigate(screen, { state: { fromGameCard: false } })
     })
+  }, [navigate])
+
+  // Ctrl/Cmd+K, J and L (98.4-06): the shortcuts are the renderer's now, so they navigate here, with the state the tray's
+  // `openScreen` carries. Unregistered with the shell, so a key pressed while it is not mounted does nothing.
+  useEffect(() => {
+    return registerShortcutNavigator(navigate)
   }, [navigate])
 
   // Manage Accounts collapses by settled design (REQ-34.10-03 § Design

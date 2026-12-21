@@ -22,7 +22,7 @@ use serde_json::{json, Map};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 
-use crate::native_router::{AppOp, NativeHost};
+use crate::native_router::{AppOp, NativeCtx, NativeHost};
 
 /// What the quit reads and ends, outside the pure decision. Production is [`DispatchQuitReads`] (the in-process dispatch
 /// functions); a test hands a fake. Every read is fallible: a failure counts as busy in `gamelib_app::quit::run`.
@@ -133,7 +133,7 @@ impl QuitFlight {
 }
 
 /// The process's one flight.
-fn flight() -> &'static Arc<QuitFlight> {
+pub(crate) fn flight() -> &'static Arc<QuitFlight> {
     static FLIGHT: OnceLock<Arc<QuitFlight>> = OnceLock::new();
     FLIGHT.get_or_init(|| Arc::new(QuitFlight::new()))
 }
@@ -308,6 +308,50 @@ pub(crate) fn quit_from_app(app: &AppHandle, origin: &'static str) {
     let catalog: CatalogOfTheMoment = Arc::new(production_catalog);
     // The thread ends by itself; nothing waits on it.
     let _ = request_quit(flight(), host, reads, catalog, origin);
+}
+
+/// `quit` (send job, slice `app-shell`, 98.4-06): the renderer's Quit button, console mode and Ctrl+Q. It hands off to
+/// [`request_quit`], which starts its own thread, so a prompt nobody has answered never holds the slice worker.
+pub(crate) fn run_quit_send(ctx: &Arc<NativeCtx>) -> Result<(), String> {
+    let catalog: CatalogOfTheMoment = Arc::new(production_catalog);
+    // The thread ends by itself; nothing waits on it.
+    let _ = request_quit(
+        &ctx.quit_flight,
+        Arc::clone(&ctx.host),
+        Arc::clone(&ctx.quit_reads),
+        catalog,
+        "in-app Quit",
+    );
+    Ok(())
+}
+
+/// Reads that find nothing running, for a [`NativeCtx`] a test builds: a quit over them asks nothing and ends nothing.
+#[cfg(test)]
+pub(crate) struct IdleQuitReads;
+
+#[cfg(test)]
+impl QuitReads for IdleQuitReads {
+    fn downloads_running(&self) -> Result<Value, String> {
+        Ok(json!(false))
+    }
+    fn bridge_hosting(&self) -> Result<Value, String> {
+        Ok(json!(false))
+    }
+    fn games_running(&self) -> Result<Value, String> {
+        Ok(json!(false))
+    }
+    fn running_games(&self) -> Result<Value, String> {
+        Ok(json!([]))
+    }
+    fn game_title(&self, _runner: &str, _key: &str) -> Result<Value, String> {
+        Ok(Value::Null)
+    }
+    fn mark_quitting(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn kill_tracked(&self) -> Result<u32, String> {
+        Ok(0)
+    }
 }
 
 #[cfg(test)]

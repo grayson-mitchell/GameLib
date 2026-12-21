@@ -102,7 +102,8 @@ function walk(dir: string): string[] {
 // 98.3-13 (2026-12-21): 86 -> 76, the TS bridge install route is deleted with its tests; measured 76.
 // 98.3-14 (2026-12-21): 76 -> 72, the session shim's lease side (`leaseClient.ts`, `sessionTypes.ts`, `steamCmTypes.ts`, `signInFrames.ts`) is deleted; measured 72.
 // 98.3-16 (2026-12-21): 72 -> 67, `bridge/bridgeVerdict.ts`, `bridge/bridgeRoute.ts`, `library/acfState.ts` and `bridgeBottleLifecycle.ts` are deleted; measured 67.
-const MANAGER_FILES_FLOOR = 67
+// 98.4-06 (2026-12-21): 67 -> 65, `session/bridgeShims.ts` and `session/bridgeReplies.ts` are deleted; measured 65.
+const MANAGER_FILES_FLOOR = 65
 
 /** The files under `root` that name `spawnClass` outside comments, with the count of each, and how many files were read. */
 function spawnClassCounts(root: string): {

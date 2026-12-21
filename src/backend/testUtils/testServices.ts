@@ -45,7 +45,6 @@ import type {
   CommandRunner,
   Launcher,
   ManagerDeps,
-  QuitHandler,
   SpawnAsync,
   StoreManagers,
   Stores
@@ -165,11 +164,6 @@ export function createTestServices(
   const spawnAsync: SpawnAsync = () => {
     throw new Error('unscripted spawnAsync call')
   }
-  const quit: QuitHandler = {
-    handleExit: () => {
-      throw new Error('unscripted quit call: handleExit')
-    }
-  }
   const host = overrides.host ?? createTestHostServices()
   // One root per services bundle: the stores write and notify through the root handlers bind on.
   const storeRoot = overrides.storeRoot ?? createTestStoreRoot()
@@ -196,7 +190,6 @@ export function createTestServices(
       unscriptedMembers<BootServices['runner']>('process runner', {}),
     clock: overrides.clock ?? createFakeClock(),
     spawnAsync: overrides.spawnAsync ?? spawnAsync,
-    quit: overrides.quit ?? quit,
     host,
     config,
     gameConfigs: overrides.gameConfigs ?? createTestGameConfigs(),

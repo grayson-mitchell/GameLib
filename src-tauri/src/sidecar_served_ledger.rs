@@ -19,8 +19,6 @@ pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("getLatestReleases", "98.4"),
     ("getLoginBackground", "98.4"),
     ("oauthCaptureLogin", "98.4"),
-    ("processShortcut", "98.4"),
-    ("quit", "98.4"),
 ];
 
 /// The sub-phases that may still own a sidecar-served channel. 98.1 and 98.2 are closed (98.2-25), and 98.3 with its last
@@ -125,10 +123,10 @@ mod tests {
         let dropped: Vec<(&'static str, &'static str)> = SIDECAR_SERVED
             .iter()
             .copied()
-            .filter(|(c, _)| *c != "quit")
+            .filter(|(c, _)| *c != "frontendReady")
             .collect();
         let why = equality(&dropped, &served_by_contract())
             .expect_err("a served channel missing from the ledger must fail the equality");
-        assert!(why.contains("quit"), "{why}");
+        assert!(why.contains("frontendReady"), "{why}");
     }
 }

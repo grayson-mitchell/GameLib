@@ -643,12 +643,10 @@ const KEPT = [
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
   // managed-PE readers `gamelib-scan`'s `tests/readers.rs` replays.
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/interface_versions.json',
-  'src-tauri/crates/gamelib-scan/tests/fixtures/readers/managed.json',
+  'src-tauri/crates/gamelib-scan/tests/fixtures/readers/managed.json'
   // 98.2-20 (2026-12-20): what was left of the TS scan, `bridge/bridgeScan.ts` (`isContainedWithin`), is deleted with its
   // last caller, moveNative.ts.
-  // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
-  `${STEAM}/session/bridgeShims.ts`,
-  `${STEAM}/session/bridgeReplies.ts`
+  // 98.4-06 (2026-12-21): `session/bridgeShims.ts` and `session/bridgeReplies.ts` (the quit's bridged-session read) are deleted.
 ]
 
 // This file names every deleted path and forbidden symbol by design.

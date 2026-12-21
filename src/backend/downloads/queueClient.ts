@@ -5,9 +5,7 @@
 import type { DMQueueElement, DownloadManagerState } from 'common/types'
 import {
   RUST_DOWNLOADS_ENQUEUE,
-  RUST_DOWNLOADS_INFO,
-  RUST_DOWNLOADS_IS_RUNNING,
-  RUST_DOWNLOADS_MARK_QUITTING
+  RUST_DOWNLOADS_INFO
 } from 'common/types/sidecarTransport'
 
 import type { RequestRustInvoke } from '../host'
@@ -21,12 +19,6 @@ interface DownloadQueueInfo {
 export interface DownloadQueueClient {
   enqueue(element: DMQueueElement): Promise<void>
   info(): Promise<DownloadQueueInfo>
-  isRunning(): Promise<boolean>
-  /**
-   * Tells the queue the app is quitting, so a run that is killed from here on is an
-   * interruption and not a finished download (D-02). Awaited before anything is killed.
-   */
-  markQuitting(): Promise<void>
 }
 
 function isInfo(value: unknown): value is DownloadQueueInfo {
@@ -52,16 +44,6 @@ export function createRustQueueClient(deps: {
         throw new Error(`${RUST_DOWNLOADS_INFO}: unexpected answer shape`)
       }
       return answer
-    },
-    isRunning: async () => {
-      const answer = await deps.requestRustInvoke(RUST_DOWNLOADS_IS_RUNNING, [])
-      if (typeof answer !== 'boolean') {
-        throw new Error(`${RUST_DOWNLOADS_IS_RUNNING}: unexpected answer shape`)
-      }
-      return answer
-    },
-    markQuitting: async () => {
-      await deps.requestRustInvoke(RUST_DOWNLOADS_MARK_QUITTING, [])
     }
   }
 }

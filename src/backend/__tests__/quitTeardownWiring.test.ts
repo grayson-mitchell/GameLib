@@ -269,77 +269,52 @@ describe('Layer A -- comet registration on the process runner teardown registry 
   })
 })
 
-describe('Quit handler reads and ends the Rust running-game registry (88.2-19, D-27)', () => {
-  test('bootstrap binds isGameRunning to gamesRunning and killTrackedRust to trackedKillAll in the quit handler deps', () => {
-    const raw = readFileSync(
-      join(__dirname, '..', 'sidecar', 'bootstrap.ts'),
-      'utf-8'
-    )
-    const code = stripSourceComments(raw)
+describe("The quit is Rust's: no TypeScript quit handler is built (98.4-06, was 88.2-19, D-27)", () => {
+  /** A TypeScript source with comments and whole-line comments stripped, so prose that names a token is not a use of it. */
+  const strip = (relative: string) =>
+    stripSourceComments(readFileSync(join(__dirname, '..', relative), 'utf-8'))
       .split('\n')
       .filter((line) => !line.trim().startsWith('//'))
       .map(stripTrailingLineCommentTs)
       .join('\n')
-    const deps = extractBracedBlock(code, 'createQuitHandler(')
-    expect(deps).toMatch(/isGameRunning:\s*\(\)\s*=>\s*gamesRunning\(/)
-    expect(deps).toMatch(/killTrackedRust:\s*\(\)\s*=>\s*trackedKillAll\(/)
+
+  test('quitHandler.ts is deleted and bootstrap builds no quit handler, quit service or quit deps', () => {
+    expect(() =>
+      readFileSync(join(__dirname, '..', 'quitHandler.ts'), 'utf-8')
+    ).toThrow(/ENOENT/)
+    const code = strip('sidecar/bootstrap.ts')
+    for (const gone of [
+      'createQuitHandler',
+      'quitHandler',
+      'state.services.quit',
+      'trackedKillAll',
+      'gamesRunning',
+      'gamesList',
+      'steambridgeHelperHosting',
+      'parseHelperHostingReply'
+    ]) {
+      expect(code).not.toContain(gone)
+    }
   })
 
-  test('bootstrap binds isBridgeHosting to steambridgeHelperHosting narrowed by parseHelperHostingReply, never the TS registry (96-17, SC3)', () => {
-    const raw = readFileSync(
-      join(__dirname, '..', 'sidecar', 'bootstrap.ts'),
-      'utf-8'
-    )
-    const code = stripSourceComments(raw)
-      .split('\n')
-      .filter((line) => !line.trim().startsWith('//'))
-      .map(stripTrailingLineCommentTs)
-      .join('\n')
-    const deps = extractBracedBlock(code, 'createQuitHandler(')
-    expect(deps).toMatch(
-      /isBridgeHosting:\s*\(\)\s*=>\s*steambridgeHelperHosting\(/
-    )
-    expect(deps).toContain('parseHelperHostingReply')
-    expect(deps).not.toContain('hasLive')
-  })
-
-  test('bootstrap binds logError to the backend logger and the handler logs a failed kill through it (88.2-30, WR-08)', () => {
-    const strip = (relative: string) =>
-      stripSourceComments(
-        readFileSync(join(__dirname, '..', relative), 'utf-8')
+  test("the Rust quit reads the running games, the download queue and the bridge host in process and kills through the launch crate's own route", () => {
+    // `quit_native.rs`'s `DispatchQuitReads` calls the same dispatch functions the sidecar's quit reached over the bridge.
+    const rust = stripSourceComments(
+      readFileSync(
+        join(__dirname, '..', '..', '..', 'src-tauri', 'src', 'quit_native.rs'),
+        'utf-8'
       )
-        .split('\n')
-        .filter((line) => !line.trim().startsWith('//'))
-        .map(stripTrailingLineCommentTs)
-        .join('\n')
-    const deps = extractBracedBlock(
-      strip('sidecar/bootstrap.ts'),
-      'createQuitHandler('
     )
-    expect(deps).toMatch(
-      /logError:\s*\(message\)\s*=>\s*logError\(message,\s*LogPrefix\.Backend\)/
-    )
-    expect(strip('quitHandler.ts')).toMatch(/deps\.logError\(/)
-  })
-
-  test('bootstrap binds runningGames to gamesList and gameTitle to the library managers (quick 261204-l6w)', () => {
-    const raw = readFileSync(
-      join(__dirname, '..', 'sidecar', 'bootstrap.ts'),
-      'utf-8'
-    )
-    const code = stripSourceComments(raw)
-      .split('\n')
-      .filter((line) => !line.trim().startsWith('//'))
-      .map(stripTrailingLineCommentTs)
-      .join('\n')
-    const deps = extractBracedBlock(code, 'createQuitHandler(')
-    expect(deps).toMatch(/runningGames:\s*\(\)\s*=>\s*gamesList\(/)
-    expect(deps).toMatch(
-      /gameTitle:\s*\(runner,\s*key\)\s*=>[\s\S]*?managers\.library\[runner\]/
-    )
-    expect(deps).toMatch(/isGameRunning:\s*\(\)\s*=>\s*gamesRunning\(/)
-    expect(deps).toMatch(/killTrackedRust:\s*\(\)\s*=>\s*trackedKillAll\(/)
-    expect(deps).toMatch(/t:\s*tOrFallback\b/)
+    for (const read of [
+      'rpc_downloads_is_running',
+      'rpc_steambridge_helper_hosting',
+      'rpc_launch_games_running',
+      'rpc_launch_games_list',
+      'rpc_launch_tracked_kill_all',
+      'mark_quitting'
+    ]) {
+      expect(rust).toContain(read)
+    }
   })
 })
 
@@ -358,7 +333,7 @@ describe("The GOG presence delete at quit is Rust's exit drain (92.1-11, D-17)",
     expect(call).toBeLessThan(body.indexOf('let children = |grace'))
   })
 
-  test('the TS quit teardown has no deletePresence dep and bootstrap no longer imports the GOG presence module', () => {
+  test('bootstrap has no deletePresence dep and no longer imports the GOG presence module (the TS quit teardown is deleted, 98.4-06)', () => {
     const strip = (relative: string) =>
       stripSourceComments(
         readFileSync(join(__dirname, '..', relative), 'utf-8')
@@ -367,7 +342,6 @@ describe("The GOG presence delete at quit is Rust's exit drain (92.1-11, D-17)",
         .filter((line) => !line.trim().startsWith('//'))
         .map(stripTrailingLineCommentTs)
         .join('\n')
-    expect(strip('quitHandler.ts')).not.toMatch(/deletePresence/)
     const bootstrap = strip('sidecar/bootstrap.ts')
     expect(bootstrap).not.toMatch(/deletePresence/)
     expect(bootstrap).not.toMatch(/storeManagers\/gog\/presence'/)

@@ -145,13 +145,8 @@ const MULTI_REGISTRATION: Record<string, { files: string[]; reason: string }> =
   {
     // 98-06: `openDialog` left this ledger. It is a native `app-shell` channel; `sidecar/dialogFlowRegistration.ts` and
     // `utils/openDialog.ts` (the shared handler body that only quoted the old main.ts addHandler) are deleted.
-    // 90-15: steam/user.ts's comment no longer quotes addListener(logoutSteam) or addListener(quit), so the
-    // `logoutSteam` entry (its live ipc.on went native) and steam/user.ts's share of `quit` are gone.
-    quit: {
-      files: ['i18nFallback.ts', 'sidecar/appShellFlowRegistration.ts'],
-      reason:
-        'i18nFallback.ts only quotes ipcMain.on/addListener(quit) in a comment; the live ipc.on is in appShellFlowRegistration.ts'
-    }
+    // 98.4-06: the `quit` entry left this ledger. The sidecar registers no `quit` listener (it is a native `app-shell` send),
+    // and `i18nFallback.ts` no longer quotes the old registration in its comment.
   }
 
 /** The `RENDERER_CHANNELS` array of ipc_contract.rs: one `    "name",` line per channel. */

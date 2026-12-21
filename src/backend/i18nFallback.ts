@@ -5,7 +5,7 @@ import i18next from 'i18next'
  * i18next instance.
  *
  * `handleExit` became sidecar-reachable this slice (`appShellFlowRegistration.ts`
- * registers `ipcMain.on('quit', ...)`), and the headless sidecar never runs the
+ * registered a `quit` listener; since 98.4-06 the quit is Rust's), and the headless sidecar never runs the
  * `i18next.use(Backend).init({...})` call that lives inside `main.ts`'s
  * `app.whenReady()` block. On an uninitialized instance `i18next.t(key, fallback)`
  * returns `undefined` -- the fallback argument does NOT save it (verified against the

@@ -58,7 +58,7 @@ export interface LibraryGame {
 }
 
 /** A scripted answer of the dialog: the pressed index, or a dismissal (the caller receives its `cancelId`). */
-export type DialogAnswer = number | 'dismiss'
+type DialogAnswer = number | 'dismiss'
 
 export interface CaseSpec {
   name: string

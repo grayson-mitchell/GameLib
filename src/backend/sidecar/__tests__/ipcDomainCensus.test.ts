@@ -405,7 +405,9 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // Quick 261220-gt0 (2026-12-20): +1 NativeAsync (getInstallFolderSize, a new native `app-shell` channel).
     // Phase 98.3 Plan 03 / 98.3-03 (2026-12-21): getSteamInstallSize, setSteamBridgeUserRoute and steamRemoveAllCopies
     // (steamAuth.ts, its last three members; the file is deleted) moved to native.ts (NativeAsync), net 0.
-    expect(total).toBe(291)
+    // Phase 98.4 Plan 06 / 98.4-06 (2026-12-21): `quit` (appShell.ts) moved to native.ts (NativeSend), net 0; `processShortcut` is
+    // deleted, net -1.
+    expect(total).toBe(290)
     // Floor (Phase 67): originally measured - 6. Re-measured at 290 after quick 261115-tk8's deliberate
     // six-channel deletion and quick 261117-p38's two added channels (288 + 2), so the floor moves
     // 290 -> 284 and the parse-miss margin stays the same 6.

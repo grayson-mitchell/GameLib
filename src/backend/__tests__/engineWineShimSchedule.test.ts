@@ -226,7 +226,7 @@ const RAISE_SHIM_IMPORTERS: readonly string[] = [
 ]
 
 // 88.2-16: the importers of `launchrust/runner.ts`, every one counted per file. The adapter calls `wineCommandRun`. 88.2-19: the
-// sidecar bootstrap imports `gamesRunning` and `trackedKillAll` for the quit handler (D-27). 88.2-20: `handlers.ts` imports
+// sidecar bootstrap imported `gamesRunning` and `trackedKillAll` for the quit handler (D-27; deleted 98.4-06). 88.2-20: `handlers.ts` imports
 // `registerLaunchManagerHooks` to answer the shell's hook calls. 88.2-21: the bootstrap also builds the kill-aware stream
 // table and the abort forwarding (`runnerKill`, `runnerAbort`), `handlers.ts` registers the output listener,
 // and the spawnAsync adapter calls `spawnAsyncRun` and `runnerKill`. 88.2-22: the legendary, nile and sideload managers' `stop()`
@@ -514,8 +514,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 98.4
   },
   // 88.2-17 (D-02, D-07, D-19): spawnAsync, the tracked kills and the running-game query. `spawnAsyncRun` is `spawnAsync` over a
-  // stream, and `trackedKillAll` and `gamesRunning` are the quit handler's reads of the Rust registry; all three go with the shell
-  // cutover in 98. `trackedKill` is `killTracked`, the managers' stop (nile and sideload leave in 92.3, but `legendaryRouterGame.ts` and `gogRouterGame.ts` keep it until 98). One file, so the same `callers`.
+  // stream, and goes with the shell cutover in 98. `trackedKill` is `killTracked`, the managers' stop (nile and sideload leave in 92.3, but `legendaryRouterGame.ts` and `gogRouterGame.ts` keep it until 98). One file, so the same `callers`.
   {
     name: 'spawnAsyncRun',
     file: 'src/backend/launchrust/runner.ts',
@@ -526,33 +525,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // `utils.ts` and the `spawnAsync` service wiring.
     deletedBy: 98.4
   },
-  {
-    name: 'trackedKillAll',
-    file: 'src/backend/launchrust/runner.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_TRACKED_KILL_ALL',
-    callers: RUNNER_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.4. Only caller is the quit handler's `killTrackedRust` wiring in `sidecar/bootstrap.ts` (quit, 98.4).
-    deletedBy: 98.4
-  },
-  {
-    name: 'gamesRunning',
-    file: 'src/backend/launchrust/runner.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_GAMES_RUNNING',
-    callers: RUNNER_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.4. Only caller is the quit handler's `isGameRunning` wiring in `sidecar/bootstrap.ts` (quit, 98.4).
-    deletedBy: 98.4
-  },
-  {
-    name: 'gamesList',
-    file: 'src/backend/launchrust/runner.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_GAMES_LIST',
-    callers: RUNNER_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.4. Only caller is the quit handler's `runningGames` wiring in `sidecar/bootstrap.ts` (quit, 98.4).
-    deletedBy: 98.4
-  },
+  // 98.4-06 (2026-12-21): the `trackedKillAll`, `gamesRunning` and `gamesList` rows are gone with the shims: the quit handler that read them is
+  // deleted and `quit_native.rs` reads the Rust registry in process.
   // 88.2-20 (D-26, D-19): the deleted-folder prompt. The TS `askForceUninstall` shim (one call to Rust, which asks the user and on Yes
   // asks the managers back through `launchManagerCall`) was deleted with the GOG TS in 92.1-17 (`gog/games.ts` was its one caller).
   // 98.2-01 (2026-12-19): the handler that answered that call and the funnel's other hook ops, and the two 88.3-08 twins

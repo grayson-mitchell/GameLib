@@ -1,6 +1,6 @@
 {
   "generatedBy": "meta/genIpcContract.ts",
-  "channelCount": 233,
+  "channelCount": 232,
   "channels": [
     {
       "channel": "abort",
@@ -2053,33 +2053,11 @@
       "returns": "{ status: 'done' | 'error', error?: string }"
     },
     {
-      "channel": "processShortcut",
-      "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1024
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
-    },
-    {
       "channel": "quit",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "readConfig",

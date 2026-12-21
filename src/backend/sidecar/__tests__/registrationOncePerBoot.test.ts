@@ -14,9 +14,7 @@ import { stripSourceComments } from '../../testUtils/stripSourceComments'
 
 const REGISTRATIONS = [
   'registerWineReleasesListener',
-  // Phase 94 Plan 22: the shortcuts registration is deleted; the `processShortcut` hotkey listener is the once-only
-  // registration that moved (`appShellFlowRegistration.ts`), and handlers.ts calls it exactly once.
-  'registerProcessShortcut',
+  // 98.4-06: `registerProcessShortcut` is deleted with the `processShortcut` channel (the renderer serves the keys).
   'registerStoreWriteHandlers',
   // 92.3 WR-14: the Rust-frame listeners Phase 92.3 added (less the progress and awaiting-user ones, deleted in 93-22). A second call
   // double-registers the listener, so a library frame would be applied twice. (98.3-14: the two Steam sign-in listeners are deleted.)
@@ -57,8 +55,8 @@ describe('registrations are called once per boot (D-66.4-01)', () => {
   })
 
   it('reports a missing call', () => {
-    expect(callCountViolations('', ['registerProcessShortcut'])).toEqual([
-      'registerProcessShortcut'
+    expect(callCountViolations('', ['registerStoreWriteHandlers'])).toEqual([
+      'registerStoreWriteHandlers'
     ])
   })
 })

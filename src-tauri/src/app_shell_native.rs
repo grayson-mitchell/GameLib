@@ -580,6 +580,15 @@ pub(crate) fn parse_relaunch_app(args: &[Value]) -> Result<SendPayload, &'static
     }
 }
 
+/// Validate the args of a `quit` send: none.
+pub(crate) fn parse_quit(args: &[Value]) -> Result<SendPayload, &'static str> {
+    if args.is_empty() {
+        Ok(SendPayload::Quit)
+    } else {
+        Err("too_big")
+    }
+}
+
 /// `relaunchApp` (send job, slice `app-shell`): sets the relaunch latch (so an app exit asked for meanwhile is dropped, T-98-13) and
 /// restarts the app through the host's `AppOp::Relaunch` on its own thread. The restart never returns when it works: called off the
 /// main thread, Tauri's `restart()` asks the event loop to exit and then sleeps this thread for good, so it must not be the slice
