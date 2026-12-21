@@ -155,8 +155,8 @@ export function createOAuthLoginCompletion(
  * `navigate('/login')` (guarded by its own `mountedRef`, not this hook's `cancelled`) so the
  * panel does not get stuck on the cancelled surface indefinitely -- the cancel-path counterpart
  * of the success-path navigation fixed by `handleTauriOAuthSuccess`. Scoped strictly to
- * `cancelled`: timeout/error/unsupported keep their own retry-affordance surfaces and are
- * untouched by this callback. Like its timeout/error/unsupported siblings, `onCancelled` is still
+ * `cancelled`: timeout/error keep their own retry-affordance surfaces and are
+ * untouched by this callback. Like its timeout/error siblings, `onCancelled` is still
  * reachable only through the shared pre-capture short-circuit a few lines above (an effect torn
  * down before `oauthCaptureLogin` resolves returns before any of these four branches run) --
  * that guard is not something this callback overrides.
@@ -286,7 +286,7 @@ export function useTauriOAuthLogin(
         // suppressed the way the terminal state update can be. (This branch is only reached at
         // all when a `captured`-outcome fall-through, or a not-yet-torn-down effect, got here in
         // the first place -- the same pre-capture short-circuit above that already governs the
-        // timeout/error/unsupported siblings applies equally here; nothing about `onCancelled`
+        // timeout/error siblings applies equally here; nothing about `onCancelled`
         // changes that shared gate.)
         onCancelled?.()
         safeSetState({ phase: 'cancelled' })
@@ -298,17 +298,6 @@ export function useTauriOAuthLogin(
         )
         reachedTerminal = true
         safeSetState({ phase: 'timeout' })
-        return
-      }
-      if (outcome.status === 'unsupported') {
-        window.api.logInfo(
-          `[useTauriOAuthLogin] runner=${activeRunner} phase=error (unsupported)`
-        )
-        reachedTerminal = true
-        safeSetState({
-          phase: 'error',
-          message: 'OAuth capture is not supported on this build'
-        })
         return
       }
       if (outcome.status === 'error') {
