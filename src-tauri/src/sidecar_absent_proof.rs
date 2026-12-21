@@ -323,6 +323,133 @@ mod tests {
         total
     }
 
+    // ---- Pin 7: the shell starts no sidecar process (98.5-01). ----
+
+    /// The shell plugin's dependency name, built in pieces like every needle here.
+    fn shell_plugin_dependency() -> String {
+        ["tauri-plugin-", "shell"].concat()
+    }
+
+    /// What production shell code would need to spawn the sidecar again: `(what, needle)`.
+    fn spawn_needles() -> [(&'static str, String); 4] {
+        [
+            (
+                "the shell plugin's crate path",
+                ["tauri_plugin_", "shell"].concat(),
+            ),
+            ("the sidecar builder call", [".side", "car("].concat()),
+            (
+                "the sidecar binary name",
+                ["\"gamelib-", "sidecar"].concat(),
+            ),
+            (
+                "a spawn of the Node program",
+                ["Command::new(", "\"node"].concat(),
+            ),
+        ]
+    }
+
+    /// `manifest` declares the shell plugin as a dependency (a comment naming it does not count).
+    fn declares_shell_plugin(manifest: &str) -> bool {
+        let name = shell_plugin_dependency();
+        manifest.lines().map(str::trim_start).any(|line| {
+            line.strip_prefix(&name)
+                .is_some_and(|rest| rest.trim_start().starts_with(['=', '.']))
+                || (line.starts_with('[') && line.contains(&format!("dependencies.{name}]")))
+        })
+    }
+
+    fn check_no_spawn(files: &[(&str, &str)], manifest: &str) -> Result<(), String> {
+        let mut offenders = Vec::new();
+        for (name, src) in files {
+            let code = code(src);
+            for (what, needle) in spawn_needles() {
+                if code.contains(&needle) {
+                    offenders.push(format!("{name}: {what}"));
+                }
+            }
+        }
+        if declares_shell_plugin(manifest) {
+            offenders.push("Cargo.toml: depends on the shell plugin".to_string());
+        }
+        if offenders.is_empty() {
+            Ok(())
+        } else {
+            Err(offenders.join("; "))
+        }
+    }
+
+    /// Every `.rs` file under the shell's `src/` with its text, read at run time, so a spawn added anywhere is seen.
+    fn shell_sources() -> Vec<(String, String)> {
+        fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+            for entry in std::fs::read_dir(dir).expect("shell source dir").flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).expect("shell source file");
+                    // The CRLF of a Windows checkout would hide the `mod tests` cut.
+                    out.push((path.display().to_string(), text.replace("\r\n", "\n")));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut out,
+        );
+        out
+    }
+
+    const MANIFEST: &str = include_str!("../Cargo.toml");
+
+    #[test]
+    fn sidecar_absent_no_spawn_in_production_shell_code() {
+        let sources = shell_sources();
+        assert!(
+            sources.iter().any(|(name, _)| name.ends_with("main.rs")) && sources.len() > 50,
+            "the walk found {} files, so the pin would be vacuous",
+            sources.len()
+        );
+        let files: Vec<(&str, &str)> = sources
+            .iter()
+            .map(|(name, src)| (name.as_str(), src.as_str()))
+            .collect();
+        check_no_spawn(&files, MANIFEST).expect("the shell can start a sidecar process again");
+    }
+
+    #[test]
+    fn sidecar_absent_no_spawn_pin_fails_on_planted_text() {
+        for (what, needle) in spawn_needles() {
+            let planted = format!("fn f() {{\n    {needle};\n}}\n");
+            assert!(
+                check_no_spawn(&[("planted.rs", &planted)], "").is_err(),
+                "{what} in production text must fail"
+            );
+            let comment = format!("// {needle} is gone\nfn f() {{}}\n");
+            assert!(
+                check_no_spawn(&[("comment.rs", &comment)], "").is_ok(),
+                "{what} in a comment passes"
+            );
+            let in_tests = format!(
+                "fn f() {{}}\n#[cfg(test)]\nmod tests {{\n    fn g() {{ {needle}; }}\n}}\n"
+            );
+            assert!(
+                check_no_spawn(&[("tests.rs", &in_tests)], "").is_ok(),
+                "{what} in a test module passes"
+            );
+        }
+        let name = shell_plugin_dependency();
+        for planted in [
+            format!("[dependencies]\n{name} = \"2\"\n"),
+            format!("[dependencies]\n{name}.workspace = true\n"),
+            format!("[dependencies.{name}]\nversion = \"2\"\n"),
+        ] {
+            assert!(check_no_spawn(&[], &planted).is_err(), "{planted}");
+        }
+        assert!(check_no_spawn(&[], &format!("# {name} = \"2\"\n")).is_ok());
+    }
+
     const MAIN: &str = include_str!("main.rs");
     const VETO: &str = include_str!("terminate_veto.rs");
     const ROUTER: &str = include_str!("native_router.rs");
