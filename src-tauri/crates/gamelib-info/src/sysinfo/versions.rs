@@ -9,7 +9,7 @@
 //! alternative binary setting, else the bundled one under `public/bin/<arch>/<platform>`.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 use gamelib_core::process::SpecOutput;
@@ -180,30 +180,22 @@ pub fn resolve_runner_bins(ctx: &InfoCtx) -> RunnerBins {
     }
 }
 
-/// The version name table of the app's `package.json` (`versionNames`), compiled in and parsed once.
-const PACKAGE_JSON: &str = include_str!("../../../../../package.json");
-
-fn version_names() -> &'static (String, String) {
-    static NAMES: OnceLock<(String, String)> = OnceLock::new();
-    NAMES.get_or_init(|| {
-        let doc: Value = serde_json::from_str(PACKAGE_JSON).unwrap_or(Value::Null);
-        let name = |which: &str| {
-            doc["versionNames"][which]
-                .as_str()
-                .unwrap_or_default()
-                .to_string()
-        };
-        (name("beta"), name("stable"))
-    })
-}
+/// The `versionNames` of the app's `package.json`, spelled out here and pinned to it by a test. The file
+/// itself is not compiled in: its scripts name development-only switches that must not be in a release
+/// binary (RET-04, `meta/releaseNeedles.cjs`).
+const BETA_VERSION_NAME: &str = "Caesar Clown";
+const STABLE_VERSION_NAME: &str = "Hajrudin";
 
 /// `getHeroicVersion`: the version and its release name, the beta name for an alpha or beta build.
 pub fn heroic_version(app_version: &str) -> String {
-    let (beta, stable) = version_names();
     let beta_or_alpha = app_version.contains("alpha") || app_version.contains("beta");
     format!(
         "{app_version} {}",
-        if beta_or_alpha { beta } else { stable }
+        if beta_or_alpha {
+            BETA_VERSION_NAME
+        } else {
+            STABLE_VERSION_NAME
+        }
     )
 }
 
@@ -380,9 +372,6 @@ mod tests {
 
     #[test]
     fn the_app_version_takes_the_beta_name_for_an_alpha_or_a_beta_and_the_stable_one_otherwise() {
-        let names = version_names();
-        assert_eq!(names.0, "Caesar Clown");
-        assert_eq!(names.1, "Hajrudin");
         assert_eq!(heroic_version("2.15.0"), "2.15.0 Hajrudin");
         assert_eq!(
             heroic_version("2.16.0-beta.1"),
@@ -392,6 +381,14 @@ mod tests {
             heroic_version("2.16.0-alpha.2"),
             "2.16.0-alpha.2 Caesar Clown"
         );
+    }
+
+    #[test]
+    fn the_version_names_are_the_package_json_ones() {
+        // Compiled into the test binary only.
+        let doc: Value = serde_json::from_str(include_str!("../../../../../package.json")).unwrap();
+        assert_eq!(doc["versionNames"]["beta"], BETA_VERSION_NAME);
+        assert_eq!(doc["versionNames"]["stable"], STABLE_VERSION_NAME);
     }
 
     #[test]
