@@ -210,7 +210,7 @@ pub trait LinkPorts {
     /// Hands a Steam game to the Steam client, carrying no link arguments; whether it launched.
     fn launch_steam(&self, app_id: &str) -> Result<bool, String>;
 
-    /// How many times an in-app dialog has re-shown the main window so far.
+    /// How many in-app dialogs have been left on screen so far: each one that re-showed a hidden window and each error dialog.
     fn in_app_dialog_raise_count(&self) -> u64;
 
     /// D-05: brings GameLib forward and shows the message; returns once it is dismissed.
@@ -395,8 +395,8 @@ fn received<P: LinkPorts + ?Sized>(ports: &P, href: &str) {
 
 /// A `--no-gui` link launch is a Steam shortcut: Steam shows "Stop" for as long as this process lives. The normal path exits
 /// after the game closes, but every early return skips that, so a launch that ends with no game session would leave GameLib
-/// running hidden and Steam stuck on Stop. Exit after such a launch unless an in-app dialog re-showed the hidden window during
-/// it: that one is still on screen for the user to read.
+/// running hidden and Steam stuck on Stop. Exit after such a launch unless it left an in-app dialog on screen for the user to
+/// read (an error dialog, or one that re-showed the hidden window).
 fn launch_ending_no_gui<P: LinkPorts + ?Sized>(
     request: Result<LinkRequest, LinkError>,
     ctx: LinkContext,

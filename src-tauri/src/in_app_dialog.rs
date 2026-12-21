@@ -102,10 +102,31 @@ pub(crate) enum RaisePolicy {
 /// How many dialogs raised the window because GameLib had hidden it, since the process started.
 static IN_APP_DIALOG_RAISES: AtomicU64 = AtomicU64::new(0);
 
-/// How many in-app dialogs raised a window GameLib had hidden (the TS `inAppDialogRaiseCount`). A `--no-gui` link reads it to tell
-/// whether a dialog was left on screen for the person to read (98.4-07).
+/// How many in-app dialogs raised a window GameLib had hidden (the TS `inAppDialogRaiseCount`).
 pub(crate) fn raise_count() -> u64 {
     IN_APP_DIALOG_RAISES.load(Ordering::SeqCst)
+}
+
+/// How many `ERROR` dialogs the engine has shown. The engine raises the window itself and asks with [`RaisePolicy::Never`], so
+/// the raise count never sees them.
+static ENGINE_ERROR_DIALOGS: AtomicU64 = AtomicU64::new(0);
+
+/// [`note_engine_dialog`] over an explicit counter.
+fn note_engine_dialog_over(kind: &str, errors: &AtomicU64) {
+    if kind == "ERROR" {
+        errors.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Records an engine dialog of `kind`: an `ERROR` one stays on screen for the person to read.
+pub(crate) fn note_engine_dialog(kind: &str) {
+    note_engine_dialog_over(kind, &ENGINE_ERROR_DIALOGS);
+}
+
+/// How many dialogs have been left on screen for the person to read: the raises and the engine's error dialogs. A `--no-gui`
+/// link reads it before and after its launch to tell whether to stay open (98.4-07, 98.4 WR-03).
+pub(crate) fn left_on_screen_count() -> u64 {
+    raise_count() + ENGINE_ERROR_DIALOGS.load(Ordering::SeqCst)
 }
 
 /// [`apply_raise_policy`] over an explicit flag and counter, so a test needs neither the process flag nor a window.
@@ -164,6 +185,16 @@ mod tests {
         fn emit(&self, channel: &str, args: Vec<Value>) {
             self.0.lock().unwrap().push((channel.to_string(), args));
         }
+    }
+
+    #[test]
+    fn only_an_error_dialog_from_the_engine_is_counted_as_left_on_screen() {
+        let errors = AtomicU64::new(0);
+        note_engine_dialog_over("MESSAGE", &errors);
+        note_engine_dialog_over("WARNING", &errors);
+        assert_eq!(errors.load(Ordering::SeqCst), 0);
+        note_engine_dialog_over("ERROR", &errors);
+        assert_eq!(errors.load(Ordering::SeqCst), 1);
     }
 
     #[test]

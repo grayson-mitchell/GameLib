@@ -69,6 +69,8 @@ pub(crate) trait LinkHost: Send + Sync + 'static {
     ) -> Result<Option<String>, String>;
     /// Hands a Steam game to the Steam client by app id, with no link arguments; whether it launched.
     fn launch_steam(&self, app_id: &str) -> Result<bool, String>;
+    /// How many in-app dialogs have been left on screen so far.
+    fn dialogs_left_on_screen(&self) -> u64;
 }
 
 /// The production host.
@@ -127,6 +129,10 @@ impl LinkHost for DispatchLinkHost {
             // Nile's lookup loads on a miss (`find_game`), Steam falls back to its persisted cache and a sideload has no lookup.
             Runner::Nile | Runner::Sideload | Runner::Steam => Ok(()),
         }
+    }
+
+    fn dialogs_left_on_screen(&self) -> u64 {
+        crate::in_app_dialog::left_on_screen_count()
     }
 
     fn find_game(&self, runner: Runner, app_name: &str) -> Option<LinkGame> {
@@ -228,6 +234,10 @@ impl LinkHost for NullLinkHost {
 
     fn launch_steam(&self, _app_id: &str) -> Result<bool, String> {
         Err("no launch in a bare test context".to_string())
+    }
+
+    fn dialogs_left_on_screen(&self) -> u64 {
+        0
     }
 }
 
@@ -408,7 +418,7 @@ impl links::LinkPorts for ShellLinkPorts {
     }
 
     fn in_app_dialog_raise_count(&self) -> u64 {
-        crate::in_app_dialog::raise_count()
+        self.ctx.link_host.dialogs_left_on_screen()
     }
 
     fn show_not_found(&self, message: &Text) {
@@ -658,6 +668,9 @@ mod tests {
         launches: Mutex<Vec<LaunchRequest>>,
         steam: Mutex<Vec<String>>,
         refreshed: Mutex<Vec<Runner>>,
+        /// A launch that fails: it shows this engine dialog kind, then answers `error`.
+        fails_with_dialog: Option<&'static str>,
+        dialogs: AtomicUsize,
     }
 
     impl FakeLinkHost {
@@ -669,6 +682,8 @@ mod tests {
                 launches: Mutex::new(Vec::new()),
                 steam: Mutex::new(Vec::new()),
                 refreshed: Mutex::new(Vec::new()),
+                fails_with_dialog: None,
+                dialogs: AtomicUsize::new(0),
             })
         }
     }
@@ -697,7 +712,17 @@ mod tests {
         ) -> Result<Option<String>, String> {
             note(&self.log, "launch");
             self.launches.lock().unwrap().push(request.clone());
-            Ok(Some("done".to_string()))
+            let Some(kind) = self.fails_with_dialog else {
+                return Ok(Some("done".to_string()));
+            };
+            // As `ShellEngineUi::show_dialog` counts: an error dialog stays on screen.
+            if kind == "ERROR" {
+                self.dialogs.fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(Some("error".to_string()))
+        }
+        fn dialogs_left_on_screen(&self) -> u64 {
+            self.dialogs.load(Ordering::SeqCst) as u64
         }
         fn launch_steam(&self, app_id: &str) -> Result<bool, String> {
             note(&self.log, "steam");
@@ -957,6 +982,22 @@ mod tests {
             lines(&declined.log).last().map(String::as_str),
             Some("exit")
         );
+    }
+
+    #[test]
+    fn sidecar_absent_links_no_gui_failed_launch_stays_open_under_its_error_dialog() {
+        let games = vec![game("Alpha", Runner::Legendary, true, Some("/games/Alpha"))];
+        let failing = |kind: &'static str| {
+            rig_with(vec![], games.clone(), move |host| {
+                host.fails_with_dialog = Some(kind)
+            })
+        };
+        let shown = failing("ERROR");
+        run(&shown, "gamelib://launch/legendary/Alpha", true, true);
+        assert_eq!(lines(&shown.log), vec!["launch"], "no exit under a dialog");
+        let silent = failing("MESSAGE");
+        run(&silent, "gamelib://launch/legendary/Alpha", true, true);
+        assert_eq!(lines(&silent.log), vec!["launch", "exit"]);
     }
 
     #[test]

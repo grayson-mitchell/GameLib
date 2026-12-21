@@ -170,7 +170,9 @@ impl EngineUi for ShellEngineUi {
     fn show_dialog(&self, title: &str, body: &str, kind: &str, ack_id: &str) -> bool {
         // The TS frame's arguments, in order: title, message, type, buttons (`undefined` there, which JSON carries as null), ackId: the
         // shared in-app dialog service builds it. The engine's raise choice is its own: the crate calls `raise_main_window` itself before it
-        // asks for a dialog (as the TS engine UI did), so the service raises nothing here.
+        // asks for a dialog (as the TS engine UI did), so the service raises nothing here. An error dialog is counted, so a
+        // `--no-gui` link whose launch failed stays open under it (98.4 WR-03).
+        in_app_dialog::note_engine_dialog(kind);
         in_app_dialog::show(
             self.emitter.as_ref(),
             &DialogFrame::new(title, body, kind).with_ack(ack_id),
