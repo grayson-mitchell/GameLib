@@ -69,20 +69,39 @@ const DELETED_MODULE_NAMES: readonly string[] = [
   'bootstrap'
 ]
 
-function unexpectedBackendFiles(_lsFiles: readonly string[]): string[] {
-  return []
+function backendProductionFiles(lsFiles: readonly string[]): string[] {
+  return lsFiles.filter(
+    (file) =>
+      file.startsWith('src/backend/') &&
+      /\.(ts|tsx|cjs|js)$/.test(file) &&
+      !file.includes('/__tests__/') &&
+      !file.includes('.test.')
+  )
 }
 
-function staleSurvivors(_lsFiles: readonly string[]): string[] {
-  return []
+/** Production files that no SURVIVORS entry names: a deleted tree coming back. */
+function unexpectedBackendFiles(lsFiles: readonly string[]): string[] {
+  return backendProductionFiles(lsFiles).filter(
+    (file) => !SURVIVORS.includes(file)
+  )
 }
 
-function importsAnything(_source: string): boolean {
-  return false
+/** SURVIVORS entries the tree no longer tracks: the list must shrink with it. */
+function staleSurvivors(lsFiles: readonly string[]): string[] {
+  const tracked = new Set(lsFiles)
+  return SURVIVORS.filter((file) => !tracked.has(file))
 }
 
-function revivedModules(_lsFiles: readonly string[]): string[] {
-  return []
+function importsAnything(source: string): boolean {
+  return /\bimport\b|\brequire\s*\(/.test(stripSourceComments(source))
+}
+
+function revivedModules(lsFiles: readonly string[]): string[] {
+  return lsFiles.filter(
+    (file) =>
+      file.startsWith('src/') &&
+      DELETED_MODULE_NAMES.some((name) => path.basename(file) === `${name}.ts`)
+  )
 }
 
 function gitLsFiles(root: string): string[] {
