@@ -1,0 +1,125 @@
+{
+  "family": "quit",
+  "deltas": [
+    {
+      "name": "texts-ride-in-the-prompt",
+      "decision": "98.4-03",
+      "reason": "The TypeScript called t() while building the dialog and the recorder listed each call as an effect; the port hands the shell the same keys, defaults and values inside the prompt, which the replay compares as tokens, so the separate calls are not effects.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "drop_calls",
+          "calls": [
+            "t"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "lock-file-read-dropped",
+      "decision": "D-09",
+      "reason": "The legacy GamesConfig lock file has no writer left and no live consumer, so the port never reads it.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "drop_calls",
+          "calls": [
+            "isLocked"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "lock-file-alone-no-longer-asks",
+      "decision": "D-09",
+      "reason": "A lock file with nothing else running used to open the download prompt; with the read dropped nothing is busy, so the quit goes straight to exit.",
+      "cases": [
+        "lock-file-only-dismiss",
+        "lock-file-only-no",
+        "lock-file-only-yes"
+      ],
+      "ops": [
+        {
+          "op": "drop_from_call",
+          "call": "showMessageBox"
+        },
+        {
+          "op": "append",
+          "effects": [
+            {
+              "call": "exit"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "lock-file-download-sentence-dropped",
+      "decision": "D-09",
+      "reason": "The lock file used to add the download sentence beside a running game; with the read dropped only a running download adds it.",
+      "cases": [
+        "lock-file-and-game-no"
+      ],
+      "ops": [
+        {
+          "op": "replace_message",
+          "from": " [[t gamelib:box.quit.download | A download is in progress. Quitting GameLib stops it. | null]]",
+          "to": ""
+        }
+      ]
+    },
+    {
+      "name": "ts-teardown-calls-dropped",
+      "decision": "98.4-03",
+      "reason": "No TS-run process or TS download is left to tear down (teardownAll, killAllTracked, abortAll); the shell's exit drain ends the Rust ones.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "drop_calls",
+          "calls": [
+            "teardownAll",
+            "killAllTracked",
+            "abortAll"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "steam-release-dropped",
+      "decision": "98.4-03",
+      "reason": "releaseSteam has been a no-op since 98.3-14: the Rust logon owns the session and the Mac Steam restore is an exit drain.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "drop_calls",
+          "calls": [
+            "releaseSteam"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "steam-release-failure-no-longer-blocks-the-exit",
+      "decision": "98.4-03",
+      "reason": "A failing releaseSteam used to reject the quit before exit; with the call gone the quit exits.",
+      "cases": [
+        "nothing-running-release-steam-fails",
+        "yes-release-steam-fails-never-exits"
+      ],
+      "ops": [
+        {
+          "op": "set_settle",
+          "settle": "resolved"
+        },
+        {
+          "op": "append",
+          "effects": [
+            {
+              "call": "exit"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

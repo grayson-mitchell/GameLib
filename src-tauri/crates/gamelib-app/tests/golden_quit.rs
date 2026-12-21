@@ -1,4 +1,4 @@
-//! Holds the `golden/quit` family to its floor (98.4-01); 98.4-03 adds the replay.
+//! Holds the `golden/quit` family to its floor (98.4-01) and replays it against `gamelib_app::quit` (98.4-03).
 //!
 //! The goldens were recorded from the real TypeScript `createQuitHandler` (`src/backend/testUtils/quitOracle/`, deleted with
 //! `quitHandler.ts` in 98.4-06): a case holds the facts the run read (`input`: the lock flag, each read's reply or
@@ -7,11 +7,22 @@
 //! Texts are recorded as keys, never catalogue wording. This file loads the family and refuses a shrunken one: the case count is held
 //! by `QUIT_CASE_FLOOR` here as well as by `MANIFEST.json`, so a family cannot shrink by editing one file, and each
 //! group of cases has its own floor so one behaviour cannot be deleted while the total stays up.
+//!
+//! The replay gives the port scripted ports: each call is compared with the next recorded effect, in order, and answered with
+//! what the recording answered. The golden is first run through `quit/deltas.json`, so an intended difference (the dropped
+//! lock-file read, the dropped TypeScript teardown calls, the dropped Steam release) is a named delta and any other difference
+//! fails. The dialog's recorded button maps to a named answer: only the second button ends the quit.
 
+use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use gamelib_app::links::Text;
+use gamelib_app::quit::{self, QuitAnswer, QuitPorts, QuitPrompt};
+use serde_json::{json, Value};
+
+mod common;
 
 /// The fewest cases the family may hold, so deleting goldens (or lowering the JSON alone) cannot turn the replay vacuous.
 const QUIT_CASE_FLOOR: usize = 62;
@@ -156,4 +167,205 @@ fn a_planted_group_shrink_fails() {
     let error = check_family(&copy).unwrap_err();
     assert!(error.contains("games-"), "{error}");
     fs::remove_dir_all(&copy).unwrap();
+}
+
+// ----- the replay ---------------------------------------------------------------------------------------------------------
+
+/// A text as the recorder's `t` fake printed it: the key, the default and the values.
+fn token(text: &Text) -> String {
+    let params = if text.params.is_empty() {
+        Value::Null
+    } else {
+        Value::Object(
+            text.params
+                .iter()
+                .map(|(name, value)| ((*name).to_string(), json!(value)))
+                .collect(),
+        )
+    };
+    format!("[[t {} | {} | {}]]", text.key, text.default, params)
+}
+
+/// The options the TypeScript handed `showMessageBox`: the shell joins the sentences with one space.
+fn options(prompt: &QuitPrompt) -> Value {
+    json!({
+        "title": token(&prompt.title),
+        "message": prompt.message.iter().map(token).collect::<Vec<_>>().join(" "),
+        "buttons": prompt.buttons.iter().map(token).collect::<Vec<_>>(),
+        "cancelId": prompt.cancel_id,
+    })
+}
+
+/// Answers each call with the reply recorded for it, in the recorded order.
+struct Scripted<'a> {
+    name: &'a str,
+    remaining: RefCell<VecDeque<Value>>,
+}
+
+impl Scripted<'_> {
+    /// The next recorded effect, which must be the call `call`.
+    fn next(&self, call: &str) -> Value {
+        let effect = self
+            .remaining
+            .borrow_mut()
+            .pop_front()
+            .unwrap_or_else(|| panic!("{}: {call} after the last recorded effect", self.name));
+        assert_eq!(effect["call"], json!(call), "{}: {effect}", self.name);
+        effect
+    }
+
+    /// What the call answered: its reply, or the rejection or throw as an error.
+    fn answer(effect: &Value) -> Result<Value, String> {
+        for failure in ["reject", "throws"] {
+            if let Some(error) = effect.get(failure) {
+                return Err(error.as_str().unwrap().to_string());
+            }
+        }
+        Ok(effect["reply"].clone())
+    }
+
+    fn read(&self, call: &str) -> Result<Value, String> {
+        Self::answer(&self.next(call))
+    }
+}
+
+impl QuitPorts for Scripted<'_> {
+    fn downloads_running(&self) -> Result<Value, String> {
+        self.read("isRunning")
+    }
+
+    fn bridge_hosting(&self) -> Result<Value, String> {
+        self.read("isBridgeHosting")
+    }
+
+    fn games_running(&self) -> Result<Value, String> {
+        self.read("isGameRunning")
+    }
+
+    fn running_games(&self) -> Result<Value, String> {
+        self.read("runningGames")
+    }
+
+    fn game_title(&self, runner: &str, key: &str) -> Result<Value, String> {
+        let effect = self.next("gameTitle");
+        assert_eq!(
+            (effect["runner"].as_str(), effect["key"].as_str()),
+            (Some(runner), Some(key)),
+            "{}",
+            self.name
+        );
+        Self::answer(&effect)
+    }
+
+    fn ask(&self, prompt: &QuitPrompt) -> Result<QuitAnswer, String> {
+        let effect = self.next("showMessageBox");
+        assert_eq!(effect["options"], options(prompt), "{}", self.name);
+        if let Some(error) = effect.get("reject") {
+            return Err(error.as_str().unwrap().to_string());
+        }
+        // Button 1 is "Yes"; button 0 and a dismissal (which answers `cancelId`, 0) stay.
+        Ok(if effect["response"] == 1 {
+            QuitAnswer::QuitAndEnd
+        } else {
+            QuitAnswer::Stay
+        })
+    }
+
+    fn mark_quitting(&self) -> Result<(), String> {
+        Self::answer(&self.next("markQuitting")).map(drop)
+    }
+
+    fn kill_tracked(&self) -> Result<u32, String> {
+        Self::answer(&self.next("killTrackedRust")).map(|ended| ended.as_u64().unwrap() as u32)
+    }
+
+    fn log_error(&self, message: &str) {
+        let effect = self.next("logError");
+        assert_eq!(effect["message"], json!(message), "{}", self.name);
+    }
+
+    fn exit(&self) {
+        self.next("exit");
+    }
+}
+
+#[test]
+fn every_recorded_quit_replays_with_its_named_differences() {
+    let deltas = common::load(&family_dir());
+    let mut changed: Vec<String> = Vec::new();
+    for (name, golden) in goldens(&family_dir()) {
+        let expected = common::apply(&name, &golden, &deltas, &mut changed);
+        let ports = Scripted {
+            name: &name,
+            remaining: RefCell::new(expected.effects.iter().cloned().collect()),
+        };
+        let settle = match quit::run(&ports) {
+            Ok(()) => json!("resolved"),
+            Err(error) => json!({ "rejected": error }),
+        };
+        assert_eq!(settle, expected.settle, "{name}: how it settled");
+        assert!(
+            ports.remaining.borrow().is_empty(),
+            "{name}: effects never made: {:?}",
+            ports.remaining.borrow()
+        );
+    }
+    for delta in &deltas {
+        assert!(
+            changed.contains(&delta.name),
+            "{}: names a difference no case shows",
+            delta.name
+        );
+    }
+}
+
+#[test]
+fn every_delta_names_cases_the_family_holds() {
+    let cases: Vec<String> = goldens(&family_dir())
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    for delta in common::load(&family_dir()) {
+        for case in delta.listed_cases() {
+            assert!(cases.contains(&case), "{}: no case {case}", delta.name);
+        }
+    }
+}
+
+/// Nothing is ended before the person said "Yes" (T-98.4-07): in every recorded case that never reached a "Yes", no kill, mark
+/// or teardown call is recorded, and every recorded kill follows the queue's mark.
+#[test]
+fn no_recorded_quit_ends_anything_without_a_yes() {
+    let mut refusals = 0;
+    for (name, golden) in goldens(&family_dir()) {
+        let calls: Vec<&str> = golden["effects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|effect| effect["call"].as_str())
+            .collect();
+        let yes = golden["effects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|effect| effect["call"] == "showMessageBox" && effect["response"] == 1);
+        if yes {
+            let mark = calls.iter().position(|call| *call == "markQuitting");
+            let kill = calls.iter().position(|call| *call == "killTrackedRust");
+            assert!(mark < kill, "{name}: killed before marking the queue");
+            continue;
+        }
+        if calls.contains(&"showMessageBox") {
+            refusals += 1;
+        }
+        for ended in [
+            "markQuitting",
+            "killTrackedRust",
+            "killAllTracked",
+            "abortAll",
+        ] {
+            assert!(!calls.contains(&ended), "{name}: {ended} without a yes");
+        }
+    }
+    assert!(refusals >= 10, "{refusals}");
 }

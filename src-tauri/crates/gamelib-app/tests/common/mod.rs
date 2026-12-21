@@ -9,6 +9,8 @@
 //! - `append { effects }`: appends effects after the last recorded one.
 //! - `strip_key { effect, key }`: removes a member from every effect that has the `effect` member.
 //! - `drop_calls { calls }`: removes every effect whose `call` is named.
+//! - `drop_from_call { call }`: removes the first effect whose `call` is named and every effect after it.
+//! - `replace_message { from, to }`: replaces text in the `message` of every `showMessageBox` effect's options.
 //! - `set_effects { effects }`: replaces the whole effect list.
 //! - `set_settle { settle }` and `set_returned { returned }`: replace how the case settled and what it returned.
 
@@ -132,6 +134,25 @@ fn apply_op(delta: &str, op: &Value, expected: &mut Expected) {
                     .as_str()
                     .is_some_and(|call| calls.contains(&call))
             });
+        }
+        "drop_from_call" => {
+            let call = op["call"].as_str().unwrap();
+            let effects = effects_mut(expected);
+            let at = effects
+                .iter()
+                .position(|effect| effect["call"] == call)
+                .unwrap_or_else(|| panic!("{delta}: no call {call}"));
+            effects.truncate(at);
+        }
+        "replace_message" => {
+            let from = op["from"].as_str().unwrap();
+            let to = op["to"].as_str().unwrap();
+            for effect in effects_mut(expected) {
+                if let Some(message) = effect["options"]["message"].as_str() {
+                    let replaced = message.replace(from, to);
+                    effect["options"]["message"] = Value::String(replaced);
+                }
+            }
         }
         "set_effects" => *effects_mut(expected) = op["effects"].as_array().unwrap().clone(),
         "set_settle" => expected.settle = op["settle"].clone(),
