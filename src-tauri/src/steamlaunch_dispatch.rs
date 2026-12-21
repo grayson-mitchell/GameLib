@@ -2794,7 +2794,7 @@ mod tests {
         pending.pending = Some(json!({ "570": {
             "steamPid": 4242,
             "manifestPath": "/fake/steamapps/appmanifest_570.acf",
-            "baseline": { "content": "", "mtimeMs": 1 }
+            "baseline": { "content": "", "mtimeMs": 1, "stateFlags": 1026, "buildid": "0" }
         }}));
         assert_eq!(run(pending), closed_delete_route());
         let mut elsewhere = native_copy(json!({ "enableSteamNativeDelete": true }));
