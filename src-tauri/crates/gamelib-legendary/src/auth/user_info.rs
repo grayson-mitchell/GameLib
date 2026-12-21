@@ -76,6 +76,13 @@ pub(super) fn set_stored(
     }
 }
 
+/// Forgets the stored `userInfo` (the `store/config` key) and nothing else, as `Origin::Rust` so the sidecar's mirror is told. The boot
+/// reconcile calls it when legendary is signed out; the caller decides that, this removes the key. Answers whether the removal held
+/// (a store that cannot be opened is `false`, and one without the key is `true`).
+pub fn forget_stored_user_info(ctx: &LegendaryCtx) -> bool {
+    delete_stored(ctx, CONFIG_ROW, CONFIG_DIR, USER_INFO_KEY)
+}
+
 /// The account in `user.json`, or the text the TS logged for a file it could not read.
 fn read_user_info(ctx: &LegendaryCtx, os_user: &str) -> Result<UserInfo, String> {
     let bytes = std::fs::read(&ctx.paths.user_json).map_err(|error| error.to_string())?;
