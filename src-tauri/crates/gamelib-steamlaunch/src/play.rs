@@ -802,6 +802,85 @@ mod tests {
         assert!(background_open_started(&SpawnOutput::default()));
     }
 
+    fn applies(kind: DirectLaunchKind, warning: Warning) -> DirectLaunchVerdict {
+        DirectLaunchVerdict::Answered(Verdict::Applies {
+            kind,
+            warning,
+            launch: direct::LaunchPlan::default(),
+        })
+    }
+
+    #[test]
+    fn without_steam_needs_adoption_only_for_a_pending_steam_api_mac_native_verdict() {
+        use DirectLaunchKind::{Bridge, MacNative};
+        let steam_api = applies(MacNative, Warning::SteamApi);
+        assert!(without_steam_needs_adoption(true, &steam_api));
+        // No pending record: never, whatever the verdict.
+        assert!(!without_steam_needs_adoption(false, &steam_api));
+        assert!(!without_steam_needs_adoption(
+            false,
+            &applies(MacNative, Warning::None)
+        ));
+        for verdict in [
+            applies(MacNative, Warning::None),
+            applies(MacNative, Warning::Unknown),
+            applies(Bridge, Warning::SteamApi),
+            DirectLaunchVerdict::Answered(Verdict::No(direct::Reason::SteamDrm)),
+        ] {
+            assert!(!without_steam_needs_adoption(true, &verdict), "{verdict:?}");
+        }
+    }
+
+    #[test]
+    fn gate_without_steam_asks_lazily_and_passes_the_gate_answer_through() {
+        use std::cell::Cell;
+        let steam_api = || applies(DirectLaunchKind::MacNative, Warning::SteamApi);
+        // (pending, verdict needs it, steam running) -> (verdict calls, probe calls, gate calls)
+        let run = |pending: bool,
+                   verdict: DirectLaunchVerdict,
+                   running: bool,
+                   gate: Result<PlayGate, String>| {
+            let (v, r, g) = (Cell::new(0), Cell::new(0), Cell::new(0));
+            let answer = gate_without_steam(
+                || pending,
+                || {
+                    v.set(v.get() + 1);
+                    verdict
+                },
+                || {
+                    r.set(r.get() + 1);
+                    running
+                },
+                || {
+                    g.set(g.get() + 1);
+                    gate
+                },
+            );
+            (answer, (v.get(), r.get(), g.get()))
+        };
+        // No pending record: nothing else is evaluated.
+        let (answer, calls) = run(false, steam_api(), true, Ok(PlayGate::Refused));
+        assert_eq!((answer, calls), (Ok(PlayGate::Proceed), (0, 0, 0)));
+        // A verdict that needs nothing never probes Steam.
+        let none = applies(DirectLaunchKind::MacNative, Warning::None);
+        let (answer, calls) = run(true, none, true, Ok(PlayGate::Refused));
+        assert_eq!((answer, calls), (Ok(PlayGate::Proceed), (1, 0, 0)));
+        // A stopped Steam never runs the gate.
+        let (answer, calls) = run(true, steam_api(), false, Ok(PlayGate::Refused));
+        assert_eq!((answer, calls), (Ok(PlayGate::Proceed), (1, 1, 0)));
+        // All three yes: the gate's own answer, an Err included.
+        for gate in [
+            Ok(PlayGate::Launched),
+            Ok(PlayGate::OpenedSteam),
+            Ok(PlayGate::Refused),
+            Ok(PlayGate::Proceed),
+            Err("gate failed".to_string()),
+        ] {
+            let (answer, calls) = run(true, steam_api(), true, gate.clone());
+            assert_eq!((answer, calls), (gate, (1, 1, 1)));
+        }
+    }
+
     #[test]
     fn play_protocol_url_is_per_os_and_digits_only() {
         assert_eq!(

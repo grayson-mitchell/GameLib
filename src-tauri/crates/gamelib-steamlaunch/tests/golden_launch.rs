@@ -1103,6 +1103,44 @@ fn a_pending_adoption_gate_that_refuses_launches_nothing_without_steam() {
     assert_eq!(seen, vec![gate_call()]);
 }
 
+/// 90.5-14: a gate that restarted Steam and relaunched the game answers true with no direct launch; the recent
+/// game is written and the flight ends true, as recorded.
+#[test]
+fn a_gate_that_relaunched_through_steam_answers_true_without_a_direct_launch() {
+    let (answer, seen) = without_steam_play("launched");
+    assert!(answer == Ok(true), "{answer:?}");
+    assert_eq!(seen, vec![gate_call()]);
+}
+
+/// 90.5-14: an opened Steam and a refused restart both launch nothing and end the flight false.
+#[test]
+fn a_gate_that_opened_steam_launches_nothing() {
+    for gate in ["opened-steam", "refused"] {
+        let (answer, seen) = without_steam_play(gate);
+        assert!(answer == Ok(false), "{gate}: {answer:?}");
+        assert_eq!(seen, vec![gate_call()], "{gate}");
+    }
+}
+
+/// 90.5-14: a gate that proceeds goes on to the direct launch exactly as recorded.
+#[test]
+fn a_gate_that_proceeds_launches_direct_as_recorded() {
+    let (answer, seen) = without_steam_play("proceed");
+    assert!(answer == Ok(true), "{answer:?}");
+    assert_eq!(seen, vec![gate_call(), direct_call()]);
+}
+
+/// 90.5-14: a failed gate fails the Play with its own message and rejects the flight with it.
+#[test]
+fn a_failed_gate_rejects_the_play_with_its_message() {
+    let (answer, seen) = without_steam_play("throw");
+    assert!(
+        answer == Err("scripted: gate failed".to_string()),
+        "{answer:?}"
+    );
+    assert_eq!(seen, vec![gate_call()]);
+}
+
 /// Every recorded case, every op.
 #[test]
 fn every_launch_case_does_what_the_typescript_did() {
