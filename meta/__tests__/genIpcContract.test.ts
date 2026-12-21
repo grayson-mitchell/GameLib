@@ -12,6 +12,7 @@ import {
   collidingPushSchemas
 } from '../../src/common/types/ipc/channelSchemas'
 import {
+  buildContract,
   newCtx,
   parseCliFlags,
   parseNativeManifest,
@@ -473,6 +474,25 @@ describe('x-field-errors', () => {
         )
       )
     ).toThrow(/bad_chan.*x-field-errors/)
+  })
+})
+
+describe('the contract built from the real tree (98.5-10)', () => {
+  const out = buildContract()
+  it('describes no rustInvoke wire: no name enum and no per-channel Args struct', () => {
+    expect(out).not.toContain('enum RustInvokeChannel')
+    expect(out).not.toMatch(/\bstruct \w+Args\b/)
+    expect(out).not.toContain('RUST_INVOKE_KIND')
+  })
+  it('still carries the renderer contract', () => {
+    expect(out).toContain('pub(crate) const RENDERER_CHANNELS: &[&str] = &[')
+    expect(out).toContain(
+      'pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &['
+    )
+    expect(out).toContain('pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[')
+    expect(out).toContain(
+      `pub(crate) const IPC_INVALID_CHANNEL_MARKER: &str = "${IPC_INVALID_CHANNEL_MARKER}";`
+    )
   })
 })
 

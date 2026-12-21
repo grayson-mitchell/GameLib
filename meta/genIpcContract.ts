@@ -859,7 +859,7 @@ function loadNative(): NativeManifest {
   )
 }
 
-function buildContract(): string {
+export function buildContract(): string {
   const schemas: Record<string, JsonNode> = {}
   for (const channel of RUST_INVOKE_CHANNELS) {
     const s = (rustInvokeArgs as Record<string, z.ZodType | undefined>)[channel]
