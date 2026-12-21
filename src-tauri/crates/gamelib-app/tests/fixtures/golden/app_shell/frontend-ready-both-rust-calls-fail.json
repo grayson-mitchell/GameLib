@@ -1,0 +1,64 @@
+{
+  "case": "frontend-ready-both-rust-calls-fail",
+  "input": {
+    "name": "frontend-ready-both-rust-calls-fail",
+    "load": "linux",
+    "announce": {
+      "reject": "a"
+    },
+    "notice": {
+      "reject": "n"
+    },
+    "calls": 1
+  },
+  "effects": [
+    {
+      "deliver": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    },
+    {
+      "rustInvoke": {
+        "channel": "store_read_only_notice",
+        "args": [
+          {
+            "tsEntries": []
+          }
+        ]
+      }
+    },
+    {
+      "consoleWarn": [
+        "[appShellFlowRegistration] frontendReady -> readOnlyStoresNotice failed:",
+        "n"
+      ]
+    },
+    {
+      "consoleWarn": [
+        "[appShellFlowRegistration] frontendReady -> announceReadoptedGames failed"
+      ]
+    }
+  ],
+  "returned": null
+}

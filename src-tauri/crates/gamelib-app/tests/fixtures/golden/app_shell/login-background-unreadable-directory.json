@@ -1,0 +1,11 @@
+{
+  "case": "login-background-unreadable-directory",
+  "input": {
+    "channel": "getLoginBackground",
+    "loginBackgroundPath": "folder.png",
+    "made": "directory"
+  },
+  "effects": [],
+  "returned": "",
+  "rejected": null
+}

@@ -1,0 +1,18 @@
+{
+  "case": "changelog-missing",
+  "input": {
+    "channel": "getCurrentChangelog",
+    "changelogText": null
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "error",
+        "prefix": "Backend",
+        "message": "Error reading local GameLib changelog: Error: Error ENOENT"
+      }
+    }
+  ],
+  "returned": null,
+  "rejected": null
+}

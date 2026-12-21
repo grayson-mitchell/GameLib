@@ -1,0 +1,56 @@
+{
+  "case": "frontend-ready-notice-rejects",
+  "input": {
+    "name": "frontend-ready-notice-rejects",
+    "load": "linux",
+    "notice": {
+      "reject": "notice unavailable"
+    },
+    "calls": 1
+  },
+  "effects": [
+    {
+      "deliver": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    },
+    {
+      "rustInvoke": {
+        "channel": "store_read_only_notice",
+        "args": [
+          {
+            "tsEntries": []
+          }
+        ]
+      }
+    },
+    {
+      "consoleWarn": [
+        "[appShellFlowRegistration] frontendReady -> readOnlyStoresNotice failed:",
+        "notice unavailable"
+      ]
+    }
+  ],
+  "returned": null
+}

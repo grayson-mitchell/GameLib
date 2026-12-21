@@ -1,0 +1,11 @@
+{
+  "case": "login-background-setting-empty",
+  "input": {
+    "channel": "getLoginBackground",
+    "loginBackgroundPath": "",
+    "made": null
+  },
+  "effects": [],
+  "returned": "",
+  "rejected": null
+}

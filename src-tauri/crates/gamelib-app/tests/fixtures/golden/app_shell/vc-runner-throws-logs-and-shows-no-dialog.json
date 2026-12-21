@@ -1,0 +1,85 @@
+{
+  "case": "vc-runner-throws-logs-and-shows-no-dialog",
+  "input": {
+    "name": "vc-runner-throws-logs-and-shows-no-dialog",
+    "load": "win32",
+    "vc": {
+      "throws": "spawn failed"
+    },
+    "calls": 1
+  },
+  "effects": [
+    {
+      "deliver": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    },
+    {
+      "kvsGet": [
+        "skipVcRuntime",
+        false
+      ]
+    },
+    {
+      "run": {
+        "cmd": "powershell.exe",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "Get-ItemProperty",
+          "HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*,",
+          "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*",
+          "|",
+          "Select-Object",
+          "DisplayName",
+          "|",
+          "Format-Table",
+          "-AutoSize"
+        ],
+        "opts": {
+          "timeoutMs": 15000,
+          "windowsHide": true
+        }
+      }
+    },
+    {
+      "rustInvoke": {
+        "channel": "store_read_only_notice",
+        "args": [
+          {
+            "tsEntries": []
+          }
+        ]
+      }
+    },
+    {
+      "log": {
+        "level": "error",
+        "prefix": "Backend",
+        "message": "Check of VCRuntime crashed with: Error: Error"
+      }
+    }
+  ],
+  "returned": null
+}

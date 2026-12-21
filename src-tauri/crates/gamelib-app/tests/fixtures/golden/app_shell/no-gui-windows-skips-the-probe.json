@@ -1,0 +1,40 @@
+{
+  "case": "no-gui-windows-skips-the-probe",
+  "input": {
+    "name": "no-gui-windows-skips-the-probe",
+    "load": "win32-nogui",
+    "vc": {
+      "matching": 0
+    },
+    "calls": 1
+  },
+  "effects": [
+    {
+      "deliver": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    }
+  ],
+  "returned": null
+}

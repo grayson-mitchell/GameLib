@@ -1,0 +1,10 @@
+{
+  "case": "releases-startup-check-unset",
+  "input": {
+    "channel": "getLatestReleases",
+    "checkForUpdatesOnStartup": null
+  },
+  "effects": [],
+  "returned": [],
+  "rejected": null
+}

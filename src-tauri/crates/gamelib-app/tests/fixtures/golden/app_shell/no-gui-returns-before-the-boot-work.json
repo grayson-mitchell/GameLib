@@ -1,0 +1,37 @@
+{
+  "case": "no-gui-returns-before-the-boot-work",
+  "input": {
+    "name": "no-gui-returns-before-the-boot-work",
+    "load": "linux-nogui",
+    "calls": 1
+  },
+  "effects": [
+    {
+      "deliver": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    }
+  ],
+  "returned": null
+}

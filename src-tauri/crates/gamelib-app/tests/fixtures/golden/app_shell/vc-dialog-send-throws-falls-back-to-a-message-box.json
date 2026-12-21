@@ -1,0 +1,122 @@
+{
+  "case": "vc-dialog-send-throws-falls-back-to-a-message-box",
+  "input": {
+    "name": "vc-dialog-send-throws-falls-back-to-a-message-box",
+    "load": "win32",
+    "vc": {
+      "matching": 1
+    },
+    "sendThrows": "no renderer listening",
+    "calls": 1
+  },
+  "effects": [
+    {
+      "deliver": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    },
+    {
+      "kvsGet": [
+        "skipVcRuntime",
+        false
+      ]
+    },
+    {
+      "run": {
+        "cmd": "powershell.exe",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "Get-ItemProperty",
+          "HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*,",
+          "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*",
+          "|",
+          "Select-Object",
+          "DisplayName",
+          "|",
+          "Format-Table",
+          "-AutoSize"
+        ],
+        "opts": {
+          "timeoutMs": 15000,
+          "windowsHide": true
+        }
+      }
+    },
+    {
+      "rustInvoke": {
+        "channel": "store_read_only_notice",
+        "args": [
+          {
+            "tsEntries": []
+          }
+        ]
+      }
+    },
+    {
+      "raiseMainWindow": true
+    },
+    {
+      "send": [
+        "showDialog",
+        "[[t box.vcruntime.notfound.title | VCRuntime not installed | null]]",
+        "[[t box.vcruntime.notfound.message | The Microsoft Visual C++ Runtimes are not installed, which are required by some games | null]]",
+        "MESSAGE",
+        [
+          {
+            "text": "[[t box.downloadNow | Download now | null]]",
+            "action": "vcRuntimeDownload"
+          },
+          {
+            "text": "[[t box.ok | OK | null]]"
+          },
+          {
+            "text": "[[t box.dontShowAgain | Don't show again | null]]",
+            "action": "vcRuntimeSkip"
+          }
+        ],
+        null
+      ]
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Backend",
+        "message": "showDialogBoxModalAuto: Error: Error"
+      }
+    },
+    {
+      "messageBox": {
+        "title": "[[t box.vcruntime.notfound.title | VCRuntime not installed | null]]",
+        "message": "[[t box.vcruntime.notfound.message | The Microsoft Visual C++ Runtimes are not installed, which are required by some games | null]]",
+        "buttons": [
+          "[[t box.downloadNow | Download now | null]]",
+          "[[t box.ok | OK | null]]",
+          "[[t box.dontShowAgain | Don't show again | null]]"
+        ]
+      }
+    }
+  ],
+  "returned": null
+}

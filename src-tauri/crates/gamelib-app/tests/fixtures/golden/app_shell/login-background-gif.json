@@ -1,0 +1,11 @@
+{
+  "case": "login-background-gif",
+  "input": {
+    "channel": "getLoginBackground",
+    "loginBackgroundPath": "tiny.gif",
+    "made": "file"
+  },
+  "effects": [],
+  "returned": "data:image/gif;base64,AQID",
+  "rejected": null
+}
