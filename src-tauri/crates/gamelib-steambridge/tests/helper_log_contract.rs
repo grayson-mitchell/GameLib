@@ -374,7 +374,7 @@ fn no_line_gamelib_writes_for_the_helper_holds_the_secret_or_a_path() {
     ctx.registry.stop("1245620");
     let third = ensure_spawned(&ctx, "480", true, None).expect("spawns");
     let third_secret = third.secret().to_string();
-    ctx.registry.stop_all();
+    ctx.registry.stop("480");
 
     let own: Vec<String> = locked(&CAPTURED)
         .iter()

@@ -381,7 +381,7 @@ pub trait HeadOps: Send + Sync {
     /// must finish, or never fire, before this launch starts a session in the bottle.
     fn settle_cancel(&self, app_id: &str) -> BoxFuture<()>;
 
-    /// Sets or clears the bridge-running flag of `app_id` (`steamlib_bridge_running`).
+    /// Sets or clears the bridge-running flag of `app_id` (the owner's bridge-session set).
     fn set_running(&self, app_id: &str, running: bool);
 
     /// Whether a live bridged session of `app_id` stands now: what the running flag is settled to when a run ends

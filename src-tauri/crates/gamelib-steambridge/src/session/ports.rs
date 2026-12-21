@@ -188,7 +188,7 @@ pub trait SessionLibrary: Send + Sync + 'static {
     /// Marks `app_id`'s bridge as failed for this session (`steamlib_bridge_failed`, `markBridgeFailedThisSession`):
     /// the next Play does not try the bridge again until the mark is cleared.
     fn mark_failed(&self, app_id: &str) -> BoxFuture<()>;
-    /// Sets or clears the bridge-running flag of `app_id` (`steamlib_bridge_running`).
+    /// Sets or clears the bridge-running flag of `app_id` (the owner's bridge-session set).
     fn set_running(&self, app_id: &str, running: bool);
     /// The game's title, for a dialog's `{{title}}`. The appId when it is not known.
     fn title(&self, app_id: &str) -> String;

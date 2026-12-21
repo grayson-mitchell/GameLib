@@ -540,14 +540,14 @@ mod tests {
         // A current stamp spawns as ever.
         let live = ensure_spawned_for(&ctx, "42", false, None, Some(stamp)).expect("current");
         assert_eq!(spawner.requests().len(), 1);
-        // The stop-all lands; the same stamp is now stale.
-        assert_eq!(ctx.registry.stop_all(), 1);
+        // The stop lands; the same stamp is now stale.
+        assert!(ctx.registry.stop("42"));
         assert!(live.stop.is_cancelled());
         let stale = ensure_spawned_for(&ctx, "42", false, None, Some(stamp));
         assert_eq!(stale.err(), Some(SpawnError::Stopped));
         assert_eq!(spawner.requests().len(), 1, "no second spawn");
         assert!(!ctx.registry.has_live(), "and nothing registered");
-        // A user's Stop of the app does the same to a stamp taken after the stop-all.
+        // A Stop with nothing registered does the same to a stamp taken after the first stop.
         let stamp = ctx.registry.stamp("42");
         assert!(!ctx.registry.stop("42"));
         assert_eq!(

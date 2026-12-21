@@ -315,11 +315,10 @@ mod tests {
     }
 
     /// 96.2-10 (Q5): the session's library port reaches the owner in process. A live session answers the Mac Steam restart
-    /// check with a set flag's appId beside it (the lowest of the union), and `mark_failed` is the owner's own bridge-failed mark.
+    /// check with the lowest live appId, and `mark_failed` is the owner's own bridge-failed mark.
     #[test]
     fn a_session_flag_reaches_the_owner() {
         use gamelib_steambridge::session::ports::SessionLibrary;
-        use gamelib_steamlib::session::BridgeRunningOp;
         let _turn = facade_turn();
         let home = FakeHome::new("gamelib-steamlib-shell-");
         let recording = Arc::new(Recording::default());
@@ -329,12 +328,8 @@ mod tests {
 
         library.set_running("206060", true);
         assert_eq!(owner.running_bridged_app_id(), 206060);
-        owner.bridge_running("440", BridgeRunningOp::Set);
-        assert_eq!(
-            owner.running_bridged_app_id(),
-            440,
-            "the lowest of the union"
-        );
+        library.set_running("440", true);
+        assert_eq!(owner.running_bridged_app_id(), 440, "the lowest of the set");
 
         assert_eq!(library.title("206060"), "Test Game 206060");
         assert_eq!(library.title("99"), "99");
@@ -344,7 +339,7 @@ mod tests {
 
         library.set_running("206060", false);
         assert_eq!(owner.running_bridged_app_id(), 440, "the other flag stays");
-        owner.bridge_running("440", BridgeRunningOp::Clear);
+        library.set_running("440", false);
         assert_eq!(owner.running_bridged_app_id(), 0);
         facade::reset_for_test();
     }

@@ -143,7 +143,8 @@ struct StopAll(Arc<Registry>);
 
 impl Drop for StopAll {
     fn drop(&mut self) {
-        if self.0.stop_all() > 0 {
+        // Both, not `||`: the second stop must run when the first stopped something.
+        if self.0.stop(FIRST_APP) | self.0.stop(SECOND_APP) {
             std::thread::sleep(Duration::from_millis(500));
         }
     }
