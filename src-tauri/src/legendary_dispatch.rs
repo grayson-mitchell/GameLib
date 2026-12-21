@@ -1240,7 +1240,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// A UI whose sidecar sink keeps every frame, so the real `ShellEngineUi::send_to_sidecar` path (not a headless context) is
+    /// A UI whose sidecar sink keeps every frame, so the real `ShellEngineUi::send_shell_frame` path (not a headless context) is
     /// what a library write and the READY resend go through.
     pub(crate) type SeenFrames = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
 
@@ -1503,7 +1503,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// 91.1-17 (carry-forward from 91.1-14): the UI behind the mirror must be a real `send_to_sidecar`, because a headless context
+    /// 91.1-17 (carry-forward from 91.1-14): the UI behind the mirror must be a real `send_shell_frame`, because a headless context
     /// only bumps `rev`. A test cannot build the shell's UI, so the wiring is pinned in the source.
     #[test]
     fn legendary_dispatch_the_mirror_is_fed_by_the_shells_real_sink() {

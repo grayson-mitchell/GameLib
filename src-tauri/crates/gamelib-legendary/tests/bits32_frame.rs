@@ -52,7 +52,7 @@ impl EngineUi for FrameUi {
         true
     }
     fn raise_main_window(&self) {}
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
         assert_eq!(args.len(), 1, "one argument per frame");
         self.frames
             .lock()

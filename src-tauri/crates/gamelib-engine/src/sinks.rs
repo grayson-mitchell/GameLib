@@ -1,10 +1,9 @@
 //! What an engine op says to the outside, as seams: the UI sinks (D-02) and the log.
 //!
-//! The TS engine step shows a system notification, raises the main window, shows an in-app dialog
-//! with an acknowledgement id and pushes a message at the sidecar (`engineDialogs.ts`). A Rust op
-//! has no window of its own, so each of those is a method of [`EngineUi`], which the shell
-//! implements (over the tray, the main window and the sidecar relay) and tests replace with a
-//! recording fake. The CLI has none (`EngineCtx::ui` is `None`), so a headless run never opens a
+//! An engine step shows a system notification, raises the main window, shows an in-app dialog with
+//! an acknowledgement id and tells the shell that sign-in state moved. A Rust op has no window of
+//! its own, so each of those is a method of [`EngineUi`], which the shell implements (over the
+//! tray, the main window and the sign-in owner) and tests replace with a recording fake. The CLI has none (`EngineCtx::ui` is `None`), so a headless run never opens a
 //! window or notifies anyone.
 
 use gamelib_core::emitter::FrontendEmitter;
@@ -24,8 +23,10 @@ pub trait EngineUi: Send + Sync + 'static {
     /// else will say why it did nothing).
     fn raise_main_window(&self);
 
-    /// A frame for the sidecar over its IPC channel (a Rust op telling a TS owner that state moved).
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>);
+    /// A one-way frame the shell acts on in process: the sign-in frames its sign-in owner observes,
+    /// and the Epic 32-bit verdict it offers the Windows version for. A frame on any other channel
+    /// has no reader.
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>);
 }
 
 /// The engine's log. A line is fixed text (an op name, a short tag, a count); it never carries a URL,

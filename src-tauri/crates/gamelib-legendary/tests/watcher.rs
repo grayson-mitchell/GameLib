@@ -83,9 +83,7 @@ fn frames(w: &Wired) -> Vec<Value> {
     w.ui.events()
         .into_iter()
         .filter_map(|event| match event {
-            UiEvent::SendToSidecar { channel, args }
-                if channel == LEGENDARY_MIRROR_FRAME_CHANNEL =>
-            {
+            UiEvent::ShellFrame { channel, args } if channel == LEGENDARY_MIRROR_FRAME_CHANNEL => {
                 Some(args[0].clone())
             }
             _ => None,

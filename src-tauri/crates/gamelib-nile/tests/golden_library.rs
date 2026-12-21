@@ -142,7 +142,7 @@ impl EngineUi for Frames {
 
     fn raise_main_window(&self) {}
 
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
         self.sent.lock().unwrap().push(json!([
             channel,
             args.first().cloned().unwrap_or(Value::Null)

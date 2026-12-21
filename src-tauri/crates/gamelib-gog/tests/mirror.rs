@@ -289,7 +289,7 @@ impl EngineUi for GatedUi {
 
     fn raise_main_window(&self) {}
 
-    fn send_to_sidecar(&self, _channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, _channel: &str, args: Vec<Value>) {
         let mut open = self.open.lock().unwrap();
         while !*open {
             open = self.wake.wait(open).unwrap();

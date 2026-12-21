@@ -5371,7 +5371,7 @@ mod session_tests {
         fn raise_main_window(&self) {
             self.0.lock().unwrap().push("raise".to_string());
         }
-        fn send_to_sidecar(&self, channel: &str, _args: Vec<Value>) {
+        fn send_shell_frame(&self, channel: &str, _args: Vec<Value>) {
             self.0.lock().unwrap().push(format!("sidecar {channel}"));
         }
     }

@@ -276,7 +276,7 @@ fn send_mac_arch_verdict_frame(ctx: &LegendaryCtx, app_name: &str, verdict: MacA
         return;
     }
     if let Some(ui) = &ctx.launch.engine.ui {
-        ui.send_to_sidecar(
+        ui.send_shell_frame(
             MAC_ARCH_VERDICT_FRAME,
             vec![serde_json::json!({ "appName": app_name, "verdict": verdict.as_str() })],
         );

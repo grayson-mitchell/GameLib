@@ -337,7 +337,7 @@ pub enum UiEvent {
         ack_id: String,
     },
     RaiseMainWindow,
-    SendToSidecar {
+    ShellFrame {
         channel: String,
         args: Vec<Value>,
     },
@@ -399,8 +399,8 @@ impl EngineUi for RecordingUi {
         lock(&self.events).push(UiEvent::RaiseMainWindow);
     }
 
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
-        lock(&self.events).push(UiEvent::SendToSidecar {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
+        lock(&self.events).push(UiEvent::ShellFrame {
             channel: channel.to_string(),
             args,
         });
@@ -642,7 +642,7 @@ mod tests {
         ui.notify("t", "b");
         assert!(ui.show_dialog("t", "b", "MESSAGE", "ack-1"));
         ui.raise_main_window();
-        ui.send_to_sidecar("ch", vec![json!(1)]);
+        ui.send_shell_frame("ch", vec![json!(1)]);
         let events = ui.events();
         assert_eq!(events.len(), 4);
         assert_eq!(events[2], UiEvent::RaiseMainWindow);

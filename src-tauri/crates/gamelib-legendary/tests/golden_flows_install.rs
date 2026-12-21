@@ -873,7 +873,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         .events()
         .into_iter()
         .filter(|e| {
-            !matches!(e, UiEvent::SendToSidecar { channel, .. }
+            !matches!(e, UiEvent::ShellFrame { channel, .. }
                 if channel == gamelib_legendary::mirror::LEGENDARY_MIRROR_FRAME_CHANNEL)
         })
         .collect();

@@ -96,7 +96,7 @@ type FrameSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
 ///   Raising a hidden window for the dialog is the caller's (`raise_main_window`), not this method's.
 /// - `raise_main_window` is `app_lifecycle::rpc_main_window_raise`, the function the
 ///   `RUST_MAIN_WINDOW_RAISE` arm calls.
-/// - `send_to_sidecar` frames are observed by the sign-in owner or dropped ([`observe_shell_frame`]).
+/// - `send_shell_frame` frames are observed by the sign-in owner or dropped ([`observe_shell_frame`]).
 ///
 /// Nothing here logs a title, a body or an argument (a title can carry a game name and a body a path).
 pub(crate) struct ShellEngineUi {
@@ -185,7 +185,7 @@ impl EngineUi for ShellEngineUi {
         (self.raise)();
     }
 
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
         (self.frames)(channel, args);
     }
 }
@@ -1231,7 +1231,7 @@ mod tests {
         let seen: Seen = Arc::default();
         let ui = recording_ui(Arc::new(Pushes::default()), &seen);
         ui.raise_main_window();
-        ui.send_to_sidecar("bottleChanged", vec![serde_json::json!({ "name": "x" })]);
+        ui.send_shell_frame("bottleChanged", vec![serde_json::json!({ "name": "x" })]);
         assert_eq!(
             seen.lock().unwrap().as_slice(),
             ["raise", "send bottleChanged [{\"name\":\"x\"}]"]
@@ -1257,7 +1257,7 @@ mod tests {
         let ui = ctx.ui.as_ref().expect("the context has a ui");
         ui.notify("t", "b");
         ui.raise_main_window();
-        ui.send_to_sidecar("c", vec![]);
+        ui.send_shell_frame("c", vec![]);
         assert!(ui.show_dialog("t", "b", "ERROR", "engine:2"));
         assert_eq!(
             seen.lock().unwrap().as_slice(),

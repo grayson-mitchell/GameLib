@@ -387,7 +387,7 @@ pub(crate) mod observed {
 
         fn raise_main_window(&self) {}
 
-        fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+        fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
             self.0.lock().unwrap().push((channel.to_string(), args));
         }
     }

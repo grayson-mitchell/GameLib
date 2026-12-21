@@ -26,7 +26,7 @@
 //! # The writer queue (Pitfall 7, D-02 of Phase 89, the Steam analog)
 //!
 //! Frames are queued under the library lock, so in `rev` order, and written by one thread that holds no library
-//! lock while it writes (`send_to_sidecar` can block on a pipe whose reader stalled; a blocked write under the lock
+//! lock while it writes (`send_shell_frame` can block on a pipe whose reader stalled; a blocked write under the lock
 //! would stop every library op). The queue holds at most [`LEGENDARY_MIRROR_QUEUE_CAP`] frames. When one more would
 //! not fit, the queue is dropped and ONE resend-full flag is set: the writer then builds one full frame from the
 //! state as it is when it gets to it (latest wins), and a write made while the flag is set queues nothing, because
@@ -265,7 +265,7 @@ struct Queue {
     frames: VecDeque<LegendaryMirrorFrame>,
     /// The queue overflowed (or a resend was asked for): the writer builds one full frame when it gets to it.
     full_pending: bool,
-    /// The writer has taken a frame (or the pending full) and is inside `send_to_sidecar`.
+    /// The writer has taken a frame (or the pending full) and is inside `send_shell_frame`.
     sending: bool,
     /// A writer thread is alive.
     running: bool,
@@ -418,7 +418,7 @@ fn run_writer(
                 full_frame(&state)
             }
         };
-        ui.send_to_sidecar(LEGENDARY_MIRROR_FRAME_CHANNEL, vec![frame.to_value()]);
+        ui.send_shell_frame(LEGENDARY_MIRROR_FRAME_CHANNEL, vec![frame.to_value()]);
         if frame.full {
             // D-53: the gate counts these after the sidecar's READY line. Counts and the rev only, never a title or a path.
             log.general(

@@ -219,7 +219,7 @@ fn verdict_frames(rig: &Rig) -> Vec<Value> {
         .events()
         .into_iter()
         .filter_map(|event| match event {
-            UiEvent::SendToSidecar { channel, args } if channel == MAC_ARCH_VERDICT_FRAME => {
+            UiEvent::ShellFrame { channel, args } if channel == MAC_ARCH_VERDICT_FRAME => {
                 Some(args[0].clone())
             }
             _ => None,

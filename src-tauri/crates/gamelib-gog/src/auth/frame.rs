@@ -1,7 +1,7 @@
-//! The `gogSignInChanged` one-way frame (D-22): Rust tells the TypeScript sign-in owner that the GOG sign-in state moved.
+//! The `gogSignInChanged` one-way frame (D-22): tells the shell's sign-in owner that the GOG sign-in state moved.
 //!
-//! The owner of the sign-in notes (`noteSignInSucceeded`, `noteSignedOut`, `applySignInVerdict`) is still TS until Phase 94,
-//! so a change goes to the sidecar as one ack-less frame, in the `steamSignInChanged` shape (`steamsvc_dispatch.rs`):
+//! The owner of the sign-in notes is the shell's sign-in owner (`signin_dispatch::observe_frame`), so a change goes to it
+//! as one ack-less frame, in the `steamSignInChanged` shape (`steamsvc_dispatch.rs`):
 //! `{kind: "signedIn" | "signedOut" | "verdict", outcome?}`. The payload is labels only: a kind and, for a verdict, one of
 //! the three outcome words. Nothing in it is a token, an account name or an id (T-92-88).
 //!
@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use super::probe::ProbeVerdict;
 use crate::ctx::GogCtx;
 
-/// The channel the sign-in changes reach the sidecar on (`sidecarInternal.ts`).
+/// The channel the sign-in changes reach the shell on.
 pub const GOG_SIGN_IN_FRAME_CHANNEL: &str = "gogSignInChanged";
 
 /// What changed.
@@ -48,10 +48,10 @@ pub fn sign_in_payload(change: GogSignInChange) -> Value {
     }
 }
 
-/// Sends one change to the sidecar through the context's UI. With no UI nothing is sent. It never logs.
+/// Sends one change to the shell through the context's UI. With no UI nothing is sent. It never logs.
 pub fn send_sign_in_change(ctx: &GogCtx, change: GogSignInChange) {
     if let Some(ui) = ctx.ui() {
-        ui.send_to_sidecar(GOG_SIGN_IN_FRAME_CHANNEL, vec![sign_in_payload(change)]);
+        ui.send_shell_frame(GOG_SIGN_IN_FRAME_CHANNEL, vec![sign_in_payload(change)]);
     }
 }
 

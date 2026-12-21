@@ -51,7 +51,7 @@ fn incremental_keys() -> Vec<&'static str> {
         .collect()
 }
 
-/// A UI that keeps every frame it is handed. With a gate shut, `send_to_sidecar` blocks until it opens (a sidecar
+/// A UI that keeps every frame it is handed. With a gate shut, `send_shell_frame` blocks until it opens (a sidecar
 /// whose pipe has stalled), and says it got there through `entered`.
 struct FrameUi {
     frames: Mutex<Vec<(String, Value)>>,
@@ -96,7 +96,7 @@ impl EngineUi for FrameUi {
         true
     }
     fn raise_main_window(&self) {}
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
         let _ = self.entered.lock().unwrap().send(());
         let mut open = self.gate.0.lock().unwrap();
         while !*open {

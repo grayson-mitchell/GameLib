@@ -128,7 +128,7 @@ impl HumbleUi for RecordingUi {
             body: body.to_string(),
         });
     }
-    fn send_to_sidecar(&self, _channel: &str, _args: Vec<Value>) {}
+    fn send_shell_frame(&self, _channel: &str, _args: Vec<Value>) {}
 }
 
 fn write_state(home: &FakeHome, files: &BTreeMap<String, Bytes>) {

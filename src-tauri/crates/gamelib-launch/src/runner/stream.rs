@@ -183,14 +183,14 @@ impl OutputSink for UiOutputSink {
             Pipe::Stdout => "stdout",
             Pipe::Stderr => "stderr",
         };
-        self.ui.send_to_sidecar(
+        self.ui.send_shell_frame(
             "runnerOutput",
             vec![json!({ "streamId": self.stream_id, "seq": seq, "pipe": pipe, "chunk": text })],
         );
     }
 
     fn spawned(&self, pid: u32) {
-        self.ui.send_to_sidecar(
+        self.ui.send_shell_frame(
             "runnerSpawned",
             vec![json!({ "streamId": self.stream_id, "pid": pid })],
         );

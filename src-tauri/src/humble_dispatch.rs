@@ -90,7 +90,7 @@ type FrameSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
 /// - `notify` is the OS notification through `notification_show::show_notification`, the one delivery
 ///   path `Notification.show()`, the steampoll host and the engine share, with the title and body
 ///   unchanged.
-/// - `send_to_sidecar` hands a `send` frame to `engine_dispatch::observe_shell_frame`: the sign-in
+/// - `send_shell_frame` hands a `send` frame to `engine_dispatch::observe_shell_frame`: the sign-in
 ///   owner observes it, or it is dropped.
 ///
 /// Nothing here logs a title, a body or an argument (a title can carry a game name).
@@ -127,7 +127,7 @@ impl HumbleUi for ShellHumbleUi {
         (self.notify)(title, body);
     }
 
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
         (self.frames)(channel, args);
     }
 }
@@ -640,7 +640,7 @@ mod tests {
     fn the_shell_ui_passes_a_notification_and_a_sign_in_frame_to_its_sinks_unchanged() {
         let (ui, calls) = recording_ui();
         ui.notify("Humble Bundle", "A key expires soon");
-        ui.send_to_sidecar("humbleSignInChanged", vec![json!({ "n": 1 })]);
+        ui.send_shell_frame("humbleSignInChanged", vec![json!({ "n": 1 })]);
         assert_eq!(
             *calls.lock().unwrap(),
             [

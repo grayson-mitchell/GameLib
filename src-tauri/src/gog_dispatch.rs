@@ -1705,7 +1705,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// The UI behind the mirror must be a real `send_to_sidecar`, because a headless context only bumps `rev`. A test cannot run
+    /// The UI behind the mirror must be a real `send_shell_frame`, because a headless context only bumps `rev`. A test cannot run
     /// `run_setup`, so the call sites are pinned in the source.
     #[test]
     fn gog_dispatch_run_setup_installs_the_context_over_the_real_sink() {

@@ -67,16 +67,15 @@ pub trait HumbleLog: Send + Sync + 'static {
     fn error(&self, line: &str);
 }
 
-/// What an op says to the user and to the sidecar, as a seam the shell implements. The crate has no
+/// What an op says to the user and to the shell, as a seam the shell implements. The crate has no
 /// window or notification API of its own; [`HumbleCtx::ui`] is `None` for a headless run, which then
-/// notifies nobody and writes to no sidecar.
+/// notifies nobody and sends no frame.
 pub trait HumbleUi: Send + Sync + 'static {
     /// A system notification: no window raise, no modal.
     fn notify(&self, title: &str, body: &str);
 
-    /// A `kind: "send"` frame for the sidecar over its IPC channel (a Rust op telling a TypeScript
-    /// owner that state moved). Dropped when there is no sidecar.
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>);
+    /// A one-way sign-in frame the shell's sign-in owner observes.
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>);
 
     /// D-93: `notifyHumbleExpirations === true`, read when a sync's expiry digest runs. This crate reads
     /// no setting of its own, so the shell answers it; a context that does not says no.
@@ -319,7 +318,7 @@ mod tests {
                 .unwrap()
                 .push(format!("notify {title}|{body}"));
         }
-        fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+        fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
             self.0
                 .lock()
                 .unwrap()
@@ -371,12 +370,12 @@ mod tests {
     }
 
     #[test]
-    fn the_ui_seam_carries_a_notification_and_a_sidecar_frame() {
+    fn the_ui_seam_carries_a_notification_and_a_shell_frame() {
         let ui = Arc::new(RecordingUi::default());
         let ctx = base(PathBuf::new()).with_ui(ui.clone());
         let ui_ref = ctx.ui.as_ref().expect("the ui was set");
         ui_ref.notify("Humble", "A key expires soon");
-        ui_ref.send_to_sidecar("humbleSettled", vec![Value::from(1)]);
+        ui_ref.send_shell_frame("humbleSettled", vec![Value::from(1)]);
         assert_eq!(
             *ui.0.lock().unwrap(),
             [
