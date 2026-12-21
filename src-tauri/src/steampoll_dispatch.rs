@@ -221,12 +221,17 @@ pub(crate) struct TauriFrontendEmitter(pub(crate) AppHandle);
 impl gamelib_core::emitter::FrontendEmitter for TauriFrontendEmitter {
     fn emit(&self, channel: &str, args: Vec<Value>) {
         // Same payload the sidecar relay emits, so the frontend is unchanged (D-04).
-        let _ = self.0.emit(
-            FRONTEND_MESSAGE_EVENT,
-            FrontendMessagePayload {
-                channel: channel.to_string(),
-                args,
-            },
+        let app = self.0.clone();
+        let payload = FrontendMessagePayload {
+            channel: channel.to_string(),
+            args,
+        };
+        // A dialog raised before the renderer listens is held until it does (98.4 WR-02).
+        crate::frontend_ready_native::global().deliver(
+            channel,
+            Box::new(move || {
+                let _ = app.emit(FRONTEND_MESSAGE_EVENT, payload);
+            }),
         );
     }
 }

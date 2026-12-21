@@ -5,6 +5,10 @@
 //! dialog. That push is handed to [`FrontendReady::when_ready`], which runs it at once when the renderer is ready and otherwise
 //! holds it, in order, until [`FrontendReady::mark_ready`] releases every held push exactly once.
 //!
+//! In-app dialogs wait the same way (98.4 WR-02): a launch a cold link starts can fail in milliseconds, long before the renderer
+//! listens, and its `showDialog` frame would be lost. The shell's emitter hands every push to [`FrontendReady::deliver`], which
+//! holds that one channel and sends every other at once.
+//!
 //! The flag is also the "is this a cold link" signal (`gamelib_app::links::is_cold`): a link is cold while it is unset.
 //!
 //! Bounded: at most [`HELD_CAP`] pushes are held; one more is dropped with a fixed log line, so a link storm before the renderer
@@ -51,6 +55,9 @@ pub(crate) type HeldPush = Box<dyn FnOnce() + Send>;
 /// The most pushes held at once.
 pub(crate) const HELD_CAP: usize = 16;
 
+/// The one push channel that waits for the renderer: a dialog sent before its listener is up is never shown.
+const HELD_CHANNEL: &str = "showDialog";
+
 /// The renderer-ready flag and the queue of pushes held until it is set.
 pub(crate) struct FrontendReady {
     ready: AtomicBool,
@@ -83,6 +90,16 @@ impl FrontendReady {
             std::mem::take(&mut *held)
         };
         for push in released {
+            push();
+        }
+    }
+
+    /// Sends one push on `channel`: a dialog waits for the renderer ([`FrontendReady::when_ready`]), every other channel goes
+    /// at once.
+    pub(crate) fn deliver(&self, channel: &str, push: HeldPush) {
+        if channel == HELD_CHANNEL {
+            self.when_ready(push);
+        } else {
             push();
         }
     }
@@ -560,6 +577,30 @@ mod tests {
         ready.mark_ready();
         ready.when_ready(push(1));
         assert_eq!(*seen.lock().unwrap(), vec![1]);
+    }
+
+    #[test]
+    fn a_dialog_raised_before_ready_waits_and_every_other_push_goes_at_once() {
+        let ready = FrontendReady::new();
+        let (seen, push) = recorder();
+        ready.deliver("showDialog", push(1));
+        ready.deliver("gameStatusUpdate", push(2));
+        assert_eq!(*seen.lock().unwrap(), vec![2], "the dialog is held");
+        ready.mark_ready();
+        ready.deliver("showDialog", push(3));
+        assert_eq!(*seen.lock().unwrap(), vec![2, 1, 3]);
+    }
+
+    /// The shell's one Rust emitter goes through the gate, so no dialog emitter has to remember it.
+    #[test]
+    fn the_shell_emitter_delivers_through_the_ready_gate() {
+        let source = include_str!("steampoll_dispatch.rs");
+        let emitter = source
+            .split("for TauriFrontendEmitter {")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}\n").next())
+            .expect("the emitter impl");
+        assert!(emitter.contains("global().deliver("));
     }
 
     #[test]
