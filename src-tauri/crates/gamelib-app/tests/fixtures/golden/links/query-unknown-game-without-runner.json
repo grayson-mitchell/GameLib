@@ -1,0 +1,91 @@
+{
+  "case": "query-unknown-game-without-runner",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?appName=Nothing"
+    ],
+    "library": {
+      "legendary": {
+        "Quail": {
+          "title": "Quail",
+          "installed": true,
+          "installPath": "/games/Quail"
+        }
+      },
+      "gog": {
+        "1207658924": {
+          "title": "Oracle GOG",
+          "installed": true,
+          "installPath": "/games/gog/Oracle GOG"
+        }
+      },
+      "nile": {
+        "amzn1.adg.product.oracle": {
+          "title": "Oracle Nile",
+          "installed": true,
+          "installPath": "/games/nile/Oracle Nile"
+        }
+      },
+      "sideload": {
+        "sideload-app": {
+          "title": "Oracle Sideload",
+          "installed": true,
+          "installPath": "/games/sideload/Oracle Sideload"
+        }
+      },
+      "steam": {
+        "730": {
+          "title": "Oracle Steam",
+          "installed": true,
+          "installPath": "/games/steam/Oracle Steam"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?appName=Nothing"
+      }
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "legendary",
+      "appName": "Nothing"
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "gog",
+      "appName": "Nothing"
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "nile",
+      "appName": "Nothing"
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "sideload",
+      "appName": "Nothing"
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "steam",
+      "appName": "Nothing"
+    },
+    {
+      "log": {
+        "level": "error",
+        "prefix": "ProtocolHandler",
+        "message": "Could not receive game data for Nothing!"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": null
+}

@@ -1,0 +1,103 @@
+{
+  "case": "confirm-escapes-every-range",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?appName=Quail&runner=legendary&arg=a%01%0A%7F%C2%80%C2%9F%E2%80%A8%E2%80%A9%E2%80%8E%E2%80%8F%E2%80%AA%E2%80%AB%E2%80%AC%E2%80%AD%E2%80%AE%E2%81%A6%E2%81%A7%E2%81%A8%E2%81%A9b%F0%9F%98%80c"
+    ],
+    "library": {
+      "legendary": {
+        "Quail": {
+          "title": "Quail",
+          "installed": true,
+          "installPath": "/games/Quail"
+        }
+      },
+      "gog": {
+        "1207658924": {
+          "title": "Oracle GOG",
+          "installed": true,
+          "installPath": "/games/gog/Oracle GOG"
+        }
+      },
+      "nile": {
+        "amzn1.adg.product.oracle": {
+          "title": "Oracle Nile",
+          "installed": true,
+          "installPath": "/games/nile/Oracle Nile"
+        }
+      },
+      "sideload": {
+        "sideload-app": {
+          "title": "Oracle Sideload",
+          "installed": true,
+          "installPath": "/games/sideload/Oracle Sideload"
+        }
+      },
+      "steam": {
+        "730": {
+          "title": "Oracle Steam",
+          "installed": true,
+          "installPath": "/games/steam/Oracle Steam"
+        }
+      }
+    },
+    "dialog": [
+      1
+    ]
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?appName=Quail&runner=legendary&arg=a%01%0A%7F%C2%80%C2%9F%E2%80%A8%E2%80%A9%E2%80%8E%E2%80%8F%E2%80%AA%E2%80%AB%E2%80%AC%E2%80%AD%E2%80%AE%E2%81%A6%E2%81%A7%E2%81%A8%E2%81%A9b%F0%9F%98%80c"
+      }
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "legendary",
+      "appName": "Quail"
+    },
+    {
+      "lookup": "getSettings",
+      "runner": "legendary",
+      "appName": "Quail"
+    },
+    {
+      "dialog": {
+        "type": "warning",
+        "title": "Quail",
+        "message": "Quail: [[t gamelib:box.protocol.launch.confirmMessage | A link wants to launch this game with the executable and arguments below. Only continue if you trust where the link came from. | null]]",
+        "detail": "[[t gamelib:box.protocol.launch.executable | Executable | null]]: [[t gamelib:box.protocol.launch.defaultExecutable | (the game's usual executable) | null]]\n[[t gamelib:box.protocol.launch.arguments | Arguments | null]]:\n  \"a\\u{1}\\u{a}\\u{7f}\\u{80}\\u{9f}\\u{2028}\\u{2029}\\u{200e}\\u{200f}\\u{202a}\\u{202b}\\u{202c}\\u{202d}\\u{202e}\\u{2066}\\u{2067}\\u{2068}\\u{2069}b😀c\"",
+        "buttons": [
+          "[[t gamelib:box.protocol.launch.decline | Don't launch | null]]",
+          "[[t gamelib:box.protocol.launch.accept | Launch | null]]"
+        ],
+        "defaultId": 0,
+        "cancelId": 0,
+        "icon": "/icon.png"
+      },
+      "response": 1
+    },
+    {
+      "launch": {
+        "appName": "Quail",
+        "runner": "legendary",
+        "skipVersionCheck": false,
+        "args": [
+          "a\u0001\n  ‎‏‪‫‬‭‮⁦⁧⁨⁩b😀c"
+        ]
+      },
+      "reply": {
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": {
+    "status": "done"
+  }
+}

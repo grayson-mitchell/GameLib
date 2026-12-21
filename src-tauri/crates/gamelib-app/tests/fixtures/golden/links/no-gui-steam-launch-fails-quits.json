@@ -1,0 +1,92 @@
+{
+  "case": "no-gui-steam-launch-fails-quits",
+  "input": {
+    "noGui": true,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?appName=730&runner=steam"
+    ],
+    "library": {
+      "legendary": {
+        "Quail": {
+          "title": "Quail",
+          "installed": true,
+          "installPath": "/games/Quail"
+        }
+      },
+      "gog": {
+        "1207658924": {
+          "title": "Oracle GOG",
+          "installed": true,
+          "installPath": "/games/gog/Oracle GOG"
+        }
+      },
+      "nile": {
+        "amzn1.adg.product.oracle": {
+          "title": "Oracle Nile",
+          "installed": true,
+          "installPath": "/games/nile/Oracle Nile"
+        }
+      },
+      "sideload": {
+        "sideload-app": {
+          "title": "Oracle Sideload",
+          "installed": true,
+          "installPath": "/games/sideload/Oracle Sideload"
+        }
+      },
+      "steam": {
+        "730": {
+          "title": "Oracle Steam",
+          "installed": true,
+          "installPath": "/games/steam/Oracle Steam"
+        }
+      }
+    },
+    "steamLaunch": false
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?appName=730&runner=steam"
+      }
+    },
+    {
+      "inAppDialogRaiseCount": 0
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "steam",
+      "appName": "730"
+    },
+    {
+      "lookup": "getSettings",
+      "runner": "steam",
+      "appName": "730"
+    },
+    {
+      "steamLaunch": "730",
+      "argc": 1
+    },
+    {
+      "inAppDialogRaiseCount": 0
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "--no-gui launch ended without a game session, exiting app"
+      }
+    },
+    {
+      "window": "quit"
+    }
+  ],
+  "settle": "resolved",
+  "returned": {
+    "status": "error"
+  }
+}

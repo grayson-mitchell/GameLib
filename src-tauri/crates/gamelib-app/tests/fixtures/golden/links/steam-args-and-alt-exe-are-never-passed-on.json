@@ -1,0 +1,75 @@
+{
+  "case": "steam-args-and-alt-exe-are-never-passed-on",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?appName=730&runner=steam&arg=--x&altExe=%2Fgames%2Fsteam%2FOracle%20Steam%2Fs.exe"
+    ],
+    "library": {
+      "legendary": {
+        "Quail": {
+          "title": "Quail",
+          "installed": true,
+          "installPath": "/games/Quail"
+        }
+      },
+      "gog": {
+        "1207658924": {
+          "title": "Oracle GOG",
+          "installed": true,
+          "installPath": "/games/gog/Oracle GOG"
+        }
+      },
+      "nile": {
+        "amzn1.adg.product.oracle": {
+          "title": "Oracle Nile",
+          "installed": true,
+          "installPath": "/games/nile/Oracle Nile"
+        }
+      },
+      "sideload": {
+        "sideload-app": {
+          "title": "Oracle Sideload",
+          "installed": true,
+          "installPath": "/games/sideload/Oracle Sideload"
+        }
+      },
+      "steam": {
+        "730": {
+          "title": "Oracle Steam",
+          "installed": true,
+          "installPath": "/games/steam/Oracle Steam"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?appName=730&runner=steam&arg=--x&altExe=%2Fgames%2Fsteam%2FOracle%20Steam%2Fs.exe"
+      }
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "steam",
+      "appName": "730"
+    },
+    {
+      "lookup": "getSettings",
+      "runner": "steam",
+      "appName": "730"
+    },
+    {
+      "steamLaunch": "730",
+      "argc": 1
+    }
+  ],
+  "settle": "resolved",
+  "returned": {
+    "status": "done"
+  }
+}

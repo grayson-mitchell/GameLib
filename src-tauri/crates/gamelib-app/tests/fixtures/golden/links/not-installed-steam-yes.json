@@ -1,0 +1,101 @@
+{
+  "case": "not-installed-steam-yes",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?appName=730&runner=steam"
+    ],
+    "library": {
+      "legendary": {
+        "Quail": {
+          "title": "Quail",
+          "installed": true,
+          "installPath": "/games/Quail"
+        }
+      },
+      "gog": {
+        "1207658924": {
+          "title": "Oracle GOG",
+          "installed": true,
+          "installPath": "/games/gog/Oracle GOG"
+        }
+      },
+      "nile": {
+        "amzn1.adg.product.oracle": {
+          "title": "Oracle Nile",
+          "installed": true,
+          "installPath": "/games/nile/Oracle Nile"
+        }
+      },
+      "sideload": {
+        "sideload-app": {
+          "title": "Oracle Sideload",
+          "installed": true,
+          "installPath": "/games/sideload/Oracle Sideload"
+        }
+      },
+      "steam": {
+        "730": {
+          "title": "Oracle Steam",
+          "installed": false,
+          "installPath": "/games/steam/Oracle Steam"
+        }
+      }
+    },
+    "dialog": [
+      0
+    ]
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?appName=730&runner=steam"
+      }
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "steam",
+      "appName": "730"
+    },
+    {
+      "lookup": "getSettings",
+      "runner": "steam",
+      "appName": "730"
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "\"Oracle Steam\" not installed."
+      }
+    },
+    {
+      "dialog": {
+        "buttons": [
+          "[[t box.yes | Yes | null]]",
+          "[[t box.no | No | null]]"
+        ],
+        "cancelId": 1,
+        "message": "Oracle Steam [[t box.protocol.install.not_installed | Is Not Installed, do you wish to Install it? | null]]",
+        "title": "Oracle Steam",
+        "icon": "/icon.png"
+      },
+      "response": 0
+    },
+    {
+      "send": [
+        "installGame",
+        "730",
+        "steam"
+      ]
+    }
+  ],
+  "settle": "resolved",
+  "returned": {
+    "status": "installing"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "case": "ping",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://ping?x=1"
+    ]
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://ping?x=1"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received ping! Args: ?x=1"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": null
+}

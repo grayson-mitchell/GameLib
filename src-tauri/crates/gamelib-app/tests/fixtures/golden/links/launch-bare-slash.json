@@ -1,0 +1,29 @@
+{
+  "case": "launch-bare-slash",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch/"
+    ]
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch/"
+      }
+    },
+    {
+      "log": {
+        "level": "error",
+        "prefix": "ProtocolHandler",
+        "message": "No appName in protocol URL"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": null
+}

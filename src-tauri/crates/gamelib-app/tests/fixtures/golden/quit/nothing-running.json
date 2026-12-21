@@ -1,0 +1,36 @@
+{
+  "case": "nothing-running",
+  "input": {
+    "locked": false,
+    "answer": "no"
+  },
+  "effects": [
+    {
+      "call": "isLocked",
+      "reply": false
+    },
+    {
+      "call": "isBridgeHosting",
+      "reply": false
+    },
+    {
+      "call": "isRunning",
+      "reply": false
+    },
+    {
+      "call": "isGameRunning",
+      "reply": false
+    },
+    {
+      "call": "releaseSteam",
+      "reply": null
+    },
+    {
+      "call": "teardownAll"
+    },
+    {
+      "call": "exit"
+    }
+  ],
+  "settle": "resolved"
+}
