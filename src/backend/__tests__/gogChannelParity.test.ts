@@ -194,7 +194,13 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   gog_repair:
     '98.3-15: Verify is the native `repair` channel, run in process by `game_control_native`, and its `rustInvoke` channel is retired',
   gog_redist_queue_element:
-    '98.3-15: the download queue builds the redist element in process (`downloads_host.rs`) and its `rustInvoke` channel is retired'
+    '98.3-15: the download queue builds the redist element in process (`downloads_host.rs`) and its `rustInvoke` channel is retired',
+  gog_install_info:
+    '98.4-12: the download queue and the Mac 32-bit offers ask for the install info in process (`downloads_host.rs`, `mac32_offers.rs`); its TypeScript sender (the GOG router) is deleted and its `rustInvoke` channel is retired',
+  gog_refresh_installed:
+    '98.4-12: the link launch refreshes the installed map in process (`links_native.rs`); the TypeScript router that sent it is deleted and its `rustInvoke` channel is retired',
+  gog_sync_saves:
+    '98.4-12: the cloud-save sync is native (`runner_misc_native.rs`, `gog_native.rs`); the TypeScript router that sent it is deleted and its `rustInvoke` channel is retired'
 }
 
 /**
@@ -233,10 +239,7 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  *   - playtime_get: one bounded HTTP read.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
-  RUST_GOG_LIBRARY_SNAPSHOT: 'bounded',
-  RUST_GOG_INSTALL_INFO: 'unbounded',
-  RUST_GOG_REFRESH_INSTALLED: 'bounded',
-  RUST_GOG_SYNC_SAVES: 'unbounded'
+  RUST_GOG_LIBRARY_SNAPSHOT: 'bounded'
 }
 
 /** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
@@ -360,9 +363,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     // 98.2-23: 10 -> 9, the cache clear channel is retired (Clear Cache is native).
     // 98.3-15: 9 -> 5, `gog_install`, `gog_update`, `gog_apply_mac_arch` and `gog_redist_queue_element` retired.
     // 98.3-15 (2026-12-21): 5 -> 4, gog_repair retired.
-    expect(WIRE.size).toBeGreaterThanOrEqual(4)
+    // 98.4-12 (2026-12-21): 4 -> 1, gog_install_info, gog_refresh_installed and gog_sync_saves retired.
+    expect(WIRE.size).toBeGreaterThanOrEqual(1)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(4)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(1)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(
@@ -566,15 +570,14 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
       .filter((line) => !line.includes('RustInvokeChannel::GogLibrarySnapshot'))
       .join('\n')
     expect(without).not.toEqual(routerRs)
-    expect([...extractArms(without, OPS)].sort()).not.toEqual([...OPS].sort())
+    // 98.4-12: one arm is left, so a router without it has none, which the extractor refuses.
+    expect(() => extractArms(without, OPS)).toThrow('no Gog arm found')
     const hollow = routerRs.replace(
       /RustInvokeChannel::GogLibrarySnapshot\s*=>\s*\{?\s*gog_dispatch::rpc_gog_op\(\s*"gog_library_snapshot"\s*,\s*args\s*\)\s*\}?/,
       'RustInvokeChannel::GogLibrarySnapshot => Ok(Value::Null)'
     )
     expect(hollow).not.toEqual(routerRs)
-    expect([...extractArms(hollow, OPS)].sort()).not.toEqual([...OPS].sort())
-    expect(extractGogVariants(hollow)).not.toEqual(
-      [...extractArms(hollow, OPS)].sort()
-    )
+    expect(() => extractArms(hollow, OPS)).toThrow('no Gog arm found')
+    expect(extractGogVariants(hollow)).toEqual(['gog_library_snapshot'])
   })
 })

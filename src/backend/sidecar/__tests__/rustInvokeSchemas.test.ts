@@ -18,21 +18,13 @@ import {
   RUST_HUMBLE_ACTION_POST,
   RUST_INFO_WIKI_GET,
   RUST_INVOKE_CHANNELS,
-  RUST_LAUNCH_GAMES_LIST,
-  RUST_LAUNCH_READOPTED_ANNOUNCE,
-  RUST_LAUNCH_RUN,
   RUST_LAUNCH_WINDOW_RAISE,
-  RUST_STEAMBRIDGE_CHANNELS,
-  RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_CHANNELS,
   RUST_STEAMLIB_INSTALL_SET,
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
-  RUST_STEAMLAUNCH_CHANNELS,
-  RUST_STEAMLAUNCH_ENRICH,
-  RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMSVC_CHANNELS,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_WINDOWS_SHELL_FOLDER_READ
@@ -219,7 +211,8 @@ describe('rustInvokeArgs', () => {
     // 98.3-15 (2026-12-21): 180 -> 117, the sixty-three wires 98.3's cutovers orphaned retired. Measured 117.
     // 98.3-16 (2026-12-21): 117 -> 116, engine_bottle_remove_bridge retired with its last TypeScript sender. Measured 116.
     // 98.3-16 (2026-12-21): 116 -> 110, the six `steampoll_acf_*` wires retired. Measured 110.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(110)
+    // 98.4-12 (2026-12-21): 110 -> 79, the thirty-one wires 98.4's cutovers orphaned retired. Measured 79.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(79)
   })
 
   it('keeps the tray wire fixture as one {variant} object per tray variant', () => {
@@ -303,22 +296,6 @@ describe('rustInvokeArgs', () => {
     }
   })
 
-  it('accepts only an empty argument list for launch_readopted_announce (Phase 88.3 plan 12)', () => {
-    const announce = rustInvokeArgs[RUST_LAUNCH_READOPTED_ANNOUNCE]
-    expect(announce.safeParse([]).success).toBe(true)
-    for (const bad of [[{}], [null], ['x'], [1, 2], [[]]]) {
-      expect(announce.safeParse(bad).success).toBe(false)
-    }
-  })
-
-  it('accepts only an empty argument list for launch_games_list (quick 261204-l6w)', () => {
-    const list = rustInvokeArgs[RUST_LAUNCH_GAMES_LIST]
-    expect(list.safeParse([]).success).toBe(true)
-    for (const bad of [[{}], [null], ['x'], [1, 2], [[]]]) {
-      expect(list.safeParse(bad).success).toBe(false)
-    }
-  })
-
   it('accepts the launch_window_raise message and rejects drift (Phase 88.3 plan 13)', () => {
     const raise = rustInvokeArgs[RUST_LAUNCH_WINDOW_RAISE]
     for (const ok of [
@@ -341,42 +318,6 @@ describe('rustInvokeArgs', () => {
       ['c']
     ]) {
       expect(raise.safeParse(bad).success).toBe(false)
-    }
-  })
-
-  it('accepts the launch_run Play message and rejects drift (Phase 88.3 plan 06)', () => {
-    const run = rustInvokeArgs[RUST_LAUNCH_RUN]
-    const play = { appName: 'alpha', runner: 'legendary' }
-    expect(run.safeParse([play]).success).toBe(true)
-    expect(
-      run.safeParse([
-        {
-          ...play,
-          launchArguments: { type: 'basic', name: 'Windowed' },
-          skipVersionCheck: false,
-          args: ['-windowed', '-nosplash']
-        }
-      ]).success
-    ).toBe(true)
-    for (const runner of ['gog', 'nile', 'sideload', 'steam']) {
-      expect(run.safeParse([{ ...play, runner }]).success).toBe(true)
-    }
-    for (const bad of [
-      [],
-      [{}],
-      [{ appName: 'alpha' }],
-      [{ runner: 'legendary' }],
-      [{ ...play, runner: 'epic' }],
-      [{ ...play, appName: 7 }],
-      [{ ...play, skipVersionCheck: 'yes' }],
-      [{ ...play, args: '-windowed' }],
-      [{ ...play, args: [1] }],
-      [{ ...play, launchArguments: 'basic' }],
-      [{ ...play, launchArguments: ['basic'] }],
-      [{ ...play, extra: 1 }],
-      [play, {}]
-    ]) {
-      expect(run.safeParse(bad).success).toBe(false)
     }
   })
 
@@ -563,117 +504,6 @@ describe('rustInvokeArgs', () => {
       ]) {
         expect(schema.safeParse(bad).success).toBe(false)
       }
-    })
-  })
-
-  describe('steam launch ops (Phase 90.2 plan 20)', () => {
-    const FLIGHT = '0123456789abcdef0123456789abcdef'
-    const APP_BAD: unknown[][] = [
-      [],
-      [{}],
-      [{ appId: 70 }],
-      [{ appId: '7x' }],
-      [{ appId: '4294967296' }],
-      [{ appId: '70', extra: true }]
-    ]
-    // Each channel: payloads it accepts, then payloads it refuses (a wrong type, an unknown member, an appId that is not
-    // a u32 in digits, a missing member). The crate re-decodes every one strictly (T-90.2-44).
-    const CASES: [
-      (typeof RUST_STEAMLAUNCH_CHANNELS)[number],
-      unknown[][],
-      unknown[][]
-    ][] = [
-      [
-        RUST_STEAMLAUNCH_PLAY,
-        [[{ appId: '70' }], [{ appId: '4294967295' }]],
-        [
-          [],
-          [{}],
-          [{ appId: 70 }],
-          [{ appId: '7x' }],
-          [{ appId: '4294967296' }],
-          [{ appId: '12345678901' }],
-          // 97.3-10: the flight id left the wire; a well-formed one is refused like any unknown member.
-          [{ appId: '70', flightId: FLIGHT }],
-          [{ appId: '70', flightId: 'ABC' }],
-          [{ appId: '70', flightId: 7 }],
-          [{ appId: '70', extra: true }],
-          [{ appId: '70' }, {}]
-        ]
-      ],
-      [RUST_STEAMLAUNCH_ENRICH, [[{ appId: '70' }]], APP_BAD]
-    ]
-
-    it('lists its channels in RUST_INVOKE_CHANNELS, sorted', () => {
-      for (const channel of RUST_STEAMLAUNCH_CHANNELS) {
-        expect(RUST_INVOKE_CHANNELS).toContain(channel)
-      }
-      expect([...RUST_STEAMLAUNCH_CHANNELS]).toEqual(
-        [...RUST_STEAMLAUNCH_CHANNELS].sort()
-      )
-    })
-
-    it.each(CASES)(
-      '%s accepts its payload and refuses drift',
-      (channel, good, bad) => {
-        const schema = rustInvokeArgs[channel]
-        for (const args of good) {
-          expect(schema.safeParse(args).success).toBe(true)
-        }
-        for (const args of bad) {
-          expect(schema.safeParse(args).success).toBe(false)
-        }
-      }
-    )
-
-    it('has a case for every channel', () => {
-      expect(CASES.map(([channel]) => channel).sort()).toEqual([
-        ...RUST_STEAMLAUNCH_CHANNELS
-      ])
-    })
-  })
-
-  describe('steam bridge ops (Phase 95, 95-01)', () => {
-    const CASES: [
-      (typeof RUST_STEAMBRIDGE_CHANNELS)[number],
-      unknown[][],
-      unknown[][]
-    ][] = [
-      // 95.2-06: the whole bridge install and its owed finish. The tuple is looser than the crate (exactly one of
-      // `bottleSettings` and `redistSkipped`, the per-game bottle and the removal bounds are the crate's rules).
-      // 96-13: the quit dialog's hosting question takes no argument.
-      [RUST_STEAMBRIDGE_HELPER_HOSTING, [[]], [[{}], [null], [1], [{}, {}]]]
-      // 97.1-11 (D-15): the DRM prefetch takes one strict { appId, drmWrapper?, cegMarkers }; the app folder is never a member.
-      // 96.2-11: the Stop and the phase query take one strict { appId } (the crate checks the digits). The launch has no channel
-      // (97.3-17): it starts only through the in-process head.
-    ]
-
-    it('lists its channels in RUST_INVOKE_CHANNELS, sorted', () => {
-      for (const channel of RUST_STEAMBRIDGE_CHANNELS) {
-        expect(RUST_INVOKE_CHANNELS).toContain(channel)
-      }
-      expect([...RUST_STEAMBRIDGE_CHANNELS]).toEqual(
-        [...RUST_STEAMBRIDGE_CHANNELS].sort()
-      )
-    })
-
-    it.each(CASES)(
-      '%s accepts its payload and refuses drift',
-      (channel, good, bad) => {
-        const schema = rustInvokeArgs[channel]
-        for (const args of good) {
-          expect(schema.safeParse(args).success).toBe(true)
-        }
-        for (const args of bad) {
-          expect(schema.safeParse(args).success).toBe(false)
-        }
-      }
-    )
-
-    it('has a case for every channel', () => {
-      expect(CASES.map(([channel]) => channel).sort()).toEqual([
-        ...RUST_STEAMBRIDGE_CHANNELS
-      ])
     })
   })
 

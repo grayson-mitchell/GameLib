@@ -642,7 +642,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.3-15 (2026-12-21): 180 -> 117, the sixty-three wires 98.3's cutovers orphaned retired. Measured 117.
     // 98.3-16 (2026-12-21): 117 -> 116, the engine_bottle_remove_bridge arm retired (its last TypeScript sender is deleted). Measured 116.
     // 98.3-16 (2026-12-21): 116 -> 110, the five `steampoll_acf_*` arms `library/acfState.ts` alone sent and `steampoll_acf_read_update_from_dir` are retired. Measured 110.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(110)
+    // 98.4-12 (2026-12-21): 110 -> 79, the thirty-one arms 98.4's cutovers orphaned are retired with their wires. Measured 79.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(79)
     expect(router).not.toContain('_ =>')
   })
 

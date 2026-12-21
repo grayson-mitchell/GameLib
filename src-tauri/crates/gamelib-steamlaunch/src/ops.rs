@@ -39,7 +39,7 @@ use crate::stop::{self, StopPhase};
 use crate::uninstall_route::{self, RemovalFacts};
 use crate::update_route;
 
-/// The ops, sorted. Equal to the TS `RUST_STEAMLAUNCH_CHANNELS` (a shell test holds the two equal).
+/// The ops, sorted. No op has a `rustInvoke` channel since 98.4-12: the shell calls every one in process (a shell test holds that).
 pub const OPS: [&str; 9] = [
     "steamlaunch_direct_launch_verdict",
     "steamlaunch_enrich",

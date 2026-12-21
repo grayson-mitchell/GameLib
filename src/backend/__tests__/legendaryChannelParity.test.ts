@@ -148,10 +148,8 @@ function libraryInitBoundedCalls(source: string): number {
  *   - refresh_installed (91.1-23): reads two files.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
-  RUST_LEGENDARY_SYNC_SAVES: 'unbounded',
-  RUST_LEGENDARY_GET_INSTALL_INFO: 'unbounded',
-  RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
-  RUST_LEGENDARY_IS_LOGGED_IN: 'bounded',
+  // 98.4-12: `sync_saves`, `get_install_info`, `refresh_installed` and `is_logged_in` are retired as channels (the quit, boot and link
+  // paths call them in process), so the one channel left is the boot pull.
   RUST_LEGENDARY_LIBRARY_SNAPSHOT: 'bounded'
 }
 
@@ -194,7 +192,13 @@ const IN_PROCESS_ONLY_OPS: readonly string[] = [
   'legendary_install',
   'legendary_update',
   // 98.3-15: Verify is the native `repair` channel, run in process by `game_control_native`; its channel is retired.
-  'legendary_repair'
+  'legendary_repair',
+  // 98.4-12: the four ops whose one sender was TypeScript 98.4 deleted. The boot job asks `is_logged_in` and the sign-in owner does too
+  // (`boot_native.rs`, `signin_dispatch.rs`); the other three have no caller by op name left, and the crate keeps them for its own goldens.
+  'legendary_get_install_info',
+  'legendary_is_logged_in',
+  'legendary_refresh_installed',
+  'legendary_sync_saves'
 ]
 
 const OPS = extractConst(libRs, 'OPS')
@@ -210,17 +214,9 @@ describe('legendary channel parity (91-19, D-12)', () => {
     )
     expect(CLI_ONLY.length).toBeGreaterThanOrEqual(1)
     expect([...WIRE.values()]).toEqual(
-      expect.arrayContaining([
-        'legendary_get_install_info',
-        'legendary_sync_saves'
-      ])
+      expect.arrayContaining(['legendary_library_snapshot'])
     )
-    expect(ARMS).toEqual(
-      expect.arrayContaining([
-        'legendary_get_install_info',
-        'legendary_sync_saves'
-      ])
-    )
+    expect(ARMS).toEqual(expect.arrayContaining(['legendary_library_snapshot']))
     expect(() => extractConst('nothing here', 'OPS')).toThrow('OPS not found')
     expect(() => extractWireNames({ RUST_OTHER: 'x' })).toThrow(
       'no RUST_LEGENDARY_ constant found'
@@ -331,8 +327,8 @@ describe('legendary channel parity (91-19, D-12)', () => {
 
   it('the arm extractor reads a block-bodied arm (rustfmt wraps a long one) and the timeout comparison goes red for a new constant', () => {
     const wrapped =
-      'RustInvokeChannel::LegendaryIsLoggedIn => {\n    legendary_dispatch::rpc_legendary_is_logged_in(args)\n}'
-    expect(extractArms(wrapped)).toEqual(['legendary_is_logged_in'])
+      'RustInvokeChannel::LegendaryLibrarySnapshot => {\n    legendary_dispatch::rpc_legendary_library_snapshot(args)\n}'
+    expect(extractArms(wrapped)).toEqual(['legendary_library_snapshot'])
     // A channel constant added without a recorded decision is not in `TIMEOUT_CLASS`.
     expect(Object.keys(TIMEOUT_CLASS).sort()).not.toEqual(
       [...WIRE.keys(), 'RUST_LEGENDARY_NEW'].sort()
@@ -343,20 +339,22 @@ describe('legendary channel parity (91-19, D-12)', () => {
     const without = routerRs
       .split('\n')
       .filter(
-        (line) => !line.includes('RustInvokeChannel::LegendaryIsLoggedIn')
+        (line) => !line.includes('RustInvokeChannel::LegendaryLibrarySnapshot')
       )
       .join('\n')
-    expect([...extractArms(without)].sort()).not.toEqual([...ARMS].sort())
+    expect([...ARMS]).toEqual(['legendary_library_snapshot'])
+    expect(() => extractArms(without)).toThrow('no Legendary arm found')
     // An arm that no longer calls its handler is not counted as one.
     const hollow = routerRs.replace(
-      /RustInvokeChannel::LegendaryIsLoggedIn\s*=>\s*\{?\s*legendary_dispatch::rpc_legendary_is_logged_in\(args\)\s*\}?/,
-      'RustInvokeChannel::LegendaryIsLoggedIn => Ok(Value::Null)'
+      /RustInvokeChannel::LegendaryLibrarySnapshot\s*=>\s*\{?\s*legendary_dispatch::rpc_legendary_library_snapshot\(args\)\s*\}?/,
+      'RustInvokeChannel::LegendaryLibrarySnapshot => Ok(Value::Null)'
     )
     expect(hollow).not.toEqual(routerRs)
-    expect([...extractArms(hollow)].sort()).not.toEqual([...ARMS].sort())
-    expect(extractLegendaryVariants(hollow)).not.toEqual(
-      [...extractArms(hollow)].sort()
-    )
+    // 98.4-12: one arm is left, so a router without a working one has none, which the extractor refuses.
+    expect(() => extractArms(hollow)).toThrow('no Legendary arm found')
+    expect(extractLegendaryVariants(hollow)).toEqual([
+      'legendary_library_snapshot'
+    ])
   })
 
   it('the arm extractor reads the shared rpc_legendary_op form, and an arm whose literal names another op is not counted', () => {
@@ -384,20 +382,6 @@ describe('legendary channel parity (91-19, D-12)', () => {
     expect(extractArms(router, ['legendary_games_list'])).toEqual([
       'legendary_games_list'
     ])
-  })
-
-  it('swapping the op literals of two shared-rpc arms in a copy of the real router makes the comparison go red', () => {
-    const literals = [
-      ...routerRs.matchAll(/rpc_legendary_op\(\s*"(\w+)"\s*,\s*args/g)
-    ].map((m) => defined(m[1], 'literal'))
-    expect(literals.length).toBeGreaterThanOrEqual(2)
-    const [a, b] = [defined(literals[0], 'a'), defined(literals[1], 'b')]
-    const swapped = routerRs
-      .replace(`"${a}"`, '"__SWAP__"')
-      .replace(`"${b}"`, `"${a}"`)
-      .replace('"__SWAP__"', `"${b}"`)
-    expect(swapped).not.toEqual(routerRs)
-    expect([...extractArms(swapped)].sort()).not.toEqual([...OPS].sort())
   })
 })
 

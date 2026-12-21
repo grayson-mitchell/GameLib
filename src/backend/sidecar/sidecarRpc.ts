@@ -38,20 +38,11 @@ import { randomUUID } from 'node:crypto'
 import {
   OPEN_EXTERNAL,
   RUST_SAFETY_REMOVE_TREE,
-  RUST_WINE_RELEASES_INFO_READY,
   RUST_LAUNCH_WINE_COMMAND,
   RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_RUN,
-  RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_LEGENDARY_SYNC_SAVES,
-  RUST_GOG_INSTALL_INFO,
-  RUST_GOG_SYNC_SAVES,
-  RUST_NILE_INSTALL_INFO,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_DIALOG_MESSAGE,
   RUST_INVOKE_CHANNELS,
-  RUST_STEAMLAUNCH_ENRICH,
-  RUST_STEAMLAUNCH_PLAY,
   UNPORTED_CHANNEL_MARKER,
   IPC_INVALID_ARGS,
   formatIpcInvalidArgsError,
@@ -301,74 +292,19 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * store uninstall has no time bound of its own. Temporary, retired in 98.3.
  *
  * 98.3-12: `app_uninstall` is retired (the 32-bit recovery is the shell's and uninstalls in process).
+ *
+ * 98.4-12: the thirty-one wires 98.4's cutovers orphaned are retired (the quit reads, the router and launcher calls, the
+ * `frontendReady` pair, the login-window seam and the boot steps), so no note above names a live channel for `launch_run`,
+ * `steamlaunch_play`, `legendary_sync_saves`, `legendary_get_install_info`, `gog_install_info`, `gog_sync_saves`,
+ * `nile_install_info` or `wine_releases_info_ready`; the list below no longer carries them and the finite long-ceiling list is gone.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_MESSAGE,
   RUST_SAFETY_REMOVE_TREE,
-  RUST_WINE_RELEASES_INFO_READY,
   RUST_LAUNCH_WINE_COMMAND,
   RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_RUN,
-  RUST_LAUNCH_WINDOW_RAISE,
-  RUST_STEAMLAUNCH_PLAY,
-  RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_GET_INSTALL_INFO,
-  RUST_GOG_INSTALL_INFO,
-  RUST_GOG_SYNC_SAVES,
-  RUST_NILE_INSTALL_INFO
+  RUST_LAUNCH_WINDOW_RAISE
 ]
-
-/**
- * Channels that outlast the generic 60 s cap but still get a finite ceiling (WR-07, Phase 88 code review).
- *
- * Each entry here is bounded step by step in Rust, but the shell's thread, argument decode and reply frame sit outside that
- * bound, so a lost reply would hang the caller with no log line; none is human-gated, so none is unbounded. Ten minutes ends
- * a lost reply with a named rejection. (The two known-fix channels that opened this list are retired, 98.2-02.)
- *
- * Phase 90 (P-08) adds `steamsvc_session_acquire` and `steamsvc_refresh`: an acquire opens a CM logon (and may wait on a
- * Keychain read, which the shell bounds itself) and a Refresh runs the whole library sync. Both outlast the generic cap,
- * and neither is human-gated, so each gets the same finite ceiling instead of the generic 60 s or no bound at all.
- *
- * Phase 90.1 (90.1-19, Headline 11) adds the bounded Steam install ops that still outlast 60 s: the hand-off (its client
- * gate and InstallApp request), an update-detection pass (one batched PICS read per pass) and the prescreen. Rust bounds
- * each; the ceiling only ends a lost reply. (The update estimate and the bridge update context were here too; 95.3-20
- * retired both channels: the bridge update asks for them in process.)
- *
- * Phase 90.2 (90.2-20) adds the Steam route reads (the launch and install reads open an authenticated session and run the
- * CrossOver preflight) and the direct-launch verdict (a PICS read). Rust bounds each step; the ceiling only ends a lost
- * reply. (The install, uninstall and update routes are NOT here: they run the unbounded `steaminstall_*` ops in process, so
- * they are unbounded; see the thirty-second note on `UNBOUNDED_RUST_CHANNELS`.)
- *
- * Phase 90.2 code review (WR-02) adds `steamlaunch_enrich`: the op waits for one of five metadata fetch slots (each fetch is
- * bounded at 15 s in Rust), so a library render that asks about more than about 20 un-enriched games queues each request
- * past the generic 60 s cap, while Rust runs on. Rust bounds each wait; the ceiling only ends a lost reply.
- *
- * Phase 95 gap closure (95-18, WR-03) adds `steambridge_resolve_launch_exe` and `steambridge_place_shim`.
- * resolve_launch_exe can make an anonymous PICS read and then an open-session one (25 s each) plus connect and acquire, so
- * it outlasts the generic 60 s cap; place_shim walks up to 512 PEs and writes. Rust bounds each step and holds the
- * `steambridge` shutdown registrant (95-18), and the ceiling only ends a lost reply. A TS timeout under 60 s used to
- * narrow to "no exe" and fail Play for a title that would have resolved.
- *
- * (98.3-16: `engine_bottle_remove_bridge` is retired; the removal runs in Rust's `steambridge_uninstall`.)
- *
- * 95.3-07 adds `steambridge_uninstall`: the uninstall runs the per-game removal, which stops the wineserver, runs the capped
- * `cxbottle --delete` and deletes the tree, which can be gigabytes. Rust bounds each step; the ceiling only ends a lost reply.
- *
- * 96-15 adds `steambridge_helper_ensure`: a bridged Play's helper readiness can hold up to 60 s for Steam plus the last
- * READY wait; Rust bounds each step and ends on shutdown, and the ceiling only ends a lost reply. (`steambridge_other_session`
- * and `steambridge_play_here` stay on the default ceiling: their own bounds are 12 s and 15 s.)
- * (98.2-04: `steambridge_play_here` is retired; the shell runs the kick itself.)
- * (96.4-06: `steambridge_helper_ensure` is retired; the launch op runs the readiness in process.)
- *
- * 96.1-07 adds `steambridge_bottle_provision`: a bottle create runs up to the engine's 120 s cap (the built-in engine's wineboot
- * longer). Rust bounds the create, ends it on `steambridge_bottle_provision_cancel` and on the app shutdown token; the ceiling
- * only ends a lost reply. (`_provision_cancel` and `steambridge_bottle_discard` stay on the default ceiling: one marks a flag
- * and asks the engine to end its create, the other runs one capped removal.)
- */
-const LONG_RUST_CHANNELS: readonly string[] = [RUST_STEAMLAUNCH_ENRICH]
-
-/** The ceiling for a [`LONG_RUST_CHANNELS`] channel. */
-const RUST_LONG_INVOKE_TIMEOUT_MS = 10 * 60_000
 
 function isValidRequest(value: unknown): value is SidecarRpcRequest {
   if (!value || typeof value !== 'object') return false
@@ -803,9 +739,7 @@ export function createSidecarRpc(deps: SidecarRpcDeps): SidecarRpc {
       // CR-04: human-in-the-loop channels get no bound at all — see UNBOUNDED_RUST_CHANNELS.
       let timer: NodeJS.Timeout | null = null
       if (!UNBOUNDED_RUST_CHANNELS.includes(channel)) {
-        const timeoutMs = LONG_RUST_CHANNELS.includes(channel)
-          ? RUST_LONG_INVOKE_TIMEOUT_MS
-          : RUST_INVOKE_TIMEOUT_MS
+        const timeoutMs = RUST_INVOKE_TIMEOUT_MS
         timer = setTimeout(() => {
           rustPending.delete(id)
           reject(

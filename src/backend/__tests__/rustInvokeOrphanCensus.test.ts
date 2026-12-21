@@ -30,7 +30,7 @@ const DECLARING_FILES = new Set([
   'backend/storeManagers/steam/pollRust/steamPollTypes.ts'
 ])
 
-type Owner = '98.4' | '98.5'
+type Owner = '98.5'
 
 const owned = (
   owner: Owner,
@@ -62,83 +62,9 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_STEAM_WINDOW_RAISE'
     ]
   ),
-  // 98.4-06 (2026-12-21): the wires the TypeScript quit handler alone sent. The handler and its shims are deleted (the quit is
-  // `quit_native.rs`, which reads Rust in process), so none has a TypeScript sender; the arms and their schemas stay until
-  // 98.4-12 retires the wires with the last of the sidecar's quit-side TypeScript.
-  ...owned(
-    '98.4',
-    'its one sender was the TypeScript quit handler, deleted at 98.4-06: 98.4-12 retires the wire',
-    [
-      'RUST_STEAMBRIDGE_HELPER_HOSTING',
-      'RUST_LAUNCH_TRACKED_KILL_ALL',
-      'RUST_LAUNCH_GAMES_RUNNING',
-      'RUST_LAUNCH_GAMES_LIST',
-      'RUST_DOWNLOADS_IS_RUNNING',
-      'RUST_DOWNLOADS_MARK_QUITTING'
-    ]
-  ),
-  // 98.4-08 (2026-12-21): the wires whose one sender was TypeScript 98.4-08 deleted: the Epic, GOG and Amazon routers' library and save
-  // calls (`libraryShims.ts`, `saveShims.ts`), the launcher's `launchRun` and the Steam router's `launchShims.ts` (Play and Enrich). The arms and their schemas stay until 98.4-12 retires
-  // the wires on both sides.
-  ...owned(
-    '98.4',
-    'its one sender was the TypeScript store router or launcher, deleted at 98.4-08: 98.4-12 retires the wire',
-    [
-      'RUST_LAUNCH_RUN',
-      'RUST_STEAMLAUNCH_PLAY',
-      'RUST_STEAMLAUNCH_ENRICH',
-      'RUST_LEGENDARY_REFRESH_INSTALLED',
-      'RUST_LEGENDARY_GET_INSTALL_INFO',
-      'RUST_LEGENDARY_SYNC_SAVES',
-      'RUST_GOG_INSTALL_INFO',
-      'RUST_GOG_REFRESH_INSTALLED',
-      'RUST_GOG_SYNC_SAVES',
-      'RUST_NILE_INSTALL_INFO',
-      'RUST_NILE_INSTALL_STATE',
-      'RUST_NILE_REFRESH_INSTALLED'
-    ]
-  ),
-  // 98.4-09 (2026-12-21): the two wires the sidecar's `frontendReady` handler alone sent: the readopted games' announce
-  // (`launchrust/funnel.ts`) and the read-only stores notice. `appShellFlowRegistration.ts` is deleted (`frontend_ready_native.rs`
-  // makes both calls in process), so neither has a TypeScript sender; the arms and their schemas stay until 98.4-12 retires the
-  // wires on both sides.
-  ...owned(
-    '98.4',
-    'its one sender was the TypeScript frontendReady handler, deleted at 98.4-09: 98.4-12 retires the wire',
-    ['RUST_LAUNCH_READOPTED_ANNOUNCE', 'RUST_STORE_READ_ONLY_NOTICE']
-  ),
-  // 98.4-10 (2026-12-21): the seven login-window wires the TypeScript login seam (`loginSeamRegistration.ts`) alone sent. The seam, the
-  // OAuth capture that drove it and the user agent helper are deleted; `oauthCaptureLogin` opens and closes the window in process
-  // (`oauth_native.rs`, over the `LoginWindowOpen` and `LoginWindowClose` app ops), and Humble's own Rust sign-in reaches the same
-  // `rpc_humble_login_*` functions directly (`humble_login.rs`), so the functions stay and only the rustInvoke wires lose their sender. The
-  // arms and their schemas stay until 98.4-12 retires the wires on both sides.
-  ...owned(
-    '98.4',
-    'its one sender was the TypeScript login-window seam, deleted at 98.4-10: 98.4-12 retires the wire',
-    [
-      'RUST_HUMBLE_LOGIN_OPEN',
-      'RUST_HUMBLE_LOGIN_COOKIES',
-      'RUST_HUMBLE_LOGIN_COOKIES_FOR_DOMAIN',
-      'RUST_HUMBLE_LOGIN_TAKE_EVENTS',
-      'RUST_HUMBLE_LOGIN_CLOSE',
-      'RUST_HUMBLE_LOGIN_CLEAR_COOKIES',
-      'RUST_HUMBLE_LOGIN_CLEAR_STORAGE'
-    ]
-  ),
-  // 98.4-11 (2026-12-21): the four wires whose one sender was a TypeScript boot step or its shim. The boot's `releasesInfoReady` listener
-  // (the anticheat status and download) and the wine releases listener (`wineReleasesInfoReady`) and the boot's user reconcile (the Epic
-  // signed-in check) are the shell's boot job now (`boot_native.rs`, in process), so no TypeScript sends them; the arms and their schemas
-  // stay until 98.4-12 retires the wires on both sides.
-  ...owned(
-    '98.4',
-    'its one sender was a TypeScript boot step, deleted at 98.4-11 (the shell runs the job in process): 98.4-12 retires the wire',
-    [
-      'RUST_INFO_ANTICHEAT_STATUS',
-      'RUST_INFO_ANTICHEAT_DOWNLOAD',
-      'RUST_WINE_RELEASES_INFO_READY',
-      'RUST_LEGENDARY_IS_LOGGED_IN'
-    ]
-  ),
+  // 98.4-12 (2026-12-21): the thirty-one wires 98.4's cutovers orphaned (the quit reads, the router and launcher calls, the
+  // `frontendReady` pair, the login-window seam and the boot steps) are retired, so no entry names 98.4 any more. An op that a
+  // native caller still runs in process stays a plain function; only the wire went.
   // 98.3-12 (2026-12-21): the poll ops that had no sender before Phase 98 either, unseen until `steamPollTypes.ts`
   // stopped counting as a caller.
   ...owned(
@@ -282,7 +208,8 @@ describe('rustInvoke orphan census (98-13)', () => {
     // 98.3-15 (2026-12-21): 161 -> 118, the forty-three wires 98.3's cutovers orphaned retired; no entry names 98.3 now. The census reads 118.
     // 98.3-16 (2026-12-21): 118 -> 117, engine_bottle_remove_bridge retired with bridgeBottleLifecycle.ts; the census reads 117.
     // 98.3-16 (2026-12-21): 117 -> 111, the six `steampoll_acf_*` wires `library/acfState.ts` alone sent are retired; the census reads 111.
-    expect(channels.length).toBeGreaterThan(110)
+    // 98.4-12 (2026-12-21): 111 -> 80, the thirty-one wires 98.4's cutovers orphaned retired; no entry names 98.4 now. The census reads 80.
+    expect(channels.length).toBeGreaterThan(79)
     expect(sources.length).toBeGreaterThan(500)
   })
 

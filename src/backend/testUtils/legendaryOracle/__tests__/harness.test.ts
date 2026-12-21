@@ -363,16 +363,16 @@ describe('createScriptedSpawnAsync and createScriptedRustInvoke', () => {
 
   it('rustInvoke answers named channels and rejects any other by name', async () => {
     const rust = createScriptedRustInvoke({
-      legendary_refresh_installed: () => true
+      legendary_library_snapshot: () => true
     })
     await expect(
-      rust.requestRustInvoke('legendary_refresh_installed', [])
+      rust.requestRustInvoke('legendary_library_snapshot', [])
     ).resolves.toBe(true)
     await expect(
       rust.requestRustInvoke('other_channel' as never, [1] as never)
     ).rejects.toThrow('unscripted rustInvoke channel: other_channel')
     expect(rust.invocations.map(([channel]) => channel)).toEqual([
-      'legendary_refresh_installed',
+      'legendary_library_snapshot',
       'other_channel'
     ])
   })

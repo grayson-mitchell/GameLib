@@ -28,9 +28,8 @@ use crate::downloads_native;
 use crate::downloads_runners::ShellRunner;
 use crate::native_router::{self, NativeCtx, NativeFuture, SendPayload};
 
-use crate::ipc_contract::{
-    DownloadsEnqueueArgs, DownloadsInfoArgs, DownloadsIsRunningArgs, DownloadsMarkQuittingArgs,
-};
+use crate::inprocess_args::DownloadsIsRunningArgs;
+use crate::ipc_contract::{DownloadsEnqueueArgs, DownloadsInfoArgs};
 
 pub(crate) type Slot = OnceLock<DownloadsHandle>;
 
@@ -369,14 +368,6 @@ fn mark_quitting_in(slot: &Slot) -> bool {
     true
 }
 
-fn rpc_mark_quitting_in(slot: &Slot, args: &[Value]) -> Result<Value, String> {
-    DownloadsMarkQuittingArgs::from_args(args)?;
-    if !mark_quitting_in(slot) {
-        return Err(not_ready("downloads_mark_quitting"));
-    }
-    Ok(Value::Null)
-}
-
 /// The `downloads_enqueue` `rustInvoke` arm: hands one queue element to the actor, waiting at most [`ENQUEUE_BOUND`] for room.
 pub(crate) fn rpc_downloads_enqueue(args: &[Value]) -> Result<Value, String> {
     enqueue_in(&HANDLE, args)
@@ -390,11 +381,6 @@ pub(crate) fn rpc_downloads_info(args: &[Value]) -> Result<Value, String> {
 /// The `downloads_is_running` `rustInvoke` arm: whether the last published state is `running`.
 pub(crate) fn rpc_downloads_is_running(args: &[Value]) -> Result<Value, String> {
     is_running_in(&HANDLE, args)
-}
-
-/// The `downloads_mark_quitting` `rustInvoke` arm. The flag is stored before this answers.
-pub(crate) fn rpc_downloads_mark_quitting(args: &[Value]) -> Result<Value, String> {
-    rpc_mark_quitting_in(&HANDLE, args)
 }
 
 /// One of the renderer's four queue controls, decoded and carried to the `downloads` slice's FIFO worker.
@@ -727,14 +713,6 @@ mod tests {
     }
 
     #[test]
-    fn the_mark_quitting_arm_sets_the_flag_before_it_answers() {
-        let (slot, ends) = filled(1);
-        slot.get().unwrap().try_send(Command::Pause).unwrap();
-        assert_eq!(rpc_mark_quitting_in(slot, &[]).unwrap(), Value::Null);
-        assert!(ends.quitting.load(Ordering::SeqCst));
-    }
-
-    #[test]
     fn the_exit_marks_the_queue_before_any_drain() {
         let main = include_str!("main.rs");
         let body = &main[main.find("\nfn handle_exit(").expect("handle_exit")..];
@@ -833,10 +811,6 @@ mod tests {
         assert_eq!(
             is_running_in(&slot, &[]).unwrap_err(),
             "downloads_is_running:not-ready"
-        );
-        assert_eq!(
-            rpc_mark_quitting_in(&slot, &[]).unwrap_err(),
-            "downloads_mark_quitting:not-ready"
         );
     }
 

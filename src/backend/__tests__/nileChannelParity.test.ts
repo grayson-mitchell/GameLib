@@ -171,7 +171,13 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   nile_change_version_pinned_status:
     '98-13: changeGameVersionPinnedStatus is native (98-12); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   nile_list_updates:
-    '98.2-22: the update check is native; `updates_native.rs` calls the op in process and its `rustInvoke` channel is retired'
+    '98.2-22: the update check is native; `updates_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  nile_install_info:
+    '98.4-12: the TypeScript Amazon router that sent it is deleted; the crate keeps the op for its goldens and the shell reads the install info in process, and its `rustInvoke` channel is retired',
+  nile_install_state:
+    '98.4-12: the TypeScript Amazon router that sent it is deleted; the crate keeps the op for its goldens, and its `rustInvoke` channel is retired',
+  nile_refresh_installed:
+    '98.4-12: the TypeScript Amazon router that sent it is deleted; the crate keeps the op for its goldens, and its `rustInvoke` channel is retired'
 }
 
 /**
@@ -210,10 +216,7 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  *   - probe_session (92.3-15): `list-updates --json` under the abort id `signin-probe-nile`, which its caller ends; under the generic cap.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
-  RUST_NILE_LIBRARY_SNAPSHOT: 'bounded',
-  RUST_NILE_REFRESH_INSTALLED: 'bounded',
-  RUST_NILE_INSTALL_INFO: 'unbounded',
-  RUST_NILE_INSTALL_STATE: 'bounded'
+  RUST_NILE_LIBRARY_SNAPSHOT: 'bounded'
 }
 
 /** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
@@ -337,9 +340,10 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     // 98.2-22: 10 -> 9, the update-list channel is retired (the update check is native).
     // 98.3-15: 9 -> 7, `nile_install` and `nile_update` retired (the queue runs them in process).
     // 98.3-15 (2026-12-21): 7 -> 4, nile_repair, nile_stop and nile_stop_game retired.
-    expect(WIRE.size).toBeGreaterThanOrEqual(4)
+    // 98.4-12 (2026-12-21): 4 -> 1, nile_install_info, nile_install_state and nile_refresh_installed retired.
+    expect(WIRE.size).toBeGreaterThanOrEqual(1)
     expect(OPS.length).toBeGreaterThanOrEqual(17)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(4)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(1)
     expect(ARMS).toEqual(expect.arrayContaining(['nile_library_snapshot']))
     expect(sliceSources).toHaveLength(6)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(
@@ -555,15 +559,14 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
       )
       .join('\n')
     expect(without).not.toEqual(routerRs)
-    expect([...extractArms(without, OPS)].sort()).not.toEqual([...OPS].sort())
+    // 98.4-12: one arm is left, so a router without it has none, which the extractor refuses.
+    expect(() => extractArms(without, OPS)).toThrow('no Nile arm found')
     const hollow = routerRs.replace(
       /RustInvokeChannel::NileLibrarySnapshot\s*=>\s*\{?\s*nile_dispatch::rpc_nile_op\(\s*"nile_library_snapshot"\s*,\s*args\s*\)\s*\}?/,
       'RustInvokeChannel::NileLibrarySnapshot => Ok(Value::Null)'
     )
     expect(hollow).not.toEqual(routerRs)
-    expect([...extractArms(hollow, OPS)].sort()).not.toEqual([...OPS].sort())
-    expect(extractNileVariants(hollow)).not.toEqual(
-      [...extractArms(hollow, OPS)].sort()
-    )
+    expect(() => extractArms(hollow, OPS)).toThrow('no Nile arm found')
+    expect(extractNileVariants(hollow)).toEqual(['nile_library_snapshot'])
   })
 })

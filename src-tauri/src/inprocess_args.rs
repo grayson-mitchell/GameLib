@@ -2263,3 +2263,609 @@ impl SteambridgeRemoveAllCopiesArgs {
             .map_err(|_| "steambridge_remove_all_copies:bad-args".to_string())
     }
 }
+
+// 98.4-12 (2026-12-21): the decoders of the ops whose `rustInvoke` wire 98.4 retired and a native caller keeps in process: the quit reads
+// (`quit_native`), the link launch and Play (`launch_native`, `links_native`), the boot jobs (`boot_native`), the login window
+// (`humble_login`, `oauth_native`, `native_router`), the read-only stores notice (`frontend_ready_native`) and the store ops
+// `signin_dispatch` and the game page call. The bodies are the generated ones, unchanged.
+#[derive(Debug, Clone)]
+pub(crate) struct HumbleLoginOpenArgs {
+    pub(crate) url: String,
+    pub(crate) visible: bool,
+    pub(crate) user_agent: String,
+}
+
+impl HumbleLoginOpenArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let url = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "humble_login_open:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_open:bad-args".to_string())?;
+        let visible = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "humble_login_open:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_open:bad-args".to_string())?;
+        let user_agent = serde_json::from_value(
+            args.get(2)
+                .ok_or_else(|| "humble_login_open:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_open:bad-args".to_string())?;
+        Ok(Self {
+            url,
+            visible,
+            user_agent,
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct HumbleLoginCookiesArgs {
+    pub(crate) label: String,
+    pub(crate) host: String,
+    pub(crate) names: Vec<String>,
+}
+
+impl HumbleLoginCookiesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let label = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "humble_login_cookies:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_cookies:bad-args".to_string())?;
+        let host = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "humble_login_cookies:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_cookies:bad-args".to_string())?;
+        let names = serde_json::from_value(
+            args.get(2)
+                .ok_or_else(|| "humble_login_cookies:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_cookies:bad-args".to_string())?;
+        Ok(Self { label, host, names })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct HumbleLoginCookiesForDomainArgs {
+    pub(crate) label: String,
+    pub(crate) domain: String,
+    pub(crate) names: Vec<String>,
+}
+
+impl HumbleLoginCookiesForDomainArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let label = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "humble_login_cookies_for_domain:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_cookies_for_domain:bad-args".to_string())?;
+        let domain = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "humble_login_cookies_for_domain:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_cookies_for_domain:bad-args".to_string())?;
+        let names = serde_json::from_value(
+            args.get(2)
+                .ok_or_else(|| "humble_login_cookies_for_domain:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_cookies_for_domain:bad-args".to_string())?;
+        Ok(Self {
+            label,
+            domain,
+            names,
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct HumbleLoginTakeEventsArgs {
+    pub(crate) label: String,
+}
+
+impl HumbleLoginTakeEventsArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let label = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "humble_login_take_events:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_take_events:bad-args".to_string())?;
+        Ok(Self { label })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct HumbleLoginCloseArgs {
+    pub(crate) label: String,
+}
+
+impl HumbleLoginCloseArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let label = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "humble_login_close:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_close:bad-args".to_string())?;
+        Ok(Self { label })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct HumbleLoginClearCookiesArgs {
+    pub(crate) label: String,
+    pub(crate) domain: String,
+}
+
+impl HumbleLoginClearCookiesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let label = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "humble_login_clear_cookies:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_clear_cookies:bad-args".to_string())?;
+        let domain = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "humble_login_clear_cookies:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_clear_cookies:bad-args".to_string())?;
+        Ok(Self { label, domain })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct HumbleLoginClearStorageArgs {
+    pub(crate) origin_url: String,
+    pub(crate) user_agent: String,
+}
+
+impl HumbleLoginClearStorageArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let origin_url = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "humble_login_clear_storage:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_clear_storage:bad-args".to_string())?;
+        let user_agent = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "humble_login_clear_storage:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "humble_login_clear_storage:bad-args".to_string())?;
+        Ok(Self {
+            origin_url,
+            user_agent,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct StoreReadOnlyNoticeArgs {
+    #[serde(rename = "tsEntries")]
+    pub(crate) ts_entries: Vec<StoreReadOnlyNoticeArgsTsEntriesItem>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum StoreReadOnlyNoticeArgsTsEntriesItemReason {
+    #[serde(rename = "newer")]
+    Newer,
+    #[serde(rename = "failed")]
+    Failed,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct StoreReadOnlyNoticeArgsTsEntriesItem {
+    #[serde(rename = "storeKey")]
+    pub(crate) store_key: String,
+    pub(crate) reason: StoreReadOnlyNoticeArgsTsEntriesItemReason,
+}
+
+impl StoreReadOnlyNoticeArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "store_read_only_notice:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "store_read_only_notice:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamlaunchPlayArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteamlaunchPlayArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steamlaunch_play:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_play:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamlaunchEnrichArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteamlaunchEnrichArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steamlaunch_enrich:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_enrich:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SteambridgeHelperHostingArgs;
+
+impl SteambridgeHelperHostingArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct InfoAnticheatStatusArgs {
+    #[serde(rename = "latestFileHash")]
+    #[serde(default)]
+    pub(crate) latest_file_hash: Option<String>,
+}
+
+impl InfoAnticheatStatusArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "info_anticheat_status:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "info_anticheat_status:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct InfoAnticheatDownloadArgs {}
+
+impl InfoAnticheatDownloadArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "info_anticheat_download:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "info_anticheat_download:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct WineReleasesInfoReadyArgs {
+    pub(crate) releases_info: Value,
+}
+
+impl WineReleasesInfoReadyArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let releases_info = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "wine_releases_info_ready:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "wine_releases_info_ready:bad-args".to_string())?;
+        Ok(Self { releases_info })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LaunchTrackedKillAllArgs;
+
+impl LaunchTrackedKillAllArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LaunchGamesRunningArgs;
+
+impl LaunchGamesRunningArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LaunchGamesListArgs;
+
+impl LaunchGamesListArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LaunchRunArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) runner: LaunchRunArgsRunner,
+    #[serde(rename = "launchArguments")]
+    #[serde(default)]
+    pub(crate) launch_arguments: Option<Value>,
+    #[serde(rename = "skipVersionCheck")]
+    #[serde(default)]
+    pub(crate) skip_version_check: Option<bool>,
+    #[serde(default)]
+    pub(crate) args: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum LaunchRunArgsRunner {
+    #[serde(rename = "gog")]
+    Gog,
+    #[serde(rename = "legendary")]
+    Legendary,
+    #[serde(rename = "nile")]
+    Nile,
+    #[serde(rename = "sideload")]
+    Sideload,
+    #[serde(rename = "steam")]
+    Steam,
+}
+
+impl LaunchRunArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "launch_run:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "launch_run:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LaunchReadoptedAnnounceArgs;
+
+impl LaunchReadoptedAnnounceArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LegendaryRefreshInstalledArgs;
+
+impl LegendaryRefreshInstalledArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendaryGetInstallInfoArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    #[serde(rename = "installPlatform")]
+    pub(crate) install_platform: LegendaryGetInstallInfoArgsInstallPlatform,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum LegendaryGetInstallInfoArgsInstallPlatform {
+    #[serde(rename = "Win32")]
+    Win32,
+    #[serde(rename = "Windows")]
+    Windows,
+    #[serde(rename = "Mac")]
+    Mac,
+}
+
+impl LegendaryGetInstallInfoArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "legendary_get_install_info:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "legendary_get_install_info:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct LegendarySyncSavesArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) arg: LegendarySyncSavesArgsArg,
+    pub(crate) path: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum LegendarySyncSavesArgsArg {
+    #[serde(rename = "--skip-upload")]
+    SkipUpload,
+    #[serde(rename = "--skip-download")]
+    SkipDownload,
+    #[serde(rename = "--force-upload")]
+    ForceUpload,
+    #[serde(rename = "--force-download")]
+    ForceDownload,
+    #[serde(rename = "--accept-path")]
+    AcceptPath,
+}
+
+impl LegendarySyncSavesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "legendary_sync_saves:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "legendary_sync_saves:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LegendaryIsLoggedInArgs;
+
+impl LegendaryIsLoggedInArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogInstallInfoArgsOptions {
+    #[serde(default)]
+    pub(crate) branch: Option<String>,
+    #[serde(default)]
+    pub(crate) build: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogInstallInfoArgs {
+    pub(crate) app_name: String,
+    pub(crate) platform: Option<String>,
+    pub(crate) options: Option<GogInstallInfoArgsOptions>,
+}
+
+impl GogInstallInfoArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_install_info:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_install_info:bad-args".to_string())?;
+        let platform = args
+            .get(1)
+            .filter(|v| !v.is_null())
+            .map(|v| serde_json::from_value(v.clone()))
+            .transpose()
+            .map_err(|_| "gog_install_info:bad-args".to_string())?;
+        let options = args
+            .get(2)
+            .filter(|v| !v.is_null())
+            .map(|v| serde_json::from_value(v.clone()))
+            .transpose()
+            .map_err(|_| "gog_install_info:bad-args".to_string())?;
+        Ok(Self {
+            app_name,
+            platform,
+            options,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GogRefreshInstalledArgs;
+
+impl GogRefreshInstalledArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogSyncSavesArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) arg: GogSyncSavesArgsArg,
+    #[serde(default)]
+    pub(crate) locations: Option<Vec<GogSyncSavesArgsLocationsItem>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum GogSyncSavesArgsArg {
+    #[serde(rename = "--skip-upload")]
+    SkipUpload,
+    #[serde(rename = "--skip-download")]
+    SkipDownload,
+    #[serde(rename = "--force-download")]
+    ForceDownload,
+    #[serde(rename = "--force-upload")]
+    ForceUpload,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogSyncSavesArgsLocationsItem {
+    pub(crate) name: String,
+    pub(crate) location: String,
+}
+
+impl GogSyncSavesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "gog_sync_saves:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "gog_sync_saves:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileInstallInfoArgs {
+    pub(crate) app_name: String,
+}
+
+impl NileInstallInfoArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "nile_install_info:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_install_info:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileInstallStateArgs {
+    pub(crate) app_name: String,
+    pub(crate) state: bool,
+}
+
+impl NileInstallStateArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "nile_install_state:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_install_state:bad-args".to_string())?;
+        let state = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "nile_install_state:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "nile_install_state:bad-args".to_string())?;
+        Ok(Self { app_name, state })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NileRefreshInstalledArgs;
+
+impl NileRefreshInstalledArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DownloadsIsRunningArgs;
+
+impl DownloadsIsRunningArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}

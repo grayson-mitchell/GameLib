@@ -40,7 +40,7 @@ use gamelib_store::ops::Op;
 use gamelib_store::table::{row_for_key, table, TableRow};
 use serde_json::{json, Map, Value};
 
-use crate::ipc_contract::{StoreReadOnlyNoticeArgs, StoreReadOnlyNoticeArgsTsEntriesItemReason};
+use crate::inprocess_args::{StoreReadOnlyNoticeArgs, StoreReadOnlyNoticeArgsTsEntriesItemReason};
 use crate::native_router::{
     invalid_args, CheckedReply, NativeCtx, NativeFuture, NativeSendJob, SendPayload,
 };
@@ -641,17 +641,6 @@ pub(crate) fn read_only_notice(
     read_only_notice_with(args, &rust_entries, emitter, &NOTICE_SENT, &|line| {
         crate::shell_log(line)
     })
-}
-
-/// The `store_read_only_notice` rustInvoke arm: [`read_only_notice`] through the app's emitter.
-pub(crate) fn rpc_read_only_notice(
-    args: &[Value],
-    app: &tauri::AppHandle,
-) -> Result<Value, String> {
-    read_only_notice(
-        args,
-        &crate::steampoll_dispatch::TauriFrontendEmitter(app.clone()),
-    )
 }
 
 /// [`read_only_notice`] with the host's entries, the once-flag and the log sink passed in.

@@ -65,13 +65,12 @@ use serde_json::json;
 
 use crate::inprocess_args::{
     GogAchievementsArgs, GogChangePinnedStatusArgs, GogCheckOfflineInstallerArgs,
-    GogClearCacheArgs, GogExecutableArgs, GogExtraInfoArgs, GogImportArgs, GogLaunchOptionsArgs,
-    GogListUpdateableArgs, GogMoveInstallArgs, GogPlaytimeGetArgs, GogPresenceSettingChangedArgs,
-    GogProductApiArgs, GogRefreshArgs, GogRepairArgs, GogUninstallArgs,
+    GogClearCacheArgs, GogExecutableArgs, GogExtraInfoArgs, GogImportArgs, GogInstallInfoArgs,
+    GogLaunchOptionsArgs, GogListUpdateableArgs, GogMoveInstallArgs, GogPlaytimeGetArgs,
+    GogPresenceSettingChangedArgs, GogProductApiArgs, GogRefreshArgs, GogRefreshInstalledArgs,
+    GogRepairArgs, GogSyncSavesArgs, GogUninstallArgs,
 };
-use crate::ipc_contract::{
-    GogInstallInfoArgs, GogLibrarySnapshotArgs, GogRefreshInstalledArgs, GogSyncSavesArgs,
-};
+use crate::ipc_contract::GogLibrarySnapshotArgs;
 
 /// The one context, set once by [`install`].
 static GOG_CTX: OnceLock<Arc<GogCtx>> = OnceLock::new();

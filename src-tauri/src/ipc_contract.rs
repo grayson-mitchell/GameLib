@@ -36,13 +36,6 @@ pub(crate) enum RustInvokeChannel {
     MainWindowRaise,
     MainWindowHide,
     SteamWindowRaise,
-    HumbleLoginOpen,
-    HumbleLoginCookies,
-    HumbleLoginCookiesForDomain,
-    HumbleLoginTakeEvents,
-    HumbleLoginClose,
-    HumbleLoginClearCookies,
-    HumbleLoginClearStorage,
     HumbleActionOpen,
     HumbleActionPost,
     HumbleActionClose,
@@ -56,7 +49,6 @@ pub(crate) enum RustInvokeChannel {
     ScanWinemacMetalExports,
     SafetyCheckRemoval,
     SafetyRemoveTree,
-    StoreReadOnlyNotice,
     SteamfilesFindAcf,
     SteamfilesParseValveManifest,
     SteamfilesReadAcf,
@@ -93,14 +85,8 @@ pub(crate) enum RustInvokeChannel {
     SteamlibSessionNative,
     SteamlibSnapshot,
     SteamsvcNoteAuthTrigger,
-    SteamlaunchPlay,
-    SteamlaunchEnrich,
-    SteambridgeHelperHosting,
     InfoAnticheatInfo,
-    InfoAnticheatStatus,
-    InfoAnticheatDownload,
     InfoWikiGet,
-    WineReleasesInfoReady,
     ConnectivityStatus,
     ConnectivityRecheck,
     EngineCxResolveBinDir,
@@ -108,29 +94,12 @@ pub(crate) enum RustInvokeChannel {
     LaunchRunnerAbort,
     LaunchWineCommand,
     LaunchSpawnAsync,
-    LaunchTrackedKillAll,
-    LaunchGamesRunning,
-    LaunchGamesList,
-    LaunchRun,
-    LaunchReadoptedAnnounce,
     LaunchWindowRaise,
-    LegendaryRefreshInstalled,
-    LegendaryGetInstallInfo,
-    LegendarySyncSaves,
-    LegendaryIsLoggedIn,
     LegendaryLibrarySnapshot,
     GogLibrarySnapshot,
-    GogInstallInfo,
-    GogRefreshInstalled,
-    GogSyncSaves,
     NileLibrarySnapshot,
-    NileInstallInfo,
-    NileInstallState,
-    NileRefreshInstalled,
     DownloadsEnqueue,
     DownloadsInfo,
-    DownloadsIsRunning,
-    DownloadsMarkQuitting,
     WindowsShellFolderRead,
 }
 
@@ -150,13 +119,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::MainWindowRaise,
         RustInvokeChannel::MainWindowHide,
         RustInvokeChannel::SteamWindowRaise,
-        RustInvokeChannel::HumbleLoginOpen,
-        RustInvokeChannel::HumbleLoginCookies,
-        RustInvokeChannel::HumbleLoginCookiesForDomain,
-        RustInvokeChannel::HumbleLoginTakeEvents,
-        RustInvokeChannel::HumbleLoginClose,
-        RustInvokeChannel::HumbleLoginClearCookies,
-        RustInvokeChannel::HumbleLoginClearStorage,
         RustInvokeChannel::HumbleActionOpen,
         RustInvokeChannel::HumbleActionPost,
         RustInvokeChannel::HumbleActionClose,
@@ -170,7 +132,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::ScanWinemacMetalExports,
         RustInvokeChannel::SafetyCheckRemoval,
         RustInvokeChannel::SafetyRemoveTree,
-        RustInvokeChannel::StoreReadOnlyNotice,
         RustInvokeChannel::SteamfilesFindAcf,
         RustInvokeChannel::SteamfilesParseValveManifest,
         RustInvokeChannel::SteamfilesReadAcf,
@@ -207,14 +168,8 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibSessionNative,
         RustInvokeChannel::SteamlibSnapshot,
         RustInvokeChannel::SteamsvcNoteAuthTrigger,
-        RustInvokeChannel::SteamlaunchPlay,
-        RustInvokeChannel::SteamlaunchEnrich,
-        RustInvokeChannel::SteambridgeHelperHosting,
         RustInvokeChannel::InfoAnticheatInfo,
-        RustInvokeChannel::InfoAnticheatStatus,
-        RustInvokeChannel::InfoAnticheatDownload,
         RustInvokeChannel::InfoWikiGet,
-        RustInvokeChannel::WineReleasesInfoReady,
         RustInvokeChannel::ConnectivityStatus,
         RustInvokeChannel::ConnectivityRecheck,
         RustInvokeChannel::EngineCxResolveBinDir,
@@ -222,29 +177,12 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchRunnerAbort,
         RustInvokeChannel::LaunchWineCommand,
         RustInvokeChannel::LaunchSpawnAsync,
-        RustInvokeChannel::LaunchTrackedKillAll,
-        RustInvokeChannel::LaunchGamesRunning,
-        RustInvokeChannel::LaunchGamesList,
-        RustInvokeChannel::LaunchRun,
-        RustInvokeChannel::LaunchReadoptedAnnounce,
         RustInvokeChannel::LaunchWindowRaise,
-        RustInvokeChannel::LegendaryRefreshInstalled,
-        RustInvokeChannel::LegendaryGetInstallInfo,
-        RustInvokeChannel::LegendarySyncSaves,
-        RustInvokeChannel::LegendaryIsLoggedIn,
         RustInvokeChannel::LegendaryLibrarySnapshot,
         RustInvokeChannel::GogLibrarySnapshot,
-        RustInvokeChannel::GogInstallInfo,
-        RustInvokeChannel::GogRefreshInstalled,
-        RustInvokeChannel::GogSyncSaves,
         RustInvokeChannel::NileLibrarySnapshot,
-        RustInvokeChannel::NileInstallInfo,
-        RustInvokeChannel::NileInstallState,
-        RustInvokeChannel::NileRefreshInstalled,
         RustInvokeChannel::DownloadsEnqueue,
         RustInvokeChannel::DownloadsInfo,
-        RustInvokeChannel::DownloadsIsRunning,
-        RustInvokeChannel::DownloadsMarkQuitting,
         RustInvokeChannel::WindowsShellFolderRead,
     ];
 
@@ -264,13 +202,6 @@ impl RustInvokeChannel {
             "main_window_raise" => Some(RustInvokeChannel::MainWindowRaise),
             "main_window_hide" => Some(RustInvokeChannel::MainWindowHide),
             "steam_window_raise" => Some(RustInvokeChannel::SteamWindowRaise),
-            "humble_login_open" => Some(RustInvokeChannel::HumbleLoginOpen),
-            "humble_login_cookies" => Some(RustInvokeChannel::HumbleLoginCookies),
-            "humble_login_cookies_for_domain" => Some(RustInvokeChannel::HumbleLoginCookiesForDomain),
-            "humble_login_take_events" => Some(RustInvokeChannel::HumbleLoginTakeEvents),
-            "humble_login_close" => Some(RustInvokeChannel::HumbleLoginClose),
-            "humble_login_clear_cookies" => Some(RustInvokeChannel::HumbleLoginClearCookies),
-            "humble_login_clear_storage" => Some(RustInvokeChannel::HumbleLoginClearStorage),
             "humble_action_open" => Some(RustInvokeChannel::HumbleActionOpen),
             "humble_action_post" => Some(RustInvokeChannel::HumbleActionPost),
             "humble_action_close" => Some(RustInvokeChannel::HumbleActionClose),
@@ -284,7 +215,6 @@ impl RustInvokeChannel {
             "scan_winemac_metal_exports" => Some(RustInvokeChannel::ScanWinemacMetalExports),
             "safety_check_removal" => Some(RustInvokeChannel::SafetyCheckRemoval),
             "safety_remove_tree" => Some(RustInvokeChannel::SafetyRemoveTree),
-            "store_read_only_notice" => Some(RustInvokeChannel::StoreReadOnlyNotice),
             "steamfiles_find_acf" => Some(RustInvokeChannel::SteamfilesFindAcf),
             "steamfiles_parse_valve_manifest" => Some(RustInvokeChannel::SteamfilesParseValveManifest),
             "steamfiles_read_acf" => Some(RustInvokeChannel::SteamfilesReadAcf),
@@ -321,14 +251,8 @@ impl RustInvokeChannel {
             "steamlib_session_native" => Some(RustInvokeChannel::SteamlibSessionNative),
             "steamlib_snapshot" => Some(RustInvokeChannel::SteamlibSnapshot),
             "steamsvc_note_auth_trigger" => Some(RustInvokeChannel::SteamsvcNoteAuthTrigger),
-            "steamlaunch_play" => Some(RustInvokeChannel::SteamlaunchPlay),
-            "steamlaunch_enrich" => Some(RustInvokeChannel::SteamlaunchEnrich),
-            "steambridge_helper_hosting" => Some(RustInvokeChannel::SteambridgeHelperHosting),
             "info_anticheat_info" => Some(RustInvokeChannel::InfoAnticheatInfo),
-            "info_anticheat_status" => Some(RustInvokeChannel::InfoAnticheatStatus),
-            "info_anticheat_download" => Some(RustInvokeChannel::InfoAnticheatDownload),
             "info_wiki_get" => Some(RustInvokeChannel::InfoWikiGet),
-            "wine_releases_info_ready" => Some(RustInvokeChannel::WineReleasesInfoReady),
             "connectivity_status" => Some(RustInvokeChannel::ConnectivityStatus),
             "connectivity_recheck" => Some(RustInvokeChannel::ConnectivityRecheck),
             "engine_cx_resolve_bin_dir" => Some(RustInvokeChannel::EngineCxResolveBinDir),
@@ -336,29 +260,12 @@ impl RustInvokeChannel {
             "launch_runner_abort" => Some(RustInvokeChannel::LaunchRunnerAbort),
             "launch_wine_command" => Some(RustInvokeChannel::LaunchWineCommand),
             "launch_spawn_async" => Some(RustInvokeChannel::LaunchSpawnAsync),
-            "launch_tracked_kill_all" => Some(RustInvokeChannel::LaunchTrackedKillAll),
-            "launch_games_running" => Some(RustInvokeChannel::LaunchGamesRunning),
-            "launch_games_list" => Some(RustInvokeChannel::LaunchGamesList),
-            "launch_run" => Some(RustInvokeChannel::LaunchRun),
-            "launch_readopted_announce" => Some(RustInvokeChannel::LaunchReadoptedAnnounce),
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
-            "legendary_refresh_installed" => Some(RustInvokeChannel::LegendaryRefreshInstalled),
-            "legendary_get_install_info" => Some(RustInvokeChannel::LegendaryGetInstallInfo),
-            "legendary_sync_saves" => Some(RustInvokeChannel::LegendarySyncSaves),
-            "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
             "legendary_library_snapshot" => Some(RustInvokeChannel::LegendaryLibrarySnapshot),
             "gog_library_snapshot" => Some(RustInvokeChannel::GogLibrarySnapshot),
-            "gog_install_info" => Some(RustInvokeChannel::GogInstallInfo),
-            "gog_refresh_installed" => Some(RustInvokeChannel::GogRefreshInstalled),
-            "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
             "nile_library_snapshot" => Some(RustInvokeChannel::NileLibrarySnapshot),
-            "nile_install_info" => Some(RustInvokeChannel::NileInstallInfo),
-            "nile_install_state" => Some(RustInvokeChannel::NileInstallState),
-            "nile_refresh_installed" => Some(RustInvokeChannel::NileRefreshInstalled),
             "downloads_enqueue" => Some(RustInvokeChannel::DownloadsEnqueue),
             "downloads_info" => Some(RustInvokeChannel::DownloadsInfo),
-            "downloads_is_running" => Some(RustInvokeChannel::DownloadsIsRunning),
-            "downloads_mark_quitting" => Some(RustInvokeChannel::DownloadsMarkQuitting),
             "windows_shell_folder_read" => Some(RustInvokeChannel::WindowsShellFolderRead),
             _ => None,
         }
@@ -380,13 +287,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::MainWindowRaise => "main_window_raise",
             RustInvokeChannel::MainWindowHide => "main_window_hide",
             RustInvokeChannel::SteamWindowRaise => "steam_window_raise",
-            RustInvokeChannel::HumbleLoginOpen => "humble_login_open",
-            RustInvokeChannel::HumbleLoginCookies => "humble_login_cookies",
-            RustInvokeChannel::HumbleLoginCookiesForDomain => "humble_login_cookies_for_domain",
-            RustInvokeChannel::HumbleLoginTakeEvents => "humble_login_take_events",
-            RustInvokeChannel::HumbleLoginClose => "humble_login_close",
-            RustInvokeChannel::HumbleLoginClearCookies => "humble_login_clear_cookies",
-            RustInvokeChannel::HumbleLoginClearStorage => "humble_login_clear_storage",
             RustInvokeChannel::HumbleActionOpen => "humble_action_open",
             RustInvokeChannel::HumbleActionPost => "humble_action_post",
             RustInvokeChannel::HumbleActionClose => "humble_action_close",
@@ -400,7 +300,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::ScanWinemacMetalExports => "scan_winemac_metal_exports",
             RustInvokeChannel::SafetyCheckRemoval => "safety_check_removal",
             RustInvokeChannel::SafetyRemoveTree => "safety_remove_tree",
-            RustInvokeChannel::StoreReadOnlyNotice => "store_read_only_notice",
             RustInvokeChannel::SteamfilesFindAcf => "steamfiles_find_acf",
             RustInvokeChannel::SteamfilesParseValveManifest => "steamfiles_parse_valve_manifest",
             RustInvokeChannel::SteamfilesReadAcf => "steamfiles_read_acf",
@@ -437,14 +336,8 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibSessionNative => "steamlib_session_native",
             RustInvokeChannel::SteamlibSnapshot => "steamlib_snapshot",
             RustInvokeChannel::SteamsvcNoteAuthTrigger => "steamsvc_note_auth_trigger",
-            RustInvokeChannel::SteamlaunchPlay => "steamlaunch_play",
-            RustInvokeChannel::SteamlaunchEnrich => "steamlaunch_enrich",
-            RustInvokeChannel::SteambridgeHelperHosting => "steambridge_helper_hosting",
             RustInvokeChannel::InfoAnticheatInfo => "info_anticheat_info",
-            RustInvokeChannel::InfoAnticheatStatus => "info_anticheat_status",
-            RustInvokeChannel::InfoAnticheatDownload => "info_anticheat_download",
             RustInvokeChannel::InfoWikiGet => "info_wiki_get",
-            RustInvokeChannel::WineReleasesInfoReady => "wine_releases_info_ready",
             RustInvokeChannel::ConnectivityStatus => "connectivity_status",
             RustInvokeChannel::ConnectivityRecheck => "connectivity_recheck",
             RustInvokeChannel::EngineCxResolveBinDir => "engine_cx_resolve_bin_dir",
@@ -452,29 +345,12 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchRunnerAbort => "launch_runner_abort",
             RustInvokeChannel::LaunchWineCommand => "launch_wine_command",
             RustInvokeChannel::LaunchSpawnAsync => "launch_spawn_async",
-            RustInvokeChannel::LaunchTrackedKillAll => "launch_tracked_kill_all",
-            RustInvokeChannel::LaunchGamesRunning => "launch_games_running",
-            RustInvokeChannel::LaunchGamesList => "launch_games_list",
-            RustInvokeChannel::LaunchRun => "launch_run",
-            RustInvokeChannel::LaunchReadoptedAnnounce => "launch_readopted_announce",
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
-            RustInvokeChannel::LegendaryRefreshInstalled => "legendary_refresh_installed",
-            RustInvokeChannel::LegendaryGetInstallInfo => "legendary_get_install_info",
-            RustInvokeChannel::LegendarySyncSaves => "legendary_sync_saves",
-            RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
             RustInvokeChannel::LegendaryLibrarySnapshot => "legendary_library_snapshot",
             RustInvokeChannel::GogLibrarySnapshot => "gog_library_snapshot",
-            RustInvokeChannel::GogInstallInfo => "gog_install_info",
-            RustInvokeChannel::GogRefreshInstalled => "gog_refresh_installed",
-            RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
             RustInvokeChannel::NileLibrarySnapshot => "nile_library_snapshot",
-            RustInvokeChannel::NileInstallInfo => "nile_install_info",
-            RustInvokeChannel::NileInstallState => "nile_install_state",
-            RustInvokeChannel::NileRefreshInstalled => "nile_refresh_installed",
             RustInvokeChannel::DownloadsEnqueue => "downloads_enqueue",
             RustInvokeChannel::DownloadsInfo => "downloads_info",
-            RustInvokeChannel::DownloadsIsRunning => "downloads_is_running",
-            RustInvokeChannel::DownloadsMarkQuitting => "downloads_mark_quitting",
             RustInvokeChannel::WindowsShellFolderRead => "windows_shell_folder_read",
         }
     }
@@ -1143,106 +1019,6 @@ impl SteamWindowRaiseArgs {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct HumbleLoginOpenArgs {
-    pub(crate) url: String,
-    pub(crate) visible: bool,
-    pub(crate) user_agent: String,
-}
-
-impl HumbleLoginOpenArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let url = serde_json::from_value(args.first().ok_or_else(|| "humble_login_open:bad-args".to_string())?.clone()).map_err(|_| "humble_login_open:bad-args".to_string())?;
-        let visible = serde_json::from_value(args.get(1).ok_or_else(|| "humble_login_open:bad-args".to_string())?.clone()).map_err(|_| "humble_login_open:bad-args".to_string())?;
-        let user_agent = serde_json::from_value(args.get(2).ok_or_else(|| "humble_login_open:bad-args".to_string())?.clone()).map_err(|_| "humble_login_open:bad-args".to_string())?;
-        Ok(Self { url, visible, user_agent })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct HumbleLoginCookiesArgs {
-    pub(crate) label: String,
-    pub(crate) host: String,
-    pub(crate) names: Vec<String>,
-}
-
-impl HumbleLoginCookiesArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let label = serde_json::from_value(args.first().ok_or_else(|| "humble_login_cookies:bad-args".to_string())?.clone()).map_err(|_| "humble_login_cookies:bad-args".to_string())?;
-        let host = serde_json::from_value(args.get(1).ok_or_else(|| "humble_login_cookies:bad-args".to_string())?.clone()).map_err(|_| "humble_login_cookies:bad-args".to_string())?;
-        let names = serde_json::from_value(args.get(2).ok_or_else(|| "humble_login_cookies:bad-args".to_string())?.clone()).map_err(|_| "humble_login_cookies:bad-args".to_string())?;
-        Ok(Self { label, host, names })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct HumbleLoginCookiesForDomainArgs {
-    pub(crate) label: String,
-    pub(crate) domain: String,
-    pub(crate) names: Vec<String>,
-}
-
-impl HumbleLoginCookiesForDomainArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let label = serde_json::from_value(args.first().ok_or_else(|| "humble_login_cookies_for_domain:bad-args".to_string())?.clone()).map_err(|_| "humble_login_cookies_for_domain:bad-args".to_string())?;
-        let domain = serde_json::from_value(args.get(1).ok_or_else(|| "humble_login_cookies_for_domain:bad-args".to_string())?.clone()).map_err(|_| "humble_login_cookies_for_domain:bad-args".to_string())?;
-        let names = serde_json::from_value(args.get(2).ok_or_else(|| "humble_login_cookies_for_domain:bad-args".to_string())?.clone()).map_err(|_| "humble_login_cookies_for_domain:bad-args".to_string())?;
-        Ok(Self { label, domain, names })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct HumbleLoginTakeEventsArgs {
-    pub(crate) label: String,
-}
-
-impl HumbleLoginTakeEventsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let label = serde_json::from_value(args.first().ok_or_else(|| "humble_login_take_events:bad-args".to_string())?.clone()).map_err(|_| "humble_login_take_events:bad-args".to_string())?;
-        Ok(Self { label })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct HumbleLoginCloseArgs {
-    pub(crate) label: String,
-}
-
-impl HumbleLoginCloseArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let label = serde_json::from_value(args.first().ok_or_else(|| "humble_login_close:bad-args".to_string())?.clone()).map_err(|_| "humble_login_close:bad-args".to_string())?;
-        Ok(Self { label })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct HumbleLoginClearCookiesArgs {
-    pub(crate) label: String,
-    pub(crate) domain: String,
-}
-
-impl HumbleLoginClearCookiesArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let label = serde_json::from_value(args.first().ok_or_else(|| "humble_login_clear_cookies:bad-args".to_string())?.clone()).map_err(|_| "humble_login_clear_cookies:bad-args".to_string())?;
-        let domain = serde_json::from_value(args.get(1).ok_or_else(|| "humble_login_clear_cookies:bad-args".to_string())?.clone()).map_err(|_| "humble_login_clear_cookies:bad-args".to_string())?;
-        Ok(Self { label, domain })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct HumbleLoginClearStorageArgs {
-    pub(crate) origin_url: String,
-    pub(crate) user_agent: String,
-}
-
-impl HumbleLoginClearStorageArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let origin_url = serde_json::from_value(args.first().ok_or_else(|| "humble_login_clear_storage:bad-args".to_string())?.clone()).map_err(|_| "humble_login_clear_storage:bad-args".to_string())?;
-        let user_agent = serde_json::from_value(args.get(1).ok_or_else(|| "humble_login_clear_storage:bad-args".to_string())?.clone()).map_err(|_| "humble_login_clear_storage:bad-args".to_string())?;
-        Ok(Self { origin_url, user_agent })
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct HumbleActionOpenArgs {
     #[serde(rename = "pageUrl")]
@@ -1536,34 +1312,6 @@ impl SafetyRemoveTreeArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "safety_remove_tree:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "safety_remove_tree:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct StoreReadOnlyNoticeArgs {
-    #[serde(rename = "tsEntries")]
-    pub(crate) ts_entries: Vec<StoreReadOnlyNoticeArgsTsEntriesItem>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum StoreReadOnlyNoticeArgsTsEntriesItemReason {
-    #[serde(rename = "newer")]
-    Newer,
-    #[serde(rename = "failed")]
-    Failed,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct StoreReadOnlyNoticeArgsTsEntriesItem {
-    #[serde(rename = "storeKey")]
-    pub(crate) store_key: String,
-    pub(crate) reason: StoreReadOnlyNoticeArgsTsEntriesItemReason,
-}
-
-impl StoreReadOnlyNoticeArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "store_read_only_notice:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "store_read_only_notice:bad-args".to_string())
     }
 }
 
@@ -2158,41 +1906,6 @@ impl SteamsvcNoteAuthTriggerArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlaunchPlayArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteamlaunchPlayArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlaunch_play:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_play:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlaunchEnrichArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteamlaunchEnrichArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlaunch_enrich:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_enrich:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SteambridgeHelperHostingArgs;
-
-impl SteambridgeHelperHostingArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct InfoAnticheatInfoArgs {
     #[serde(rename = "appNamespace")]
     #[serde(default)]
@@ -2203,30 +1916,6 @@ impl InfoAnticheatInfoArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "info_anticheat_info:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "info_anticheat_info:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct InfoAnticheatStatusArgs {
-    #[serde(rename = "latestFileHash")]
-    #[serde(default)]
-    pub(crate) latest_file_hash: Option<String>,
-}
-
-impl InfoAnticheatStatusArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "info_anticheat_status:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "info_anticheat_status:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct InfoAnticheatDownloadArgs {}
-
-impl InfoAnticheatDownloadArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "info_anticheat_download:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "info_anticheat_download:bad-args".to_string())
     }
 }
 
@@ -2259,18 +1948,6 @@ impl InfoWikiGetArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "info_wiki_get:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "info_wiki_get:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct WineReleasesInfoReadyArgs {
-    pub(crate) releases_info: Value,
-}
-
-impl WineReleasesInfoReadyArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let releases_info = serde_json::from_value(args.first().ok_or_else(|| "wine_releases_info_ready:bad-args".to_string())?.clone()).map_err(|_| "wine_releases_info_ready:bad-args".to_string())?;
-        Ok(Self { releases_info })
     }
 }
 
@@ -2486,78 +2163,6 @@ impl LaunchSpawnAsyncArgs {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LaunchTrackedKillAllArgs;
-
-impl LaunchTrackedKillAllArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LaunchGamesRunningArgs;
-
-impl LaunchGamesRunningArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LaunchGamesListArgs;
-
-impl LaunchGamesListArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchRunArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) runner: LaunchRunArgsRunner,
-    #[serde(rename = "launchArguments")]
-    #[serde(default)]
-    pub(crate) launch_arguments: Option<Value>,
-    #[serde(rename = "skipVersionCheck")]
-    #[serde(default)]
-    pub(crate) skip_version_check: Option<bool>,
-    #[serde(default)]
-    pub(crate) args: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchRunArgsRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-impl LaunchRunArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_run:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_run:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LaunchReadoptedAnnounceArgs;
-
-impl LaunchReadoptedAnnounceArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct LaunchWindowRaiseArgs {
     pub(crate) context: String,
@@ -2572,78 +2177,6 @@ impl LaunchWindowRaiseArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "launch_window_raise:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "launch_window_raise:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LegendaryRefreshInstalledArgs;
-
-impl LegendaryRefreshInstalledArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LegendaryGetInstallInfoArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    #[serde(rename = "installPlatform")]
-    pub(crate) install_platform: LegendaryGetInstallInfoArgsInstallPlatform,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LegendaryGetInstallInfoArgsInstallPlatform {
-    #[serde(rename = "Win32")]
-    Win32,
-    #[serde(rename = "Windows")]
-    Windows,
-    #[serde(rename = "Mac")]
-    Mac,
-}
-
-impl LegendaryGetInstallInfoArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "legendary_get_install_info:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "legendary_get_install_info:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LegendarySyncSavesArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) arg: LegendarySyncSavesArgsArg,
-    pub(crate) path: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LegendarySyncSavesArgsArg {
-    #[serde(rename = "--skip-upload")]
-    SkipUpload,
-    #[serde(rename = "--skip-download")]
-    SkipDownload,
-    #[serde(rename = "--force-upload")]
-    ForceUpload,
-    #[serde(rename = "--force-download")]
-    ForceDownload,
-    #[serde(rename = "--accept-path")]
-    AcceptPath,
-}
-
-impl LegendarySyncSavesArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "legendary_sync_saves:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "legendary_sync_saves:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LegendaryIsLoggedInArgs;
-
-impl LegendaryIsLoggedInArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 
@@ -2665,112 +2198,10 @@ impl GogLibrarySnapshotArgs {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogInstallInfoArgsOptions {
-    #[serde(default)]
-    pub(crate) branch: Option<String>,
-    #[serde(default)]
-    pub(crate) build: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct GogInstallInfoArgs {
-    pub(crate) app_name: String,
-    pub(crate) platform: Option<String>,
-    pub(crate) options: Option<GogInstallInfoArgsOptions>,
-}
-
-impl GogInstallInfoArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_install_info:bad-args".to_string())?.clone()).map_err(|_| "gog_install_info:bad-args".to_string())?;
-        let platform = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_install_info:bad-args".to_string())?;
-        let options = args.get(2).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_install_info:bad-args".to_string())?;
-        Ok(Self { app_name, platform, options })
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct GogRefreshInstalledArgs;
-
-impl GogRefreshInstalledArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogSyncSavesArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) arg: GogSyncSavesArgsArg,
-    #[serde(default)]
-    pub(crate) locations: Option<Vec<GogSyncSavesArgsLocationsItem>>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum GogSyncSavesArgsArg {
-    #[serde(rename = "--skip-upload")]
-    SkipUpload,
-    #[serde(rename = "--skip-download")]
-    SkipDownload,
-    #[serde(rename = "--force-download")]
-    ForceDownload,
-    #[serde(rename = "--force-upload")]
-    ForceUpload,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogSyncSavesArgsLocationsItem {
-    pub(crate) name: String,
-    pub(crate) location: String,
-}
-
-impl GogSyncSavesArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "gog_sync_saves:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "gog_sync_saves:bad-args".to_string())
-    }
-}
-
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct NileLibrarySnapshotArgs;
 
 impl NileLibrarySnapshotArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct NileInstallInfoArgs {
-    pub(crate) app_name: String,
-}
-
-impl NileInstallInfoArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_install_info:bad-args".to_string())?.clone()).map_err(|_| "nile_install_info:bad-args".to_string())?;
-        Ok(Self { app_name })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct NileInstallStateArgs {
-    pub(crate) app_name: String,
-    pub(crate) state: bool,
-}
-
-impl NileInstallStateArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_install_state:bad-args".to_string())?.clone()).map_err(|_| "nile_install_state:bad-args".to_string())?;
-        let state = serde_json::from_value(args.get(1).ok_or_else(|| "nile_install_state:bad-args".to_string())?.clone()).map_err(|_| "nile_install_state:bad-args".to_string())?;
-        Ok(Self { app_name, state })
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct NileRefreshInstalledArgs;
-
-impl NileRefreshInstalledArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
     }
@@ -2792,24 +2223,6 @@ impl DownloadsEnqueueArgs {
 pub(crate) struct DownloadsInfoArgs;
 
 impl DownloadsInfoArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct DownloadsIsRunningArgs;
-
-impl DownloadsIsRunningArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct DownloadsMarkQuittingArgs;
-
-impl DownloadsMarkQuittingArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
     }
