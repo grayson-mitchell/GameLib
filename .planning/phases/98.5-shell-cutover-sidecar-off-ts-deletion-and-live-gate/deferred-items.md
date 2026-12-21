@@ -18,3 +18,12 @@
 
 - Load-sensitive, pass alone: `gamelib-depot --test fetch` `a_long_outage_after_fetching_began_demotes_no_host` / `errors_before_any_success_still_demote_a_dead_host_after_a_late_start`; jest `bridge/__tests__/helperIntegration.test.ts` REPORT_VERSION case. No 98.5 plan touches either subject.
 - A cargo target directory shared between worktrees keeps binaries with `CARGO_MANIFEST_DIR` of removed worktrees (seen as `gamelib-i18n` NotFound failures). `cargo clean` fixes it.
+
+## From 98.5-09
+
+- **Load-sensitive Rust test.** `gamelib-steambridge --test golden_launch_flow`
+  `a_deadline_that_fires_between_steps_ends_the_launch_and_a_tampered_recording_of_it_fails` failed once in a full
+  workspace run with jest running beside it, then passed 15 of 15 alone. Not touched by 98.5-09.
+- **Fixtures orphaned before this plan.** `src/backend/__tests__/test_data/custom_titlebar.css`,
+  `.../test_data/github-api-heroic-test-data.json`, `storeManagers/steam/__tests__/fixtures/poolTestWorkerNative.js`
+  and `storeManagers/steam/bridge/__tests__/fixtures/steamworksNetContextVersions.json` have no reader. Left in place.
