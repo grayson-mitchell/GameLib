@@ -126,7 +126,8 @@ import * as ts from 'typescript'
 // 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
-const BACKEND_FILES_FLOOR = 261
+// 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
+const BACKEND_FILES_FLOOR = 252
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const
@@ -235,7 +236,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.3: `markBridgeFailedThisSession` is called by `bridgeInstallDriver.ts`, 98.3
     // 98.3-13 (2026-12-21): `bridgeInstallDriver.ts` is deleted. The shim survives, called by
     // `gameSessionState.markBridgeFailedThisSession`, which has no production caller now (dead TS; 98.3-16 re-dates or deletes).
-    deletedBy: 98.3
+    // 98.3-16 (2026-12-21): 98.3 -> 98.5. `markBridgeFailedThisSession` (`gameSessionState.ts`, tests only) is the one caller, and its
+    // wire `steamlib_bridge_failed` is the shell's own; both go with the sidecar's TypeScript (98.5, see deferred-items.md).
+    deletedBy: 98.5
   },
   // 89-19 (D-03 group 3, D-24, D-31): the update-state cache is the owner's. `detectSteamUpdates` keeps the ACF read, the
   // one batched PICS call and the Steam-process probe, asks the owner which apps the call must name
@@ -751,7 +754,8 @@ describe('steamLibShimSchedule', () => {
       // 97.3-16: 97 -> 98, `bridgeInstallDriver.ts` is the last caller.
       // 98-03 (2026-12-18): 98 -> 98.3, `bridgeInstallDriver.ts` (98.3) is the last caller.
       // 98.3-13 (2026-12-21): the `steamlibInstallClear` and `steamlibUninstallObserve` rows are deleted with their file.
-      steamlibBridgeFailed: 98.3
+      // 98.3-16: 98.3 -> 98.5, the dead `markBridgeFailedThisSession` caller goes with the sidecar's TypeScript.
+      steamlibBridgeFailed: 98.5
     })
   })
 
@@ -784,7 +788,8 @@ describe('steamLibShimSchedule', () => {
       // 96.4-04: 96.4 -> 97, the launch head's session state is the last caller.
       // 97.3-16: 97 -> 98, `bridgeInstallDriver.ts` is the last caller.
       // 98-03 (2026-12-18): 98 -> 98.3, `bridgeInstallDriver.ts` is deleted by 98.3.
-      steamlibBridgeFailed: 98.3
+      // 98.3-16: 98.3 -> 98.5, see the schedule row.
+      steamlibBridgeFailed: 98.5
     }
     for (const [name, deletedBy] of Object.entries(expected)) {
       const row = SCHEDULE.find((r) => r.name === name)

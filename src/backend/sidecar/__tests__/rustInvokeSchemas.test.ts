@@ -11,7 +11,6 @@ import { defined } from 'backend/testUtils/indexed'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import { TRAY_ICON_VARIANTS } from 'common/trayIconVariant'
 import {
-  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_CONNECTIVITY_RECHECK,
   RUST_CONNECTIVITY_STATUS,
   RUST_HUMBLE_ACTION_CLOSE,
@@ -218,7 +217,9 @@ describe('rustInvokeArgs', () => {
     // 98.3-07 (2026-12-21): 182 -> 181, downloads_run_settled retired with the hand-off. Measured 181.
     // 98.3-12 (2026-12-21): 181 -> 180, app_uninstall retired (the 32-bit recovery is the shell's). Measured 180.
     // 98.3-15 (2026-12-21): 180 -> 117, the sixty-three wires 98.3's cutovers orphaned retired. Measured 117.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(117)
+    // 98.3-16 (2026-12-21): 117 -> 116, engine_bottle_remove_bridge retired with its last TypeScript sender. Measured 116.
+    // 98.3-16 (2026-12-21): 116 -> 110, the six `steampoll_acf_*` wires retired. Measured 110.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(110)
   })
 
   it('keeps the tray wire fixture as one {variant} object per tray variant', () => {
@@ -676,17 +677,7 @@ describe('rustInvokeArgs', () => {
     })
   })
 
-  // 95.1-14: the bridge bottle removal takes the one request object, opaque here and decoded strictly by the engine
-  // (which has no bottle-name or path member). The tuple is arity-checked, nothing more.
-  it('engine_bottle_remove_bridge takes exactly one request object', () => {
-    const schema = rustInvokeArgs[RUST_ENGINE_BOTTLE_REMOVE_BRIDGE]
-    expect(
-      schema.safeParse([{ appId: '620', knownInstalls: [] }]).success
-    ).toBe(true)
-    expect(schema.safeParse([]).success).toBe(false)
-    expect(schema.safeParse([{ appId: '620' }, {}]).success).toBe(false)
-  })
-
+  // 98.3-16: `engine_bottle_remove_bridge` is retired with its last TypeScript sender (`bridgeBottleLifecycle.ts`).
   // 98-13: the `engine_set_online`, `steambridge_dialog_displayed` and `store_embed_*` schemas and their cases left with the channels.
   // 98-09: the sidecar connectivity mirror's boot seed takes no argument at all.
   it('connectivity_recheck takes two words of 1 to 128 bytes', () => {

@@ -120,7 +120,8 @@ import * as ts from 'typescript'
 // 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
-const BACKEND_FILES_FLOOR = 261
+// 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
+const BACKEND_FILES_FLOOR = 252
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const

@@ -1,4 +1,4 @@
-//! Handlers for the 29 `steampoll_*` rustInvoke channels (Phase 80 plan 18, Phase 81 plan 02). Each validates through
+//! Handlers for the 23 `steampoll_*` rustInvoke channels (Phase 80 plan 18, Phase 81 plan 02). Each validates through
 //! its generated Args struct then calls the Tauri-free `gamelib-steampoll` dispatch on the calling
 //! worker thread (the four async ops block on the crate's own runtime and answer `wrong-thread` if
 //! called from inside one). Nothing here formats an argument, path or title into a log line (T-28-04).
@@ -11,39 +11,9 @@ use gamelib_steampoll::host::{Notification, NotifyText, PollHost, StateSink};
 use gamelib_steampoll::profile::SidecarProfile;
 use std::path::{Path, PathBuf};
 
-pub(crate) fn rpc_steampoll_acf_enumerate_copies(args: &[Value]) -> Result<Value, String> {
-    SteampollAcfEnumerateCopiesArgs::from_args(args)?;
-    gamelib_steampoll::dispatch("steampoll_acf_enumerate_copies", args)
-}
-
-pub(crate) fn rpc_steampoll_acf_find_other_manifests(args: &[Value]) -> Result<Value, String> {
-    SteampollAcfFindOtherManifestsArgs::from_args(args)?;
-    gamelib_steampoll::dispatch("steampoll_acf_find_other_manifests", args)
-}
-
-pub(crate) fn rpc_steampoll_acf_read_state(args: &[Value]) -> Result<Value, String> {
-    SteampollAcfReadStateArgs::from_args(args)?;
-    gamelib_steampoll::dispatch("steampoll_acf_read_state", args)
-}
-
 pub(crate) fn rpc_steampoll_acf_read_update(args: &[Value]) -> Result<Value, String> {
     SteampollAcfReadUpdateArgs::from_args(args)?;
     gamelib_steampoll::dispatch("steampoll_acf_read_update", args)
-}
-
-pub(crate) fn rpc_steampoll_acf_read_update_from_dir(args: &[Value]) -> Result<Value, String> {
-    SteampollAcfReadUpdateFromDirArgs::from_args(args)?;
-    gamelib_steampoll::dispatch("steampoll_acf_read_update_from_dir", args)
-}
-
-pub(crate) fn rpc_steampoll_acf_remove_copy(args: &[Value]) -> Result<Value, String> {
-    SteampollAcfRemoveCopyArgs::from_args(args)?;
-    gamelib_steampoll::dispatch("steampoll_acf_remove_copy", args)
-}
-
-pub(crate) fn rpc_steampoll_acf_scan_downloading(args: &[Value]) -> Result<Value, String> {
-    SteampollAcfScanDownloadingArgs::from_args(args)?;
-    gamelib_steampoll::dispatch("steampoll_acf_scan_downloading", args)
 }
 
 pub(crate) fn rpc_steampoll_adoption_read(args: &[Value]) -> Result<Value, String> {

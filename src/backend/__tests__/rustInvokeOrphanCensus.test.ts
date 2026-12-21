@@ -203,7 +203,9 @@ describe('rustInvoke orphan census (98-13)', () => {
     // 98.3-12 (2026-12-21): 181 -> 180, app_uninstall retired; the census reads 181.
     // 98.3-15 (2026-12-21): 181 -> 161, the twenty hand-off, install and update wires owned by 98.3 since Phase 98 retired; the census reads 161.
     // 98.3-15 (2026-12-21): 161 -> 118, the forty-three wires 98.3's cutovers orphaned retired; no entry names 98.3 now. The census reads 118.
-    expect(channels.length).toBeGreaterThan(117)
+    // 98.3-16 (2026-12-21): 118 -> 117, engine_bottle_remove_bridge retired with bridgeBottleLifecycle.ts; the census reads 117.
+    // 98.3-16 (2026-12-21): 117 -> 111, the six `steampoll_acf_*` wires `library/acfState.ts` alone sent are retired; the census reads 111.
+    expect(channels.length).toBeGreaterThan(110)
     expect(sources.length).toBeGreaterThan(500)
   })
 

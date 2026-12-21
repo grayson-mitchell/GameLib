@@ -100,17 +100,7 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamfilesScanAcfs => rpc_steamfiles_scan_acfs(args),
         RustInvokeChannel::SteamfilesShortcutsApply => rpc_steamfiles_shortcuts_apply(args),
         RustInvokeChannel::SteamfilesShortcutsRead => rpc_steamfiles_shortcuts_read(args),
-        RustInvokeChannel::SteampollAcfEnumerateCopies => rpc_steampoll_acf_enumerate_copies(args),
-        RustInvokeChannel::SteampollAcfFindOtherManifests => {
-            rpc_steampoll_acf_find_other_manifests(args)
-        }
-        RustInvokeChannel::SteampollAcfReadState => rpc_steampoll_acf_read_state(args),
         RustInvokeChannel::SteampollAcfReadUpdate => rpc_steampoll_acf_read_update(args),
-        RustInvokeChannel::SteampollAcfReadUpdateFromDir => {
-            rpc_steampoll_acf_read_update_from_dir(args)
-        }
-        RustInvokeChannel::SteampollAcfRemoveCopy => rpc_steampoll_acf_remove_copy(args),
-        RustInvokeChannel::SteampollAcfScanDownloading => rpc_steampoll_acf_scan_downloading(args),
         RustInvokeChannel::SteampollAdoptionRead => rpc_steampoll_adoption_read(args),
         RustInvokeChannel::SteampollAdoptionUnwatch => rpc_steampoll_adoption_unwatch(args),
         RustInvokeChannel::SteampollAdoptionWatch => rpc_steampoll_adoption_watch(args),
@@ -153,9 +143,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::ConnectivityStatus => connectivity_native::rpc_connectivity_status(args),
         RustInvokeChannel::ConnectivityRecheck => {
             connectivity_native::rpc_connectivity_recheck(args)
-        }
-        RustInvokeChannel::EngineBottleRemoveBridge => {
-            engine_dispatch::rpc_bottle_remove_bridge(args)
         }
         RustInvokeChannel::EngineCxResolveBinDir => engine_dispatch::rpc_cx_resolve_bin_dir(args),
         RustInvokeChannel::LaunchRun => launch_dispatch::rpc_launch_run(args),

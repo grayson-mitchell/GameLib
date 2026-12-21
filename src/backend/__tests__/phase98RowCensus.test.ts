@@ -67,7 +67,8 @@ describe('phase 98 row census (98-13, SC3)', () => {
     // 98.3-12 (2026-12-21): 179 -> 176, the TS 32-bit recovery is deleted with its tests; measured 176.
     // 98.3-13 (2026-12-21): 176 -> 136, the TS bridge install route's rows left the four schedules with their code; measured 136.
     // 98.3-14 (2026-12-21): 136 -> 124, the lease half of the session shim and the two Steam sign-in listeners left the services schedule with their code; measured 124.
-    expect(total).toBeGreaterThanOrEqual(124)
+    // 98.3-16 (2026-12-21): 124 -> 123, the `removeBridgeBottle` row left the engine schedule with `enginewine/bottles.ts`; measured 123.
+    expect(total).toBeGreaterThanOrEqual(123)
     for (const f of Object.keys(PHASE_98_FIXTURES)) {
       expect({
         f,

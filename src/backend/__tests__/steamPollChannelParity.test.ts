@@ -40,7 +40,19 @@ const IN_PROCESS_ONLY_OPS: Readonly<Record<string, string>> = {
   steampoll_next_notice_seq:
     '98.2-11: the bridge uninstall was its only TypeScript sender; `steambridge_dispatch.rs` calls the op in process',
   steampoll_mac_arch_verdict:
-    '98.3-15: the TS 32-bit recovery was its only sender; `steam_reconcile.rs` calls the Mach-O verdict in process'
+    '98.3-15: the TS 32-bit recovery was its only sender; `steam_reconcile.rs` calls the Mach-O verdict in process',
+  steampoll_acf_enumerate_copies:
+    '98.3-16: `library/acfState.ts` was its only sender; the bridge remove-all op and the uninstall crates call it in process',
+  steampoll_acf_find_other_manifests:
+    '98.3-16: `library/acfState.ts` was its only sender; the uninstall crates call it in process',
+  steampoll_acf_read_state:
+    '98.3-16: `library/acfState.ts` was its only sender; `bridge_orchestrator.rs` and the crates read it in process',
+  steampoll_acf_remove_copy:
+    '98.3-16: `library/acfState.ts` was its only sender; the uninstall and remove-all crates call it in process',
+  steampoll_acf_read_update_from_dir:
+    '98.3-16: `library/acfUpdateState.ts` `readAcfUpdateFieldsFromDir` was its only sender and its only caller was deleted with `acfState.ts`; the crate keeps the op',
+  steampoll_acf_scan_downloading:
+    '98.3-16: `library/acfState.ts` was its only sender; the crates call it in process'
 }
 const WIRE_OPS = OPS.filter((op) => !(op in IN_PROCESS_ONLY_OPS))
 

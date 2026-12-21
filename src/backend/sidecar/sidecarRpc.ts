@@ -50,7 +50,6 @@ import {
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_DIALOG_MESSAGE,
   RUST_INVOKE_CHANNELS,
-  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_PLAY,
   UNPORTED_CHANNEL_MARKER,
@@ -350,9 +349,7 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * `steambridge` shutdown registrant (95-18), and the ceiling only ends a lost reply. A TS timeout under 60 s used to
  * narrow to "no exe" and fail Play for a title that would have resolved.
  *
- * Phase 95.1 (95.1-14) adds `engine_bottle_remove_bridge`: a Steam game's per-game bridge bottle removal stops the
- * wineserver, runs the capped `cxbottle --delete` and then deletes the bottle tree, which can be gigabytes. Rust bounds each
- * step; the ceiling only ends a lost reply.
+ * (98.3-16: `engine_bottle_remove_bridge` is retired; the removal runs in Rust's `steambridge_uninstall`.)
  *
  * 95.3-07 adds `steambridge_uninstall`: the uninstall runs the per-game removal, which stops the wineserver, runs the capped
  * `cxbottle --delete` and deletes the tree, which can be gigabytes. Rust bounds each step; the ceiling only ends a lost reply.
@@ -368,10 +365,7 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * only ends a lost reply. (`_provision_cancel` and `steambridge_bottle_discard` stay on the default ceiling: one marks a flag
  * and asks the engine to end its create, the other runs one capped removal.)
  */
-const LONG_RUST_CHANNELS: readonly string[] = [
-  RUST_STEAMLAUNCH_ENRICH,
-  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE
-]
+const LONG_RUST_CHANNELS: readonly string[] = [RUST_STEAMLAUNCH_ENRICH]
 
 /** The ceiling for a [`LONG_RUST_CHANNELS`] channel. */
 const RUST_LONG_INVOKE_TIMEOUT_MS = 10 * 60_000

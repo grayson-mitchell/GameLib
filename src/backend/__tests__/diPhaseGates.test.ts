@@ -175,7 +175,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.3-12 (2026-12-21): 208 -> 201, the TS 32-bit recovery is deleted with its tests; measured 201.
     // 98.3-13 (2026-12-21): 201 -> 189, the TS bridge install route is deleted with its tests; measured 189.
     // 98.3-14 (2026-12-21): 189 -> 184, the session shim's lease side is deleted; measured 184.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 184)
+    // 98.3-16 (2026-12-21): 184 -> 177, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 177.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 177)
   })
 
   const FORBIDDEN = [
@@ -503,7 +504,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.3-12 (2026-12-21): 208 -> 201, the TS 32-bit recovery is deleted with its tests; measured 201.
     // 98.3-13 (2026-12-21): 201 -> 189, the TS bridge install route is deleted with its tests; measured 189.
     // 98.3-14 (2026-12-21): 189 -> 184, the session shim's lease side is deleted; measured 184.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 184)
+    // 98.3-16 (2026-12-21): 184 -> 177, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 177.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 177)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -794,7 +796,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/sidecar/storeWriteHandlers.ts',
     'src/backend/store/storeEmbedSeam.ts',
     'src/backend/storeManagers/steam/bridge/allowlist.ts',
-    'src/backend/storeManagers/steam/bridge/bridgeRoute.ts',
     'src/backend/storeManagers/steam/bridgeBottle.ts',
     'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
     'src/backend/storeManagers/steam/library/uninstallPolling.ts',
@@ -884,7 +885,8 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // Phase 92.3 Plan 15 deleted sidecar/runnerAuthFlowRegistration.ts and took its entry out of the list: 27 -> 26.
     // Phase 92.3 Plan 20 (2026-12-17) took `storeManagers/nile/user.ts` out of the list (deleted in 92.3-18): 26 -> 25.
     // 98.3-12 (2026-12-21): 25 -> 24, the TS 32-bit recovery is deleted with its tests; measured 24.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 24)
+    // 98.3-16 (2026-12-21): 24 -> 23, bridge/bridgeRoute.ts is deleted (no production importer); measured 23.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 23)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

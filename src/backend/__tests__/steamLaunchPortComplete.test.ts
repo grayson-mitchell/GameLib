@@ -400,7 +400,8 @@ const SELF = join(__dirname, 'steamLaunchPortComplete.test.ts')
  * at 90.2-25 (2026-12-05) and rounded well down. Never lower.
  */
 // 98.3-14 (2026-12-21): 2000 -> 1998, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 1998.
-const SCANNED_FILES_FLOOR = 1998
+// 98.3-16 (2026-12-21): 1998 -> 1982, the five dead bridge and ACF files and six of their tests are deleted; measured 1982.
+const SCANNED_FILES_FLOOR = 1982
 
 /** Throws unless the deletion list names at least one source, each with a path (an empty list proves nothing). */
 function assertDeletionList(list: readonly Deleted[]): void {
@@ -1207,7 +1208,8 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
 // 98.3-12 (2026-12-21): 150 -> 148, the TS 32-bit recovery is deleted with its tests; measured 148.
 // 98.3-13 (2026-12-21): 148 -> 108, the TS bridge install route's rows left the four schedules with their code; measured 108.
 // 98.3-14 (2026-12-21): 108 -> 96, the lease half of the session shim left the services schedule (the acquire shim, `acquireAuthenticated`, `dropLeases`, the lease client and the relocated type rows) and the two listener rows left it with their code; measured 96.
-const PHASE_97_ROWS_FLOOR = 96
+// 98.3-16 (2026-12-21): 96 -> 95, the `removeBridgeBottle` row left the engine schedule with `enginewine/bottles.ts`; measured 95.
+const PHASE_97_ROWS_FLOOR = 95
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

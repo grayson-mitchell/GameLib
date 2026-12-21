@@ -4,18 +4,12 @@
  */
 import type { SteamLibrariesDeps } from 'backend/utils'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import {
-  RUST_STEAMPOLL_ACF_READ_UPDATE,
-  RUST_STEAMPOLL_ACF_READ_UPDATE_FROM_DIR
-} from 'common/types/sidecarTransport'
+import { RUST_STEAMPOLL_ACF_READ_UPDATE } from 'common/types/sidecarTransport'
 import { invokeSteamPoll, pollRootsFor } from '../pollRust/rustSteamPoll'
 import type { AcfUpdateFields as RustAcfUpdateFields } from '../pollRust/steamPollTypes'
 import { NUMERIC_APP_ID } from '../gameConstants'
 import type { BottleSettingsDeps } from '../bottle'
 import type { AcfSource } from './installRoot'
-
-/** StateFlags bit 4: "fully installed". */
-export const STATE_FLAG_FULLY_INSTALLED = 0x4
 
 export interface AcfUpdateFields {
   steamappsDir: string
@@ -59,25 +53,6 @@ function fromRust(f: RustAcfUpdateFields | null): AcfUpdateFields | null {
     ...rest,
     ...(targetBuildId === null ? {} : { targetBuildId }),
     ...(betaKey ? { betaKey } : {})
-  }
-}
-
-/** Reads one steamapps dir's manifest for `appId`; null when absent or corrupt. */
-export async function readAcfUpdateFieldsFromDir(
-  rust: RustInvokeDeps,
-  steamappsDir: string,
-  appId: string
-): Promise<AcfUpdateFields | null> {
-  if (!NUMERIC_APP_ID.test(appId)) return null
-  try {
-    return fromRust(
-      (await invokeSteamPoll(rust, RUST_STEAMPOLL_ACF_READ_UPDATE_FROM_DIR, {
-        steamappsDir,
-        appId
-      })) as RustAcfUpdateFields | null
-    )
-  } catch {
-    return null
   }
 }
 

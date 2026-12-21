@@ -555,11 +555,8 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     rows: ['nativeInstallsInFlight']
   },
   // Non-state helpers kept for Phase 90's Steam services. None holds a module-level collection.
-  [`${LIB}/acfState.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      'reads ACF state and enumerates or removes install copies for the Phase 90 install and uninstall services; no library state'
-  },
+  // Deleted in 98.3-16: `acfState.ts` (ACF reads and copy removal) had no production importer; Rust's steampoll owns both.
+  [`${LIB}/acfState.ts`]: { disposition: 'deleted' },
   [`${LIB}/index.ts`]: {
     disposition: 'phase90-helper',
     reason:

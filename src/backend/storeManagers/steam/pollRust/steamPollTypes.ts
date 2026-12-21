@@ -37,33 +37,11 @@ export const STEAMPOLL_OPS = [
   'steampoll_uninstall_stop'
 ] as const
 
-type AcfSource = 'native' | 'bottle' | 'bridge'
-
 export interface PollRoots {
   steamRoot: string
   bottleSteamappsRoot?: string | null
   bridgeSteamappsRoot?: string | null
 }
-
-/** `steampoll_acf_read_state` result, tagged by `state`. */
-export type AcfState =
-  | { state: 'absent' }
-  | { state: 'unknown' }
-  | {
-      state: 'downloading'
-      stateFlags: number | null
-      bytesDownloaded: number
-      bytesToDownload: number
-      bytesStaged: number
-      bytesToStage: number
-    }
-  | {
-      state: 'installed'
-      stateFlags: number
-      installPath: string
-      sizeOnDisk: string
-      buildid: string | null
-    }
 
 /** `steampoll_acf_read_update` result (null when no manifest yields fields). */
 export interface AcfUpdateFields {
@@ -76,23 +54,6 @@ export interface AcfUpdateFields {
   scheduledAutoUpdate: number
   betaKey: string | null
 }
-
-/** `steampoll_acf_remove_copy` result, tagged by `status`. */
-export type RemoveCopyResult =
-  | {
-      status: 'removed'
-      source: AcfSource
-      manifestOnly: boolean
-      bridgeBottle: string | null
-    }
-  | { status: 'absent'; source: AcfSource }
-  | {
-      status: 'refused'
-      source: AcfSource
-      // Rust sends it on every refusal; true means a delete errored, so files may already be gone.
-      deleteFailed: boolean
-      [field: string]: unknown
-    }
 
 /** `steampoll_status` result. */
 export interface PollStatus {

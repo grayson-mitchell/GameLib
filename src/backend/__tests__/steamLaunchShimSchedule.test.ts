@@ -158,7 +158,8 @@ const BRIDGE_AND_BOTTLE_MODULES = [
 // 98.2-20 (2026-12-20): 7 -> 6, `bridge/bridgeScan.ts` is deleted with its last caller, moveNative.ts; measured 6.
 // 98.3-03 (2026-12-21): 6 -> 5, `bridge/bridgeInstallForm.ts` is deleted; measured 5.
 // 98.3-10 (2026-12-21): 5 -> 4, `bridge/bridgeStopProbe.ts` is deleted; measured 4.
-const BRIDGE_FILES_FLOOR = 4
+// 98.3-16 (2026-12-21): 4 -> 2, `bridge/bridgeVerdict.ts` and `bridge/bridgeRoute.ts` are deleted (no production importer); measured 2.
+const BRIDGE_FILES_FLOOR = 2
 
 /**
  * The steamlaunch shims (90.2-23, D-23): one per op, each a row with its channel and why. A shim no file calls yet

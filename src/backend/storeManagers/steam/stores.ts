@@ -179,7 +179,7 @@ export interface SteamMetadataCacheEntry {
  * at scan time) that lets a later shim release
  * auto-clear a stale `'miss'` verdict (`is_scan_verdict_now_covered`) — no
  * manual "retry" affordance is built for this case (D-51-07). */
-export interface SteamBridgeScanVerdict {
+interface SteamBridgeScanVerdict {
   status: 'clean' | 'miss'
   arch: 'x86' | 'x64'
   /** Every imported symbol/version 51-02's scan could not satisfy, in the
@@ -222,7 +222,7 @@ export interface SteamBridgeScanVerdict {
  * readBridgeVerdict reads). Every field is independently optional and
  * independently absent-means-undecided; they are never coerced into one
  * another (e.g. an absent `userRoute` never falls back to `scan.status`). */
-export interface SteamBridgeVerdict {
+interface SteamBridgeVerdict {
   /** The most recent import-scan result, or absent when never scanned (or
    * cleared by `is_scan_verdict_now_covered`'s auto-clear). */
   scan?: SteamBridgeScanVerdict

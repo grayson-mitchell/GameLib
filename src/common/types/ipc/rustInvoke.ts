@@ -24,13 +24,7 @@ import {
   RUST_MAIN_WINDOW_HIDE,
   RUST_STEAM_WINDOW_RAISE,
   RUST_NOTIFICATION_SHOW,
-  RUST_STEAMPOLL_ACF_ENUMERATE_COPIES,
-  RUST_STEAMPOLL_ACF_FIND_OTHER_MANIFESTS,
-  RUST_STEAMPOLL_ACF_READ_STATE,
   RUST_STEAMPOLL_ACF_READ_UPDATE,
-  RUST_STEAMPOLL_ACF_READ_UPDATE_FROM_DIR,
-  RUST_STEAMPOLL_ACF_REMOVE_COPY,
-  RUST_STEAMPOLL_ACF_SCAN_DOWNLOADING,
   RUST_STEAMPOLL_ADOPTION_READ,
   RUST_STEAMPOLL_ADOPTION_UNWATCH,
   RUST_STEAMPOLL_ADOPTION_WATCH,
@@ -65,7 +59,6 @@ import {
   RUST_INFO_WIKI_GET,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
-  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
@@ -209,9 +202,6 @@ const adoptionWatchArgs = z
     installAppFallback: z.boolean().optional()
   })
   .strict()
-const pollRootsAppArg = z.tuple([
-  z.object({ roots: pollRoots, appId: z.string() }).strict()
-])
 const pollRootsAppSourceArg = z.tuple([
   z.object({ roots: pollRoots, appId: z.string(), source: pollSource }).strict()
 ])
@@ -471,23 +461,7 @@ export const rustInvokeArgs = {
   [RUST_STEAMFILES_SHORTCUTS_APPLY]: applyArg,
   [RUST_STEAMFILES_SHORTCUTS_READ]: pathArg,
   // ---- Steam install/uninstall/running polling (Phase 80)
-  [RUST_STEAMPOLL_ACF_ENUMERATE_COPIES]: pollRootsAppArg,
-  [RUST_STEAMPOLL_ACF_FIND_OTHER_MANIFESTS]: z.tuple([
-    z
-      .object({
-        steamappsDir: z.string(),
-        installdir: z.string(),
-        appId: z.string()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMPOLL_ACF_READ_STATE]: pollRootsAppSourceArg,
   [RUST_STEAMPOLL_ACF_READ_UPDATE]: pollRootsAppSourceArg,
-  [RUST_STEAMPOLL_ACF_READ_UPDATE_FROM_DIR]: pollDirAppArg,
-  [RUST_STEAMPOLL_ACF_REMOVE_COPY]: pollRootsAppSourceArg,
-  [RUST_STEAMPOLL_ACF_SCAN_DOWNLOADING]: z.tuple([
-    z.object({ roots: pollRoots }).strict()
-  ]),
   [RUST_STEAMPOLL_ADOPTION_READ]: z.tuple([adoptionWatchArgs]),
   [RUST_STEAMPOLL_ADOPTION_UNWATCH]: pollAppArg,
   [RUST_STEAMPOLL_ADOPTION_WATCH]: z.tuple([adoptionWatchArgs]),
@@ -683,7 +657,6 @@ export const rustInvokeArgs = {
   // Phase 87 (SVC-02, 87-42): the bottle, ledger and selection ops. Each takes one object, opaque here and decoded
   // strictly by the crate (every request struct denies unknown fields; the paths, names and keys it is handed are
   // checked there, T-87-82).
-  [RUST_ENGINE_BOTTLE_REMOVE_BRIDGE]: engineOpRequest,
   // Phase 87 (87-54, D-03): the Steam bridge's engine decisions. One object each, decoded strictly by the crate; the
   // stored override, the monitor's phase and the wine-binary hints are values TypeScript gathered, never callbacks.
   [RUST_ENGINE_CX_RESOLVE_BIN_DIR]: engineOpRequest,

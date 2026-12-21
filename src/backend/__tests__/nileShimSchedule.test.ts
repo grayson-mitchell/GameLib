@@ -94,7 +94,8 @@ import { dirname, join } from 'path'
 // 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
-const BACKEND_FILES_FLOOR = 261
+// 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
+const BACKEND_FILES_FLOOR = 252
 // 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
 // 2 -> 1 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` is deleted; measured 1.
 const NILERUST_FILES_FLOOR = 1
@@ -198,7 +199,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     'nileInstallInfo',
     'RUST_NILE_INSTALL_INFO',
     [ROUTER_LIBRARY_FILE],
-    98.3
+    // 98.3-16 (2026-12-21): 98.3 -> 98.5. `NileRouterLibrary.getInstallInfo` still calls it, reached from the sidecar's
+    // install-info handler; the router library goes with the sidecar (98.5).
+    98.5
   ),
   routerShim(
     'nileInstallState',
@@ -510,7 +513,8 @@ describe('nileShimSchedule', () => {
     // 98.2-20 (2026-12-20): `nileMoveInstall` left with its shim (the move is Rust).
     // 98.2-22 (2026-12-20): `nileListUpdates` left with its shim, so no row is dated 98.2.
     expect(byPhase(98.2)).toEqual([])
-    expect(byPhase(98.3)).toEqual(['nileInstallInfo'])
+    // 98.3-16: `nileInstallInfo` re-dated 98.5 (its caller is the router library); no row is dated 98.3.
+    expect(byPhase(98.3)).toEqual([])
     expect(byPhase(98.4)).toEqual([
       'NileRouterGame',
       'NileRouterLibrary',
@@ -520,6 +524,7 @@ describe('nileShimSchedule', () => {
     expect(byPhase(98.5)).toEqual([
       'NileLibraryMirror',
       'hydrateNileLibraryMirror',
+      'nileInstallInfo',
       'nileLibrarySnapshot',
       'registerNileLibraryChangedListener'
     ])

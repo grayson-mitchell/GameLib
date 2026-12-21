@@ -640,7 +640,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.3-07 (2026-12-21): 182 -> 181, the downloads_run_settled arm is retired with the hand-off. Measured 181.
     // 98.3-12 (2026-12-21): 181 -> 180, the app_uninstall arm retired. Measured 180.
     // 98.3-15 (2026-12-21): 180 -> 117, the sixty-three wires 98.3's cutovers orphaned retired. Measured 117.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(117)
+    // 98.3-16 (2026-12-21): 117 -> 116, the engine_bottle_remove_bridge arm retired (its last TypeScript sender is deleted). Measured 116.
+    // 98.3-16 (2026-12-21): 116 -> 110, the five `steampoll_acf_*` arms `library/acfState.ts` alone sent and `steampoll_acf_read_update_from_dir` are retired. Measured 110.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(110)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1041,7 +1043,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // bottle name among them, answers the bad-args word) and pins the engine's bridge prefix to `bridge_facts`;
       // `gamelib-engine`'s `golden_bridge_bottle_remove` replays the 26 recorded removals. NOT ATTEMPTED here: a live
       // rustInvoke round trip (no TS caller until 95.1-15).
-      'engine_bottle_remove_bridge',
       // Phase 88 plan 12: the download manager's install-time remote fixes fetch (`launchrust/knownFixes.ts` shim).
       // PROVEN: `knownfix_dispatch::tests` drives the arm's decode, not-ready and the crate's strict decode.
       'knownfix_fetch_remote',

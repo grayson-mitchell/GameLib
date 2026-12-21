@@ -1,7 +1,7 @@
 /**
- * Phase 80/82: the shape of a Steam manifest's untrusted `installdir`, shared by the copy-removal
- * pre-check (library/acfState.ts). Pure; no state, timers or handles. `rawInstalldirFromInstallPath` went in 96.3-17 with
- * its one caller, the bottle-direct uninstall TS (Rust's `uninstall_bottle_directly` replaced it).
+ * Phase 80/82: the untrusted-`installdir` sanitiser. Pure; no state, timers or handles. `rawInstalldirFromInstallPath` went in
+ * 96.3-17 with its one caller, the bottle-direct uninstall TS (Rust's `uninstall_bottle_directly` replaced it); the `installdirShape`
+ * classifier went in 98.3-16 with its one caller, `library/acfState.ts` (the copy-removal pre-check, Rust's now).
  *
  * 90.1-23 (87 D-24): `sanitizeInstalldir`, `fallbackInstalldirFor` and `UnsafeInstalldirError` below are the sync pure
  * TS twin of `gamelib-steaminstall::location::sanitize_installdir` (and `fallback_installdir_for`), relocated verbatim
@@ -12,37 +12,6 @@
  */
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { logWarning, LogPrefix } from 'backend/logger'
-
-/**
- * 80-REVIEW C/EXTRA-01: the shape of an untrusted manifest `installdir`, mirroring
- * `installdir_shape` in gamelib-steampoll's acf_copies.rs. Only a `single` plain folder name
- * may be deleted as `common/<installdir>`; a `nested` one (`Studio/GameB`) names a parent
- * other apps may share. A backslash, `:` and NUL are refused on every OS so one manifest means one
- * thing everywhere; so are an absolute path and any `.` or `..` segment (stricter than Rust,
- * which drops a non-leading `.`). Empty segments from repeated or trailing `/` are ignored,
- * as Rust's `Path::components` does.
- *
- * Exported for unit testing.
- */
-export function installdirShape(
-  installdir: string
-):
-  | { kind: 'single'; segment: string }
-  | { kind: 'nested' }
-  | { kind: 'escaping' } {
-  if (/[\\:\0]/.test(installdir) || installdir.startsWith('/')) {
-    return { kind: 'escaping' }
-  }
-  const segments = installdir.split('/').filter((s) => s !== '')
-  if (segments.length === 0 || segments.some((s) => s === '.' || s === '..')) {
-    return { kind: 'escaping' }
-  }
-  const [segment] = segments
-  if (segment === undefined) return { kind: 'escaping' }
-  return segments.length === 1
-    ? { kind: 'single', segment }
-    : { kind: 'nested' }
-}
 
 /** Safe fallback installdir prefix used when PICS returns nothing usable, or
  *  when it returns a hostile value (T-21-01). Never derived from unsanitized

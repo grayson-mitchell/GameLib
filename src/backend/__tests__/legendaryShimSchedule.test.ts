@@ -95,7 +95,8 @@ import { dirname, join } from 'path'
 // 98.3-12 (2026-12-21): 287 -> 279, the TS 32-bit recovery is deleted with its tests; measured 279.
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
-const BACKEND_FILES_FLOOR = 261
+// 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
+const BACKEND_FILES_FLOOR = 252
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
@@ -210,7 +211,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   libraryShim(
     'legendaryGetInstallInfo',
     'RUST_LEGENDARY_GET_INSTALL_INFO',
-    98.3
+    // 98.3-16 (2026-12-21): 98.3 -> 98.5. `LegendaryRouterLibrary.getInstallInfo` still calls it, reached from the sidecar's
+    // install-info handler; the router library goes with the sidecar (98.5).
+    98.5
   ),
   // 98.2-22 (2026-12-20): the `legendaryListUpdateable` row is deleted with its shim (the update check is Rust).
   // 98.2-16 (2026-12-20): the `legendaryRefresh` row is deleted with its shim (the refresh is Rust).
@@ -416,7 +419,7 @@ describe('legendaryShimSchedule', () => {
     ).toEqual([
       ['legendaryIsLoggedIn', 99],
       ['legendarySyncSaves', 98.2],
-      ['legendaryGetInstallInfo', 98.3],
+      ['legendaryGetInstallInfo', 98.5],
       ['legendaryRefreshInstalled', 98.4]
     ])
     // 93-22 (D-16): the progress listener row is deleted with its frame.
