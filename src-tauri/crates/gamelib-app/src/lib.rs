@@ -20,6 +20,7 @@
 //! - [`mac32`]: the 32-bit macOS recovery offer over ports (98.3-11); the shell adapts it in `mac32_offers.rs`.
 //! - [`oauth_capture`]: the sign-in capture's validation, redirect matcher, user agents and port-driven poll run (98.4-04); the
 //!   shell adapts it in 98.4-10.
+//! - [`app_shell`]: `frontendReady`'s boot work, the login background, the changelog and the releases reply over ports (98.4-04).
 //! - [`quit`]: the quit decision over ports (98.4-03): the fail-closed reads, the prompt and the teardown order.
 //! - [`move_game`]: the move orchestration over ports (98.2-18, 98.2-19): the handler and every runner's move; the shell
 //!   adapts it in `move_native.rs`.
@@ -30,6 +31,7 @@
 //! - [`updates`]: the update check and auto-update orchestration over ports (98.2-21); the shell adapts it in
 //!   `updates_native.rs`.
 
+pub mod app_shell;
 pub mod clear_cache;
 pub mod connectivity;
 pub mod exe_path;
@@ -69,4 +71,12 @@ impl Platform {
             _ => Platform::Linux,
         }
     }
+}
+
+/// The level of a log line a pure module asks its ports to write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogLevel {
+    Info,
+    Warning,
+    Error,
 }

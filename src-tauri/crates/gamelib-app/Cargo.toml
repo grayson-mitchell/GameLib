@@ -29,6 +29,11 @@ gamelib-info = { path = "../gamelib-info" }
 url = "2"
 percent-encoding = "2"
 
+# The login background's `data:` URL (98.4-04): the image bytes are inlined as base64 because the Tauri build serves the UI from
+# `tauri://localhost` and has no asset protocol. 0.22 is the version already in the lockfile (through `gamelib-steamcm`), so no new
+# package enters the tree.
+base64 = "0.22"
+
 # The unix writability test is `access(path, W_OK)`, the question the install dialog's warning asks (98-08). `libc` is already in the
 # lockfile through the shell.
 [target.'cfg(unix)'.dependencies]

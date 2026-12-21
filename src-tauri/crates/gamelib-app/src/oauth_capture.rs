@@ -16,6 +16,7 @@
 use serde_json::{json, Value};
 use url::Url;
 
+pub use crate::LogLevel;
 use crate::Platform;
 
 /// Five minutes: a single sign-in interaction, half of the Humble login watch's ten.
@@ -228,12 +229,6 @@ pub enum Taken {
     Failed(String),
     /// The run's deadline came before the drain finished. The shell stops waiting at the deadline it is handed.
     DeadlineReached,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LogLevel {
-    Info,
-    Warning,
 }
 
 /// What the capture asks of the outside. Each call may block; the shell runs a capture on a thread of its own.

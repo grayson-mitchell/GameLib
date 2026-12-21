@@ -284,6 +284,7 @@ impl OAuthPorts for Script {
         let level = match level {
             LogLevel::Info => "info",
             LogLevel::Warning => "warning",
+            LogLevel::Error => "error",
         };
         self.record(json!({
             "log": { "level": level, "message": message, "at": self.now.get() },
