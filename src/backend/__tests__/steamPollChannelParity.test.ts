@@ -1,6 +1,6 @@
 /**
  * Phase 80 (plan 18): the gamelib-steampoll OPS, the RUST_STEAMPOLL_* channel constants, the TS
- * STEAMPOLL_OPS mirror and the shell match arms must not drift. Static reads only, no spawn.
+ * STEAMPOLL_OPS mirror and the shell handlers must not drift. Static reads only, no spawn.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -24,13 +24,6 @@ function extractOps(source: string): string[] {
   return [...defined(m[1], 'OPS body').matchAll(/"([^"]+)"/g)].map((x) =>
     defined(x[1], 'OPS entry')
   )
-}
-
-function snakeToPascal(s: string): string {
-  return s
-    .split('_')
-    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-    .join('')
 }
 
 const OPS = extractOps(dispatchRs)
@@ -82,20 +75,19 @@ describe('steampoll channel parity (plan 80-18)', () => {
   })
 })
 
-describe('steampoll shell arms', () => {
+describe('steampoll shell handlers', () => {
   const shell = readTauriShellProductionSource()
 
-  it('every op with a channel has exactly one router arm and one rpc handler', () => {
-    for (const op of WIRE_OPS) {
-      const variant = `RustInvokeChannel::${snakeToPascal(op)}`
-      const arm = new RegExp(
-        `${variant}\\s*=>\\s*(\\{\\s*)?rpc_${op}\\(args\\)`,
-        'g'
-      )
-      expect((shell.match(arm) ?? []).length).toBe(1)
-      expect(
-        (shell.match(new RegExp(`fn rpc_${op}\\(`, 'g')) ?? []).length
-      ).toBe(1)
+  // Phase 98.5 deleted the rustInvoke router and the wrappers only it called. A wrapper that is left has
+  // a native caller and still passes straight to the crate op of its own name.
+  it('every rpc handler left is a crate op, into the gamelib-steampoll dispatch', () => {
+    const handlers = [...shell.matchAll(/fn rpc_(steampoll_\w+)\(/g)].map((m) =>
+      defined(m[1], 'steampoll handler name')
+    )
+    expect(handlers.length).toBeGreaterThan(0)
+    expect(new Set(handlers).size).toBe(handlers.length)
+    for (const op of handlers) {
+      expect(OPS).toContain(op)
       expect(shell).toContain(`gamelib_steampoll::dispatch("${op}", args)`)
     }
   })

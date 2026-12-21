@@ -31,9 +31,8 @@
  *
  * WHY A PLAIN `.cjs` RUN BY BARE `node`, NOT `meta/*.ts` VIA `meta/runTs.cjs`.
  * `runTs.cjs`'s esbuild shim breaks on Windows (see
- * `runts-cjs-esbuild-shim-breaks-every-meta-script-on-windows.md`, cited at
- * `meta/captureShellScrollback.ts:52-55`), and Windows is exactly where this
- * trap was hit. CommonJS + node built-ins only, no bundling step.
+ * `runts-cjs-esbuild-shim-breaks-every-meta-script-on-windows.md`), and Windows
+ * is exactly where this trap was hit. CommonJS + node built-ins only, no bundling step.
  *
  * THE FAIL-SAFE ASYMMETRY. Every query failure, timeout, unreadable exe path,
  * or parse error produces a WARN and exits 0 -- it never blocks. ONLY a

@@ -1,33 +1,35 @@
 /**
  * Quick task `261001-p0s` (closes
  * `.planning/todos/pending/2026-10-01-keyring-rpc-arms-are-success-silent-and-eprintln-based.md`):
- * pins that all four keyring RPC dispatch arms (`keyring_get`, `keyring_set`, `keyring_delete`,
- * `keyring_available`) route every diagnostic through `shell_log()` rather than a bare
- * `eprintln!`, and that `keyring_get`/`keyring_set`/`keyring_delete` each carry a success-path
- * emission line naming a closed-set `outcome=` token.
+ * pins that every keyring diagnostic goes through `shell_log()` or `shell_log_detail()` rather than
+ * a bare `eprintln!`, and that each read, write and delete carries a success-path line naming a
+ * closed-set `outcome=` token.
+ *
+ * Phase 98.5 deleted the `keyring_get`, `keyring_set` and `keyring_delete` rustInvoke arms with the
+ * sidecar. Their diagnostics live on in the shared core `info_secrets.rs` runs for the info and
+ * Humble secrets (`keyring_read_account`, `keyring_write_account`, `keyring_delete_account`), so the
+ * pins read those three bodies and the surviving `rpc_keyring_available` handler.
  *
  * Modeled directly on `shellDiagPersistence.test.ts`'s structure (same self-test, same
  * comment-stripping discipline, same counted-not-`toContain`-ed assertions) — this project's CI
  * runs no cargo step at all, so this file is the part that actually runs on every push.
  *
- * `keyring_available` is a DELIBERATE scope extension beyond the originating todo's three named
- * arms (get/set/delete): it gets the `shell_log()` routing conversion but NEVER a success-token
- * emission, because its probe account is never a real slot-scoped outcome worth a
- * `KeyringOutcome` token. That asymmetry is itself pinned below (the `keyring_available`
- * sub-slice must carry zero `keyring_outcome_message(` calls) so a future edit cannot silently
- * widen it into looking like the other three arms.
+ * `rpc_keyring_available` gets the `shell_log()` routing but NEVER a success-token emission,
+ * because its probe account is never a real slot-scoped outcome worth a `KeyringOutcome` token.
+ * That asymmetry is pinned below (its sub-slice must carry zero `keyring_outcome_message(` calls).
  *
- * LOCKED, never re-openable here: nothing in this file, and nothing it pins in `main.rs`, may log
+ * LOCKED, never re-openable here: nothing in this file, and nothing it pins in the shell, may log
  * a secret or a Keychain-retrieved value. The channel, the allowlisted account, and a closed-set
  * `outcome=` token are the only things a keyring diagnostic line may carry.
  *
  * COMMENT-STRIPPED for every assertion below, same reasoning as the sibling gate: the doc
- * comments Task 1 added to `main.rs` quote the exact shapes this gate matches, so an unfiltered
+ * comments on these functions quote the exact shapes this gate matches, so an unfiltered
  * match would pass on explanatory prose alone even if the real call sites were reverted.
  */
 import {
   readHandlerBody,
-  readTauriShellProductionSource
+  readTauriShellProductionSource,
+  readTopLevelFnBody
 } from 'backend/testUtils/tauriShellSource'
 import { stripSourceComments } from '../testUtils/stripSourceComments'
 
@@ -40,31 +42,23 @@ function loadMainRsCode(source?: string): string {
   return stripSourceComments(source ?? loadMainRsRaw())
 }
 
-const KEYRING_WIRES = [
-  'keyring_get',
-  'keyring_set',
-  'keyring_delete',
-  'keyring_available'
+/** The shared core `info_secrets.rs` runs for every keyring read, write and delete. */
+const KEYRING_CORE_FNS = [
+  'keyring_read_account',
+  'keyring_write_account',
+  'keyring_delete_account'
 ] as const
 
 /**
- * Phase 71 D-04: the four keyring dispatcher arms are one-line calls into `rpc_keyring_*`
- * handlers. The region is the concatenation of the four handler bodies, in arm order, read from
- * the comment-stripped source. Each router line must exist exactly once and every handler body
- * is non-empty (readHandlerBody throws on a missing, duplicated or empty body), so a region
- * built from a marker that could shift cannot silently slice the wrong span.
+ * The concatenation of the three core bodies and the `rpc_keyring_available` body, read from the
+ * comment-stripped source. `readTopLevelFnBody` throws on a missing, duplicated or empty body, so a
+ * region built from a name that moved cannot silently slice the wrong span.
  */
 function extractKeyringArmRegion(code: string): string {
-  for (const w of KEYRING_WIRES) {
-    const router = code.match(
-      new RegExp(
-        `^ {8}RustInvokeChannel::\\w+ => rpc_${w}\\(channel, args\\),$`,
-        'gm'
-      )
-    )
-    expect(router).toHaveLength(1)
-  }
-  return KEYRING_WIRES.map((w) => readHandlerBody(code, w)).join('\n')
+  return [
+    ...KEYRING_CORE_FNS.map((name) => readTopLevelFnBody(code, name)),
+    readHandlerBody(code, 'keyring_available')
+  ].join('\n')
 }
 
 function extractKeyringAvailableBody(code: string): string {
@@ -72,9 +66,8 @@ function extractKeyringAvailableBody(code: string): string {
 }
 
 describe('comment-stripping is real for this gate (self-test)', () => {
-  // Doc-comment phrase Task 1 added on keyring_get's match block, quoted here and present ONLY
-  // inside that comment — never in code.
-  const PHRASE = 'the Ok arm is split on'
+  // A doc-comment phrase on `keyring_read_account`, present ONLY inside that comment, never in code.
+  const PHRASE = "the signed binary's ACL sees the same items"
 
   test('the rationale phrase is present in RAW source but absent after stripping', () => {
     // Presence precondition FIRST — see shellDiagPersistence.test.ts's identical reasoning.
@@ -83,7 +76,7 @@ describe('comment-stripping is real for this gate (self-test)', () => {
   })
 })
 
-describe('keyring arm region: zero bare eprintln!, 14 shell_log(, 5 keyring_outcome_message(', () => {
+describe('keyring region: zero bare eprintln!, 11 shell_log(, 5 keyring_outcome_message(', () => {
   test('no bare eprintln! remains in the keyring arm region', () => {
     const region = extractKeyringArmRegion(loadMainRsCode())
 
@@ -91,14 +84,14 @@ describe('keyring arm region: zero bare eprintln!, 14 shell_log(, 5 keyring_outc
     expect(occurrences).toBeNull()
   })
 
-  test('shell_log( and shell_log_detail( occur exactly 14 times together — COUNTED, not toContain-ed', () => {
+  test('shell_log( and shell_log_detail( occur exactly 11 times together — COUNTED, not toContain-ed', () => {
     const region = extractKeyringArmRegion(loadMainRsCode())
 
-    // WR-02 / 84-17: the seven failure lines moved from `shell_log(` to `shell_log_detail(`, so
-    // the total is unchanged and the split is pinned: 7 plain, 7 with a stderr-only detail.
-    expect(region.match(/shell_log(?:_detail)?\(/g)).toHaveLength(14)
-    expect(region.match(/shell_log\(/g)).toHaveLength(7)
-    expect(region.match(/shell_log_detail\(/g)).toHaveLength(7)
+    // WR-02 / 84-17: failure lines go through `shell_log_detail(`, which keeps the error text on
+    // stderr. Six plain lines (five outcomes and the probe warning), five with a detail.
+    expect(region.match(/shell_log(?:_detail)?\(/g)).toHaveLength(11)
+    expect(region.match(/shell_log\(/g)).toHaveLength(6)
+    expect(region.match(/shell_log_detail\(/g)).toHaveLength(5)
   })
 
   test('keyring_outcome_message( occurs exactly 5 times — COUNTED, not toContain-ed', () => {
@@ -108,23 +101,12 @@ describe('keyring arm region: zero bare eprintln!, 14 shell_log(, 5 keyring_outc
     expect(occurrences).toHaveLength(5)
   })
 
-  test('all four arm labels are present in the region', () => {
-    const region = extractKeyringArmRegion(loadMainRsCode())
-
+  test('all four bodies are present in the region, each with a diagnostic', () => {
     const code = loadMainRsCode()
-    expect(code).toContain(
-      'RustInvokeChannel::KeyringGet => rpc_keyring_get(channel, args),'
-    )
-    expect(code).toContain(
-      'RustInvokeChannel::KeyringSet => rpc_keyring_set(channel, args),'
-    )
-    expect(code).toContain(
-      'RustInvokeChannel::KeyringDelete => rpc_keyring_delete(channel, args),'
-    )
-    expect(code).toContain(
-      'RustInvokeChannel::KeyringAvailable => rpc_keyring_available(channel, args),'
-    )
-    expect(region.length).toBeGreaterThan(0)
+    for (const name of KEYRING_CORE_FNS) {
+      expect(readTopLevelFnBody(code, name)).toMatch(/shell_log(?:_detail)?\(/)
+    }
+    expect(extractKeyringAvailableBody(code)).toMatch(/shell_log(?:_detail)?\(/)
   })
 })
 
@@ -148,30 +130,28 @@ describe('keyring_available gets conversion only — never a success-token emiss
 })
 
 describe('byte-stability of the shared failure/warning message literals', () => {
-  test('the "keyring {channel}" literal prefix occurs exactly 9 times', () => {
+  test('the "keyring {channel}" literal prefix occurs exactly 6 times', () => {
     const region = extractKeyringArmRegion(loadMainRsCode())
 
     const occurrences = region.match(/keyring \{channel\}/g)
-    expect(occurrences).toHaveLength(9)
+    expect(occurrences).toHaveLength(6)
   })
 
-  test('exactly 3 distinct failure/warning message literals exist', () => {
+  test('the failure and warning message literals are exactly these', () => {
     const region = extractKeyringArmRegion(loadMainRsCode())
 
     // WR-02 / 84-17: a failure line carries a category (`kind`: the keyring::Error variant, or the
-    // class of the classified `keyring:<class>:...` string), never the error text. The error
-    // text is the stderr-only detail of `shell_log_detail`. These replace the former
-    // `failed: {e:?}` (6x) and `failed: {e}` (1x) literals; the count of seven is unchanged.
-    expect(
-      region.match(/keyring \{channel\} failed \(\{kind\}\)/g)
-    ).toHaveLength(7)
-    expect(region).not.toMatch(/failed: \{e/)
-    // the timeout message (1x: keyring_get's timeout arm)
+    // class of the classified `keyring:<class>:...` string, `timeout` among them), never the error
+    // text. The error text is the stderr-only detail of `shell_log_detail`.
     expect(
       region.match(
-        /keyring \{channel\} timed out after \{KEYRING_READ_TIMEOUT:\?\}/g
+        /keyring \{channel\} account=\{account\} failed \(\{kind\}\)/g
       )
-    ).toHaveLength(1)
+    ).toHaveLength(3)
+    expect(
+      region.match(/keyring \{channel\} failed \(\{kind\}\)/g)
+    ).toHaveLength(2)
+    expect(region).not.toMatch(/failed: \{e/)
     // the keyring_available WARNING message (1x)
     expect(
       region.match(/keyring \{channel\}: WARNING -- a value exists/g)
@@ -224,10 +204,10 @@ describe('leak-shape guard: no shell_log call carries a secret-bearing identifie
     const region = extractKeyringArmRegion(loadMainRsCode())
     const slices = shellDiagArgSlices(region)
 
-    // Non-vacuity precondition: there really are 14 call sites to scan (plain and detail),
+    // Non-vacuity precondition: there really are 11 call sites to scan (plain and detail),
     // matching the count pinned above, so an extraction bug that silently returned zero slices is caught here
     // rather than passing the forbidden-identifier check for the wrong reason.
-    expect(slices).toHaveLength(14)
+    expect(slices).toHaveLength(11)
 
     for (const slice of slices) {
       expect(slice).not.toMatch(/\bsecret\b/)
@@ -269,15 +249,6 @@ describe("KeyringOutcome and its two pure helpers' contracts", () => {
     expect(code).toMatch(
       /fn keyring_outcome_message\(\s*channel: &str,\s*account: &'static str,\s*outcome: KeyringOutcome,\s*\) -> String/
     )
-  })
-
-  test('keyring_get_outcome signature is pinned and classifies on Value::is_null only', () => {
-    const code = loadMainRsCode()
-
-    expect(code).toMatch(
-      /fn keyring_get_outcome\(value: &Value\) -> KeyringOutcome \{/
-    )
-    expect(code).toMatch(/value\.is_null\(\)/)
   })
 
   test("each outcome's token literal is pinned", () => {
@@ -327,9 +298,9 @@ describe('RED-proof: this gate fails against pre-Task-1 source', () => {
     expect(shellDiagOccurrences).toBeNull()
     expect(outcomeMessageOccurrences).toBeNull()
 
-    // Explicitly: none of these match what the live gates above require (0 / 14 / 5).
+    // Explicitly: none of these match what the live gates above require (0 / 11 / 5).
     expect(eprintlnOccurrences!.length).not.toBe(0)
-    expect(shellDiagOccurrences?.length ?? 0).not.toBe(14)
+    expect(shellDiagOccurrences?.length ?? 0).not.toBe(11)
     expect(outcomeMessageOccurrences?.length ?? 0).not.toBe(5)
   })
 })

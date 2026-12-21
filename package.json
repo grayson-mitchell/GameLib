@@ -65,7 +65,6 @@
     "check:ipc-contract": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/genIpcContract.ts --check",
     "check:build-bin-mirror": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/checkBuildBinMirror.ts",
     "check:steam-api-pin-cdn": "node meta/steamApiPinCdnCheck.cjs",
-    "capture:shell-scrollback": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/captureShellScrollback.ts",
     "capture:gog": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/captureGogTranscripts.ts",
     "capture:nile": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/captureNileTranscripts.ts",
     "capture:legendary": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/captureLegendaryTranscripts.ts",

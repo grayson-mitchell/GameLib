@@ -111,11 +111,9 @@ describe('depot channel parity (D-03, SC2)', () => {
     }
     expect(shellSource).not.toMatch(/gamelib_depot::dispatch\(/)
     expect(shellSource).not.toMatch(/\bShellJobHost\b/)
-    // The kept arm, through the same reader.
+    // Positive control: a kept neighbour's handler, through the same reader.
     expect(
-      shellSource.match(
-        /^ {8}RustInvokeChannel::DownloadsEnqueue => downloads_dispatch::rpc_downloads_enqueue\(args\),$/gm
-      ) ?? []
+      shellSource.match(/^pub\(crate\) fn rpc_downloads_enqueue\(/gm) ?? []
     ).toHaveLength(1)
   })
 

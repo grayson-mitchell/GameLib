@@ -77,7 +77,6 @@ const EMITTERS: Readonly<Record<string, Emitter>> = {
   [`logoutGOG${NATIVE_PATH_SUFFIX}`]: { file: `${SHELL}/gog_native.rs` },
   [`authGOG${NATIVE_PATH_SUFFIX}`]: { file: `${SHELL}/gog_native.rs` },
   'Posted session to gameplay.gog.com': { file: `${GOG}/playtime.rs` },
-  'store frame rejected': { file: `${SHELL}/store_dispatch.rs` },
   'refused a store write:': { file: `${SHELL}/store_native.rs` }
 }
 
@@ -85,6 +84,15 @@ interface LiteralRow {
   owner: string
   /** Every backticked span of the Literal column, as written. */
   spans: string[]
+}
+
+/**
+ * Fixed texts the contract still names whose only emitter a later phase deleted with its subject. A retired text is
+ * skipped by the audit, and the self-check below fails if any walked Rust source emits it again without a new pin.
+ */
+const RETIRED_LITERALS: Readonly<Record<string, string>> = {
+  'store frame rejected':
+    '98.5-02 deleted `store_dispatch.rs`, the sidecar store-frame path, its only emitter'
 }
 
 /** The rows of `## Required literals`, every row read strictly: a row that is not six cells throws. */
@@ -137,7 +145,8 @@ function audit(
     if (!OWNED_BY.test(row.owner)) continue
     for (const span of row.spans) {
       const fixed = fixedText(span)
-      if (fixed === '') continue
+      if (fixed === '' || Object.keys(RETIRED_LITERALS).includes(fixed))
+        continue
       const emitter = EMITTERS[fixed]
       if (emitter === undefined) {
         problems.push(`no emitter named for the literal "${fixed}"`)
@@ -243,6 +252,20 @@ describe('gog gate literals (92.1-15, HANDOFF 92-01 and 92-18)', () => {
       (fixed) => {
         // An emitter row nobody asks for would rot: each key must still be named by an owned row.
         expect(literals.map(fixedText)).toContain(fixed)
+      }
+    )
+  })
+
+  describe('a retired literal is really retired', () => {
+    it.each(Object.keys(RETIRED_LITERALS))(
+      '%s is still named by the contract and has no emitter left',
+      (fixed) => {
+        expect(literals.map(fixedText)).toContain(fixed)
+        expect(Object.keys(EMITTERS)).not.toContain(fixed)
+        const holders = [...productionByPath]
+          .filter(([, text]) => text.includes(fixed))
+          .map(([path]) => path)
+        expect(holders).toEqual([])
       }
     )
   })

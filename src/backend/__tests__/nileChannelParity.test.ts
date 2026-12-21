@@ -1,11 +1,11 @@
 /**
  * Phase 92.3 (plan 92.3-01, D-20, D-21), the Amazon twin of `gogChannelParity.test.ts`: the gamelib-nile `ops` (the ops with an app
- * channel, read from the six op slices), the `RUST_NILE_*` channel wire names, their zod argument tuples and the shell's
- * `RustInvokeChannel::Nile*` arms must not drift, in both directions:
- *   - every `RUST_NILE_*` constant has a zod tuple and a router arm that dispatches its own op, and its op is in the crate's `ops`;
+ * channel, read from the six op slices), the `RUST_NILE_*` channel wire names and their zod argument tuples must not drift, in
+ * both directions. Phase 98.5 deleted the shell's router arms, and their pins here.
+ *   - every `RUST_NILE_*` constant has a zod tuple, and its op is in the crate's `ops`;
  *   - every op in the crate's `ops` has a constant, unless the test's own `NATIVE_ONLY_OPS` table names it (an op whose channel is
  *     native, not `rustInvoke`: 92.3-15 fills the table with the sign-in ops);
- *   - an op still in `cli_only_ops` has none of the four.
+ *   - an op still in `cli_only_ops` has none of the three.
  * Each channel's timeout class (bounded or unbounded) is a recorded decision, compared both ways with the sidecar's
  * `UNBOUNDED_RUST_CHANNELS`, so a channel added without one fails. Static reads only, no spawn.
  *
@@ -15,9 +15,6 @@
  * `nile_is_logged_in`, `nile_probe_session` and `nile_user_data` had a `rustInvoke` channel (20 in all) until 92.3-19 deleted the three: no
  * TypeScript called them, so they joined `NATIVE_ONLY_OPS` (17 channels again).
  *
- * An arm counts only when its right-hand side dispatches the arm's own op: the shared `nile_dispatch::rpc_nile_op("<op>", args)`
- * whose string literal equals the arm's snake name and is in `ops`. Registration alone is not wiring.
- *
  * Every extractor is proved able to fail: it throws on a source with nothing to find, the counts have floors, and each rule has a
  * planted-violation self-test that goes red on an in-memory copy.
  */
@@ -25,7 +22,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { defined } from 'backend/testUtils/indexed'
-import { readTauriShellProductionFile } from 'backend/testUtils/tauriShellSource'
 import * as transport from '../../common/types/sidecarTransport'
 import { rustInvokeArgs } from '../../common/types/ipc/rustInvoke'
 
@@ -45,7 +41,6 @@ const SLICE_FILES = [
 const sliceSources = SLICE_FILES.map((file) =>
   readFileSync(join(NILE_SRC, file), 'utf8')
 )
-const routerRs = readTauriShellProductionFile('rust_dispatch.rs')
 const sidecarRpcTs = readFileSync(
   join(ROOT, 'src/backend/sidecar/sidecarRpc.ts'),
   'utf8'
@@ -90,34 +85,6 @@ function extractWireNames(ns: Record<string, unknown>): Map<string, string> {
   return found
 }
 
-function pascalToSnake(name: string): string {
-  return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
-}
-
-/**
- * The snake-case names of the `RustInvokeChannel::Nile*` arms whose right-hand side dispatches the arm's own op, on one line or (when
- * rustfmt wraps a long one) in a block: `nile_dispatch::rpc_nile_op("<op>", args)` whose literal equals the arm's name and is one of
- * `ops`. Any other right-hand side (a handler or a literal of another op) is not counted, so the comparison with `ops` goes red.
- */
-function extractArms(router: string, ops: readonly string[]): string[] {
-  const arms: string[] = []
-  for (const m of router.matchAll(
-    /RustInvokeChannel::(Nile[A-Za-z0-9]*)\s*=>\s*\{?\s*nile_dispatch::rpc_nile_op\(\s*"(\w+)"\s*,\s*args\s*,?\s*\)/g
-  )) {
-    const arm = pascalToSnake(defined(m[1], 'arm variant'))
-    if (m[2] === arm && ops.includes(arm)) arms.push(arm)
-  }
-  if (arms.length === 0) throw new Error('no Nile arm found')
-  return arms
-}
-
-/** Every `Nile*` variant the router mentions, whatever its right-hand side (an arm that does not call the handler is drift too). */
-function extractNileVariants(router: string): string[] {
-  return [...router.matchAll(/RustInvokeChannel::(Nile[A-Za-z0-9]*)\s*=>/g)]
-    .map((m) => pascalToSnake(defined(m[1], 'variant')))
-    .sort()
-}
-
 /** The constant names listed in the sidecar's `UNBOUNDED_RUST_CHANNELS` array. */
 function extractUnbounded(source: string): string[] {
   const m =
@@ -132,7 +99,7 @@ function extractUnbounded(source: string): string[] {
 
 /**
  * The ops of `gamelib-nile`'s `ops` whose app channel is native (not `rustInvoke`), with the plan that gives each its native channel.
- * Such an op has no `RUST_NILE_*` constant, tuple or router arm, by design. Empty in 92.3-01: 92.3-15 adds the four ops (`nile_login`, `nile_login_data`, `nile_logout`, `nile_version`) it moves from
+ * Such an op has no `RUST_NILE_*` constant or tuple, by design. Empty in 92.3-01: 92.3-15 adds the four ops (`nile_login`, `nile_login_data`, `nile_logout`, `nile_version`) it moves from
  * `cli_only_ops` to `ops`. `nile_user_data` joined it in 92.3-19, with the two other sign-in reads whose `rustInvoke` channels were deleted.
  */
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
@@ -184,7 +151,7 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
  * Ops that stay in `cli_only_ops` by design, with no channel (92.3-01): the router reads the mirror for `nile_game_info`,
  * `nile_library_list` and `nile_install_metadata`; `nile_library_load` is the shell's boot step (`nile_dispatch::start_boot`);
  * `nile_fuel_json` and `nile_remove_from_installed_config` are steps inside other ops; `nile_setup` runs inside install and launch.
- * The parity rules above hold for them as for any CLI-only op: no constant, tuple or arm.
+ * The parity rules above hold for them as for any CLI-only op: no constant or tuple.
  */
 const CLI_ONLY_BY_DESIGN: readonly string[] = [
   'nile_fuel_json',
@@ -219,13 +186,12 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_NILE_LIBRARY_SNAPSHOT: 'bounded'
 }
 
-/** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
+/** What the three-way comparison finds wrong, as readable lines: empty when the crate, the wire and the tuples agree. */
 function parityProblems(input: {
   ops: readonly string[]
   cliOnly: readonly string[]
   wire: ReadonlyMap<string, string>
   tuples: readonly string[]
-  arms: readonly string[]
   nativeOnly: Readonly<Record<string, string>>
 }): string[] {
   const problems: string[] = []
@@ -234,8 +200,7 @@ function parityProblems(input: {
     if (op in input.nativeOnly) {
       for (const [what, has] of [
         ['a wire constant', wires.includes(op)],
-        ['a zod tuple', input.tuples.includes(op)],
-        ['a router arm', input.arms.includes(op)]
+        ['a zod tuple', input.tuples.includes(op)]
       ] as const) {
         if (has) problems.push(`${op} is native-only but has ${what}`)
       }
@@ -243,7 +208,6 @@ function parityProblems(input: {
     }
     if (!wires.includes(op)) problems.push(`${op} has no RUST_NILE_ constant`)
     if (!input.tuples.includes(op)) problems.push(`${op} has no zod tuple`)
-    if (!input.arms.includes(op)) problems.push(`${op} has no router arm`)
   }
   for (const [constant, op] of input.wire) {
     if (!input.ops.includes(op)) {
@@ -251,12 +215,6 @@ function parityProblems(input: {
     }
     if (!input.tuples.includes(op)) {
       problems.push(`${constant} has no zod tuple`)
-    }
-    if (!input.arms.includes(op)) problems.push(`${constant} has no router arm`)
-  }
-  for (const op of input.arms) {
-    if (!input.ops.includes(op)) {
-      problems.push(`the router arm ${op} is not in the crate's ops`)
     }
   }
   for (const op of Object.keys(input.nativeOnly)) {
@@ -269,8 +227,7 @@ function parityProblems(input: {
   for (const op of input.cliOnly) {
     for (const [what, has] of [
       ['a wire constant', wires.includes(op)],
-      ['a zod tuple', input.tuples.includes(op)],
-      ['a router arm', input.arms.includes(op)]
+      ['a zod tuple', input.tuples.includes(op)]
     ] as const) {
       if (has) problems.push(`${op} is CLI-only but has ${what}`)
     }
@@ -313,14 +270,12 @@ function forbiddenMembers(tuple: z.ZodType): string[] {
 const OPS = unionOf(sliceSources, 'ops')
 const CLI_ONLY = unionOf(sliceSources, 'cli_only_ops')
 const WIRE = extractWireNames(transport)
-const ARMS = extractArms(routerRs, OPS)
 const TUPLES = Object.keys(rustInvokeArgs)
 const REAL = {
   ops: OPS,
   cliOnly: CLI_ONLY,
   wire: WIRE,
   tuples: TUPLES,
-  arms: ARMS,
   nativeOnly: NATIVE_ONLY_OPS
 }
 
@@ -344,7 +299,6 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     expect(WIRE.size).toBeGreaterThanOrEqual(1)
     expect(OPS.length).toBeGreaterThanOrEqual(17)
     expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(1)
-    expect(ARMS).toEqual(expect.arrayContaining(['nile_library_snapshot']))
     expect(sliceSources).toHaveLength(6)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(
       'ops not found'
@@ -352,7 +306,6 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     expect(() => extractWireNames({ RUST_OTHER: 'x' })).toThrow(
       'no RUST_NILE_ constant found'
     )
-    expect(() => extractArms('nothing here', OPS)).toThrow('no Nile arm found')
     expect(() => extractUnbounded('nothing here')).toThrow(
       'UNBOUNDED_RUST_CHANNELS not found'
     )
@@ -383,16 +336,11 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     expect(OPS.filter((op) => CLI_ONLY.includes(op))).toEqual([])
   })
 
-  it('the crate, the wire names, the tuples and the router arms agree both ways', () => {
+  it('the crate, the wire names and the tuples agree both ways', () => {
     expect(parityProblems(REAL)).toEqual([])
     // The same comparison as plain set equalities: the ops with a channel are the crate's ops less the native-only ones.
     const withChannel = OPS.filter((op) => !(op in NATIVE_ONLY_OPS)).sort()
     expect([...WIRE.values()].sort()).toEqual(withChannel)
-    expect([...ARMS].sort()).toEqual(withChannel)
-  })
-
-  it('every Nile variant of the router is an arm that dispatches its own op (no stray arm)', () => {
-    expect(extractNileVariants(routerRs)).toEqual([...ARMS].sort())
   })
 
   it('every Amazon channel is on the rustInvoke allowlist and every wire name is nile_-prefixed', () => {
@@ -423,7 +371,6 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
       expect(CLI_ONLY).toContain(op)
       expect([...WIRE.values()]).not.toContain(op)
       expect(TUPLES).not.toContain(op)
-      expect(ARMS).not.toContain(op)
     }
   })
 
@@ -460,12 +407,11 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
 
   it('a planted violation of each rule makes the comparison go red', () => {
     const wire = new Map(WIRE)
-    // A crate op with no constant, no tuple and no arm.
+    // A crate op with no constant and no tuple.
     expect(parityProblems({ ...REAL, ops: [...OPS, 'nile_ghost'] })).toEqual(
       expect.arrayContaining([
         'nile_ghost has no RUST_NILE_ constant',
-        'nile_ghost has no zod tuple',
-        'nile_ghost has no router arm'
+        'nile_ghost has no zod tuple'
       ])
     )
     // The same op named native-only is not a problem, but a native-only op that still has a channel is.
@@ -484,8 +430,7 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     ).toEqual(
       expect.arrayContaining([
         'nile_library_snapshot is native-only but has a wire constant',
-        'nile_library_snapshot is native-only but has a zod tuple',
-        'nile_library_snapshot is native-only but has a router arm'
+        'nile_library_snapshot is native-only but has a zod tuple'
       ])
     )
     // A native-only entry for an op the crate does not list.
@@ -501,8 +446,7 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     expect(parityProblems({ ...REAL, wire })).toEqual(
       expect.arrayContaining([
         "RUST_NILE_GHOST (nile_ghost) is not in the crate's ops",
-        'RUST_NILE_GHOST has no zod tuple',
-        'RUST_NILE_GHOST has no router arm'
+        'RUST_NILE_GHOST has no zod tuple'
       ])
     )
     // A CLI-only op that has a channel.
@@ -516,57 +460,5 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
         'nile_library_snapshot is CLI-only but has a wire constant'
       ])
     )
-    // A router arm for an op the crate does not list.
-    expect(parityProblems({ ...REAL, arms: [...ARMS, 'nile_ghost'] })).toEqual(
-      expect.arrayContaining([
-        "the router arm nile_ghost is not in the crate's ops"
-      ])
-    )
-  })
-
-  it('the arm extractor reads a block-bodied arm (rustfmt wraps a long one), and an arm whose literal names another op is not counted', () => {
-    const wrapped =
-      'RustInvokeChannel::NileLibrarySnapshot => {\n    nile_dispatch::rpc_nile_op("nile_library_snapshot", args)\n}'
-    expect(extractArms(wrapped, OPS)).toEqual(['nile_library_snapshot'])
-    // The op literals of two arms swapped: both arms register, neither dispatches its own op.
-    const router = [
-      'RustInvokeChannel::NileInstallInfo => nile_dispatch::rpc_nile_op("nile_install_info", args),',
-      'RustInvokeChannel::NileStop => nile_dispatch::rpc_nile_op("nile_stop", args),'
-    ].join('\n')
-    const ops = ['nile_install_info', 'nile_stop']
-    expect(extractArms(router, ops).sort()).toEqual([...ops].sort())
-    const swapped = router
-      .replace('"nile_install_info"', '"__A__"')
-      .replace('"nile_stop"', '"nile_install_info"')
-      .replace('"__A__"', '"nile_stop"')
-    expect(swapped).not.toEqual(router)
-    expect(() => extractArms(swapped, ops)).toThrow('no Nile arm found')
-    expect(extractNileVariants(swapped)).toEqual([
-      'nile_install_info',
-      'nile_stop'
-    ])
-    // A literal that names an op outside `ops` is not counted either, even for its own arm.
-    expect(extractArms(router, ['nile_install_info'])).toEqual([
-      'nile_install_info'
-    ])
-  })
-
-  it('removing an arm from a copy of the real router, or hollowing one out, makes the comparison go red', () => {
-    const without = routerRs
-      .split('\n')
-      .filter(
-        (line) => !line.includes('RustInvokeChannel::NileLibrarySnapshot')
-      )
-      .join('\n')
-    expect(without).not.toEqual(routerRs)
-    // 98.4-12: one arm is left, so a router without it has none, which the extractor refuses.
-    expect(() => extractArms(without, OPS)).toThrow('no Nile arm found')
-    const hollow = routerRs.replace(
-      /RustInvokeChannel::NileLibrarySnapshot\s*=>\s*\{?\s*nile_dispatch::rpc_nile_op\(\s*"nile_library_snapshot"\s*,\s*args\s*\)\s*\}?/,
-      'RustInvokeChannel::NileLibrarySnapshot => Ok(Value::Null)'
-    )
-    expect(hollow).not.toEqual(routerRs)
-    expect(() => extractArms(hollow, OPS)).toThrow('no Nile arm found')
-    expect(extractNileVariants(hollow)).toEqual(['nile_library_snapshot'])
   })
 })

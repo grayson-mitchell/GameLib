@@ -1,6 +1,6 @@
 /**
  * Phase 82 (plan 05, D-07): the gamelib-safety OPS, the RUST_SAFETY_* channel constants and the
- * shell match arms must not drift. Static reads only, no spawn.
+ * shell handlers must not drift. Static reads only, no spawn.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,13 +25,6 @@ function extractOps(source: string): string[] {
   )
 }
 
-function snakeToPascal(s: string): string {
-  return s
-    .split('_')
-    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-    .join('')
-}
-
 const OPS = extractOps(libRs)
 
 describe('safety channel parity (plan 82-05)', () => {
@@ -54,14 +47,9 @@ describe('safety channel parity (plan 82-05)', () => {
 describe('safety shell arms', () => {
   const shell = readTauriShellProductionSource()
 
-  it('every op has exactly one router arm and one rpc handler', () => {
+  // Phase 98.5 deleted the rustInvoke router, so the arms are gone; the native callers run the handlers.
+  it('every op has exactly one rpc handler, into the gamelib-safety dispatch', () => {
     for (const op of OPS) {
-      const variant = `RustInvokeChannel::${snakeToPascal(op)}`
-      const arm = new RegExp(
-        `${variant}\\s*=>\\s*(\\{\\s*)?rpc_${op}\\(args\\)`,
-        'g'
-      )
-      expect((shell.match(arm) ?? []).length).toBe(1)
       expect(
         (shell.match(new RegExp(`fn rpc_${op}\\(`, 'g')) ?? []).length
       ).toBe(1)

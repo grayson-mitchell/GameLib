@@ -15,8 +15,7 @@
  * .gamelib-orig backup, else from the persisted bridge.scan verdict, else the
  * row is 'unconfirmed' (routed, never covered); it is never 'no-steam-api'.
  *
- * Two halves, same split as `captureShellScrollback.ts`/
- * `extractProtonInventory.ts`:
+ * Two halves, same split as `extractProtonInventory.ts`:
  *
  *  - The CLASSIFIER (`classifyCensusTitle`, `summarizeCensus`) is pure and
  *    unit-tested against fixture inputs -- no filesystem, no scan spawn.

@@ -7,7 +7,8 @@
  *   positional argument or a trailing one (`routerShim('x', 'Y', [], 98.4)`). `98.40` and `984` are not 98.4. Comment lines are
  *   skipped, and so are the vocabulary uses that name 98.4 as one phase among its siblings (a type union, the list of allowed
  *   phases, `byPhase(98.4)`, `deletedBy = 98.4` as a planted fixture's default);
- * - no row of the sidecar-served ledger (`src-tauri/src/sidecar_served_ledger.rs`) is owned by 98.4;
+ * - the sidecar-served ledger (`src-tauri/src/sidecar_served_ledger.rs`, deleted by 98.5-01) stays absent, so no
+ *   row of it is owned by 98.4;
  * - the rustInvoke orphan census has no 98.4 owner;
  * - no 98.4 golden recorder outlives the TypeScript it drove (five under `src/backend/testUtils/`);
  * - none of the names 98.4 deleted came back: the product TypeScript and the shell's and crates' Rust name none of the five
@@ -102,17 +103,6 @@ function phase984Rows(text: string): number {
   return codeLines(text).filter(isPhase984Row).length
 }
 
-/** The `(channel, owner)` rows of the ledger's `SIDECAR_SERVED` const; `null` when the const is not found. */
-function ledgerRows(rust: string): [string, string][] | null {
-  const block = /const SIDECAR_SERVED:[^=]*=\s*&\[([\s\S]*?)\n\];/.exec(rust)
-  if (block === null) return null
-  return [
-    ...codeLines(block[1] ?? '')
-      .join('\n')
-      .matchAll(/\(\s*"([^"]+)",\s*"([^"]+)",?\s*\)/g)
-  ].map((m) => [m[1] as string, m[2] as string])
-}
-
 /** Whether the orphan census's code names 98.4: an owner entry or a member of its `Owner` type. */
 function namesOwner984(text: string): boolean {
   return codeLines(text).some((line) => /['"]98\.4['"]/.test(line))
@@ -196,10 +186,8 @@ describe('phase 98.4 row census (98.4-12, SC1, SC2)', () => {
     ).toEqual(texts.map(({ f }) => ({ f, rows: 0 })))
   })
 
-  it('no sidecar-served ledger row is owned by 98.4', () => {
-    const rows = ledgerRows(readFileSync(join(ROOT, LEDGER), 'utf8'))
-    expect(rows).not.toBeNull()
-    expect((rows ?? []).filter(([, owner]) => owner === '98.4')).toEqual([])
+  it('the sidecar-served ledger is gone, so no row of it is owned by 98.4', () => {
+    expect(existsSync(join(ROOT, LEDGER))).toBe(false)
   })
 
   it('the rustInvoke orphan census has no 98.4 owner', () => {
@@ -281,24 +269,6 @@ describe('phase 98.4 row census (98.4-12, SC1, SC2)', () => {
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }
-    })
-
-    it('a planted 98.4 ledger row is read, on one line or four; a row outside the const is not', () => {
-      const rust = [
-        'pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[',
-        '    ("one", "98.4"),',
-        '    (',
-        '        "aVeryLongChannelName",',
-        '        "98.5",',
-        '    ),',
-        '];',
-        'planted.push(("outside", "98.4"));'
-      ].join('\n')
-      expect(ledgerRows(rust)).toEqual([
-        ['one', '98.4'],
-        ['aVeryLongChannelName', '98.5']
-      ])
-      expect(ledgerRows('const OTHER: u8 = 0;')).toBeNull()
     })
 
     it('a planted 98.4 owner is seen; a comment and another sub-phase are not', () => {

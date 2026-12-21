@@ -1,21 +1,15 @@
 /**
  * Phase 91 (plan 91-19, README section 3 item 5), extended by 91.1-12: the gamelib-legendary `OPS` (the ops with an app channel),
- * the `RUST_LEGENDARY_*` channel wire names, their zod argument tuples and the shell's `RustInvokeChannel::Legendary*` arms must not
- * drift. An op in `OPS` has all four; an op in `CLI_ONLY_OPS` has none of them until its own plan gives it a channel. Each
- * channel's timeout class (bounded or unbounded) is a recorded decision, compared both ways with the sidecar's
- * `UNBOUNDED_RUST_CHANNELS`, so a channel added without one fails. Static reads only, no spawn.
+ * the `RUST_LEGENDARY_*` channel wire names and their zod argument tuples must not drift. An op in `OPS` has all three; an op in
+ * `CLI_ONLY_OPS` has none of them until its own plan gives it a channel. Each channel's timeout class (bounded or unbounded) is a
+ * recorded decision, compared both ways with the sidecar's `UNBOUNDED_RUST_CHANNELS`, so a channel added without one fails.
+ * Phase 98.5 deleted the shell's router arms, and their pins here. Static reads only, no spawn.
  *
- * An arm counts only when its right-hand side dispatches the arm's own op (91.1-23): a dedicated `legendary_dispatch::rpc_<op>(args)`,
- * or the shared `legendary_dispatch::rpc_legendary_op("<op>", args)` whose string literal equals the arm's snake name and is in `OPS`.
- * Registration alone is not wiring.
- *
- * Each extractor is proved able to fail: it throws on a source with nothing to find, and the comparison is proved to go red
- * when an arm is removed from an in-memory copy of the router.
+ * Each extractor is proved able to fail: it throws on a source with nothing to find.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defined } from 'backend/testUtils/indexed'
-import { readTauriShellProductionFile } from 'backend/testUtils/tauriShellSource'
 import * as transport from '../../common/types/sidecarTransport'
 import { rustInvokeArgs } from '../../common/types/ipc/rustInvoke'
 
@@ -24,7 +18,6 @@ const libRs = readFileSync(
   join(ROOT, 'src-tauri/crates/gamelib-legendary/src/lib.rs'),
   'utf8'
 )
-const routerRs = readTauriShellProductionFile('rust_dispatch.rs')
 const sidecarRpcTs = readFileSync(
   join(ROOT, 'src/backend/sidecar/sidecarRpc.ts'),
   'utf8'
@@ -59,44 +52,6 @@ function extractWireNames(ns: Record<string, unknown>): Map<string, string> {
   }
   if (found.size === 0) throw new Error('no RUST_LEGENDARY_ constant found')
   return found
-}
-
-function pascalToSnake(name: string): string {
-  return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
-}
-
-/**
- * The snake-case names of the `RustInvokeChannel::Legendary*` arms whose right-hand side dispatches the arm's own op, on one line or
- * (when rustfmt wraps a long one) in a block: `legendary_dispatch::rpc_<name>(args)` (the handler named for the arm), or the shared
- * `legendary_dispatch::rpc_legendary_op("<op>", args)` whose literal equals the arm's name and is one of `ops`. Any other right-hand
- * side (a handler or a literal of another op) is not counted, so the comparison with `OPS` goes red.
- */
-function extractArms(router: string, ops: readonly string[] = OPS): string[] {
-  const arms: string[] = []
-  for (const m of router.matchAll(
-    /RustInvokeChannel::(Legendary[A-Za-z0-9]*)\s*=>\s*\{?\s*legendary_dispatch::(?:rpc_legendary_op\(\s*"(\w+)"\s*,\s*args\s*,?\s*\)|rpc_(\w+)\(args\))/g
-  )) {
-    const arm = pascalToSnake(defined(m[1], 'arm variant'))
-    if (m[2] !== undefined) {
-      // The shared handler: counted only for the arm's own op, and only an op that is listed.
-      if (m[2] === arm && ops.includes(arm)) arms.push(arm)
-    } else {
-      // The arm, the generated variant and the handler share one name.
-      expect(defined(m[3], 'handler name')).toBe(arm)
-      arms.push(arm)
-    }
-  }
-  if (arms.length === 0) throw new Error('no Legendary arm found')
-  return arms
-}
-
-/** Every `Legendary*` variant the router mentions, whatever its right-hand side (an arm that does not call the handler is drift too). */
-function extractLegendaryVariants(router: string): string[] {
-  return [
-    ...router.matchAll(/RustInvokeChannel::(Legendary[A-Za-z0-9]*)\s*=>/g)
-  ]
-    .map((m) => pascalToSnake(defined(m[1], 'variant')))
-    .sort()
 }
 
 /** The constant names listed in the sidecar's `UNBOUNDED_RUST_CHANNELS` array. */
@@ -157,7 +112,7 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
  * Ops in `OPS` that have no `rustInvoke` channel by design: the shell's sign-in owner calls them in process (`signin_dispatch.rs`), and
  * the native game channels call four more (98-13), and 98.2-02 retired three whose channel had no sender.
  * `legendary_probe` lost its channel in 92.3-19, when the TypeScript sign-in probe pass that called it was deleted. Such an op has no
- * wire constant, tuple or router arm.
+ * wire constant or tuple.
  */
 const IN_PROCESS_ONLY_OPS: readonly string[] = [
   'legendary_probe',
@@ -205,7 +160,6 @@ const OPS = extractConst(libRs, 'OPS')
 const OPS_WITH_CHANNEL = OPS.filter((op) => !IN_PROCESS_ONLY_OPS.includes(op))
 const CLI_ONLY = extractConst(libRs, 'CLI_ONLY_OPS')
 const WIRE = extractWireNames(transport)
-const ARMS = extractArms(routerRs)
 
 describe('legendary channel parity (91-19, D-12)', () => {
   it('anti-vacuity: each extractor found the known names and throws on a source with none', () => {
@@ -216,12 +170,10 @@ describe('legendary channel parity (91-19, D-12)', () => {
     expect([...WIRE.values()]).toEqual(
       expect.arrayContaining(['legendary_library_snapshot'])
     )
-    expect(ARMS).toEqual(expect.arrayContaining(['legendary_library_snapshot']))
     expect(() => extractConst('nothing here', 'OPS')).toThrow('OPS not found')
     expect(() => extractWireNames({ RUST_OTHER: 'x' })).toThrow(
       'no RUST_LEGENDARY_ constant found'
     )
-    expect(() => extractArms('nothing here')).toThrow('no Legendary arm found')
     expect(() => extractUnbounded('nothing here')).toThrow(
       'UNBOUNDED_RUST_CHANNELS not found'
     )
@@ -239,16 +191,11 @@ describe('legendary channel parity (91-19, D-12)', () => {
     expect(OPS.filter((op) => CLI_ONLY.includes(op))).toEqual([])
   })
 
-  it('OPS equals the RUST_LEGENDARY_* wire names equals the router arms', () => {
+  it('OPS equals the RUST_LEGENDARY_* wire names', () => {
     expect([...WIRE.values()].sort()).toEqual([...OPS_WITH_CHANNEL].sort())
-    expect([...ARMS].sort()).toEqual([...OPS_WITH_CHANNEL].sort())
   })
 
-  it('every Legendary variant of the router is an arm that dispatches its own op (no native or stray arm)', () => {
-    expect(extractLegendaryVariants(routerRs)).toEqual([...ARMS].sort())
-  })
-
-  it('every OPS op has a wire constant, a zod tuple and a router arm; no CLI-only op has any of them', () => {
+  it('every OPS op has a wire constant and a zod tuple; no CLI-only op has either', () => {
     const wires = [...WIRE.values()]
     const tupleChannels = Object.keys(rustInvokeArgs)
     for (const op of IN_PROCESS_ONLY_OPS) {
@@ -258,7 +205,6 @@ describe('legendary channel parity (91-19, D-12)', () => {
         op,
         tuple: false
       })
-      expect({ op, arm: ARMS.includes(op) }).toEqual({ op, arm: false })
     }
     for (const op of OPS_WITH_CHANNEL) {
       expect({ op, wire: wires.includes(op) }).toEqual({ op, wire: true })
@@ -266,7 +212,6 @@ describe('legendary channel parity (91-19, D-12)', () => {
         op,
         tuple: true
       })
-      expect({ op, arm: ARMS.includes(op) }).toEqual({ op, arm: true })
     }
     for (const op of CLI_ONLY) {
       expect({ op, wire: wires.includes(op) }).toEqual({ op, wire: false })
@@ -274,7 +219,6 @@ describe('legendary channel parity (91-19, D-12)', () => {
         op,
         tuple: false
       })
-      expect({ op, arm: ARMS.includes(op) }).toEqual({ op, arm: false })
     }
   })
 
@@ -325,63 +269,11 @@ describe('legendary channel parity (91-19, D-12)', () => {
     ).toBe(0)
   })
 
-  it('the arm extractor reads a block-bodied arm (rustfmt wraps a long one) and the timeout comparison goes red for a new constant', () => {
-    const wrapped =
-      'RustInvokeChannel::LegendaryLibrarySnapshot => {\n    legendary_dispatch::rpc_legendary_library_snapshot(args)\n}'
-    expect(extractArms(wrapped)).toEqual(['legendary_library_snapshot'])
+  it('the timeout comparison goes red for a new constant', () => {
     // A channel constant added without a recorded decision is not in `TIMEOUT_CLASS`.
     expect(Object.keys(TIMEOUT_CLASS).sort()).not.toEqual(
       [...WIRE.keys(), 'RUST_LEGENDARY_NEW'].sort()
     )
-  })
-
-  it('removing an arm from a copy of the router makes the comparison go red', () => {
-    const without = routerRs
-      .split('\n')
-      .filter(
-        (line) => !line.includes('RustInvokeChannel::LegendaryLibrarySnapshot')
-      )
-      .join('\n')
-    expect([...ARMS]).toEqual(['legendary_library_snapshot'])
-    expect(() => extractArms(without)).toThrow('no Legendary arm found')
-    // An arm that no longer calls its handler is not counted as one.
-    const hollow = routerRs.replace(
-      /RustInvokeChannel::LegendaryLibrarySnapshot\s*=>\s*\{?\s*legendary_dispatch::rpc_legendary_library_snapshot\(args\)\s*\}?/,
-      'RustInvokeChannel::LegendaryLibrarySnapshot => Ok(Value::Null)'
-    )
-    expect(hollow).not.toEqual(routerRs)
-    // 98.4-12: one arm is left, so a router without a working one has none, which the extractor refuses.
-    expect(() => extractArms(hollow)).toThrow('no Legendary arm found')
-    expect(extractLegendaryVariants(hollow)).toEqual([
-      'legendary_library_snapshot'
-    ])
-  })
-
-  it('the arm extractor reads the shared rpc_legendary_op form, and an arm whose literal names another op is not counted', () => {
-    const router = [
-      'RustInvokeChannel::LegendaryGamesList => {',
-      '    legendary_dispatch::rpc_legendary_op("legendary_games_list", args)',
-      '}',
-      'RustInvokeChannel::LegendaryRepair => legendary_dispatch::rpc_legendary_op("legendary_repair", args),'
-    ].join('\n')
-    const ops = ['legendary_games_list', 'legendary_repair']
-    expect(extractArms(router, ops).sort()).toEqual(ops)
-    // The op literals of two arms swapped: both arms register, neither dispatches its own op.
-    const swapped = router
-      .replace('"legendary_games_list"', '"__A__"')
-      .replace('"legendary_repair"', '"legendary_games_list"')
-      .replace('"__A__"', '"legendary_repair"')
-    expect(swapped).not.toEqual(router)
-    expect(() => extractArms(swapped, ops)).toThrow('no Legendary arm found')
-    expect(extractLegendaryVariants(swapped)).toEqual([
-      'legendary_games_list',
-      'legendary_repair'
-    ])
-    // A literal that names an op outside `OPS` is not counted either, even for its own arm.
-    expect(() => extractArms(router, ['legendary_games_list'])).not.toThrow()
-    expect(extractArms(router, ['legendary_games_list'])).toEqual([
-      'legendary_games_list'
-    ])
   })
 })
 

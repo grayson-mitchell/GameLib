@@ -1,19 +1,16 @@
 /**
  * Phase 92.1 (plan 92.1-01, D-20, D-21), the GOG twin of `legendaryChannelParity.test.ts`: the gamelib-gog `ops` (the ops with an app
- * channel, read from the eight op slices), the `RUST_GOG_*` channel wire names, their zod argument tuples and the shell's
- * `RustInvokeChannel::Gog*` arms must not drift, in both directions:
- *   - every `RUST_GOG_*` constant has a zod tuple and a router arm that dispatches its own op, and its op is in the crate's `ops`;
+ * channel, read from the eight op slices), the `RUST_GOG_*` channel wire names and their zod argument tuples must not drift, in
+ * both directions. Phase 98.5 deleted the shell's router arms, and their pins here.
+ *   - every `RUST_GOG_*` constant has a zod tuple, and its op is in the crate's `ops`;
  *   - every op in the crate's `ops` has a constant, unless the test's own `NATIVE_ONLY_OPS` table names it (an op whose channel is
  *     native, not `rustInvoke`: 92.1-04, 92.1-09 and 92.1-13 fill the table);
- *   - an op still in `cli_only_ops` has none of the four.
+ *   - an op still in `cli_only_ops` has none of the three.
  * Each channel's timeout class (bounded or unbounded) is a recorded decision, compared both ways with the sidecar's
  * `UNBOUNDED_RUST_CHANNELS`, so a channel added without one fails. Static reads only, no spawn.
  *
  * 92.1-02 brought the contract to 28 channels (the whole GOG set the 92.1 router and the download manager call; 92.3-11 took `gog_default_save_paths` back out when `getDefaultSavePath` went native, leaving 27); `gog_setup` and the two boot
  * ops stay CLI-only by design (`CLI_ONLY_BY_DESIGN`).
- *
- * An arm counts only when its right-hand side dispatches the arm's own op: the shared `gog_dispatch::rpc_gog_op("<op>", args)` whose
- * string literal equals the arm's snake name and is in `ops`. Registration alone is not wiring.
  *
  * Every extractor is proved able to fail: it throws on a source with nothing to find, the counts have floors, and each rule has a
  * planted-violation self-test that goes red on an in-memory copy.
@@ -22,7 +19,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { defined } from 'backend/testUtils/indexed'
-import { readTauriShellProductionFile } from 'backend/testUtils/tauriShellSource'
 import * as transport from '../../common/types/sidecarTransport'
 import { rustInvokeArgs } from '../../common/types/ipc/rustInvoke'
 
@@ -44,7 +40,6 @@ const SLICE_FILES = [
 const sliceSources = SLICE_FILES.map((file) =>
   readFileSync(join(GOG_SRC, file), 'utf8')
 )
-const routerRs = readTauriShellProductionFile('rust_dispatch.rs')
 const sidecarRpcTs = readFileSync(
   join(ROOT, 'src/backend/sidecar/sidecarRpc.ts'),
   'utf8'
@@ -89,34 +84,6 @@ function extractWireNames(ns: Record<string, unknown>): Map<string, string> {
   return found
 }
 
-function pascalToSnake(name: string): string {
-  return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
-}
-
-/**
- * The snake-case names of the `RustInvokeChannel::Gog*` arms whose right-hand side dispatches the arm's own op, on one line or (when
- * rustfmt wraps a long one) in a block: `gog_dispatch::rpc_gog_op("<op>", args)` whose literal equals the arm's name and is one of
- * `ops`. Any other right-hand side (a handler or a literal of another op) is not counted, so the comparison with `ops` goes red.
- */
-function extractArms(router: string, ops: readonly string[]): string[] {
-  const arms: string[] = []
-  for (const m of router.matchAll(
-    /RustInvokeChannel::(Gog[A-Za-z0-9]*)\s*=>\s*\{?\s*gog_dispatch::rpc_gog_op\(\s*"(\w+)"\s*,\s*args\s*,?\s*\)/g
-  )) {
-    const arm = pascalToSnake(defined(m[1], 'arm variant'))
-    if (m[2] === arm && ops.includes(arm)) arms.push(arm)
-  }
-  if (arms.length === 0) throw new Error('no Gog arm found')
-  return arms
-}
-
-/** Every `Gog*` variant the router mentions, whatever its right-hand side (an arm that does not call the handler is drift too). */
-function extractGogVariants(router: string): string[] {
-  return [...router.matchAll(/RustInvokeChannel::(Gog[A-Za-z0-9]*)\s*=>/g)]
-    .map((m) => pascalToSnake(defined(m[1], 'variant')))
-    .sort()
-}
-
 /** The constant names listed in the sidecar's `UNBOUNDED_RUST_CHANNELS` array. */
 function extractUnbounded(source: string): string[] {
   const m =
@@ -131,7 +98,7 @@ function extractUnbounded(source: string): string[] {
 
 /**
  * The ops of `gamelib-gog`'s `ops` whose app channel is native (not `rustInvoke`), with the plan that gives each its native channel.
- * Such an op has no `RUST_GOG_*` constant, tuple or router arm, by design. Empty in 92.1-01: 92.1-04 added the four ops of its native
+ * Such an op has no `RUST_GOG_*` constant or tuple, by design. Empty in 92.1-01: 92.1-04 added the four ops of its native
  * channels (the gogdl version, the Linux installer languages and the branch password pair; `getGogDiscounts` is a shell composition with no
  * gog op), and 92.1-09 and 92.1-13 add theirs, when they move them from `cli_only_ops` to `ops`.
  */
@@ -206,7 +173,7 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
 /**
  * Ops that stay in `cli_only_ops` by design, with no channel (92.1-02): `gog_setup` runs inside install and launch (the crate calls it, the
  * sidecar never does), and the two boot ops (`gog_boot_init`, `gog_boot_when_online`) are called by the shell directly (92.1-08), not
- * over `rustInvoke`. The parity rules above hold for them as for any CLI-only op: no constant, tuple or arm.
+ * over `rustInvoke`. The parity rules above hold for them as for any CLI-only op: no constant or tuple.
  */
 const CLI_ONLY_BY_DESIGN: readonly string[] = [
   'gog_setup',
@@ -242,13 +209,12 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_LIBRARY_SNAPSHOT: 'bounded'
 }
 
-/** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
+/** What the three-way comparison finds wrong, as readable lines: empty when the crate, the wire and the tuples agree. */
 function parityProblems(input: {
   ops: readonly string[]
   cliOnly: readonly string[]
   wire: ReadonlyMap<string, string>
   tuples: readonly string[]
-  arms: readonly string[]
   nativeOnly: Readonly<Record<string, string>>
 }): string[] {
   const problems: string[] = []
@@ -257,8 +223,7 @@ function parityProblems(input: {
     if (op in input.nativeOnly) {
       for (const [what, has] of [
         ['a wire constant', wires.includes(op)],
-        ['a zod tuple', input.tuples.includes(op)],
-        ['a router arm', input.arms.includes(op)]
+        ['a zod tuple', input.tuples.includes(op)]
       ] as const) {
         if (has) problems.push(`${op} is native-only but has ${what}`)
       }
@@ -266,7 +231,6 @@ function parityProblems(input: {
     }
     if (!wires.includes(op)) problems.push(`${op} has no RUST_GOG_ constant`)
     if (!input.tuples.includes(op)) problems.push(`${op} has no zod tuple`)
-    if (!input.arms.includes(op)) problems.push(`${op} has no router arm`)
   }
   for (const [constant, op] of input.wire) {
     if (!input.ops.includes(op)) {
@@ -274,12 +238,6 @@ function parityProblems(input: {
     }
     if (!input.tuples.includes(op)) {
       problems.push(`${constant} has no zod tuple`)
-    }
-    if (!input.arms.includes(op)) problems.push(`${constant} has no router arm`)
-  }
-  for (const op of input.arms) {
-    if (!input.ops.includes(op)) {
-      problems.push(`the router arm ${op} is not in the crate's ops`)
     }
   }
   for (const op of Object.keys(input.nativeOnly)) {
@@ -292,8 +250,7 @@ function parityProblems(input: {
   for (const op of input.cliOnly) {
     for (const [what, has] of [
       ['a wire constant', wires.includes(op)],
-      ['a zod tuple', input.tuples.includes(op)],
-      ['a router arm', input.arms.includes(op)]
+      ['a zod tuple', input.tuples.includes(op)]
     ] as const) {
       if (has) problems.push(`${op} is CLI-only but has ${what}`)
     }
@@ -328,14 +285,12 @@ function forbiddenMembers(constant: string, tuple: z.ZodType): string[] {
 const OPS = unionOf(sliceSources, 'ops')
 const CLI_ONLY = unionOf(sliceSources, 'cli_only_ops')
 const WIRE = extractWireNames(transport)
-const ARMS = extractArms(routerRs, OPS)
 const TUPLES = Object.keys(rustInvokeArgs)
 const REAL = {
   ops: OPS,
   cliOnly: CLI_ONLY,
   wire: WIRE,
   tuples: TUPLES,
-  arms: ARMS,
   nativeOnly: NATIVE_ONLY_OPS
 }
 
@@ -367,7 +322,6 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     expect(WIRE.size).toBeGreaterThanOrEqual(1)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
     expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(1)
-    expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(
       'ops not found'
@@ -375,7 +329,6 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     expect(() => extractWireNames({ RUST_OTHER: 'x' })).toThrow(
       'no RUST_GOG_ constant found'
     )
-    expect(() => extractArms('nothing here', OPS)).toThrow('no Gog arm found')
     expect(() => extractUnbounded('nothing here')).toThrow(
       'UNBOUNDED_RUST_CHANNELS not found'
     )
@@ -406,16 +359,11 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     expect(OPS.filter((op) => CLI_ONLY.includes(op))).toEqual([])
   })
 
-  it('the crate, the wire names, the tuples and the router arms agree both ways', () => {
+  it('the crate, the wire names and the tuples agree both ways', () => {
     expect(parityProblems(REAL)).toEqual([])
     // The same comparison as plain set equalities: the ops with a channel are the crate's ops less the native-only ones.
     const withChannel = OPS.filter((op) => !(op in NATIVE_ONLY_OPS)).sort()
     expect([...WIRE.values()].sort()).toEqual(withChannel)
-    expect([...ARMS].sort()).toEqual(withChannel)
-  })
-
-  it('every Gog variant of the router is an arm that dispatches its own op (no stray arm)', () => {
-    expect(extractGogVariants(routerRs)).toEqual([...ARMS].sort())
   })
 
   it('every GOG channel is on the rustInvoke allowlist and every wire name is gog_-prefixed', () => {
@@ -446,7 +394,6 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
       expect(CLI_ONLY).toContain(op)
       expect([...WIRE.values()]).not.toContain(op)
       expect(TUPLES).not.toContain(op)
-      expect(ARMS).not.toContain(op)
     }
   })
 
@@ -475,12 +422,11 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
 
   it('a planted violation of each rule makes the comparison go red', () => {
     const wire = new Map(WIRE)
-    // A crate op with no constant, no tuple and no arm.
+    // A crate op with no constant and no tuple.
     expect(parityProblems({ ...REAL, ops: [...OPS, 'gog_ghost'] })).toEqual(
       expect.arrayContaining([
         'gog_ghost has no RUST_GOG_ constant',
-        'gog_ghost has no zod tuple',
-        'gog_ghost has no router arm'
+        'gog_ghost has no zod tuple'
       ])
     )
     // The same op named native-only is not a problem, but a native-only op that still has a channel is.
@@ -499,8 +445,7 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     ).toEqual(
       expect.arrayContaining([
         'gog_library_snapshot is native-only but has a wire constant',
-        'gog_library_snapshot is native-only but has a zod tuple',
-        'gog_library_snapshot is native-only but has a router arm'
+        'gog_library_snapshot is native-only but has a zod tuple'
       ])
     )
     // A native-only entry for an op the crate does not list.
@@ -516,8 +461,7 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     expect(parityProblems({ ...REAL, wire })).toEqual(
       expect.arrayContaining([
         "RUST_GOG_GHOST (gog_ghost) is not in the crate's ops",
-        'RUST_GOG_GHOST has no zod tuple',
-        'RUST_GOG_GHOST has no router arm'
+        'RUST_GOG_GHOST has no zod tuple'
       ])
     )
     // A CLI-only op that has a channel.
@@ -531,53 +475,5 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
         'gog_library_snapshot is CLI-only but has a wire constant'
       ])
     )
-    // A router arm for an op the crate does not list.
-    expect(parityProblems({ ...REAL, arms: [...ARMS, 'gog_ghost'] })).toEqual(
-      expect.arrayContaining([
-        "the router arm gog_ghost is not in the crate's ops"
-      ])
-    )
-  })
-
-  it('the arm extractor reads a block-bodied arm (rustfmt wraps a long one), and an arm whose literal names another op is not counted', () => {
-    const wrapped =
-      'RustInvokeChannel::GogLibrarySnapshot => {\n    gog_dispatch::rpc_gog_op("gog_library_snapshot", args)\n}'
-    expect(extractArms(wrapped, OPS)).toEqual(['gog_library_snapshot'])
-    // The op literals of two arms swapped: both arms register, neither dispatches its own op.
-    const router = [
-      'RustInvokeChannel::GogExtraInfo => gog_dispatch::rpc_gog_op("gog_extra_info", args),',
-      'RustInvokeChannel::GogExecutable => gog_dispatch::rpc_gog_op("gog_executable", args),'
-    ].join('\n')
-    const ops = ['gog_extra_info', 'gog_executable']
-    expect(extractArms(router, ops).sort()).toEqual([...ops].sort())
-    const swapped = router
-      .replace('"gog_extra_info"', '"__A__"')
-      .replace('"gog_executable"', '"gog_extra_info"')
-      .replace('"__A__"', '"gog_executable"')
-    expect(swapped).not.toEqual(router)
-    expect(() => extractArms(swapped, ops)).toThrow('no Gog arm found')
-    expect(extractGogVariants(swapped)).toEqual([
-      'gog_executable',
-      'gog_extra_info'
-    ])
-    // A literal that names an op outside `ops` is not counted either, even for its own arm.
-    expect(extractArms(router, ['gog_extra_info'])).toEqual(['gog_extra_info'])
-  })
-
-  it('removing an arm from a copy of the real router, or hollowing one out, makes the comparison go red', () => {
-    const without = routerRs
-      .split('\n')
-      .filter((line) => !line.includes('RustInvokeChannel::GogLibrarySnapshot'))
-      .join('\n')
-    expect(without).not.toEqual(routerRs)
-    // 98.4-12: one arm is left, so a router without it has none, which the extractor refuses.
-    expect(() => extractArms(without, OPS)).toThrow('no Gog arm found')
-    const hollow = routerRs.replace(
-      /RustInvokeChannel::GogLibrarySnapshot\s*=>\s*\{?\s*gog_dispatch::rpc_gog_op\(\s*"gog_library_snapshot"\s*,\s*args\s*\)\s*\}?/,
-      'RustInvokeChannel::GogLibrarySnapshot => Ok(Value::Null)'
-    )
-    expect(hollow).not.toEqual(routerRs)
-    expect(() => extractArms(hollow, OPS)).toThrow('no Gog arm found')
-    expect(extractGogVariants(hollow)).toEqual(['gog_library_snapshot'])
   })
 })

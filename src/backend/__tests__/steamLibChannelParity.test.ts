@@ -1,12 +1,10 @@
 /**
- * Phase 89 (plan 12): the gamelib-steamlib OPS, the RUST_STEAMLIB_* channel constants and the shell match
- * arms must not drift, and no steamlib channel may fall back to the sidecar (D-19). Static reads only, no
- * spawn.
+ * Phase 89 (plan 12): the gamelib-steamlib OPS and the RUST_STEAMLIB_* channel constants must not drift.
+ * Phase 98.5 deleted the shell's router arms and rpc wrappers. Static reads only, no spawn.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defined } from 'backend/testUtils/indexed'
-import { readTauriShellProductionSource } from 'backend/testUtils/tauriShellSource'
 import {
   RUST_INVOKE_CHANNELS,
   RUST_STEAMLIB_CHANNELS
@@ -26,17 +24,10 @@ function extractOps(source: string): string[] {
   )
 }
 
-function snakeToPascal(s: string): string {
-  return s
-    .split('_')
-    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-    .join('')
-}
-
 const OPS = extractOps(dispatchRs)
 
 /**
- * The crate ops the shell no longer routes. Each keeps its crate op for an in-process caller, so only the rustInvoke
+ * The crate ops with no `rustInvoke` channel. Each keeps its crate op for an in-process caller, so only the rustInvoke
  * channel retires:
  * - `steamlib_apply_refresh` (90-19, P-11): the Refresh is applied in-process by `gamelib-steamsvc`, so TypeScript has
  *   no channel to hand Rust a Refresh result.
@@ -111,31 +102,6 @@ describe('steamlib channel parity (plan 89-12)', () => {
     for (const op of RETIRED_OPS) {
       expect(OPS).toContain(op)
       expect(RUST_INVOKE_CHANNELS as readonly string[]).not.toContain(op)
-    }
-  })
-})
-
-describe('steamlib shell arms', () => {
-  const shell = readTauriShellProductionSource()
-
-  it('every routed op has exactly one router arm and one rpc handler, into the steamlib dispatch; a retired op has neither', () => {
-    for (const op of RETIRED_OPS) {
-      expect(shell).not.toContain(`RustInvokeChannel::${snakeToPascal(op)}`)
-      expect(shell).not.toContain(`fn rpc_${op}(`)
-    }
-    for (const op of ROUTED_OPS) {
-      const variant = `RustInvokeChannel::${snakeToPascal(op)}`
-      const arm = new RegExp(
-        `${variant}\\s*=>\\s*(\\{\\s*)?rpc_${op}\\(args\\)`,
-        'g'
-      )
-      expect((shell.match(arm) ?? []).length).toBe(1)
-      expect(
-        (shell.match(new RegExp(`fn rpc_${op}\\(`, 'g')) ?? []).length
-      ).toBe(1)
-      expect(shell).toContain(
-        `gamelib_steamlib::dispatch::dispatch("${op}", args)`
-      )
     }
   })
 })

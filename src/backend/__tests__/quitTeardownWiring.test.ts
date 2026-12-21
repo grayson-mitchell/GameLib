@@ -2,9 +2,9 @@
  * Quick task 260907-juv -- wiring gates for the two-layer helper-process-orphan fix
  * (`.planning/todos/pending/2026-09-01-helper-processes-orphan-on-app-quit-...md`).
  *
- * This file is the ONLY thing that gates Layer B (the Rust process-group spawn + group
- * reap in `src-tauri/src/main.rs`) in CI: this repo's CI runs no `cargo` step, so a
- * `#[cfg(test)]` Rust test would never gate anything here. Every assertion below runs
+ * Layer B was the sidecar's process-group spawn and group reap in the shell. Phase 98.5 deleted
+ * the sidecar, and with it the spawn-site and `shutdown_child` pins here; what is left of Layer B
+ * is `gamelib-proc`'s group reap (C4b), which helpers still use. Every assertion below runs
  * against COMMENT-STRIPPED source -- an unfiltered grep/`toContain` would be satisfied by
  * the very prose that documents the fix (main.rs's own doc comments quote these exact
  * tokens), which is precisely the vacuous-gate shape `tauriShellSource.test.ts` was built
@@ -165,53 +165,7 @@ function listTsFilesRecursive(dir: string): string[] {
   return files
 }
 
-describe('Layer B -- Rust process-group spawn + group reap (quick 260907-juv)', () => {
-  test('C1: configure_sidecar_process_group is defined in main.rs', () => {
-    const code = loadMainRsCode()
-    expect(code).toContain('fn configure_sidecar_process_group')
-  })
-
-  test('C2: BOTH sidecar spawn sites call configure_sidecar_process_group (parity)', () => {
-    const code = loadMainRsCode()
-    const devBody = extractBracedBlock(code, 'fn spawn_sidecar_dev(')
-    const packagedBody = extractBracedBlock(code, 'fn spawn_sidecar_packaged(')
-    expect(devBody).toContain('configure_sidecar_process_group(')
-    expect(packagedBody).toContain('configure_sidecar_process_group(')
-  })
-
-  test('C3: the known .spawn() call-site count is pinned -- a THIRD SIDECAR spawn site must extend C2, not bump this number', () => {
-    const code = loadMainRsCode()
-    const matches = code.match(/\.spawn\(\)/g) ?? []
-    // Measured at HEAD (32324f6ec): 3 occurrences --
-    //   1. spawn_sidecar_dev's Command::new(&node)....spawn()
-    //   2. spawn_sidecar_packaged's std_command....spawn()
-    //   3. linux_wake_lock::acquire's Command::new("systemd-inhibit")....spawn(),
-    //      #[cfg(target_os = "linux")] -- an UNRELATED wake-lock helper, not a
-    //      descendant of the sidecar's process tree and not in scope for this fix.
-    // If this count changes, the new occurrence must be triaged: if it is a THIRD
-    // SIDECAR spawn site, C2 must be extended to assert parity on it too -- do not
-    // just bump this number to make the test pass again.
-    expect(matches.length).toBe(3)
-  })
-
-  test('C4: shutdown_child skips a reaped tree and delegates the group stop to gamelib-proc terminate_group', () => {
-    const code = loadMainRsCode()
-    const body = extractBracedBlock(code, 'fn shutdown_child(')
-    // Phase 83: the SIGTERM -> try_wait -> SIGKILL -> wait sequence moved into gamelib-proc
-    // (C4b pins it there); the shell keeps the tree_reaped guard and the delegation.
-    expect(body).toContain('tree_reaped.load(')
-    expect(body).toContain('terminate_group(')
-    expect(body.indexOf('tree_reaped.load(')).toBeLessThan(
-      body.indexOf('terminate_group(')
-    )
-    // The group's leader pid is the pgid, and the leader is handed over unreaped.
-    expect(body).toContain('child.id() as i32')
-    expect(body).toMatch(/terminate_group\(\s*pgid,\s*&mut child,\s*grace\s*\)/)
-    // No inline signalling left behind to drift from the shared implementation.
-    expect(body).not.toContain('libc::kill(')
-    expect(body).toContain('child.wait()')
-  })
-
+describe('Layer B -- gamelib-proc group reap (quick 260907-juv)', () => {
   test('C4b: gamelib-proc terminate_group is SIGTERM to the negated pgid -> bounded try_wait -> SIGKILL -> wait()', () => {
     const code = loadKillTreeRsCode()
     const term = extractBracedBlock(code, 'pub fn terminate_group(')
@@ -233,14 +187,6 @@ describe('Layer B -- Rust process-group spawn + group reap (quick 260907-juv)', 
     // The SIGKILL half goes through the same negated-pgid signal.
     const kill = extractBracedBlock(code, 'pub fn kill_process_group(')
     expect(kill).toContain('signal_group(pgid, libc::SIGKILL)')
-  })
-
-  test('C5: the Windows arm still calls child.kill() (Layer B degrades, never regresses)', () => {
-    const code = loadMainRsCode()
-    const body = extractBracedBlock(code, 'fn shutdown_child(')
-    expect(body).toContain('#[cfg(not(unix))]')
-    const nonUnixArm = body.slice(body.indexOf('#[cfg(not(unix))]'))
-    expect(nonUnixArm).toContain('child.kill()')
   })
 
   test('C6: libc is declared as a unix-only direct dependency in Cargo.toml', () => {
@@ -329,7 +275,7 @@ describe("The GOG presence delete at quit is Rust's exit drain (92.1-11, D-17)",
     expect(body.slice(call, body.indexOf('}),', call))).toContain(
       'hold_exit_drain_open()'
     )
-    // A drain that ends after the children stage began would delete after the sidecar was signalled.
+    // A drain that ends after the children stage began would delete after the helpers were signalled.
     expect(call).toBeLessThan(body.indexOf('let children = |grace'))
   })
 
