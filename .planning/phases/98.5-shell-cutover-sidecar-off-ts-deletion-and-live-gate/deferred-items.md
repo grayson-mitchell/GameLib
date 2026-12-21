@@ -13,3 +13,8 @@
 
 - **Release-profile warning.** `cargo build --release --bin gamelib-shell` warns `unused import: devtools::*` at
   `src-tauri/src/login_window.rs:12`. Present in the release profile only; not one of the three secrets modules; not fixed.
+
+## Orchestrator, wave 3 gate (2026-12-22)
+
+- Load-sensitive, pass alone: `gamelib-depot --test fetch` `a_long_outage_after_fetching_began_demotes_no_host` / `errors_before_any_success_still_demote_a_dead_host_after_a_late_start`; jest `bridge/__tests__/helperIntegration.test.ts` REPORT_VERSION case. No 98.5 plan touches either subject.
+- A cargo target directory shared between worktrees keeps binaries with `CARGO_MANIFEST_DIR` of removed worktrees (seen as `gamelib-i18n` NotFound failures). `cargo clean` fixes it.
