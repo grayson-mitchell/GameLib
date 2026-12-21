@@ -1,0 +1,1 @@
+No external API integration: 90.5 fixes behaviour quirks in the existing Rust Steam ports; the new signals are read from the local Mac Steam client's files and processes, and no external API surface is added.
