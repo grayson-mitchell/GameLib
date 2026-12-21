@@ -1,4 +1,8 @@
 import i18next from 'i18next'
+import {
+  DIALOG_LISTENER_WAIT_MS,
+  markDialogListenerRegistered
+} from '../dialogListenerReady'
 import { resetAllStores, type StoreHooks } from '../storeKit'
 import type { UiState } from '../uiState'
 import type { SettingsState } from '../settingsState'
@@ -821,6 +825,51 @@ describe('initStateSubscriptions', () => {
       init.bootSequenceEffect()
       await new Promise((r) => setTimeout(r, 20))
       expect(ready).toBe(1)
+    })
+
+    it('holds frontendReady until the bound when no dialog listener registers, and logs once', async () => {
+      let ready = 0
+      const api = new Proxy(fakeApi as Record<string, unknown>, {
+        get: (t, name: string) =>
+          name === 'frontendReady' ? () => ready++ : t[name]
+      })
+      ;(window as unknown as { api: unknown }).api = api
+      jest.useFakeTimers()
+      try {
+        init.initStateSubscriptions()
+        const boot = init.runPostMountBoot()
+        await jest.advanceTimersByTimeAsync(DIALOG_LISTENER_WAIT_MS - 1)
+        expect(ready).toBe(0)
+        await jest.advanceTimersByTimeAsync(1)
+        await boot
+        expect(ready).toBe(1)
+        expect(infos.filter((line) => line.startsWith('[boot]'))).toEqual([
+          '[boot] frontendReady sent without a dialog listener after 10000 ms'
+        ])
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    it('sends frontendReady once, last and without the wait, when the listener is already registered', async () => {
+      const order: string[] = []
+      const api = new Proxy(fakeApi as Record<string, unknown>, {
+        get: (t, name: string) =>
+          name === 'frontendReady'
+            ? () => order.push('frontendReady')
+            : name === 'isFullscreen'
+              ? () => {
+                  order.push('seed:isFullscreen')
+                  return Promise.resolve(false)
+                }
+              : t[name]
+      })
+      ;(window as unknown as { api: unknown }).api = api
+      init.initStateSubscriptions()
+      markDialogListenerRegistered()
+      await init.runPostMountBoot()
+      expect(order).toEqual(['seed:isFullscreen', 'frontendReady'])
+      expect(infos.filter((line) => line.startsWith('[boot]'))).toEqual([])
     })
   })
   describe('i18next resolves its language a tick after init (http backend)', () => {
