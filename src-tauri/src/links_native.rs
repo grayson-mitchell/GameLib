@@ -9,8 +9,10 @@
 //! until the renderer is ready ([`crate::frontend_ready_native`]).
 //!
 //! A link is cold when the renderer is not ready or the process is under 15 s old; `hideWindowOnProtocolLaunch` then applies, and
-//! the library lookups first load the installed state from disk (gog and legendary: a real call each; nile loads itself on lookup,
-//! Steam reads its persisted cache and a sideload has no lookup, so the refresh is a no-op for those three).
+//! the library lookups first load the installed state from disk (gog and legendary: a real call each; Steam reads its persisted cache
+//! and a sideload has no lookup, so the refresh is a no-op for the other three). Epic's and Amazon's libraries live in memory,
+//! filled by a boot task a cold link can outrun, so a lookup that finds nothing there reads the library from disk and looks again
+//! ([`load_library`]).
 //!
 //! D-05: a link to a game that is not in the library brings GameLib forward and shows "Couldn't find that game in your library."
 //! in a native message box (one OK button). The box is native, not an in-app push, because a cold link can arrive before the
@@ -38,6 +40,8 @@ use gamelib_app::links::{
 use gamelib_app::mac32::Level;
 use gamelib_app::uninstall::Runner;
 use gamelib_i18n::Catalog;
+use gamelib_legendary::ctx::LegendaryCtx;
+use gamelib_nile::ctx::NileCtx;
 use serde_json::{json, Map};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::JoinHandle;
@@ -92,6 +96,24 @@ pub(crate) fn game_from_entry(runner: Runner, app_name: &str, entry: &Value) -> 
     }
 }
 
+/// Reads a runner's library from disk, for a link whose lookup found nothing: Epic's account set (its installed set is the cold
+/// refresh's) and Amazon's entries with their installed records. Both are held in memory and filled by a boot task that a cold
+/// link can outrun. The other runners' lookups read their stores themselves. True when something was read, so the caller looks
+/// again. Nothing here logs the link's app name.
+fn load_library(runner: Runner, legendary: Option<&LegendaryCtx>, nile: Option<&NileCtx>) -> bool {
+    match (runner, legendary, nile) {
+        (Runner::Legendary, Some(ctx), _) => {
+            gamelib_legendary::library::load_games_in_account(ctx);
+            true
+        }
+        (Runner::Nile, _, Some(ctx)) => {
+            gamelib_nile::library::reload(ctx);
+            true
+        }
+        _ => false,
+    }
+}
+
 impl LinkHost for DispatchLinkHost {
     fn refresh_installed(&self, runner: Runner) -> Result<(), String> {
         match runner {
@@ -102,15 +124,25 @@ impl LinkHost for DispatchLinkHost {
                 crate::legendary_dispatch::rpc_legendary_op("legendary_refresh_installed", &[])
                     .map(|_| ())
             }
-            // Nile loads itself on lookup, Steam falls back to its persisted cache and a sideload has no lookup.
+            // Nile's lookup loads on a miss (`find_game`), Steam falls back to its persisted cache and a sideload has no lookup.
             Runner::Nile | Runner::Sideload | Runner::Steam => Ok(()),
         }
     }
 
     fn find_game(&self, runner: Runner, app_name: &str) -> Option<LinkGame> {
         // Runs on the link's own thread, never a runtime worker.
-        let entry =
-            tauri::async_runtime::block_on(ProdReads.library_entry(runner.as_str(), app_name));
+        let read =
+            || tauri::async_runtime::block_on(ProdReads.library_entry(runner.as_str(), app_name));
+        let mut entry = read();
+        if matches!(entry, Ok(None))
+            && load_library(
+                runner,
+                crate::legendary_dispatch::legendary_ctx().map(Arc::as_ref),
+                crate::nile_dispatch::nile_ctx().map(Arc::as_ref),
+            )
+        {
+            entry = read();
+        }
         match entry {
             Ok(Some(entry)) => Some(game_from_entry(runner, app_name, &entry)),
             Ok(None) => None,
@@ -961,6 +993,51 @@ mod tests {
         assert_eq!(bare.title, "a");
         assert!(!bare.installed);
         assert_eq!(bare.install_path, None);
+    }
+
+    /// 98.4 WR-01: a cold link can look a game up before the boot tasks have loaded anything. Epic and Amazon answer from
+    /// memory, so the miss reads the library from disk.
+    #[test]
+    fn a_lookup_before_the_boot_load_reads_the_library_from_disk() {
+        let home = gamelib_testutil::FakeHome::new("links-cold-library-");
+        let nile = crate::nile_dispatch::tests::bare_ctx(&home);
+        std::fs::create_dir_all(&nile.paths.nile_config).unwrap();
+        std::fs::write(
+            &nile.paths.library_json,
+            json!([{ "product": { "id": "amzn-cold", "title": "Cold Amazon" } }]).to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            &nile.paths.installed_json,
+            json!([{ "id": "amzn-cold", "version": "1.0", "path": "/games/x", "size": 1 }])
+                .to_string(),
+        )
+        .unwrap();
+        let amazon = || {
+            nile.library()
+                .lock()
+                .library
+                .get("amzn-cold")
+                .map(|entry| entry.to_value())
+        };
+        assert!(amazon().is_none(), "nothing is loaded yet");
+        assert!(load_library(Runner::Nile, None, Some(&nile)));
+        let entry = amazon().expect("the Amazon game is loaded");
+        assert!(game_from_entry(Runner::Nile, "amzn-cold", &entry).installed);
+
+        let legendary = crate::legendary_dispatch::tests::bare_ctx(&home);
+        let metadata = &legendary.paths.metadata_dir;
+        std::fs::create_dir_all(metadata).unwrap();
+        std::fs::write(metadata.join("ColdEpic.json"), "{}").unwrap();
+        assert!(!legendary.library().all_games.contains("ColdEpic"));
+        assert!(load_library(Runner::Legendary, Some(&legendary), None));
+        assert!(legendary.library().all_games.contains("ColdEpic"));
+
+        // The other runners read their stores on lookup, and a missing context reads nothing.
+        for runner in [Runner::Gog, Runner::Sideload, Runner::Steam] {
+            assert!(!load_library(runner, Some(&legendary), Some(&nile)));
+        }
+        assert!(!load_library(Runner::Nile, Some(&legendary), None));
     }
 
     #[test]

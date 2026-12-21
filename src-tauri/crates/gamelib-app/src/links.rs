@@ -689,8 +689,9 @@ fn confirm<P: LinkPorts + ?Sized>(
 }
 
 /// Populates the per-runner installed state from the persisted stores, the same local reads a refresh does first, minus the
-/// network work. Epic's library is the Rust mirror, nile loads itself on lookup, Steam falls back to its persisted cache and a
-/// sideload has no lookup, so only gog and legendary need this.
+/// network work. Only gog and legendary need this: nile's installed records are read with its library (the shell's
+/// [`LinkPorts::find_game`] loads Epic's and Amazon's libraries from disk when a lookup finds nothing), Steam falls back to its
+/// persisted cache and a sideload has no lookup.
 fn load_installed_state<P: LinkPorts + ?Sized>(ports: &P, runner: Option<Runner>) {
     let targets: Vec<Runner> = runner.map_or_else(|| RUNNERS.to_vec(), |runner| vec![runner]);
     for target in targets {
