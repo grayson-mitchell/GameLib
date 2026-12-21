@@ -115,7 +115,7 @@ function installSpies(loaded: Loaded, effects: Effects): jest.SpyInstance[] {
       effects.push({
         log: {
           level,
-          prefix: prefix === undefined ? null : String(prefix),
+          prefix: typeof prefix === 'string' ? prefix : null,
           message: renderLog(message)
         }
       })

@@ -111,7 +111,7 @@ function installSpies(loaded: Loaded, effects: Effects): jest.SpyInstance[] {
           prefix?: unknown
           forceLog?: unknown
         }
-        entry.prefix = prefix === undefined ? null : String(prefix)
+        entry.prefix = typeof prefix === 'string' ? prefix : null
         if (forceLog !== undefined) entry.forceLog = forceLog
       } else entry.prefix = null
       entry.message = renderLog(message)

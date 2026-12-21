@@ -682,10 +682,11 @@ function makeSeam(script: SeamScript): LoginWindowSeam {
       if ('reject' in reply) throw failure(reply.reject, reply.plain)
       return reply.events
     },
-    close: async (label) => {
+    close: (label) => {
       script.effects.push({ at: script.now(), close: label })
-      if (script.close) throw new Error(script.close.reject)
-      return true
+      return script.close
+        ? Promise.reject(new Error(script.close.reject))
+        : Promise.resolve(true)
     },
     cookies: unscripted('cookies'),
     cookiesForDomain: unscripted('cookiesForDomain'),
