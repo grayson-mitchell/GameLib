@@ -39,6 +39,7 @@
 //! the standard formatting trait, so a stray format call cannot print a revealed key.
 
 use super::*;
+use serde::Deserialize;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Instant;
@@ -918,6 +919,92 @@ pub(crate) fn post_action(req: &ActionPostRequest) -> Result<Value, String> {
             close_action_session(&req.session_id);
             Err("humble_action_post:session-closed".to_string())
         }
+    }
+}
+
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct HumbleActionOpenArgs {
+    #[serde(rename = "pageUrl")]
+    pub(crate) page_url: String,
+    #[serde(rename = "userAgent")]
+    #[serde(default)]
+    pub(crate) user_agent: Option<String>,
+}
+
+impl HumbleActionOpenArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let obj = args
+            .first()
+            .and_then(Value::as_object)
+            .ok_or_else(|| "humble_action_open:bad-args".to_string())?;
+        let page_url: String =
+            serde_json::from_value(obj.get("pageUrl").cloned().unwrap_or(Value::Null))
+                .map_err(|_| "humble_action_open:bad-args:pageUrl".to_string())?;
+        let user_agent: Option<String> =
+            serde_json::from_value(obj.get("userAgent").cloned().unwrap_or(Value::Null))
+                .map_err(|_| "humble_action_open:bad-args:userAgent".to_string())?;
+        Ok(Self {
+            page_url,
+            user_agent,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct HumbleActionPostArgs {
+    #[serde(rename = "sessionId")]
+    pub(crate) session_id: String,
+    pub(crate) path: String,
+    pub(crate) headers: Vec<HumbleActionPostArgsHeadersItem>,
+    #[serde(rename = "bodyKind")]
+    pub(crate) body_kind: HumbleActionPostArgsBodyKind,
+    #[serde(default)]
+    pub(crate) text: Option<String>,
+    #[serde(default)]
+    pub(crate) parts: Option<Vec<HumbleActionPostArgsPartsItem>>,
+    #[serde(default)]
+    pub(crate) referrer: Option<String>,
+    #[serde(default)]
+    pub(crate) redirect: Option<HumbleActionPostArgsRedirect>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct HumbleActionPostArgsHeadersItem {
+    pub(crate) name: String,
+    pub(crate) value: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum HumbleActionPostArgsBodyKind {
+    #[serde(rename = "multipart")]
+    Multipart,
+    #[serde(rename = "text")]
+    Text,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct HumbleActionPostArgsPartsItem {
+    pub(crate) name: String,
+    pub(crate) value: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum HumbleActionPostArgsRedirect {
+    #[serde(rename = "follow")]
+    Follow,
+    #[serde(rename = "manual")]
+    Manual,
+}
+
+impl HumbleActionPostArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "humble_action_post:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "humble_action_post:bad-args".to_string())
     }
 }
 

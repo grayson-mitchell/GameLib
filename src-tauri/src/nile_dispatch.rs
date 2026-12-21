@@ -38,7 +38,6 @@ use crate::inprocess_args::{
     NileRefreshArgs, NileRefreshInstalledArgs, NileRepairArgs, NileStopArgs, NileStopGameArgs,
     NileUninstallArgs,
 };
-use crate::ipc_contract::NileLibrarySnapshotArgs;
 
 /// The one context, set once by [`install`].
 static NILE_CTX: OnceLock<Arc<NileCtx>> = OnceLock::new();
@@ -281,6 +280,18 @@ pub(crate) fn start_boot(
     shutdown: gamelib_core::shutdown::Shutdown,
 ) -> tauri::async_runtime::JoinHandle<()> {
     tauri::async_runtime::spawn(boot(ctx, shutdown))
+}
+
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NileLibrarySnapshotArgs;
+
+impl NileLibrarySnapshotArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
 }
 
 #[cfg(test)]

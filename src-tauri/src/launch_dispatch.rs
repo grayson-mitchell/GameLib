@@ -580,6 +580,27 @@ pub(crate) fn rpc_launch_games_list(args: &[Value]) -> Result<Value, String> {
     games_list_over(launch_ctx(), args)
 }
 
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone)]
+pub(crate) struct LaunchRunnerAbortArgs {
+    pub(crate) abort_id: String,
+}
+
+impl LaunchRunnerAbortArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let abort_id = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "launch_runner_abort:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "launch_runner_abort:bad-args".to_string())?;
+        Ok(Self { abort_id })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

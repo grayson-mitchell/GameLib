@@ -1978,13 +1978,6 @@ mod tests {
         "steamlaunch_update",
     ];
 
-    fn wire_ops() -> Vec<&'static str> {
-        gamelib_steamlaunch::ops::OPS
-            .into_iter()
-            .filter(|op| !IN_PROCESS_ONLY_OPS.contains(op))
-            .collect()
-    }
-
     #[test]
     fn steamlaunch_in_process_actions_answer_not_ready_before_the_boot() {
         for name in IN_PROCESS_ONLY_OPS {
@@ -2025,29 +2018,9 @@ mod tests {
         }
     }
 
+    /// The two in-process functions the shell still calls are the ones the tables below drive.
     #[test]
-    fn steamlaunch_ops_equal_the_generated_and_the_ts_channels() {
-        let mut generated: Vec<&str> = RustInvokeChannel::ALL
-            .iter()
-            .map(|c| c.as_str())
-            .filter(|name| name.starts_with("steamlaunch_"))
-            .collect();
-        generated.sort_unstable();
-        // 98.4-12: every op is in process now, so the wire has no `steamlaunch_*` channel.
-        assert_eq!(generated, wire_ops());
-        assert!(generated.is_empty());
-        let ts = include_str!("../../src/common/types/sidecarTransport.ts");
-        let mut declared: Vec<&str> = ts
-            .split('\'')
-            .filter(|word| {
-                word.starts_with("steamlaunch_")
-                    && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-            })
-            .collect();
-        declared.sort_unstable();
-        declared.dedup();
-        assert_eq!(declared, wire_ops());
-        // The two in-process functions the shell still calls are the ones the table below drives.
+    fn steamlaunch_table_drives_the_two_in_process_functions() {
         let mut names: Vec<&str> = every_channel().iter().map(|(n, _, _)| *n).collect();
         names.sort_unstable();
         assert_eq!(names, ["steamlaunch_enrich", "steamlaunch_play"]);

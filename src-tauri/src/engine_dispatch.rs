@@ -1463,7 +1463,6 @@ mod tests {
     /// test's own. A game whose stored bottle is its per-game name loses that bottle and only that one.
     #[test]
     fn the_remove_per_game_op_removes_the_games_own_bottle_and_nothing_else() {
-        assert!(RustInvokeChannel::from_name("engine_bottle_remove_per_game").is_none());
         let home = gamelib_testutil::FakeHome::new("engine-remove-per-game-");
         let engine = engine_over_fake_home(&home);
         let bottles = engine

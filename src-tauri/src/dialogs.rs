@@ -4,6 +4,7 @@
 //! in-process caller either, so its handler went with it.
 
 use super::*;
+use serde::Deserialize;
 
 /// Which button of a two-button `dialog_message` was chosen: `Some(0)`, `Some(1)`, or `None`
 /// when the dialog was dismissed (Esc / window close) without one. See the `dialog_message`
@@ -350,4 +351,28 @@ pub(crate) fn rpc_dialog_message(args: &[Value], app: &AppHandle) -> Result<Valu
     } else {
         Value::Null
     })
+}
+
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct DialogMessageArgs {
+    #[serde(default)]
+    pub(crate) message: Option<String>,
+    #[serde(default)]
+    pub(crate) title: Option<String>,
+    #[serde(default)]
+    pub(crate) kind: Option<String>,
+    #[serde(default)]
+    pub(crate) buttons: Option<Vec<String>>,
+}
+
+impl DialogMessageArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "dialog_message:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "dialog_message:bad-args".to_string())
+    }
 }

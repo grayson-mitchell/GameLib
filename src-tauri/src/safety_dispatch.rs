@@ -1,5 +1,5 @@
-//! Handlers for the two `safety_*` rustInvoke channels (Phase 82 D-07). Each validates through its
-//! generated Args struct then passes straight to the Tauri-free `gamelib-safety` crate. No logging
+//! Handlers for the two `safety_*` ops (Phase 82 D-07). Each validates through its
+//! Args struct then passes straight to the Tauri-free `gamelib-safety` crate. No logging
 //! of paths or titles (T-28-04): the crate's replies carry closed-set reasons and caller ids only.
 //!
 //! Phase 85 plan 15 (T-85-38): a removal can delete store files the shell owns (a reset deletes
@@ -23,6 +23,7 @@ use gamelib_sideload::ctx::SideloadCtx;
 use gamelib_sideload::library::SideloadCensus;
 use gamelib_steamlib::census::SteamCensus;
 use gamelib_steamlib::owner::Owner;
+use serde::Deserialize;
 use std::path::PathBuf;
 
 /// The five stores' own contexts a census reads (92.3-13). Each is `None` until its store's context is installed; a census over a
@@ -235,6 +236,126 @@ fn removed_app_data_targets(args: &[Value], reply: &Value) -> Vec<PathBuf> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyCheckRemovalArgs {
+    pub(crate) targets: Vec<SafetyCheckRemovalArgsTargetsItem>,
+    #[serde(rename = "knownInstalls")]
+    pub(crate) known_installs: Option<Vec<SafetyCheckRemovalArgsKnownInstallsItem>>,
+    #[serde(rename = "selfKey")]
+    #[serde(default)]
+    pub(crate) self_key: Option<String>,
+    #[serde(rename = "protectedRoots")]
+    pub(crate) protected_roots: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SafetyCheckRemovalArgsTargetsItemKind {
+    #[serde(rename = "game-install")]
+    GameInstall,
+    #[serde(rename = "game-support")]
+    GameSupport,
+    #[serde(rename = "prefix")]
+    Prefix,
+    #[serde(rename = "bottle")]
+    Bottle,
+    #[serde(rename = "sideload-folder")]
+    SideloadFolder,
+    #[serde(rename = "app-data")]
+    AppData,
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyCheckRemovalArgsTargetsItem {
+    pub(crate) id: String,
+    pub(crate) path: String,
+    pub(crate) kind: SafetyCheckRemovalArgsTargetsItemKind,
+    #[serde(rename = "trustRoot")]
+    #[serde(default)]
+    pub(crate) trust_root: Option<String>,
+    #[serde(default)]
+    pub(crate) executable: Option<String>,
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyCheckRemovalArgsKnownInstallsItem {
+    pub(crate) key: String,
+    pub(crate) path: String,
+}
+
+impl SafetyCheckRemovalArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "safety_check_removal:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "safety_check_removal:bad-args".to_string())
+    }
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyRemoveTreeArgs {
+    pub(crate) targets: Vec<SafetyRemoveTreeArgsTargetsItem>,
+    #[serde(rename = "knownInstalls")]
+    pub(crate) known_installs: Option<Vec<SafetyRemoveTreeArgsKnownInstallsItem>>,
+    #[serde(rename = "selfKey")]
+    #[serde(default)]
+    pub(crate) self_key: Option<String>,
+    #[serde(rename = "protectedRoots")]
+    pub(crate) protected_roots: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SafetyRemoveTreeArgsTargetsItemKind {
+    #[serde(rename = "game-install")]
+    GameInstall,
+    #[serde(rename = "game-support")]
+    GameSupport,
+    #[serde(rename = "prefix")]
+    Prefix,
+    #[serde(rename = "bottle")]
+    Bottle,
+    #[serde(rename = "sideload-folder")]
+    SideloadFolder,
+    #[serde(rename = "app-data")]
+    AppData,
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyRemoveTreeArgsTargetsItem {
+    pub(crate) id: String,
+    pub(crate) path: String,
+    pub(crate) kind: SafetyRemoveTreeArgsTargetsItemKind,
+    #[serde(rename = "trustRoot")]
+    #[serde(default)]
+    pub(crate) trust_root: Option<String>,
+    #[serde(default)]
+    pub(crate) executable: Option<String>,
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyRemoveTreeArgsKnownInstallsItem {
+    pub(crate) key: String,
+    pub(crate) path: String,
+}
+
+impl SafetyRemoveTreeArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "safety_remove_tree:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "safety_remove_tree:bad-args".to_string())
+    }
 }
 
 #[cfg(test)]

@@ -70,7 +70,6 @@ use crate::inprocess_args::{
     GogPresenceSettingChangedArgs, GogProductApiArgs, GogRefreshArgs, GogRefreshInstalledArgs,
     GogRepairArgs, GogSyncSavesArgs, GogUninstallArgs,
 };
-use crate::ipc_contract::GogLibrarySnapshotArgs;
 
 /// The one context, set once by [`install`].
 static GOG_CTX: OnceLock<Arc<GogCtx>> = OnceLock::new();
@@ -802,6 +801,18 @@ fn presence_exit_drain_over(
     match ctx {
         Some(ctx) => gamelib_gog::quit_drain_sync(ctx, host, bound),
         None => false,
+    }
+}
+
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GogLibrarySnapshotArgs;
+
+impl GogLibrarySnapshotArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

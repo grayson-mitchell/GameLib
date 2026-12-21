@@ -37,6 +37,7 @@ use gamelib_steamsvc::trigger::SteamAuthTrigger;
 use gamelib_store::host::{Store, StoreHost};
 use gamelib_store::json::Json;
 use gamelib_store::table::row_for_key;
+use serde::Deserialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -1283,6 +1284,41 @@ pub(crate) fn steam_logout() -> Result<(), String> {
         }
     });
     Ok(())
+}
+
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamsvcNoteAuthTriggerArgs {
+    pub(crate) trigger: SteamsvcNoteAuthTriggerArgsTrigger,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteamsvcNoteAuthTriggerArgsTrigger {
+    #[serde(rename = "startup")]
+    Startup,
+    #[serde(rename = "user-refresh")]
+    UserRefresh,
+    #[serde(rename = "game-page")]
+    GamePage,
+    #[serde(rename = "user-install")]
+    UserInstall,
+    #[serde(rename = "user-play")]
+    UserPlay,
+    #[serde(rename = "login")]
+    Login,
+}
+
+impl SteamsvcNoteAuthTriggerArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steamsvc_note_auth_trigger:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "steamsvc_note_auth_trigger:bad-args".to_string())
+    }
 }
 
 #[cfg(test)]
