@@ -1568,7 +1568,7 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 **Goal:** Fix the Steam behaviour quirks that the Rust ports carried over from the old TypeScript, and settle the two that need a behaviour decision. Fix each in the Rust code with its golden case re-recorded; first check it is still real, and close the ones that are not.
 **Requirements**: TBD
 **Depends on:** Phase 90
-**Plans:** 13/16 plans executed (3 gap-closure plans outstanding)
+**Plans:** 16/19 plans executed (3 gap-closure plans outstanding: 90.5-17 to 90.5-19 close UAT gaps G-90.5-3 and G-90.5-4 under D-12)
 
 Source todos (`.planning/todos/pending/`):
 
@@ -1596,9 +1596,16 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 90.5-13-PLAN.md — D-07 close-out: the dev preview, the toast-exclusion test, the phase gate and the D-07 todo closed (after 90.5-11 and 90.5-12)
-- [ ] 90.5-14-PLAN.md — Gap closure G-90.5-1, wave 1: Launch without Steam runs the pending-adoption gate before spawning a steam-api game
-- [ ] 90.5-15-PLAN.md — Gap closure G-90.5-2, wave 1: macOS Steam-claim signal from Steam's gameprocess_log (feasibility verdict D-11, probe, follow wiring)
-- [ ] 90.5-16-PLAN.md — Gap closure G-90.5-1 and G-90.5-2, wave 2: claim scenarios through the real probe, UAT items 3 and 4, VALIDATION rows, phase gate
+- [x] 90.5-14-PLAN.md — Gap closure G-90.5-1, wave 1: Launch without Steam runs the pending-adoption gate before spawning a steam-api game
+- [x] 90.5-15-PLAN.md — Gap closure G-90.5-2, wave 1: macOS Steam-claim signal from Steam's gameprocess_log (feasibility verdict D-11, probe, follow wiring)
+- [x] 90.5-16-PLAN.md — Gap closure G-90.5-1 and G-90.5-2, wave 2: claim scenarios through the real probe, UAT items 3 and 4, VALIDATION rows, phase gate
+
+**Wave 5** *(gap closure G-90.5-3 and G-90.5-4, D-12; the two plans share no file)*
+- [ ] 90.5-17-PLAN.md — D-12 Rust: the offer to play brings GameLib to the front (shell raise); a Steam claim with the setting on sends the took-over notice instead of the turn-off dialog kind
+- [ ] 90.5-18-PLAN.md — D-12 frontend: the took-over notice closes the game's dialog, turns Launch without Steam off for that game by itself, and shows a notice with Undo
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 90.5-19-PLAN.md — D-12 close-out: the turn-off dialog kind retired (D-09), the dialog on the shared setting helper, the dev preview's took-over route, UAT items 3 and 4 rewritten, VALIDATION rows, phase gate
 
 ### Phase 91: Epic (legendary) runner
 
