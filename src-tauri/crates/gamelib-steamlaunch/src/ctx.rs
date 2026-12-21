@@ -18,10 +18,10 @@
 //! wiring the production boot does.
 //!
 //! The session (D-19). The shell's op registry ([`crate::ops::OpRegistry`]) runs every op against a ctx
-//! bound to the current sidecar session's [`Shutdown`] ([`Installed::bind`]): its clock and its process
-//! spawner race that session's token, so a sidecar EOF cancels every op, watch and sleep in flight without
-//! touching the process-wide token. The app's exit cancels the session too, within `ExitBudget::DEFAULT`,
-//! and every op holds a registrant on the process-wide token while it runs, so exit waits for it.
+//! bound to the registry's session [`Shutdown`] ([`Installed::bind`]): its clock and its process spawner
+//! race that session's token, so the app's exit cancels every op, watch and sleep in flight, within
+//! `ExitBudget::DEFAULT`, and every op holds a registrant on the process-wide token while it runs, so exit
+//! waits for it.
 
 use std::sync::{Arc, OnceLock};
 

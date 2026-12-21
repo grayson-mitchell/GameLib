@@ -3,7 +3,7 @@
 //!
 //! Each case is a list of steps over one helper context (a temp state root, a `ScriptedSpawner`, a virtual
 //! clock). A step is one of: `spawn` (`ensure_spawned`), `chunks` (a timeline of pipe chunks, an exit or a
-//! close, delivered through the callbacks the spawner stored), `stop`, `shutdownAll`, `hasLive`,
+//! close, delivered through the callbacks the spawner stored), `stop`, `hasLive`,
 //! `getConnection` and `classifyInitFlatError`. After each step the test compares what the recording holds:
 //! the entry state, the relay lines with their level, the spawn request (argv, cwd, env keys), the state dir
 //! and its mode, and each registry answer. An op this file does not know fails the replay.
@@ -44,7 +44,8 @@ use helper_ports::{helper_ctx, ScriptedSpawner};
 use serde_json::{json, Value};
 
 /// The floor this test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it.
-const HELPER_SPAWN_FLOOR: usize = 35;
+/// 98.5-06: 35 -> 34, the `shutdownAll` case left with `Registry::stop_all` (its caller was the sidecar's EOF hook).
+const HELPER_SPAWN_FLOOR: usize = 34;
 
 /// The packaged helper the recording's `<HELPER>` stands for.
 const HELPER_BIN: &str = "/fixed/bin/steam-bridge-helper";
@@ -475,14 +476,10 @@ fn run_chunks(world: &mut World, step: &Value) -> Result<(), String> {
     expect_eq("chunks logs", &json!(crate_logs()), &result["logs"])
 }
 
-fn run_stop(world: &mut World, step: &Value, all: bool) -> Result<(), String> {
+fn run_stop(world: &mut World, step: &Value) -> Result<(), String> {
     clear_logs();
-    if all {
-        world.ctx.registry.stop_all();
-    } else {
-        let app_id = step["input"]["appId"].as_str().ok_or("stop: no appId")?;
-        world.ctx.registry.stop(app_id);
-    }
+    let app_id = step["input"]["appId"].as_str().ok_or("stop: no appId")?;
+    world.ctx.registry.stop(app_id);
     let result = &step["result"];
     let handles = world.handles(array(&result["handles"]));
     expect_eq("stop handles", &json!(handles), &result["handles"])?;
@@ -551,8 +548,7 @@ fn replay_value(value: &Value, deltas: bool) -> Result<BTreeSet<&'static str>, S
         let outcome = match op {
             "spawn" => run_spawn(&mut world, step),
             "chunks" => run_chunks(&mut world, step),
-            "stop" => run_stop(&mut world, step, false),
-            "shutdownAll" => run_stop(&mut world, step, true),
+            "stop" => run_stop(&mut world, step),
             "hasLive" => expect_eq(
                 "hasLive",
                 &json!(world.ctx.registry.has_live()),

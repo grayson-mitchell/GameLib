@@ -2153,37 +2153,6 @@ mod tests {
     }
 
     #[test]
-    fn the_eof_cancel_ends_a_parked_play_and_the_next_op_runs_on_a_fresh_session() {
-        let registry = Arc::new(OpRegistry::new(Shutdown::new()));
-        let (installed, started) = parked();
-        let installed = Arc::new(installed);
-        let worker = {
-            let registry = Arc::clone(&registry);
-            let installed = Arc::clone(&installed);
-            std::thread::spawn(move || {
-                run_launch_op(
-                    "steamlaunch_play",
-                    Some(&installed),
-                    &registry,
-                    &[json!({ "appId": "70" })],
-                )
-            })
-        };
-        started
-            .recv_timeout(Duration::from_secs(5))
-            .expect("the play parked");
-        assert_eq!(registry.in_flight(), 1);
-        let t0 = Instant::now();
-        assert_eq!(registry.cancel_all(), 1);
-        let out = worker.join().expect("the play thread");
-        assert!(out.is_err(), "a cancelled play answers an error");
-        assert!(time(t0) < Duration::from_secs(2), "{:?}", time(t0));
-        assert_eq!(registry.in_flight(), 0);
-        // The registry is open again for the next sidecar, on a session that is not cancelled.
-        assert!(!registry.session().token().is_cancelled());
-    }
-
-    #[test]
     fn the_exit_drain_ends_a_parked_play_inside_the_drain_budget() {
         let registry = Arc::new(OpRegistry::new(Shutdown::new()));
         let (installed, started) = parked();
