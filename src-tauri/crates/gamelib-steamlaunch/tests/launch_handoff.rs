@@ -58,6 +58,11 @@ const START_MS: u64 = 1_800_000_000_000;
 /// The ctx's home, and the Paradox root, bootstrapper and launcher under it.
 const PARADOX_ROOT: &str = "/nonexistent-home/Library/Application Support/Paradox Interactive";
 const PARADOX_LAUNCHER: &str = "/nonexistent-home/Library/Application Support/Paradox Interactive/launcher-v2.2026.15/Paradox Launcher.app/Contents/MacOS/Paradox Launcher";
+/// Steam's game log under the rig's home (the macOS claim signal, 90.5-15).
+const STEAM_GAME_LOG: &str =
+    "/nonexistent-home/Library/Application Support/Steam/logs/gameprocess_log.txt";
+/// A launch option the scripted Steam log line carries, which no captured log line may repeat (T-90.5-35).
+const SECRET_OPTION: &str = "-secret-launch-option";
 const PARADOX_BOOTSTRAPPER: &str =
     "/nonexistent-home/Library/Application Support/Paradox Interactive/bootstrapper-v2";
 /// A Stellaris-shaped `launcher-settings.json`.
@@ -146,6 +151,8 @@ struct World {
     exits: Mutex<Vec<OnDirectExit>>,
     /// The time-scripted processes every `ps` lists while their span covers the clock.
     timed: Mutex<Vec<Timed>>,
+    /// The lines Steam's game log gains: when (ms after [`START_MS`]) each is appended, and its text.
+    steam_log: Mutex<Vec<(u64, String)>>,
     /// The body `{install folder}/launcher-settings.json` reads as, when the game declares a launcher.
     settings: Mutex<Option<String>>,
     /// Every frame and channel emitted, in order (`status:<status>`, `channel:<name>`).
@@ -184,6 +191,7 @@ impl World {
             notice_log: Mutex::new(Vec::new()),
             exits: Mutex::new(Vec::new()),
             timed: Mutex::new(Vec::new()),
+            steam_log: Mutex::new(Vec::new()),
             settings: Mutex::new(None),
             order: Mutex::new(Vec::new()),
             setting_on: Mutex::new(HashSet::new()),
@@ -220,6 +228,25 @@ impl World {
         if !alive.contains(&pid) {
             alive.push(pid);
         }
+    }
+
+    /// Scripts one line Steam's game log gains `at_ms` after [`START_MS`].
+    fn script_steam_log(&self, at_ms: u64, line: &str) {
+        locked(&self.steam_log).push((at_ms, line.to_string()));
+    }
+
+    /// Steam's game log as the world's clock sees it: every scripted line due by now, in time order.
+    fn steam_log_now(&self) -> Vec<u8> {
+        let elapsed = self.elapsed();
+        let mut due: Vec<(u64, String)> = locked(&self.steam_log)
+            .iter()
+            .filter(|(at, _)| *at <= elapsed)
+            .cloned()
+            .collect();
+        due.sort_by_key(|(at, _)| *at);
+        due.into_iter()
+            .flat_map(|(_, line)| format!("{line}\n").into_bytes())
+            .collect()
     }
 
     fn order(&self) -> Vec<String> {
@@ -462,11 +489,16 @@ impl Clock for World {
 }
 
 impl Files for World {
-    fn stat(&self, _path: &Path) -> Option<FileStat> {
+    fn stat(&self, path: &Path) -> Option<FileStat> {
+        let len = if path == Path::new(STEAM_GAME_LOG) {
+            self.steam_log_now().len() as u64
+        } else {
+            1
+        };
         Some(FileStat {
             is_file: true,
             is_dir: false,
-            len: 1,
+            len,
             mtime_ms: Some(1),
         })
     }
@@ -477,8 +509,16 @@ impl Files for World {
             _ => Err("world:files".to_string()),
         }
     }
-    fn read_range(&self, _path: &Path, _offset: u64, _len: u64) -> Result<Vec<u8>, String> {
-        Err("world:files".to_string())
+    fn read_range(&self, path: &Path, offset: u64, len: u64) -> Result<Vec<u8>, String> {
+        if path != Path::new(STEAM_GAME_LOG) {
+            return Err("world:files".to_string());
+        }
+        let log = self.steam_log_now();
+        let from = usize::try_from(offset).unwrap_or(usize::MAX).min(log.len());
+        let to = from
+            .saturating_add(usize::try_from(len).unwrap_or(usize::MAX))
+            .min(log.len());
+        Ok(log[from..to].to_vec())
     }
     fn list_dir(&self, _path: &Path, _max_entries: usize) -> Result<Vec<String>, String> {
         Err("world:files".to_string())
@@ -736,6 +776,36 @@ impl Rig {
     /// The game declares the Paradox Launcher (a `launcher-settings.json` at its install root).
     fn declare_launcher(&self) {
         *locked(&self.world.settings) = Some(STELLARIS_SETTINGS.to_string());
+    }
+
+    /// Steam appends a tracked-process line for `app_id` with a launch command `at_ms` after the launch
+    /// (Steam created the game's process). The command carries a marker no log line may repeat.
+    fn steam_launches(&self, at_ms: u64, app_id: &str) {
+        let folder = folder_of(app_id);
+        self.world.script_steam_log(
+            at_ms,
+            &format!(
+                "[2026-12-07 21:23:17] AppID {app_id} adding PID 38360 as a tracked process \"'{folder}/Game.app' {SECRET_OPTION}\""
+            ),
+        );
+    }
+
+    /// The game attaches itself through the Steam API: a tracked-process line with no launch command.
+    /// (Used by 90.5-16's scenarios; the tracer does not need it.)
+    #[allow(dead_code)]
+    fn steam_attaches(&self, at_ms: u64, app_id: &str) {
+        self.world.script_steam_log(
+            at_ms,
+            &format!("[2026-12-21 14:15:39] AppID {app_id} adding PID 72743 as a tracked process"),
+        );
+    }
+
+    /// Steam drops the app from its running list.
+    fn steam_removes(&self, at_ms: u64, app_id: &str) {
+        self.world.script_steam_log(
+            at_ms,
+            &format!("[2026-12-07 21:23:56] Remove {app_id} from running list"),
+        );
     }
 
     /// The `kind` of every `steamRequestNotice` pushed so far, in order.
@@ -1078,6 +1148,43 @@ fn claim_with_the_setting_on_offers_turning_it_off() {
         vec!["direct-launch-exit-offer-setting-off"],
         "one turn-off offer, no offer to play"
     );
+}
+
+/// D-11, D-07 (90.5-15): on macOS Steam writes no RunningAppID, so the poller stays silent for the whole
+/// run; Steam's own game log shows it launched the game (a tracked-process line with a launch command,
+/// appended after the launch) and logs its removal, and the claim still offers turning the setting off.
+#[test]
+fn a_steam_launch_in_steams_game_log_offers_turning_it_off_with_the_poller_silent() {
+    let rig = rig_with(
+        "910050",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    locked(&rig.world.setting_on).insert("910050".to_string());
+    rig.steam_launches(1_400, "910050");
+    rig.steam_removes(2_400, "910050");
+    rig.launch("910050");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910050");
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.notice_kinds(),
+        vec!["direct-launch-exit-offer-setting-off"],
+        "one turn-off offer, no offer to play"
+    );
+    let lines = lines_for("910050");
+    assert!(has(&lines, "Steam's game log shows"), "{lines:?}");
+    for l in locked(&RECORDS).iter() {
+        assert!(
+            !l.contains(SECRET_OPTION),
+            "a launch option was logged: {l}"
+        );
+        assert!(
+            !l.contains("gameprocess_log"),
+            "the log's path was logged: {l}"
+        );
+    }
 }
 
 /// D-07: the game's processes showed before the claim; the claim still offers turning the setting off.
@@ -1700,7 +1807,7 @@ fn the_watch_and_the_follow_log_their_decisions() {
         "{lines:?}"
     );
     assert!(
-        lines.len() < 10,
+        lines.len() < 12,
         "a line per scan would be {scans_made}, not {}: {lines:?}",
         lines.len()
     );

@@ -61,6 +61,7 @@ pub use gamelib_launch::CancellationToken;
 
 use crate::ports::{Clock, LaunchCtx};
 use crate::procscan::{self, StampedPid};
+use crate::steam_log::SteamLaunchLog;
 use crate::stop::{self, StopHost, GAME_STATUS_UPDATE};
 
 /// The longest one nap slice: a cancel is seen within this, a shutdown at once (the ctx's clock races
@@ -672,6 +673,9 @@ pub struct Handoff {
     /// (or the declared launcher's) processes with no claim: another process took the launch over (90.5-12,
     /// D-07). Only for a follow the caller armed; never after a Stop.
     pub on_other_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
+    /// The launch's mark on Steam's game log, macOS only (90.5-15, D-11). The follow reads it once per pass
+    /// and a Steam launch seen there is a claim, because Mac Steam writes no RunningAppID.
+    pub claim_log: Option<SteamLaunchLog>,
 }
 
 /// What the follow itself calls, taken out of the [`Handoff`] so the loop owns it (90.5-10).
@@ -679,6 +683,7 @@ struct FollowHooks {
     on_no_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
     on_claim: Option<Box<dyn FnOnce() + Send + 'static>>,
     on_other_successor: Option<Box<dyn FnOnce() + Send + 'static>>,
+    claim_log: Option<SteamLaunchLog>,
 }
 
 /// The follow (90.2-34, G-90.2-4-WATCH): after a game launched without Steam has lost its leader process
@@ -1188,10 +1193,17 @@ impl Watch {
                 self.app_id
             );
         }
+        if handoff.claim_log.is_some() {
+            log::info!(
+                "SteamGame.follow: appId {}: also watching Steam's game log for a Steam launch",
+                self.app_id
+            );
+        }
         let hooks = FollowHooks {
             on_no_successor: handoff.on_no_successor,
             on_claim: handoff.on_claim,
             on_other_successor: handoff.on_other_successor,
+            claim_log: handoff.claim_log,
         };
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.follow(folder, kind, launcher, hooks)
@@ -1255,7 +1267,17 @@ impl Watch {
             if !at_once && !self.nap(self.opts.poll) {
                 return FollowEnd::Cancelled;
             }
-            let claim = self.poller_reports();
+            // The RunningAppID poller, or (macOS) Steam's own game log: a launch Steam logged and has not
+            // removed, or one logged since the last look while the claim hook is still owed (a game that
+            // exited between two looks still fires it once).
+            let by_poller = self.poller_reports();
+            let log_state = hooks
+                .claim_log
+                .as_mut()
+                .map(|log| log.poll(self.ctx.files.as_ref()));
+            let by_log =
+                log_state.is_some_and(|s| s.running || (s.launched && hooks.on_claim.is_some()));
+            let claim = by_poller || by_log;
             if self.stopped() {
                 return FollowEnd::Cancelled;
             }
@@ -1310,7 +1332,11 @@ impl Watch {
             if claim || pids > 0 {
                 gone = 0;
                 if !seen || by_claim != claim || by_launcher != launcher_look {
-                    if claim {
+                    if claim && !by_poller {
+                        log::info!(
+                            "SteamGame.follow: appId {app_id}: Steam's game log shows it launched the game; following"
+                        );
+                    } else if claim {
                         log::info!(
                             "SteamGame.follow: appId {app_id}: Steam reports it running (RunningAppID); following"
                         );
