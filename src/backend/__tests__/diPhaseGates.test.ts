@@ -177,7 +177,12 @@ describe('66.1 end state: removed collaborators', () => {
     // 98.3-14 (2026-12-21): 189 -> 184, the session shim's lease side is deleted; measured 184.
     // 98.3-16 (2026-12-21): 184 -> 177, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 177.
     // 98.4-06 (2026-12-21): 177 -> 174, `quitHandler.ts`, `bridgeShims.ts` and `bridgeReplies.ts` are deleted; measured 174.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 174)
+    // 98.4-08 (2026-12-21): 174 -> 173, `protocol.ts` is deleted; 173 -> 154, the TS store routers, `createStoreManagers`, the launcher,
+    // the Steam library manager and the bottle-settings overlay are deleted; measured 154.
+    // 98.4-08 (2026-12-21): 154 -> 151, the router shim files (`gogrust/saveShims.ts`, `legendaryrust/libraryShims.ts`) and the files only they kept alive are deleted; measured 151.
+    // 98.4-08 (2026-12-21): 151 -> 149, `steam/session/launchShims.ts` and `launchReplies.ts` are deleted with their only callers; measured 149.
+    // 98.4-08 (2026-12-21): 149 -> 147, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted with the Steam router's last callers; measured 147.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 147)
   })
 
   const FORBIDDEN = [
@@ -304,8 +309,8 @@ describe('66.1 end state: stores modules', () => {
     )
   })
 
-  it('storeManagers/index.ts and every stores module have no top-level new', () => {
-    const files = ['storeManagers/index.ts', ...STORES_MODULES]
+  it('every stores module has no top-level new (storeManagers/index.ts is deleted, 98.4-08)', () => {
+    const files = [...STORES_MODULES]
     // 16 -> 15 at Phase 86 plan 86-11 (2026-11-23): index.ts plus 14 stores modules now, after
     // game_overrides/stores.ts was deleted with the slice. The deletion is the only change.
     // 15 -> 14 at Phase 86 plan 86-17 (2026-11-23): index.ts plus 13 stores modules now, after
@@ -322,7 +327,8 @@ describe('66.1 end state: stores modules', () => {
     // 8 -> 7 at Phase 93 plan 93-21 (2026-12-17): index.ts plus 6 stores modules now, after downloadmanager/stores.ts was deleted.
     // 7 -> 6 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 6.
     // 6 -> 5 at 98.2-23 (2026-12-20): `storeManagers/nile/stores.ts` is deleted; measured 5.
-    assertAtOrAboveFloor('66.1 stores modules', files.length, 5)
+    // 5 -> 4 at 98.4-08 (2026-12-21): `storeManagers/index.ts` (`createStoreManagers`) is deleted; measured 4.
+    assertAtOrAboveFloor('66.1 stores modules', files.length, 4)
     const offenders: string[] = []
     for (const f of files) {
       const text = source(join(BACKEND, f))
@@ -363,12 +369,9 @@ describe('66.1 end state: no direct child_process', () => {
     assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 3)
   })
 
-  it('launcher, runner front doors and every registration import no child_process', () => {
-    const files = [
-      join(BACKEND, 'launchrust', 'launcher.ts'),
-      join(BACKEND, 'spawnAsync.ts'),
-      ...registrations
-    ]
+  // 98.4-08 (2026-12-21): `launchrust/launcher.ts` is deleted, so the launcher is no longer in the list.
+  it('runner front doors and every registration import no child_process', () => {
+    const files = [join(BACKEND, 'spawnAsync.ts'), ...registrations]
     const offenders = files
       .filter((f) =>
         /(?:from|require\()\s*['"](?:node:)?child_process['"]/.test(source(f))
@@ -506,7 +509,11 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 98.3-14 (2026-12-21): 189 -> 184, the session shim's lease side is deleted; measured 184.
     // 98.3-16 (2026-12-21): 184 -> 177, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 177.
     // 98.4-06 (2026-12-21): 177 -> 174, `quitHandler.ts`, `bridgeShims.ts` and `bridgeReplies.ts` are deleted; measured 174.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 174)
+    // 98.4-08 (2026-12-21): 174 -> 173, `protocol.ts` is deleted; 173 -> 154, the TS store routers and their tail are deleted; measured 154.
+    // 98.4-08 (2026-12-21): 154 -> 151, the router shim files and the files only they kept alive are deleted; measured 151.
+    // 98.4-08 (2026-12-21): 151 -> 149, the two steamlaunch shim files are deleted; measured 149.
+    // 98.4-08 (2026-12-21): 149 -> 147, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted; measured 147.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 147)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -786,7 +793,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/dialog/dialog.ts',
     'src/backend/dialog/displayAck.ts',
     'src/backend/gamedetails/overrides.ts',
-    'src/backend/protocol.ts',
     'src/backend/runsForMe/index.ts',
     'src/backend/sidecar/appShellFlowRegistration.ts',
     'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
@@ -887,7 +893,8 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // Phase 92.3 Plan 20 (2026-12-17) took `storeManagers/nile/user.ts` out of the list (deleted in 92.3-18): 26 -> 25.
     // 98.3-12 (2026-12-21): 25 -> 24, the TS 32-bit recovery is deleted with its tests; measured 24.
     // 98.3-16 (2026-12-21): 24 -> 23, bridge/bridgeRoute.ts is deleted (no production importer); measured 23.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 23)
+    // 98.4-08 (2026-12-21): 23 -> 22, `protocol.ts` is deleted; measured 22.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 22)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

@@ -7,7 +7,7 @@
  * It sees `ipcMain.handle/on/once`, `ipc.handle/on`, `addHandler` and `addListener` calls whose
  * first argument is a string literal or an upper-case constant (exported from
  * `sidecarTransport.ts`, or a file-local `const NAME = 'channel'`). That catches bootstrap-time
- * registrations -- handleProtocolUrl, the online monitor -- which importing the handlers does not
+ * registrations -- the online monitor -- which importing the handlers does not
  * populate. Comments are NOT stripped, as before the move.
  */
 import { readdirSync, readFileSync, statSync } from 'fs'

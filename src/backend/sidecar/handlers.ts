@@ -105,7 +105,6 @@ export function registerHandlers(deps: {
   // before.
   registerAppShellFlows({
     ipc,
-    appRuntime: deps.services.appRuntime,
     requestRustInvoke: deps.services.host.requestRustInvoke,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     stores: deps.services.stores,

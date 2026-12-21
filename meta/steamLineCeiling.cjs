@@ -40,7 +40,10 @@ const DEFAULT_BASELINE = path.join(__dirname, 'steamLineCeilingBaseline.json')
 // 98.3-13 (2026-12-21): 67 -> 57, the TS bridge install route is deleted with its tests; measured 57.
 // 98.3-14 (2026-12-21): 57 -> 53, the session shim's lease side (`leaseClient.ts`, `sessionTypes.ts`, `steamCmTypes.ts`) and `signInFrames.ts` are deleted; measured 53.
 // 98.3-16 (2026-12-21): 53 -> 48, `bridge/bridgeVerdict.ts`, `bridge/bridgeRoute.ts`, `library/acfState.ts`, `bridgeBottleLifecycle.ts` and `safeSteamRemove.ts` are deleted (no production importer left); measured 48.
-const DEFAULT_MIN_FILES = 48
+// 98.4-08 (2026-12-21): 48 -> 35, the Steam router, `memberReads.ts`, `steamGameHandle.ts`, `library/index.ts`, `bottleGameSettings.ts`,
+// `steamEngineDeps.ts`, `gameMaintenance.ts`, `titleSettings.ts`, `metadataCapture.ts`, `launchShims.ts`, `launchReplies.ts` and the router and
+// launch tests under `steam/` are deleted; measured 35.
+const DEFAULT_MIN_FILES = 35
 const CODE_EXT = new Set(['.ts', '.tsx', '.cjs', '.mjs', '.js'])
 const SKIP_DIRS = new Set(['__tests__', '__mocks__', 'node_modules'])
 // Paths relative to DEFAULT_ROOT (POSIX). Applies to the default scan only.

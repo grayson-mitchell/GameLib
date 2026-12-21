@@ -1,27 +1,17 @@
-import {
-  RUST_GOG_INSTALL_INFO,
-  RUST_GOG_LIBRARY_SNAPSHOT,
-  RUST_GOG_REFRESH_INSTALLED,
-  type RustInvokeChannel
-} from 'common/types/sidecarTransport'
-import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
+import { RUST_GOG_LIBRARY_SNAPSHOT } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /**
- * The GOG library and game transport (Phase 92.1, 92.1-03, D-12, D-21, D-22): the thin GOG router's calls (92.1-07), the mirror's boot
- * pull (92.1-06), the sign-in probe (92.1-12) and the cache, save and download-manager cut-overs (92.1-14) reach the library and game
- * ops Rust owns (`gamelib-gog`, wired in 92.1-01 and 92.1-02) through the shims here, one per channel. Each body is one returned typed
+ * The GOG library transport (Phase 92.1, 92.1-03, D-12, D-21, D-22): the mirror's boot pull (92.1-06) reaches the library op Rust
+ * owns (`gamelib-gog`, wired in 92.1-01 and 92.1-02) through the shim here. (98.4-08: the thin router's `gogInstallInfo` and
+ * `gogRefreshInstalled`, and `saveShims.ts`'s `gogSyncSaves`, are deleted with the router.) Each body is one returned typed
  * call (the 86 shape rule, `checkShimShape`); `gogShimSchedule.test.ts` pins that and the phase that deletes each shim (the phase of
  * its last caller).
  *
- * Every argument list is the channel's own zod tuple (`RustInvokeArgsOf`), so a tuple change is a type error here, and every answer is
- * `unknown`, because the transport is untyped; the caller reads what it needs out of it. There is no TypeScript fallback (D-13, 83
+ * Every answer is `unknown`, because the transport is untyped; the caller reads what it needs out of it. There is no TypeScript fallback (D-13, 83
  * D-04): a rejected call (an argument the crate refused, the shell not ready, a lost reply) rejects the caller. Nothing in this file
  * holds state, a timer or work at import (the sidecar exit contract).
  */
-
-/** The positional arguments a call on channel `C` sends: the channel's own zod tuple. */
-type Args<C extends RustInvokeChannel> = RustInvokeArgsOf<C>
 
 /**
  * The boot pull of the library mirror (92.1-06): `[]`, answering the whole Rust library state as `{ rev, games, installed,
@@ -31,22 +21,4 @@ export async function gogLibrarySnapshot(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_GOG_LIBRARY_SNAPSHOT, [])
-}
-
-/**
- * The thin router's `getInstallInfo`: `[appName, platform?, { branch?, build? }?]` (a left-out middle argument is `null`), answering the
- * install info `gogdl info` reports. Unbounded.
- */
-export async function gogInstallInfo(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_INSTALL_INFO>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_INSTALL_INFO, args)
-}
-
-/** The thin router's `refreshInstalled`: `[]`, reading `installed.json` into the installed map. Answers `null`. */
-export async function gogRefreshInstalled(
-  deps: RustInvokeDeps
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_REFRESH_INSTALLED, [])
 }

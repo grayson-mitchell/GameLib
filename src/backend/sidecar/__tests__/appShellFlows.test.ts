@@ -132,8 +132,7 @@ jest.mock('backend/constants/environment', () => ({
   isFlatpak: false,
   // Plan 05 (REQ-34.6-04/07/13): frontendReady's two byte-equivalent branches.
   // Fixed false so this suite exercises the normal (non-Snap, non-CLI) boot
-  // path — the plan's own <behavior> spec targets the handleProtocol
-  // exclusion assertion, not these two branches.
+  // path.
   isSnap: false,
   isCLINoGui: false
 }))
@@ -195,19 +194,6 @@ jest.mock('../../utils/aborthandler/aborthandler', () => ({
   })
 }))
 
-// ── protocol mock — Plan 05 (REQ-34.6-04/07/13): spreads the REAL module (already
-// transitively loaded today via `bootstrap.ts`'s own `import { handleProtocol } from
-// '../protocol'`, exercised by every `boot()` call in this file — no new risk) and
-// overrides ONLY `handleProtocol` with a `jest.fn()` so the frontendReady exclusion test
-// below can assert it was never called from the ported listener body specifically (a
-// startup `deliverStartupProtocolUrl` call is a SEPARATE call site this mock does not
-// distinguish from — the exclusion test only cares whether frontendReady's OWN body reaches
-// it, so it clears the mock immediately before invoking frontendReady).
-jest.mock('../../protocol', () => ({
-  ...jest.requireActual('../../protocol'),
-  handleProtocol: jest.fn()
-}))
-
 // ── dialog mock (260919-sch) — the Snap warning dialog now moves through
 // `showDialogBoxModalAuto` instead of the native `dialog.showMessageBox`, so
 // the CR-02 repeat-count test below asserts against this jest.fn() instead
@@ -245,7 +231,6 @@ import type { AppRuntime } from '../../appRuntime'
 import type { RequestRustInvoke } from '../../host'
 import type { IpcRegistry } from '../ipcRegistry'
 import type * as loggerModuleType from '../../logger'
-import type * as protocolModule from '../../protocol'
 import {
   RUST_DIALOG_MESSAGE,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
@@ -271,11 +256,9 @@ let appRuntime: AppRuntime
 let requestRustInvoke: RequestRustInvoke
 let loggerModule: typeof loggerModuleType
 let gamesConfigPath: string
-let handleProtocol: typeof protocolModule.handleProtocol
 
 let mockedGlobalConfigGet: jest.Mock
 let mockRequestRustInvoke: jest.Mock
-let mockedHandleProtocol: jest.Mock
 
 function freshRegistry(): void {
   jest.resetModules()
@@ -285,8 +268,6 @@ function freshRegistry(): void {
   appRuntime = require('../../testUtils/testAppRuntime').createTestAppRuntime()
   requestRustInvoke = require('../sidecarRpc').requestRustInvoke
   loggerModule = require('../../logger')
-  const protocol = require('../../protocol')
-  handleProtocol = protocol.handleProtocol
   gamesConfigPath =
     require('../../testUtils/testAppPaths').createContainedHomeAppPaths()
       .gamesConfigPath
@@ -294,7 +275,6 @@ function freshRegistry(): void {
 
   mockedGlobalConfigGet = createGlobalConfig as jest.Mock
   mockRequestRustInvoke = requestRustInvoke as jest.Mock
-  mockedHandleProtocol = handleProtocol as jest.Mock
 }
 
 /** Deps for the tests that call registerAppShellFlows() directly (no boot). */
@@ -328,8 +308,7 @@ function directDeps(stores: unknown = {}, sendFrontendMessage = jest.fn()) {
     },
     stores: stores as never,
     // A fresh instance per direct registration, as a fresh module registry gave before 66.4-16.
-    appShell: createAppShellState(),
-    appRuntime
+    appShell: createAppShellState()
   }
 }
 
@@ -520,26 +499,6 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
         jest.useRealTimers()
         logInfoSpy.mockRestore()
       }
-    })
-
-    it('does NOT call handleProtocol -- the one remaining deliberate exclusion -- RED-proven by temporarily adding the call (see SUMMARY)', async () => {
-      mockedHandleProtocol.mockClear()
-
-      const { input } = boot()
-      writeSend(input, 'frontend-ready-2', 'frontendReady', [])
-      await flush()
-
-      expect(mockedHandleProtocol).not.toHaveBeenCalled()
-    })
-
-    it('marks the frontend ready for the cold-start/warm gamelib:// link discriminator (quick 261108-kpc)', async () => {
-      expect(appRuntime.protocol.isFrontendReady()).toBe(false)
-
-      const { input } = boot()
-      writeSend(input, 'frontend-ready-3', 'frontendReady', [])
-      await flush()
-
-      expect(appRuntime.protocol.isFrontendReady()).toBe(true)
     })
 
     // Phase 68 D-05, Phase 85 (85-16, D-12; 85-24): the notice is raised by Rust from its own

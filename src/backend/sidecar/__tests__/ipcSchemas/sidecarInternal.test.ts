@@ -119,12 +119,7 @@ function withOver(
 }
 const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   // terminate_veto.rs sends an empty arg list
-  health: noArgs,
-  // main.rs / single_instance.rs: [Value::String(url)]
-  handleProtocolUrl: {
-    valid: [['gamelib://launch/steam/220']],
-    invalid: [[], [''], [1], ['gamelib://x'.padEnd(9000, 'x')]]
-  }
+  health: noArgs
 }
 
 const updateStateVector = {
@@ -491,10 +486,9 @@ describe('sidecarInternal schemas', () => {
   // 98.2-01 (2026-12-19): 20 -> 19, the manager-hook channel is retired.
   // 98.2-07 (2026-12-19): 19 -> 18, the tray's runner lookup channel is retired.
   // 98.2-17 (2026-12-20): 18 -> 17, the window-focus frame is retired (the reconcile is the shell's).
-  it('registers the ten channels with the right kind and caller', () => {
+  it('registers the nine channels with the right kind and caller', () => {
     const shell = [
       'health',
-      'handleProtocolUrl',
       'storeMirrorEvent',
       'steamLibraryChanged',
       'connectivityMirror',
@@ -539,11 +533,12 @@ describe('sidecarInternal schemas', () => {
     // watchdog is Rust and reads the in-process install observer).
     // 2026-12-21 (98.3-07): 17 -> 15, downloadsBridgeRun and downloadsBridgeCancel are deleted with the hand-off.
     // 2026-12-21 (98.3-12): 15 -> 12, the three Mac arch verdict frames are deleted (the 32-bit offer is the shell's).
+    // 2026-12-21 (98.4-08): 10 -> 9, `handleProtocolUrl` is deleted (every gamelib:// link is decided in Rust, 98.4-07).
     // 2026-12-21 (98.3-14): 12 -> 10, `steamSignInChanged` and `steamCredentialsMissingChanged` are deleted (the shell's owner consumes the first and writes the second's flag itself).
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(10) // 12 -> 10, 98.3-14 (2026-12-21): the two Steam sign-in frames are deleted; 15 -> 12, 98.3-12 (2026-12-21): the three Mac arch verdict frames are deleted; 17 -> 15, 98.3-07 (2026-12-21): the two hand-off frames are deleted; 18 -> 17, 98.2-17 (2026-12-20): `shellWindowFocused` is deleted; 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
+    ).toBe(9) // 10 -> 9, 98.4-08 (2026-12-21): `handleProtocolUrl` is deleted (every link is Rust's); 12 -> 10, 98.3-14 (2026-12-21): the two Steam sign-in frames are deleted; 15 -> 12, 98.3-12 (2026-12-21): the three Mac arch verdict frames are deleted; 17 -> 15, 98.3-07 (2026-12-21): the two hand-off frames are deleted; 18 -> 17, 98.2-17 (2026-12-20): `shellWindowFocused` is deleted; 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
   })
 
   it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged, humbleSignInChanged (92.3-14), steamSignInChanged or steamCredentialsMissingChanged (98.3-14): the shell consumes them, the sidecar never hears them', () => {

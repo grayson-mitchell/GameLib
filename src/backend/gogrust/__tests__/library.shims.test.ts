@@ -4,18 +4,10 @@
  * the same zod tuples the sidecar checks before the frame is written, and that a rejection is the caller's (no TypeScript fallback).
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_GOG_INSTALL_INFO,
-  RUST_GOG_LIBRARY_SNAPSHOT,
-  RUST_GOG_REFRESH_INSTALLED
-} from 'common/types/sidecarTransport'
+import { RUST_GOG_LIBRARY_SNAPSHOT } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import {
-  gogInstallInfo,
-  gogLibrarySnapshot,
-  gogRefreshInstalled
-} from '../libraryShims'
+import { gogLibrarySnapshot } from '../libraryShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -43,18 +35,6 @@ const REQUEST_CASES: Array<{
     name: 'gogLibrarySnapshot',
     channel: RUST_GOG_LIBRARY_SNAPSHOT,
     call: (d) => gogLibrarySnapshot(d),
-    args: []
-  },
-  {
-    name: 'gogInstallInfo',
-    channel: RUST_GOG_INSTALL_INFO,
-    call: (d) => gogInstallInfo(d, ['123', null, { branch: 'b' }]),
-    args: ['123', null, { branch: 'b' }]
-  },
-  {
-    name: 'gogRefreshInstalled',
-    channel: RUST_GOG_REFRESH_INSTALLED,
-    call: (d) => gogRefreshInstalled(d),
     args: []
   }
 ]
@@ -89,14 +69,7 @@ describe('gog libraryShims', () => {
     }
   )
 
-  it('a left-out install-info middle argument reaches the channel unchanged', async () => {
-    const deps = fakeTransport(null)
-    await gogInstallInfo(deps, ['123', null, null])
-    expect(deps.calls).toEqual([[RUST_GOG_INSTALL_INFO, ['123', null, null]]])
-  })
-
   it('the channel names are the wire names the crate answers', () => {
-    expect(RUST_GOG_REFRESH_INSTALLED).toBe('gog_refresh_installed')
     expect(RUST_GOG_LIBRARY_SNAPSHOT).toBe('gog_library_snapshot')
   })
 })

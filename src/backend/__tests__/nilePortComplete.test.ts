@@ -58,6 +58,8 @@ const FAMILIES_MANIFEST_ONLY = ['classify', 'parsers', 'runner'] as const
 
 const SPEC: SliceSpec = {
   deleted: [
+    'src/backend/storeManagers/nile/router/nileRouterGame.ts',
+    'src/backend/storeManagers/nile/router/nileRouterLibrary.ts',
     'src/backend/storeManagers/__tests__/runnerLaunchArgv.test.ts',
     'src/backend/storeManagers/nile/__tests__/expiryProbe.test.ts',
     'src/backend/storeManagers/nile/__tests__/getUserData.test.ts',
@@ -114,8 +116,6 @@ const SPEC: SliceSpec = {
     'meta/nileRedact.ts',
     'meta/captureNileTranscripts.ts',
     'src/backend/storeManagers/nile/mirror/NileLibraryMirror.ts',
-    'src/backend/storeManagers/nile/router/nileRouterLibrary.ts',
-    'src/backend/storeManagers/nile/router/nileRouterGame.ts',
     'src/backend/nilerust',
     'src/backend/storeManagers/nile/nileRuntime.ts'
   ],

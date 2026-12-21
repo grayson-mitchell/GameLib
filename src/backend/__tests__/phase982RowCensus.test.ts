@@ -48,7 +48,6 @@ const HELD_98_2_ROWS = [
   'infoShimSchedule.test.ts',
   'launchPortComplete.test.ts',
   'legendaryShimSchedule.test.ts',
-  'steamLaunchShimSchedule.test.ts',
   'steamServicesShimSchedule.test.ts',
   MIRROR_SCHEDULE
 ]
@@ -154,8 +153,10 @@ describe('phase 98.2 row census (98.2-25, SC3)', () => {
   }))
 
   it('anti-vacuity: the census reads the schedule files that held a 98.2 row', () => {
+    // 98.4-08 (2026-12-21): 35 -> 33, `sideloadShimSchedule.test.ts` and `steamLaunchShimSchedule.test.ts` are deleted (their schedules held no row once
+    // the router pair, the Steam router and the launch shims went).
     // 35 files at 98-13, at 98.1-16 and at the start of 98.2.
-    expect(files.length).toBeGreaterThanOrEqual(35)
+    expect(files.length).toBeGreaterThanOrEqual(33)
     expect(files).toEqual(expect.arrayContaining(HELD_98_2_ROWS))
   })
 

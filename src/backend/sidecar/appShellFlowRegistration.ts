@@ -35,7 +35,7 @@
  *     - `frontendReady` (D-11, Plan 05, REQ-34.6-04/07/13) -> a deliberate
  *       subset of `main.ts:560-601`: `logSendHandlerReached` (the send-kind
  *       observable), the `logInfo('Frontend Ready', ...)` equivalent, and the
- *       `isSnap`/`isCLINoGui` branches. Still EXCLUDES `handleProtocol(...)`;
+ *       `isSnap`/`isCLINoGui` branches. Every `gamelib://` link is Rust's since 98.4-07;
  *       the 5s resume of the persisted download queue is the shell's (93-17).
  *       NOT byte-equivalent to `main.ts`'s
  *       registration shape: `main.ts:560` used `addOneTimeListener` (once-
@@ -74,13 +74,8 @@
  * (`./sendChannelObservable.ts`) as its FIRST statement — the only proof
  * available that a send-kind handler ran at all, since a send channel fails
  * silently with no reject and no timeout. The body is a DELIBERATE SUBSET of
- * `main.ts:560-601`'s original: it excludes `handleProtocol(...)` (the
- * sidecar already delivers cold-start deep links via
- * `bootstrap.ts`'s `deliverStartupProtocolUrl` and serves warm ones via
- * `registerProtocolUrlHandler` — re-running it here would double-handle a
- * `gamelib://` link). That exclusion still stands and is proven
- * behaviourally by `appShellFlows.test.ts` (mocked `handleProtocol`,
- * asserted not called) — not merely asserted in this comment.
+ * `main.ts:560-601`'s original: it holds no link handling (every `gamelib://` link is decided in Rust since 98.4-07, and the
+ * renderer-ready flag the link path reads is Rust's too, `frontend_ready_native.rs`).
  *
  * The 5-second boot-time resume of the persisted download queue is not here: the Rust shell owns
  * the queue and starts it from its own `frontendReady` hook (93-17, `downloads_dispatch.rs`).
@@ -107,7 +102,6 @@
  */
 
 import type { Dialogs } from '../host/dialogs'
-import type { AppRuntimeSlice } from 'backend/appRuntime'
 import i18next from 'i18next'
 
 import { isSnap, isCLINoGui } from '../constants/environment'
@@ -167,8 +161,7 @@ export function createAppShellState(): AppShellState {
 }
 
 /** Narrow dependency slice for `registerAppShellFlows` (66.1, D-01). */
-export interface AppShellFlowDeps
-  extends DialogBoxDeps, AppRuntimeSlice<'events' | 'protocol'> {
+export interface AppShellFlowDeps extends DialogBoxDeps {
   dialogs: Pick<Dialogs, 'showErrorBox' | 'showMessageBox'>
   stores: Pick<Stores, 'kvs'>
   config: Pick<GlobalConfigSlice, 'getSettings'>
@@ -236,15 +229,11 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
   // D-11 (Phase 34.6 Plan 05, REQ-34.6-04/07/13): frontendReady, send-kind.
   // `logSendHandlerReached` is the FIRST statement -- the only proof this
   // handler ran, since a send channel fails silently. Body is a deliberate
-  // SUBSET of main.ts:560-601 -- see this module's own docstring for the two
-  // exclusion (handleProtocol) and why it is preserved, not a regression.
+  // SUBSET of main.ts:560-601 -- see this module's own docstring.
   deps.ipc.on('frontendReady', () => {
     try {
       logSendHandlerReached('frontendReady')
       logInfo('Frontend Ready', LogPrefix.Backend)
-      // Cold-start vs warm discriminator for gamelib:// links (quick 261108-kpc).
-      deps.appRuntime.protocol.markFrontendReady()
-
       // Phase 88.3 (88.3-12, D-19, Pitfall 9): tell Rust the renderer is listening, so it re-sends `Playing` for each game it
       // re-adopted at boot (and announces a later adoption at once). OUTSIDE the one-shot boot-work guard below: a renderer
       // reload delivers `frontendReady` again and its status listeners start empty. A quick bounded call, no timer or handle
@@ -304,12 +293,6 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
         return
       }
 
-      // EXCLUDED (deliberate, see module docstring): handleProtocol([...]) --
-      // the sidecar already delivers cold-start deep links via
-      // bootstrap.ts's deliverStartupProtocolUrl(process.argv) and serves
-      // warm ones via registerProtocolUrlHandler(); re-running it here would
-      // double-handle a gamelib:// link.
-      //
       // CR-02 (35-REVIEW.md, plan 35-21): the sidecar OUTLIVES the renderer, so a renderer
       // reload re-delivers `frontendReady` into this SAME process, and the IPC registry's `on`
       // has no once-semantics. `claimFrontendReadyBootWork` makes the block below one-shot

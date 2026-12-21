@@ -10,9 +10,8 @@
  * shims in the same session directory on the `RUST_STEAMINSTALL_*` channels, so this one schedule covers both prefixes and
  * stays the single both-direction gate over the directory (no second schedule competes for it).
  *
- * Amended 90.2-23 (D-23): the two steamlaunch files in the directory (`launchShims.ts`, `launchReplies.ts`) are gated by
- * `steamLaunchShimSchedule.test.ts` instead, on the `RUST_STEAMLAUNCH_*` prefix; discovery here skips exactly those two
- * files, so the directory is partitioned by file and still no export answers to two schedules.
+ * Amended 90.2-23 (D-23), retired 98.4-08 (2026-12-21): the two steamlaunch files (`launchShims.ts`, `launchReplies.ts`) were gated by
+ * `steamLaunchShimSchedule.test.ts`; both files, that schedule and its router are deleted, so discovery here skips nothing.
  *
  * Amended 95-01: the bridge install shims (`bridgeShims.ts`) and their narrowers (`bridgeReplies.ts`) live in the
  * session directory too, on the `RUST_STEAMBRIDGE_` channel prefix (the `gamelib-steambridge` crate, Phase 95 to 97), so
@@ -125,7 +124,7 @@ import { join } from 'path'
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
-const BACKEND_FILES_FLOOR = 252
+const BACKEND_FILES_FLOOR = 224 // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -136,17 +135,6 @@ const CHANNEL_PREFIXES = [
   'RUST_STEAMINSTALL_',
   'RUST_STEAMBRIDGE_'
 ] as const
-/**
- * 90.2-23 (D-23): the steamlaunch shims and their parsers live in the session directory too, but on their own channel
- * prefix (`RUST_STEAMLAUNCH_`) and with their own shape (one call and one strict parse), so their rows are in
- * `steamLaunchShimSchedule.test.ts`, which gates these two files both ways. The directory is partitioned by file: no
- * export is gated by both schedules, and none by neither.
- */
-const LAUNCH_SCHEDULE_FILES: ReadonlySet<string> = new Set([
-  `${SESSION_DIR}/launchShims.ts`,
-  `${SESSION_DIR}/launchReplies.ts`
-])
-
 type Shape = 'shim' | 'listener' | 'survivor' | 'relocated'
 
 interface ScheduleRow {
@@ -291,8 +279,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // game page's note moved with findSteamGameInfo into router/memberReads.ts (90.2-23).
     // Phase 98 plan 98-12 (2026-12-18): `router/memberReads.ts` left the callers: its `steamExtraInfo` (the 'game-page' note) is deleted with the native
     // `getExtraInfo` channel (Rust notes the game page itself), so the library init (startup) is the one caller left.
-    usedBy: [`${STEAM_DIR}/library/index.ts`],
-    // 90.1-03 (D-07): 90.2 -> 98. The deciding caller is `library/index.ts` (the manager class, ported in 98), which
+    // 98.4-08 (2026-12-21): `library/index.ts`, the one caller, is deleted (its `init` was never run at boot, `initAll` had no caller);
+    // the member stays until 98.4-12 deletes the auth-trigger slot with the rest of the 98.4 rows.
+    lastCallerDeletedIn: '98.4-08',
+    // 90.1-03 (D-07): 90.2 -> 98. The deciding caller was `library/index.ts` (the manager class, ported in 98), which
     // notes 'startup' at init; gameInstall.ts (90.1) and gameLaunch.ts and games.ts (90.2) leave first.
     // 98-03 (2026-12-18): 98 -> 98.4: the Steam library's boot `init` notes the 'startup' trigger (`library/index.ts`), a boot-time consumer, 98.4; the 'game-page' note goes with 98-11
     deletedBy: 98.4
@@ -306,7 +296,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
     why: 'the config mirror isLoggedIn, read synchronously. The sign-in probe pass that also read it is deleted in 92.3-19; the Humble files that read it were deleted by 94-30',
-    usedBy: [`${STEAM_DIR}/library/index.ts`],
+    // 98.4-08 (2026-12-21): `library/index.ts`, its one reader, is deleted.
+    lastCallerDeletedIn: '98.4-08',
     deletedBy: 94
   },
   // 98.3-14 (2026-12-21): the `dropLeases` member row is gone with the member and its one caller, the lease-drop listener.
@@ -365,11 +356,7 @@ const inShimDir = (path: string): boolean =>
 function discover(files: readonly StrippedFile[]): string[] {
   const found = new Set<string>()
   for (const f of files) {
-    if (
-      inShimDir(f.path) &&
-      /\.tsx?$/.test(f.path) &&
-      !LAUNCH_SCHEDULE_FILES.has(f.path)
-    ) {
+    if (inShimDir(f.path) && /\.tsx?$/.test(f.path)) {
       for (const name of findExportedValues(f.path, f.code)) {
         found.add(key(f.path, name))
       }
@@ -772,16 +759,6 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }
-    })
-
-    it('an export of the two steamlaunch files is not discovered here, and one in any other session file is (90.2-23)', () => {
-      expect(
-        discover([
-          planted(`${SESSION_DIR}/launchShims.ts`, 'export const a = 1'),
-          planted(`${SESSION_DIR}/launchReplies.ts`, 'export const b = 1'),
-          planted(`${SESSION_DIR}/launchOther.ts`, 'export const c = 1')
-        ])
-      ).toEqual([`${SESSION_DIR}/launchOther.ts#c`])
     })
 
     it('a typed RUST_STEAMSVC_ or RUST_STEAMINSTALL_ call outside the session directory is discovered, one on another prefix is not', () => {

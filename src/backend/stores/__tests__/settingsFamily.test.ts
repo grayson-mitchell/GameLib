@@ -5,14 +5,13 @@
  * writer (no flag and no conf owner since 85-21, D-03): the renderer's settings mirror
  * `store/config.json` (configStore, a store-flavour file: `set` frames), the global document
  * `config.json` and every per-game `GamesConfig/<app>.json` (whole-document `replace` frames,
- * settingsDocs.ts). This suite covers GlobalConfig on the seam and the two direct per-game readers
- * (engine, Steam title). The Rust half (boot migration of older documents with backups, the boot bound,
+ * settingsDocs.ts). This suite covers GlobalConfig on the seam. (98.4-08: the direct per-game readers
+ * went with their callers: the engine reader earlier, the Steam title reader with the Steam router.) The Rust half (boot migration of older documents with backups, the boot bound,
  * the document keys) is `cargo test --bin gamelib-shell store_boot`; the boot's fresh-profile write and
  * settings mirror resync are Rust's too (98.1-04, `cargo test --bin gamelib-shell settings_native`).
  */
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -23,7 +22,6 @@ import { join } from 'path'
 import tableFile from 'common/types/ipc/storeTable.json'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createGlobalConfig } from '../../config'
-import { readStoredTitleConfig } from '../../storeManagers/steam/titleSettings'
 import { createStores } from '../createStores'
 import { writeSettingsDoc } from '../settingsDocs'
 import { createStoreRegistry } from '../storeRegistry'
@@ -142,48 +140,5 @@ describe('GlobalConfig on the settings-document seam', () => {
       JSON.parse(readFileSync(configPath(), 'utf8')).defaultSettings
     ).toEqual({ language: 'de', maxWorkers: 3 })
     expect(global.getSettings().maxWorkers).toBe(8)
-  })
-})
-
-describe('the direct per-game readers see a document written a moment earlier', () => {
-  const APP = '1245620'
-  const gameDoc = (override: string) => ({
-    [APP]: { engineOverride: override, steamOverlayOverride: 'off' },
-    version: 'v2',
-    explicit: true
-  })
-
-  it('steam readStoredTitleConfig reads (the generic engineOverride key and the Steam keys alike) through the cell before any ack', () => {
-    const { root, frames } = build({ silent: true })
-    const path = join(gamesConfig(), `${APP}.json`)
-    writeSettingsDoc(root, path, gameDoc('automatic'))
-    expect(frames.map((f) => [f.store, f.op])).toEqual([
-      [`GamesConfig/${APP}`, 'replace']
-    ])
-    expect(existsSync(path)).toBe(false)
-
-    const read = () =>
-      readStoredTitleConfig(APP, {
-        paths: { gamesConfigPath: gamesConfig() },
-        storeRoot: root
-      })
-    expect(read()?.engineOverride).toBe('automatic')
-    expect(read()?.steamOverlayOverride).toBe('off')
-
-    writeSettingsDoc(root, path, gameDoc('crossover'))
-    expect(read()?.engineOverride).toBe('crossover')
-  })
-
-  it('without the root (a test caller) they read the file, as before', () => {
-    mkdirSync(gamesConfig(), { recursive: true })
-    writeFileSync(
-      join(gamesConfig(), `${APP}.json`),
-      JSON.stringify(gameDoc('automatic'), null, 2)
-    )
-    const read = readStoredTitleConfig(APP, {
-      paths: { gamesConfigPath: gamesConfig() }
-    })
-    expect(read?.engineOverride).toBe('automatic')
-    expect(read?.steamOverlayOverride).toBe('off')
   })
 })

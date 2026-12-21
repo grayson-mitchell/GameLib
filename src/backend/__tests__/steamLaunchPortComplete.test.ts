@@ -2,7 +2,8 @@
  * Phase 90.2 deletion gate (SC4, D-07, D-08), extended by 96-21 with the native bridge helper's process, spawn,
  * registry and wire-codec files (SC4, D-02): Steam launch, Mac Steam adoption, the install and uninstall route shells
  * and the TS route verdict live only in Rust (`crates/gamelib-steamlaunch`, driven through the `steamlaunch_*` shims),
- * and `LibraryManager.getGame` answers the thin router (`router/steamRouter.ts`, 90.2-24).
+ * and, until 98.4-08, `LibraryManager.getGame` answered the thin router (`router/steamRouter.ts`, 90.2-24); the router, the
+ * Steam library manager and the bottle-settings overlay went with the TS link path.
  *
  * Fails if a TS source 90.2 deleted comes back, if its paired test or its golden recorder comes back, or if any
  * surviving file under `src/` or `meta/` (tests included) imports a deleted path. Every import, `import type`, re-export,
@@ -11,13 +12,9 @@
  * counts, and a same-named module elsewhere does not. The goldens the recorders wrote stay: the Rust replays under
  * `gamelib-steamlaunch/tests/golden_*.rs` read them.
  *
- * The deletion list and the scan floor refuse to be empty (82 D-05), and an ordering guard holds the router in place:
- * the deletion can never land before 90.2-24 made `getGame` answer `SteamRouterGame`.
+ * The deletion list and the scan floor refuse to be empty (82 D-05).
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { createTestManagerDeps } from 'backend/testUtils/testServices'
-import SteamLibraryManager from 'backend/storeManagers/steam/library'
-import { SteamRouterGame } from 'backend/storeManagers/steam/router/steamRouter'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join, relative, resolve } from 'path'
@@ -62,6 +59,29 @@ const DELETED: readonly Deleted[] = [
     tests: [`${STEAM_TESTS}/steamClientProcess.test.ts`]
   },
   { source: `${STEAM}/gameProtocolUrl.ts`, tests: [] },
+  // 98.4-08: the thin router `getGame` answered, the Steam library manager that built it, the router's two helpers and the
+  // bottle-settings overlay only the TS link launch read; the links are Rust's (98.4-07). The Rust twin of the overlay,
+  // `gamelib-steambridge` `bottled/facts.rs`, stays.
+  {
+    source: `${STEAM}/router`,
+    tests: [
+      `${STEAM}/router/__tests__/steamRouter.test.ts`,
+      `${STEAM}/router/__tests__/memberReads.test.ts`
+    ]
+  },
+  { source: `${STEAM}/library/index.ts`, tests: [] },
+  { source: `${STEAM}/gameMaintenance.ts`, tests: [] },
+  {
+    source: `${STEAM}/bridge/bottleGameSettings.ts`,
+    tests: [
+      `${STEAM}/bridge/__tests__/bottleGameSettingsOverlayOverride.test.ts`,
+      'src/backend/testUtils/settingsOracle/__tests__/bottleGameSettingsOracle.test.ts'
+    ]
+  },
+  {
+    source: `${STEAM}/engine/steamEngineDeps.ts`,
+    tests: [`${STEAM_TESTS}/steamEngineDeps.test.ts`]
+  },
   // The install and uninstall route shells: the router's members call Rust's `steamlaunch_install`/`_uninstall`.
   {
     source: `${STEAM}/installRouteShell.ts`,
@@ -401,7 +421,7 @@ const SELF = join(__dirname, 'steamLaunchPortComplete.test.ts')
  */
 // 98.3-14 (2026-12-21): 2000 -> 1998, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 1998.
 // 98.3-16 (2026-12-21): 1998 -> 1982, the five dead bridge and ACF files and six of their tests are deleted; measured 1982.
-const SCANNED_FILES_FLOOR = 1982
+const SCANNED_FILES_FLOOR = 1935 // 1982 -> 1935 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 1935)
 
 /** Throws unless the deletion list names at least one source, each with a path (an empty list proves nothing). */
 function assertDeletionList(list: readonly Deleted[]): void {
@@ -523,23 +543,18 @@ describe('steam launch port complete (Phase 90.2 SC4, D-07, D-08)', () => {
     expect(hits).toEqual([])
   })
 
-  it('ordering guard: libraryManagers.steam.getGame answers the router (90.2-24 landed first)', () => {
-    const deps = createTestManagerDeps()
-    const libraryManagers = {
-      ...deps.libraryManagers,
-      steam: new SteamLibraryManager(deps)
-    }
-    expect(libraryManagers.steam.getGame('70')).toBeInstanceOf(SteamRouterGame)
-  })
-
   it('anti-vacuity: the walk scanned a real tree, tests included', () => {
     assertAtOrAboveFloor(
       'steamLaunchPortComplete files',
       scanned.length,
       SCANNED_FILES_FLOOR
     )
-    expect(scanned.some((f) => f.endsWith('steamRouter.ts'))).toBe(true)
-    expect(scanned.some((f) => f.endsWith('steamRouter.test.ts'))).toBe(true)
+    expect(scanned.some((f) => f.endsWith('steamLaunchRuntime.ts'))).toBe(true)
+    // 98.4-08 (2026-12-21): `steamLaunchShimSchedule.test.ts` is deleted (its router and shims went), so the walk's second anchor is
+    // the engine schedule.
+    expect(
+      scanned.some((f) => f.endsWith('engineWineShimSchedule.test.ts'))
+    ).toBe(true)
   })
 })
 
@@ -650,7 +665,6 @@ const ROW_CENSUS_FILES: readonly string[] = [
   'src/backend/__tests__/engineWineShimSchedule.test.ts',
   'src/backend/__tests__/humbleShortcutsShimSchedule.test.ts',
   'src/backend/__tests__/infoShimSchedule.test.ts',
-  'src/backend/__tests__/steamLaunchShimSchedule.test.ts',
   'src/backend/__tests__/steamLibShimSchedule.test.ts',
   'src/backend/__tests__/steamServicesShimSchedule.test.ts',
   'src/backend/__tests__/launchPortComplete.test.ts'
@@ -663,26 +677,6 @@ function phase902Rows(text: string): number {
   return (text.match(PHASE_90_2_ROW) ?? []).length
 }
 
-const RELOCATION_ROWS = {
-  router: /^\s+file: (?:ROUTER|MEMBER_READS|`\$\{STEAM_DIR\}\/router\/)/gm,
-  shims: /^\s+file: (?:LAUNCH_SHIMS|LAUNCH_REPLIES)\b/gm,
-  bridge: /^\s+file: `\$\{BRIDGE_DIR\}\//gm
-} as const
-
-/** The router, shim and bridge rows in the launch schedule's row tables (the text above its first `describe(`). */
-function relocationRows(
-  text: string
-): Record<keyof typeof RELOCATION_ROWS, number> {
-  const end = text.indexOf('\ndescribe(')
-  const tables = end < 0 ? '' : text.slice(0, end)
-  const count = (re: RegExp) => (tables.match(re) ?? []).length
-  return {
-    router: count(RELOCATION_ROWS.router),
-    shims: count(RELOCATION_ROWS.shims),
-    bridge: count(RELOCATION_ROWS.bridge)
-  }
-}
-
 describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({
     f,
@@ -690,7 +684,7 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
   }))
 
   it('anti-vacuity: every census file is read and holds rows', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
+    assertAtOrAboveFloor('row census files', texts.length, 6)
     for (const { f, text } of texts) {
       expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
         f,
@@ -707,29 +701,6 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
     ).toEqual([])
   })
 
-  it('the router, launch shim and bridge relocation rows are still scheduled (5, 2 and 20 on 2026-12-05)', () => {
-    const launch = texts.find((t) =>
-      t.f.endsWith('steamLaunchShimSchedule.test.ts')
-    )
-    const rows = relocationRows(launch?.text ?? '')
-    // 98.2-11 (2026-12-19): 5 -> 4, the `driveBridgeUninstall` router branch row is deleted; measured 4.
-    assertAtOrAboveFloor('router rows', rows.router, 4)
-    assertAtOrAboveFloor('launch shim rows', rows.shims, 2)
-    // 95.3-17 (2026-12-10): 20 -> 19. The update's two rows (bridgeUpdateRoute.ts, in the schedule and in ROUTER_BRANCHES) left
-    // with the deleted route; driveBridgeUpdate's rows name bridgeMaintenanceDriver.ts (STEAM_DIR), as the uninstall's do.
-    // 97.3-09: 19 -> 9. The TS bridge head's schedule rows (23 before, 13 after, 4 over the floor each time) are deleted with the
-    // head; the floor follows by exactly the 10 rows deleted, not to turn a run green.
-    // 97.3-13 (2026-12-15): 9 -> 8. The session-reactions rows (the notice, the direct-launch outcome pair and the residue rows) are
-    // deleted with bridgeSessionReactions.ts; the census reads 8 after, and the floor follows the measured count.
-    // 93-19 (2026-12-17): 8 -> 6. The update gate's two rows (the schedule row and its ROUTER_BRANCHES row) are deleted with
-    // bridgeLaunchUpdateGate.ts; the floor follows by exactly those two.
-    // 98.2-04 (2026-12-19): 6 -> 5, the `toView` row is deleted with directLaunchVerdictCore.ts; measured 5.
-    // 98.3-03 (2026-12-21): 5 -> 4, the `handleSetSteamBridgeUserRoute` row is deleted with bridgeInstallForm.ts.
-    // 98.3-10 (2026-12-21): 4 -> 2, the `stopBridgeSession` schedule row and its ROUTER_BRANCHES row are deleted with
-    // bridgeStopProbe.ts; measured 2.
-    assertAtOrAboveFloor('bridge rows', rows.bridge, 2)
-  })
-
   it('self-test: a planted 90.2 row literal is found, an inline self-test row is not, and an empty census is refused', () => {
     expect(
       phase902Rows("  {\n    name: 'x',\n    deletedBy: 90.2\n  },\n")
@@ -739,16 +710,9 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
       phase902Rows('[row({ deletedBy: 96 }), row({ deletedBy: 90.2 })]')
     ).toBe(0)
     expect(phase902Rows('    deletedBy: 97\n')).toBe(0)
-    const empty = relocationRows('')
-    expect(empty).toEqual({ router: 0, shims: 0, bridge: 0 })
-    expect(() => assertAtOrAboveFloor('router rows', empty.router, 4)).toThrow(
-      /router rows/
+    expect(() => assertAtOrAboveFloor('row census files', 0, 6)).toThrow(
+      /row census files/
     )
-    expect(
-      relocationRows(
-        "const R = [\n  {\n    file: ROUTER,\n  },\n  {\n    file: `${BRIDGE_DIR}/x.ts`,\n  }\n]\ndescribe('x', () => {\n    file: LAUNCH_SHIMS,\n"
-      )
-    ).toEqual({ router: 1, shims: 0, bridge: 1 })
   })
 })
 
@@ -769,8 +733,6 @@ function phase96Rows(text: string): number {
 
 /** Each census file's planted `deletedBy: 96` literals; a file not named here allows none. */
 const PHASE_96_FIXTURES: Readonly<Record<string, number>> = {
-  // `row()`'s default in the detector describe, and the router-branch self-test's planted branch.
-  'src/backend/__tests__/steamLaunchShimSchedule.test.ts': 2,
   // the `TWIN` fixture of the twin-row detector's self-tests.
   'src/backend/__tests__/engineWineShimSchedule.test.ts': 1,
   // the `RELOCATED` fixture of the relocated-row detector's self-tests.
@@ -784,7 +746,7 @@ describe('steam launch port complete: the 96 row census (96-26, D-01)', () => {
   }))
 
   it('anti-vacuity: every census file is read, holds rows, and every allowance names a census file', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
+    assertAtOrAboveFloor('row census files', texts.length, 6)
     for (const { f, text } of texts) {
       expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
         f,
@@ -847,7 +809,7 @@ describe('steam launch port complete: the 96.1 row census (96.1-10, D-03)', () =
   }))
 
   it('anti-vacuity: every census file is read and holds rows', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
+    assertAtOrAboveFloor('row census files', texts.length, 6)
     for (const { f, text } of texts) {
       expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
         f,
@@ -903,7 +865,7 @@ describe('steam launch port complete: the 96.2 row census (96.2-23, D-03)', () =
   }))
 
   it('anti-vacuity: every census file is read and holds rows', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
+    assertAtOrAboveFloor('row census files', texts.length, 6)
     for (const { f, text } of texts) {
       expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
         f,
@@ -963,7 +925,7 @@ describe('steam launch port complete: the 96.3 row census (96.3-19, D-03)', () =
   }))
 
   it('anti-vacuity: every census file is read and holds rows', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
+    assertAtOrAboveFloor('row census files', texts.length, 6)
     for (const { f, text } of texts) {
       expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
         f,
@@ -1030,7 +992,7 @@ describe('steam launch port complete: the 96.4 row census (96.4-07, D-964-02)', 
   }))
 
   it('anti-vacuity: every census file is read and holds rows', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
+    assertAtOrAboveFloor('row census files', texts.length, 6)
     for (const { f, text } of texts) {
       expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
         f,
@@ -1100,10 +1062,7 @@ function phase97Rows(text: string): number {
 }
 
 /** Each census file's planted `deletedBy: 97` literals; a file not named here allows none. */
-const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
-  // the router-branch detector's planted schedule row, dated off its branch on purpose.
-  'src/backend/__tests__/steamLaunchShimSchedule.test.ts': 1
-}
+const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {}
 
 /**
  * The own-line `deletedBy` rows the census files held when the census landed (97.3-18). A moved or emptied schedule reads
@@ -1210,7 +1169,7 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
 // 98.3-14 (2026-12-21): 108 -> 96, the lease half of the session shim left the services schedule (the acquire shim, `acquireAuthenticated`, `dropLeases`, the lease client and the relocated type rows) and the two listener rows left it with their code; measured 96.
 // 98.3-16 (2026-12-21): 96 -> 95, the `removeBridgeBottle` row left the engine schedule with `enginewine/bottles.ts`; measured 95.
 // 98.4-06 (2026-12-21): 95 -> 88, the seven rows of the deleted quit-side shims left the schedules; measured 88.
-const PHASE_97_ROWS_FLOOR = 88
+const PHASE_97_ROWS_FLOOR = 75 // 88 -> 75 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 75)
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({
@@ -1221,7 +1180,7 @@ describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
     (text.match(/^\s+deletedBy: \d/gm) ?? []).length
 
   it('anti-vacuity: every census file is read, holds rows, the total meets the measured floor, and every allowance names a census file', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
+    assertAtOrAboveFloor('row census files', texts.length, 6)
     for (const { f, text } of texts) {
       expect({ f, rows: rowsIn(text) > 0 }).toEqual({ f, rows: true })
     }

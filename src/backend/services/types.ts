@@ -6,7 +6,7 @@
  * (`backend/process/` is a leaf and cannot type-import stores or managers).
  *
  * D-01 slices: a consumer declares only what it uses, as `Pick<BootServices, ...>` or a
- * `{ managers: Pick<StoreManagers, 'library'> }` style interface. Only composition roots
+ * `{ config: Pick<GlobalConfigSlice, 'getSettings'> }` style interface. Only composition roots
  * see the whole `BootServices`.
  */
 import type { AppShellState } from '../sidecar/appShellFlowRegistration'
@@ -16,7 +16,6 @@ import type { SpawnAsync } from 'backend/spawnAsync'
 import type { Runner } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
 import type { DownloadQueueClient } from 'backend/downloads/queueClient'
-import type { Launcher } from 'backend/launchrust/launcher'
 import type { HostServices } from 'backend/host'
 import type { Dialogs } from 'backend/host/dialogs'
 import type { OpenExternal } from 'backend/host/openExternal'
@@ -43,11 +42,6 @@ import type { SteamLibraryState } from 'backend/storeManagers/steam/state'
 import type { SteamGameSessionState } from 'backend/storeManagers/steam/gameSessionState'
 import type { RunnerAdapter } from 'backend/runnerAdapter'
 import type { RunnerStreams } from 'backend/runnerStream'
-import type { GogRouterLibrary } from 'backend/storeManagers/gog/router/gogRouterLibrary'
-import type { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/legendaryRouterLibrary'
-import type { NileRouterLibrary } from 'backend/storeManagers/nile/router/nileRouterLibrary'
-import type { SideloadRouterLibrary } from 'backend/storeManagers/sideload/router/sideloadRouterLibrary'
-import type SteamLibraryManager from 'backend/storeManagers/steam/library'
 
 /** One entry per store family; each is what the family's `createXStores` factory returns. */
 export interface Stores {
@@ -64,28 +58,6 @@ export interface Stores {
     typeof import('backend/storeManagers/steam/stores').createSteamStores
   >
 }
-
-export interface StoreManagers {
-  library: Omit<
-    Record<Runner, LibraryManager>,
-    'gog' | 'legendary' | 'nile' | 'sideload' | 'steam'
-  > & {
-    /** The Rust-backed router (92.1): reads answer from the mirror, writes go to Rust (D-14, D-21). */
-    gog: GogRouterLibrary
-    /** The Rust-backed router (91.2): reads answer from the mirror, writes go to Rust (D-23). */
-    legendary: LegendaryRouterLibrary
-    /** The Rust-backed router (92.3-09, D-21): reads answer from the Rust-fed mirror, the writes go to Rust. */
-    nile: NileRouterLibrary
-    /** The Rust-backed router (92.3-09, D-21): reads answer from the read-only `sideloadedStore` view, the rest are fixed answers. */
-    sideload: SideloadRouterLibrary
-    /** `steam` keeps its concrete type: the manager holds the per-boot launch-watch registry. */
-    steam: SteamLibraryManager
-  }
-  initAll(): Promise<unknown[]>
-}
-
-/** The launcher built by createLauncher (the non-command launcher members). */
-export type { Launcher }
 
 /**
  * The runner every manager calls (88.2-21, D-02): the adapter over the Rust runner transport, structurally the old
@@ -109,10 +81,9 @@ export interface ManagerDeps {
    * are read through its mirror when the shell owns them. Optional so a manager test builds bare.
    */
   storeRoot?: StoreRoot
-  libraryManagers: StoreManagers['library']
+  libraryManagers: Record<Runner, LibraryManager>
   stores: Stores
   commandRunner: CommandRunner
-  launcher: Launcher
   spawnAsync: SpawnAsync
   /**
    * The boot's process runner (the one commandRunner is built on), so a manager's stop path
@@ -215,8 +186,6 @@ export interface BootServices {
   storeRegistry: StoreRegistry
   /** The per-boot store root `stores` were built against (66.4 plan 04). */
   storeRoot: StoreRoot
-  managers: StoreManagers
-  launcher: Launcher
   commandRunner: CommandRunner
   /**
    * The per-call stream table the runner adapter and the spawnAsync adapter open streams in, fed by the shell's

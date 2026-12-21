@@ -36,8 +36,7 @@
  * Mocked only at the boundaries this plan's own module docstring names:
  *   - `axios` — scriptable, so no boot path or channel body reaches a real network call. (The GOG
  *     discounts body that once ran against it is Rust now, 86-18; the registration is a forward.)
- *   - `backend/storeManagers` (`libraryManagerMap`) — scriptable managers,
- *     the boundary `getGame` (real, from `backend/utils`) resolves through.
+ *   - (98.4-08: `backend/storeManagers` is deleted with the store routers, so its scriptable managers are gone.)
  *   - `backend/constants/environment` — a MUTABLE double (mirrors
  *     `ratingMap.test.ts`'s own `envMock` pattern) so `isMac`/`isWindows` can
  *     be flipped per test for the D-10/D-16 crossover-map states and the
@@ -126,42 +125,6 @@ jest.mock('backend/config', () => {
 // reasoning) — no real `electron` `net` surface touched by bootstrap.ts's
 // initOnlineMonitor() call ───────────────────────────────────────────────────
 
-// ── backend/storeManagers mock — the boundary buildCrossoverRatingMap's
-// enumeration walks and getGame(appName, runner) resolves through ───────────
-jest.mock('backend/storeManagers', () => {
-  const makeManager = () => ({
-    getGame: jest.fn(),
-    hasGame: jest.fn(() => true),
-    changeGameInstallPath: jest.fn(),
-    getLaunchOptions: jest.fn(),
-    changeVersionPinnedStatus: jest.fn(),
-    getGameOverride: jest.fn(),
-    getGameSdl: jest.fn(),
-    refresh: jest.fn(),
-    getListOfGames: jest.fn(() => []),
-    getCyberpunkMods: jest.fn(),
-    setCyberpunkModConfig: jest.fn(),
-    addNewApp: jest.fn()
-  })
-  const libraryManagerMap = {
-    legendary: makeManager(),
-    gog: makeManager(),
-    steam: makeManager(),
-    nile: makeManager(),
-    sideload: makeManager()
-  }
-  return {
-    libraryManagerMap,
-    // The boot builds its managers through this factory (66.1-23); here it hands back the
-    // scripted table so the suite keeps driving the same fakes.
-    createStoreManagers: () => ({
-      library: libraryManagerMap,
-      initAll: async () => [],
-      launcher: {}
-    })
-  }
-})
-
 // ── backend/dialog/dialog / backend/utils / legendary/user / aborthandler —
 // carried over unchanged from gameDetailsFlowRegistration.ts's own harness;
 // handlers.ts registers every curated module (including
@@ -229,8 +192,6 @@ beforeAll(() => {
   }
 })
 
-type ManagerMock = Record<'getGame' | 'getListOfGames', jest.Mock>
-
 // D-08: every case boots the sidecar once, in a fresh module registry. Module
 // handles the cases configure or inspect are rebound from that registry in
 // freshRegistry() (run before each case, ahead of any mock configuration), and
@@ -241,11 +202,6 @@ let configStore: ReturnType<
 let mockedGlobalConfigGet: jest.Mock
 let mockedIsOnline: jest.Mock
 let mockedRunOnceWhenOnline: jest.Mock
-let legendaryManager: ManagerMock
-let gogManager: ManagerMock
-let steamManager: ManagerMock
-let nileManager: ManagerMock
-let sideloadManager: ManagerMock
 
 function freshRegistry(): void {
   jest.resetModules()
@@ -253,7 +209,6 @@ function freshRegistry(): void {
   /* eslint-disable @typescript-eslint/no-require-imports */
   require('../bootstrap')
   const { createGlobalConfig } = require('backend/config')
-  const { libraryManagerMap } = require('backend/storeManagers')
   ;({ configStore } =
     require('../../constants/key_value_stores').createKvsStores({
       registry: createStoreRegistry(),
@@ -263,11 +218,6 @@ function freshRegistry(): void {
   mockedGlobalConfigGet = createGlobalConfig as jest.Mock
   mockedIsOnline = jest.fn()
   mockedRunOnceWhenOnline = jest.fn()
-  legendaryManager = libraryManagerMap.legendary as unknown as ManagerMock
-  gogManager = libraryManagerMap.gog as unknown as ManagerMock
-  steamManager = libraryManagerMap.steam as unknown as ManagerMock
-  nileManager = libraryManagerMap.nile as unknown as ManagerMock
-  sideloadManager = libraryManagerMap.sideload as unknown as ManagerMock
 }
 
 // The monitor the boot hands out: the two members this suite drives are the jest.fns above, read
@@ -363,19 +313,6 @@ describe('sidecar enrichment flows (Phase 34.2 Plan 06)', () => {
     envMock.isWindows = false
     envMock.isMac = false
     envMock.isLinux = true
-
-    for (const manager of [
-      legendaryManager,
-      gogManager,
-      steamManager,
-      nileManager,
-      sideloadManager
-    ]) {
-      for (const mock of Object.values(manager)) {
-        mock.mockReset()
-      }
-      manager.getListOfGames.mockReturnValue([])
-    }
 
     if (existsSync(fixesPath)) {
       rmSync(fixesPath, { recursive: true, force: true })

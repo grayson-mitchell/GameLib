@@ -106,39 +106,8 @@ const SCOPED_FORBIDDEN: { word: string; applies: (path: string) => boolean }[] =
     }
   ]
 
-/**
- * The modules whose writers became shims over the owner (89-16, 89-17): none writes the library store or the mirror's
- * transitional `set`, `delete` or `clear` any more. 89-19 adds the Mac arch and update modules, and the repo-wide rule
- * below covers the rest; 89-20 removed the transitional writers themselves (the mirror type has none, pinned by a
- * `@ts-expect-error` in its test).
- */
-const CONVERTED_FILES = [
-  // 90.1-26 (2026-12-04): library/resumeBreadcrumbs.ts, cancelDelete.ts, queueHeadRevalidation.ts and updateDetection.ts
-  // are deleted (D-08; the resume breadcrumb, the cancel-delete, the queue-head check and the detection pass are Rust's).
-  // 90.1-22 (2026-12-03): library/resume.ts, gameInstallDepot.ts and gameInstall.ts are deleted (the install terminal and
-  // the resume are Rust's); their survivors, installRouteShell.ts and installFlight.ts, write no library either.
-  // 90.2-25 (2026-12-05): installRouteShell.ts, uninstallRouteShell.ts, gameMetadata.ts and games.ts are deleted (the
-  // install and uninstall routes, the enrichment and the Steam Game are Rust's and the router's).
-  // 98.3-13 (2026-12-21): installFlight.ts, library/uninstallPolling.ts and bridgeInstallDriver.ts are deleted with the TS
-  // bridge install route.
-  // 90.1-24 (2026-12-04): gameUninstall.ts and removeAllCopies.ts are deleted (the native uninstall terminals are Rust's);
-  // their survivors, the route shell and the bridge and bottle halves (the remove-all sweep is in the bottle half), write
-  // no library either.
-  // 98.3-08 (2026-12-21): bridgeMaintenanceDriver.ts (the bridge uninstall's TS driver since 95.3-15) is deleted.
-  // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall and the remove-all sweep are Rust's).
-  // 98.3-13 (2026-12-21): mirror/libraryShims.ts is deleted with the router's install and forceUninstall members.
-  // 89-17: the enrichment, the focus and boot reconcile, restore-local and the map fill (the Refresh apply left in 90-18).
-  'src/backend/storeManagers/steam/library/index.ts',
-  'src/backend/storeManagers/steam/router/steamRouter.ts'
-  // 98.2-20 (2026-12-20): library/installReconcile.ts and moveNative.ts are deleted (the reconcile and the move are Rust's).
-  // 98.2-17 (2026-12-20): sidecar/steamFlowRegistration.ts is deleted (the window-focus reconcile is the shell's).
-  // 89-19: the Mac arch writers and the update-state cache's readers and writers are shims over the owner.
-  // 98.3-12 (2026-12-21): library/macArch.ts and macArchKnownFix.ts are deleted (the verdict and the seed are Rust's).
-  // 95.3-17 (2026-12-10): updateBridge.ts is deleted; the bridge update is Rust's.
-  // 90.1-22 (2026-12-03): updateNative.ts is deleted (the native update hand-off is steaminstall_update_native).
-  // 90.1-26 (2026-12-04): depotRust/updateEstimate.ts is deleted with depotRust/ (the estimate is Rust's).
-  // 98.2-22 (2026-12-20): mirror/updateShims.ts is deleted; its one mirror read served the TS auto-update marker.
-]
+// 98.4-08 (2026-12-21): the CONVERTED_FILES list (89-16, 89-17: the modules whose writers became shims) is gone: its last two
+// files, `library/index.ts` and `router/steamRouter.ts`, are deleted with the store routers. The repo-wide rule below covers every file.
 
 /** A write to the persisted library store, or to the library mirror through its transitional `set`, `delete`, `clear`. */
 const DIRECT_LIBRARY_WRITE =
@@ -146,7 +115,7 @@ const DIRECT_LIBRARY_WRITE =
 
 /**
  * The repo-wide rule (89-19, D-03): after the last TS writer is converted, NO non-test file under `src/` writes the Steam
- * library, `steamLibraryStore` or `steamSyncStore`, whether or not the file is on the list above. Three patterns:
+ * library, `steamLibraryStore` or `steamSyncStore`, whether or not the file was on the converted-files list (deleted at 98.4-08). Three patterns:
  * a write to either store; the mirror's transitional writers through `steamSession.libraryState.library`; and, inside
  * the Steam manager directory, the same writers through a local `library` alias. A `legendary` or `gog` map named
  * `library` is another runner's own and outside the third. `stores.ts` constructs the two stores and writes neither, so
@@ -308,16 +277,6 @@ describe('steam library port complete (Phase 89 delete gate)', () => {
           hits.push(`${path}: ${word}`)
         }
       }
-    }
-    expect(hits).toEqual([])
-  })
-
-  it('no converted module writes the library store or the mirror directly (89-16)', () => {
-    const hits: string[] = []
-    for (const p of CONVERTED_FILES) {
-      expect(existsSync(join(ROOT, p))).toBe(true)
-      const code = stripComments(readFileSync(join(ROOT, p), 'utf8'))
-      if (DIRECT_LIBRARY_WRITE.test(code)) hits.push(p)
     }
     expect(hits).toEqual([])
   })
@@ -557,11 +516,8 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
   // Non-state helpers kept for Phase 90's Steam services. None holds a module-level collection.
   // Deleted in 98.3-16: `acfState.ts` (ACF reads and copy removal) had no production importer; Rust's steampoll owns both.
   [`${LIB}/acfState.ts`]: { disposition: 'deleted' },
-  [`${LIB}/index.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      'SteamLibraryManager, the LibraryManager facade the Phase 90 Steam services replace; every write goes through a shim'
-  },
+  // Deleted in 98.4-08: `SteamLibraryManager`, the LibraryManager facade, goes with the TS store routers (the shell owns the library).
+  [`${LIB}/index.ts`]: { disposition: 'deleted' },
   // Deleted in 90.1-22: the resume is Rust's (`steaminstall_resume`, gamelib-steaminstall resume.rs).
   [`${LIB}/resume.ts`]: { disposition: 'deleted' },
   [`${LIB}/installRoot.ts`]: {

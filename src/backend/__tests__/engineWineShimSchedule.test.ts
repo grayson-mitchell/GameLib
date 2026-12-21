@@ -112,7 +112,7 @@ import { dirname, join } from 'path'
 // 98.3-13 (2026-12-21): 279 -> 266, the TS bridge install route is deleted with its tests; measured 266.
 // 98.3-14 (2026-12-21): 266 -> 261, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 261.
 // 98.3-16 (2026-12-21): 261 -> 252, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 252.
-const BACKEND_FILES_FLOOR = 252
+const BACKEND_FILES_FLOOR = 224 // 252 -> 224 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 224)
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -202,18 +202,10 @@ const DECISION_SHIM_IMPORTERS: readonly string[] = [
   // `engine/steamEngineDeps.ts` keeps only the stored-override read, so the bin-dir lookup is the one importer.
   'src/backend/storeManagers/steam/engine/crossoverBinDir.ts'
 ]
-// 88.3-12: the importers of `launchrust/funnel.ts`, every one counted per file. The Launcher's `launchEventCallback` (in
-// `launchrust/launcher.ts` since 88.3-16) calls `launchRun`; the sidecar's `frontendReady` handler calls `announceReadoptedGames`.
+// 88.3-12: the importers of `launchrust/funnel.ts`, every one counted per file. The sidecar's `frontendReady` handler calls
+// `announceReadoptedGames`. (98.4-08: the Launcher's `launchEventCallback`, which called `launchRun`, is deleted with both.)
 const FUNNEL_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/launchrust/launcher.ts',
   'src/backend/sidecar/appShellFlowRegistration.ts'
-]
-
-// 88.3-16: the importers of `launchrust/launcher.ts`, every one counted per file. `createStoreManagers` builds the launcher and the
-// service types name its interface (the prepare adapters that read its deps, `launchAdapters.ts`, were deleted in 92.3-20; 88.3-17 deleted the test-facing TS funnel that extended them). 91.1-13 added the legendary oracle launch rig as an importer; it was deleted with the Epic TypeScript (91.2-14, 91.2-29).
-const LAUNCHER_IMPORTERS: readonly string[] = [
-  'src/backend/services/types.ts',
-  'src/backend/storeManagers/index.ts'
 ]
 
 // 88.3-13: the importers of `launchrust/raise.ts`, every one counted per file. The sidecar bootstrap builds the raiser, and the
@@ -531,35 +523,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // asks the managers back through `launchManagerCall`) was deleted with the GOG TS in 92.1-17 (`gog/games.ts` was its one caller).
   // 98.2-01 (2026-12-19): the handler that answered that call and the funnel's other hook ops, and the two 88.3-08 twins
   // beside it, are deleted with the channel; the funnel's hooks are all Rust.
-  // 88.3-10 (D-01, D-04, D-25): one Play of a non-Steam game, through the Rust launch funnel. `launchRun` is the one typed
-  // `RUST_LAUNCH_RUN` call, reached through the Launcher's `launchEventCallback` member from its two entry points: the sidecar
-  // `launch` handler's non-Steam arm (`steamFlowRegistration.ts`) and the `gamelib://launch` deep link (`protocol.ts`). Both go
-  // through `deps.launcher`, so `launcher.ts` is the one importer. The `launch` channel's own move into Rust is 90.2; the deep
-  // link moves in 98, which is the phase that deletes the shim. Its settle helper, `settleLaunchStatus`, lives in
-  // `launchBuilderReply.ts` with the other narrowing helpers, outside the discovery scope.
-  {
-    name: 'launchRun',
-    file: 'src/backend/launchrust/funnel.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_RUN',
-    callers: FUNNEL_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.4. Reached through the Launcher from the `launch` channel (98.2) and the `gamelib://launch` deep link in `protocol.ts` (98.4).
-    deletedBy: 98.4
-  },
-  // 88.3-16 (D-01, D-25): the Launcher the TS callers use, built once per boot by `createStoreManagers`. Its one member is `launchEventCallback`,
-  // the shim above (`launchRun`) behind a `launchBuilderReply.ts` narrowing, so the module holds no launch logic (92.3-20 deleted the
-  // builder and prepare members nothing called, and the shims behind them); it was `createLauncher` in `backend/launcher.ts` until the Rust
-  // funnel took every Play. It is glue over a shim, the same kind as `createRustWindowRaiser`, pinned by the funnel shim tests. Its last member
-  // leaves with the `launch` channel and the deep link in 98, the phase that deletes `launchRun`.
-  {
-    name: 'createLauncher',
-    file: 'src/backend/launchrust/launcher.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/funnel.shims.test.ts',
-    callers: LAUNCHER_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.4. Its one member, `launchRun`, leaves with the deep link (98.4).
-    deletedBy: 98.4
-  },
+  // 98.4-08 (2026-12-21): the `launchRun` and `createLauncher` rows are gone: `launchRun`'s only callers, the Launcher's
+  // `launchEventCallback` and the `gamelib://launch` link, are deleted, so `RUST_LAUNCH_RUN` has no TS sender (a 98.4 orphan for 98.4-12).
   // 88.3-12 (D-19, Pitfall 9): the announcement of the games the shell re-adopted at boot. `announceReadoptedGames` is the one typed
   // `RUST_LAUNCH_READOPTED_ANNOUNCE` call, reached from the sidecar's `frontendReady` handler on every delivery (outside the one-shot
   // boot-work guard). `frontendReady` itself moves out of the sidecar in Phase 98, which is the phase that deletes the shim.

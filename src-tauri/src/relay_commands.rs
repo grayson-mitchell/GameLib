@@ -294,9 +294,9 @@ mod relay_allow_list_tests {
 
     #[test]
     fn ipc_contract_relay_rejects_shell_only_channel() {
-        let e = relay_channel_verdict("handleProtocolUrl").unwrap_err();
+        let e = relay_channel_verdict("health").unwrap_err();
         assert!(e.starts_with(IPC_INVALID_CHANNEL_MARKER));
-        assert!(e.contains("handleProtocolUrl"));
+        assert!(e.contains("health"));
     }
 
     #[test]

@@ -1,13 +1,10 @@
 /**
  * The sidecar's Steam library mirror (Phase 89-15, D-01, D-02): rev-guarded frames, snapshot and shim replies, the
- * listener that installs `steamLibraryChanged`, and a synchronous reader (`SteamRouterGame.getGameInfo()`) reading what a
- * frame wrote.
+ * listener that installs `steamLibraryChanged`, and a synchronous read of what a frame wrote.
  */
 import type { SteamGameInfo } from 'common/types/steam'
 import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
-import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
-import { SteamRouterGame } from '../../router/steamRouter'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { RUST_STEAMLIB_SNAPSHOT } from 'common/types/sidecarTransport'
@@ -282,9 +279,8 @@ describe('registerSteamLibraryMirror', () => {
     expect(channels).toEqual(['steamLibraryChanged'])
   })
 
-  test('a shell frame lands in the mirror and SteamRouterGame.getGameInfo() reads it back', () => {
+  test('a shell frame lands in the mirror and a synchronous get reads it back', () => {
     const steamSession = createTestSteamSession()
-    const deps = createTestManagerDeps({ steamSession })
     const { send } = install(steamSession.libraryState.library)
 
     send(
@@ -297,9 +293,9 @@ describe('registerSteamLibraryMirror', () => {
       }
     )
 
-    const info = new SteamRouterGame('220', deps).getGameInfo()
-    expect(info.app_name).toBe('220')
-    expect(info.title).toBe('Half-Life 2')
+    const info = steamSession.libraryState.library.get('220')
+    expect(info?.app_name).toBe('220')
+    expect(info?.title).toBe('Half-Life 2')
   })
 
   test('a malformed frame is dropped, not applied', () => {

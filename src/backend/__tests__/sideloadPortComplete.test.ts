@@ -46,6 +46,9 @@ const FAMILIES_WITH_DELTAS = ['facade', 'hooks', 'launch', 'library'] as const
 
 const SPEC: SliceSpec = {
   deleted: [
+    'src/backend/storeManagers/sideload/router/sideloadedStoreView.ts',
+    'src/backend/storeManagers/sideload/router/sideloadRouterLibrary.ts',
+    'src/backend/storeManagers/sideload/router/sideloadRouterGame.ts',
     'src/backend/storeManagers/sideload/games.ts',
     'src/backend/storeManagers/sideload/library.ts',
     'src/backend/storeManagers/sideload/__tests__/uninstallSafety.test.ts',
@@ -65,11 +68,8 @@ const SPEC: SliceSpec = {
     ]),
     `${GOLDEN}/uninstall/MANIFEST.json`,
     `${CRATE}/tests/uninstall_safety.rs`,
-    'src/backend/storeManagers/sideload/stores.ts',
-    'src/backend/storeManagers/sideload/router/sideloadRouterGame.ts',
-    'src/backend/storeManagers/sideload/router/sideloadRouterLibrary.ts',
+    'src/backend/storeManagers/sideload/stores.ts'
     // 98.3-10 (2026-12-21): `sideloadrust/` left this list; its one shim went with the router's stop().
-    'src/backend/storeManagers/sideload/router/sideloadedStoreView.ts'
   ],
   forbiddenIdentifiers: ['SideloadLibraryManager', 'SideloadGame'],
   identifierRoot: 'src/backend',

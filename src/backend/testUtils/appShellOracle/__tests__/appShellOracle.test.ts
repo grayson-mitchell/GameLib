@@ -119,6 +119,12 @@ function installSpies(loaded: Loaded, effects: Effects): jest.SpyInstance[] {
           message: renderLog(message)
         }
       })
+      // 98.4-08: the TS handler no longer writes the renderer-ready flag (it is Rust's, `frontend_ready_native`; the TS link path
+      // that read it is deleted). The goldens keep the Rust twin's contract, which marks the flag straight after this line, so the
+      // recorder writes that effect here. The whole recorder goes with the TS handler in 98.4-09.
+      if (level === 'info' && message === 'Frontend Ready') {
+        effects.push({ markFrontendReady: true })
+      }
     }
   const token = ((key: string, second: unknown) =>
     textToken(key, second)) as never
@@ -204,11 +210,6 @@ function makeDeps(
   return {
     ipc,
     appShell: loaded.shell.createAppShellState(),
-    appRuntime: {
-      protocol: {
-        markFrontendReady: () => void effects.push({ markFrontendReady: true })
-      }
-    },
     stores: {
       kvs: {
         configStore: {

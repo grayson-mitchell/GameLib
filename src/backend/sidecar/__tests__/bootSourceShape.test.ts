@@ -54,7 +54,6 @@ describe('bootstrap.ts source shape (D-08)', () => {
       'humble-services',
       'online-monitor-owner',
       // 87-56c: 'engine-state' left the anchors with its boot step (the engine state is Rust's).
-      'store-managers',
       'i18n',
       'register-handlers',
       'rpc-server',
@@ -64,9 +63,9 @@ describe('bootstrap.ts source shape (D-08)', () => {
       'online-monitor',
       // Runs after the RPC server and transport are bound, before READY.
       'rosetta',
-      'ready-sentinel',
       // 92.3-14: the shell's sign-in owner starts the probe pass; no boot step does (`sign-in-probe` is gone).
-      'startup-protocol-url'
+      // 98.4-08: `startup-protocol-url` is deleted (every link is Rust's), so READY is the last step.
+      'ready-sentinel'
     ]
     const positions = anchors.map((anchor) => names.indexOf(anchor))
     expect(positions.every((position) => position >= 0)).toBe(true)
@@ -79,7 +78,8 @@ describe('bootstrap.ts source shape (D-08)', () => {
     expect(names).not.toContain('download-queue')
     expect(strippedBootstrap).not.toContain('createDownloadQueue')
     expect(strippedBootstrap).not.toContain('downloadmanager/downloadqueue')
-    expect(strippedBootstrap).toContain('createRustQueueClient(')
+    // 98.4-08: the 'store-managers' step was the last caller of `createRustQueueClient`, so no TS step builds a queue client.
+    expect(strippedBootstrap).not.toContain('createRustQueueClient')
   })
 })
 

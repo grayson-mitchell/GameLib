@@ -4,20 +4,10 @@
  * the same zod tuples the sidecar checks before the frame is written, and that a rejection is the caller's (no TypeScript fallback).
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_NILE_INSTALL_INFO,
-  RUST_NILE_INSTALL_STATE,
-  RUST_NILE_LIBRARY_SNAPSHOT,
-  RUST_NILE_REFRESH_INSTALLED
-} from 'common/types/sidecarTransport'
+import { RUST_NILE_LIBRARY_SNAPSHOT } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import {
-  nileInstallInfo,
-  nileInstallState,
-  nileLibrarySnapshot,
-  nileRefreshInstalled
-} from '../libraryShims'
+import { nileLibrarySnapshot } from '../libraryShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -45,24 +35,6 @@ const REQUEST_CASES: Array<{
     name: 'nileLibrarySnapshot',
     channel: RUST_NILE_LIBRARY_SNAPSHOT,
     call: (d) => nileLibrarySnapshot(d),
-    args: []
-  },
-  {
-    name: 'nileInstallInfo',
-    channel: RUST_NILE_INSTALL_INFO,
-    call: (d) => nileInstallInfo(d, ['A']),
-    args: ['A']
-  },
-  {
-    name: 'nileInstallState',
-    channel: RUST_NILE_INSTALL_STATE,
-    call: (d) => nileInstallState(d, ['A', false]),
-    args: ['A', false]
-  },
-  {
-    name: 'nileRefreshInstalled',
-    channel: RUST_NILE_REFRESH_INSTALLED,
-    call: (d) => nileRefreshInstalled(d),
     args: []
   }
 ]
@@ -99,13 +71,12 @@ describe('nile libraryShims', () => {
 
   // 98.2-16 (2026-12-20): ten -> nine, the refresh shim is deleted. 98.2-20: nine -> eight, the move shim is deleted.
   // 98.2-22 (2026-12-20): eight -> seven, the update-list shim is deleted. 98.3-08: seven -> six, the repair shim is deleted.
-  // 98.3-10: six -> four, the two stop shims are deleted.
-  it('every shim has its own channel: four distinct wire names', () => {
-    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(4)
+  // 98.3-10: six -> four, the two stop shims are deleted. 98.4-08: four -> one, the router's three shims are deleted.
+  it('every shim has its own channel: one wire name', () => {
+    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(1)
   })
 
   it('the channel names are the wire names the crate answers', () => {
     expect(RUST_NILE_LIBRARY_SNAPSHOT).toBe('nile_library_snapshot')
-    expect(RUST_NILE_REFRESH_INSTALLED).toBe('nile_refresh_installed')
   })
 })

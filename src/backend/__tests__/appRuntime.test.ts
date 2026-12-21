@@ -1,6 +1,6 @@
 /**
- * 66.4-17: the boot-owned app runtime. Two runtimes share nothing (event bus); the frontend-ready flag flips once per
- * instance; construction arms nothing. 90.2-25: the launch single-flight glue left the runtime with its last caller (the
+ * 66.4-17: the boot-owned app runtime. Two runtimes share nothing (event bus); construction arms nothing. 98.4-08: the frontend-ready flag
+ * is Rust's, and its case left with `protocol.ts`. 90.2-25: the launch single-flight glue left the runtime with its last caller (the
  * table is Rust's, and so is every launch that enters it), and its cases with it. (The CrossOver index fetch layer and memo it once held are
  * Rust's, 86-19, and their cases moved with the TS module, 86-24.)
  */
@@ -45,15 +45,5 @@ describe('createAppRuntime', () => {
     const status = { appName: 'app', runner: 'gog' } as unknown as GameStatus
     events.emit('gameStatusUpdate', status)
     expect(onStatus).toHaveBeenCalledWith(status)
-  })
-
-  it('the frontend-ready flag flips once per instance', () => {
-    const a = createTestAppRuntime()
-    const b = createTestAppRuntime()
-    expect(a.protocol.isFrontendReady()).toBe(false)
-    a.protocol.markFrontendReady()
-    a.protocol.markFrontendReady()
-    expect(a.protocol.isFrontendReady()).toBe(true)
-    expect(b.protocol.isFrontendReady()).toBe(false)
   })
 })

@@ -11,38 +11,18 @@
  *
  * - D-02: the auth runner calls pass the name of a Rust sanitizer, never a function; gog's two went to Rust with the GOG TypeScript
  *   (92.1-16) and nile's one with the nile TypeScript (92.3-18).
- * - the 82 amendment: the launcher's folder-missing prompt is Rust's (golden/funnel); gog's own deleted-folder call went to Rust with the GOG
- *   TypeScript (92.1-16, golden/launch).
+ * - the 82 amendment (the launcher's folder-missing prompt is Rust's, golden/funnel) lost its case at 98.4-08, when
+ *   `launchrust/launcher.ts` was deleted: nothing in TypeScript asks it.
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
-
 const BACKEND = join(__dirname, '..')
-const source = (relative: string) =>
-  stripSourceComments(readFileSync(join(BACKEND, relative), 'utf8'))
 
 describe('the auth runner calls pass the name of a Rust sanitizer (D-02, T-88.2-33)', () => {
   it('the option type is the two names, not a function', () => {
     expect(readFileSync(join(BACKEND, '../common/types.ts'), 'utf8')).toMatch(
       /logSanitizer\?: 'gogAuth' \| 'nileAuth'/
     )
-  })
-})
-
-describe('the folder-missing prompt is asked in Rust through askForceUninstall (the 82 amendment)', () => {
-  // 88.3-17: the launcher's folder-missing case (ask first, then report done and abort) was a TS-funnel test. The funnel is
-  // deleted; the case lives on as `golden/funnel` `funnel--folder-missing-asks-and-aborts`, which `gamelib-launch/tests/funnel.rs`
-  // replays in Rust.
-
-  it('no non-test file still imports errorHandler or askForceUninstall from backend/utils', () => {
-    for (const file of ['launchrust/launcher.ts']) {
-      const text = source(file)
-      expect(text).not.toMatch(/\berrorHandler\b/)
-      expect(text).not.toMatch(
-        /import\s*{[^}]*\baskForceUninstall\b[^}]*}\s*from\s*['"](\.\/utils|\.\.\/\.\.\/utils|backend\/utils)['"]/
-      )
-    }
   })
 })

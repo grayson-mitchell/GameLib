@@ -11,8 +11,8 @@
  *   - runtime registries after `import('backend/sidecar/handlers')` (the outcomes pull handler is not registered any more:
  *     `getSignInProbeOutcomes` is a native channel since 92.3-14);
  *   - the static scan in `backend/testUtils/ipcRegistrationScan` of non-test `src/backend/**` for
- *     `ipcMain.handle/on/once`, `addHandler`, `addListener` (catches bootstrap-time registrations -- handleProtocolUrl,
- *     the online monitor -- which importing the handlers does not populate). `initOnlineMonitor()` is deliberately never called here: it pings
+ *     `ipcMain.handle/on/once`, `addHandler`, `addListener` (catches bootstrap-time registrations -- the online
+ *     monitor -- which importing the handlers does not populate). `initOnlineMonitor()` is deliberately never called here: it pings
  *     sites and arms retries.
  */
 import { createTestShellState } from 'backend/testUtils/testShellState'
@@ -221,7 +221,8 @@ describe('IPC schema coverage (D-15)', () => {
     // 10 -> 7 at 98.3-03 (2026-12-21): the last three `steamAuth` channels went native; measured 8.
     // 7 -> 6 at 98.3-08 (2026-12-21): `repair` went native; measured 7.
     // 6 -> 5 at 98.3-10 (2026-12-21): `kill` went native; measured 6.
-    expect(reg.invoke.size).toBeGreaterThan(5)
+    // 98.4-08 (2026-12-21): 5 -> 4, `handleProtocolUrl` is deleted; measured 5.
+    expect(reg.invoke.size).toBeGreaterThan(4)
     // The send floor 22 -> 20 at 98.2-04: `abort` and `clearAchievementCache` went native; measured 21.
     // 20 -> 19 at 98.2-17 (2026-12-20): the window-focus frame is deleted; measured 20.
     // 19 -> 18 at 98.2-23 (2026-12-20): `clearCache` went native; measured 19.

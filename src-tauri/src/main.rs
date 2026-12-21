@@ -877,7 +877,7 @@ fn hand_off_to_running_instance_unix(path: &std::path::Path, argv: &[String]) ->
     // A bare second launch with no deep link raises the existing window -- the
     // sentinel below -- which is the correct UX and matches what a plugin-based
     // guard would do. Never logs the URL itself here (T-34.5-G6-25): the running
-    // instance's own `handleProtocol` logs it authoritatively one line later.
+    // instance's link path (`links_native`) logs it authoritatively one line later.
     let (payload, kind) = match protocol_url_arg(argv) {
         Some(url) => (url, "deep-link"),
         None => ("__GAMELIB_FOCUS__".to_string(), "focus sentinel"),

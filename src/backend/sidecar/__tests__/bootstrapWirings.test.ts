@@ -30,7 +30,7 @@
 
 import { PassThrough } from 'node:stream'
 import { bootFresh, handlerRegistry } from './helpers/sidecarHarness'
-import { mkdirSync, readFileSync } from 'fs'
+import { readFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import {
@@ -40,7 +40,6 @@ import {
 } from 'common/types/sidecarTransport'
 import type { LogFrame } from 'common/types/sidecarTransport'
 import { stripSourceComments as stripComments } from 'backend/testUtils/stripSourceComments'
-import { createTestServices } from 'backend/testUtils/testServices'
 import type { BootServices } from '../../services/types'
 import { createTestOnlineMonitor } from 'backend/testUtils/testOnlineMonitor'
 
@@ -199,8 +198,6 @@ async function waitFor(
 }
 
 type WiringHandles = {
-  deliverStartupProtocolUrl: (deps: unknown, argv?: string[]) => boolean
-
   appRuntime: any
   backendEvents: any
   axiosGet: jest.Mock
@@ -238,7 +235,6 @@ function loadHandles(): WiringHandles {
   const { createTestAppRuntime } = require('../../testUtils/testAppRuntime')
   const appRuntime = createTestAppRuntime()
   const backendEvents = appRuntime.events
-  const { deliverStartupProtocolUrl } = require('../bootstrap')
   // Plain CJS require -- NOT `.default`. TS's `import i18next from 'i18next'`
   // (used by bootstrap.ts) compiles under esModuleInterop to
   // `__importDefault(require('i18next')).default`, but `__importDefault` only WRAPS
@@ -253,7 +249,6 @@ function loadHandles(): WiringHandles {
   /* eslint-enable @typescript-eslint/no-require-imports */
 
   return {
-    deliverStartupProtocolUrl,
     appRuntime,
     backendEvents,
     axiosGet: axiosInstance.get,
@@ -520,88 +515,14 @@ describe('sidecar bootstrap wirings (Phase 34.2 Plan 01 -- REQ-34.2-02/04/07/14)
   })
 })
 
-// Phase 34.5 gap cycle 6 plan 44 (F-34.5-G6-09, REQ-34.5-01/05/12): production wiring for
-// `deliverStartupProtocolUrl`/`registerProtocolUrlHandler`, not a replica -- reuses this
-// file's own `bootFresh()` + redirected-`homedir` harness (see module docstring).
-describe('sidecar bootstrap protocol-url wiring (Phase 34.5 gap cycle 6 plan 44, F-34.5-G6-09)', () => {
+// 98.4-08: the startup protocol URL and the `handleProtocolUrl` channel are deleted (every link is Rust's); what stays of this
+// block is the init() source gate over the sign-in probe.
+describe('sidecar bootstrap init() source gates', () => {
   beforeEach(() => {
     mockTestHomeSuffix += 1
   })
 
-  it('Test A (behaviour, captured log frame): deliverStartupProtocolUrl logs the [ProtocolHandler] Received line through the forwarder', async () => {
-    // Same precondition the pre-existing anticheat-data test (above) states explicitly: a
-    // real Electron app guarantees `userData` exists before any file operation runs, via
-    // `app.whenReady()`; the sidecar has no such hook. Belt-and-braces here even though the
-    // runner-less URL below is not expected to reach a GameConfig write (see next comment).
-    const { deliverStartupProtocolUrl } = bootWirings(({ appFolder }) => {
-      mkdirSync(join(appFolder, 'GamesConfig'), { recursive: true })
-    })
-    await flush()
-
-    // Deviation (Rule 1 -- bug, found live running this test): the plan's own draft used
-    // `&runner=gog`, but with an explicit runner `findGame` (protocol.ts:188) calls
-    // `libraryManagerMap[runner].getGame(appName).getGameInfo()` DIRECTLY, skipping the
-    // truthy-`app_name` check the runner-LESS branch (protocol.ts:191-196) applies -- every
-    // real, unmocked store manager's `getGameInfo()` returns `{app_name: '', ...}` for an
-    // unrecognised appName (confirmed by direct read of gog/legendary/nile/sideload
-    // `games.ts`), which is still a DEFINED object, so `handleLaunch` proceeded past its
-    // `if (!gameInfo) return` guard and reached the REAL, unmocked
-    // `GOGGame.getSettings()` -> `gameConfigs.get()` -> `new GameConfigV0(...)`, which needs
-    // far more of the real settings-merge machinery (`enviromentOptions` and friends) than
-    // this file's minimal `GlobalConfig` mock provides -- an unrelated crash, not the log
-    // observable this test exists to prove. Dropping `runner=` here restores the plan's own
-    // STATED intent ("findGame returns nothing and no real launch is attempted"): with no
-    // runner, `findGame` iterates every manager and returns `undefined` since ALL FOUR real
-    // implementations report a falsy `app_name` for this appName, so `handleLaunch` logs
-    // "Could not receive game data" and returns immediately after the `Received` line below.
-    const testUrl = 'gamelib://launch?appName=__gamelib_test_missing__'
-    // Phase 84: the general log is the forwarder, not a TS-written file. Rebind a capturing
-    // transport in the booted registry (replacing the boot's stdout transport) and wait for the
-    // CONTENT of the captured frame entry: the forwarder sends on its own unref'd tick, and no
-    // caller in this codebase awaits a `logXXX()` call.
-    /* eslint-disable @typescript-eslint/no-require-imports */
-    const { bindLogTransport } =
-      require('../../logger') as typeof import('../../logger')
-    /* eslint-enable @typescript-eslint/no-require-imports */
-    const captured: LogFrame[] = []
-    bindLogTransport({
-      send(frame, onWritten) {
-        captured.push(frame)
-        onWritten()
-        return true
-      },
-      onReady() {
-        // Never backed up.
-      }
-    })
-    deliverStartupProtocolUrl(createTestServices(), ['--no-gui', testUrl])
-
-    const received = (): { prefix: string; msg: string }[] =>
-      captured.flatMap((f) =>
-        f.batch.flatMap((b) =>
-          b.entries.flatMap((e) => ('line' in e ? [e.line] : []))
-        )
-      )
-    await waitFor(() =>
-      received().some(
-        (l) =>
-          l.msg === 'Received gamelib://launch?appName=__gamelib_test_missing__'
-      )
-    )
-    const line = received().find((l) => l.msg.startsWith('Received gamelib://'))
-    expect(line?.prefix).toBe('ProtocolHandler')
-    expect(line?.msg).toBe(
-      'Received gamelib://launch?appName=__gamelib_test_missing__'
-    )
-  })
-
-  // Test B is intentionally SEPARATE from Test A: calling `deliverStartupProtocolUrl`
-  // directly (Test A) proves the FUNCTION works, never that `init()` actually calls it. The
-  // two failures are independent -- a deleted call site inside `init()` would leave Test A
-  // green forever, which is exactly the trap `test-must-exercise-production-call-shape`
-  // names. This is a by-construction source gate instead, reading `bootstrap.ts`'s own
-  // source text.
-  describe('Test B (by-construction, source gate): init() calls both registerProtocolUrlHandler( and deliverStartupProtocolUrl(', () => {
+  describe("init() source gate: the sign-in probe is the shell's (92.3-14)", () => {
     function extractInitBody(source: string): string {
       const stripped = stripComments(source)
       const startMarker = 'export function init('
@@ -612,44 +533,10 @@ describe('sidecar bootstrap protocol-url wiring (Phase 34.5 gap cycle 6 plan 44,
       return stripped.slice(start)
     }
 
-    it('the real bootstrap.ts source calls both inside init()', () => {
-      const source = readFileSync(
-        join(__dirname, '..', 'bootstrap.ts'),
-        'utf-8'
-      )
-      const initBody = extractInitBody(source)
-      expect(initBody).toContain('registerProtocolUrlHandler(')
-      expect(initBody).toContain('deliverStartupProtocolUrl(')
-    })
-
-    it('self-test (RED proof): a synthetic init() missing both calls does NOT satisfy the gate', () => {
-      const synthetic = [
-        'export function init(input, output) {',
-        '  startRpcServer(input, output)',
-        '  output.write(`${READY_SENTINEL}\\n`)',
-        '}'
-      ].join('\n')
-      const initBody = extractInitBody(synthetic)
-      expect(initBody).not.toContain('registerProtocolUrlHandler(')
-      expect(initBody).not.toContain('deliverStartupProtocolUrl(')
-    })
-
-    it('self-test (RED proof): a synthetic init() missing ONLY registerProtocolUrlHandler( still fails the gate', () => {
-      const synthetic = [
-        'export function init(input, output) {',
-        '  startRpcServer(input, output)',
-        '  output.write(`${READY_SENTINEL}\\n`)',
-        '  deliverStartupProtocolUrl(',
-        '}'
-      ].join('\n')
-      const initBody = extractInitBody(synthetic)
-      expect(initBody).not.toContain('registerProtocolUrlHandler(')
-    })
-
     // Phase 92.3-14: the sign-in probe pass and its outcomes pull handler are the shell's Rust owner's now (activated at the READY
     // line; `getSignInProbeOutcomes` is native), so the boot registers and starts neither. Returns the violated rules, so the real
     // source must return [] and every RED specimen must return a non-empty list. (Phase 49-08 had required the handler before
-    // READY and the pass after it, before deliverStartupProtocolUrl(.)
+    // READY and the pass after it.)
     function signInProbeOrderViolations(initBody: string): string[] {
       const violations: string[] = []
       if (initBody.indexOf('READY_SENTINEL}') < 0) {
@@ -684,11 +571,7 @@ describe('sidecar bootstrap protocol-url wiring (Phase 34.5 gap cycle 6 plan 44,
     const READY_LINE = 'output.write(`${READY_SENTINEL}\\n`)'
 
     it('self-test (RED proof): starting the pass in the boot fails the gate', () => {
-      const initBody = specimen([
-        READY_LINE,
-        'signInProbe.pass.start()',
-        'deliverStartupProtocolUrl('
-      ])
+      const initBody = specimen([READY_LINE, 'signInProbe.pass.start()'])
       expect(signInProbeOrderViolations(initBody)).toContain(
         'the boot starts the sign-in probe pass'
       )
@@ -697,53 +580,17 @@ describe('sidecar bootstrap protocol-url wiring (Phase 34.5 gap cycle 6 plan 44,
     it('self-test (RED proof): registering the outcomes handler in the boot fails the gate', () => {
       const initBody = specimen([
         'signInProbe.outcomes.registerHandler()',
-        READY_LINE,
-        'deliverStartupProtocolUrl('
+        READY_LINE
       ])
       expect(signInProbeOrderViolations(initBody)).toContain(
         'the boot registers the outcomes pull handler'
       )
     })
 
-    it('self-test (GREEN proof): a boot that writes READY and delivers the protocol URL only has no violations', () => {
-      const initBody = specimen([READY_LINE, 'deliverStartupProtocolUrl('])
+    it('self-test (GREEN proof): a boot that writes READY and nothing after it has no violations', () => {
+      const initBody = specimen([READY_LINE])
       expect(signInProbeOrderViolations(initBody)).toEqual([])
     })
-  })
-
-  it('Test C (registration + rejection): handleProtocolUrl accepts a gamelib:// url and rejects a non-gamelib one without echoing it', async () => {
-    // Same precondition as Test A above -- the accepted URL below carries no `runner` param,
-    // so findGame's all-runner search may reach a real GameConfig read/write for whichever
-    // runner (if any) resolves a match.
-    const { handlerRegistry } = bootWirings(({ appFolder }) => {
-      mkdirSync(join(appFolder, 'GamesConfig'), { recursive: true })
-    })
-    await flush()
-
-    const handler = handlerRegistry.get('handleProtocolUrl')
-    expect(handler).toBeDefined()
-
-    // `registerProtocolUrlHandler`'s handler is NOT declared `async` -- it dispatches
-    // `handleProtocol` via a fire-and-forget `Promise.resolve(...).catch(...)` and returns
-    // `true` SYNCHRONOUSLY (load-bearing: it must never await the launch, Task 1's
-    // `handle_protocol_url_channel_is_bounded_at_invoke_timeout` pins why). Assert the plain
-    // return value, not a resolved promise.
-    expect(
-      handler?.(undefined, 'gamelib://launch?appName=__gamelib_test_missing__')
-    ).toBe(true)
-
-    // The rejection is a SYNCHRONOUS throw (the handler function itself is not async), so
-    // this is a plain try/catch, not an awaited rejection.
-    let rejection: unknown
-    try {
-      handler?.(undefined, 'https://evil.example/x')
-    } catch (error) {
-      rejection = error
-    }
-    expect(rejection).toBeDefined()
-    expect(String(rejection)).toMatch(/rejected a non-gamelib argument/)
-    // T-34.5-G6-25: the rejection message must never echo the rejected value.
-    expect(String(rejection)).not.toContain('evil.example')
   })
 })
 

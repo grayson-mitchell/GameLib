@@ -56,6 +56,8 @@ const FAMILIES_WITH_DELTAS = [
 
 const SPEC: SliceSpec = {
   deleted: [
+    'src/backend/storeManagers/gog/router/gogRouterGame.ts',
+    'src/backend/storeManagers/gog/router/gogRouterLibrary.ts',
     'src/backend/storeManagers/gog/constants.ts',
     'src/backend/storeManagers/gog/games.ts',
     'src/backend/storeManagers/gog/keepSaves.ts',
@@ -114,8 +116,6 @@ const SPEC: SliceSpec = {
     'src/backend/__tests__/gogFixtureRedaction.test.ts',
     'meta/gogRedact.ts',
     'src/backend/storeManagers/gog/mirror/GogLibraryMirror.ts',
-    'src/backend/storeManagers/gog/router/gogRouterLibrary.ts',
-    'src/backend/storeManagers/gog/router/gogRouterGame.ts',
     'src/backend/gogrust',
     'src/backend/storeManagers/gog/gogRuntime.ts'
   ],

@@ -410,23 +410,6 @@ const codeOf = (path: string): string => {
 describe('buildersPortComplete', () => {
   runSlice(BUILDERS)
 
-  it('the boot launcher module defines none of the builder or prepare functions (the Launcher members are bound to shims and adapters)', () => {
-    // 88.3-17: `src/backend/launcher.ts` is deleted; the Launcher is `launchrust/launcher.ts` since 88.3-16.
-    const code = codeOf('src/backend/launchrust/launcher.ts')
-    expect(
-      [
-        'setupEnvVars',
-        'setupWrapperEnvVars',
-        'setupWineEnvVars',
-        'setupWrappers',
-        'verifyWinePrefix',
-        'getKnownFixesEnvVariables',
-        'prepareLaunch',
-        'prepareWineLaunch'
-      ].filter((name) => definesFunction(code, name))
-    ).toEqual([])
-  })
-
   it('utils.ts defines neither isEpicServiceOffline nor checkWineBeforeLaunch', () => {
     const code = codeOf('src/backend/utils.ts')
     expect(
@@ -752,6 +735,9 @@ describe('funnelOraclePortComplete', () => {
 const FUNNEL: SliceSpec = {
   deleted: [
     'src/backend/launcher.ts',
+    // 98.4-08 (2026-12-21): the Launcher (`createLauncher`) and `settleLaunchStatus` are deleted; `launchRun` went with them.
+    'src/backend/launchrust/launcher.ts',
+    'src/backend/launchBuilderReply.ts',
     'src/backend/__tests__/launcher.engineStep.test.ts',
     'src/backend/__tests__/launcher_launchSingleFlight.test.ts'
   ],
@@ -759,8 +745,7 @@ const FUNNEL: SliceSpec = {
     'src-tauri/crates/gamelib-launch/tests/fixtures/golden/funnel',
     'src-tauri/crates/gamelib-launch/tests/fixtures/golden/single_flight',
     'src-tauri/crates/gamelib-launch/tests/funnel.rs',
-    'src-tauri/crates/gamelib-launch/tests/single_flight.rs',
-    'src/backend/launchrust/launcher.ts'
+    'src-tauri/crates/gamelib-launch/tests/single_flight.rs'
   ],
   forbiddenIdentifiers: [
     'runLaunchEventCallback',
@@ -1089,14 +1074,6 @@ interface GlueRow {
  * every export must be a row here.
  */
 const LAUNCH_GLUE: readonly GlueRow[] = [
-  {
-    file: 'src/backend/launchrust/launcher.ts',
-    exports: ['createLauncher'],
-    // 98-02 (2026-12-17): 98 -> 98.4. Its one member, `launchRun`, is reached from the `launch` channel (98.2) and the `gamelib://launch` deep link in `protocol.ts` (98.4).
-    deletedBy: 98.4,
-    reason:
-      'The Launcher the TS managers call, built once per boot: every member is one shim behind a reply narrowing. Its last member, launchRun, leaves with the launch channel and the gamelib://launch deep link.'
-  },
   // 90.2-25: the `createRustLaunchFlights` row (90.2) is deleted with the glue: its last callers, the Steam dispatch, the
   // adoption restart and directLaunch/, moved into Rust. flights.ts keeps one shim row, launchFlightEnd (97).
   {
@@ -1107,14 +1084,6 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
     deletedBy: 98.5,
     reason:
       'The boot window raiser that sidecar/bootstrap.ts builds; the bottle monitor and the bottled-Steam launch that called it through services.windowRaiser are gone (96.3-16), so it leaves with the sidecar boot in 98.'
-  },
-  {
-    file: 'src/backend/launchBuilderReply.ts',
-    exports: ['settleLaunchStatus'],
-    // 98-02 (2026-12-17): 98 -> 98.4. Stays as long as `launchRun` does, which the deep link in `protocol.ts` keeps until 98.4.
-    deletedBy: 98.4,
-    reason:
-      'Narrows the launchRun answer for the Launcher; it stays as long as launchRun does (the launch channel and the deep link, 98).'
   }
 ]
 
@@ -1123,11 +1092,10 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
  * `launchrust/flights.ts` left the list with its glue; it is still read as a shim file.
  */
 const LAUNCH_GLUE_FILES: readonly string[] = [
-  'src/backend/launchrust/launcher.ts',
   // 98.2-01 (2026-12-19): the funnel hook file left this list; it is deleted with the hook channel.
-  'src/backend/launchrust/raise.ts',
+  'src/backend/launchrust/raise.ts'
   // 98.3-10 (2026-12-21): `launchEngineStep.ts` left this list; it is deleted with the Epic and GOG router stop().
-  'src/backend/launchBuilderReply.ts'
+  // 98.4-08 (2026-12-21): `launchrust/launcher.ts` and `launchBuilderReply.ts` left this list; both are deleted.
 ]
 
 /** The glue files outside the shim directory: every export of these is a glue row, and none is a schedule row. */
@@ -1225,7 +1193,8 @@ describe('launchSurvivors', () => {
     // 98.2-13 (2026-12-19): 7 -> 6 files (`launchrust/launchUtils.ts` is deleted with the TS import; measured 6).
     // 98.3-10 (2026-12-21): 6 -> 5 files (`enginewine/launch.ts` is deleted; the filter still reads the path, so a shim put back
     // there is unscheduled; measured 5).
-    assertAtOrAboveFloor('launch shim files', shimFiles.length, 5)
+    // 98.4-08 (2026-12-21): 5 -> 4 files (`launchrust/launcher.ts` is deleted; measured 4).
+    assertAtOrAboveFloor('launch shim files', shimFiles.length, 4)
     // 92.1-17 (merge of main, 2026-12-15): 44 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (47 - 3; verify by measuring).
     // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
     // 97.3-15: 43 -> 41 (the two overlay-archive twin rows move to meta/steamBridgeArchives.ts), then 41 -> 34 (the seven known-fix shim and
@@ -1237,12 +1206,14 @@ describe('launchSurvivors', () => {
     // 98.2-13 (2026-12-19): 15 -> 14 (the `isEpicServiceOffline` row; measured 14).
     // 98.3-10 (2026-12-21): 14 -> 12 (the `trackedKill` and `getLaunchSettings` rows; measured 12).
     // 98.4-06 (2026-12-21): 12 -> 9 (the `trackedKillAll`, `gamesRunning` and `gamesList` rows; measured 9).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 9)
+    // 98.4-08 (2026-12-21): 9 -> 7 (the `launchRun` and `createLauncher` rows; measured 7).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 7)
     // 97.3-15: 17 -> 15 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted).
     // 92.3-20: 15 -> 5 (`launchAdapters.ts`, `knownFixLaunchReply.ts` and the `launchBuilderReply.ts` settlers are deleted; measured 5).
     // 98.2-01 (2026-12-19): 5 -> 4 (the `answerFunnelHook` glue row is deleted with its file; measured 4).
     // 98.3-10 (2026-12-21): 4 -> 3 (the `launchSettingsFor` glue row is deleted with its file; measured 3).
-    assertAtOrAboveFloor('launch glue exports', glueExports.length, 3)
+    // 98.4-08 (2026-12-21): 3 -> 1 (`createLauncher` and `settleLaunchStatus` are deleted; measured 1).
+    assertAtOrAboveFloor('launch glue exports', glueExports.length, 1)
     assertAtOrAboveFloor(
       'launch glue files',
       new Set(LAUNCH_GLUE.map((g) => g.file)).size,
@@ -1326,7 +1297,8 @@ describe('launchSurvivors', () => {
       code
     })
     const shim = 'src/backend/launchrust/raise.ts'
-    const glueFile = 'src/backend/launchBuilderReply.ts'
+    // 98.4-08: `launchBuilderReply.ts` is deleted, so the planted glue file is a made-up path.
+    const glueFile = 'src/backend/plantedGlue.ts'
     const row = (file: string, name: string, deletedBy = 96): SurvivorRow => ({
       file,
       name,
@@ -1378,7 +1350,7 @@ describe('launchSurvivors', () => {
 
     it('self-test: a glue row in a file the table does not list, and a glue phase outside the allowed set, are found', () => {
       const stray = glue('src/backend/strayGlue.ts', ['x'])
-      const listed = glue(glueFile, ['x'])
+      const listed = glue(shim, ['x'])
       // The same predicates the gate runs, over a planted row each.
       expect(strayGlueFiles([stray, listed], LAUNCH_GLUE_FILES)).toEqual([
         stray

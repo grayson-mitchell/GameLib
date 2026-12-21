@@ -18,10 +18,10 @@
  */
 
 import type { GameInfo, Runner } from 'common/types'
-import type { StoreManagers } from 'backend/services/types'
+import type { ManagerDeps } from 'backend/services/types'
 
 // Type-only reference, erased at compile time: no runtime import of the store managers here.
-type LibraryManagers = StoreManagers['library']
+type LibraryManagers = ManagerDeps['libraryManagers']
 
 /**
  * The one fallback chain every title consumer in this file delegates to.

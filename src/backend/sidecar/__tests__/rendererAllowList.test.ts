@@ -121,6 +121,7 @@ describe('renderer channel allow-list', () => {
     const l = new Set(rustList())
     for (const n of [
       'health',
+      // 98.4-08 (T-98.4-22): the channel is gone and must stay unreachable.
       'handleProtocolUrl',
       'minimizeWindow',
       // 87-42 (T-87-41), retired in 97.3-16: the channel is gone and must stay unreachable.
