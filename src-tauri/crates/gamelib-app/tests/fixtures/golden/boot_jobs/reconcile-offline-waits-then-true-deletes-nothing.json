@@ -1,0 +1,26 @@
+{
+  "case": "reconcile-offline-waits-then-true-deletes-nothing",
+  "input": {
+    "name": "reconcile-offline-waits-then-true-deletes-nothing",
+    "answer": {
+      "resolve": true
+    },
+    "online": "deferred",
+    "goOnline": true
+  },
+  "effects": [
+    {
+      "runOnceWhenOnline": "deferred"
+    },
+    {
+      "online": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "legendary_is_logged_in",
+        "args": []
+      }
+    }
+  ],
+  "returned": null
+}

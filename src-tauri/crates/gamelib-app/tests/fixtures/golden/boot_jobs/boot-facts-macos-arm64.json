@@ -1,0 +1,32 @@
+{
+  "case": "boot-facts-macos-arm64",
+  "input": {
+    "name": "boot-facts-macos-arm64",
+    "load": "darwin",
+    "arch": "arm64",
+    "release": "25.0.0",
+    "cpus": [
+      "Fixture Apple Silicon",
+      "Fixture Apple Silicon",
+      "Fixture Apple Silicon",
+      "Fixture Apple Silicon",
+      "Fixture Apple Silicon",
+      "Fixture Apple Silicon",
+      "Fixture Apple Silicon",
+      "Fixture Apple Silicon",
+      "Fixture Apple Silicon",
+      "Fixture Apple Silicon"
+    ],
+    "memoryBytes": 34359738368
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "System facts: darwin arm64 25.0.0, CPU: Fixture Apple Silicon x10, memory: 32 GiB"
+      }
+    }
+  ],
+  "returned": null
+}

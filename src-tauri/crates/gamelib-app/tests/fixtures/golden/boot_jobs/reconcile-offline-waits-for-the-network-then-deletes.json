@@ -1,0 +1,37 @@
+{
+  "case": "reconcile-offline-waits-for-the-network-then-deletes",
+  "input": {
+    "name": "reconcile-offline-waits-for-the-network-then-deletes",
+    "answer": {
+      "resolve": false
+    },
+    "online": "deferred",
+    "goOnline": true
+  },
+  "effects": [
+    {
+      "runOnceWhenOnline": "deferred"
+    },
+    {
+      "online": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "legendary_is_logged_in",
+        "args": []
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "forceLog": true,
+        "message": "User Not Found, removing it from Store"
+      }
+    },
+    {
+      "configStoreDelete": "userInfo"
+    }
+  ],
+  "returned": null
+}

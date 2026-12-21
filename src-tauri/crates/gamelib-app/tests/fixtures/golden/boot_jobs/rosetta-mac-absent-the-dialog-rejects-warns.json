@@ -1,0 +1,55 @@
+{
+  "case": "rosetta-mac-absent-the-dialog-rejects-warns",
+  "input": {
+    "name": "rosetta-mac-absent-the-dialog-rejects-warns",
+    "load": "darwin",
+    "probe": {
+      "code": 1
+    },
+    "dialogRejects": "dialog frame lost",
+    "icon": "/fixture/icon.png"
+  },
+  "effects": [
+    {
+      "i18nReady": "resolved"
+    },
+    {
+      "run": {
+        "cmd": "arch",
+        "argv": [
+          "-x86_64",
+          "/usr/sbin/sysctl",
+          "sysctl.proc_translated"
+        ],
+        "opts": {
+          "timeoutMs": 10000
+        }
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Rosetta is not available on this system."
+      }
+    },
+    {
+      "messageBox": {
+        "title": "[[t box.warning.rosetta.title | Rosetta not found | null]]",
+        "message": "[[t box.warning.rosetta.message | GameLib requires Rosetta to run correctly on macOS with Apple Silicon chips. Please install it from the macOS terminal using the following command: \"softwareupdate --install-rosetta\" and restart GameLib.  | null]]",
+        "buttons": [
+          "OK"
+        ],
+        "icon": "/fixture/icon.png"
+      }
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Backend",
+        "message": "[bootstrap] checkRosettaInstall() failed: Error: dialog frame lost"
+      }
+    }
+  ],
+  "returned": null
+}

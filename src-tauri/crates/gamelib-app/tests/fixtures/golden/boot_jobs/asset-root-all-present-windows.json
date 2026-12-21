@@ -1,0 +1,53 @@
+{
+  "case": "asset-root-all-present-windows",
+  "input": {
+    "name": "asset-root-all-present-windows",
+    "load": "win32",
+    "arch": "x64"
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] appRoot resolved=<tmp>/app source=process.cwd"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] publicDir resolved=<tmp>/app/public exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary legendary path=<tmp>/app/public/bin/x64/win32/legendary exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary gogdl path=<tmp>/app/public/bin/x64/win32/gogdl exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary nile path=<tmp>/app/public/bin/x64/win32/nile exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary comet path=<tmp>/app/public/bin/x64/win32/comet exists=true"
+      }
+    }
+  ],
+  "returned": null
+}

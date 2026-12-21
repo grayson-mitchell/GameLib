@@ -1,0 +1,21 @@
+{
+  "case": "boot-facts-no-cpu-reported",
+  "input": {
+    "name": "boot-facts-no-cpu-reported",
+    "load": "linux",
+    "arch": "x64",
+    "release": "6.1.0-fixture",
+    "cpus": [],
+    "memoryBytes": 4294967296
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "System facts: linux x64 6.1.0-fixture, CPU: unknown x0, memory: 4 GiB"
+      }
+    }
+  ],
+  "returned": null
+}

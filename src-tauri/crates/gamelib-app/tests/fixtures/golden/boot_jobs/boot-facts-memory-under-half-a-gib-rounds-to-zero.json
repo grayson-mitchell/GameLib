@@ -1,0 +1,23 @@
+{
+  "case": "boot-facts-memory-under-half-a-gib-rounds-to-zero",
+  "input": {
+    "name": "boot-facts-memory-under-half-a-gib-rounds-to-zero",
+    "load": "linux",
+    "arch": "arm64",
+    "release": "6.1.0-fixture",
+    "cpus": [
+      "Fixture CPU"
+    ],
+    "memoryBytes": 429496730
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "System facts: linux arm64 6.1.0-fixture, CPU: Fixture CPU x1, memory: 0 GiB"
+      }
+    }
+  ],
+  "returned": null
+}

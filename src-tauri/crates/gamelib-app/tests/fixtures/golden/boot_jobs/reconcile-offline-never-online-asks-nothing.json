@@ -1,0 +1,16 @@
+{
+  "case": "reconcile-offline-never-online-asks-nothing",
+  "input": {
+    "name": "reconcile-offline-never-online-asks-nothing",
+    "answer": {
+      "resolve": false
+    },
+    "online": "deferred"
+  },
+  "effects": [
+    {
+      "runOnceWhenOnline": "deferred"
+    }
+  ],
+  "returned": null
+}

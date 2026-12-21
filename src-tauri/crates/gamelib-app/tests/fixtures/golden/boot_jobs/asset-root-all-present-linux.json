@@ -1,0 +1,53 @@
+{
+  "case": "asset-root-all-present-linux",
+  "input": {
+    "name": "asset-root-all-present-linux",
+    "load": "linux",
+    "arch": "x64"
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] appRoot resolved=<tmp>/app source=process.cwd"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] publicDir resolved=<tmp>/app/public exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary legendary path=<tmp>/app/public/bin/x64/linux/legendary exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary gogdl path=<tmp>/app/public/bin/x64/linux/gogdl exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary nile path=<tmp>/app/public/bin/x64/linux/nile exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary comet path=<tmp>/app/public/bin/x64/linux/comet exists=true"
+      }
+    }
+  ],
+  "returned": null
+}

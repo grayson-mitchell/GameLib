@@ -1,0 +1,31 @@
+{
+  "case": "releases-anticheat-needed-offline-never-online-downloads-nothing",
+  "input": {
+    "name": "releases-anticheat-needed-offline-never-online-downloads-nothing",
+    "load": "linux",
+    "online": "deferred",
+    "status": {
+      "resolve": {
+        "needed": true
+      }
+    },
+    "releasesFile": {
+      "anticheatFiles": {
+        "shaMac": "fixture-sha-mac",
+        "shaLinux": "fixture-sha-linux"
+      },
+      "wine": {
+        "fixture": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "listeners": 2
+    },
+    {
+      "runOnceWhenOnline": "deferred"
+    }
+  ],
+  "returned": null
+}

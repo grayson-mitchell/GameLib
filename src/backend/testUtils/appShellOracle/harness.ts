@@ -62,7 +62,7 @@ export type LoadKey =
   | 'darwin'
 
 /** What the Windows VC redist probe's process answers. */
-export interface VcProbe {
+interface VcProbe {
   /** Lines naming `Microsoft Visual C++ 2022`. */
   matching?: number
   /** Lines naming another product (they are not counted). */

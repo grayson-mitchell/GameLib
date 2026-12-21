@@ -1,0 +1,21 @@
+{
+  "case": "reconcile-zero-deletes-nothing",
+  "input": {
+    "name": "reconcile-zero-deletes-nothing",
+    "answer": {
+      "resolve": 0
+    }
+  },
+  "effects": [
+    {
+      "runOnceWhenOnline": "immediate"
+    },
+    {
+      "rustInvoke": {
+        "channel": "legendary_is_logged_in",
+        "args": []
+      }
+    }
+  ],
+  "returned": null
+}

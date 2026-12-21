@@ -1,0 +1,23 @@
+{
+  "case": "reconcile-monitor-throws-is-a-boot-warning",
+  "input": {
+    "name": "reconcile-monitor-throws-is-a-boot-warning",
+    "answer": {
+      "resolve": false
+    },
+    "monitorThrows": "monitor not started"
+  },
+  "effects": [
+    {
+      "runOnceWhenOnline": "immediate"
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Backend",
+        "message": "[bootstrap] reconcileStoreUsersWhenOnline: could not be started: Error: monitor not started"
+      }
+    }
+  ],
+  "returned": null
+}
