@@ -23,6 +23,9 @@
 pub mod action_ids;
 pub mod flight;
 pub mod library_action;
+// TEMPORARY (98.5-30, removed by 98.5-31): a debug-only probe, off unless GAMELIB_HUMBLE_PROBE=1.
+#[cfg(debug_assertions)]
+pub(crate) mod page_probe;
 pub mod redeem;
 pub mod session;
 

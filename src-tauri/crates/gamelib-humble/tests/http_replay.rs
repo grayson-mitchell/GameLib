@@ -531,7 +531,7 @@ use gamelib_humble::action::{
 use gamelib_humble::adapter::action_ids::{discover_action_id, Discovery};
 use gamelib_humble::adapter::flight::{item_to_order_detail, to_json};
 use gamelib_humble::adapter::library_action::get_library_orders;
-use gamelib_humble::adapter::{AdapterError, Fetched};
+use gamelib_humble::adapter::{AdapterError, Fetched, ServerCall};
 use serde_json::json;
 
 fn recorded_exchanges(case: &str) -> Vec<Value> {
@@ -1435,4 +1435,81 @@ fn the_three_families_of_goldens_are_the_whole_manifest() {
         + golden_ids("library-").len()
         + golden_ids("reveal-").len();
     assert_eq!(total as u64, manifest["count"].as_u64().expect("count"));
+}
+
+// ---- 98.5-30: the temporary page probe is off unless asked for -------------------------------
+
+/// Page 1 answers a page, page 2 answers 500: with `GAMELIB_HUMBLE_PROBE` unset the run posts exactly
+/// twice, logs no probe line, and returns the server error it always returned. (The probe-on case is in
+/// `page_probe.rs`, its own process.)
+#[tokio::test(start_paused = true)]
+async fn page_probe_off_a_failed_page_two_posts_nothing_extra_and_logs_no_probe_line() {
+    if std::env::var("GAMELIB_HUMBLE_PROBE").is_ok() {
+        return; // an operator's shell has the probe on: this case does not apply
+    }
+    struct Twice {
+        posts: Mutex<usize>,
+    }
+    impl HumbleActionTransport for Twice {
+        fn open(&self, _page_url: String) -> ActionFuture<'_, ActionOpened> {
+            Box::pin(async {
+                Ok(ActionOpened {
+                    session_id: "twice".to_string(),
+                })
+            })
+        }
+        fn post(&self, _post: ActionPost) -> ActionFuture<'_, ActionReply> {
+            let n = {
+                let mut posts = self.posts.lock().unwrap();
+                *posts += 1;
+                *posts
+            };
+            Box::pin(async move {
+                let (status, body) = if n == 1 {
+                    (
+                        200,
+                        "1:{\"results\":[{\"id\":\"one\"}],\"pagination\":{\"page\":1,\"totalPages\":3,\"totalDocs\":12},\"success\":true,\"requestId\":\"1\"}\n".to_string(),
+                    )
+                } else {
+                    (500, "x".repeat(93))
+                };
+                Ok(ActionReply {
+                    status,
+                    body,
+                    content_type: Some("text/x-component".to_string()),
+                    redirected: false,
+                    kind: ActionReplyKind::Basic,
+                })
+            })
+        }
+        fn close(&self, _session_id: &str) -> bool {
+            true
+        }
+    }
+    let transport = Arc::new(Twice {
+        posts: Mutex::new(0),
+    });
+    let rig = Rig::bare();
+    let ctx = rig.ctx.with_action(transport.clone());
+    ctx.action_ids.set(
+        ServerAction::Library,
+        Some(ActionIdEntry {
+            id: "a".repeat(42),
+            chunk: "/_next/static/chunks/bbb.js".to_string(),
+        }),
+    );
+    let got = get_library_orders(&ctx, "cookie").await;
+    assert!(matches!(
+        got,
+        Err(AdapterError::Server {
+            call: ServerCall::LibraryAction,
+            status: 500
+        })
+    ));
+    assert_eq!(*transport.posts.lock().unwrap(), 2);
+    let lines = rig.log.0.lock().unwrap().clone();
+    assert!(
+        !lines.iter().any(|l| l.contains("Humble probe")),
+        "{lines:?}"
+    );
 }

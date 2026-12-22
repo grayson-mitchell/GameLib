@@ -225,6 +225,12 @@ async fn library_page_logged(
     match library_page(ctx, session, action_id, page, prev_state).await {
         Err(error) if error != AdapterError::Shutdown => {
             ctx.warn(&format!("Humble library: page {page} failed: {error}"));
+            // TEMPORARY (98.5-30, removed by 98.5-31): a debug build run with GAMELIB_HUMBLE_PROBE=1 asks
+            // the server which previous state a failed page accepts. The error is returned unchanged.
+            #[cfg(debug_assertions)]
+            if page >= 2 && super::page_probe::is_server_failure(&error) {
+                super::page_probe::after_failure(ctx, session, action_id, page, prev_state).await;
+            }
             Err(error)
         }
         other => other,
@@ -251,6 +257,9 @@ pub async fn library_page(
         Some(Gate::Stale) => return Ok(PageOutcome::Stale),
         None => {}
     }
+    // TEMPORARY (98.5-30, removed by 98.5-31): page 1's shape, when GAMELIB_HUMBLE_PROBE=1 in a debug build.
+    #[cfg(debug_assertions)]
+    super::page_probe::observe(ctx, page, &reply.body);
     let Some(parsed) = parse_library_flight(&reply.body) else {
         return Ok(PageOutcome::SchemaError(format!(
             "bytes={}",
