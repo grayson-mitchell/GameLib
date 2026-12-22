@@ -12,13 +12,16 @@
 //! - a failure memo: a failed read is remembered for [`FAILURE_MEMO_MS`] on the injected [`Clock`] and answered
 //!   as unreadable with the original reason, without asking the Keychain again. At exactly the window's end
 //!   the source is asked again;
-//! - an epoch: [`CachedToken::invalidate`] bumps it, and a read already in flight when it moved answers its
-//!   callers but never writes its result, or a memo, over the cleared state.
+//! - an epoch: [`CachedToken::invalidate`] bumps it, as does a write or a clear when its source call lands, and
+//!   a read already in flight when it moved answers its callers but never writes its result, or a memo, over the
+//!   newer state.
 //!
-//! A [`CachedToken::write`] or [`CachedToken::clear`] invalidates BEFORE it calls the source (a sign-out cannot
-//! resurrect a cached session), caches the new value only when the source confirms it, and otherwise leaves the
-//! state invalidated rather than guessing. Every method is total: a failure is a fixed category, never an OS
-//! message. [`CachedToken::write`] and [`CachedToken::clear`] answer the source's own result to their caller (quick
+//! A [`CachedToken::write`] or [`CachedToken::clear`] moves the epoch TWICE (90 WR-06). It invalidates BEFORE it
+//! calls the source (a sign-out cannot resurrect a cached session), and it supersedes every read again when the
+//! call lands: a read that began while the call was in flight may have been answered with the value from before
+//! it, and the first move cannot catch that read. When the call lands the cache holds the value the source
+//! confirmed, and otherwise (a refused call) nothing, so the next read asks the source rather than guessing.
+//! Every method is total: a failure is a fixed category, never an OS message. [`CachedToken::write`] and [`CachedToken::clear`] answer the source's own result to their caller (quick
 //! 261203-a4l), so a refused call is never silent: after a refused write the slot holds whatever it held before
 //! (the sign-in that wanted it stored is not completed), after a refused delete the stored token is still there,
 //! and the caller says so.
@@ -217,15 +220,13 @@ impl CachedToken {
     }
 
     /// `setToken`: invalidates first, then writes, and on success caches the new token. A failure leaves the
-    /// slot invalidated (a write that did not land is never cached). Total: it answers what the source answered
+    /// slot invalidated (a write that did not land is never cached, and neither is what a read saw meanwhile). Total: it answers what the source answered
     /// (`Err` is a fixed [`TokenFailure`] category, never an OS message). A caller that drops the answer takes a
     /// token the store never kept for a stored one (quick 261203-a4l).
     pub async fn write(&self, token: &str) -> Result<(), TokenFailure> {
         self.invalidate();
         let answer = self.source.write(token.to_string()).await;
-        if answer.is_ok() {
-            locked(&self.state).cached = Some(token.to_string());
-        }
+        self.supersede_reads(answer.is_ok().then(|| token.to_string()));
         answer
     }
 
@@ -236,10 +237,19 @@ impl CachedToken {
     pub async fn clear(&self) -> Result<(), TokenFailure> {
         self.invalidate();
         let answer = self.source.clear().await;
-        if answer.is_ok() {
-            locked(&self.state).cached = Some(String::new());
-        }
+        self.supersede_reads(answer.is_ok().then(String::new));
         answer
+    }
+
+    /// The second half of a write or a clear, run when its source call lands: in one hold of the state lock the
+    /// epoch moves, the pending read and the failure memo are dropped, and the cache becomes `confirmed` (`None`
+    /// when the source refused the call).
+    fn supersede_reads(&self, confirmed: Option<String>) {
+        let mut st = locked(&self.state);
+        st.epoch += 1;
+        st.pending = None;
+        st.failed = None;
+        st.cached = confirmed;
     }
 
     /// `invalidateCache`: drops the cache and the failure memo, and moves the epoch so a read already in
