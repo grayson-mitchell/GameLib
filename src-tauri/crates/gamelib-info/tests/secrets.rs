@@ -965,3 +965,248 @@ async fn overlapping_async_sets_leave_the_cache_holding_what_the_keychain_holds(
         "a second writer must not reach the Keychain while the first is still in it"
     );
 }
+
+// ---- The presence marker (98.5-22, G-98.5-24) ----
+//
+// The Advanced settings screen makes two presence checks on mount (`steamgriddb.hasApiKey` and
+// `itad.getKeyStatus`). Each used to read its secret out of the Keychain, which cost the user the
+// login password. These pin that, with a marker, they read nothing.
+
+use gamelib_info::itad::{key_status, KeyStatusArgs};
+use gamelib_info::secrets::KeyPresence;
+use gamelib_info::steamgrid::{has_api_key, set_api_key, HasKeyArgs, SetKeyArgs};
+
+fn gets(f: &Fixture) -> usize {
+    f.probe.gets.load(Ordering::SeqCst)
+}
+
+fn marker_path(f: &Fixture) -> std::path::PathBuf {
+    f.app_folder().join("store_cache").join("keyPresence.json")
+}
+
+async fn sgdb_has(f: &Fixture) -> bool {
+    has_api_key(&f.ctx, HasKeyArgs::default())
+        .await
+        .unwrap()
+        .as_bool()
+        .unwrap()
+}
+
+async fn itad_status(f: &Fixture) -> serde_json::Value {
+    key_status(&f.ctx, KeyStatusArgs::default()).await.unwrap()
+}
+
+#[tokio::test]
+async fn secrets_presence_known_marker_answers_without_a_read() {
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::SteamGridDb, "abc").unwrap();
+    KeyPresence::set(&f.ctx, Slot::SteamGridDb, true);
+    assert!(sgdb_has(&f).await);
+    assert!(sgdb_has(&f).await);
+    assert_eq!(gets(&f), 0);
+}
+
+#[tokio::test]
+async fn secrets_presence_unknown_marker_reads_once_then_never_with_a_key() {
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::SteamGridDb, "abc").unwrap();
+    assert!(sgdb_has(&f).await);
+    assert_eq!(gets(&f), 1);
+    assert_eq!(KeyPresence::get(&f.ctx, Slot::SteamGridDb), Some(true));
+    assert!(sgdb_has(&f).await);
+    assert_eq!(gets(&f), 1);
+}
+
+#[tokio::test]
+async fn secrets_presence_unknown_marker_reads_once_then_never_without_a_key() {
+    let f = Fixture::new();
+    assert!(!sgdb_has(&f).await);
+    assert_eq!(gets(&f), 1);
+    assert_eq!(KeyPresence::get(&f.ctx, Slot::SteamGridDb), Some(false));
+    assert!(!sgdb_has(&f).await);
+    assert_eq!(gets(&f), 1);
+}
+
+#[tokio::test]
+async fn secrets_presence_a_failed_read_records_nothing() {
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::SteamGridDb, "abc").unwrap();
+    *f.probe.fail_get.lock().unwrap() = Some("timeout");
+    assert!(!sgdb_has(&f).await);
+    assert_eq!(KeyPresence::get(&f.ctx, Slot::SteamGridDb), None);
+}
+
+#[tokio::test]
+async fn secrets_presence_set_and_clear_keep_the_marker_with_no_read() {
+    let f = Fixture::new();
+    set_api_key(
+        &f.ctx,
+        SetKeyArgs {
+            key: "  fresh  ".to_string(),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(sgdb_has(&f).await);
+    assert_eq!(gets(&f), 0);
+
+    set_api_key(
+        &f.ctx,
+        SetKeyArgs {
+            key: "   ".to_string(),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(!sgdb_has(&f).await);
+    assert_eq!(gets(&f), 0);
+    assert_eq!(f.probe.inner.get(Slot::SteamGridDb).unwrap(), None);
+}
+
+#[tokio::test]
+async fn secrets_presence_a_failed_write_leaves_the_marker_as_it_was() {
+    let f = Fixture::new();
+    KeyPresence::set(&f.ctx, Slot::SteamGridDb, false);
+    *f.probe.fail_set.lock().unwrap() = Some("unavailable");
+    let err = set_api_key(
+        &f.ctx,
+        SetKeyArgs {
+            key: "never-stored".to_string(),
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(err.contains("secret-unavailable"));
+    assert_eq!(KeyPresence::get(&f.ctx, Slot::SteamGridDb), Some(false));
+    assert!(!sgdb_has(&f).await);
+}
+
+#[tokio::test]
+async fn secrets_presence_marker_file_holds_booleans_only() {
+    let f = Fixture::new();
+    set_api_key(
+        &f.ctx,
+        SetKeyArgs {
+            key: "super-secret-value".to_string(),
+        },
+    )
+    .await
+    .unwrap();
+    f.ctx
+        .itad_key
+        .set(&f.ctx, "t", "itad-secret-value")
+        .unwrap();
+    f.ctx.host.wait_idle(Duration::from_secs(5));
+    let text = f.read(&marker_path(&f));
+    assert!(!text.contains("secret-value"), "the marker leaked a key");
+    let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+    // `__internal__` is the store engine's own schema stamp, not an entry of ours.
+    let entries: Vec<_> = doc
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name.as_str() != "__internal__")
+        .collect();
+    assert_eq!(entries.len(), 2, "one boolean per slot");
+    for (name, value) in entries {
+        assert!(value.is_boolean(), "{name} is not a boolean: {value}");
+    }
+}
+
+#[tokio::test]
+async fn secrets_presence_itad_known_marker_answers_without_a_read_and_keeps_rejected() {
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::Itad, "k").unwrap();
+    KeyPresence::set(&f.ctx, Slot::Itad, true);
+    assert_eq!(
+        itad_status(&f).await,
+        serde_json::json!({"hasKey": true, "rejected": false})
+    );
+    f.ctx.itad_key.mark_rejected();
+    assert_eq!(
+        itad_status(&f).await,
+        serde_json::json!({"hasKey": true, "rejected": true})
+    );
+    assert_eq!(gets(&f), 0);
+}
+
+#[tokio::test]
+async fn secrets_presence_itad_unknown_marker_reads_once() {
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::Itad, "k").unwrap();
+    assert_eq!(itad_status(&f).await["hasKey"], true);
+    assert_eq!(gets(&f), 1);
+    assert_eq!(itad_status(&f).await["hasKey"], true);
+    assert_eq!(gets(&f), 1);
+}
+
+#[tokio::test]
+async fn secrets_presence_itad_set_records_and_clears_rejected() {
+    let f = Fixture::new();
+    f.ctx.itad_key.mark_rejected();
+    f.ctx
+        .itad_key
+        .set_async(&f.ctx, "t", "new-key")
+        .await
+        .unwrap();
+    assert_eq!(
+        itad_status(&f).await,
+        serde_json::json!({"hasKey": true, "rejected": false})
+    );
+    f.ctx.itad_key.set_async(&f.ctx, "t", "").await.unwrap();
+    assert_eq!(itad_status(&f).await["hasKey"], false);
+    assert_eq!(gets(&f), 0);
+}
+
+#[tokio::test]
+async fn secrets_presence_env_and_baked_keys_do_not_make_the_user_slot_present() {
+    let mut f = Fixture::new();
+    f.ctx.itad_env_key = Some("env-key".to_string());
+    f.ctx.itad_baked_key = Some("baked-key".to_string());
+    assert_eq!(itad_status(&f).await["hasKey"], false);
+    assert_eq!(KeyPresence::get(&f.ctx, Slot::Itad), Some(false));
+}
+
+#[tokio::test]
+async fn secrets_presence_the_advanced_screens_two_ops_read_nothing_once_known() {
+    // Both markers known: zero reads in total, however many times the screen is opened.
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::SteamGridDb, "a").unwrap();
+    f.probe.inner.set(Slot::Itad, "b").unwrap();
+    KeyPresence::set(&f.ctx, Slot::SteamGridDb, true);
+    KeyPresence::set(&f.ctx, Slot::Itad, true);
+    for _ in 0..2 {
+        assert!(sgdb_has(&f).await);
+        assert_eq!(itad_status(&f).await["hasKey"], true);
+    }
+    assert_eq!(gets(&f), 0);
+
+    // Both unknown: one read per slot on the first pass, none on the second.
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::SteamGridDb, "a").unwrap();
+    f.probe.inner.set(Slot::Itad, "b").unwrap();
+    assert!(sgdb_has(&f).await);
+    assert_eq!(itad_status(&f).await["hasKey"], true);
+    assert_eq!(gets(&f), 2);
+    assert!(sgdb_has(&f).await);
+    assert_eq!(itad_status(&f).await["hasKey"], true);
+    assert_eq!(gets(&f), 2);
+}
+
+#[tokio::test]
+async fn secrets_presence_survives_a_restart_of_the_ctx() {
+    // The marker is a file, so a second process (a fresh ctx and host over the same profile) reads
+    // nothing either.
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::SteamGridDb, "a").unwrap();
+    assert!(sgdb_has(&f).await);
+    f.ctx.host.wait_idle(Duration::from_secs(5));
+    assert_eq!(gets(&f), 1);
+
+    let second = Fixture::new();
+    std::fs::create_dir_all(second.app_folder().join("store_cache")).unwrap();
+    std::fs::copy(marker_path(&f), marker_path(&second)).unwrap();
+    second.probe.inner.set(Slot::SteamGridDb, "a").unwrap();
+    assert!(sgdb_has(&second).await);
+    assert_eq!(gets(&second), 0);
+}

@@ -457,13 +457,17 @@ impl ItadKey {
     /// slot. The flag is cleared even when the write fails, as in TS.
     pub fn set(&self, ctx: &InfoCtx, op: &str, value: &str) -> Result<(), String> {
         self.rejected.store(false, Ordering::SeqCst);
-        self.owner.set(ctx, op, value)
+        self.owner.set(ctx, op, value)?;
+        KeyPresence::set(ctx, Slot::Itad, !value.trim().is_empty());
+        Ok(())
     }
 
     /// [`ItadKey::set`] with the Keychain write on the blocking pool (WR-04).
     pub async fn set_async(&self, ctx: &InfoCtx, op: &str, value: &str) -> Result<(), String> {
         self.rejected.store(false, Ordering::SeqCst);
-        self.owner.set_async(ctx, op, value).await
+        self.owner.set_async(ctx, op, value).await?;
+        KeyPresence::set(ctx, Slot::Itad, !value.trim().is_empty());
+        Ok(())
     }
 
     /// The key a request uses, or `None` when there is none at all (the adapter raises
@@ -555,17 +559,96 @@ impl SgdbKey {
 
     /// Trims, then stores; an empty or whitespace-only value clears the slot (WR-02 in TS).
     pub fn set(&self, ctx: &InfoCtx, op: &str, value: &str) -> Result<(), String> {
-        self.owner.set(ctx, op, value)
+        self.owner.set(ctx, op, value)?;
+        KeyPresence::set(ctx, Slot::SteamGridDb, !value.trim().is_empty());
+        Ok(())
     }
 
     /// [`SgdbKey::set`] with the Keychain write on the blocking pool (WR-04).
     pub async fn set_async(&self, ctx: &InfoCtx, op: &str, value: &str) -> Result<(), String> {
-        self.owner.set_async(ctx, op, value).await
+        self.owner.set_async(ctx, op, value).await?;
+        KeyPresence::set(ctx, Slot::SteamGridDb, !value.trim().is_empty());
+        Ok(())
     }
 
     /// Drops the read cache, so the next `get` is a real round trip (the migration's proof).
     pub fn invalidate(&self) {
         self.owner.invalidate();
+    }
+}
+
+// ---- The presence marker (98.5-22, G-98.5-24) ----
+
+/// The store file the marker lives in: `<userData>/store_cache/keyPresence.json`. It is not
+/// `config.json` because the settings writer rebuilds that document from `defaultSettings` and
+/// `version` alone on every save, which would drop the marker each time a setting changes.
+const PRESENCE_STORE: &str = "keyPresence";
+
+/// Whether the Keychain holds a key for each slot, as one non-secret boolean per slot, so a presence
+/// check (the Advanced settings screen's two on mount) need not read the Keychain, which asks the
+/// user for the login password. It holds a boolean and never a value, a hash or a length of a key.
+///
+/// The app's own set and clear of a key keep it true (see [`SgdbKey::set`] and [`ItadKey::set`]);
+/// a slot with no entry (a profile that stored its key before this marker, a fresh profile, a
+/// profile whose `store_cache` was cleared) is unknown, and the first presence check reads that
+/// slot once and records the answer ([`KeyPresence::confirm`]). Reset GameLib removes `config.json`
+/// and `GamesConfig` and leaves the Keychain items in place, so a marker it leaves behind stays
+/// right. Real uses of a key read the Keychain as before. A marker the user edits to lie can only
+/// make the screen say "saved" for an absent key; every real use still reads the Keychain and
+/// fails gracefully.
+pub struct KeyPresence;
+
+impl KeyPresence {
+    fn entry(slot: Slot) -> &'static str {
+        match slot {
+            Slot::SteamGridDb => "steamGridDb",
+            Slot::Itad => "itad",
+        }
+    }
+
+    fn open(ctx: &InfoCtx) -> Option<Arc<Store>> {
+        ctx.host
+            .open_cache(&ctx.paths.user_data.join("store_cache"), PRESENCE_STORE)
+            .ok()
+    }
+
+    /// The recorded presence of `slot`, or `None` when it is unknown (no entry, a non-boolean
+    /// entry, or a marker file that cannot be opened).
+    pub fn get(ctx: &InfoCtx, slot: Slot) -> Option<bool> {
+        match Self::open(ctx)?.get(Self::entry(slot)) {
+            Some(Json::Bool(present)) => Some(present),
+            _ => None,
+        }
+    }
+
+    /// Records the presence of `slot`. Best effort: a marker that cannot be written leaves the slot
+    /// unknown, and the next presence check reads it once.
+    pub fn set(ctx: &InfoCtx, slot: Slot, present: bool) {
+        if let Some(store) = Self::open(ctx) {
+            let _ = store.set(Self::entry(slot), Json::Bool(present));
+        }
+    }
+
+    /// The presence of `slot`: the recorded answer, or, when none is recorded, one read of the
+    /// slot through `read` whose successful answer is recorded. A read that fails answers `false`
+    /// as the checks always have and records nothing, so a denied Keychain prompt is asked again
+    /// later rather than remembered as "absent".
+    pub async fn confirm<F, Fut>(ctx: &InfoCtx, slot: Slot, read: F) -> bool
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = Result<Option<String>, String>>,
+    {
+        if let Some(known) = Self::get(ctx, slot) {
+            return known;
+        }
+        match read().await {
+            Ok(found) => {
+                let present = found.is_some_and(|key| !key.is_empty());
+                Self::set(ctx, slot, present);
+                present
+            }
+            Err(_) => false,
+        }
     }
 }
 
