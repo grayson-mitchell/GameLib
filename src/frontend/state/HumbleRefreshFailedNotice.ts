@@ -9,9 +9,10 @@ interface HumbleRefreshFailedNoticeStore {
   dismiss: () => void
 }
 
-// 98.5-25: written only by the Humble Keys screen, when a Refresh the person pressed ends with a
-// `network` or `partial` sync error. The notice carries no data, so the store holds none. The
-// notice itself lives in the bottom-right stack.
+// 98.5-25, 98.5-29: written only by the Humble Keys screen, when a Refresh the person pressed ends
+// in anything but success (the sync's own answer is `partial` or `failed`, or the call rejects). The
+// notice carries no data, so the store holds none. The notice itself lives in the bottom-right
+// stack.
 export const useHumbleRefreshFailedNotice =
   create<HumbleRefreshFailedNoticeStore>()((set) => ({
     visible: false,

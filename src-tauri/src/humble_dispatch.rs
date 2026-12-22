@@ -917,6 +917,74 @@ mod tests {
         assert!(state.is_object(), "{state}");
     }
 
+    /// 98.5-29 (gap G-98.5-18): the Refresh button raises its notice from this answer, so each failing end of
+    /// the sync must answer something other than `ok`. One recorded case per class, driven through the same
+    /// channel; the whole answer and the sync state it leaves are asserted. `partial` has no producer in
+    /// the sync (an order commits or the run is stale), so no case here claims it; the renderer treats it
+    /// as a failure all the same.
+    #[test]
+    fn each_failing_end_of_the_sync_answers_failed_and_never_ok() {
+        // (case, how many syncs the case runs before the one asserted, the sync error left behind)
+        let cases: [(&str, usize, &str); 4] = [
+            // A server error on a library page is a thrown fetch: the `network` class.
+            (
+                "sync-network-failure-keeps-the-cache-and-records-a-network-error",
+                1,
+                "network",
+            ),
+            // A denial answers failed and starts the cooldown.
+            (
+                "sync-denied-403-starts-the-cooldown-then-blocks-then-lapses",
+                0,
+                "denied",
+            ),
+            // An expired session commits nothing and answers failed.
+            (
+                "sync-session-expired-on-page-two-commits-nothing",
+                0,
+                "none",
+            ),
+            // The page's action id cannot be found: recorded as a network error.
+            (
+                "sync-action-id-not-found-records-a-network-error",
+                0,
+                "network",
+            ),
+        ];
+        for (case, prior_syncs, sync_error) in cases {
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("crates/gamelib-humble/tests/fixtures/recorded/library")
+                .join(case);
+            let (replay, action) = split_recorded(&dir).expect("the recording loads");
+            let (replay, action) = (Arc::new(replay), Arc::new(action));
+            let home = FakeHome::new("humble-dispatch-sync-fail-");
+            let mut ctx = fresh_ctx(&home);
+            ctx.http = replay.clone();
+            let ctx = Arc::new(
+                ctx.with_action(action.clone())
+                    .with_secrets(Arc::new(CookieSource)),
+            );
+            let sync_once = || {
+                tauri::async_runtime::block_on(humble_channel(
+                    Some(Arc::clone(&ctx)),
+                    "humbleSync",
+                    vec![],
+                ))
+            };
+            for _ in 0..prior_syncs {
+                assert_eq!(sync_once(), Ok(json!({ "status": "ok" })), "{case}");
+            }
+            assert_eq!(sync_once(), Ok(json!({ "status": "failed" })), "{case}");
+            let state = tauri::async_runtime::block_on(humble_channel(
+                Some(Arc::clone(&ctx)),
+                "humbleGetSyncState",
+                vec![],
+            ))
+            .expect("the state read");
+            assert_eq!(state["syncError"], json!(sync_error), "{case}: {state}");
+        }
+    }
+
     #[test]
     fn the_machine_name_and_key_channels_run_their_ops_over_a_fake_home() {
         let home = FakeHome::new("humble-dispatch-ops-");

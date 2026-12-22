@@ -145,10 +145,10 @@ export default function HumbleKeys() {
   // single writer that flips it.
   const [mountedRef] = useState({ current: true })
 
-  // 98.5-25: set by the Refresh button's click and read when the sync ends, so a failure the
-  // person caused raises the notice and a boot-time or background one does not. A stable box, like
+  // 98.5-29: true while a Refresh the person pressed is waiting for its sync's answer, so a
+  // second press that joins the same sync does not raise a second notice. A stable box, like
   // `mountedRef` above: it is never state, so a render never depends on it.
-  const [refreshPressed] = useState({ current: false })
+  const [refreshAwaiting] = useState({ current: false })
 
   const [annotations, setAnnotations] = useState<
     Record<string, ClaimAnnotation>
@@ -218,17 +218,6 @@ export default function HumbleKeys() {
       setProgress(null)
     }
   }, [humble?.syncing, humble?.syncError])
-
-  // 98.5-25 (gap `test: 50`): a Refresh the person pressed that ends in a failure raises one
-  // notice. `syncError` network or partial only: a denial cooldown and an expired session have
-  // their own banners. The flag is cleared on every end, so a later background sync never counts.
-  useEffect(() => {
-    if (humble?.syncing || !refreshPressed.current) return
-    refreshPressed.current = false
-    if (humble?.syncError === 'network' || humble?.syncError === 'partial') {
-      useHumbleRefreshFailedNotice.getState().show()
-    }
-  }, [humble?.syncing, humble?.syncError, refreshPressed])
 
   // WR-06: `inCooldown` is computed from Date.now() at render time, and
   // during a denial cooldown no sync events arrive to trigger a re-render —
@@ -630,8 +619,31 @@ export default function HumbleKeys() {
             disabled={humble.syncing || inCooldown}
             onClick={() => {
               startRefreshSpin()
-              refreshPressed.current = true
-              void window.api.humbleSync()
+              // 98.5-29 (gap G-98.5-18): the notice comes from the sync's own answer, not from the
+              // store. A repeat failure leaves `syncing` and `syncError` exactly as they were (the
+              // fetch fails before any progress push, and the boot-time sync already wrote
+              // `network`), so an effect watching them never runs. The Rust handler answers when
+              // the sync it started or joined has ended: anything but `ok`, or a rejected call, is a
+              // failure the person asked for.
+              if (refreshAwaiting.current) {
+                void window.api.humbleSync().catch(() => undefined)
+                return
+              }
+              refreshAwaiting.current = true
+              const raise = () => {
+                refreshAwaiting.current = false
+                useHumbleRefreshFailedNotice.getState().show()
+              }
+              window.api.humbleSync().then(
+                (answer) => {
+                  if (answer?.status === 'ok') {
+                    refreshAwaiting.current = false
+                  } else {
+                    raise()
+                  }
+                },
+                () => raise()
+              )
             }}
           >
             <FontAwesomeIcon
