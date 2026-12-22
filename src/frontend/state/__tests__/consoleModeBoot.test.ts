@@ -62,9 +62,9 @@ describe('startInConsoleOnce', () => {
   it('does not navigate when the user left the landing route while the read was in flight', async () => {
     const navigate = jest.fn()
     let pathname = '/'
-    const read = jest.fn().mockImplementation(async () => {
+    const read = jest.fn().mockImplementation(() => {
       pathname = '/settings/general'
-      return true
+      return Promise.resolve(true)
     })
     await startInConsoleOnce(read, () => pathname, navigate)
     expect(navigate).not.toHaveBeenCalled()
@@ -85,7 +85,7 @@ describe('startInConsoleOnce', () => {
   it('a later flip of the setting, in either direction, never navigates', async () => {
     const navigate = jest.fn()
     let stored = false
-    const read = jest.fn().mockImplementation(async () => stored)
+    const read = jest.fn().mockImplementation(() => Promise.resolve(stored))
 
     await startInConsoleOnce(read, () => '/', navigate) // boot: off
     stored = true // toggled on during the session
