@@ -98,12 +98,14 @@ fn truthy(value: &Value) -> bool {
     }
 }
 
-/// A game-class wine command, the sideload launch, registers as `wine`; the list reads it as `sideload`.
+/// A game-class wine command, the sideload launch, registers as `wine`; the list reads it as `sideload`. A Mac-native Steam
+/// game started without Steam is tracked as `steam-direct`; the list reads it as `steam`, so it is counted once with the launch
+/// watch that follows the same app (98.5-32) and is titled like any Steam game.
 fn library_runner_name(runner: &str) -> &str {
-    if runner == "wine" {
-        "sideload"
-    } else {
-        runner
+    match runner {
+        "wine" => "sideload",
+        "steam-direct" => "steam",
+        other => other,
     }
 }
 
@@ -593,6 +595,23 @@ mod tests {
         fake.answer = QuitAnswer::Stay;
         run(&fake).unwrap();
         assert!(messages(&fake)[0].starts_with("A download is in progress"));
+    }
+
+    #[test]
+    fn a_directly_launched_steam_game_and_its_watch_are_one_titled_game() {
+        let mut fake = Fake::running(json!([
+            { "runner": "steam-direct", "key": "22000" },
+            { "runner": "steam", "key": "22000" }
+        ]));
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert_eq!(
+            messages(&fake),
+            [
+                "Racine is running. Quitting GameLib closes it.",
+                "Quit anyway?"
+            ]
+        );
     }
 
     #[test]

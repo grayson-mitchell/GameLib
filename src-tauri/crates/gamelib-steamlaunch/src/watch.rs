@@ -121,6 +121,27 @@ impl WatchHandle {
         Arc::new(WatchHandle::default())
     }
 
+    /// A handle for a run that is already shown playing, as a direct launch's follow starts ([`start_follow`]):
+    /// decided, `playing` sent, shown, its start window beginning at `now_ms`.
+    pub fn playing(now_ms: u64) -> Arc<WatchHandle> {
+        let handle = WatchHandle::new();
+        {
+            let mut st = handle.state();
+            st.origin_ms = now_ms;
+            st.decided = true;
+            st.playing_sent = true;
+        }
+        handle.mark_shown();
+        handle
+    }
+
+    /// Whether the run has shown the game running and is still following it: `playing` sent, no `done`, not
+    /// finished and not cancelled.
+    pub fn is_playing(&self) -> bool {
+        let st = self.state();
+        st.playing_sent && !st.done_sent && !st.finished && !self.is_cancelled()
+    }
+
     /// The watch's cancel token: the watch stops at its next look once this is cancelled.
     pub fn token(&self) -> &CancellationToken {
         &self.token
@@ -194,6 +215,25 @@ impl WatchRegistry {
         }
         watches.insert(app_id.to_string(), handle);
         None
+    }
+
+    /// The games GameLib launched through Steam and still follows as playing, sorted (98.5-32): the ids whose
+    /// watch has sent `playing` and not `done`, has not finished and was not cancelled. One look at the map under
+    /// its lock, with no scan and no wait, so the quit's read costs nothing. A Steam game the user started
+    /// outside GameLib has no watch and is never listed.
+    pub fn playing_app_ids(&self) -> Vec<String> {
+        // The handles are cloned out first so the map's lock is not held while a run's state is locked.
+        let handles: Vec<(String, Arc<WatchHandle>)> = locked(&self.watches)
+            .iter()
+            .map(|(id, handle)| (id.clone(), handle.clone()))
+            .collect();
+        let mut ids: Vec<String> = handles
+            .into_iter()
+            .filter(|(_, handle)| handle.is_playing())
+            .map(|(id, _)| id)
+            .collect();
+        ids.sort();
+        ids
     }
 
     /// `app_id`'s running watch.
@@ -731,14 +771,7 @@ pub fn start_follow(
 ) -> WatchStart {
     let clock = ctx.clock.clone();
     let now = clock.now_ms();
-    let handle = WatchHandle::new();
-    {
-        let mut st = handle.state();
-        st.origin_ms = now;
-        st.decided = true;
-        st.playing_sent = true;
-    }
-    handle.mark_shown();
+    let handle = WatchHandle::playing(now);
     if let Some(running) = host.stop.watches.insert_new(app_id, handle.clone()) {
         log::info!("SteamGame.follow: a watch already runs for appId {app_id}; not following");
         return WatchStart {
@@ -1524,6 +1557,33 @@ mod tests {
         assert!(got.cancelled && got.shown && handle.is_cancelled());
         assert!(registry.get("1").is_none());
         assert!(!registry.remove_if("1", &handle));
+    }
+
+    #[test]
+    fn playing_app_ids_lists_only_runs_shown_playing_and_not_ended() {
+        let registry = WatchRegistry::new();
+        assert!(registry.playing_app_ids().is_empty());
+        // Launching only: the game has not shown itself running yet.
+        let launching = WatchHandle::new();
+        launching.state().launching_sent = true;
+        registry.insert("1", launching);
+        assert!(registry.playing_app_ids().is_empty());
+        registry.insert("30", WatchHandle::playing(0));
+        registry.insert("2", WatchHandle::playing(0));
+        // `done` sent, finished and cancelled runs do not count.
+        let done = WatchHandle::playing(0);
+        done.state().done_sent = true;
+        registry.insert("3", done);
+        let finished = WatchHandle::playing(0);
+        finished.state().finished = true;
+        registry.insert("4", finished);
+        let cancelled = WatchHandle::playing(0);
+        cancelled.token().cancel();
+        registry.insert("5", cancelled);
+        assert_eq!(registry.playing_app_ids(), ["2", "30"]);
+        // A Stop's cancel drops the run from the list at once.
+        cancel_watch(&registry, "2");
+        assert_eq!(registry.playing_app_ids(), ["30"]);
     }
 
     #[test]

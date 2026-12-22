@@ -32,9 +32,9 @@ pub(crate) trait QuitReads: Send + Sync + 'static {
     fn downloads_running(&self) -> Result<Value, String>;
     /// Whether any native bridge helper is hosting a bridged game: `false` or anything else (anything but `false` hosts).
     fn bridge_hosting(&self) -> Result<Value, String>;
-    /// Whether the running-game registry holds a game.
+    /// Whether the running-game registry or a followed Steam game holds a game.
     fn games_running(&self) -> Result<Value, String>;
-    /// The running games, `[{ runner, key }]`.
+    /// The running games, `[{ runner, key }]`: the tracked runs and the followed Steam games.
     fn running_games(&self) -> Result<Value, String>;
     /// The library's title for one game: a string, or null for none.
     fn game_title(&self, runner: &str, key: &str) -> Result<Value, String>;
@@ -53,6 +53,47 @@ pub(crate) struct DispatchQuitReads;
 /// (`parseHelperHostingReply`), so a reply the quit cannot read asks.
 fn hosting_from_reply(reply: &Value) -> bool {
     !(reply.is_object() && reply.get("hosting") == Some(&Value::Bool(false)))
+}
+
+/// The games GameLib launched through Steam and still follows as playing (98.5-32), by app id. A game Steam owns is no child of
+/// GameLib, so the tracked-run registry never holds it; its launch watch does. Empty before the launch path is installed.
+fn followed_steam_games() -> Vec<String> {
+    gamelib_steamlaunch::ctx::current()
+        .map(|installed| installed.hosts.stop.watches.playing_app_ids())
+        .unwrap_or_default()
+}
+
+/// The tracked registry's "is a game running" answer with the followed Steam games beside it: running when either source holds
+/// a game. A failed tracked read stays failed, so the quit still asks (fail closed, D-03).
+fn merge_games_running(
+    tracked: Result<Value, String>,
+    followed: &[String],
+) -> Result<Value, String> {
+    let tracked = tracked?;
+    Ok(if followed.is_empty() {
+        tracked
+    } else {
+        Value::Bool(true)
+    })
+}
+
+/// The tracked registry's running-game list with one `{ runner: "steam", key: <app id> }` per followed Steam game. A reply that
+/// is not a list is returned as it came, so the quit reads it as malformed and says "a game is running"; a failed read stays
+/// failed.
+fn merge_running_games(
+    tracked: Result<Value, String>,
+    followed: &[String],
+) -> Result<Value, String> {
+    let mut tracked = tracked?;
+    if let Some(list) = tracked.as_array_mut() {
+        for app_id in followed {
+            let entry = json!({ "runner": "steam", "key": app_id });
+            if !list.contains(&entry) {
+                list.push(entry);
+            }
+        }
+    }
+    Ok(tracked)
 }
 
 /// The library runner a title is looked up for, as the static name the read takes; any other runner has none.
@@ -78,11 +119,17 @@ impl QuitReads for DispatchQuitReads {
     }
 
     fn games_running(&self) -> Result<Value, String> {
-        crate::launch_dispatch::rpc_launch_games_running(&[])
+        merge_games_running(
+            crate::launch_dispatch::rpc_launch_games_running(&[]),
+            &followed_steam_games(),
+        )
     }
 
     fn running_games(&self) -> Result<Value, String> {
-        crate::launch_dispatch::rpc_launch_games_list(&[])
+        merge_running_games(
+            crate::launch_dispatch::rpc_launch_games_list(&[]),
+            &followed_steam_games(),
+        )
     }
 
     fn game_title(&self, runner: &str, key: &str) -> Result<Value, String> {
@@ -628,6 +675,147 @@ mod tests {
         assert_eq!(host.dialogs.lock().unwrap().len(), 1, "one prompt only");
         // Answered No: the flight is free again.
         assert!(flight.try_begin());
+    }
+
+    /// The production merge over a fake tracked read and a registry the test fills: what [`DispatchQuitReads`] does with the
+    /// launch watches' answer.
+    struct FollowedReads {
+        tracked: FakeReads,
+        registry: gamelib_steamlaunch::watch::WatchRegistry,
+    }
+
+    impl QuitReads for FollowedReads {
+        fn downloads_running(&self) -> Result<Value, String> {
+            self.tracked.downloads_running()
+        }
+        fn bridge_hosting(&self) -> Result<Value, String> {
+            self.tracked.bridge_hosting()
+        }
+        fn games_running(&self) -> Result<Value, String> {
+            merge_games_running(
+                self.tracked.games_running(),
+                &self.registry.playing_app_ids(),
+            )
+        }
+        fn running_games(&self) -> Result<Value, String> {
+            merge_running_games(
+                self.tracked.running_games(),
+                &self.registry.playing_app_ids(),
+            )
+        }
+        fn game_title(&self, runner: &str, key: &str) -> Result<Value, String> {
+            self.tracked.game_title(runner, key)
+        }
+        fn mark_quitting(&self) -> Result<(), String> {
+            self.tracked.mark_quitting()
+        }
+        fn stop_games(&self, games: &[(String, String)]) -> Result<u32, String> {
+            self.tracked.stop_games(games)
+        }
+        fn kill_tracked(&self) -> Result<u32, String> {
+            self.tracked.kill_tracked()
+        }
+    }
+
+    fn followed(tracked: FakeReads, playing: &[&str]) -> FollowedReads {
+        let registry = gamelib_steamlaunch::watch::WatchRegistry::new();
+        for app_id in playing {
+            registry.insert(app_id, gamelib_steamlaunch::watch::WatchHandle::playing(0));
+        }
+        FollowedReads { tracked, registry }
+    }
+
+    /// The one box a quit over `reads` shows, answered No.
+    fn box_message(reads: FollowedReads) -> Option<String> {
+        let log: Log = Default::default();
+        let host = Arc::new(FakeHost::new(&log, json!(0)));
+        let flight = Arc::new(QuitFlight::new());
+        request_quit(
+            &flight,
+            host.clone(),
+            Arc::new(reads),
+            empty_catalog(),
+            "test",
+        )
+        .expect("a quit starts")
+        .join()
+        .expect("the quit thread ends cleanly");
+        let dialogs = host.dialogs.lock().unwrap();
+        dialogs
+            .first()
+            .map(|shown| shown["message"].as_str().unwrap().to_string())
+    }
+
+    #[test]
+    fn a_followed_steam_game_beside_a_tracked_game_says_several() {
+        // The re-check's case: World of Goo through Steam, a Legendary game beside it, the bridge hosting nothing.
+        let log: Log = Default::default();
+        let mut tracked = FakeReads::idle(&log);
+        tracked.games = Ok(json!(true));
+        tracked.list = Ok(json!([{ "runner": "legendary", "key": "Quail" }]));
+        tracked.title = Ok(json!("Quail"));
+        let message = box_message(followed(tracked, &["22000"])).expect("the box is asked");
+        assert!(
+            message.starts_with("Several games are running. Quitting GameLib closes them."),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_followed_steam_game_alone_is_named_by_its_title() {
+        let log: Log = Default::default();
+        let mut tracked = FakeReads::idle(&log);
+        tracked.title = Ok(json!("World of Goo"));
+        let message = box_message(followed(tracked, &["22000"])).expect("the box is asked");
+        assert!(
+            message.starts_with("World of Goo is running. Quitting GameLib closes it."),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_watch_not_yet_playing_cancelled_or_finished_asks_nothing() {
+        let log: Log = Default::default();
+        let reads = followed(FakeReads::idle(&log), &[]);
+        let waiting = gamelib_steamlaunch::watch::WatchHandle::new();
+        reads.registry.insert("1", waiting);
+        let cancelled = gamelib_steamlaunch::watch::WatchHandle::playing(0);
+        cancelled.token().cancel();
+        reads.registry.insert("2", cancelled);
+        assert_eq!(box_message(reads), None);
+    }
+
+    #[test]
+    fn a_followed_game_and_the_same_game_tracked_directly_are_one_titled_game() {
+        let log: Log = Default::default();
+        let mut tracked = FakeReads::idle(&log);
+        tracked.games = Ok(json!(true));
+        tracked.list = Ok(json!([{ "runner": "steam-direct", "key": "22000" }]));
+        tracked.title = Ok(json!("World of Goo"));
+        let message = box_message(followed(tracked, &["22000"])).expect("the box is asked");
+        assert!(
+            message.starts_with("World of Goo is running. Quitting GameLib closes it."),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn the_merge_fails_closed_and_leaves_a_malformed_list_alone() {
+        let ids = ["22000".to_string()];
+        assert_eq!(
+            merge_games_running(Err("down".into()), &ids),
+            Err("down".to_string())
+        );
+        assert_eq!(
+            merge_running_games(Err("down".into()), &ids),
+            Err("down".to_string())
+        );
+        assert_eq!(merge_games_running(Ok(json!(false)), &[]), Ok(json!(false)));
+        assert_eq!(merge_games_running(Ok(json!(false)), &ids), Ok(json!(true)));
+        assert_eq!(merge_running_games(Ok(json!({})), &ids), Ok(json!({})));
+        // The same game is listed once.
+        let twice = json!([{ "runner": "steam", "key": "22000" }]);
+        assert_eq!(merge_running_games(Ok(twice.clone()), &ids), Ok(twice));
     }
 
     #[test]
