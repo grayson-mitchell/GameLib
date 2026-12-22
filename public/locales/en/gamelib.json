@@ -62,6 +62,7 @@
                 "decline": "Don't launch",
                 "defaultExecutable": "(the game's usual executable)",
                 "executable": "Executable",
+                "failed": "GameLib couldn't start {{title}}.",
                 "noArguments": "(none)",
                 "notFound": "Couldn't find that game in your library."
             }

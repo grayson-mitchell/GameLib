@@ -73,6 +73,155 @@
           "key": "argc"
         }
       ]
+    },
+    {
+      "name": "launch-failure-box",
+      "decision": "98.5-UAT #65 and #66",
+      "reason": "The TypeScript raised no dialog for a link launch that ended in `error`, threw, or that Steam refused; the port shows one native error box that stays until it is dismissed (the box call comes before the --no-gui exit, so the exit follows the dismissal). The port also reads the in-app dialog count around the launch, which the TypeScript read only under --no-gui; a read with no recorded counterpart is answered by the harness and a failure that left its own dialog on screen shows no second box. Here the launch's rejection is still returned to the caller after the box.",
+      "cases": [
+        "launch-callback-rejects"
+      ],
+      "ops": [
+        {
+          "op": "append",
+          "effects": [
+            {
+              "log": {
+                "level": "error",
+                "prefix": "ProtocolHandler",
+                "message": "A link launch failed, showing the error box"
+              }
+            },
+            {
+              "launchFailed": {
+                "key": "gamelib:box.protocol.launch.failed",
+                "default": "GameLib couldn't start {{title}}.",
+                "title": "Quail"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "launch-failure-box-steam",
+      "decision": "98.5-UAT #65 and #66",
+      "reason": "The TypeScript raised no dialog for a link launch that ended in `error`, threw, or that Steam refused; the port shows one native error box that stays until it is dismissed (the box call comes before the --no-gui exit, so the exit follows the dismissal). The port also reads the in-app dialog count around the launch, which the TypeScript read only under --no-gui; a read with no recorded counterpart is answered by the harness and a failure that left its own dialog on screen shows no second box. Here Steam answered false.",
+      "cases": [
+        "steam-launch-fails"
+      ],
+      "ops": [
+        {
+          "op": "append",
+          "effects": [
+            {
+              "log": {
+                "level": "error",
+                "prefix": "ProtocolHandler",
+                "message": "A link launch failed, showing the error box"
+              }
+            },
+            {
+              "launchFailed": {
+                "key": "gamelib:box.protocol.launch.failed",
+                "default": "GameLib couldn't start {{title}}.",
+                "title": "Oracle Steam"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "launch-failure-box-no-gui",
+      "decision": "98.5-UAT #65 and #66",
+      "reason": "The TypeScript raised no dialog for a link launch that ended in `error`, threw, or that Steam refused; the port shows one native error box that stays until it is dismissed (the box call comes before the --no-gui exit, so the exit follows the dismissal). The port also reads the in-app dialog count around the launch, which the TypeScript read only under --no-gui; a read with no recorded counterpart is answered by the harness and a failure that left its own dialog on screen shows no second box. The box is shown before the exit logic; no dialog grew during the launch.",
+      "cases": [
+        "no-gui-launch-error-quits",
+        "no-gui-in-app-dialog-raised-before-the-link-does-not-count"
+      ],
+      "ops": [
+        {
+          "op": "insert_before_log",
+          "contains": "--no-gui launch ended without a game session",
+          "effects": [
+            {
+              "log": {
+                "level": "error",
+                "prefix": "ProtocolHandler",
+                "message": "A link launch failed, showing the error box"
+              }
+            },
+            {
+              "launchFailed": {
+                "key": "gamelib:box.protocol.launch.failed",
+                "default": "GameLib couldn't start {{title}}.",
+                "title": "Quail"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "launch-failure-box-no-gui-steam",
+      "decision": "98.5-UAT #65 and #66",
+      "reason": "The TypeScript raised no dialog for a link launch that ended in `error`, threw, or that Steam refused; the port shows one native error box that stays until it is dismissed (the box call comes before the --no-gui exit, so the exit follows the dismissal). The port also reads the in-app dialog count around the launch, which the TypeScript read only under --no-gui; a read with no recorded counterpart is answered by the harness and a failure that left its own dialog on screen shows no second box. Steam answered false under --no-gui.",
+      "cases": [
+        "no-gui-steam-launch-fails-quits"
+      ],
+      "ops": [
+        {
+          "op": "insert_before_log",
+          "contains": "--no-gui launch ended without a game session",
+          "effects": [
+            {
+              "log": {
+                "level": "error",
+                "prefix": "ProtocolHandler",
+                "message": "A link launch failed, showing the error box"
+              }
+            },
+            {
+              "launchFailed": {
+                "key": "gamelib:box.protocol.launch.failed",
+                "default": "GameLib couldn't start {{title}}.",
+                "title": "Oracle Steam"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "launch-failure-box-no-gui-throws",
+      "decision": "98.5-UAT #65 and #66",
+      "reason": "The TypeScript raised no dialog for a link launch that ended in `error`, threw, or that Steam refused; the port shows one native error box that stays until it is dismissed (the box call comes before the --no-gui exit, so the exit follows the dismissal). The port also reads the in-app dialog count around the launch, which the TypeScript read only under --no-gui; a read with no recorded counterpart is answered by the harness and a failure that left its own dialog on screen shows no second box. The box comes before the wrapper logs the thrown error, because the launch step itself shows it.",
+      "cases": [
+        "no-gui-launch-throws-then-quits"
+      ],
+      "ops": [
+        {
+          "op": "insert_before_log",
+          "contains": "Protocol launch failed",
+          "effects": [
+            {
+              "log": {
+                "level": "error",
+                "prefix": "ProtocolHandler",
+                "message": "A link launch failed, showing the error box"
+              }
+            },
+            {
+              "launchFailed": {
+                "key": "gamelib:box.protocol.launch.failed",
+                "default": "GameLib couldn't start {{title}}.",
+                "title": "Quail"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }
