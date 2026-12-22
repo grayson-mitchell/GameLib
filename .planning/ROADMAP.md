@@ -228,7 +228,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — complete 2026-12-21 (16 plans; live checks wait for the 98.5 gate)
 - [x] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — complete 2026-12-21 (13 plans; live checks wait for the 98.5 gate)
 - [x] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — complete 2026-12-23 (40 plans; verification passed, 12 live-gate gaps accepted open as todos)
-- [ ] **Phase 99: Sidecar deletion** — planned (24 plans in 12 waves)
+- [ ] **Phase 99: Sidecar deletion** — planned (27 plans in 14 waves)
 - [ ] **Phase 100: Game page without the ⋮ menu**
 - [ ] **Phase 101: Steam Verify & Move install**
 
@@ -3339,7 +3339,7 @@ Plans:
   4. `cargo test --workspace` is green on all three OS legs, and the package size delta is recorded
   5. The CLAUDE.md sidecar convention is replaced by the Rust shutdown contract
 
-**Plans:** 24 plans
+**Plans:** 27 plans
 
 Plans:
 
@@ -3355,40 +3355,47 @@ Plans:
 - [ ] 99-24-PLAN.md — Windows reds of `gamelib-steambridge`
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 99-07-PLAN.md — Types, allowlist and fixtures out of `src/backend`
 - [ ] 99-08-PLAN.md — Test batch A: 25 source and config gates to `meta/`
 - [ ] 99-09-PLAN.md — Test batch B: 18 parity, absence and redaction gates to `meta/`
 - [ ] 99-10-PLAN.md — Test batch C: 22 IPC contract and shared-code tests
 - [ ] 99-11-PLAN.md — Test batch D: 8 native Steam helper tests
 - [ ] 99-12-PLAN.md — Live Rust source rules kept; port-complete and dead tests deleted
+- [ ] 99-25-PLAN.md — Update rehearsal on macOS: a local build updates itself from the live feed, nothing published
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 99-13-PLAN.md — `src/backend` deleted, configuration cleaned, test ledger closed
-- [ ] 99-14-PLAN.md — Remaining Rust CI reds and flaky session tests; second CI round
+- [ ] 99-07-PLAN.md — Types, allowlist and fixtures out of `src/backend`
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 99-15-PLAN.md — Sidecar removed from source, package and CI; `nodeRetired.test.ts`
+- [ ] 99-13-PLAN.md — `src/backend` deleted, configuration cleaned, test ledger closed
+- [ ] 99-14-PLAN.md — Remaining Rust CI reds and flaky session tests
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 99-16-PLAN.md — Release jobs inspect the built package and verify the macOS signature
-- [ ] 99-17-PLAN.md — CLAUDE.md, conventions skill and public documents
+- [ ] 99-26-PLAN.md — Second push and CI round before the workflows change
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 99-18-PLAN.md — One commit green on three systems, release dry run
+- [ ] 99-15-PLAN.md — Sidecar removed from source, package and workflows; `nodeRetired.test.ts`
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 99-19-PLAN.md — 0.16.0 draft and package sizes
+- [ ] 99-16-PLAN.md — Release jobs inspect the built package and verify the macOS signature
+- [ ] 99-17-PLAN.md — CLAUDE.md, conventions skill and public documents
+- [ ] 99-27-PLAN.md — `cargo test --workspace` in CI; last sidecar wording in code and configuration
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 99-20-PLAN.md — Live sittings: 0.16.0 over v0.15.6 on three systems
+- [ ] 99-18-PLAN.md — One commit green on three systems, release dry run
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 99-21-PLAN.md — Triage, 0.16.0 published, updater feed moved
+- [ ] 99-19-PLAN.md — 0.16.0 draft and package sizes
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 99-22-PLAN.md — 0.16.1 published, live auto-update on three systems
+- [ ] 99-20-PLAN.md — Live sittings: 0.16.0 over v0.15.6 on three systems
 
 **Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 99-21-PLAN.md — Triage, 0.16.0 published, updater feed moved
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 99-22-PLAN.md — 0.16.1 published, live auto-update on three systems
+
+**Wave 14** *(blocked on Wave 13 completion)*
 - [ ] 99-23-PLAN.md — Evidence table and todos
 
 ### Phase 100: Game page without the ⋮ menu
