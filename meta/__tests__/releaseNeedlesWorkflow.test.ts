@@ -60,11 +60,13 @@ describe('release-tauri.yml dev-vault needle step (WR-02)', () => {
 
   test('it is limited to the ubuntu leg', () => {
     const [step] = needleSteps(steps())
+    if (!step) throw new Error('the needle step is missing')
     expect(step.if).toBe("matrix.platform == 'ubuntu-22.04'")
   })
 
   test('it builds the control first, then calls the script with --release and --control', () => {
     const [step] = needleSteps(steps())
+    if (!step) throw new Error('the needle step is missing')
     const run = step.run ?? ''
     const build = run.indexOf('cargo build --bin gamelib-shell')
     const call = run.indexOf('node meta/releaseNeedles.cjs')
@@ -81,6 +83,7 @@ describe('release-tauri.yml dev-vault needle step (WR-02)', () => {
 
   test('it cannot be waved through: no continue-on-error, and its own timeout', () => {
     const [step] = needleSteps(steps())
+    if (!step) throw new Error('the needle step is missing')
     expect(step['continue-on-error']).toBeUndefined()
     expect(typeof step['timeout-minutes']).toBe('number')
   })
