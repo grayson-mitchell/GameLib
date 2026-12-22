@@ -3,7 +3,8 @@ phase: 82-guardrails-hygiene-and-shared-safety-primitives
 plan: 04
 subsystem: testing
 tags: [census-floor, diPhaseGates, dead-code, fileStore, jest]
-status: partial
+status: complete
+resolved: "2026-12-23: fileStore.ts no longer exists in the repo (removed with the sidecar deletion), so the halted Task 1 / Phase 85 hand-off is overtaken; status was partial"
 
 requires:
   - phase: 82-02

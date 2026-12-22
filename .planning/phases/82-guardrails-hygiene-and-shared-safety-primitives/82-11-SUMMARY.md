@@ -14,7 +14,8 @@ provides:
   - "An honest D-18 record: macOS green, Windows and Linux red on the first gamelib-safety step; D-20 not yet observed"
 affects: [82-12]
 
-status: partial
+status: complete
+resolved: "2026-12-23: the CI-only gamelib-safety fix landed on main as 064d8f5c7b; the gamelib-safety step is green on Windows in Rust test run 50602564578 (later reds there are other crates: gamelib-steambridge / shell); status was partial"
 actuals:
   tokens: 45000
   tasks: 3
