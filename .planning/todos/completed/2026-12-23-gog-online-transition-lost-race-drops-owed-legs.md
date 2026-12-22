@@ -31,3 +31,14 @@ presence-only case.
 ## Done when
 
 A test reproduces the interleaving red before the fix and green after, and `cargo test --bin gamelib-shell gog_dispatch` is green.
+
+## Resolution (2026-12-23)
+
+Fixed in `src-tauri/src/gog_dispatch.rs`. A refused `begin()` is remembered (`GateState::again`), and a transition ends through
+`OnlineGate::release_unless_again`, which under the one lock either frees the slot or keeps it for one more pass when a request
+was refused, the legs are owed and the engine is online. The extra pass runs only the legs, not presence. A pass cut by its bound
+does not loop on its own.
+
+`gog_dispatch_legs_owed_while_a_transition_is_in_flight_run_before_that_task_ends` drives the interleaving over the real task and
+fails ("the owed legs were dropped") with the re-check disabled. All 54 `gog_dispatch` tests pass, the "second transition starts
+nothing" test unchanged.

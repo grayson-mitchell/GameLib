@@ -201,6 +201,9 @@ enum Legs {
 struct GateState {
     legs: Legs,
     running: bool,
+    /// A transition was asked for while one held the running slot (WR-01): the running task looks at the legs again before it
+    /// lets the slot go.
+    again: bool,
 }
 
 /// Most redistributables elements held for the download queue's handle (a boot produces one). The cap is a bound on memory, not a
@@ -321,6 +324,7 @@ impl OnlineGate {
             state: Mutex::new(GateState {
                 legs: Legs::Pending,
                 running: false,
+                again: false,
             }),
             offer_mac32: mac32_offers::offer,
             redist: RedistHandOff::new(),
@@ -336,14 +340,36 @@ impl OnlineGate {
         self.lock().legs = legs;
     }
 
-    /// Claims the one running slot: `false` when a transition task already runs (a second transition starts nothing).
+    /// Claims the one running slot: `false` when a transition task already runs (a second transition starts nothing itself, but the
+    /// refusal is remembered so the running task can look at the legs again, [`OnlineGate::release_unless_again`]).
     fn begin(&self) -> bool {
         let mut state = self.lock();
-        !std::mem::replace(&mut state.running, true)
+        let was_running = std::mem::replace(&mut state.running, true);
+        if was_running {
+            state.again = true;
+        }
+        !was_running
     }
 
     fn finish(&self) {
-        self.lock().running = false;
+        let mut state = self.lock();
+        state.running = false;
+        state.again = false;
+    }
+
+    /// The end of a transition pass, decided under the one lock so a refusal cannot land between the look and the release.
+    /// `true` keeps the slot for one more pass: a request was refused while this one ran, the legs are owed (the boot recorded them
+    /// after the pass took its look) and the engine is `online`. `false` releases the slot. A cut pass owes its legs again, but no
+    /// request was refused since, so it does not loop.
+    fn release_unless_again(&self, online: bool) -> bool {
+        let mut state = self.lock();
+        if state.again && state.legs == Legs::Owed && online {
+            state.again = false;
+            return true;
+        }
+        state.running = false;
+        state.again = false;
+        false
     }
 
     /// Takes the owed online legs (`true` once: they are then done).
@@ -366,11 +392,33 @@ impl OnlineGate {
 static ONLINE_GATE: OnlineGate = OnlineGate::new();
 
 /// Frees the gate's running slot when a transition task ends, whichever way (a panic included).
-struct RunningSlot(&'static OnlineGate);
+struct RunningSlot {
+    gate: &'static OnlineGate,
+    /// The slot was already released by [`OnlineGate::release_unless_again`]: a second release could free a later task's slot.
+    released: bool,
+}
+
+impl RunningSlot {
+    fn new(gate: &'static OnlineGate) -> RunningSlot {
+        RunningSlot {
+            gate,
+            released: false,
+        }
+    }
+
+    /// Ends a pass: `true` when the task runs one more pass, `false` when the slot is now free.
+    fn rerun(&mut self, online: bool) -> bool {
+        let again = self.gate.release_unless_again(online);
+        self.released = !again;
+        again
+    }
+}
 
 impl Drop for RunningSlot {
     fn drop(&mut self) {
-        self.0.finish();
+        if !self.released {
+            self.gate.finish();
+        }
     }
 }
 
@@ -397,20 +445,33 @@ async fn online_transition(
     bound: Duration,
     slot: RunningSlot,
 ) {
-    let _slot = slot;
+    let mut slot = slot;
     let _registrant = shutdown.register(ONLINE_REGISTRANT);
-    let owed = gate.take_owed_legs();
-    let finished = within(&shutdown.token(), bound, async {
-        if owed {
-            // The `redistQueue` it answers goes to the download queue (93-18).
-            let answer = boot::when_online(&ctx, &host).await;
-            hand_off_redist(&ctx, &gate.redist, answer.redist_queue);
+    // The presence set and playtime drain run once per task; a later pass (below) runs only the legs.
+    let mut first_pass = true;
+    loop {
+        let owed = gate.take_owed_legs();
+        let finished = within(&shutdown.token(), bound, async {
+            if owed {
+                // The `redistQueue` it answers goes to the download queue (93-18).
+                let answer = boot::when_online(&ctx, &host).await;
+                hand_off_redist(&ctx, &gate.redist, answer.redist_queue);
+            }
+            if first_pass {
+                presence::on_online(&ctx, &host).await;
+            }
+        })
+        .await;
+        first_pass = false;
+        let cancelled = shutdown.token().is_cancelled();
+        if owed && !finished && !cancelled {
+            gate.owe_legs_again();
         }
-        presence::on_online(&ctx, &host).await;
-    })
-    .await;
-    if owed && !finished && !shutdown.token().is_cancelled() {
-        gate.owe_legs_again();
+        // WR-01: a transition refused while this pass ran (the boot's, which records the owed legs only after the init) must not be
+        // lost. The check and the release are one step under the gate's lock.
+        if cancelled || !slot.rerun(ctx.launch.engine.is_online()) {
+            break;
+        }
     }
 }
 
@@ -431,7 +492,7 @@ fn start_online_transition(
         host,
         gate,
         bound,
-        RunningSlot(gate),
+        RunningSlot::new(gate),
     )))
 }
 
@@ -1570,6 +1631,9 @@ pub(crate) mod tests {
     /// `stall` set, no request ever answers (a refresh that cannot end).
     struct BootHttp {
         stall: bool,
+        /// While set, a presence request waits for `release_presence` before it is answered.
+        hold_presence: AtomicBool,
+        release_presence: tokio::sync::Notify,
         arrived: AtomicUsize,
         /// The URL of each request, in arrival order.
         urls: Mutex<Vec<String>>,
@@ -1579,6 +1643,8 @@ pub(crate) mod tests {
         fn new(stall: bool) -> Arc<BootHttp> {
             Arc::new(BootHttp {
                 stall,
+                hold_presence: AtomicBool::new(false),
+                release_presence: tokio::sync::Notify::new(),
                 arrived: AtomicUsize::new(0),
                 urls: Mutex::new(Vec::new()),
             })
@@ -1610,6 +1676,11 @@ pub(crate) mod tests {
                 self.urls.lock().unwrap().push(request.url.clone());
                 if self.stall {
                     return std::future::pending().await;
+                }
+                if self.hold_presence.load(Ordering::SeqCst)
+                    && request.url.contains("presence.gog.com")
+                {
+                    self.release_presence.notified().await;
                 }
                 if request.url.contains("galaxy-library") {
                     return BootHttp::answer(
@@ -2168,6 +2239,130 @@ pub(crate) mod tests {
         .expect("a free slot starts a task");
         tauri::async_runtime::block_on(task).expect("the transition task ended");
         assert!(!gate.running(), "the slot was not freed");
+    }
+
+    /// WR-01: a transition refused while one runs is remembered. The running pass saw the legs `Pending` (the boot's init had not
+    /// ended); the boot then records them owed and its own start is refused. The running task must take one more pass, not let the
+    /// legs wait for a connectivity flip that may never come.
+    #[test]
+    fn gog_dispatch_a_transition_refused_while_one_runs_gets_one_more_pass_for_the_owed_legs() {
+        let gate = leaked_gate();
+        assert!(gate.begin(), "the monitor's transition claims the slot");
+        assert!(!gate.take_owed_legs(), "it saw the legs pending");
+        gate.record_boot(Legs::Owed);
+        assert!(!gate.begin(), "the boot's transition is refused");
+        assert!(
+            gate.release_unless_again(true),
+            "the running task keeps the slot for one more pass"
+        );
+        assert!(gate.running(), "the slot is still held between passes");
+        assert!(gate.take_owed_legs(), "the extra pass runs the owed legs");
+        assert!(
+            !gate.release_unless_again(true),
+            "no new request: the task ends"
+        );
+        assert!(!gate.running(), "the slot is free");
+        assert_eq!(gate.legs(), Legs::Done);
+    }
+
+    /// WR-01 over the real task: the monitor's transition is held in its presence request, the boot records the legs owed and its own
+    /// start is refused, and the running task still runs the legs before it ends.
+    #[test]
+    fn gog_dispatch_legs_owed_while_a_transition_is_in_flight_run_before_that_task_ends() {
+        let home = FakeHome::new("gog-shell-online-race-");
+        let http = BootHttp::new(false);
+        let (ctx, runner) = boot_ctx(
+            &home,
+            None,
+            Platform::Linux,
+            http.clone(),
+            mac_installed("2000000001"),
+            true,
+        );
+        ctx.launch.engine.set_online(false);
+        let gate = leaked_gate();
+        // An offline boot, so the presence set is owed and the transition has a request to be held in.
+        tauri::async_runtime::block_on(boot_with(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            None,
+            Duration::ZERO,
+            BOOT_INIT_TIMEOUT,
+            gate,
+        ));
+        // Back to the moment before the init's outcome is recorded.
+        gate.record_boot(Legs::Pending);
+        let before = runner.runs.load(Ordering::SeqCst);
+        http.hold_presence.store(true, Ordering::SeqCst);
+        ctx.launch.engine.set_online(true);
+        let start = || {
+            start_online_transition(
+                Arc::clone(&ctx),
+                ctx.shutdown().clone(),
+                RunnerHost::default(),
+                gate,
+                BOOT_INIT_TIMEOUT,
+            )
+        };
+        let running = start().expect("the monitor's transition starts");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while http.presence_requests() == 0 {
+            assert!(Instant::now() < deadline, "no presence request was made");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        gate.record_boot(Legs::Owed);
+        assert!(start().is_none(), "the boot's own transition is refused");
+        http.release_presence.notify_one();
+        tauri::async_runtime::block_on(running).expect("the transition task ended");
+
+        assert_eq!(gate.legs(), Legs::Done, "the owed legs were dropped");
+        assert!(runner.runs.load(Ordering::SeqCst) > before);
+        assert_eq!(http.presence_requests(), 1, "presence is posted once");
+        assert!(!gate.running(), "the slot was not freed");
+        assert_eq!(
+            ctx.shutdown().drain(Duration::from_secs(1)),
+            Vec::<&'static str>::new()
+        );
+    }
+
+    /// WR-01's other edges: a refusal with nothing owed, or with the engine offline, ends the task; a cut pass owes its legs again
+    /// but loops only on a new refusal; a slot released by the loop is not released a second time by the guard.
+    #[test]
+    fn gog_dispatch_the_extra_pass_runs_only_for_owed_legs_online_and_never_loops_on_its_own_cut() {
+        let gate = leaked_gate();
+        // Refused, but the legs are done: nothing to run.
+        gate.record_boot(Legs::Done);
+        assert!(gate.begin());
+        assert!(!gate.begin());
+        assert!(!gate.release_unless_again(true));
+        assert!(!gate.running());
+        // Refused, legs owed, engine offline: the next flip runs them.
+        gate.record_boot(Legs::Owed);
+        assert!(gate.begin());
+        assert!(!gate.begin());
+        assert!(!gate.release_unless_again(false));
+        assert!(!gate.running());
+        assert_eq!(gate.legs(), Legs::Owed);
+        // The extra pass was cut and owed the legs again: no refusal since, so no third pass.
+        assert!(gate.begin());
+        assert!(!gate.begin());
+        assert!(gate.release_unless_again(true));
+        assert!(gate.take_owed_legs());
+        gate.owe_legs_again();
+        assert!(!gate.release_unless_again(true), "a cut pass does not loop");
+        assert!(!gate.running());
+        // A slot the loop released does not free a later task's slot when its guard drops.
+        let mut slot = RunningSlot::new(gate);
+        assert!(gate.begin());
+        assert!(!slot.rerun(true));
+        assert!(gate.begin(), "a later task holds the slot");
+        drop(slot);
+        assert!(
+            gate.running(),
+            "the old guard left the later task's slot alone"
+        );
     }
 
     /// The transition is bounded: owed legs over a network that never answers end at the bound, the registrant is released and the
