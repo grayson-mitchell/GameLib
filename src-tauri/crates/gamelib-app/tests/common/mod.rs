@@ -6,6 +6,7 @@
 //! of case names, or `"all"` for a difference every case shows. The ops:
 //!
 //! - `insert_after_log { contains, effects }`: inserts after the first `log` effect whose message contains the text.
+//! - `insert_before_log { contains, effects }`: inserts before the first `log` effect whose message contains the text (98.5-18).
 //! - `append { effects }`: appends effects after the last recorded one.
 //! - `strip_key { effect, key }`: removes a member from every effect that has the `effect` member.
 //! - `drop_calls { calls }`: removes every effect whose `call` is named.
@@ -112,6 +113,21 @@ fn apply_op(delta: &str, op: &Value, expected: &mut Expected) {
                 .unwrap_or_else(|| panic!("{delta}: no log line contains {needle:?}"));
             for (offset, effect) in op["effects"].as_array().unwrap().iter().enumerate() {
                 effects.insert(at + 1 + offset, effect.clone());
+            }
+        }
+        "insert_before_log" => {
+            let needle = op["contains"].as_str().unwrap();
+            let effects = effects_mut(expected);
+            let at = effects
+                .iter()
+                .position(|effect| {
+                    effect["log"]["message"]
+                        .as_str()
+                        .is_some_and(|message| message.contains(needle))
+                })
+                .unwrap_or_else(|| panic!("{delta}: no log line contains {needle:?}"));
+            for (offset, effect) in op["effects"].as_array().unwrap().iter().enumerate() {
+                effects.insert(at + offset, effect.clone());
             }
         }
         "append" => effects_mut(expected).extend(op["effects"].as_array().unwrap().iter().cloned()),

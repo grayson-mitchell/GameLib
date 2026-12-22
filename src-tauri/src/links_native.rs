@@ -271,7 +271,7 @@ fn host_flavour() -> Flavour {
 
 /// The lines the crate writes that carry nothing a link authored (no URL, name, argument or path): these reach `gamelib.log`.
 /// Every other crate line (the received URL, a ping's query, an argument list, a rejected path) goes to stderr only.
-const SAFE_LINES: [&str; 9] = [
+const SAFE_LINES: [&str; 10] = [
     "Hiding main window for protocol launch (gui=false)",
     "Hiding main window for protocol launch (cold start)",
     "User declined the link-supplied launch parameters, not launching",
@@ -281,6 +281,8 @@ const SAFE_LINES: [&str; 9] = [
     "--no-gui launch ended without a game session, exiting app",
     "No appName in protocol URL",
     "Ignoring protocol link: malformed percent escape in an arg or altExe",
+    // Names nothing the link authored: the box text (the library title) never reaches this line.
+    "A link launch failed, showing the error box",
 ];
 
 /// One [`Text`] in the profile's language, placeholders filled verbatim (a native box is plain text, not HTML).
@@ -436,6 +438,26 @@ impl links::LinkPorts for ShellLinkPorts {
         if let Err(error) = self.ctx.host.app_call(AppOp::DialogMessage, vec![options]) {
             shell_log_detail(
                 "WARN: link: the not-found message could not be shown",
+                &error,
+            );
+        }
+    }
+
+    fn show_launch_failed(&self, message: &Text) {
+        // As the not-found box: GameLib comes forward first (a `--no-gui` start keeps its window hidden), and the call returns
+        // once the box is dismissed, so the `--no-gui` exit that follows waits for it. The text is the library title only.
+        if !self.cli_no_gui {
+            links::LinkPorts::raise_main_window(self);
+        }
+        let catalog = (self.catalog)();
+        let options = json!({
+            "title": "GameLib",
+            "message": render_text(&catalog, message),
+            "kind": "error",
+        });
+        if let Err(error) = self.ctx.host.app_call(AppOp::DialogMessage, vec![options]) {
+            shell_log_detail(
+                "WARN: link: the launch-failed message could not be shown",
                 &error,
             );
         }
@@ -670,6 +692,8 @@ mod tests {
         refreshed: Mutex<Vec<Runner>>,
         /// A launch that fails: it shows this engine dialog kind, then answers `error`.
         fails_with_dialog: Option<&'static str>,
+        /// Handing a Steam game to Steam answers `false`.
+        steam_refuses: bool,
         dialogs: AtomicUsize,
     }
 
@@ -683,6 +707,7 @@ mod tests {
                 steam: Mutex::new(Vec::new()),
                 refreshed: Mutex::new(Vec::new()),
                 fails_with_dialog: None,
+                steam_refuses: false,
                 dialogs: AtomicUsize::new(0),
             })
         }
@@ -727,7 +752,7 @@ mod tests {
         fn launch_steam(&self, app_id: &str) -> Result<bool, String> {
             note(&self.log, "steam");
             self.steam.lock().unwrap().push(app_id.to_string());
-            Ok(true)
+            Ok(!self.steam_refuses)
         }
     }
 
@@ -997,7 +1022,54 @@ mod tests {
         assert_eq!(lines(&shown.log), vec!["launch"], "no exit under a dialog");
         let silent = failing("MESSAGE");
         run(&silent, "gamelib://launch/legendary/Alpha", true, true);
-        assert_eq!(lines(&silent.log), vec!["launch", "exit"]);
+        // A failure with no dialog on screen shows the generic box first (no raise under `--no-gui`), then the exit follows it.
+        assert_eq!(lines(&silent.log), vec!["launch", "box", "exit"]);
+    }
+
+    #[test]
+    fn sidecar_absent_links_a_failed_launch_shows_one_error_box_with_the_title() {
+        let games = vec![game("Alpha", Runner::Legendary, true, Some("/games/Alpha"))];
+        let failing = |kind: &'static str| {
+            rig_with(vec![], games.clone(), move |host| {
+                host.fails_with_dialog = Some(kind)
+            })
+        };
+        // Warm and visible: the window is brought forward, then the box.
+        let warm = failing("MESSAGE");
+        run(&warm, "gamelib://launch/legendary/Alpha", false, false);
+        assert_eq!(lines(&warm.log), vec!["launch", "raise", "box"]);
+        let boxes = warm.host.boxes.lock().unwrap().clone();
+        assert_eq!(boxes.len(), 1);
+        assert_eq!(boxes[0]["title"], "GameLib");
+        assert_eq!(boxes[0]["kind"], "error");
+        assert_eq!(boxes[0]["message"], "GameLib couldn't start Alpha Title.");
+        assert!(boxes[0].get("buttons").is_none(), "an OK-only box");
+        // Under --no-gui the window stays hidden: no raise.
+        let hidden = failing("MESSAGE");
+        run(&hidden, "gamelib://launch/legendary/Alpha", true, true);
+        assert_eq!(lines(&hidden.log), vec!["launch", "box", "exit"]);
+        // An engine error dialog already on screen: the generic box is not doubled.
+        let doubled = failing("ERROR");
+        run(&doubled, "gamelib://launch/legendary/Alpha", false, false);
+        assert_eq!(lines(&doubled.log), vec!["launch"]);
+    }
+
+    #[test]
+    fn sidecar_absent_links_a_refused_steam_launch_shows_the_error_box() {
+        let rig = rig_with(
+            vec![],
+            vec![game("220", Runner::Steam, true, None)],
+            |host| host.steam_refuses = true,
+        );
+        run(
+            &rig,
+            "gamelib://launch?appName=220&runner=steam",
+            false,
+            false,
+        );
+        assert_eq!(lines(&rig.log), vec!["steam", "raise", "box"]);
+        let boxes = rig.host.boxes.lock().unwrap().clone();
+        assert_eq!(boxes[0]["message"], "GameLib couldn't start 220 Title.");
     }
 
     #[test]
@@ -1091,6 +1163,8 @@ mod tests {
         ] {
             assert!(!SAFE_LINES.contains(&line), "{line}");
         }
+        // The failed-launch line names nothing the link authored, so it is in the set and reaches the log file.
+        assert!(SAFE_LINES.contains(&links::LAUNCH_FAILED_LOG));
     }
 
     #[test]

@@ -317,6 +317,47 @@ async fn a_run_that_failed_to_start_answers_not_launched() {
     );
 }
 
+/// 98.5-18: a wine program the OS could not start is not a launch. The launch answers `launched: false` in fixed words, and the
+/// spawn error's own text (a path, an argument) never reaches the log or the launch writer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_wine_program_that_could_not_be_started_answers_not_launched() {
+    let (rig, answer) = launch_edited("launcher-args--linux", |g| {
+        g["input"]["wineRun"] = json!({ "spawnFailed": true });
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    let lines = rig.world.recorded.log_lines();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.ends_with("Error launching game: the run did not start")),
+        "{lines:?}"
+    );
+    let written = rig.world.recorded.writer_lines.lock().unwrap().clone();
+    assert!(
+        written
+            .iter()
+            .any(|l| l["text"] == "Error launching game: the run did not start"),
+        "{written:?}"
+    );
+    assert_eq!(rig.records.wine_commands.lock().unwrap().len(), 1);
+}
+
+/// 98.5-18: a wine game that ran and ended with a non-zero code did start: it stays launched, with no failure line.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_wine_game_that_ran_and_exited_non_zero_is_still_launched() {
+    let (rig, answer) = launch_edited("launcher-args--linux", |g| {
+        g["input"]["wineRun"] = json!({ "spawnFailed": false, "code": 1 });
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(true));
+    let lines = rig.world.recorded.log_lines();
+    assert!(
+        !lines.iter().any(|l| l.contains("the run did not start")),
+        "{lines:?}"
+    );
+}
+
 /// Delta `sideload-launch-restores-the-games-own-permissions` (92.3 WR-02): with wrappers on, the permissions restore after the
 /// run names the game, never a wrapper, and the run's clean result stands.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

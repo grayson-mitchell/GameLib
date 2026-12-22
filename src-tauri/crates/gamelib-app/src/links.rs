@@ -39,6 +39,15 @@ pub const NOT_FOUND: (&str, &str) = (
     "Couldn't find that game in your library.",
 );
 
+/// The key and English default of the box for a link launch that failed; `{{title}}` is the game's library title.
+pub const LAUNCH_FAILED: (&str, &str) = (
+    "gamelib:box.protocol.launch.failed",
+    "GameLib couldn't start {{title}}.",
+);
+
+/// The line logged just before the failed-launch box is shown. It names nothing the link authored.
+pub const LAUNCH_FAILED_LOG: &str = "A link launch failed, showing the error box";
+
 /// A text the caller translates: its i18n key, the English default and the values for `{{name}}` placeholders.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Text {
@@ -215,6 +224,9 @@ pub trait LinkPorts {
 
     /// D-05: brings GameLib forward and shows the message; returns once it is dismissed.
     fn show_not_found(&self, message: &Text);
+
+    /// A link launch failed: brings GameLib forward (unless `--no-gui`) and shows the message; returns once it is dismissed.
+    fn show_launch_failed(&self, message: &Text);
 
     /// Exits the app.
     fn exit_app(&self);
@@ -571,18 +583,37 @@ fn launch_installed<P: LinkPorts + ?Sized>(
         ports.hide_main_window();
     }
 
-    if steam {
-        let launched = ports.launch_steam(app_name)?;
-        return Ok(Some(if launched { "done" } else { "error" }.to_string()));
-    }
+    // A failed launch is visible: one native box that stays until it is dismissed. The in-app dialog count is read first so a
+    // failure that already left a dialog on screen (the engine's own error dialogs) is not shown twice.
+    let dialogs_before = ports.in_app_dialog_raise_count();
 
-    ports.launch(&LaunchRequest {
-        app_name: app_name.to_string(),
-        runner: game.runner,
-        skip_version_check,
-        args,
-        alt_exe,
-    })
+    let outcome = if steam {
+        ports
+            .launch_steam(app_name)
+            .map(|launched| Some(if launched { "done" } else { "error" }.to_string()))
+    } else {
+        ports.launch(&LaunchRequest {
+            app_name: app_name.to_string(),
+            runner: game.runner,
+            skip_version_check,
+            args,
+            alt_exe,
+        })
+    };
+
+    let failed = match &outcome {
+        Err(_) => true,
+        Ok(status) => status.as_deref() == Some("error"),
+    };
+    if failed && ports.in_app_dialog_raise_count() <= dialogs_before {
+        ports.log(Level::Error, LAUNCH_FAILED_LOG);
+        ports.show_launch_failed(&Text {
+            key: LAUNCH_FAILED.0,
+            default: LAUNCH_FAILED.1,
+            params: vec![("title", game.title.clone())],
+        });
+    }
+    outcome
 }
 
 fn offer_install<P: LinkPorts + ?Sized>(
@@ -766,6 +797,256 @@ mod tests {
         assert_eq!(
             quote_for_display("\u{a0}\u{2065}\u{206a}"),
             "\"\u{a0}\u{2065}\u{206a}\""
+        );
+    }
+
+    /// A port set whose launch answers are scripted and whose every call that matters is recorded in order.
+    struct Mock {
+        game: LinkGame,
+        launch_answer: Result<Option<String>, String>,
+        steam_answer: Result<bool, String>,
+        /// The in-app dialog count read after the launch (it reads 0 before).
+        count_after_launch: u64,
+        install_answer: InstallAnswer,
+        calls: std::cell::RefCell<Vec<String>>,
+        reads: std::cell::Cell<u64>,
+        launched: std::cell::Cell<bool>,
+    }
+
+    impl Mock {
+        fn new(runner: Runner, installed: bool) -> Mock {
+            Mock {
+                game: LinkGame {
+                    app_name: "Quail".to_string(),
+                    runner,
+                    title: "Quail Title".to_string(),
+                    installed,
+                    install_path: Some("/games/Quail".to_string()),
+                },
+                launch_answer: Ok(Some("done".to_string())),
+                steam_answer: Ok(true),
+                count_after_launch: 0,
+                install_answer: InstallAnswer::Decline,
+                calls: Default::default(),
+                reads: Default::default(),
+                launched: Default::default(),
+            }
+        }
+
+        fn note(&self, call: &str) {
+            self.calls.borrow_mut().push(call.to_string());
+        }
+
+        fn calls(&self) -> Vec<String> {
+            self.calls.borrow().clone()
+        }
+    }
+
+    impl LinkPorts for Mock {
+        fn refresh_installed(&self, _: Runner) -> Result<(), String> {
+            Ok(())
+        }
+        fn find_game(&self, _: Runner, _: &str) -> Option<LinkGame> {
+            Some(self.game.clone())
+        }
+        fn ignores_game_updates(&self, _: Runner, _: &str) -> bool {
+            false
+        }
+        fn hide_window_on_protocol_launch(&self) -> bool {
+            false
+        }
+        fn confirm_launch(&self, _: &Prompt) -> Result<ConfirmAnswer, String> {
+            self.note("confirm");
+            Ok(ConfirmAnswer::DontLaunch)
+        }
+        fn offer_install(&self, _: &Prompt) -> Result<InstallAnswer, String> {
+            self.note("offer");
+            Ok(self.install_answer)
+        }
+        fn hide_main_window(&self) {}
+        fn raise_main_window(&self) {}
+        fn push_install(&self, _: &str, _: Runner) {}
+        fn launch(&self, _: &LaunchRequest) -> Result<Option<String>, String> {
+            self.launched.set(true);
+            self.note("launch");
+            self.launch_answer.clone()
+        }
+        fn launch_steam(&self, _: &str) -> Result<bool, String> {
+            self.launched.set(true);
+            self.note("steam");
+            self.steam_answer.clone()
+        }
+        fn in_app_dialog_raise_count(&self) -> u64 {
+            self.reads.set(self.reads.get() + 1);
+            if self.launched.get() {
+                self.count_after_launch
+            } else {
+                0
+            }
+        }
+        fn show_not_found(&self, _: &Text) {
+            self.note("not-found");
+        }
+        fn show_launch_failed(&self, message: &Text) {
+            let title = &message.params[0].1;
+            self.note(&format!("box:{}:{}:{title}", message.key, message.default));
+        }
+        fn exit_app(&self) {
+            self.note("exit");
+        }
+        fn log(&self, _: Level, message: &str) {
+            // Only the lines these tests are about: the rest of the handler's narration is not under test here.
+            if message == LAUNCH_FAILED_LOG || message.starts_with("--no-gui launch ended") {
+                self.note(&format!("log:{message}"));
+            }
+        }
+    }
+
+    fn ctx(cli_no_gui: bool) -> LinkContext {
+        LinkContext {
+            cold: false,
+            cli_no_gui,
+            flavour: Flavour::Posix,
+        }
+    }
+
+    const FAILED_LOG: &str = "log:A link launch failed, showing the error box";
+    const FAILED_BOX: &str =
+        "box:gamelib:box.protocol.launch.failed:GameLib couldn't start {{title}}.:Quail Title";
+
+    #[test]
+    fn a_launch_answering_error_shows_the_box_once_with_the_library_title() {
+        let mock = Mock {
+            launch_answer: Ok(Some("error".to_string())),
+            ..Mock::new(Runner::Gog, true)
+        };
+        let settled = handle(
+            "gamelib://launch?appName=Quail&runner=gog",
+            ctx(false),
+            &mock,
+        );
+        assert_eq!(settled, Ok(Some("error".to_string())));
+        assert_eq!(mock.calls(), vec!["launch", FAILED_LOG, FAILED_BOX]);
+    }
+
+    #[test]
+    fn a_launch_that_errors_shows_the_box_and_still_returns_the_error() {
+        let mock = Mock {
+            launch_answer: Err("boom".to_string()),
+            ..Mock::new(Runner::Legendary, true)
+        };
+        let settled = handle(
+            "gamelib://launch?appName=Quail&runner=legendary",
+            ctx(false),
+            &mock,
+        );
+        assert_eq!(settled, Err("boom".to_string()));
+        assert_eq!(mock.calls(), vec!["launch", FAILED_LOG, FAILED_BOX]);
+        // The box text never carries the error: it holds the title only.
+        assert!(!mock
+            .calls()
+            .iter()
+            .any(|call| call.contains("boom") && call.starts_with("box")));
+    }
+
+    #[test]
+    fn a_steam_refusal_and_a_steam_error_each_show_the_box() {
+        let refused = Mock {
+            steam_answer: Ok(false),
+            ..Mock::new(Runner::Steam, true)
+        };
+        let settled = handle(
+            "gamelib://launch?appName=Quail&runner=steam",
+            ctx(false),
+            &refused,
+        );
+        assert_eq!(settled, Ok(Some("error".to_string())));
+        assert_eq!(refused.calls(), vec!["steam", FAILED_LOG, FAILED_BOX]);
+        let errored = Mock {
+            steam_answer: Err("no steam".to_string()),
+            ..Mock::new(Runner::Steam, true)
+        };
+        let settled = handle(
+            "gamelib://launch?appName=Quail&runner=steam",
+            ctx(false),
+            &errored,
+        );
+        assert_eq!(settled, Err("no steam".to_string()));
+        assert_eq!(errored.calls(), vec!["steam", FAILED_LOG, FAILED_BOX]);
+    }
+
+    #[test]
+    fn a_failure_that_left_its_own_dialog_shows_no_second_box() {
+        let mock = Mock {
+            launch_answer: Ok(Some("error".to_string())),
+            count_after_launch: 1,
+            ..Mock::new(Runner::Gog, true)
+        };
+        let settled = handle(
+            "gamelib://launch?appName=Quail&runner=gog",
+            ctx(false),
+            &mock,
+        );
+        assert_eq!(settled, Ok(Some("error".to_string())));
+        assert_eq!(mock.calls(), vec!["launch"]);
+    }
+
+    #[test]
+    fn done_installing_declines_and_not_found_raise_no_failure_box() {
+        for status in [Some("done"), Some("installing"), Some("abort"), None] {
+            let mock = Mock {
+                launch_answer: Ok(status.map(str::to_string)),
+                ..Mock::new(Runner::Gog, true)
+            };
+            handle(
+                "gamelib://launch?appName=Quail&runner=gog",
+                ctx(false),
+                &mock,
+            )
+            .unwrap();
+            assert_eq!(mock.calls(), vec!["launch"], "{status:?}");
+        }
+        // A declined confirm launches nothing and boxes nothing.
+        let declined = Mock::new(Runner::Gog, true);
+        handle(
+            "gamelib://launch?appName=Quail&runner=gog&arg=x",
+            ctx(false),
+            &declined,
+        )
+        .unwrap();
+        assert!(!declined.calls().iter().any(|call| call.starts_with("box")));
+        // An install offer that is declined shows no failure box.
+        let offer = Mock::new(Runner::Gog, false);
+        handle(
+            "gamelib://launch?appName=Quail&runner=gog",
+            ctx(false),
+            &offer,
+        )
+        .unwrap();
+        assert!(!offer.calls().iter().any(|call| call.starts_with("box")));
+    }
+
+    #[test]
+    fn under_no_gui_the_box_comes_first_and_the_exit_follows_it() {
+        let mock = Mock {
+            launch_answer: Ok(Some("error".to_string())),
+            ..Mock::new(Runner::Gog, true)
+        };
+        let settled = handle(
+            "gamelib://launch?appName=Quail&runner=gog&gui=false",
+            ctx(true),
+            &mock,
+        );
+        assert_eq!(settled, Ok(Some("error".to_string())));
+        assert_eq!(
+            mock.calls(),
+            vec![
+                "launch",
+                FAILED_LOG,
+                FAILED_BOX,
+                "log:--no-gui launch ended without a game session, exiting app",
+                "exit"
+            ]
         );
     }
 

@@ -12,7 +12,7 @@
 //! by `LINKS_CASE_FLOOR` here as well as by `MANIFEST.json`, so a family cannot shrink by editing one file, and each
 //! group of cases has its own floor so one behaviour cannot be deleted while the total stays up.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -226,6 +226,8 @@ struct Scripted<'a> {
     name: &'a str,
     input: &'a Value,
     remaining: RefCell<VecDeque<Value>>,
+    /// The count the last `inAppDialogRaiseCount` effect recorded (see `in_app_dialog_raise_count`).
+    last_count: Cell<u64>,
 }
 
 impl Scripted<'_> {
@@ -371,8 +373,35 @@ impl LinkPorts for Scripted<'_> {
     }
 
     fn in_app_dialog_raise_count(&self) -> u64 {
-        let (asked, _) = self.call("inAppDialogRaiseCount");
-        asked.as_u64().unwrap()
+        // The TypeScript read the count only under `--no-gui`, around the whole link. The port also reads it around the launch
+        // (98.5-18, so a failure that left its own dialog is not boxed twice): a read with no recorded counterpart answers the
+        // last recorded count without consuming an effect, so the recorded reads keep their place in the order.
+        let recorded = self
+            .remaining
+            .borrow()
+            .front()
+            .is_some_and(|effect| effect.get("inAppDialogRaiseCount").is_some());
+        if recorded {
+            let (asked, _) = self.call("inAppDialogRaiseCount");
+            self.last_count.set(asked.as_u64().unwrap());
+        }
+        self.last_count.get()
+    }
+
+    fn show_launch_failed(&self, message: &Text) {
+        let (asked, _) = self.call("launchFailed");
+        let title = &message
+            .params
+            .iter()
+            .find(|(name, _)| *name == "title")
+            .expect("the launch-failed text carries the title")
+            .1;
+        assert_eq!(
+            asked,
+            json!({ "key": message.key, "default": message.default, "title": title }),
+            "{}",
+            self.name
+        );
     }
 
     fn show_not_found(&self, message: &Text) {
@@ -423,6 +452,7 @@ fn every_recorded_link_replays_with_its_named_differences() {
             name: &name,
             input,
             remaining: RefCell::new(expected.effects.iter().cloned().collect()),
+            last_count: Cell::new(0),
         };
         let ctx = LinkContext {
             cold: links::is_cold(
