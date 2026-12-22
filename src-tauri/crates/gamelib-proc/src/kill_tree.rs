@@ -23,9 +23,9 @@ pub enum KillOutcome {
 }
 
 #[cfg(unix)]
-pub use unix::{kill_game_tree, kill_process_group, terminate_group};
+pub(crate) use unix::{end_game_tree, signal_group};
 #[cfg(unix)]
-pub(crate) use unix::{signal_group, terminate_known_group};
+pub use unix::{kill_game_tree, kill_process_group, terminate_group};
 #[cfg(all(windows, feature = "harness"))]
 pub use win::harness_kill_game_tree_query_only_job;
 #[cfg(windows)]
@@ -892,9 +892,24 @@ mod unix {
             // A pid that does not fit an i32 cannot be a group this crate could signal.
             return KillOutcome::NotOurs;
         };
-        // A launcher can start the game through a framework (an `NSTask`) that puts it in another group, where the group
-        // signal never reaches it. The parent chain still names it, so what descends from the leader outside its group is
-        // recorded, each with its start stamp, before the group is signalled, and ended after it (98.5-19).
+        end_game_tree(pid, pgid, grace)
+    }
+
+    /// Ends a live game's group and what descends from its leader outside that group. The caller has already
+    /// proven the leader is the game's: `kill_game_tree` by the start stamp, `GameHandle::kill_tree` by owning the
+    /// unreaped leader, whose pid cannot be recycled. `pgid` is the leader's group (its pid, a Game leader being its
+    /// own group leader).
+    ///
+    /// A launcher can start the game through a framework (an `NSTask`) or a script that puts it in another group,
+    /// where the group signal never reaches it. The parent chain still names it, so what descends from the leader
+    /// outside its group is recorded, each with its start stamp, before the group is signalled, and ended after it
+    /// (98.5-19, 98.5-27). A group already gone while something outside it was ended counts as killed. When there
+    /// were any, `gamelib.log` names the count.
+    pub(crate) fn end_game_tree(pid: u32, pgid: i32, grace: Duration) -> KillOutcome {
+        // Never a group this crate created, and with pid 1 the parent chain would be the whole machine.
+        if pgid <= 1 || pid <= 1 {
+            return KillOutcome::Gone;
+        }
         let escapers = escapers_of(pid, pgid);
         let outcome = terminate_known_group(pgid, grace);
         let ended = end_escapers(&escapers, ESCAPER_GRACE);

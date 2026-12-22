@@ -801,6 +801,99 @@ fn register_stub(home: &FakeHome, args: &[&str], strays: &mut Strays) -> GameEnt
     registry.entry(id).expect("the entry just registered")
 }
 
+/// 98.5-27: a game whose launcher started the real game in a process group of its own (Balrum: gogdl, then GOGLauncher,
+/// then a `/bin/sh` script in a group of its own, then the game). The leader is a job-control shell, so the `sleep` it
+/// backgrounds sits outside the leader's group. Registered in a registry of its own as a run is, with the leader in
+/// `strays` at once. Answers the entry's abort id, the leader's pid and the escaper's pid (also in `strays`).
+#[cfg(unix)]
+fn register_escaper_game(
+    home: &FakeHome,
+    registry: &TrackedRegistry,
+    key: &str,
+    strays: &mut Strays,
+) -> (String, u32, u32) {
+    let pids_file = home.root().join(format!("{key}-escaper.txt"));
+    let mut cmd = std::process::Command::new("/bin/sh");
+    cmd.arg("-c")
+        .arg("set -m; /bin/sleep 60 & echo $! > \"$1\"; wait")
+        .arg("sh")
+        .arg(&pids_file)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    home.apply(&mut cmd);
+    let handle = spawn_game_tracked(cmd, None).expect("spawn the escaper game");
+    let leader = handle.pid;
+    strays.add(leader);
+    wait_until("the launcher to publish its escaped child", || {
+        recorded_pids(&pids_file, 1).is_some()
+    });
+    let escaper = recorded_pids(&pids_file, 1).expect("the escaped child")[0];
+    strays.add(escaper);
+    assert_ne!(
+        probe::pgid_of(escaper),
+        probe::pgid_of(leader),
+        "the premise: the child sits outside the leader's group"
+    );
+    let abort_id = format!("{key}-abort");
+    let ids = RunIds {
+        runner: "sideload".to_string(),
+        key: key.to_string(),
+        abort_id: abort_id.clone(),
+        stream_id: String::new(),
+    };
+    registry.register_game(ids, 0, CancellationToken::new(), handle);
+    (abort_id, leader, escaper)
+}
+
+/// A process of no game's: its own group, nothing to do with the registry.
+#[cfg(unix)]
+fn spawn_bystander(home: &FakeHome) -> std::process::Child {
+    use std::os::unix::process::CommandExt;
+    let mut cmd = std::process::Command::new("/bin/sleep");
+    cmd.arg("60")
+        .process_group(0)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    home.apply(&mut cmd);
+    cmd.spawn().expect("spawn the bystander")
+}
+
+/// 98.5-27 (G-98.5-01, Balrum): Stop ends a game through the registry's abort, the route the shell takes. A
+/// descendant of the leader that sits in a group of its own must go with it, and an unrelated process in a group
+/// of its own must not.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_abort_ends_the_escaper_its_launcher_started_and_spares_a_bystander() {
+    let home = FakeHome::new("stub-game-escaper-abort-");
+    let mut strays = Strays(Vec::new());
+    let registry = TrackedRegistry::new();
+    let shutdown = Shutdown::new();
+    let (abort_id, leader, escaper) =
+        register_escaper_game(&home, &registry, "escaper-abort", &mut strays);
+    let mut bystander = spawn_bystander(&home);
+    strays.add(bystander.id());
+    assert!(probe::is_alive(leader) && probe::is_alive(escaper));
+
+    let started = Instant::now();
+    assert!(registry.abort_game(&shutdown, &abort_id).await);
+    let elapsed = started.elapsed();
+    wait_async("the leader and its escaped child to be gone", || {
+        !probe::is_alive(leader) && !probe::is_alive(escaper)
+    })
+    .await;
+    let bystander_alive = probe::is_alive(bystander.id());
+    let _ = bystander.kill();
+    let _ = bystander.wait();
+    eprintln!("escaper abort took {elapsed:?}");
+    assert!(
+        elapsed < Duration::from_secs(4),
+        "the abort outlasted its bound: {elapsed:?}"
+    );
+    assert!(bystander_alive, "a process that is no descendant was ended");
+}
+
 /// WR-07: a game that exits with 259 (`STILL_ACTIVE`, which is also a legal exit code) is over. On Windows
 /// the liveness read took 259 for "still running" and `wait_end` never ended; there the status must read
 /// 259 too. On unix the exit status is 259 truncated to 3 and the run settles regardless, so the arm only
