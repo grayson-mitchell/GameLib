@@ -888,11 +888,75 @@ mod unix {
         if probe::start_time(pid) != Some(stamp) {
             return KillOutcome::NotOurs;
         }
-        match i32::try_from(pid) {
-            Ok(pgid) => terminate_known_group(pgid, grace),
+        let Ok(pgid) = i32::try_from(pid) else {
             // A pid that does not fit an i32 cannot be a group this crate could signal.
-            Err(_) => KillOutcome::NotOurs,
+            return KillOutcome::NotOurs;
+        };
+        // A launcher can start the game through a framework (an `NSTask`) that puts it in another group, where the group
+        // signal never reaches it. The parent chain still names it, so what descends from the leader outside its group is
+        // recorded, each with its start stamp, before the group is signalled, and ended after it (98.5-19).
+        let escapers = escapers_of(pid, pgid);
+        let outcome = terminate_known_group(pgid, grace);
+        let ended = end_escapers(&escapers, ESCAPER_GRACE);
+        if escapers.is_empty() {
+            return outcome;
         }
+        diag(&format!(
+            "game tree {pid}: {} descendant(s) outside its group, {ended} ended",
+            escapers.len()
+        ));
+        if ended > 0 && outcome == KillOutcome::Gone {
+            KillOutcome::Killed
+        } else {
+            outcome
+        }
+    }
+
+    /// How long an escaper gets after its polite request before it is force-ended.
+    const ESCAPER_GRACE: Duration = Duration::from_secs(1);
+
+    /// The descendants of `leader` that sit outside its process group `pgid`, each with the start stamp read now. Never
+    /// pid 1 or below, this process, or a process in this process's own group; a descendant whose stamp cannot be read is
+    /// left out (nothing could prove it later).
+    fn escapers_of(leader: u32, pgid: i32) -> Vec<super::StampedPid> {
+        let own_group = probe::pgid_of(std::process::id());
+        probe::descendants(leader)
+            .into_iter()
+            .filter(|&descendant| descendant > 1 && descendant != std::process::id())
+            .filter_map(|descendant| {
+                let group = probe::pgid_of(descendant)?;
+                if i64::from(group) == i64::from(pgid) || Some(group) == own_group {
+                    return None;
+                }
+                let stamp = probe::start_time(descendant)?;
+                Some(super::StampedPid {
+                    pid: descendant,
+                    stamp,
+                })
+            })
+            .collect()
+    }
+
+    /// Ends the recorded `escapers` that are still alive, each proven by pid and start stamp again before every signal
+    /// (`terminate_stamped_pids`, which refuses pid 1 and below). Answers how many were ended.
+    fn end_escapers(escapers: &[super::StampedPid], grace: Duration) -> usize {
+        let alive: Vec<super::StampedPid> = escapers
+            .iter()
+            .copied()
+            .filter(|target| probe::is_alive(target.pid))
+            .collect();
+        if alive.is_empty() {
+            return 0;
+        }
+        super::terminate_stamped_pids(&alive, grace, &|| false)
+            .iter()
+            .filter(|(_, outcome)| {
+                matches!(
+                    outcome,
+                    super::StampedOutcome::Terminated | super::StampedOutcome::Killed
+                )
+            })
+            .count()
     }
 
     /// The member arm of `kill_adopted_tree`: `pid` is the recorded member `identify` proved. The
@@ -983,6 +1047,128 @@ mod unix {
             let leader = child.id() as i32;
             child.wait().expect("wait leader");
             (leader, member, reader.into_inner())
+        }
+
+        /// A command in the fake profile with a clean environment, its own group, and a piped stdout.
+        fn piped_sh(home: &FakeHome, script: &str) -> Command {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", script])
+                .env_clear()
+                .env("PATH", "/bin:/usr/bin")
+                .process_group(0)
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .stdout(Stdio::piped());
+            home.apply(&mut cmd);
+            cmd
+        }
+
+        /// A tree whose game left the leader's group: the leader is a job-control shell, so the `sleep` it
+        /// backgrounds has a group of its own (the `NSTask` shape). Returns the leader, the grandchild's pid and the
+        /// stdout reader that keeps the pipe open.
+        fn spawn_tree_with_an_escaper(
+            home: &FakeHome,
+        ) -> (
+            std::process::Child,
+            u32,
+            BufReader<std::process::ChildStdout>,
+        ) {
+            let mut child = piped_sh(home, "set -m; sleep 60 & echo $!; wait")
+                .spawn()
+                .expect("spawn /bin/sh");
+            let mut reader = BufReader::new(child.stdout.take().expect("piped stdout"));
+            let mut line = String::new();
+            reader
+                .read_line(&mut line)
+                .expect("read the grandchild pid");
+            let grandchild: u32 = line.trim().parse().expect("grandchild pid");
+            (child, grandchild, reader)
+        }
+
+        fn spawn_bystander(home: &FakeHome) -> std::process::Child {
+            let mut cmd = Command::new("/bin/sleep");
+            cmd.arg("60")
+                .env_clear()
+                .env("PATH", "/bin:/usr/bin")
+                .process_group(0)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            home.apply(&mut cmd);
+            cmd.spawn().expect("spawn sleep")
+        }
+
+        #[test]
+        fn kill_game_tree_follows_a_descendant_out_of_the_group_and_spares_a_bystander() {
+            let home = FakeHome::new("gamelib-proc-kill-");
+            let (mut leader, grandchild, _pipe) = spawn_tree_with_an_escaper(&home);
+            let mut bystander = spawn_bystander(&home);
+            let pid = leader.id();
+            assert_ne!(
+                probe::pgid_of(grandchild),
+                probe::pgid_of(pid),
+                "the premise: the grandchild sits outside the leader's group"
+            );
+            assert!(probe::is_alive(grandchild));
+            let stamp = probe::start_time(pid).expect("a stamp for the leader");
+            let outcome = kill_game_tree(pid, stamp, Duration::from_secs(2));
+            let _ = leader.wait();
+            assert_eq!(outcome, KillOutcome::Killed);
+            let mut gone = false;
+            for _ in 0..50 {
+                if !probe::is_alive(grandchild) {
+                    gone = true;
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let bystander_alive = probe::is_alive(bystander.id());
+            let _ = bystander.kill();
+            let _ = bystander.wait();
+            assert!(gone, "the grandchild outside the group is gone");
+            assert!(
+                bystander_alive,
+                "a process that is no descendant is left alone"
+            );
+        }
+
+        #[test]
+        fn a_tree_with_no_escaper_is_ended_as_before() {
+            let home = FakeHome::new("gamelib-proc-kill-");
+            // No job control: the backgrounded sleep stays in the leader's group.
+            let mut leader = piped_sh(&home, "sleep 60 & echo $!; wait")
+                .spawn()
+                .expect("spawn /bin/sh");
+            let mut reader = BufReader::new(leader.stdout.take().expect("piped stdout"));
+            let mut line = String::new();
+            reader.read_line(&mut line).expect("read the member pid");
+            let member: u32 = line.trim().parse().expect("member pid");
+            let pid = leader.id();
+            assert_eq!(probe::pgid_of(member), probe::pgid_of(pid));
+            assert!(escapers_of(pid, pid as i32).is_empty());
+            let stamp = probe::start_time(pid).expect("a stamp");
+            let outcome = kill_game_tree(pid, stamp, Duration::from_secs(2));
+            let _ = leader.wait();
+            assert_eq!(outcome, KillOutcome::Killed);
+            assert!(!probe::group_alive(pid));
+        }
+
+        #[test]
+        fn an_escaper_whose_stamp_no_longer_matches_is_never_signalled() {
+            let home = FakeHome::new("gamelib-proc-kill-");
+            let mut stranger = spawn_bystander(&home);
+            let pid = stranger.id();
+            let stamp = probe::start_time(pid).expect("a stamp");
+            // The recorded stamp is another process's: the pid was recycled between the snapshot and the end step.
+            let stale = super::super::StampedPid {
+                pid,
+                stamp: stamp.wrapping_add(1),
+            };
+            assert_eq!(end_escapers(&[stale], Duration::from_millis(200)), 0);
+            assert!(probe::is_alive(pid), "nothing was signalled");
+            let right = super::super::StampedPid { pid, stamp };
+            assert_eq!(end_escapers(&[right], Duration::from_secs(2)), 1);
+            let _ = stranger.wait();
         }
 
         #[test]

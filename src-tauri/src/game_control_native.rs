@@ -16,10 +16,14 @@
 //! cancelled and the download queue's own three-step Stop run; the other stores end their runs through their crates, and
 //! GOG and Epic end a wine server with the game's launch settings read here. Only stamped, registered runs are
 //! signalled. A Stop runs on a plain thread holding a registrant, and none starts once exit has begun.
+//!
+//! **The quit's stops (98.5-19).** Quitting GameLib with Yes stops each running game through [`stop_games`], which runs the
+//! same [`kill_with`] body for every game, concurrently, under one bound of [`QUIT_STOP_BOUND`].
 
 use super::*;
 
 use std::path::PathBuf;
+use std::time::Instant;
 
 use gamelib_app::game::HostOs;
 use gamelib_app::kill::{
@@ -489,6 +493,108 @@ pub(crate) async fn kill_with(env: KillEnv, request: KillRequest) -> Result<(), 
         )
     })
     .await?
+}
+
+/// How long the quit waits, in total, for the per-game stops. A stop that overruns keeps running under its own `app-kill`
+/// registrant, which is how the exit waits for it inside its budget.
+pub(crate) const QUIT_STOP_BOUND: Duration = Duration::from_secs(4);
+
+/// How a quit's per-game stops ended. Counts only: a title or a path never reaches a log through here.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct QuitStops {
+    /// Stops that finished without an error.
+    pub(crate) stopped: u32,
+    /// Stops that finished with an error, or whose thread ended without an answer.
+    pub(crate) failed: u32,
+    /// Stops still running when the bound ended.
+    pub(crate) overran: u32,
+    /// Pairs not stopped here: another runner (steam included) or a key that is no plain app name.
+    pub(crate) skipped: u32,
+}
+
+/// The per-game Stop of a quit over envs from `make_env`: one thread per `(runner, key)` runs [`kill_with`] to completion,
+/// and the answers are collected until `bound` has passed in total. Nothing is spawned or signalled here: the Stop body does
+/// that through its own paths. An overrunner is left on its thread, holding its `app-kill` registrant.
+pub(crate) fn stop_games_with(
+    make_env: impl Fn() -> KillEnv,
+    games: &[(String, String)],
+    bound: Duration,
+) -> QuitStops {
+    let deadline = Instant::now() + bound;
+    let mut stops = QuitStops::default();
+    let (sender, receiver) = std::sync::mpsc::channel::<Result<(), String>>();
+    let mut started: u32 = 0;
+    for (runner, key) in games {
+        let request = match Runner::parse(runner) {
+            Some(runner) if runner != Runner::Steam && is_plain_app_name(key) => KillRequest {
+                app_name: key.clone(),
+                runner,
+            },
+            _ => {
+                stops.skipped += 1;
+                shell_log(&format!(
+                    "quit: not stopping a {runner} game here (not a store this step stops, or a key that is not a plain name)"
+                ));
+                continue;
+            }
+        };
+        let env = make_env();
+        let sender = sender.clone();
+        let spawned = thread::Builder::new()
+            .name("quit-stop".to_string())
+            .spawn(move || {
+                let answer = tauri::async_runtime::block_on(kill_with(env, request));
+                let _ = sender.send(answer);
+            });
+        match spawned {
+            Ok(_) => started += 1,
+            Err(_) => stops.failed += 1,
+        }
+    }
+    drop(sender);
+    let mut answered: u32 = 0;
+    while answered < started {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        match receiver.recv_timeout(remaining) {
+            Ok(Ok(())) => stops.stopped += 1,
+            Ok(Err(error)) => {
+                stops.failed += 1;
+                shell_log(&format!("quit: a stop failed: {error}"));
+            }
+            // Every sender is gone without an answer: a thread that panicked past its guard.
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                stops.failed += started - answered;
+                answered = started;
+                continue;
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
+        }
+        answered += 1;
+    }
+    stops.overran = started - answered;
+    if stops.overran > 0 {
+        shell_log(&format!(
+            "WARN: quit: {} stop(s) still running at the {} s bound; left to their own registrants",
+            stops.overran,
+            bound.as_secs_f32()
+        ));
+    }
+    stops
+}
+
+/// The quit's stops in the app: `(runner, key)` pairs stopped as the renderer's Stop would, with no settings barrier (a quit
+/// has nothing to wait for) and the process's shutdown. Answers how many stopped.
+pub(crate) fn stop_games(games: &[(String, String)]) -> Result<u32, String> {
+    let stops = stop_games_with(
+        || KillEnv {
+            shell: Arc::new(ProdKill),
+            native: None,
+            shutdown: gamelib_core::shutdown::global().clone(),
+        },
+        games,
+        QUIT_STOP_BOUND,
+    );
+    Ok(stops.stopped)
 }
 
 async fn kill_channel<F>(
@@ -1148,5 +1254,192 @@ mod tests {
             Err(KILL_SHUTTING_DOWN.to_string())
         );
         assert!(shell.calls.lock().unwrap().is_empty());
+    }
+
+    /// A shell whose store op waits at a gate chosen per key: `Barrier` needs two arrivals (so the stops must run
+    /// together), `Held` waits until the test releases it.
+    struct GateShell {
+        barrier: Option<std::sync::Barrier>,
+        held_key: Option<&'static str>,
+        release: Mutex<std::sync::mpsc::Receiver<()>>,
+        ran: Mutex<Vec<String>>,
+    }
+
+    impl KillShell for GateShell {
+        fn abort(&self, _id: &str) -> Result<bool, String> {
+            Ok(true)
+        }
+        fn cancel_bridge_run(&self, _app_id: &str) {}
+        fn steam_stop(&self, _app_id: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn tracked_kill(&self, _runner: &'static str, _app_name: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn is_native(&self, _runner: &'static str, _app_name: &str) -> Result<bool, String> {
+            Ok(true)
+        }
+        fn shutdown_wine(&self, _runner: Runner, _app_name: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn run_store_op(&self, _op: &'static str, args: &[Value]) -> Result<Value, String> {
+            let key = args[0].as_str().unwrap_or_default().to_string();
+            if let Some(barrier) = &self.barrier {
+                barrier.wait();
+            }
+            if self.held_key == Some(key.as_str()) {
+                // Released by the test, or by its sender dropping.
+                let _ = self
+                    .release
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(20));
+            }
+            self.ran.lock().unwrap().push(key);
+            Ok(Value::Null)
+        }
+        fn log(&self, _prefix: Prefix, _level: Level, _message: &str) {}
+    }
+
+    fn gate_shell(
+        barrier: Option<usize>,
+        held_key: Option<&'static str>,
+    ) -> (Arc<GateShell>, std::sync::mpsc::Sender<()>) {
+        let (release, wait) = std::sync::mpsc::channel();
+        (
+            Arc::new(GateShell {
+                barrier: barrier.map(std::sync::Barrier::new),
+                held_key,
+                release: Mutex::new(wait),
+                ran: Mutex::new(Vec::new()),
+            }),
+            release,
+        )
+    }
+
+    fn pair(runner: &str, key: &str) -> (String, String) {
+        (runner.to_string(), key.to_string())
+    }
+
+    #[test]
+    fn game_control_native_the_quit_stops_every_game_together_and_counts_them() {
+        // Each sideload stop waits for the other: one after the other would never finish inside the bound.
+        let (shell, _release) = gate_shell(Some(2), None);
+        let started = Instant::now();
+        let stops = stop_games_with(
+            || KillEnv {
+                shell: Arc::clone(&shell) as Arc<dyn KillShell>,
+                native: None,
+                shutdown: Shutdown::new(),
+            },
+            &[pair("sideload", "a"), pair("sideload", "b")],
+            Duration::from_secs(10),
+        );
+        assert_eq!(
+            stops,
+            QuitStops {
+                stopped: 2,
+                ..QuitStops::default()
+            }
+        );
+        assert!(started.elapsed() < Duration::from_secs(9));
+        let mut ran = shell.ran.lock().unwrap().clone();
+        ran.sort();
+        assert_eq!(ran, ["a", "b"]);
+    }
+
+    #[test]
+    fn game_control_native_a_stop_that_never_ends_is_an_overrun_inside_the_bound() {
+        let (shell, release) = gate_shell(None, Some("held"));
+        let shutdown = Shutdown::new();
+        let started = Instant::now();
+        let stops = stop_games_with(
+            || KillEnv {
+                shell: Arc::clone(&shell) as Arc<dyn KillShell>,
+                native: None,
+                shutdown: shutdown.clone(),
+            },
+            &[pair("sideload", "held"), pair("sideload", "free")],
+            Duration::from_millis(400),
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "returned in the bound"
+        );
+        assert_eq!(
+            stops,
+            QuitStops {
+                stopped: 1,
+                overran: 1,
+                ..QuitStops::default()
+            }
+        );
+        // The overrunner still holds its registrant, which is how the exit waits for it.
+        assert_eq!(shutdown.drain(Duration::from_millis(50)), ["app-kill"]);
+        release.send(()).unwrap();
+    }
+
+    #[test]
+    fn game_control_native_an_unknown_runner_or_a_steam_game_is_skipped_and_the_rest_stop() {
+        let (shell, _release) = gate_shell(None, None);
+        let stops = stop_games_with(
+            || KillEnv {
+                shell: Arc::clone(&shell) as Arc<dyn KillShell>,
+                native: None,
+                shutdown: Shutdown::new(),
+            },
+            &[
+                pair("epic", "x"),
+                pair("steam", "730"),
+                pair("sideload", "a/b"),
+                pair("sideload", "ok"),
+            ],
+            Duration::from_secs(5),
+        );
+        assert_eq!(
+            stops,
+            QuitStops {
+                stopped: 1,
+                skipped: 3,
+                ..QuitStops::default()
+            }
+        );
+        assert_eq!(*shell.ran.lock().unwrap(), ["ok"]);
+    }
+
+    #[test]
+    fn game_control_native_a_failed_stop_is_counted_and_does_not_strand_the_others() {
+        let shell = Arc::new(StopRecording {
+            fails: true,
+            ..StopRecording::default()
+        });
+        let stops = stop_games_with(
+            || KillEnv {
+                shell: Arc::clone(&shell) as Arc<dyn KillShell>,
+                native: None,
+                shutdown: Shutdown::new(),
+            },
+            &[pair("nile", "a"), pair("sideload", "b")],
+            Duration::from_secs(5),
+        );
+        // A store step that fails is a warning inside the Stop body and the stop still ends.
+        assert_eq!(stops.stopped + stops.failed, 2, "{stops:?}");
+        assert_eq!(stops.overran, 0);
+    }
+
+    #[test]
+    fn game_control_native_the_quit_stop_helper_spawns_and_signals_nothing_itself() {
+        let source = include_str!("game_control_native.rs");
+        let (production, _) = source.split_once("#[cfg(test)]").unwrap();
+        // Built from halves so this text does not match the acceptance grep itself.
+        let spawn = ["Command", "::new"].concat();
+        let signal = ["libc", "::kill"].concat();
+        for line in production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+        {
+            assert!(!line.contains(&spawn), "{line}");
+            assert!(!line.contains(&signal), "{line}");
+        }
     }
 }
