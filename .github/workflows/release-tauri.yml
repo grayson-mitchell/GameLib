@@ -775,3 +775,27 @@ jobs:
         run: |
           set -euo pipefail
           xcrun notarytool history --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID"
+
+      # Phase 98.5 RET-04 / review WR-02: the plaintext dev secret vault is compiled only
+      # under `cfg(all(dev, debug_assertions))`. The in-crate test of that gate runs in a
+      # dev debug build, so it cannot show the exclusion from a release binary; a loosened
+      # gate would ship with every other check green. This step proves it on built bytes:
+      # `meta/releaseNeedles.cjs` fails (exit 1) if any needle is in the release shell, and
+      # also fails (exit 2) if the CONTROL, a debug build of the same shell, lacks any
+      # needle, so a wrong path or a renamed needle cannot pass. tauri-action creates a
+      # draft release, so this check gates what the maintainer publishes.
+      #
+      # What it does NOT prove: it checks the Linux shell binary only. The macOS and Windows
+      # binaries are covered by the local packaged check of 98.5-12 (the vault code is not
+      # platform-gated, so one leg carries the cfg proof). Linux only, which also keeps the
+      # control's debug build off the slower legs. Nothing may soften it: a needle in the
+      # release binary must fail the job. The step reads no secret and needs no env mapping.
+      # Pinned by meta/__tests__/releaseNeedlesWorkflow.test.ts.
+      - name: Prove the dev secret vault is not in the release binary
+        if: matrix.platform == 'ubuntu-22.04'
+        timeout-minutes: 45
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd src-tauri && cargo build --bin gamelib-shell)
+          node meta/releaseNeedles.cjs --release src-tauri/target/release/gamelib-shell --control src-tauri/target/debug/gamelib-shell
