@@ -7,10 +7,25 @@
 //!
 //! One record, one schema. Nothing in Phase 95 adds a second bridge record or verdict source.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::ports::BridgeStore;
+
+/// Serialises every read-modify-write of a `.bridge` record in this process. The writers read the record,
+/// edit a copy and replace the whole sub-record, so two overlapping writers on one app would lose the
+/// earlier write; the install flow, the launch route and the update follow-ups run on different worker
+/// threads. One process-wide lock (not per app: a record write is a few microseconds and the writers are
+/// rare) is taken from the read to the replace and never held across a send, a spawn or another writer.
+static BRIDGE_WRITE: Mutex<()> = Mutex::new(());
+
+/// Takes the `.bridge` write lock (see [`BRIDGE_WRITE`]); poison-tolerant, since a panicking writer leaves
+/// the stored record whole (the replace is the last step). Hold it only around a read-then-replace pair.
+pub fn lock_bridge_writes() -> MutexGuard<'static, ()> {
+    BRIDGE_WRITE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// The scanned arch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -314,6 +329,7 @@ pub fn set_launch_target(
         return Ok(false);
     }
 
+    let _write = lock_bridge_writes();
     let mut record = match store.bridge_record(app_id) {
         Some(Value::Object(record)) => record,
         _ => Map::new(),
@@ -373,6 +389,7 @@ fn write_bridge_record(
         log::warn!("bridgeVerdict: {writer} rejected a non-numeric appId");
         return Ok(false);
     }
+    let _write = lock_bridge_writes();
     let current = match store.bridge_record(app_id) {
         Some(Value::Object(record)) => Some(record),
         _ => None,
@@ -819,6 +836,43 @@ mod tests {
         assert_eq!(store.entry("71"), None);
         assert_eq!(store.entry("70"), Some(json!({})));
         assert_eq!(store.writes(), 0);
+    }
+
+    /// A store that pauses between a writer's read and its replace, so an unserialised read-modify-write
+    /// would lose one of two overlapping writes (IN-01).
+    struct SlowRead(Entries);
+
+    impl BridgeStore for SlowRead {
+        fn bridge_record(&self, app_id: &str) -> Option<Value> {
+            let record = self.0.bridge_record(app_id);
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            record
+        }
+        fn replace_bridge_record(
+            &self,
+            app_id: &str,
+            record: Option<Value>,
+        ) -> Result<bool, String> {
+            self.0.replace_bridge_record(app_id, record)
+        }
+    }
+
+    #[test]
+    fn overlapping_bridge_writers_on_one_app_keep_both_members() {
+        let store = SlowRead(Entries::with("70", json!({ "bridge": {} })));
+        std::thread::scope(|scope| {
+            scope.spawn(|| set_steam_api_prescreen(&store, "70", SteamApi::X64).unwrap());
+            scope.spawn(|| set_user_route(&store, "70", Some(UserRoute::Bridge)).unwrap());
+            scope.spawn(|| set_launch_target(&store, "70", &target(None)).unwrap());
+        });
+        let bridge = store.0.bridge_record("70").unwrap();
+        assert_eq!(bridge["steamApi"], json!("x64"), "{bridge}");
+        assert_eq!(bridge["userRoute"], json!("bridge"), "{bridge}");
+        assert_eq!(
+            bridge["launchTarget"]["executable"],
+            json!("a\\b.exe"),
+            "{bridge}"
+        );
     }
 
     /// Every typed writer, through one signature, so a refusal is held to all four at once.

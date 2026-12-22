@@ -786,6 +786,7 @@ pub fn clear_stale_bridge_verdict(ctx: &LaunchCtx, app_id: &str) -> bool {
     {
         return false;
     }
+    let _write = gamelib_steambridge::verdict::lock_bridge_writes();
     let Some(Value::Object(mut record)) = ctx.store.bridge_record(app_id) else {
         return false;
     };
@@ -1052,20 +1053,23 @@ fn prescreen(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> Result<(), Stri
         Ok(reply) => SteamApi::from_prescreen(&reply),
         Err(_) => SteamApi::Unknown,
     };
-    let mut record = match ctx.store.bridge_record(app_id) {
-        Some(Value::Object(record)) => record,
-        _ => Map::new(),
-    };
-    record.insert("steamApi".into(), json!(steam_api.as_str()));
-    match ctx
-        .store
-        .replace_bridge_record(app_id, Some(Value::Object(record)))
     {
-        Ok(true) => {}
-        Ok(false) => log::warn!(
-            "SteamGame: appId {app_id} has no metadata entry; the prescreen's steamApi was not recorded"
-        ),
-        Err(reason) => log::warn!("SteamGame: recording appId {app_id}'s prescreen failed: {reason}"),
+        let _write = gamelib_steambridge::verdict::lock_bridge_writes();
+        let mut record = match ctx.store.bridge_record(app_id) {
+            Some(Value::Object(record)) => record,
+            _ => Map::new(),
+        };
+        record.insert("steamApi".into(), json!(steam_api.as_str()));
+        match ctx
+            .store
+            .replace_bridge_record(app_id, Some(Value::Object(record)))
+        {
+            Ok(true) => {}
+            Ok(false) => log::warn!(
+                "SteamGame: appId {app_id} has no metadata entry; the prescreen's steamApi was not recorded"
+            ),
+            Err(reason) => log::warn!("SteamGame: recording appId {app_id}'s prescreen failed: {reason}"),
+        }
     }
     release();
     Ok(())
