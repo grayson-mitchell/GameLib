@@ -179,8 +179,9 @@ impl gamelib_launch::funnel::shell::FunnelShell for ShellFunnel {
     }
 
     fn wake_lock_start(&self, kind: &str) -> Option<u32> {
-        match wake_lock::wake_lock_start(kind) {
-            Ok(id) => Some(id),
+        // Shared: the renderer's `lock(true)` may already hold the display for this game (98.5-UAT #10).
+        match wake_lock::wake_lock_start_shared(kind) {
+            Ok(id) => id,
             Err(_) => {
                 shell_log("launch funnel: the display wake lock could not be taken");
                 None

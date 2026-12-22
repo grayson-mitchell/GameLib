@@ -21,7 +21,7 @@ use crate::native_router::{
 };
 use crate::steambridge_dispatch;
 use crate::wake_lock::{
-    wake_lock_start, wake_lock_stop, WAKE_LOCK_KIND_DISPLAY, WAKE_LOCK_KIND_SYSTEM,
+    wake_lock_start_shared, wake_lock_stop, WAKE_LOCK_KIND_DISPLAY, WAKE_LOCK_KIND_SYSTEM,
 };
 use gamelib_log::{Level, Prefix};
 use serde_json::{json, Value};
@@ -466,15 +466,17 @@ pub(crate) fn parse_unlock(args: &[Value]) -> Result<SendPayload, &'static str> 
 /// `prevent-display-sleep` lock, each only when none of its kind is held, so repeated calls never hold a second lock of a kind (T-98-12).
 fn lock_over<S>(held: &Mutex<HeldWakeLocks>, playing: bool, mut start: S) -> Result<(), String>
 where
-    S: FnMut(&'static str) -> Result<u32, String>,
+    S: FnMut(&'static str) -> Result<Option<u32>, String>,
 {
     let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
+    // A `None` answer means another owner (the launch funnel) already holds that kind, so this slot stays empty and
+    // a later call asks again.
     if playing {
         if held.display.is_none() {
-            held.display = Some(start(WAKE_LOCK_KIND_DISPLAY)?);
+            held.display = start(WAKE_LOCK_KIND_DISPLAY)?;
         }
     } else if held.power.is_none() {
-        held.power = Some(start(WAKE_LOCK_KIND_SYSTEM)?);
+        held.power = start(WAKE_LOCK_KIND_SYSTEM)?;
     }
     Ok(())
 }
@@ -503,7 +505,7 @@ where
 /// `lock` (send job, slice `app-shell`): the OS power assertion, over `wake_lock_start`. The exit path's `wake_lock_release_all` still
 /// releases whatever is held.
 pub(crate) fn run_lock(playing: bool) -> Result<(), String> {
-    lock_over(&HELD_WAKE_LOCKS, playing, wake_lock_start)
+    lock_over(&HELD_WAKE_LOCKS, playing, wake_lock_start_shared)
 }
 
 /// `unlock` (send job, slice `app-shell`): releases both locks, over `wake_lock_stop`.
@@ -2133,10 +2135,10 @@ mod tests {
     /// A starter that hands out ids 1, 2, ... and records each kind it was asked for.
     fn starter<'a>(
         asked: &'a mut Vec<&'static str>,
-    ) -> impl FnMut(&'static str) -> Result<u32, String> + 'a {
+    ) -> impl FnMut(&'static str) -> Result<Option<u32>, String> + 'a {
         move |kind| {
             asked.push(kind);
-            Ok(asked.len() as u32)
+            Ok(Some(asked.len() as u32))
         }
     }
 
@@ -2187,6 +2189,29 @@ mod tests {
         );
         assert_eq!(WAKE_LOCK_KIND_SYSTEM, "prevent-app-suspension");
         assert_eq!(WAKE_LOCK_KIND_DISPLAY, "prevent-display-sleep");
+    }
+
+    #[test]
+    fn a_kind_another_owner_holds_leaves_the_slot_empty_and_is_asked_again() {
+        // The launch funnel already holds the display for this game: the starter answers `None`, so lock(true) takes
+        // no second assertion (98.5-UAT #10) and records nothing to release.
+        let held = held();
+        let mut asked = 0;
+        for _ in 0..2 {
+            let res = lock_over(&held, true, |_| {
+                asked += 1;
+                Ok(None)
+            });
+            assert_eq!(res, Ok(()));
+        }
+        assert_eq!(asked, 2);
+        assert_eq!(
+            *held.lock().unwrap(),
+            HeldWakeLocks {
+                power: None,
+                display: None
+            }
+        );
     }
 
     #[test]
@@ -2275,7 +2300,7 @@ mod tests {
                     lock_over(&held, *call == "lock(true)", |kind| {
                         next.set(next.get() + 1);
                         log.borrow_mut().push(format!("+{kind}#{}", next.get()));
-                        Ok(next.get())
+                        Ok(Some(next.get()))
                     })
                     .unwrap();
                 }

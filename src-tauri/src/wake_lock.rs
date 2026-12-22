@@ -105,7 +105,6 @@ impl WakeLockRegistry {
     }
 
     /// PURE: is at least one assertion of `kind` still live?
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub(crate) fn holds(&self, kind: WakeLockKind) -> bool {
         self.held.values().any(|held| *held == kind)
     }
@@ -202,10 +201,26 @@ fn wake_lock_sync_platform(_registry: &WakeLockRegistry) -> Result<(), String> {
 /// On any platform failure the id is NOT handed out and the bookkeeping entry is rolled back,
 /// so a failed acquire cannot leave a phantom id that a later `stop` would "release".
 pub(crate) fn wake_lock_start(kind_str: &str) -> Result<u32, String> {
+    // `only_if_free` is false, so the answer is always `Some`.
+    wake_lock_start_impl(kind_str, false)?.ok_or_else(|| "wake_lock_start:no-id".to_string())
+}
+
+/// Like [`wake_lock_start`], but a kind that ANY owner already holds is not taken a second time: the answer is `Ok(None)`
+/// and nothing was started. The launch funnel and the renderer's `lock` each take a display assertion for the same game,
+/// and each owner releases only its own id, so whichever starts second must not add an identical assertion (98.5-UAT #10).
+/// The check and the start share one registry lock, so the two cannot both pass it.
+pub(crate) fn wake_lock_start_shared(kind_str: &str) -> Result<Option<u32>, String> {
+    wake_lock_start_impl(kind_str, true)
+}
+
+fn wake_lock_start_impl(kind_str: &str, only_if_free: bool) -> Result<Option<u32>, String> {
     let kind = wake_lock_kind(kind_str)?;
     let mut registry = wake_locks()
         .lock()
         .map_err(|_| "wake_lock_start:registry-poisoned".to_string())?;
+    if only_if_free && registry.holds(kind) {
+        return Ok(None);
+    }
     let id = registry.allocate(kind);
 
     #[cfg(target_os = "macos")]
@@ -242,7 +257,7 @@ pub(crate) fn wake_lock_start(kind_str: &str) -> Result<u32, String> {
         return Err(e);
     }
 
-    Ok(id)
+    Ok(Some(id))
 }
 
 /// Release exactly the assertion `id` names. An unknown or already-released id is reported,
