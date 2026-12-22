@@ -1225,6 +1225,92 @@ mod tests {
         assert_eq!(asked.load(Ordering::SeqCst), 1);
     }
 
+    /// 98.5-39 (gap G-98.5-18): the page that hung in 98.5-RECHECK3-UAT #1, end to end through the dispatched
+    /// refresh over the recorded three page library. One page whose post never answers once: the refresh
+    /// still finishes with the full list and no failure. One whose post never answers twice: the answer
+    /// is `failed`, the class is `network` (the banner), and nothing partial is committed. The waits are
+    /// real here (the dispatch runs on the shell's runtime), so both runs go side by side.
+    #[test]
+    fn a_hung_library_page_is_retried_and_a_page_that_hangs_twice_fails_as_a_network_error() {
+        let case = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/gamelib-humble/tests/fixtures/recorded/library/sync-fresh-three-pages");
+        let run = |hangs: usize| {
+            let (replay, action) = split_recorded(&case).expect("the recording loads");
+            let action = action.with_library_part_zero(&library_part_zero());
+            action.script_hang(2, hangs);
+            let (replay, action) = (Arc::new(replay), Arc::new(action));
+            let home = FakeHome::new("humble-dispatch-hang-");
+            let log = Arc::new(RecordingLog::default());
+            let mut ctx = build_ctx(
+                Arc::new(StoreHost::new()),
+                home.root(),
+                Platform::Linux,
+                Arc::new(RecordingEmitter::default()),
+                log.clone(),
+                Shutdown::new(),
+            );
+            ctx.http = replay.clone();
+            let ctx = Arc::new(
+                ctx.with_action(action.clone())
+                    .with_secrets(Arc::new(CookieSource)),
+            );
+            let answer = tauri::async_runtime::block_on(humble_channel(
+                Some(Arc::clone(&ctx)),
+                "humbleSync",
+                vec![],
+            ));
+            let keys = tauri::async_runtime::block_on(humble_channel(
+                Some(Arc::clone(&ctx)),
+                "humbleGetKeys",
+                vec![],
+            ))
+            .expect("the keys read");
+            let state = tauri::async_runtime::block_on(humble_channel(
+                Some(ctx),
+                "humbleGetSyncState",
+                vec![],
+            ))
+            .expect("the state read");
+            (answer, keys, state, action, log, home)
+        };
+        let (once, twice) = std::thread::scope(|scope| {
+            let once = scope.spawn(|| run(1));
+            let twice = scope.spawn(|| run(2));
+            (
+                once.join().expect("run once"),
+                twice.join().expect("run twice"),
+            )
+        });
+
+        let (answer, keys, _state, action, log, _home) = once;
+        assert_eq!(answer, Ok(json!({ "status": "ok" })));
+        assert!(
+            keys.as_array().is_some_and(|rows| !rows.is_empty()),
+            "{keys}"
+        );
+        action
+            .finish()
+            .expect("every recorded post was served once the hung one was repeated");
+        assert_eq!(
+            action.opens(),
+            2,
+            "a fresh page was opened for the hung one"
+        );
+        let lines = log.0.lock().unwrap().clone();
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("asking again in a fresh page")),
+            "{lines:?}"
+        );
+
+        let (answer, keys, state, action, _log, _home) = twice;
+        assert_eq!(answer, Ok(json!({ "status": "failed" })));
+        assert_eq!(state["syncError"], json!("network"), "{state}");
+        assert_eq!(keys, json!([]), "no partial library was committed");
+        assert_eq!(action.opens(), action.closes(), "opens equal closes");
+    }
+
     #[test]
     fn the_machine_name_and_key_channels_run_their_ops_over_a_fake_home() {
         let home = FakeHome::new("humble-dispatch-ops-");
