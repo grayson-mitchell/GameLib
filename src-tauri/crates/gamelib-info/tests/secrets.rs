@@ -972,6 +972,7 @@ async fn overlapping_async_sets_leave_the_cache_holding_what_the_keychain_holds(
 // `itad.getKeyStatus`). Each used to read its secret out of the Keychain, which cost the user the
 // login password. These pin that, with a marker, they read nothing.
 
+use gamelib_info::itad::{key_status, KeyStatusArgs};
 use gamelib_info::secrets::KeyPresence;
 use gamelib_info::steamgrid::{has_api_key, set_api_key, HasKeyArgs, SetKeyArgs};
 
@@ -989,6 +990,10 @@ async fn sgdb_has(f: &Fixture) -> bool {
         .unwrap()
         .as_bool()
         .unwrap()
+}
+
+async fn itad_status(f: &Fixture) -> serde_json::Value {
+    key_status(&f.ctx, KeyStatusArgs::default()).await.unwrap()
 }
 
 #[tokio::test]
@@ -1106,6 +1111,86 @@ async fn secrets_presence_marker_file_holds_booleans_only() {
     for (name, value) in entries {
         assert!(value.is_boolean(), "{name} is not a boolean: {value}");
     }
+}
+
+#[tokio::test]
+async fn secrets_presence_itad_known_marker_answers_without_a_read_and_keeps_rejected() {
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::Itad, "k").unwrap();
+    KeyPresence::set(&f.ctx, Slot::Itad, true);
+    assert_eq!(
+        itad_status(&f).await,
+        serde_json::json!({"hasKey": true, "rejected": false})
+    );
+    f.ctx.itad_key.mark_rejected();
+    assert_eq!(
+        itad_status(&f).await,
+        serde_json::json!({"hasKey": true, "rejected": true})
+    );
+    assert_eq!(gets(&f), 0);
+}
+
+#[tokio::test]
+async fn secrets_presence_itad_unknown_marker_reads_once() {
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::Itad, "k").unwrap();
+    assert_eq!(itad_status(&f).await["hasKey"], true);
+    assert_eq!(gets(&f), 1);
+    assert_eq!(itad_status(&f).await["hasKey"], true);
+    assert_eq!(gets(&f), 1);
+}
+
+#[tokio::test]
+async fn secrets_presence_itad_set_records_and_clears_rejected() {
+    let f = Fixture::new();
+    f.ctx.itad_key.mark_rejected();
+    f.ctx
+        .itad_key
+        .set_async(&f.ctx, "t", "new-key")
+        .await
+        .unwrap();
+    assert_eq!(
+        itad_status(&f).await,
+        serde_json::json!({"hasKey": true, "rejected": false})
+    );
+    f.ctx.itad_key.set_async(&f.ctx, "t", "").await.unwrap();
+    assert_eq!(itad_status(&f).await["hasKey"], false);
+    assert_eq!(gets(&f), 0);
+}
+
+#[tokio::test]
+async fn secrets_presence_env_and_baked_keys_do_not_make_the_user_slot_present() {
+    let mut f = Fixture::new();
+    f.ctx.itad_env_key = Some("env-key".to_string());
+    f.ctx.itad_baked_key = Some("baked-key".to_string());
+    assert_eq!(itad_status(&f).await["hasKey"], false);
+    assert_eq!(KeyPresence::get(&f.ctx, Slot::Itad), Some(false));
+}
+
+#[tokio::test]
+async fn secrets_presence_the_advanced_screens_two_ops_read_nothing_once_known() {
+    // Both markers known: zero reads in total, however many times the screen is opened.
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::SteamGridDb, "a").unwrap();
+    f.probe.inner.set(Slot::Itad, "b").unwrap();
+    KeyPresence::set(&f.ctx, Slot::SteamGridDb, true);
+    KeyPresence::set(&f.ctx, Slot::Itad, true);
+    for _ in 0..2 {
+        assert!(sgdb_has(&f).await);
+        assert_eq!(itad_status(&f).await["hasKey"], true);
+    }
+    assert_eq!(gets(&f), 0);
+
+    // Both unknown: one read per slot on the first pass, none on the second.
+    let f = Fixture::new();
+    f.probe.inner.set(Slot::SteamGridDb, "a").unwrap();
+    f.probe.inner.set(Slot::Itad, "b").unwrap();
+    assert!(sgdb_has(&f).await);
+    assert_eq!(itad_status(&f).await["hasKey"], true);
+    assert_eq!(gets(&f), 2);
+    assert!(sgdb_has(&f).await);
+    assert_eq!(itad_status(&f).await["hasKey"], true);
+    assert_eq!(gets(&f), 2);
 }
 
 #[tokio::test]
