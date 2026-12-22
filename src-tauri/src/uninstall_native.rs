@@ -1,10 +1,12 @@
 //! The production Rust uninstall (98.2-10, ROADMAP 98.2 SC2): `gamelib_app::uninstall` over the shell's ports.
 //!
-//! One body, [`uninstall_with`], runs the whole uninstall for every runner: the settings barrier, then one plain thread
-//! holding a `Shutdown` registrant, which pushes the statuses, the notices and the notification itself. Every input a
-//! destructive step reads comes in through [`UninstallEnv`] (the app folder, the user home, the GamesConfig folder, the
-//! census, the settings context), and every call into the rest of the shell goes through [`UninstallShell`], so a test runs
-//! the whole thing over a temporary directory. [`uninstall_in_process`] builds the env from the running app.
+//! One body, [`uninstall_with`], runs the whole uninstall for every runner: the claim of the game in the shell's in-flight
+//! set (shared with the move; a game already taken answers `BUSY`), the settings barrier, then one plain thread holding
+//! the claim and a `Shutdown` registrant until the body returns, which pushes the statuses, the notices and the
+//! notification itself. Every input a destructive step reads comes in through [`UninstallEnv`] (the app folder, the user
+//! home, the GamesConfig folder, the census, the settings context), and every call into the rest of the shell goes
+//! through [`UninstallShell`], so a test runs the whole thing over a temporary directory. [`uninstall_in_process`] builds
+//! the env from the running app.
 //!
 //! What the guard is asked is composed here the way the TypeScript composed it:
 //!
@@ -40,6 +42,7 @@ use gamelib_safety::wire::{Item, Known, Outcome, RemoveReply, Reply};
 use gamelib_shortcuts::game::{ShortcutGame, ShortcutSettings};
 use serde_json::{json, Map, Value};
 
+use crate::game_in_flight::GamesInFlight;
 use crate::game_native::{parse_get_game_info, ProdReads, RunnerReads};
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::safety_dispatch::{
@@ -60,6 +63,10 @@ const BAD_APP_NAME: &str = "uninstall:bad-app-name";
 
 /// What an uninstall answers once exit has begun: nothing destructive starts then.
 const SHUTTING_DOWN: &str = "uninstall:shutting-down";
+
+/// What an uninstall answers while another move or uninstall of the same game runs. Nothing destructive starts, and the
+/// text names no path and no title.
+const BUSY: &str = "uninstall:busy";
 
 // ---------------------------------------------------------------------------------------------
 // The env
@@ -133,6 +140,8 @@ pub(crate) struct UninstallEnv {
     pub(crate) native: Option<Arc<NativeCtx>>,
     /// Where the registrant is held: `global()` in the app.
     pub(crate) shutdown: Shutdown,
+    /// The games with a move or uninstall running: `GamesInFlight::global()` in the app, shared with the move.
+    pub(crate) in_flight: GamesInFlight,
 }
 
 impl UninstallEnv {
@@ -152,6 +161,7 @@ impl UninstallEnv {
             engine,
             native,
             shutdown: gamelib_core::shutdown::global().clone(),
+            in_flight: GamesInFlight::global(),
         }
     }
 
@@ -550,8 +560,9 @@ impl UninstallPorts for ProdPorts<'_> {
 // The body
 // ---------------------------------------------------------------------------------------------
 
-/// One uninstall over `env`: the settings barrier, then the whole orchestration on a plain thread (the crate ops refuse
-/// a tokio runtime context) holding a registrant until it returns.
+/// One uninstall over `env`: the game is claimed in the shell's in-flight set, shared with the move (`BUSY` if a move or
+/// uninstall of it already runs), then the settings barrier, then the whole orchestration on a plain thread (the crate
+/// ops refuse a tokio runtime context) holding the claim and a registrant until it returns.
 pub(crate) async fn uninstall_with(
     env: UninstallEnv,
     request: UninstallRequest,
@@ -561,6 +572,10 @@ pub(crate) async fn uninstall_with(
     if request.app_name.is_empty() || !is_plain_app_name(&request.app_name) {
         return Err(BAD_APP_NAME.to_string());
     }
+    let Some(claim) = env.in_flight.claim(request.runner, &request.app_name) else {
+        shell_log("uninstall: refused, the game has a move or uninstall running");
+        return Err(BUSY.to_string());
+    };
     if let Some(native) = &env.native {
         settings_barrier(native).await?;
     }
@@ -569,7 +584,7 @@ pub(crate) async fn uninstall_with(
         return Err(SHUTTING_DOWN.to_string());
     }
     on_plain_thread("uninstall", move || {
-        let _held = registrant;
+        let _held = (registrant, claim);
         gamelib_app::uninstall::uninstall(
             &request,
             &ProdPorts {
@@ -770,7 +785,7 @@ impl UninstallShell for ProdShell {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::compat_native::LibraryLists;
     use crate::legendary_dispatch::tests::launch_over;
@@ -834,7 +849,12 @@ mod tests {
         bridge_reply: Mutex<Result<Value, String>>,
         shutdown: Shutdown,
         held_during_store_op: Mutex<Vec<&'static str>>,
+        /// Runs once, first thing in the next store op: a test's way to act while an uninstall is mid-flight.
+        mid_op: Mutex<Option<Hook>>,
     }
+
+    /// A one-shot action run inside a store op.
+    type Hook = Box<dyn FnOnce() + Send>;
 
     impl TestShell {
         fn record(&self, name: &str, value: Value) {
@@ -871,6 +891,10 @@ mod tests {
         }
 
         fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String> {
+            let hook = self.mid_op.lock().unwrap().take();
+            if let Some(hook) = hook {
+                hook();
+            }
             self.record(op, Value::Array(args.to_vec()));
             *self.held_during_store_op.lock().unwrap() = self.shutdown.drain(Duration::ZERO);
             if op == "sideload_uninstall" {
@@ -948,16 +972,17 @@ mod tests {
     }
 
     /// One temporary profile: the five stores of the safety fixtures, settings files and a recording shell.
-    struct Rig {
+    pub(crate) struct Rig {
         home: FakeHome,
         stores: Arc<Stores>,
         shell: Arc<TestShell>,
         frames: Arc<Frames>,
         hole: bool,
+        in_flight: GamesInFlight,
     }
 
     impl Rig {
-        fn new() -> Rig {
+        pub(crate) fn new() -> Rig {
             Rig::with(|_| "/games/gog/g1".to_string())
         }
 
@@ -996,6 +1021,7 @@ mod tests {
                 bridge_reply: Mutex::new(Ok(json!({ "outcome": "removed" }))),
                 shutdown: Shutdown::new(),
                 held_during_store_op: Mutex::new(Vec::new()),
+                mid_op: Mutex::new(None),
             });
             Rig {
                 home,
@@ -1003,6 +1029,7 @@ mod tests {
                 shell,
                 frames: Arc::default(),
                 hole: false,
+                in_flight: GamesInFlight::default(),
             }
         }
 
@@ -1010,7 +1037,7 @@ mod tests {
             self.home.root()
         }
 
-        fn env(&self) -> UninstallEnv {
+        pub(crate) fn env(&self) -> UninstallEnv {
             UninstallEnv {
                 app_folder: self.root().to_path_buf(),
                 user_home: self.root().join("home"),
@@ -1025,7 +1052,21 @@ mod tests {
                 shell: Arc::clone(&self.shell) as Arc<dyn UninstallShell>,
                 native: None,
                 shutdown: self.shell.shutdown.clone(),
+                in_flight: self.in_flight.clone(),
             }
+        }
+
+        /// [`Rig::env`] with a shutdown that has not begun: for a run after a store op drained the rig's own.
+        pub(crate) fn fresh_env(&self) -> UninstallEnv {
+            UninstallEnv {
+                shutdown: Shutdown::new(),
+                ..self.env()
+            }
+        }
+
+        /// `hook` runs on the plain thread of the next uninstall, first thing in its store op.
+        pub(crate) fn on_store_op(&self, hook: impl FnOnce() + Send + 'static) {
+            *self.shell.mid_op.lock().unwrap() = Some(Box::new(hook));
         }
 
         fn run(&self, runner: Runner, app_name: &str, prefix: bool, settings: bool) {
@@ -1076,7 +1117,7 @@ mod tests {
                 .collect()
         }
 
-        fn statuses(&self) -> Vec<String> {
+        pub(crate) fn statuses(&self) -> Vec<String> {
             self.pushed("gameStatusUpdate")
                 .iter()
                 .map(|p| p["status"].as_str().unwrap().to_string())
@@ -1342,6 +1383,86 @@ mod tests {
         );
         assert!(rig.shell.called("legendary_uninstall").is_empty());
         assert!(rig.statuses().is_empty());
+        assert!(!rig.in_flight.is_held(Runner::Legendary, "l1"));
+    }
+
+    fn request_of(runner: Runner, app_name: &str) -> UninstallRequest {
+        UninstallRequest {
+            app_name: app_name.to_string(),
+            runner,
+            should_remove_prefix: false,
+            should_remove_setting: false,
+        }
+    }
+
+    /// The `appName`'s status frames, in order.
+    fn statuses_of(rig: &Rig, app_name: &str) -> Vec<String> {
+        rig.pushed("gameStatusUpdate")
+            .iter()
+            .filter(|p| p["appName"] == app_name)
+            .map(|p| p["status"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn uninstall_native_a_second_uninstall_of_the_same_game_is_refused_while_the_first_runs() {
+        // What a lone `l1` uninstall pushes: the refused one must add nothing to it.
+        let lone = Rig::new();
+        lone.run(Runner::Legendary, "l1", false, false);
+        let lone_frames = statuses_of(&lone, "l1");
+
+        let rig = Rig::new();
+        let answers: Arc<Mutex<Vec<Result<(), String>>>> = Arc::default();
+        let same_env = rig.fresh_env();
+        let other_env = rig.fresh_env();
+        let seen = Arc::clone(&answers);
+        rig.on_store_op(move || {
+            let mut seen = seen.lock().unwrap();
+            seen.push(tauri::async_runtime::block_on(uninstall_with(
+                same_env,
+                request_of(Runner::Legendary, "l1"),
+            )));
+            seen.push(tauri::async_runtime::block_on(uninstall_with(
+                other_env,
+                request_of(Runner::Sideload, "s1"),
+            )));
+        });
+        rig.run(Runner::Legendary, "l1", false, false);
+
+        assert_eq!(
+            *answers.lock().unwrap(),
+            [Err(BUSY.to_string()), Ok(())],
+            "the second l1 uninstall is refused and the s1 uninstall runs"
+        );
+        assert_eq!(rig.shell.called("legendary_uninstall").len(), 1);
+        assert_eq!(rig.shell.called("sideload_uninstall").len(), 1);
+        assert_eq!(statuses_of(&rig, "l1"), lone_frames);
+        assert!(!rig.in_flight.is_held(Runner::Legendary, "l1"));
+        assert!(!rig.in_flight.is_held(Runner::Sideload, "s1"));
+
+        let third = tauri::async_runtime::block_on(uninstall_with(
+            rig.fresh_env(),
+            request_of(Runner::Legendary, "l1"),
+        ));
+        assert_eq!(third, Ok(()));
+    }
+
+    #[test]
+    fn uninstall_native_an_uninstall_that_unwinds_frees_the_game() {
+        let rig = Rig::new();
+        rig.on_store_op(|| panic!("the store op unwinds"));
+        let unwound = tauri::async_runtime::block_on(uninstall_with(
+            rig.fresh_env(),
+            request_of(Runner::Legendary, "l1"),
+        ));
+        assert_eq!(unwound, Err("uninstall: panic".to_string()));
+        assert!(!rig.in_flight.is_held(Runner::Legendary, "l1"));
+
+        let after = tauri::async_runtime::block_on(uninstall_with(
+            rig.fresh_env(),
+            request_of(Runner::Legendary, "l1"),
+        ));
+        assert_eq!(after, Ok(()));
     }
 
     #[test]

@@ -519,6 +519,9 @@ mod tests {
     use crate::legendary_dispatch::tests::launch_over;
     use crate::safety_dispatch::census_over;
     use crate::safety_dispatch::tests::{five_stores, Stores};
+    use crate::uninstall_native::tests::Rig as UninstallRig;
+    use crate::uninstall_native::uninstall_with;
+    use gamelib_app::uninstall::UninstallRequest;
     use gamelib_launch::runner::RunnerName;
     use gamelib_testutil::FakeHome;
     use std::fs;
@@ -1117,6 +1120,72 @@ mod tests {
         ));
         assert_eq!(third, Ok(()));
         assert_eq!(rig.shell.called("gog_move_install").len(), 2);
+    }
+
+    #[test]
+    fn move_native_a_move_and_an_uninstall_of_the_same_game_exclude_each_other() {
+        let destination = |rig: &Rig| rig.root().join("moved");
+
+        // An uninstall of a game that is moving is refused.
+        let moving = Rig::new();
+        let uninstalls = UninstallRig::new();
+        let mut env = uninstalls.fresh_env();
+        env.in_flight = moving.in_flight.clone();
+        let answer: Arc<Mutex<Option<Result<(), String>>>> = Arc::default();
+        let seen = Arc::clone(&answer);
+        moving.on_store_op(move || {
+            *seen.lock().unwrap() = Some(tauri::async_runtime::block_on(uninstall_with(
+                env,
+                UninstallRequest {
+                    app_name: "g1".to_string(),
+                    runner: Runner::Gog,
+                    should_remove_prefix: false,
+                    should_remove_setting: false,
+                },
+            )));
+        });
+        moving
+            .run(moving.request(Runner::Gog, "g1", &destination(&moving)))
+            .unwrap();
+        assert_eq!(
+            answer.lock().unwrap().take(),
+            Some(Err("uninstall:busy".to_string()))
+        );
+        assert!(uninstalls.statuses().is_empty());
+        assert!(!moving.in_flight.is_held(Runner::Gog, "g1"));
+
+        // A move of a game that is uninstalling is refused.
+        let moves = Rig::new();
+        let uninstalling = UninstallRig::new();
+        let mut env = uninstalling.env();
+        env.in_flight = moves.in_flight.clone();
+        let move_env = moves.fresh_env();
+        let move_request = moves.request(Runner::Legendary, "l1", &destination(&moves));
+        let answer: Arc<Mutex<Option<Result<(), String>>>> = Arc::default();
+        let seen = Arc::clone(&answer);
+        uninstalling.on_store_op(move || {
+            *seen.lock().unwrap() = Some(tauri::async_runtime::block_on(move_with(
+                move_env,
+                move_request,
+            )));
+        });
+        tauri::async_runtime::block_on(uninstall_with(
+            env,
+            UninstallRequest {
+                app_name: "l1".to_string(),
+                runner: Runner::Legendary,
+                should_remove_prefix: false,
+                should_remove_setting: false,
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            answer.lock().unwrap().take(),
+            Some(Err("moveInstall:busy".to_string()))
+        );
+        assert!(moves.shell.called("legendary_move_install").is_empty());
+        assert!(statuses_of(&moves, "l1").is_empty());
+        assert!(!moves.in_flight.is_held(Runner::Legendary, "l1"));
     }
 
     #[test]
