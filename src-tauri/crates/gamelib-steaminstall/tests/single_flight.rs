@@ -151,6 +151,8 @@ struct World {
     breadcrumb: AtomicBool,
     /// Every signed-in PICS read panics (WR-03: a panic inside a leased op).
     panic_pics: AtomicBool,
+    /// The anonymous target read panics (WR-01: a panic on the target-resolve thread).
+    panic_target: AtomicBool,
     /// `safety_check_removal` answers an overall `yes` with no items (IN-12).
     drop_items: AtomicBool,
 }
@@ -172,6 +174,7 @@ impl World {
             remove: Latch::default(),
             breadcrumb: AtomicBool::new(false),
             panic_pics: AtomicBool::new(false),
+            panic_target: AtomicBool::new(false),
             drop_items: AtomicBool::new(false),
         };
         let steamapps = world.steam_root().join("steamapps");
@@ -396,6 +399,9 @@ impl InstallCm for World {
         _timeout: Option<Duration>,
     ) -> Result<Value, String> {
         self.note("target");
+        if self.panic_target.load(Ordering::SeqCst) {
+            panic!("the target read panicked");
+        }
         self.target.pass();
         Ok(
             json!({ "ok": true, "result": { "apps": { (self.app.clone()): {
@@ -711,6 +717,29 @@ fn cancel_during_a_target_read_that_never_answers() {
     assert!(run_info(&world.app).is_none());
     // Let the abandoned read finish so its thread does not outlive the test.
     world.target.open();
+}
+
+/// 90.5 WR-01: a panic on the target-resolve thread reaches the install as a panic, at once. It used to
+/// leave the waiter blocked until a cancel, because the cancel listener kept a sender alive.
+#[test]
+fn a_panic_in_the_target_resolve_ends_the_install_without_a_cancel() {
+    let _serial = serial();
+    let world = World::new(9135, JobCancel::Honour);
+    let ctx = world.ctx();
+    world.panic_target.store(true, Ordering::SeqCst);
+    let run = world.spawn_install(&ctx);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !run.is_finished() {
+        assert!(
+            Instant::now() < deadline,
+            "the install is still waiting on a target resolve that panicked: {:?}",
+            world.log()
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(run.join().is_err(), "the panic surfaces from the install");
+    assert!(world.leases_released(), "{:?}", world.log());
+    assert!(run_info(&world.app).is_none());
 }
 
 #[test]

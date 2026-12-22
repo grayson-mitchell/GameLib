@@ -725,7 +725,7 @@ pub fn protocol_url(platform: &str, app_id: &str) -> Option<String> {
 /// (Steam is not brought forward), the other hosts hand the URL to the Rust opener. Answers whether the
 /// open started: the TS fired and forgot, but a helper that cannot spawn or exits non-zero launched
 /// nothing, so the launch must not report one (90.5-06 todo 21). A failure is logged, never with the URL.
-fn open_in_background(ctx: &LaunchCtx, url: &str) -> bool {
+pub(crate) fn open_in_background(ctx: &LaunchCtx, url: &str) -> bool {
     if ctx.platform == "darwin" {
         let out = ctx.spawner.spawn(SpawnRequest::helper_detached(
             OPEN_LABEL,

@@ -492,3 +492,54 @@ fn parse_keeps_state_flags_and_buildid() {
         assert_eq!(parsed.to_json(), stored);
     }
 }
+
+/// 90.5 WR-02: a malformed record is cleared only while it is still the value that was read. A valid
+/// record stored since is kept (`remove_if_unchanged`), and the matching value goes.
+#[test]
+fn a_stale_malformed_read_does_not_clear_a_record_stored_since() {
+    struct Mem(Mutex<Option<Value>>);
+    impl LaunchStore for Mem {
+        fn get(&self, _: LaunchStoreName, _: &str) -> Option<Value> {
+            self.0.lock().unwrap().clone()
+        }
+        fn set(&self, _: LaunchStoreName, _: &str, value: Value) -> Result<(), String> {
+            *self.0.lock().unwrap() = Some(value);
+            Ok(())
+        }
+        fn remove(&self, _: LaunchStoreName, _: &str) -> Result<bool, String> {
+            Ok(self.0.lock().unwrap().take().is_some())
+        }
+        fn keys(&self, _: LaunchStoreName) -> Vec<String> {
+            Vec::new()
+        }
+        fn global_settings(&self) -> Option<Value> {
+            None
+        }
+        fn game_settings(&self, _: &str) -> Option<Value> {
+            None
+        }
+        fn bridge_record(&self, _: &str) -> Option<Value> {
+            None
+        }
+        fn replace_bridge_record(&self, _: &str, _: Option<Value>) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn set_metadata_subkey(&self, _: &str, _: &str, _: Value) -> Result<bool, String> {
+            Ok(false)
+        }
+    }
+    let malformed = json!({ "steamPid": "x" });
+    let valid = json!({ "steamPid": 4242, "recordedAt": 5 });
+    let store = Mem(Mutex::new(Some(valid.clone())));
+    assert_eq!(
+        store.clear_pending_adoption_if_unchanged("900200", &malformed),
+        Ok(false)
+    );
+    assert_eq!(store.pending_adoption("900200"), Some(valid));
+    *store.0.lock().unwrap() = Some(malformed.clone());
+    assert_eq!(
+        store.clear_pending_adoption_if_unchanged("900200", &malformed),
+        Ok(true)
+    );
+    assert_eq!(store.pending_adoption("900200"), None);
+}

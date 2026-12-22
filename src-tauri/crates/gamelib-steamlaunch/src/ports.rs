@@ -440,6 +440,21 @@ pub trait LaunchStore: Send + Sync + 'static {
     fn set(&self, store: LaunchStoreName, key: &str, value: Value) -> Result<(), String>;
     /// Removes one record; `Ok(false)` when it was absent.
     fn remove(&self, store: LaunchStoreName, key: &str) -> Result<bool, String>;
+    /// Removes one record only when it still equals `expected` (90.5 WR-02: undo only what was read).
+    /// `Ok(true)` when it was removed, `Ok(false)` when it was absent or a writer changed it since.
+    /// The default compares and removes in two steps; the production store overrides it with one atomic
+    /// step under the store's lock.
+    fn remove_if_unchanged(
+        &self,
+        store: LaunchStoreName,
+        key: &str,
+        expected: &Value,
+    ) -> Result<bool, String> {
+        if self.get(store, key).as_ref() != Some(expected) {
+            return Ok(false);
+        }
+        self.remove(store, key)
+    }
     /// Every key the store holds (the boot pass over pending adoptions).
     fn keys(&self, store: LaunchStoreName) -> Vec<String>;
     /// The global settings (`config.json`'s `defaultSettings`), `None` when unreadable.
@@ -469,6 +484,15 @@ pub trait LaunchStore: Send + Sync + 'static {
     /// Records a pending Mac Steam adoption.
     fn record_pending_adoption(&self, app_id: &str, record: Value) -> Result<(), String> {
         self.set(LaunchStoreName::PendingAdoption, app_id, record)
+    }
+    /// Clears a pending Mac Steam adoption only while it is still `expected` (a malformed record read
+    /// earlier), so a valid record written since is never deleted.
+    fn clear_pending_adoption_if_unchanged(
+        &self,
+        app_id: &str,
+        expected: &Value,
+    ) -> Result<bool, String> {
+        self.remove_if_unchanged(LaunchStoreName::PendingAdoption, app_id, expected)
     }
     /// Clears a pending Mac Steam adoption.
     fn clear_pending_adoption(&self, app_id: &str) -> Result<bool, String> {

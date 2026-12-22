@@ -75,7 +75,7 @@ use gamelib_steaminstall::bridge_facts::{
 use gamelib_steaminstall::update::UpdateSettings;
 use gamelib_steamlib::owner::Owner;
 use gamelib_steamsvc::trigger::SteamAuthTrigger;
-use gamelib_store::host::{plain_segment, Store, StoreHost};
+use gamelib_store::host::{plain_segment, CasOutcome, Origin, Store, StoreHost};
 use gamelib_store::json::Json;
 use gamelib_store::table::row_for_key;
 use serde_json::Value;
@@ -733,6 +733,28 @@ impl LaunchStore for HostLaunchStore {
         doc.remove(&format!("__timestamp.{key}"))
             .map_err(|_| STORE_WRITE.to_string())?;
         Ok(had)
+    }
+
+    fn remove_if_unchanged(
+        &self,
+        store: LaunchStoreName,
+        key: &str,
+        expected: &Value,
+    ) -> Result<bool, String> {
+        if !record_key(key) {
+            return Err(BAD_KEY.to_string());
+        }
+        let doc = self.open(store).ok_or_else(|| STORE_WRITE.to_string())?;
+        let outcome = doc
+            .remove_if_unchanged(key, &Json::from(expected.clone()), Origin::Rust)
+            .map_err(|_| STORE_WRITE.to_string())?;
+        if !matches!(outcome, CasOutcome::Applied(_)) {
+            return Ok(false);
+        }
+        // The stamp goes in a second call, as in `remove`; a writer in the gap loses only its stamp.
+        doc.remove(&format!("__timestamp.{key}"))
+            .map_err(|_| STORE_WRITE.to_string())?;
+        Ok(true)
     }
 
     fn keys(&self, store: LaunchStoreName) -> Vec<String> {

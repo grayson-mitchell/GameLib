@@ -490,8 +490,17 @@ pub fn read_pending(ctx: &LaunchCtx, app_id: &str) -> Option<PendingRecord> {
     let stored = ctx.store.pending_adoption(app_id)?;
     let parsed = PendingRecord::parse(&stored);
     if parsed.is_none() {
-        log::info!("[Steam] cleared a malformed pending adoption record for {app_id}");
-        clear_record(ctx, app_id);
+        // Only the value that was read: a valid record stored since is not this one's to delete.
+        match ctx
+            .store
+            .clear_pending_adoption_if_unchanged(app_id, &stored)
+        {
+            Ok(true) => {
+                log::info!("[Steam] cleared a malformed pending adoption record for {app_id}")
+            }
+            Ok(false) => {}
+            Err(e) => log::warn!("[Steam] could not clear pending adoption for {app_id}: {e}"),
+        }
     }
     parsed
 }
@@ -774,26 +783,10 @@ fn steam_running(ctx: &LaunchCtx, host: &AdoptionHost) -> Result<bool, ProbeErro
     Ok(list_steam_client_pids(ctx, host).is_none_or(|pids| !pids.is_empty()))
 }
 
-/// A `steam:` URL opened in the background: `/usr/bin/open -g` on macOS (`openUrlDetached`,
-/// `openExternal(url, { activate: false })`), the Rust opener elsewhere. Failures are logged.
+/// A `steam:` URL opened in the background, through the one helper Play uses (90.5 IN-03): a detached
+/// `open -g` that exits non-zero launched nothing even with an empty `stderr`. A failure is logged there.
 fn open_in_background(ctx: &LaunchCtx, url: &str) {
-    if ctx.platform == "darwin" {
-        let out = ctx.spawner.spawn(SpawnRequest::helper_detached(
-            "steam-open",
-            vec![
-                "/usr/bin/open".to_string(),
-                "-g".to_string(),
-                url.to_string(),
-            ],
-        ));
-        if !out.stderr.is_empty() {
-            log::warn!("[Steam] detached open: could not spawn open");
-        }
-        return;
-    }
-    if let Err(e) = ctx.opener.open(url) {
-        log::warn!("[Steam] could not open a steam: URL: {e}");
-    }
+    let _ = crate::play::open_in_background(ctx, url);
 }
 
 // ---------------------------------------------------------------------------------------------

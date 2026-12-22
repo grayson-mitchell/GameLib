@@ -700,6 +700,9 @@ enum TargetWait {
 /// What the target-resolve waiter hears: the read's answer, or the run's cancel.
 enum TargetEvent {
     Reply(Result<InstallTarget, LocationError>),
+    /// The resolve thread panicked. Sent from the thread itself, because the waiter cannot see the
+    /// panic from the channel closing: the cancel listener holds a sender until the call returns.
+    Panicked,
     Cancelled,
 }
 
@@ -709,7 +712,11 @@ enum TargetEvent {
 /// does not wait out the PICS read: the install ends as an abort at once, and the abandoned thread
 /// finishes on the read's own bound and its send fails silently. That thread holds no shutdown
 /// registrant (the run's registrant, held by `install_with`, covers the run; nothing the abandoned read
-/// does is durable), so exit never waits for it. A thread that cannot start falls back to the inline
+/// does is durable), so exit never waits for it. The read needs no lease: `fetch_installdir` asks the
+/// anonymous client, and falls back only to a session that is already open (`acquire_open`, never a
+/// new logon), so an abandoned read cannot open a CM connection of its own after a cancel. A panic on
+/// the thread is caught there and sent as `TargetEvent::Panicked`: the waiter cannot see it from the
+/// channel closing, because the cancel listener holds a sender until this function returns. A thread that cannot start falls back to the inline
 /// resolve. The cancel listener is registered before `is_cancelled` is read, so a cancel is never lost
 /// between the two.
 fn resolve_target_or_cancel(
@@ -735,12 +742,18 @@ fn resolve_target_or_cancel(
         std::thread::Builder::new()
             .name(format!("steaminstall-target-{app_id}"))
             .spawn(move || {
-                let _ = tx.send(TargetEvent::Reply(resolve_steam_install_target(
-                    &ctx,
-                    &default_steam_path,
-                    &app_id,
-                    override_path.as_deref(),
-                )));
+                let resolved = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    resolve_steam_install_target(
+                        &ctx,
+                        &default_steam_path,
+                        &app_id,
+                        override_path.as_deref(),
+                    )
+                }));
+                let _ = tx.send(match resolved {
+                    Ok(resolved) => TargetEvent::Reply(resolved),
+                    Err(_) => TargetEvent::Panicked,
+                });
             })
     };
     if worker.is_err() {
@@ -758,11 +771,12 @@ fn resolve_target_or_cancel(
         Ok(TargetEvent::Reply(resolved)) => TargetWait::Resolved(resolved),
         Ok(TargetEvent::Cancelled) => match rx.try_recv() {
             Ok(TargetEvent::Reply(resolved)) => TargetWait::Resolved(resolved),
+            Ok(TargetEvent::Panicked) => panic!("the install target resolve panicked"),
             _ => TargetWait::Cancelled,
         },
         // The resolve panicked: surface it as the inline call would, so the op's panic guard and the
         // lease guard see it as before.
-        Err(_) => panic!("the install target resolve panicked"),
+        Ok(TargetEvent::Panicked) | Err(_) => panic!("the install target resolve panicked"),
     }
 }
 
