@@ -9,15 +9,15 @@ findings:
     title: "Raw-delete detector still fails open when it cannot parse a call"
   - id: IN-06
     severity: info
-    disposition: open
+    disposition: skipped
     title: "`safety_remove_tree` now has no bound at all, so a blocked delete hangs the caller forever"
   - id: IN-07
     severity: info
-    disposition: open
+    disposition: skipped
     title: "`fakeSafetyRustInvoke` delete confinement is lexical, and trust-root answers outrank the configured verdict"
   - id: IN-08
     severity: info
-    disposition: open
+    disposition: skipped
     title: "New `games.test.ts` cases copy a POSIX-only path literal and fail on a Windows host"
   - id: WR-11
     severity: warning
@@ -25,7 +25,7 @@ findings:
     title: "the \"import after the Jest environment has been torn down\" warning is not fixed; it comes from the last test, not the waits"
   - id: IN-09
     severity: info
-    disposition: open
+    disposition: skipped
     title: "slowed-download tracer test leaks a real timer on its failure path and does not prove the slow window elapsed"
   - id: WR-12
     severity: warning
@@ -37,19 +37,19 @@ findings:
     title: "the narrowed runTs shared-cache predicate can be bypassed by an ordinary spelling"
   - id: IN-10
     severity: info
-    disposition: open
+    disposition: skipped
     title: "relative, NUL-containing and `~`-prefixed references are now skipped silently, which turns a fail-closed row into a fail-open one"
   - id: IN-11
     severity: info
-    disposition: open
+    disposition: skipped
     title: "`refuseUnsafeCopy` docstring contradicts the WR-05 change, and the refusal reason is misleading"
   - id: IN-12
     severity: info
-    disposition: open
+    disposition: fixed
     title: "the WR-09 re-assertions are weaker than their comments, and one fails open on a missing item"
   - id: IN-13
     severity: info
-    disposition: open
+    disposition: skipped
     title: "new slowed-I/O tests leak a real timer on their failure path (same pattern as IN-09)"
   - id: CR-01
     severity: critical
@@ -111,7 +111,7 @@ findings:
     severity: info
     disposition: fixed
     title: "CI and supply-chain hygiene in touched files"
-open: 8
+open: 0
 total: 27
 recorded: 2026-11-21T06:39:30.595Z
 ---
@@ -121,17 +121,17 @@ recorded: 2026-11-21T06:39:30.595Z
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
 | WR-10 | warning | skipped | accepted: target deleted by 98.5-11 (6185bdc156) |
-| IN-06 | info | open | - |
-| IN-07 | info | open | - |
-| IN-08 | info | open | - |
+| IN-06 | info | skipped | accepted: target deleted by a later phase (sidecar deletion) |
+| IN-07 | info | skipped | accepted: target deleted by a later phase (sidecar deletion) |
+| IN-08 | info | skipped | accepted: target deleted by a later phase (sidecar deletion) |
 | WR-11 | warning | skipped | accepted: target deleted by 95.1-18 (a17fa30f56) |
-| IN-09 | info | open | - |
+| IN-09 | info | skipped | accepted: target deleted by a later phase (sidecar deletion) |
 | WR-12 | warning | fixed | 59958cb23a |
 | WR-13 | warning | fixed | 692736559 (gsd-fast, 2026-11-21) |
-| IN-10 | info | open | - |
-| IN-11 | info | open | - |
-| IN-12 | info | open | - |
-| IN-13 | info | open | - |
+| IN-10 | info | skipped | accepted: target deleted by a later phase (sidecar deletion) |
+| IN-11 | info | skipped | accepted: target deleted by a later phase (sidecar deletion) |
+| IN-12 | info | fixed | f03b536307 |
+| IN-13 | info | skipped | accepted: target deleted by a later phase (sidecar deletion) |
 | CR-01 | critical | fixed | 82-17-SUMMARY.md and 82-19-SUMMARY.md (not in the current review) |
 | WR-01 | warning | fixed | 82-17-SUMMARY.md and 82-19-SUMMARY.md (not in the current review) |
 | WR-02 | warning | fixed | quick 261121-o99 (261121-o99-SUMMARY.md) (not in the current review) |
