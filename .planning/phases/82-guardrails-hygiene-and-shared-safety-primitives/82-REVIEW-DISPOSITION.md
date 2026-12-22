@@ -5,7 +5,7 @@ titles: json
 findings:
   - id: WR-10
     severity: warning
-    disposition: open
+    disposition: skipped
     title: "Raw-delete detector still fails open when it cannot parse a call"
   - id: IN-06
     severity: info
@@ -21,7 +21,7 @@ findings:
     title: "New `games.test.ts` cases copy a POSIX-only path literal and fail on a Windows host"
   - id: WR-11
     severity: warning
-    disposition: open
+    disposition: skipped
     title: "the \"import after the Jest environment has been torn down\" warning is not fixed; it comes from the last test, not the waits"
   - id: IN-09
     severity: info
@@ -29,7 +29,7 @@ findings:
     title: "slowed-download tracer test leaks a real timer on its failure path and does not prove the slow window elapsed"
   - id: WR-12
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "the WR-06 sibling-directory rule refuses the most common sideload layouts and has no override"
   - id: WR-13
     severity: warning
@@ -111,7 +111,7 @@ findings:
     severity: info
     disposition: fixed
     title: "CI and supply-chain hygiene in touched files"
-open: 12
+open: 8
 total: 27
 recorded: 2026-11-21T06:39:30.595Z
 ---
@@ -120,13 +120,13 @@ recorded: 2026-11-21T06:39:30.595Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-10 | warning | open | - |
+| WR-10 | warning | skipped | accepted: target deleted by 98.5-11 (6185bdc156) |
 | IN-06 | info | open | - |
 | IN-07 | info | open | - |
 | IN-08 | info | open | - |
-| WR-11 | warning | open | - |
+| WR-11 | warning | skipped | accepted: target deleted by 95.1-18 (a17fa30f56) |
 | IN-09 | info | open | - |
-| WR-12 | warning | open | - |
+| WR-12 | warning | fixed | 59958cb23a |
 | WR-13 | warning | fixed | 692736559 (gsd-fast, 2026-11-21) |
 | IN-10 | info | open | - |
 | IN-11 | info | open | - |
