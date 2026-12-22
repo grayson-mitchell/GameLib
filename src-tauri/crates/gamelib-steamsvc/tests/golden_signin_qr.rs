@@ -42,6 +42,8 @@
 //! - quick 261203-chx: after a sign-out both session states are `waiting`; the TypeScript left the credential
 //!   state at `error` (`signed_out_credential_case`). `signin_qr--signout-before-token-write-lands` and
 //!   `signin_qr--signout-during-finalise` differ from the logout step on.
+//! - quick 261223-h05: the sign-out is done locally before the network logoff, so the same two cases expect the
+//!   tail of their logout step's order rewritten (`signed_out_credential_case`).
 //! - quick 261203-chx: a failed start whose reply names a flow cancels that flow, so `signin_qr--start-no-flow`
 //!   step 1 (a flow id and no challenge) gets one `steamcm_signin_cancel` after the start, the entry
 //!   `signin_qr--start-twice-cancels-previous` recorded for that flow id (`failed_start_case`).
@@ -119,12 +121,12 @@ const DELTAS: &[Delta] = &[
     },
     Delta {
         id: "signin_qr--signout-before-token-write-lands",
-        quicks: &["261203-chx"],
+        quicks: &["261203-chx", "261223-h05"],
         steps: &[1, 2, 3, 4],
     },
     Delta {
         id: "signin_qr--signout-during-finalise",
-        quicks: &["261203-chx"],
+        quicks: &["261203-chx", "261223-h05"],
         steps: &[1, 2, 3, 4],
     },
     Delta {

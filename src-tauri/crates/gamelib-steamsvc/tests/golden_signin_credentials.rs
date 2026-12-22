@@ -24,6 +24,8 @@
 //!   state at `error` (`signed_out_credential_case`, from the logout step on until a credential start). A
 //!   credential poll before any start answers `waiting`. `signin_credentials--poll-without-start` and
 //!   `signin_credentials--signout-before-userdata` differ from the logout step on.
+//! - quick 261223-h05: the sign-out is done locally before the network logoff, so the same two cases expect the
+//!   tail of their logout step's order rewritten (`signed_out_credential_case`).
 //! - quick 261203-chx: a failed start whose reply names a flow cancels that flow, so
 //!   `signin_credentials--start-error` step 2 (`flow-cred-a`, status `denied`) gets one `steamcm_signin_cancel`
 //!   after the start, the entry `signin_credentials--start-twice-cancels-previous` recorded for that flow id
@@ -52,7 +54,7 @@ const DELTAS: &[Delta] = &[
     },
     Delta {
         id: "signin_credentials--poll-without-start",
-        quicks: &["261203-chx"],
+        quicks: &["261203-chx", "261223-h05"],
         steps: &[1, 2],
     },
     Delta {
@@ -82,7 +84,7 @@ const DELTAS: &[Delta] = &[
     },
     Delta {
         id: "signin_credentials--signout-before-userdata",
-        quicks: &["261203-chx"],
+        quicks: &["261203-chx", "261223-h05"],
         steps: &[1, 2, 3, 4],
     },
 ];

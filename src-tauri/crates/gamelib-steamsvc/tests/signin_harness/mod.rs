@@ -722,11 +722,49 @@ pub fn approved_poll_case(case: &Case) -> Case {
     }
 }
 
+/// Quick 261223-h05 (90 WR-05): the Rust signs out locally before the network logoff. The recorded TypeScript
+/// awaited the CM logout and only then removed the token and the session keys, so a quit during the logout left
+/// the user signed in. In a `logout` step's recorded order the tail is asserted to be exactly the recorded one
+/// and replaced by the Rust one. Nothing before the tail moves.
+fn local_first_logout_order(step: &mut Value) {
+    const RECORDED: [&str; 6] = [
+        "steamcm_session_logout",
+        "keyring_delete",
+        "config.delete:isLoggedIn",
+        "config.delete:userData",
+        "config.delete:credentialsMissing",
+        "noteSignedOut",
+    ];
+    const LOCAL_FIRST: [&str; 6] = [
+        "config.delete:isLoggedIn",
+        "config.delete:userData",
+        "config.delete:credentialsMissing",
+        "keyring_delete",
+        "noteSignedOut",
+        "steamcm_session_logout",
+    ];
+    let order = step["result"]["order"]
+        .as_array_mut()
+        .expect("a logout step records an order");
+    let at = order
+        .len()
+        .checked_sub(RECORDED.len())
+        .expect("the recorded order holds the whole sign-out");
+    assert_eq!(
+        order[at..],
+        RECORDED.map(|entry| json!(entry)),
+        "the recorded tail of a logout step"
+    );
+    order.truncate(at);
+    order.extend(LOCAL_FIRST.map(|entry| json!(entry)));
+}
+
 /// Quick 261203-chx: after a sign-out both session states are `waiting`, and the TypeScript left the credential
 /// state at `error`. Derived from the recording and never by hand, in a sign-in family's case: from a `logout`
 /// step on, until a `startCredentialLogin` (which begins a new attempt), a recorded `cred` state
 /// `{"status":"error"}` becomes `{"status":"waiting"}`, and so does the reply of a `pollCredentialLogin` that
-/// answered that state. A QR start does not touch the credential state, so it does not end the rule.
+/// answered that state. A QR start does not touch the credential state, so it does not end the rule. Each
+/// `logout` step also gets [`local_first_logout_order`].
 pub fn signed_out_credential_case(case: &Case) -> Case {
     let error = json!({ "status": "error" });
     let waiting = json!({ "status": "waiting" });
@@ -736,7 +774,10 @@ pub fn signed_out_credential_case(case: &Case) -> Case {
     for step in steps.iter_mut() {
         let op = step["op"].as_str().unwrap_or_default().to_string();
         match op.as_str() {
-            "logout" => after_logout = true,
+            "logout" => {
+                after_logout = true;
+                local_first_logout_order(step);
+            }
             "startCredentialLogin" => after_logout = false,
             _ => {}
         }
@@ -768,7 +809,7 @@ pub fn signed_out_credential_case(case: &Case) -> Case {
 /// [`signed_out_credential_case`] for a `signout` case: the credential state a logout leaves is `waiting`, not
 /// `error`. In every logout step the recorded `after.signIn.cred` `{"status":"error"}` becomes
 /// `{"status":"waiting"}`, and so does the `before.signIn.cred` of a logout that follows another one (the state
-/// the first left).
+/// the first left). Each logout step also gets [`local_first_logout_order`].
 pub fn signed_out_case(case: &Case) -> Case {
     let error = json!({ "status": "error" });
     let waiting = json!({ "status": "waiting" });
@@ -779,6 +820,7 @@ pub fn signed_out_case(case: &Case) -> Case {
         if step["op"] != "logout" {
             continue;
         }
+        local_first_logout_order(step);
         if seen_logout && step["input"]["before"]["signIn"]["cred"] == error {
             step["input"]["before"]["signIn"]["cred"] = waiting.clone();
         }

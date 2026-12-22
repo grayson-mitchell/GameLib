@@ -925,11 +925,26 @@ impl SignIn {
             self.sink.token_notice(TokenNotice::NotSaved);
             return Err(FinalizeError::TokenNotSaved);
         }
+        // The commit, in one hold of the state lock that re-checks the slot: a sign-out deletes these keys straight
+        // after it takes the slot under this lock, so a commit on another thread either ran before it (and is
+        // deleted) or finds the slot gone. A check without the lock would let the deletes land first and be
+        // overwritten (90 WR-05).
+        let committed = {
+            let st = self.st();
+            let live = st.is_live(&slot);
+            if live {
+                self.config_set("isLoggedIn", Json::Bool(true));
+                self.config_delete("credentialsMissing");
+                self.policy.note_signed_in();
+                self.sink.changed(SignInChange::SignedIn);
+            }
+            live
+        };
+        if !committed {
+            self.take_back_token(sign_outs).await;
+            return Err(FinalizeError::Superseded);
+        }
         // Committed: only a sign-out undoes it from here, a newer attempt does not.
-        self.config_set("isLoggedIn", Json::Bool(true));
-        self.config_delete("credentialsMissing");
-        self.policy.note_signed_in();
-        self.sink.changed(SignInChange::SignedIn);
         let name = self.resolve_profile(&done, sign_outs).await;
         if self.sign_out_count() != sign_outs {
             return Err(FinalizeError::Superseded);
@@ -997,11 +1012,15 @@ impl SignIn {
             }
             self.policy.release(grant.lease_id).await;
         }
-        if self.sign_out_count() == sign_outs {
-            let mut user_data = Obj::new();
-            user_data.insert_js("username", Json::Str(persona.clone()));
-            user_data.insert_js("steamId", Json::Str(steam_id));
-            self.config_set("userData", Json::Obj(user_data));
+        {
+            // The count check and the write in one hold of the state lock, for the same reason as the commit.
+            let st = self.st();
+            if st.sign_out_count == sign_outs {
+                let mut user_data = Obj::new();
+                user_data.insert_js("username", Json::Str(persona.clone()));
+                user_data.insert_js("steamId", Json::Str(steam_id));
+                self.config_set("userData", Json::Obj(user_data));
+            }
         }
         persona
     }
@@ -1469,9 +1488,11 @@ impl SignIn {
 
     // -- sign-out -------------------------------------------------------------------------------
 
-    /// `SteamUser.logout` (its Rust half): the fence first, before any await, then the recorded order. The
-    /// anonymous close is issued, not awaited, so the trigger reset below it stays ahead of every await (a
-    /// Refresh racing a slow logout cannot consume a stale grant).
+    /// `SteamUser.logout` (its Rust half): the fence first, before any await, then the local sign-out, and the
+    /// network logoff last (90 WR-05). The anonymous close is issued, not awaited. There is no await between the
+    /// trigger reset and the token clear, so the first poll of this future has always deleted the three config
+    /// keys and issued the Keychain delete: a shutdown that cuts it later leaves nobody signed in. (The
+    /// TypeScript awaited the CM logout first; the replays expect this order as a documented delta.)
     pub async fn sign_out(self: &Arc<Self>) {
         // A logon already in flight must not open a session for the account being signed out; moves the epoch.
         self.policy.sign_out_fence();
@@ -1505,17 +1526,15 @@ impl SignIn {
             self.cancel_flow(slot.flow_id.clone());
         }
         self.trigger.reset();
-        if self.cm.session_logout().await.is_err() {
-            log::warn!("Steam: the Rust CM logout failed");
-        }
-        // The token through the cache (invalidated first), then the session keys. A refused delete does NOT undo
-        // the sign-out: keeping the account signed in because the Keychain refused would leave the user with no way
-        // out. The answer is kept and acted on once the sign-out is complete.
-        let cleared = self.token.clear().await;
+        // The session keys first, then the token: a cut during a slow Keychain call must not leave `isLoggedIn`
+        // behind. A refused Keychain delete does NOT undo the sign-out: keeping the account signed in because the
+        // Keychain refused would leave the user with no way out. The answer is kept and acted on below.
         self.config_delete("isLoggedIn");
         self.config_delete("userData");
         // A signed-out session has no credential to be missing.
         self.config_delete("credentialsMissing");
+        // Through the cache (invalidated first).
+        let cleared = self.token.clear().await;
         self.sink.changed(SignInChange::SignedOut);
         log::info!("Logging user out from Steam");
         if let Err(reason) = cleared {
@@ -1529,18 +1548,26 @@ impl SignIn {
             );
             self.sink.token_notice(TokenNotice::NotRemoved);
         }
+        // Best effort, and last: nothing local waits for the network.
+        if self.cm.session_logout().await.is_err() {
+            log::warn!("Steam: the Rust CM logout failed");
+        }
     }
 
     /// [`SignIn::sign_out`] as the `logoutSteam` send runs it (90-15, G-30-01: fire and forget): the work holds a
     /// `gamelib_core::shutdown::global()` registrant for exactly as long as it is in flight and stops on the shutdown
     /// token, so an exit neither waits on it past the drain budget nor loses a registrant. `true` when the sign-out
-    /// ran to its end, `false` when the shutdown cut it short.
+    /// ran to its end. `false` when the shutdown cut the network logoff (or a Keychain delete already issued, which
+    /// holds its own registrant and finishes), not the sign-out: the local half is done by the first poll, and the
+    /// select polls the sign-out first so that poll happens even when the token is already cancelled. A token
+    /// cancelled that early also means the Keychain delete is refused.
     pub async fn sign_out_until_shutdown(self: &Arc<Self>) -> bool {
         let _registrant = shutdown::global().register(REGISTRANT_SIGN_OUT);
         let token = shutdown::global().token();
         tokio::select! {
-            () = token.cancelled() => false,
+            biased;
             () = self.sign_out() => true,
+            () = token.cancelled() => false,
         }
     }
 }
