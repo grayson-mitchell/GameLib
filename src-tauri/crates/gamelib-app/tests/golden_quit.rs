@@ -205,8 +205,9 @@ struct Scripted<'a> {
     stops: RefCell<Vec<Vec<(String, String)>>>,
 }
 
-/// The games the replay must see stopped, by case: every other case stops none (98.5-19). Each is the distinct, `steam`-free
-/// list the run read afresh after its "Yes".
+/// The games the replay must see stopped, by case: every other case stops none (98.5-19). Each is the distinct list the run read
+/// afresh after its "Yes" (a Steam game GameLib follows is in it since 98.5-32; no recorded case answers Yes with one, so
+/// `quit.rs` holds that case as a plain test).
 const STOPS: [(&str, &[(&str, &str)]); 1] =
     [("games-one-titled-then-yes", &[("legendary", "Quail")])];
 

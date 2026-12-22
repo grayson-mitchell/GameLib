@@ -155,7 +155,7 @@
     {
       "name": "quit-stops-each-game-first",
       "decision": "98.5-UAT #46",
-      "reason": "The TypeScript quit called only the tracked kill, which ends each leader's process group and never runs the wine shutdown Stop runs for a Windows game, so a game in a bottle survived the quit. Before the tracked kill, after the queue's mark, the port reads the running list afresh (the box may have been open a while) and stops each game through the Stop path before the tracked kill, which stays as the sweeper. The stops themselves are held to the replay's STOPS table, not to the recorded effects.",
+      "reason": "The TypeScript quit called only the tracked kill, which ends each leader's process group and never runs the wine shutdown Stop runs for a Windows game, so a game in a bottle survived the quit. Before the tracked kill, after the queue's mark, the port reads the running list afresh (the box may have been open a while) and stops each game through the Stop path before the tracked kill, which stays as the sweeper. The stops themselves are held to the replay's STOPS table, not to the recorded effects. Delta quit-stops-steam-games-too (decision: D-02 and 98.5-UAT #46, 98.5-32): the list holds a Steam game GameLib launched and follows, and the stops include it (the launch path's stop_for_quit, never Steam itself), where the TypeScript's tracked kill never reached a game Steam started; the box names or counts it too. No recorded case answers Yes with a Steam game in its list (games-steam answers No), so that behaviour is held by plain tests in quit.rs (yes_stops_a_steam_game_beside_a_tracked_one_and_no_never_stops_either) and not by a case of its own.",
       "cases": "all",
       "ops": [
         {

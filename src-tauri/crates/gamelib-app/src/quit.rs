@@ -3,7 +3,8 @@
 //!
 //! [`run`] reads what quitting would end (a download, a bridge-hosted game, a running game), asks once if anything is busy, and
 //! on "quit and end" marks the download queue as quitting first, then stops each running game the way pressing Stop on it does
-//! (98.5-19: the tracked kill alone left a Windows game's wine processes running), then sweeps the tracked runs, then exits.
+//! (98.5-19: the tracked kill alone left a Windows game's wine processes running; 98.5-32: a Steam game GameLib launched is one
+//! of them, and the box names it), then sweeps the tracked runs, then exits.
 //! Every read fails
 //! closed (T-98.4-07): a failed or unreadable answer counts as busy, so a broken read can never skip the prompt and end a
 //! running game or download silently. The answer is a named [`QuitAnswer`], never a button index; a dismissal is `Stay`.
@@ -65,7 +66,9 @@ pub trait QuitPorts {
 
     /// Ends each `(runner, key)` game the way pressing Stop on it does (the store's tracked kill and, for a Windows game, its
     /// wine shutdown); answers how many were stopped. The runners are the library's: never `wine` (read as `sideload`) and
-    /// never `steam`.
+    /// never `steam-direct` (read as `steam`). A `steam` pair is a game GameLib launched through Steam and follows: its own
+    /// processes are asked to close and a survivor is force-ended after a short grace, Steam itself is never signalled, and a
+    /// download the quit would end is not touched.
     fn stop_games(&self, games: &[(String, String)]) -> Result<u32, String>;
 
     /// Ends every game tree and tracked helper; answers how many were ended. Runs after [`QuitPorts::stop_games`] as the
@@ -98,12 +101,14 @@ fn truthy(value: &Value) -> bool {
     }
 }
 
-/// A game-class wine command, the sideload launch, registers as `wine`; the list reads it as `sideload`.
+/// A game-class wine command, the sideload launch, registers as `wine`; the list reads it as `sideload`. A Mac-native Steam
+/// game started without Steam is tracked as `steam-direct`; the list reads it as `steam`, so it is counted once with the launch
+/// watch that follows the same app (98.5-32) and is titled like any Steam game.
 fn library_runner_name(runner: &str) -> &str {
-    if runner == "wine" {
-        "sideload"
-    } else {
-        runner
+    match runner {
+        "wine" => "sideload",
+        "steam-direct" => "steam",
+        other => other,
     }
 }
 
@@ -124,14 +129,11 @@ fn distinct_games(reply: &Value) -> Option<Vec<(String, String)>> {
     Some(games)
 }
 
-/// The games the quit stops one by one: the distinct pairs of a running-game reply without `steam`. A malformed reply
-/// stops nothing; the tracked kill that follows still ends what it tracks.
+/// The games the quit stops one by one: the distinct pairs of a running-game reply, a Steam game GameLib follows included
+/// (98.5-32; the bridge's own games are not in the list, the bridge exit drain ends them). A malformed reply stops nothing;
+/// the tracked kill that follows still ends what it tracks.
 fn stop_targets(reply: &Value) -> Vec<(String, String)> {
-    distinct_games(reply)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|(runner, _)| runner != "steam")
-        .collect()
+    distinct_games(reply).unwrap_or_default()
 }
 
 /// Which game sentence the dialog shows. Called only after the registry answered that a game runs. Any failure, malformed
@@ -251,8 +253,8 @@ pub fn run<P: QuitPorts + ?Sized>(ports: &P) -> Result<(), String> {
             ));
         }
         // Each running game ends the way Stop ends it, which for a Windows game includes its wine shutdown. The list is read
-        // afresh: the box may have been open for a while. Steam games are not stopped here (their bottle is ended by the
-        // bridge exit drain). A failed read or stop is logged and the quit goes on to the sweeper.
+        // afresh: the box may have been open for a while. A Steam game GameLib follows is in the list and is stopped with the
+        // rest; a bridged game is not in it (the bridge exit drain ends it). A failed read or stop is logged and the quit goes on to the sweeper.
         if game_answered && game_running {
             match ports.running_games() {
                 Ok(reply) => {
@@ -473,26 +475,75 @@ mod tests {
     }
 
     #[test]
-    fn the_targets_read_wine_as_sideload_collapse_and_leave_steam_out() {
+    fn the_targets_read_wine_as_sideload_steam_direct_as_steam_and_collapse() {
         let reply = json!([
             { "runner": "wine", "key": "s" },
             { "runner": "sideload", "key": "s" },
             { "runner": "steam", "key": "730" },
+            { "runner": "steam-direct", "key": "730" },
             { "runner": "gog", "key": "g" }
         ]);
         assert_eq!(
             stop_targets(&reply),
             vec![
                 ("sideload".to_string(), "s".to_string()),
+                ("steam".to_string(), "730".to_string()),
                 ("gog".to_string(), "g".to_string())
             ]
         );
         assert!(stop_targets(&json!([{ "runner": "gog" }])).is_empty());
         assert!(stop_targets(&json!({})).is_empty());
 
-        let fake = Fake::running(json!([{ "runner": "steam", "key": "730" }]));
+        let fake = Fake::running(json!([{ "runner": "gog" }]));
         run(&fake).unwrap();
         assert!(!fake.calls().iter().any(|call| call.starts_with("stop")));
+        assert!(fake.calls().contains(&"kill".to_string()));
+    }
+
+    #[test]
+    fn yes_stops_a_steam_game_beside_a_tracked_one_and_no_never_stops_either() {
+        // The re-check's pair (98.5-32): a game through Steam and a Legendary game, both in the list.
+        let list = json!([
+            { "runner": "legendary", "key": "Quail" },
+            { "runner": "steam", "key": "22000" }
+        ]);
+        let fake = Fake::running(list.clone());
+        run(&fake).unwrap();
+        assert_eq!(
+            fake.calls(),
+            [
+                "list",
+                "ask",
+                "mark",
+                "list",
+                "stop legendary:Quail,steam:22000",
+                "kill",
+                "exit"
+            ]
+        );
+        assert_eq!(
+            messages(&fake),
+            [
+                "Several games are running. Quitting GameLib closes them.",
+                "Quit anyway?"
+            ]
+        );
+        // After No (and a dismissal) the list is read once for the box and nothing is stopped.
+        let mut fake = Fake::running(list);
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert_eq!(fake.calls(), ["list", "ask"]);
+        // A Steam game alone is named, and Yes stops it.
+        let fake = Fake::running(json!([{ "runner": "steam", "key": "22000" }]));
+        run(&fake).unwrap();
+        assert_eq!(
+            messages(&fake),
+            [
+                "Racine is running. Quitting GameLib closes it.",
+                "Quit anyway?"
+            ]
+        );
+        assert!(fake.calls().contains(&"stop steam:22000".to_string()));
         assert!(
             fake.calls().contains(&"kill".to_string()),
             "the sweeper still runs"
@@ -559,6 +610,39 @@ mod tests {
     }
 
     #[test]
+    fn a_bridge_beside_a_followed_steam_game_says_several_and_never_stops_the_bridge() {
+        // 98.5-19 built this rule and no live run has exercised it: the bridge helper is a second game beside a Steam one.
+        let mut fake = Fake::running(json!([{ "runner": "steam", "key": "22000" }]));
+        fake.bridge = Ok(json!(true));
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert_eq!(
+            messages(&fake),
+            [
+                "Several games are running. Quitting GameLib closes them.",
+                "Quit anyway?"
+            ]
+        );
+        // On Yes the one stop list holds the followed game only: the bridge's games end with the bridge exit drain.
+        let mut fake = Fake::running(json!([{ "runner": "steam", "key": "22000" }]));
+        fake.bridge = Ok(json!(true));
+        run(&fake).unwrap();
+        assert!(fake.calls().contains(&"stop steam:22000".to_string()));
+    }
+
+    #[test]
+    fn a_bridged_game_running_alone_keeps_the_bridge_text_and_stops_nothing_here() {
+        // The bridged play starts no launch watch and is no tracked run: the list is empty, the registry says none.
+        let mut fake = Fake::running(json!([]));
+        fake.games = Ok(json!(false));
+        fake.bridge = Ok(json!(true));
+        run(&fake).unwrap();
+        assert!(!fake.calls().iter().any(|call| call.starts_with("stop")));
+        assert!(messages(&fake)[0].starts_with("A game is running through the Steam bridge"));
+        assert_eq!(messages(&fake).len(), 1);
+    }
+
+    #[test]
     fn the_other_bridge_cases_keep_today_s_messages() {
         // Bridge alone.
         let mut fake = Fake::running(json!([]));
@@ -593,6 +677,23 @@ mod tests {
         fake.answer = QuitAnswer::Stay;
         run(&fake).unwrap();
         assert!(messages(&fake)[0].starts_with("A download is in progress"));
+    }
+
+    #[test]
+    fn a_directly_launched_steam_game_and_its_watch_are_one_titled_game() {
+        let mut fake = Fake::running(json!([
+            { "runner": "steam-direct", "key": "22000" },
+            { "runner": "steam", "key": "22000" }
+        ]));
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert_eq!(
+            messages(&fake),
+            [
+                "Racine is running. Quitting GameLib closes it.",
+                "Quit anyway?"
+            ]
+        );
     }
 
     #[test]

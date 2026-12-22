@@ -646,7 +646,20 @@ fn drive(
     notices: &NoticeSeq,
     world: &World,
     app_id: &str,
+    quit: bool,
 ) -> Observed {
+    if quit {
+        // A quit runs the after-bridge part alone (98.5-32): no install cancel, no tracked kill, no bridge half.
+        let handle = host.watches.get(app_id);
+        let run = stop::stop_for_quit(ctx, host, app_id);
+        if handle.is_some_and(|h| h.is_cancelled()) {
+            world.terminal("watch-cancel", json!({ "appId": app_id }));
+        }
+        return Observed {
+            outcome: run.outcome.to_json(),
+            log: observed_log(&run),
+        };
+    }
     let stopped = Observed {
         outcome: Value::Null,
         log: Vec::new(),
@@ -682,6 +695,11 @@ fn replay(original: &GoldenCase) -> Vec<String> {
 
 /// Replays `case` exactly as given (a recording already at [`ORACLE_HOME`], or a case derived from one).
 fn replay_case(case: GoldenCase) -> Vec<String> {
+    replay_case_via(case, false)
+}
+
+/// [`replay_case`], the stop run as a quit runs it (`quit`: [`stop::stop_for_quit`]) or as the router does.
+fn replay_case_via(case: GoldenCase, quit: bool) -> Vec<String> {
     let home = FakeHome::new();
     let scripted = Scripted::new(&case, &home);
     let world = Arc::new(World::new(&case, scripted.clone()));
@@ -717,7 +735,7 @@ fn replay_case(case: GoldenCase) -> Vec<String> {
         scripted.begin(step);
         *locked(&world.now_ms) = BASE_MS;
         let app_id = step.input["appId"].as_str().unwrap_or_default();
-        let got = drive(&ctx, &host, &notices, &world, app_id);
+        let got = drive(&ctx, &host, &notices, &world, app_id, quit);
 
         let want_outcome = &step.result["outcome"];
         if &got.outcome != want_outcome {
@@ -994,5 +1012,55 @@ fn a_refused_terminate_process_fails_the_win32_stop() {
     ]);
     clear_done_frame(donor, step);
     let problems = replay_case(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The donor `stop--posix-survivors-killed-after-grace` as a quit runs it (98.5-32): two pids ignore SIGTERM, so the force
+/// step runs after the grace. A quit asks no install cancel and kills no tracked run, so the recorded delegated-install
+/// cancel and the `kill-tracked` hand-off are not owed, and it sends no `done` frame; the grace is [`stop::QUIT_GRACE`]
+/// (2 s, one stamp probe per 250 ms look and one at the start) where the recording's is 5 s.
+fn quit_survivors_case() -> GoldenCase {
+    let donor = "stop--posix-survivors-killed-after-grace";
+    let mut case = at_oracle_home(&stop_case(donor));
+    assert_eq!(case.steps.len(), 1, "{donor}: one step");
+    let step = &mut case.steps[0];
+    assert_eq!(step.at_ms, 5_000, "{donor}: the recorded grace");
+    assert_eq!(step.result["probes"], 21, "{donor}: one probe per look");
+    assert_eq!(step.rust.len(), 2, "{donor}: the cancel, then the folder");
+    assert_eq!(step.rust[0].channel, "steampoll_install_cancel_delegated");
+    step.rust.remove(0);
+    clear_done_frame(donor, step);
+    step.result["terminals"] = json!([]);
+    let looks = stop::QUIT_GRACE.as_millis() as u64 / stop::POLL.as_millis() as u64;
+    step.result["probes"] = json!(1 + looks);
+    step.at_ms = stop::QUIT_GRACE.as_millis() as u64;
+    case
+}
+
+/// A game that ignores the close request is force-ended once the quit's 2 s grace has passed, not the router's 5 s:
+/// the stop settles at 2000 ms on the scripted clock and signals the same pids, by stamp, and Steam (pid 311) never.
+#[test]
+fn a_quit_stop_force_ends_a_survivor_after_its_own_shorter_grace() {
+    let problems = replay_case_via(quit_survivors_case(), true);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The quit's grace is shorter than the router's and inside the quit's 4 s bound, with the scan and the force step
+/// still to run after it.
+#[test]
+fn the_quit_grace_fits_the_quit_bound() {
+    assert!(stop::QUIT_GRACE < stop::GRACE);
+    assert!(stop::QUIT_GRACE <= Duration::from_millis(2_000));
+}
+
+/// A quit cancels the game's launch watch (so it sends nothing while the window goes away) and sends no `done`.
+#[test]
+fn a_quit_stop_cancels_the_launch_watch_and_sends_no_done() {
+    let mut case = quit_survivors_case();
+    case.seed.bridge["cascade"] = json!({ "watch": { "shown": true } });
+    // The seeded watch is registered for the step; its cancel is the one hand-off the replay records.
+    case.steps[0].result["terminals"] =
+        json!([{ "name": "watch-cancel", "args": { "appId": "900400" } }]);
+    let problems = replay_case_via(case, true);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

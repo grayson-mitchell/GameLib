@@ -53,7 +53,7 @@
 //! follows it instead.) (261220-kcl: a win32 watch whose install folder does not resolve now decides as
 //! the claim lands, so it sends `[launching, done]` like posix; it used to send nothing.)
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
@@ -121,6 +121,27 @@ impl WatchHandle {
         Arc::new(WatchHandle::default())
     }
 
+    /// A handle for a run that is already shown playing, as a direct launch's follow starts ([`start_follow`]):
+    /// decided, `playing` sent, shown, its start window beginning at `now_ms`.
+    pub fn playing(now_ms: u64) -> Arc<WatchHandle> {
+        let handle = WatchHandle::new();
+        {
+            let mut st = handle.state();
+            st.origin_ms = now_ms;
+            st.decided = true;
+            st.playing_sent = true;
+        }
+        handle.mark_shown();
+        handle
+    }
+
+    /// Whether the run has shown the game running and is still following it: `playing` sent, no `done`, not
+    /// finished and not cancelled.
+    pub fn is_playing(&self) -> bool {
+        let st = self.state();
+        st.playing_sent && !st.done_sent && !st.finished && !self.is_cancelled()
+    }
+
     /// The watch's cancel token: the watch stops at its next look once this is cancelled.
     pub fn token(&self) -> &CancellationToken {
         &self.token
@@ -173,6 +194,9 @@ impl WatchHandle {
 #[derive(Default)]
 pub struct WatchRegistry {
     watches: Mutex<HashMap<String, Arc<WatchHandle>>>,
+    /// The games a posix watch handed to the RunningAppID poller (98.5-32): the watch ended because the poller reports
+    /// the game, which then runs with no watch. Each stays here while the poller still reports it.
+    handed_over: Mutex<BTreeSet<String>>,
 }
 
 impl WatchRegistry {
@@ -182,6 +206,7 @@ impl WatchRegistry {
 
     /// Registers `handle` as `app_id`'s watch, answering the one it replaced.
     pub fn insert(&self, app_id: &str, handle: Arc<WatchHandle>) -> Option<Arc<WatchHandle>> {
+        locked(&self.handed_over).remove(app_id);
         locked(&self.watches).insert(app_id.to_string(), handle)
     }
 
@@ -193,7 +218,49 @@ impl WatchRegistry {
             return Some(running.clone());
         }
         watches.insert(app_id.to_string(), handle);
+        // A new watch owns the game from here: it is no longer one handed to the poller.
+        locked(&self.handed_over).remove(app_id);
         None
+    }
+
+    /// Records that `app_id`'s watch ended because the RunningAppID poller reports the game (a posix watch hands a
+    /// running game over, see `Watch::run_posix`): the game still counts as followed while the poller reports it.
+    fn hand_over(&self, app_id: &str) {
+        locked(&self.handed_over).insert(app_id.to_string());
+    }
+
+    /// The games GameLib launched through Steam and still follows as playing, sorted (98.5-32): the ids whose
+    /// watch has sent `playing` and not `done`, has not finished and was not cancelled, and the ids a posix watch
+    /// handed to the RunningAppID poller while the poller still reports them. A Steam game the user started
+    /// outside GameLib has no watch and was never handed over, so it is never listed.
+    ///
+    /// `poller` reads the id the poller reports now (`steampoll_running_last_app_id`, see [`poller_app_id`]); it is
+    /// called only when a game is handed over, so a quit with no such game asks nothing. An id is dropped for good once
+    /// the poller reports another id or none; a read that fails keeps every handed-over id (fail closed, D-03).
+    /// Otherwise one look at the maps under their locks: no scan and no wait.
+    pub fn playing_app_ids(&self, poller: impl FnOnce() -> Result<String, String>) -> Vec<String> {
+        // The handles are cloned out first so the map's lock is not held while a run's state is locked.
+        let handles: Vec<(String, Arc<WatchHandle>)> = locked(&self.watches)
+            .iter()
+            .map(|(id, handle)| (id.clone(), handle.clone()))
+            .collect();
+        let mut ids: BTreeSet<String> = handles
+            .into_iter()
+            .filter(|(_, handle)| handle.is_playing())
+            .map(|(id, _)| id)
+            .collect();
+        let handed: Vec<String> = locked(&self.handed_over).iter().cloned().collect();
+        if !handed.is_empty() {
+            match poller() {
+                Ok(current) => {
+                    let mut set = locked(&self.handed_over);
+                    set.retain(|id| *id == current);
+                    ids.extend(set.iter().cloned());
+                }
+                Err(_) => ids.extend(handed),
+            }
+        }
+        ids.into_iter().collect()
     }
 
     /// `app_id`'s running watch.
@@ -225,6 +292,8 @@ pub struct WatchCancel {
 /// `cancelSteamLaunchWatch`: cancels `app_id`'s running watch, if any, and drops it from the registry.
 /// The watch sends nothing more; Stop owns the terminal frame.
 pub fn cancel_watch(registry: &WatchRegistry, app_id: &str) -> WatchCancel {
+    // A Stop ends the game, so it is no longer one handed to the poller either.
+    locked(&registry.handed_over).remove(app_id);
     let Some(handle) = locked(&registry.watches).remove(app_id) else {
         return WatchCancel {
             cancelled: false,
@@ -355,6 +424,12 @@ fn js_string(value: &Value) -> String {
         Value::String(s) => s.clone(),
         other => other.to_string(),
     }
+}
+
+/// The id the RunningAppID poller reports now, as JavaScript's `String(value)` prints it (`0`, `null` or empty when no game
+/// runs, which no appId equals). The read [`WatchRegistry::playing_app_ids`] takes as its `poller`.
+pub fn poller_app_id(ctx: &LaunchCtx) -> Result<String, String> {
+    ctx.poll.op(LAST_APP_ID, Value::Null).map(|v| js_string(&v))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -731,14 +806,7 @@ pub fn start_follow(
 ) -> WatchStart {
     let clock = ctx.clock.clone();
     let now = clock.now_ms();
-    let handle = WatchHandle::new();
-    {
-        let mut st = handle.state();
-        st.origin_ms = now;
-        st.decided = true;
-        st.playing_sent = true;
-    }
-    handle.mark_shown();
+    let handle = WatchHandle::playing(now);
     if let Some(running) = host.stop.watches.insert_new(app_id, handle.clone()) {
         log::info!("SteamGame.follow: a watch already runs for appId {app_id}; not following");
         return WatchStart {
@@ -1013,11 +1081,19 @@ impl Watch {
                 return;
             }
             if !running_at_play && self.poller_reports() {
-                let sent_any = {
+                let (sent_any, running) = {
                     let st = self.handle.state();
-                    st.launching_sent || st.playing_sent || st.done_sent
+                    (
+                        st.launching_sent || st.playing_sent || st.done_sent,
+                        (st.launching_sent || st.playing_sent) && !st.done_sent,
+                    )
                 };
                 if sent_any {
+                    if running && !self.stopped() {
+                        // The poller reports the game this watch followed: it keeps counting as followed while the
+                        // poller reports it (98.5-32).
+                        self.host.stop.watches.hand_over(app_id);
+                    }
                     return;
                 }
                 running_at_play = true;
@@ -1461,6 +1537,7 @@ impl Watch {
             } else if !self.win {
                 // posix holds no claim, so the poller's own `playing` may predate our `launching`.
                 log::info!("SteamGame.watch: appId {app_id}: the RunningAppID poller reports it running; ending Launching as Playing");
+                self.host.stop.watches.hand_over(app_id);
                 self.send("playing");
             }
         }
@@ -1526,6 +1603,94 @@ mod tests {
         assert!(!registry.remove_if("1", &handle));
     }
 
+    /// A poller read no test of a registry without a handed-over game may make.
+    fn no_poll() -> Result<String, String> {
+        panic!("the poller is asked only when a game is handed over")
+    }
+
+    #[test]
+    fn playing_app_ids_lists_only_runs_shown_playing_and_not_ended() {
+        let registry = WatchRegistry::new();
+        assert!(registry.playing_app_ids(no_poll).is_empty());
+        // Launching only: the game has not shown itself running yet.
+        let launching = WatchHandle::new();
+        launching.state().launching_sent = true;
+        registry.insert("1", launching);
+        assert!(registry.playing_app_ids(no_poll).is_empty());
+        registry.insert("30", WatchHandle::playing(0));
+        registry.insert("2", WatchHandle::playing(0));
+        // `done` sent, finished and cancelled runs do not count.
+        let done = WatchHandle::playing(0);
+        done.state().done_sent = true;
+        registry.insert("3", done);
+        let finished = WatchHandle::playing(0);
+        finished.state().finished = true;
+        registry.insert("4", finished);
+        let cancelled = WatchHandle::playing(0);
+        cancelled.token().cancel();
+        registry.insert("5", cancelled);
+        assert_eq!(registry.playing_app_ids(no_poll), ["2", "30"]);
+        // A Stop's cancel drops the run from the list at once.
+        cancel_watch(&registry, "2");
+        assert_eq!(registry.playing_app_ids(no_poll), ["30"]);
+    }
+
+    #[test]
+    fn a_handed_over_game_counts_while_the_poller_reports_it_and_never_after() {
+        let registry = WatchRegistry::new();
+        registry.hand_over("22000");
+        // The poller reports it: counted, and counted again at the next look.
+        for _ in 0..2 {
+            assert_eq!(
+                registry.playing_app_ids(|| Ok("22000".to_string())),
+                ["22000"]
+            );
+        }
+        // A failed poller read keeps it (fail closed).
+        assert_eq!(
+            registry.playing_app_ids(|| Err("poll:down".to_string())),
+            ["22000"]
+        );
+        // The poller reports another game: dropped, and not back when it reports this one again.
+        assert!(registry
+            .playing_app_ids(|| Ok("730".to_string()))
+            .is_empty());
+        assert!(registry
+            .playing_app_ids(|| Ok("22000".to_string()))
+            .is_empty());
+        // The poller reports none: dropped.
+        registry.hand_over("22000");
+        assert!(registry.playing_app_ids(|| Ok("0".to_string())).is_empty());
+        assert!(registry.playing_app_ids(no_poll).is_empty());
+    }
+
+    #[test]
+    fn a_game_the_user_started_themselves_never_counts_although_the_poller_reports_it() {
+        let registry = WatchRegistry::new();
+        // No watch, nothing handed over: the poller is not even asked.
+        assert!(registry.playing_app_ids(no_poll).is_empty());
+        // A different game was handed over: only that one counts.
+        registry.hand_over("22000");
+        assert!(registry
+            .playing_app_ids(|| Ok("730".to_string()))
+            .is_empty());
+    }
+
+    #[test]
+    fn a_new_watch_or_a_stop_ends_the_hand_over_and_a_playing_watch_is_listed_once() {
+        let registry = WatchRegistry::new();
+        registry.hand_over("1");
+        assert!(registry.insert_new("1", WatchHandle::new()).is_none());
+        assert!(registry.playing_app_ids(no_poll).is_empty());
+        registry.hand_over("2");
+        cancel_watch(&registry, "2");
+        assert!(registry.playing_app_ids(no_poll).is_empty());
+        // A game both playing under a watch and handed over is one id.
+        registry.insert("3", WatchHandle::playing(0));
+        registry.hand_over("3");
+        assert_eq!(registry.playing_app_ids(|| Ok("3".to_string())), ["3"]);
+    }
+
     #[test]
     fn remove_if_keeps_a_newer_watch() {
         let registry = WatchRegistry::new();
@@ -1579,6 +1744,8 @@ mod tests {
         pending_claim: bool,
         /// The pending ticket the last `hold` answered, so a test can land it late.
         held: Mutex<Option<ClaimTicket>>,
+        /// The appId the RunningAppID poller reports, when a test says so.
+        poller: Mutex<Option<String>>,
     }
 
     impl LaunchOwner for Fake {
@@ -1602,7 +1769,10 @@ mod tests {
         fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
             match op {
                 RUNNING_HOLD => Ok(json!(7)),
-                LAST_APP_ID | READ_RUNNING_APP_ID => Ok(json!(0)),
+                LAST_APP_ID => Ok(locked(&self.poller)
+                    .clone()
+                    .map_or_else(|| json!(0), Value::String)),
+                READ_RUNNING_APP_ID => Ok(json!(0)),
                 _ => Ok(Value::Null),
             }
         }
@@ -1985,5 +2155,36 @@ mod tests {
         ));
         cancel_watch(&host.stop.watches, "900300");
         wait_until("the watch to settle", || first.settled());
+    }
+
+    /// A posix watch that ends because the RunningAppID poller reports its game hands the game over: it counts as followed
+    /// while the poller reports it and stops counting once the poller reports none (98.5-32).
+    #[test]
+    fn a_posix_watch_that_ends_for_the_poller_leaves_its_game_counted() {
+        let fake = Arc::new(Fake::default());
+        let ctx = ctx(&fake, "linux");
+        let host = host(&fake);
+        let opts = WatchOptions {
+            poll: Duration::from_millis(20),
+            ..WatchOptions::default()
+        };
+        let started = start_watch(&ctx, &host, "900300", opts);
+        started.wait_decided();
+        assert_eq!(*locked(&fake.statuses), vec!["launching"]);
+        // The poller now reports the game: the watch ends at its next look.
+        *locked(&fake.poller) = Some("900300".to_string());
+        wait_until("the watch to end", || started.settled());
+        let poller = |ctx: &LaunchCtx| poller_app_id(ctx);
+        assert_eq!(
+            host.stop.watches.playing_app_ids(|| poller(&ctx)),
+            ["900300"]
+        );
+        // The game ends: the poller reports none and the game no longer counts.
+        *locked(&fake.poller) = None;
+        assert!(host
+            .stop
+            .watches
+            .playing_app_ids(|| poller(&ctx))
+            .is_empty());
     }
 }
