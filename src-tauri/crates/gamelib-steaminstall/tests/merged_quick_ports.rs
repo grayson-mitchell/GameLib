@@ -6,15 +6,18 @@
 //! - quick 261203-qaq: a bridge app whose bridge bottle holds it but whose ACF does not read is observed
 //!   with `candidate: null` (and never named in the PICS read) instead of being left out of the pass;
 //! - quick 261204-bjt: the launch update prompt's notice body places the game's title unescaped, because
-//!   a native message box or notification shows `&amp;` literally.
+//!   a native message box or notification shows `&amp;` literally;
+//! - quick 261223-g2n (89 IN-05): a detection pass the library owner refuses logs `pics=owner-failed`
+//!   and a warning with the refusal text, not the word of a failed PICS read.
 //!
 //! These are not goldens: the TS they would be recorded from no longer exists, so each case is written
 //! by hand from the quick task's own TS test. A small world stands in for every port; nothing reaches
 //! the network, a process or the real profile (the home is a fresh temp directory per test).
 
+use std::cell::RefCell;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Once};
 use std::time::Duration;
 
 use gamelib_core::clock::Clock;
@@ -48,6 +51,8 @@ struct World {
     poll: Mutex<Vec<(&'static str, Value)>>,
     /// What `steamlib_update_observe` answers.
     observe_reply: Value,
+    /// The owner op that answers `Err("<op>:no-owner")`; none by default.
+    refuse: Option<&'static str>,
     /// Every owner op, poll op and CM read, in order, with its argument.
     calls: Mutex<Vec<(String, Value)>>,
     /// Every frontend emit, as `(channel, payload)`.
@@ -60,9 +65,18 @@ impl World {
     }
 
     fn titled(poll: Vec<(&'static str, Value)>, title: &'static str) -> Arc<World> {
+        World::built(poll, title, None)
+    }
+
+    fn built(
+        poll: Vec<(&'static str, Value)>,
+        title: &'static str,
+        refuse: Option<&'static str>,
+    ) -> Arc<World> {
         Arc::new(World {
             home: tempfile::tempdir().expect("a temp home"),
             title,
+            refuse,
             poll: Mutex::new(poll),
             observe_reply: json!({
                 "rev": 1,
@@ -198,6 +212,9 @@ impl InstallCm for World {
 impl LibOwner for World {
     fn op(&self, op: &str, args: Value) -> Result<Value, String> {
         self.note(op, args);
+        if self.refuse == Some(op) {
+            return Err(format!("{op}:no-owner"));
+        }
         match op {
             "steamlib_update_observe" => Ok(self.observe_reply.clone()),
             "steamlib_update_needs_pics" => Ok(json!({ "needsPics": true })),
@@ -577,4 +594,121 @@ fn the_update_prompt_notice_places_the_title_unescaped() {
         body.starts_with("Rock & Roll <Deluxe> is updating."),
         "the title is placed as given, not HTML-escaped: {body}"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Quick 261223-g2n (89 IN-05): an owner refusal has its own outcome word
+// ---------------------------------------------------------------------------------------------
+
+thread_local! {
+    /// The log lines of this test's thread. `detect_updates` runs wholly on the calling thread, so the
+    /// parallel tests stay apart.
+    static LINES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+struct Capture;
+
+impl log::Log for Capture {
+    fn enabled(&self, _metadata: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record) {
+        LINES.with(|lines| {
+            lines
+                .borrow_mut()
+                .push(format!("{} {}", record.level(), record.args()));
+        });
+    }
+    fn flush(&self) {}
+}
+
+/// Runs one detection pass over a bridge app with a readable ACF, so the owner is asked, with
+/// `refuse` as the owner op that refuses. Answers the world, the states and the pass's log lines.
+fn detect_refusing(refuse: Option<&'static str>) -> (Arc<World>, Value, Vec<String>) {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        log::set_logger(&Capture).expect("install the capture logger");
+        log::set_max_level(log::LevelFilter::Trace);
+    });
+
+    let world = World::built(Vec::new(), "Oracle Game", refuse);
+    seed_bridge_bottle(&world);
+    let dir = bridge_steamapps_text(&world);
+    locked(&world.poll).push((
+        "steampoll_acf_read_update_from_dir",
+        json!({ "steamappsDir": dir, "buildid": "111", "stateFlags": 4 }),
+    ));
+    LINES.with(|lines| lines.borrow_mut().clear());
+    let states = detect_updates(
+        &world.ctx(),
+        &settings(&world),
+        &DetectArgs {
+            app_ids: None,
+            force: false,
+            timeout_ms: None,
+            prefetched_bridge_acf: None,
+        },
+    );
+    let lines = LINES.with(|lines| lines.take());
+    (world, states, lines)
+}
+
+/// The pass's one summary line.
+fn summary_of(lines: &[String]) -> &str {
+    let summaries: Vec<&String> = lines
+        .iter()
+        .filter(|l| l.starts_with("INFO Steam: update check apps="))
+        .collect();
+    assert_eq!(summaries.len(), 1, "one summary line: {lines:?}");
+    summaries[0]
+}
+
+fn warns_of_refusal(lines: &[String], op: &str) -> bool {
+    let refusal = format!("{op}:no-owner");
+    let app = format!("appId {APP}");
+    lines
+        .iter()
+        .any(|l| l.starts_with("WARN ") && l.contains(&refusal) && l.contains(&app))
+}
+
+#[test]
+fn a_refused_needs_pics_is_reported_as_the_owners_failure() {
+    let op = "steamlib_update_needs_pics";
+    let (world, states, lines) = detect_refusing(Some(op));
+
+    assert!(
+        summary_of(&lines).ends_with("pics=owner-failed"),
+        "{lines:?}"
+    );
+    assert!(warns_of_refusal(&lines, op), "{lines:?}");
+    assert_eq!(states, json!([]));
+    assert!(
+        world.calls_to("anon_product_info").is_empty(),
+        "no PICS read"
+    );
+    assert!(
+        world.calls_to("steamlib_update_observe").is_empty(),
+        "no observation"
+    );
+}
+
+#[test]
+fn a_refused_observation_is_reported_as_the_owners_failure() {
+    let op = "steamlib_update_observe";
+    let (_world, states, lines) = detect_refusing(Some(op));
+
+    assert!(
+        summary_of(&lines).ends_with("pics=owner-failed"),
+        "{lines:?}"
+    );
+    assert!(warns_of_refusal(&lines, op), "{lines:?}");
+    assert_eq!(states, json!([]));
+}
+
+#[test]
+fn a_failed_pics_read_is_still_reported_as_failed() {
+    let (world, _states, lines) = detect_refusing(None);
+
+    assert_eq!(world.calls_to("anon_product_info"), vec![json!([730])]);
+    assert!(summary_of(&lines).ends_with("pics=failed"), "{lines:?}");
 }
