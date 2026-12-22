@@ -2449,7 +2449,8 @@ describe('Phase 35 plan 07 main.rs OS deep-link registration (D-07/D-05)', () =>
   )
 
   test('T-35-25: the deep-link callback routes its candidate through deep_link_decision', () => {
-    expect(loadMainRsCode()).toContain('deep_link_decision(&candidate)')
+    // 98.5-24: the validation moved with the worker into `deep_link_intake::Intake::submit`, which every source shares.
+    expect(loadMainRsCode()).toContain('deep_link_decision(candidate)')
   })
 
   test('T-35-25: deep_link_decision itself calls protocol_url_arg -- the second half of the link', () => {
@@ -5316,7 +5317,6 @@ describe('98.4-07 links are handled in Rust from all four sources', () => {
   test.each([
     ['start_single_instance_accept_loop', '"second instance"'],
     ['run_windows_single_instance_accept_loop', '"windows pipe"'],
-    ['install_os_deep_link_handler', '"OS deep link"'],
     ['dispatch_cold_start_link', '"cold start"']
   ])(
     '%s hands its URL to links_native::dispatch_from_app as %s',
@@ -5331,18 +5331,45 @@ describe('98.4-07 links are handled in Rust from all four sources', () => {
     for (const [name, validator] of [
       ['start_single_instance_accept_loop', 'protocol_url_arg('],
       ['run_windows_single_instance_accept_loop', 'protocol_url_arg('],
-      ['install_os_deep_link_handler', 'deep_link_decision('],
       ['dispatch_cold_start_link', 'protocol_url_arg(']
     ] as const) {
       const text = body(name)
       const validated = text.indexOf(validator)
       const dispatched = text.indexOf('links_native::dispatch_from_app(')
       expect(validated).toBeGreaterThan(-1)
-      // The OS deep link validates on the callback's thread and dispatches from the worker, which sits earlier in the text.
-      if (name !== 'install_os_deep_link_handler') {
-        expect(validated).toBeLessThan(dispatched)
-      }
+      expect(validated).toBeLessThan(dispatched)
     }
+  })
+
+  // 98.5-24: the OS deep link has one intake. The listener (and any later source) calls `Intake::submit`, which validates through
+  // `deep_link_decision` before it queues, and the one worker hands each URL to `dispatch_from_app` as "OS deep link".
+  test('the OS deep link listener submits through the one intake, and the intake validates then dispatches', () => {
+    const text = body('install_os_deep_link_handler')
+    expect(text).toContain('deep_link_intake::install(')
+    expect(text).toContain('.submit(')
+    // No second copy of the checks and no direct dispatch from the listener.
+    expect(text).not.toContain('links_native::dispatch_from_app(')
+    const intake = loadMainRsCode(
+      readFileSync(
+        join(
+          __dirname,
+          '..',
+          '..',
+          '..',
+          'src-tauri',
+          'src',
+          'deep_link_intake.rs'
+        ),
+        'utf-8'
+      ).split('#[cfg(test)]')[0]
+    )
+    const validated = intake.indexOf('deep_link_decision(candidate)')
+    const queued = intake.indexOf('(self.sink)(url)')
+    expect(validated).toBeGreaterThan(-1)
+    expect(queued).toBeGreaterThan(validated)
+    expect(intake).toContain(
+      'links_native::dispatch_from_app(&app, url, "OS deep link")'
+    )
   })
 
   test('the cold-start link is dispatched from run_setup once, after the NativeRouter is managed', () => {

@@ -119,6 +119,7 @@ mod compat_native;
 mod connectivity_native;
 // 98.5-17: the open-URL path's flags and log lines (observe only).
 mod deep_link_diag;
+mod deep_link_intake;
 mod depot_dispatch;
 mod dialogs;
 mod engine_dispatch;
@@ -2066,45 +2067,21 @@ fn install_os_deep_link_handler(app: &tauri::App) {
     //     realistic input; `links_native` caps the links in flight on top of this.
     // Validation stays on the main thread: `deep_link_decision` is pure and fast, and
     // keeping it here means an unvalidated URL is never enqueued at all.
-    let deep_link_app = app.handle().clone();
-    let (deep_link_tx, deep_link_rx) = mpsc_channel::<String>();
-    thread::spawn(move || {
-        // Ends only when the sender is dropped, i.e. at process exit.
-        for url in deep_link_rx {
-            links_native::dispatch_from_app(&deep_link_app, url, "OS deep link");
-        }
-    });
+    // 98.5-24: the worker, the validation and the 10 second repeat check live in `deep_link_intake`, so every source of an OS
+    // URL shares one path and adding a source cannot start a link twice.
+    let intake = deep_link_intake::install(app.handle().clone());
 
-    // `mpsc::Sender<T>` is `Sync` as of Rust 1.72 and this crate's MSRV is 1.77.2, so a
-    // plain sender satisfies `on_open_url`'s `Fn(..) + Send + Sync + 'static` bound
-    // without a `Mutex` wrapper.
+    // `Intake` is `Sync` (its sender sits behind a `Fn + Send + Sync` sink), so the `'static` reference satisfies
+    // `on_open_url`'s `Fn(..) + Send + Sync + 'static` bound without a wrapper.
     app.deep_link().on_open_url(move |event| {
         // `urls()` takes `self` by value, so bind once and reuse.
         let urls = event.urls();
         shell_log(&format!("on_open_url fired with {} url(s)", urls.len()));
         for url in urls {
-            let candidate = url.to_string();
-            match deep_link_decision(&candidate) {
-                // Reached only after `protocol_url_arg` accepted the URL -- same
-                // allow-list, same guarantees, as the argv and socket paths.
-                DeepLinkDecision::Dispatch(url) => {
-                    // Hand off and return immediately; the worker starts the link. `SendError`'s Display is a
-                    // fixed string ("sending on a closed channel") and does NOT carry
-                    // the payload, but it is not formatted here at all so that no future
-                    // edit can turn this into a URL leak (T-34.5-G6-25 / T-35-26).
-                    if deep_link_tx.send(url).is_err() {
-                        shell_log(
-                            "deep-link dispatch worker is gone; dropping a validated URL",
-                        );
-                    }
-                }
-                DeepLinkDecision::Reject { bytes } => {
-                    // T-34.5-G6-25 / T-35-26: the REASON and byte count only, never
-                    // the payload. `DeepLinkDecision::Reject` does not even carry it.
-                    shell_log(&format!(
-                        "rejected OS deep-link payload (failed protocol_url_arg validation), bytes={bytes}"
-                    ));
-                }
+            // Validation, the repeat check and the hand-off all happen in `submit`; the log lines are fixed strings or a byte
+            // count, never the payload (T-34.5-G6-25 / T-35-26).
+            if let Some(line) = intake.submit(url.as_str()).log_line() {
+                shell_log(&line);
             }
         }
     });
