@@ -483,6 +483,8 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
     mockApi.humbleGetGiftedAt.mockResolvedValue({})
     mockApi.humbleGetSyncState.mockResolvedValue({ cooldownUntil: undefined })
     mockApi.handleHumbleSyncProgress.mockReturnValue(() => {})
+    // 98.5-29: the real handler answers when the sync has ended.
+    mockApi.humbleSync.mockResolvedValue({ status: 'ok' })
   })
 
   // todo 2026-10-05 humble-last-synced: the duration is interpolated into a
@@ -1690,9 +1692,11 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
     })
   })
 
-  // 98.5-25 (gap `test: 50`): a failed Humble refresh reads properly in the banner and raises one
-  // dismissible notice, but only for a Refresh the person pressed.
-  describe('98.5-25: a failed refresh', () => {
+  // 98.5-29 (gap G-98.5-18, replaces 98.5-25's store-watching): a failed Humble refresh reads
+  // properly in the banner and raises one dismissible notice for a Refresh the person pressed,
+  // from the sync's own answer. No test here moves `syncing` between the press and the end: the
+  // real failure never does (the fetch fails before any progress push).
+  describe('98.5-29: a failed refresh', () => {
     const FOURTEEN_DAYS = 14 * 24 * 60 * 60_000 + 60_000
 
     beforeEach(() => {
@@ -1707,6 +1711,9 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
       button?.props.onClick()
     }
     const noticeSeq = () => useHumbleRefreshFailedNotice.getState().seq
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    }
 
     it('the banner ends with "ago" after the time', () => {
       contextValue.humble.syncError = 'network'
@@ -1717,72 +1724,92 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
       )
     })
 
-    it('partial keeps its own sentence, and a denial cooldown shows no notice', () => {
+    it('partial keeps its own sentence', () => {
       contextValue.humble.syncError = 'partial'
       expect(textContent(findByClassName(mount(), 'humbleSyncBanner'))).toBe(
         "Couldn't finish refresh — showing the latest data available"
       )
-
-      contextValue.humble.syncError = 'none'
-      contextValue.humble.syncing = false
-      const first = mount()
-      pressRefresh(first)
-      contextValue.humble.syncing = true
-      rerender()
-      contextValue.humble.syncing = false
-      contextValue.humble.syncError = 'denied'
-      rerender()
-      expect(noticeSeq()).toBe(0)
     })
 
-    it('raises the notice once when a pressed Refresh ends in a network failure', () => {
-      contextValue.humble.syncing = false
-      contextValue.humble.syncError = 'none'
-      const first = mount()
-      pressRefresh(first)
-      expect(noticeSeq()).toBe(0)
-      contextValue.humble.syncing = true
-      rerender()
-      expect(noticeSeq()).toBe(0)
+    it('a repeat failure with no change in the store state raises the notice, each press', async () => {
+      // The re-check's case: the boot-time sync already left `network`, the store never changes.
       contextValue.humble.syncing = false
       contextValue.humble.syncError = 'network'
-      rerender()
+      mockApi.humbleSync.mockResolvedValue({ status: 'failed' })
+      pressRefresh(mount())
+      expect(noticeSeq()).toBe(0)
+      await settle()
       expect(noticeSeq()).toBe(1)
       expect(useHumbleRefreshFailedNotice.getState().visible).toBe(true)
-      // A later render of the same state does not raise it again.
-      rerender()
-      expect(noticeSeq()).toBe(1)
-    })
+      // The banner is still the same banner.
+      expect(findByClassName(rerender(), 'humbleSyncBanner')).toBeDefined()
 
-    it('raises it for a partial end too, and again for a second pressed failure', () => {
-      contextValue.humble.syncing = false
-      contextValue.humble.syncError = 'none'
-      pressRefresh(mount())
-      contextValue.humble.syncing = true
-      rerender()
-      contextValue.humble.syncing = false
-      contextValue.humble.syncError = 'partial'
-      rerender()
-      expect(noticeSeq()).toBe(1)
-
+      useHumbleRefreshFailedNotice.getState().dismiss()
+      expect(useHumbleRefreshFailedNotice.getState().visible).toBe(false)
       pressRefresh(rerender())
-      contextValue.humble.syncing = true
-      rerender()
-      contextValue.humble.syncing = false
-      rerender()
+      await settle()
       expect(noticeSeq()).toBe(2)
+      expect(useHumbleRefreshFailedNotice.getState().visible).toBe(true)
+      expect(mockApi.humbleSync).toHaveBeenCalledTimes(2)
     })
 
-    it('raises nothing when the pressed Refresh succeeds', () => {
+    it('raises it for a partial answer', async () => {
+      contextValue.humble.syncing = false
+      mockApi.humbleSync.mockResolvedValue({ status: 'partial' })
+      pressRefresh(mount())
+      await settle()
+      expect(noticeSeq()).toBe(1)
+    })
+
+    it('raises it for a failed answer over a denial and keeps the denial banner', async () => {
+      contextValue.humble.syncing = false
+      contextValue.humble.syncError = 'denied'
+      mockApi.humbleSync.mockResolvedValue({ status: 'failed' })
+      pressRefresh(mount())
+      await settle()
+      expect(noticeSeq()).toBe(1)
+      expect(
+        collectElements(rerender()).filter(
+          (el) => el.type === WarningMessageStub
+        )
+      ).toHaveLength(1)
+    })
+
+    it('raises nothing when the pressed Refresh answers ok, also after an error', async () => {
       contextValue.humble.syncing = false
       contextValue.humble.syncError = 'network'
+      mockApi.humbleSync.mockResolvedValue({ status: 'ok' })
       pressRefresh(mount())
-      contextValue.humble.syncing = true
-      rerender()
-      contextValue.humble.syncing = false
-      contextValue.humble.syncError = 'none'
-      rerender()
+      await settle()
       expect(noticeSeq()).toBe(0)
+    })
+
+    it('a rejected call raises it and is not an unhandled rejection', async () => {
+      contextValue.humble.syncing = false
+      mockApi.humbleSync.mockRejectedValue(new Error('channel closed'))
+      pressRefresh(mount())
+      await settle()
+      expect(noticeSeq()).toBe(1)
+    })
+
+    it('two presses that share one running sync raise one notice', async () => {
+      contextValue.humble.syncing = false
+      let answer: (v: { status: 'failed' }) => void = () => undefined
+      const pending = new Promise<{ status: 'failed' }>((r) => {
+        answer = r
+      })
+      mockApi.humbleSync.mockReturnValue(pending)
+      const first = mount()
+      pressRefresh(first)
+      pressRefresh(rerender())
+      answer({ status: 'failed' })
+      await settle()
+      expect(noticeSeq()).toBe(1)
+      // Once answered, the next press arms again.
+      mockApi.humbleSync.mockResolvedValue({ status: 'failed' })
+      pressRefresh(rerender())
+      await settle()
+      expect(noticeSeq()).toBe(2)
     })
 
     it('raises nothing for a failure that was there at mount or came from a background sync', () => {
@@ -1796,6 +1823,22 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
       contextValue.humble.syncing = false
       rerender()
       expect(noticeSeq()).toBe(0)
+      expect(mockApi.humbleSync).not.toHaveBeenCalled()
+    })
+
+    it('the answer arriving after the screen was left still raises the notice', async () => {
+      contextValue.humble.syncing = false
+      let answer: (v: { status: 'failed' }) => void = () => undefined
+      mockApi.humbleSync.mockReturnValue(
+        new Promise<{ status: 'failed' }>((r) => {
+          answer = r
+        })
+      )
+      pressRefresh(mount())
+      // The screen unmounts: the harness has no unmount, so nothing of the screen is touched again.
+      answer({ status: 'failed' })
+      await settle()
+      expect(noticeSeq()).toBe(1)
     })
   })
 })
