@@ -935,13 +935,22 @@ pub(crate) fn post_action(req: &ActionPostRequest) -> Result<Value, String> {
         return Err(format!("humble_action_post:script:{e}"));
     }
     let token = shutdown.token();
+    let started = Instant::now();
+    // Replies for other requests that arrived while waiting: a lost reply (some were seen) reads
+    // differently from a silent server (none), the next time a page hangs (98.5-39).
+    let mut other_replies = 0u32;
+    // A closed session ends the wait too: a post future dropped by the caller's own limit (the library
+    // loop's 8 s) closes its session, and this blocking wait must not outlive that or hold the exit.
     let outcome = wait_for(
         &results,
         ACTION_POST_TIMEOUT,
         ACTION_WAIT_SLICE,
-        &|| token.is_cancelled(),
+        &|| token.is_cancelled() || !action_session_is_open(&req.session_id),
         |raw: String| match judge_payload(&raw, &request_id) {
-            PayloadVerdict::NotMine => None,
+            PayloadVerdict::NotMine => {
+                other_replies += 1;
+                None
+            }
             PayloadVerdict::Done(result) => Some(result),
         },
     );
@@ -959,17 +968,43 @@ pub(crate) fn post_action(req: &ActionPostRequest) -> Result<Value, String> {
             }
             result
         }
-        WaitOutcome::TimedOut => Err("humble_action_post:timeout".to_string()),
-        WaitOutcome::Cancelled => {
+        WaitOutcome::TimedOut => {
+            crate::shell_log(&post_no_answer_line(
+                started.elapsed().as_secs(),
+                other_replies,
+            ));
+            Err("humble_action_post:timeout".to_string())
+        }
+        WaitOutcome::Cancelled if token.is_cancelled() => {
             close_action_session(&req.session_id);
             Err("humble_action_post:shutdown".to_string())
         }
-        WaitOutcome::Closed => {
+        // Cancelled by the session going away (the caller closed it), or the window dropped its sender.
+        WaitOutcome::Cancelled | WaitOutcome::Closed => {
             close_action_session(&req.session_id);
+            crate::shell_log(POST_SESSION_CLOSED_LINE);
             Err("humble_action_post:session-closed".to_string())
         }
     }
 }
+
+/// Whether the session is still in the table (a read: it does not touch the idle clock).
+fn action_session_is_open(session_id: &str) -> bool {
+    !matches!(
+        lock_action_sessions().idle_state(session_id, Instant::now(), ACTION_IDLE_TTL),
+        IdleState::Gone
+    )
+}
+
+/// The log line for a post that ran out of time: whole seconds and a count, nothing that names the
+/// request, the page or the account.
+pub(crate) fn post_no_answer_line(seconds: u64, other_replies: u32) -> String {
+    format!("humble_action_post: no answer after {seconds} s ({other_replies} other replies seen)")
+}
+
+/// The log line for a session closed under a waiting post.
+pub(crate) const POST_SESSION_CLOSED_LINE: &str =
+    "humble_action_post: session closed while waiting";
 
 // Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
 // shared them is gone and this handler still calls the same op in process.
@@ -1905,6 +1940,35 @@ mod tests {
         });
         assert!(matches!(outcome, WaitOutcome::Cancelled));
         assert!(!seen.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn the_post_log_lines_hold_counts_only() {
+        let line = post_no_answer_line(8, 2);
+        assert_eq!(
+            line,
+            "humble_action_post: no answer after 8 s (2 other replies seen)"
+        );
+        // Built from two numbers and fixed words: no address, path, query, request id or action id.
+        for text in [line.as_str(), POST_SESSION_CLOSED_LINE] {
+            assert!(!text.contains("http"), "no address: {text}");
+            assert!(!text.contains('/'), "no path: {text}");
+            assert!(!text.contains('='), "no query or body: {text}");
+            assert!(
+                !text.split_whitespace().skip(1).any(|w| w.len() >= 16),
+                "no request id or action id: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_reveals_post_limit_stays_thirty_seconds() {
+        assert_eq!(ACTION_POST_TIMEOUT, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn a_session_that_is_not_in_the_table_is_not_open() {
+        assert!(!action_session_is_open("no-such-session"));
     }
 
     #[test]

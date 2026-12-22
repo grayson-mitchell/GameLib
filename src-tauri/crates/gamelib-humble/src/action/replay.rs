@@ -108,6 +108,10 @@ struct State {
     open_sessions: Vec<String>,
     opened_urls: Vec<String>,
     scripted_opens: VecDeque<ActionError>,
+    /// Library pages whose next posts never answer: `(page, posts still to hang)`.
+    hangs: Vec<(u32, usize)>,
+    /// Every post made in an open session, as its library page (`0` when it names none), hung or served.
+    post_pages: Vec<u32>,
     opens: usize,
     closes: usize,
     next_session: usize,
@@ -168,6 +172,22 @@ impl ActionReplay {
         lock(&self.state).scripted_opens.push_back(error);
     }
 
+    /// The next `times` posts of library page `page` never answer: the post's future stays pending
+    /// until it is dropped (a page that hangs). [`ActionReplay::finish`] fails when a scripted hang was
+    /// never reached, so a test cannot pass over a hang it forgot to cause.
+    pub fn script_hang(&self, page: u32, times: usize) {
+        lock(&self.state).hangs.push((page, times));
+    }
+
+    /// How many posts (hung or served) named library page `page`.
+    pub fn posts_of_page(&self, page: u32) -> usize {
+        lock(&self.state)
+            .post_pages
+            .iter()
+            .filter(|p| **p == page)
+            .count()
+    }
+
     /// The page URLs opened so far, in order.
     pub fn opened_urls(&self) -> Vec<String> {
         lock(&self.state).opened_urls.clone()
@@ -208,6 +228,10 @@ impl ActionReplay {
         if !left.is_empty() {
             problems.push(format!("unconsumed recorded post(s): {}", left.join(", ")));
         }
+        let hung_left: usize = st.hangs.iter().map(|(_, left)| *left).sum();
+        if hung_left > 0 {
+            problems.push(format!("{hung_left} scripted hang(s) never reached"));
+        }
         if st.opens != st.closes {
             problems.push(format!(
                 "{} session(s) opened and {} closed",
@@ -218,6 +242,34 @@ impl ActionReplay {
             Ok(())
         } else {
             Err(problems.join("\n"))
+        }
+    }
+
+    /// Records the post and says whether it is one a scripted hang swallows.
+    fn take_hang(&self, post: &ActionPost) -> bool {
+        let mut st = lock(&self.state);
+        if !st.open_sessions.contains(&post.session_id) {
+            return false;
+        }
+        let page = match &post.body {
+            ActionBody::Multipart(parts) => parts
+                .iter()
+                .find(|(name, _)| name == "_1_page")
+                .and_then(|(_, value)| value.parse::<u32>().ok())
+                .unwrap_or(0),
+            ActionBody::Text(_) => 0,
+        };
+        st.post_pages.push(page);
+        match st
+            .hangs
+            .iter_mut()
+            .find(|(p, left)| *p == page && *left > 0)
+        {
+            Some((_, left)) => {
+                *left -= 1;
+                true
+            }
+            None => false,
         }
     }
 
@@ -312,6 +364,9 @@ impl HumbleActionTransport for ActionReplay {
     }
 
     fn post(&self, post: ActionPost) -> ActionFuture<'_, ActionReply> {
+        if self.take_hang(&post) {
+            return Box::pin(std::future::pending());
+        }
         Box::pin(async move { self.serve_post(post) })
     }
 
