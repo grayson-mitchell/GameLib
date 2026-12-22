@@ -632,6 +632,7 @@ fn the_launch_deltas_are_named_and_change_only_their_case() {
     let mut known = vec![
         "launch-chmod-error-text",
         "launch-flush-log-forwarder-is-ts-only",
+        "sideload-launch-checks-the-program-is-there",
         "sideload-launch-checks-wine-prepare",
         "sideload-launch-reads-the-run-result",
         "sideload-stop-unknown-app-is-a-no-op",

@@ -25,6 +25,14 @@
 //! exited non-zero or was ended by a signal did start (92.3 WR-03): it answers `launched: true` and its exit code or signal is
 //! logged in fixed words ([`run_ended_line`]), never as "the run did not start".
 //!
+//! The program file of a game under Wine is looked for before anything starts (delta `sideload-launch-checks-the-program-is-there`,
+//! decided in 98.5-36): an absolute path that the disk says is not there ends the launch with `launched: false` and one fixed
+//! line, before the store prepare, the Wine prepare, the `playing` status, the window raise and the Wine command. Nothing is
+//! guessed from how Wine or the game ended: a path that is not absolute, or whose presence cannot be read, goes on as before, and
+//! a game that ran and ended with any exit code stays launched. The TS started Wine whatever the file, so a link to a game whose
+//! `.exe` was gone opened GameLib and closed it again with no message; now the link rule's box follows from the answer. A native
+//! game is not asked: its permission step already fails on a missing file.
+//!
 //! **Quirk kept on purpose (parity):** a game whose entry has a `browserUrl` throws `Browser games are not supported in this
 //! build`.
 
@@ -182,6 +190,10 @@ fn unknown_game() -> LaunchError {
 /// The line of a native game whose run did not start (delta `sideload-launch-reads-the-run-result`), in the general log and the
 /// game's own launch log. It carries nothing the run said: no path and no argument.
 const RUN_FAILED_LINE: &str = "Error launching game: the run did not start";
+
+/// The line of a game under Wine whose program file is not there (delta `sideload-launch-checks-the-program-is-there`), in the
+/// general log and the game's own launch log. Fixed: it names no path.
+const PROGRAM_MISSING_LINE: &str = "Error launching game: the program file is not there";
 
 /// The line of a native game that ran and ended badly (92.3 WR-03): `settle` in `gamelib-launch`'s `call_runner` words a
 /// non-zero exit as `Process exited with code <n>` and a signal death as `Process terminated with signal <NAME>`, both fixed text
@@ -498,6 +510,14 @@ async fn launch_inner(
         return Ok(false);
     }
     let native = is_native(ctx, app_name)?;
+
+    // A program that is certainly not there is not started (delta `sideload-launch-checks-the-program-is-there`). `executable` is
+    // the one that would run: `targetExe` and the player's alternative executable have replaced the stored one by now.
+    if !native && steps.program_missing(&executable) {
+        log_backend(ctx, Level::Error, PROGRAM_MISSING_LINE);
+        writer.error(PROGRAM_MISSING_LINE);
+        return Ok(false);
+    }
 
     let prepared = steps.prepare_launch(&settings, writer, &info).await?;
     if !prepared.success {
