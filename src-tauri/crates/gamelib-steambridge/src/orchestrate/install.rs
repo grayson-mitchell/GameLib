@@ -11,9 +11,10 @@
 //! ([`super::joined`]): both take the lease and read the settings, one calls the op and its finish.
 //!
 //! **Done and toast.** The one install toast is `steambridge_install_finish`'s, so the driver sends none. The
-//! terminal `done` comes from Rust wherever an op ran (finish, or the op's own guard); the driver sends one only
-//! where Rust provably sent none: a cancel before the op, an op that did not answer, a panic before the op. A lease
-//! refusal and a refused appId started no work and send none, and an op that panicked already sent its own.
+//! terminal `done` comes from Rust wherever an op ran (finish, or the op's own guard); the driver sends one wherever
+//! Rust may have sent none: a cancel before the op, an op that did not answer (a panic included, because the word
+//! does not prove the op's guard ran), a panic before the op. A lease refusal and a refused appId started no work and
+//! send none. A `done` on an already settled tile is harmless, a missing one is not.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -236,10 +237,11 @@ async fn flight(terminal: &mut Terminal<'_>, run: &Run, op: InstallArgs) -> Valu
         Ok(reply) => read_reply(&reply).unwrap_or_else(|| (generic(ctx), None)),
         Err(word) => {
             log::warn!("SteamGame: the Rust bridge install did not answer for appId {app_id}");
-            // A panic's `done` was sent by the op's own guard.
-            if word != "steambridge_install:panic" {
-                ctx.events.done(app_id);
-            }
+            // Every rejection sends a `done`, the panic word too: the op's own guard sends one when it ran, but the
+            // word is also what a panic before the guard, the dispatch's own catch and a guard whose send failed
+            // answer, and a missing `done` leaves the tile stuck while a second one on a settled tile changes
+            // nothing (IN-02).
+            ctx.events.done(app_id);
             let result = if word == "steambridge:shutting-down" {
                 abort()
             } else {
@@ -824,6 +826,18 @@ mod tests {
             .lock()
             .unwrap()
             .contains(&"steambridge_bottle_provision_cancel".to_string()));
+    }
+
+    #[tokio::test]
+    async fn an_op_that_answers_the_panic_word_still_gets_a_done_from_the_driver() {
+        let mut steps = script("735");
+        steps[3] = json!({ "channel": "steambridge_install", "args": [],
+                           "reject": "steambridge_install:panic" });
+        let fake = Fake::new(steps);
+        let answer = run(&fake, "735", Shutdown::new()).await.expect("answers");
+        assert_ne!(answer["status"], "done");
+        // The guard may not have run, so the driver sends the one it cannot know was sent.
+        assert_eq!(*fake.dones.lock().unwrap(), 1);
     }
 
     #[tokio::test]
