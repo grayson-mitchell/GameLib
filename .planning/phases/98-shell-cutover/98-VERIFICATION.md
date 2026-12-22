@@ -55,7 +55,7 @@ human_verification:
   - test: "Play a game with the settings that hold a wake lock, then quit it (lock / unlock channels)"
     expected: "The display or system sleep assertion is held while playing (pmset -g assertions) and released on unlock; one lock per kind however many times lock is sent"
     why_human: "Needs a real power assertion on the machine"
-    result: "issue — 98.5-UAT #10, 2026-12-22: the display-sleep assertion is also held while no game runs (two assertions seen); see its Gaps"
+    result: "issue — 98.5-UAT #10, 2026-12-22: the display-sleep assertion is also held while no game runs (two assertions seen); see its Gaps. Fix cf284bd121 (one shared assertion); live pmset re-check pending"
   - test: "Settings -> relaunch (relaunchApp), and a failed-relaunch path if reachable"
     expected: "GameLib restarts and comes back; a refused relaunch leaves the app able to quit"
     why_human: "A process restart cannot run under cargo or jest"
