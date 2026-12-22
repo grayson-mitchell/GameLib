@@ -486,6 +486,32 @@ async fn a_refresh_and_an_enrichment_apply_the_entries_they_carry() {
     assert_eq!(absent["entry"], json!(null));
 }
 
+/// 89 WR-07: an enrichment of another app is refused at the edge, so it cannot re-key the target entry.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_enrichment_for_another_app_is_refused() {
+    let (_fx, owner, _guard) = opened(&["100"]);
+    let before = (owner.rev(), owner.get("100"));
+    let enrich = |game: Value| {
+        dispatch(
+            "steamlib_apply_enrichment",
+            &[json!({ "appId": "100", "game": game })],
+        )
+    };
+
+    for other in [json!("200"), json!(100)] {
+        assert_eq!(
+            enrich(json!({ "app_name": other, "title": "Renamed" })),
+            Err("steamlib_apply_enrichment:bad-args".to_string()),
+            "app_name {other}"
+        );
+        assert_eq!((owner.rev(), owner.get("100")), before, "app_name {other}");
+    }
+
+    let applied =
+        enrich(json!({ "app_name": "100", "title": "Renamed" })).expect("the matching app_name");
+    assert_eq!(applied["entry"]["title"], json!("Renamed"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_update_ops_decide_estimate_and_forget() {
     let (_fx, _owner, _guard) = opened(&["100"]);

@@ -140,6 +140,10 @@ pub const MAC_ARCH_KEY: &str = "mac_arch";
 ///
 /// The RESEARCH table lists the same keys. The one difference is spelling: the table writes
 /// `extra.*` and `is_*_native` where this list holds `extra` and the three `is_*_native` keys.
+///
+/// The list holds the two [`IDENTITY_KEYS`] because a Refresh writes them: it takes each result's map key
+/// from the same `app_name`, so they cannot disagree. An enrichment is told its target separately and
+/// skips them.
 pub const OWNER_META_KEYS: &[&str] = &[
     "app_name",
     "runner",
@@ -168,6 +172,10 @@ pub const OWNER_META_KEYS: &[&str] = &[
     "is_delisted",
     "steamPlatformsCaptured",
 ];
+
+/// The keys that say which app an entry is. The owner keys its map by the app id, so an enrichment never
+/// writes them onto an entry the owner holds (89 WR-07).
+pub const IDENTITY_KEYS: [&str; 2] = ["app_name", "runner"];
 
 /// Whether `key` belongs to the owner_meta group.
 pub fn is_owner_meta_key(key: &str) -> bool {

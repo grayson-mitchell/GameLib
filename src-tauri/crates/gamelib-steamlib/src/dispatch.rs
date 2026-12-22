@@ -422,6 +422,12 @@ fn run_op(op: &str, args: &[Value]) -> Result<Value, String> {
             if !a.game.is_object() {
                 return Err(bad_args(op));
             }
+            // A game that names an app must name the one it is applied to (89 WR-07).
+            if let Some(app_name) = a.game.get("app_name") {
+                if app_name.as_str() != Some(a.app_id.as_str()) {
+                    return Err(bad_args(op));
+                }
+            }
             let owner = owner_for(op)?;
             Ok(op_reply(
                 owner.apply_enrichment(&a.app_id, Json::from(a.game)),

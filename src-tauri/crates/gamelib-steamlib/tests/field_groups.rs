@@ -453,6 +453,29 @@ async fn refresh_and_enrichment_touch_only_owner_meta_on_existing_entries() {
     assert!(owner.flush(Duration::from_secs(10)));
 }
 
+/// 89 WR-07: `app_name` and `runner` say which app an entry is. The owner keys its map by the app id, so
+/// an enrichment called directly never writes them onto the entry it holds.
+#[tokio::test]
+async fn an_enrichment_keeps_the_identity_keys_of_the_entry_it_holds() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    let owner = open_owner(&fx);
+    load(&owner, &[game("1000")]);
+
+    let enriched =
+        parse_text(r#"{"app_name":"2000","runner":"gog","title":"A New Title","art_cover":""}"#);
+    let got = owner
+        .apply_enrichment("1000", enriched)
+        .entry
+        .expect("held");
+
+    assert_eq!(jstr(&got, "app_name"), "1000");
+    assert_eq!(jstr(&got, "runner"), "steam");
+    assert_eq!(jstr(&got, "title"), "A New Title");
+    assert_eq!(owner.get("1000"), Some(got));
+    assert_eq!(owner.get("2000"), None);
+    assert!(owner.flush(Duration::from_secs(10)));
+}
+
 /// An independent reference for a settled Mac arch (not the code under test): verified, or a Mach-O `'32'`.
 fn arch_settled(meta: &Option<Json>) -> bool {
     let Some(meta) = meta else {
