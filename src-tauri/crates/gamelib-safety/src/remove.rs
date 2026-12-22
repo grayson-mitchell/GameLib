@@ -250,9 +250,47 @@ fn entry_looks_runnable(name: &str, emd: &std::fs::Metadata) -> bool {
     }
 }
 
-/// Does the top level of `dir` hold a runnable-looking entry? Entry metadata does not follow
-/// links. Any read error is `Unknown`.
-fn top_level_looks_runnable(dir: &Path) -> Result<bool, Refusal> {
+/// Name fragments that mark an executable as a redistributable, installer helper, uninstaller
+/// or crash reporter. Such a file inside a game's own subfolder (`_CommonRedist/vcredist_x64.exe`,
+/// `DirectX/DXSETUP.exe`, `Support/uninstall.exe`, `Launcher/crashhandler.exe`) belongs to that one
+/// game, so it is not evidence of a second game (WR-12). Matched on the lowercased entry name.
+const SUPPORT_EXECUTABLE_FRAGMENTS: &[&str] = &[
+    "vcredist",
+    "dxsetup",
+    "dxwebsetup",
+    "dotnet",
+    "oalinst",
+    "physx",
+    "redist",
+    "unins",
+    "uninstall",
+    "crashhandler",
+    "crashreport",
+    "crashpad",
+];
+
+/// The nested-level counterpart of `entry_looks_runnable` (WR-12). Narrower on purpose: only a
+/// `.app` bundle, an `.exe`, an `.appimage` or an `.x86_64` counts, and an executable whose name
+/// marks it as a redistributable, installer helper or uninstaller does not. The execute bit and
+/// the `.msi`/`.bat`/`.cmd`/`.sh`/`.lnk`/`.command` arms are dropped one level down, because a
+/// game's own `lib/` or `plugins/` folder holds exec-bit libraries and helper scripts. The
+/// top-level rule is unchanged: an installer beside the game still refuses.
+fn nested_entry_looks_like_a_game(name: &str, emd: &std::fs::Metadata) -> bool {
+    if emd.is_dir() {
+        return name.ends_with(".app");
+    }
+    const GAME_EXTENSIONS: &[&str] = &[".exe", ".appimage", ".x86_64"];
+    GAME_EXTENSIONS.iter().any(|ext| name.ends_with(ext))
+        && !SUPPORT_EXECUTABLE_FRAGMENTS
+            .iter()
+            .any(|frag| name.contains(frag))
+}
+
+/// Does the top level of `dir` hold an entry that looks like a game of its own
+/// (`nested_entry_looks_like_a_game`)? Entry metadata does not follow links. An unreadable
+/// directory is `Unknown`, so a sibling that cannot be inspected refuses rather than passing
+/// unseen.
+fn top_level_looks_like_a_game(dir: &Path) -> Result<bool, Refusal> {
     let entries = std::fs::read_dir(dir).map_err(|_| unknown(Reason::CanonicalizeFailed))?;
     for entry in entries {
         let entry = entry.map_err(|_| unknown(Reason::CanonicalizeFailed))?;
@@ -260,7 +298,7 @@ fn top_level_looks_runnable(dir: &Path) -> Result<bool, Refusal> {
         let emd = entry
             .metadata()
             .map_err(|_| unknown(Reason::CanonicalizeFailed))?;
-        if entry_looks_runnable(&name, &emd) {
+        if nested_entry_looks_like_a_game(&name, &emd) {
             return Ok(true);
         }
     }
@@ -276,7 +314,9 @@ fn top_level_looks_runnable(dir: &Path) -> Result<bool, Refusal> {
 /// WR-06: a sibling that is a real directory (not the game's own entry; a link is not descended)
 /// also refuses when its own top level holds such an entry, because that is another game in its
 /// own folder. One level down only, never recursive: a `Data/` or `Engine/` folder with no
-/// executable at its own top level passes.
+/// executable at its own top level passes. The nested test is narrower than the top-level one
+/// (WR-12): redistributables, installer helpers and uninstallers, exec-bit libraries and helper
+/// scripts one level down are part of the one game and do not refuse.
 fn check_sideload(
     loc: &Location,
     raw_target: &Path,
@@ -301,7 +341,7 @@ fn check_sideload(
         if entry_looks_runnable(&name, &emd) {
             return Err(no(Reason::FolderLooksShared));
         }
-        if emd.is_dir() && top_level_looks_runnable(&entry.path())? {
+        if emd.is_dir() && top_level_looks_like_a_game(&entry.path())? {
             return Err(no(Reason::FolderLooksShared));
         }
     }

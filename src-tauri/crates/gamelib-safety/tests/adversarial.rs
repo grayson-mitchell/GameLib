@@ -855,6 +855,37 @@ fn a_sideload_folder_with_data_and_engine_siblings_is_removable() {
     run("data and engine siblings", &fx, &removed());
 }
 
+/// WR-12: a game's own redistributable, uninstaller and crash-handler folders are part of that one
+/// game, not a second game.
+#[test]
+fn a_sideload_folder_with_redist_and_support_subfolders_is_removable() {
+    let c = common();
+    let (folder, fx) = sideload_fixture(&c, "game.exe");
+    touch(&seg(&folder, &["game.exe"]));
+    touch(&seg(&folder, &["_CommonRedist", "vcredist_x64.exe"]));
+    touch(&seg(&folder, &["DirectX", "DXSETUP.exe"]));
+    touch(&seg(&folder, &["Support", "Uninstall.exe"]));
+    touch(&seg(&folder, &["Launcher", "CrashHandler.exe"]));
+    run("redist and support subfolders", &fx, &removed());
+}
+
+/// WR-12: exec-bit libraries and helper scripts one level down are not a second game.
+#[cfg(unix)]
+#[test]
+fn a_sideload_folder_with_an_exec_bit_library_subfolder_is_removable() {
+    use std::os::unix::fs::PermissionsExt;
+    let c = common();
+    let (folder, fx) = sideload_fixture(&c, "game");
+    touch(&seg(&folder, &["game"]));
+    let lib = seg(&folder, &["lib", "libfoo.so"]);
+    touch(&lib);
+    fs::set_permissions(&lib, fs::Permissions::from_mode(0o755)).unwrap();
+    let script = seg(&folder, &["tools", "helper.sh"]);
+    touch(&script);
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    run("exec-bit library subfolder", &fx, &removed());
+}
+
 #[test]
 fn a_dedicated_sideload_folder_is_removable() {
     let c = common();
