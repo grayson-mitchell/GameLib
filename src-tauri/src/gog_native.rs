@@ -744,8 +744,8 @@ async fn auth_gog_over(
     args: Vec<Value>,
 ) -> Result<Value, String> {
     let code = parse_auth_gog(&args)?;
-    let call = [json!(code), host()];
     let ctx = ctx.ok_or_else(|| "gog_login:not-ready".to_string())?;
+    let call = [json!(code), host()];
     gamelib_gog::dispatch("gog_login", &call, &ctx).await
 }
 
@@ -1747,7 +1747,7 @@ mod tests {
             }
         }
         assert_eq!(
-            block_on(auth_gog_over(None, host, vec![json!("a-code")])),
+            block_on(auth_gog_over(None, never_host, vec![json!("a-code")])),
             Err("gog_login:not-ready".to_string())
         );
         // 4096 units pass, one more does not; the bound is in UTF-16 units, as zod counts.

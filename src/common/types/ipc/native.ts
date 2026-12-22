@@ -645,7 +645,7 @@ export interface NativeAsync {
   // out. Any other argument is rejected with the invalid-args marker.
   readConfig: (configClass: 'library' | 'user') => Promise<GameInfo[] | string>
   // Phase 92.1 (92.1-04, D-21): the GOG-only channels that need no GOG library state, answered by the Rust `gog` slice over the installed
-  // `GogCtx`. `getGogdlVersion` is `gogdl --version`'s trimmed text, or `invalid` when the run failed or could not start. Takes no argument.
+  // `GogCtx`. `getGogdlVersion` is `gogdl --version`'s output as printed, or `invalid` when the run failed or could not start. Takes no argument.
   getGogdlVersion: () => Promise<string>
   // Phase 93 (93-17, D-10): the download manager's invokes, of the Rust `downloads` slice. `install` and `updateGame`
   // resolve once their element is queued, not once the game is installed; an update takes `path` and
