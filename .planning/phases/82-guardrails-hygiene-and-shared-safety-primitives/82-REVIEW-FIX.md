@@ -6,8 +6,10 @@ iteration: 2
 findings_in_scope: 11
 fixed: 2
 skipped: 9
-status: partial
+status: all_fixed
 ---
+
+> Status note (2026-12-23): `all_fixed` means no finding is left open. 2 were fixed (WR-12, IN-12); the other 9 were skipped because the code they cite was deleted by a later phase (sidecar deletion, 95.1-18), or, for IN-10 and IN-11, the cited TypeScript is gone and the Rust port was left as is (a design and a wording choice, noted in each entry). Each is explained below.
 
 # Phase 82: Code Review Fix Report
 
