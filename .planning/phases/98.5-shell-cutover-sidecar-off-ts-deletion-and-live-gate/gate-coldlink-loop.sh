@@ -1,0 +1,353 @@
+#!/usr/bin/env bash
+# gate-coldlink-loop.sh -- measure the lost cold `gamelib://` link (98.5-17; 98.5-UAT gaps for items 63 and 57).
+#
+#   gate-coldlink-loop.sh loop [N]       N (default 8) cold ping links, one after another, against the parked packaged app
+#   gate-coldlink-loop.sh safari         write the Safari test page into the session directory and print the steps
+#   gate-coldlink-loop.sh claimants      read-only list of every GameLib copy that claims the `gamelib:` scheme with LaunchServices
+#   gate-coldlink-loop.sh classify LOG.. one class letter for the loop, from one archived per-run log slice per run
+#   gate-coldlink-loop.sh self-test      classify canned logs; needs no app and no Keychain
+#
+# The three lines a delivered link leaves in gamelib.log (written by the diagnostic build):
+#   "open-url event received:"       the shell's RunEvent::Opened arm (count and listener state, never the URL)
+#   "on_open_url fired with"         the deep-link plugin called the registered listener
+#   "link (OS deep link): started"   the link crate began handling it
+# Class of a run (the loop's class is the letters of its lost runs, joined with "+"):
+#   A  delivered: all three lines
+#   B  lost, and the event arrived before the listener was registered (listener_registered=false)
+#   C  lost, and the event arrived with the listener registered but `on_open_url` never fired
+#   D  lost, and no open-url event at all (the shell booted: its boot line is present)
+#   U  undetermined: a lost run without the diagnostic boot line (an old build, or the app never started), or the listener fired
+#      and no link started
+#
+# `open -a "$GATE_APP"` pins the parked copy, so the loop tells "this process never got the event" (D) from "another copy took it":
+# the Safari page and `claimants` cover the LaunchServices default. The script starts the app only through `open`, never signals
+# a process, and registers or unregisters nothing: the operator closes the app with Cmd+Q.
+#
+# Overrides (each optional): GATE_DIR, GAMELIB_LOG_DIR, GATE_APP, GATE_SHELL_PATTERN (the same names as gate-capture.sh).
+set -euo pipefail
+
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+
+default_gate_dir() {
+  local common
+  common=$(git -C "$SCRIPT_DIR" rev-parse --path-format=absolute --git-common-dir)
+  printf '%s/GameLib-98.5-gate' "$(dirname "$(dirname "$common")")"
+}
+
+if [ -z "${GATE_DIR:-}" ]; then
+  GATE_DIR=$(default_gate_dir)
+fi
+LOG_DIR=${GAMELIB_LOG_DIR:-$HOME/Library/Logs/GameLib}
+GATE_APP=${GATE_APP:-$GATE_DIR/GameLib.app}
+SHELL_PATTERN=${GATE_SHELL_PATTERN:-'target/debug/gamelib-shell|GameLib\.app/Contents/MacOS/gamelib-shell'}
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+
+L_BOOT='deep-link plugin holds at listener registration:'
+L_OPENED='open-url event received:'
+L_FIRED='on_open_url fired with'
+L_STARTED='link (OS deep link): started'
+
+usage() {
+  echo "usage: gate-coldlink-loop.sh loop [N] | safari | claimants | classify LOG... | self-test" >&2
+  exit 2
+}
+
+fail() {
+  echo "gate-coldlink-loop: $1" >&2
+  exit 2
+}
+
+session_dir() {
+  local marker=$GATE_DIR/current-session dir
+  [ -f "$marker" ] || fail "no session: $marker is missing (run 'gate-capture.sh start')"
+  dir=$(cat "$marker")
+  [ -n "$dir" ] && [ -d "$dir" ] || fail "the session directory named in $marker does not exist: $dir"
+  printf '%s' "$dir"
+}
+
+# PIDs of running GameLib shells (same rule as gate-capture.sh: the reaper re-run and a wrapping shell are not the app).
+find_shells() {
+  local pid command_line comm
+  for pid in $(pgrep -f "$SHELL_PATTERN" || true); do
+    command_line=$(ps -o command= -p "$pid" 2>/dev/null || true)
+    [ -n "$command_line" ] || continue
+    case "$command_line" in
+      *--gamelib-reaper*) continue ;;
+    esac
+    comm=$(ps -o comm= -p "$pid" 2>/dev/null || true)
+    case "${comm##*/}" in
+      sh | bash | zsh | -sh | -bash | -zsh) continue ;;
+    esac
+    printf '%s\n' "$pid"
+  done
+}
+
+has_line() { # has_line NEEDLE FILE
+  grep -qF -- "$1" "$2"
+}
+
+# The first line carrying NEEDLE with its leading timestamp cut off, or nothing.
+first_line() { # first_line NEEDLE FILE
+  local line
+  line=$(grep -F -- "$1" "$2" | head -n 1 || true)
+  printf '%s' "${line#*"$1"}"
+}
+
+# One run's class letter, from the slice of gamelib.log that run wrote.
+run_letter() { # run_letter LOGFILE
+  local f=$1 opened=0 fired=0 started=0 flags
+  has_line "$L_OPENED" "$f" && opened=1
+  has_line "$L_FIRED" "$f" && fired=1
+  has_line "$L_STARTED" "$f" && started=1
+  if [ "$opened" = 1 ] && [ "$fired" = 1 ] && [ "$started" = 1 ]; then
+    printf 'A'
+    return
+  fi
+  if ! has_line "$L_BOOT" "$f"; then
+    printf 'U'
+    return
+  fi
+  if [ "$opened" = 0 ]; then
+    printf 'D'
+    return
+  fi
+  flags=$(first_line "$L_OPENED" "$f")
+  case "$flags" in
+    *listener_registered=false*) printf 'B' ;;
+    *listener_registered=true*)
+      if [ "$fired" = 0 ]; then printf 'C'; else printf 'U'; fi
+      ;;
+    *) printf 'U' ;;
+  esac
+}
+
+# The loop's class: A when every run is A, otherwise the distinct non-A letters joined with "+".
+loop_class() { # loop_class LETTER...
+  local letters='' l out=''
+  for l in "$@"; do
+    [ "$l" = A ] && continue
+    case "$letters" in
+      *"$l"*) ;;
+      *) letters="$letters$l" ;;
+    esac
+  done
+  if [ -z "$letters" ]; then
+    printf 'A'
+    return
+  fi
+  for l in $(printf '%s' "$letters" | fold -w1 | sort); do
+    out="${out:+$out+}$l"
+  done
+  printf '%s' "$out"
+}
+
+yes_no() { if "$@"; then printf yes; else printf no; fi; }
+
+run_row() { # run_row K LOGFILE
+  local k=$1 f=$2 opened
+  opened=$(first_line "$L_OPENED" "$f")
+  printf 'run %s | opened=%s | fired=%s | started=%s | %s | class=%s\n' \
+    "$k" "${opened:-no}" "$(yes_no has_line "$L_FIRED" "$f")" "$(yes_no has_line "$L_STARTED" "$f")" \
+    "$(first_line "$L_BOOT" "$f" | sed 's/^ *//')" "$(run_letter "$f")"
+}
+
+cmd_classify() {
+  local f letters=()
+  [ "$#" -ge 1 ] || usage
+  for f in "$@"; do
+    [ -e "$f" ] || fail "no such log: $f"
+    letters+=("$(run_letter "$f")")
+    run_row "$f" "$f" >&2
+  done
+  loop_class "${letters[@]}"
+  printf '\n'
+}
+
+# The bytes of FILE past OFFSET (the whole file when it shrank, as after a rotation).
+slice_from() { # slice_from FILE OFFSET
+  local file=$1 off=$2 size
+  [ -f "$file" ] || return 0
+  size=$(wc -c <"$file" | tr -d ' ')
+  if [ "$size" -lt "$off" ]; then
+    cat "$file"
+  else
+    tail -c +"$((off + 1))" "$file"
+  fi
+}
+
+file_size() {
+  if [ -f "$1" ]; then wc -c <"$1" | tr -d ' '; else printf 0; fi
+}
+
+# The slice of gamelib.log (plus gamelib.log.old when the run rotated it) written since OFFSET, into DEST.
+write_slice() { # write_slice OFFSET OLD_OFFSET DEST
+  {
+    if [ "$(file_size "$LOG_DIR/gamelib.log.old")" -ne "$2" ] || [ "$(file_size "$LOG_DIR/gamelib.log")" -lt "$1" ]; then
+      slice_from "$LOG_DIR/gamelib.log.old" "$2"
+    fi
+    slice_from "$LOG_DIR/gamelib.log" "$1"
+  } >"$3"
+}
+
+wait_until_closed() {
+  local waited=0
+  while [ -n "$(find_shells)" ]; do
+    sleep 2
+    waited=$((waited + 2))
+    if [ $((waited % 60)) -eq 0 ]; then
+      echo "  still waiting for GameLib to quit (press Cmd+Q in it)..."
+    fi
+    [ "$waited" -le 900 ] || fail "GameLib is still running after 15 minutes; nothing more was measured"
+  done
+}
+
+cmd_loop() {
+  local n=${1:-8} k running session off old_off waited slice letter lost=0
+  local letters=()
+  case "$n" in '' | *[!0-9]* | 0) fail "N must be a positive number, got '$n'" ;; esac
+  session=$(session_dir)
+  [ -d "$GATE_APP" ] || fail "the packaged app is missing: $GATE_APP"
+  for k in $(seq 1 "$n"); do
+    running=$(find_shells)
+    if [ -n "$running" ]; then
+      echo "gate-coldlink-loop: a GameLib instance is already running; close it first:" >&2
+      for pid in $running; do ps -o pid=,command= -p "$pid" >&2 || true; done
+      exit 2
+    fi
+    off=$(file_size "$LOG_DIR/gamelib.log")
+    old_off=$(file_size "$LOG_DIR/gamelib.log.old")
+    echo "=== cold link run $k of $n ==="
+    open -a "$GATE_APP" "gamelib://ping?probe=cold-$k"
+    waited=0
+    while [ "$waited" -lt 30 ]; do
+      if slice_from "$LOG_DIR/gamelib.log" "$off" | grep -qF -- "$L_STARTED"; then break; fi
+      sleep 1
+      waited=$((waited + 1))
+    done
+    write_slice "$off" "$old_off" "$session/coldlink-run-$k.slice.log"
+    echo "so far (after ${waited}s):"
+    run_row "$k" "$session/coldlink-run-$k.slice.log"
+    echo "If a Keychain prompt is showing, answer it and wait for the GameLib window."
+    echo "Then press Cmd+Q in GameLib, then reply done. This script continues by itself once GameLib has quit."
+    wait_until_closed
+    # The final row, after the app is gone, so a late line counts.
+    write_slice "$off" "$old_off" "$session/coldlink-run-$k.slice.log"
+    for name in gamelib.log gamelib.log.old; do
+      [ -f "$LOG_DIR/$name" ] || continue
+      case "$name" in
+        gamelib.log) cp -p "$LOG_DIR/$name" "$session/coldlink-run-$k.log" ;;
+        *) cp -p "$LOG_DIR/$name" "$session/coldlink-run-$k.old.log" ;;
+      esac
+    done
+    echo "final:"
+    run_row "$k" "$session/coldlink-run-$k.slice.log"
+    letter=$(run_letter "$session/coldlink-run-$k.slice.log")
+    letters+=("$letter")
+    if [ "$letter" != A ]; then
+      lost=$((lost + 1))
+      if [ "$lost" -ge 2 ]; then
+        echo "Two runs were lost: that is the evidence needed, stopping after run $k."
+        break
+      fi
+    fi
+  done
+  echo "=== loop done: ${#letters[@]} run(s), $lost lost ==="
+  printf 'class: %s\n' "$(loop_class "${letters[@]}")"
+  echo "slices: $session/coldlink-run-*.slice.log"
+}
+
+cmd_safari() {
+  local session page
+  session=$(session_dir)
+  page=$session/coldlink-safari.html
+  cat >"$page" <<'HTML'
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>GameLib cold link test</title></head>
+<body>
+<h1>GameLib cold link test</h1>
+<p><a href="gamelib://ping?probe=safari-cold">cold link (click with GameLib closed)</a></p>
+<p><a href="gamelib://ping?probe=safari-warm">warm link (click with GameLib open)</a></p>
+</body>
+</html>
+HTML
+  echo "test page: $page"
+  cat <<EOF
+Steps (the loop script is not needed for these; the LaunchServices default handler takes the link, not a pinned copy):
+  1. Open the page in Safari:  open -a Safari "$page"
+  2. With GameLib CLOSED, click the cold link and allow the prompt. Answer a Keychain prompt if one shows.
+  3. Press Cmd+Q in GameLib, then reply done.
+  4. Open GameLib normally. With it open, click the warm link in Safari and allow the prompt.
+  5. Press Cmd+Q in GameLib, then reply done.
+Read afterwards (gate-capture.sh after N archives the log): the "$L_OPENED", "$L_FIRED" and "$L_STARTED" lines for each click.
+EOF
+}
+
+cmd_claimants() {
+  local session out
+  session=$(session_dir)
+  out=$session/lsregister-gamelib-claimants.txt
+  [ -x "$LSREGISTER" ] || fail "lsregister is not at $LSREGISTER"
+  # Read-only: -dump prints the registry, nothing is registered or unregistered. Only bundle paths and versions are kept.
+  "$LSREGISTER" -dump 2>/dev/null | awk '
+    /^-{20,}$/ { path = ""; ver = ""; next }
+    /^path:/ && path == "" { path = $0; sub(/^path:[[:space:]]*/, "", path); sub(/[[:space:]]*\(0x[0-9a-f]+\)$/, "", path); next }
+    /^versionString:/ && ver == "" { ver = $0; sub(/^versionString:[[:space:]]*/, "", ver); next }
+    /^claimed schemes:/ && $0 ~ /(^|[[:space:]])gamelib:/ && path != "" { print path " (version " (ver == "" ? "unknown" : ver) ")" }
+  ' | sort -u >"$out"
+  echo "claimants written to $out:"
+  cat "$out"
+}
+
+self_test() {
+  local dir fails=0 want got
+  dir=$(mktemp -d)
+  # shellcheck disable=SC2064
+  trap "rm -rf '$dir'" EXIT
+  boot="2026-12-22T10:00:00Z $L_BOOT current=none"
+  printf '%s\n%s\n%s\n%s\n' "$boot" "t $L_OPENED urls=1 listener_registered=true setup_done=false uptime_ms=900" "t $L_FIRED 1 url(s)" "t $L_STARTED, cold=true" >"$dir/a.log"
+  printf '%s\n%s\n' "t $L_BOOT current=1" "t $L_OPENED urls=1 listener_registered=false setup_done=false uptime_ms=40" >"$dir/b.log"
+  printf '%s\n%s\n' "$boot" "t $L_OPENED urls=1 listener_registered=true setup_done=true uptime_ms=3000" >"$dir/c.log"
+  printf '%s\n' "$boot" >"$dir/d.log"
+  : >"$dir/u.log"
+  for pair in a:A b:B c:C d:D u:U; do
+    want=${pair#*:}
+    got=$(run_letter "$dir/${pair%%:*}.log")
+    if [ "$got" = "$want" ]; then
+      echo "pass: ${pair%%:*}.log -> $got"
+    else
+      echo "FAIL: ${pair%%:*}.log wanted $want, got $got" >&2
+      fails=$((fails + 1))
+    fi
+  done
+  for pair in 'A A A:A' 'A B:B' 'B D B:B+D' 'C A D:C+D' 'U:U'; do
+    # shellcheck disable=SC2086
+    got=$(loop_class ${pair%%:*})
+    want=${pair#*:}
+    if [ "$got" = "$want" ]; then
+      echo "pass: loop '${pair%%:*}' -> $got"
+    else
+      echo "FAIL: loop '${pair%%:*}' wanted $want, got $got" >&2
+      fails=$((fails + 1))
+    fi
+  done
+  got=$(cmd_classify "$dir/a.log" "$dir/b.log" 2>/dev/null)
+  if [ "$got" = B ]; then echo "pass: classify a b -> B"; else
+    echo "FAIL: classify a b wanted B, got $got" >&2
+    fails=$((fails + 1))
+  fi
+  [ "$fails" -eq 0 ] || exit 1
+  echo "self-test: all cases passed"
+}
+
+[ "$#" -ge 1 ] || usage
+command_name=$1
+shift
+case "$command_name" in
+  loop) cmd_loop "$@" ;;
+  safari) cmd_safari ;;
+  claimants) cmd_claimants ;;
+  classify) cmd_classify "$@" ;;
+  self-test) self_test ;;
+  *) usage ;;
+esac
