@@ -56,10 +56,17 @@ fn hosting_from_reply(reply: &Value) -> bool {
 }
 
 /// The games GameLib launched through Steam and still follows as playing (98.5-32), by app id. A game Steam owns is no child of
-/// GameLib, so the tracked-run registry never holds it; its launch watch does. Empty before the launch path is installed.
+/// GameLib, so the tracked-run registry never holds it; its launch watch does, or the RunningAppID poller does once a Linux watch
+/// handed the game over to it. Empty before the launch path is installed.
 fn followed_steam_games() -> Vec<String> {
     gamelib_steamlaunch::ctx::current()
-        .map(|installed| installed.hosts.stop.watches.playing_app_ids())
+        .map(|installed| {
+            installed
+                .hosts
+                .stop
+                .watches
+                .playing_app_ids(|| gamelib_steamlaunch::watch::poller_app_id(&installed.base))
+        })
         .unwrap_or_default()
 }
 
@@ -694,13 +701,13 @@ mod tests {
         fn games_running(&self) -> Result<Value, String> {
             merge_games_running(
                 self.tracked.games_running(),
-                &self.registry.playing_app_ids(),
+                &self.registry.playing_app_ids(|| Ok("0".to_string())),
             )
         }
         fn running_games(&self) -> Result<Value, String> {
             merge_running_games(
                 self.tracked.running_games(),
-                &self.registry.playing_app_ids(),
+                &self.registry.playing_app_ids(|| Ok("0".to_string())),
             )
         }
         fn game_title(&self, runner: &str, key: &str) -> Result<Value, String> {
