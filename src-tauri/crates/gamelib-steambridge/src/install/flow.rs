@@ -29,7 +29,7 @@
 //! finalized marker and sending one `done` (no toast, nothing owed); the op then answers its `panic` word.
 //!
 //! A verdict writer answers `Ok(false)` when the store holds no entry for the app (the Rust never fabricates
-//! one, Pitfall 5): that is logged as `verdict not recorded (no library entry)` and is never a failure.
+//! one, Pitfall 5): that is logged as `verdict not recorded` and is never a failure.
 //!
 //! The wire answer is `{ result, drmPrefetch }`; `drmPrefetch` is `{ drmWrapper: "steamstub", cegMarkers }` only
 //! when the resolved mode is `steamclient-layer`, else `null` (the TypeScript also prefetched for a SteamStub exe
@@ -224,13 +224,13 @@ pub(crate) fn log_word(answer: &Value, member: &str) -> String {
         .to_string()
 }
 
-/// Logs a verdict writer's answer: `Ok(false)` is no entry to write to (Pitfall 5), never a failure.
+/// Logs a verdict writer's answer: `Ok(false)` is nothing written, never a failure. It covers an app with no
+/// library entry (Pitfall 5), a non-numeric app id and a refused change, so this line names no cause: the
+/// writer logs the real reason of a refusal itself (IN-03).
 pub(crate) fn log_unrecorded(app_id: &str, written: Result<bool, String>) {
     match written {
         Ok(true) => {}
-        Ok(false) => {
-            log::info!("steambridge_install: verdict not recorded (no library entry) for {app_id}")
-        }
+        Ok(false) => log::info!("steambridge_install: verdict not recorded for {app_id}"),
         Err(_) => log::warn!("steambridge_install: a verdict write failed for {app_id}"),
     }
 }
