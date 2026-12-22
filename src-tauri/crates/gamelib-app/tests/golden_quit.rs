@@ -200,7 +200,15 @@ fn options(prompt: &QuitPrompt) -> Value {
 struct Scripted<'a> {
     name: &'a str,
     remaining: RefCell<VecDeque<Value>>,
+    /// The `stop_games` calls the run made, in order. The TypeScript had no such call, so they are held to `STOPS` and not to
+    /// the recorded effects.
+    stops: RefCell<Vec<Vec<(String, String)>>>,
 }
+
+/// The games the replay must see stopped, by case: every other case stops none (98.5-19). Each is the distinct, `steam`-free
+/// list the run read afresh after its "Yes".
+const STOPS: [(&str, &[(&str, &str)]); 1] =
+    [("games-one-titled-then-yes", &[("legendary", "Quail")])];
 
 impl Scripted<'_> {
     /// The next recorded effect, which must be the call `call`.
@@ -275,6 +283,11 @@ impl QuitPorts for Scripted<'_> {
         Self::answer(&self.next("markQuitting")).map(drop)
     }
 
+    fn stop_games(&self, games: &[(String, String)]) -> Result<u32, String> {
+        self.stops.borrow_mut().push(games.to_vec());
+        Ok(u32::try_from(games.len()).unwrap())
+    }
+
     fn kill_tracked(&self) -> Result<u32, String> {
         Self::answer(&self.next("killTrackedRust")).map(|ended| ended.as_u64().unwrap() as u32)
     }
@@ -298,6 +311,7 @@ fn every_recorded_quit_replays_with_its_named_differences() {
         let ports = Scripted {
             name: &name,
             remaining: RefCell::new(expected.effects.iter().cloned().collect()),
+            stops: RefCell::new(Vec::new()),
         };
         let settle = match quit::run(&ports) {
             Ok(()) => json!("resolved"),
@@ -309,6 +323,17 @@ fn every_recorded_quit_replays_with_its_named_differences() {
             "{name}: effects never made: {:?}",
             ports.remaining.borrow()
         );
+        let wanted: Vec<Vec<(String, String)>> = STOPS
+            .iter()
+            .filter(|(case, _)| *case == name)
+            .map(|(_, games)| {
+                games
+                    .iter()
+                    .map(|(runner, key)| ((*runner).to_string(), (*key).to_string()))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(*ports.stops.borrow(), wanted, "{name}: the games stopped");
     }
     for delta in &deltas {
         assert!(

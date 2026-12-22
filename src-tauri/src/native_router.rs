@@ -3004,6 +3004,9 @@ mod tests {
         fn mark_quitting(&self) -> Result<(), String> {
             Ok(())
         }
+        fn stop_games(&self, _games: &[(String, String)]) -> Result<u32, String> {
+            Ok(0)
+        }
         fn kill_tracked(&self) -> Result<u32, String> {
             Ok(0)
         }

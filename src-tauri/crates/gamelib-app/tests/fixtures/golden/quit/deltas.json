@@ -133,6 +133,37 @@
           "to": "A download is in progress. It will pick up where it left off next time."
         }
       ]
+    },
+    {
+      "name": "bridge-beside-a-game-says-several",
+      "decision": "98.5-UAT #46",
+      "reason": "The TypeScript named the one registered game (or said a game is running) and ignored the hosting bridge helper, which is a second running game; with a bridge answering hosting beside a running game the box now says several games are running.",
+      "cases": [
+        "everything-running-dismiss",
+        "everything-running-no",
+        "everything-running-yes",
+        "game-and-bridge-yes"
+      ],
+      "ops": [
+        {
+          "op": "replace_message",
+          "from": "[[t gamelib:box.quit.gameRunning | A game is running. Quitting GameLib closes it. | null]]",
+          "to": "[[t gamelib:box.quit.gamesRunning | Several games are running. Quitting GameLib closes them. | null]]"
+        }
+      ]
+    },
+    {
+      "name": "quit-stops-each-game-first",
+      "decision": "98.5-UAT #46",
+      "reason": "The TypeScript quit called only the tracked kill, which ends each leader's process group and never runs the wine shutdown Stop runs for a Windows game, so a game in a bottle survived the quit. Before the tracked kill, after the queue's mark, the port reads the running list afresh (the box may have been open a while) and stops each game through the Stop path before the tracked kill, which stays as the sweeper. The stops themselves are held to the replay's STOPS table, not to the recorded effects.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "copy_call_before",
+          "call": "runningGames",
+          "before": "killTrackedRust"
+        }
+      ]
     }
   ]
 }

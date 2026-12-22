@@ -13,6 +13,8 @@
 //! - `replace_message { from, to }`: replaces text in the `message` of every `showMessageBox` effect's options.
 //! - `replace_log_message { from, to }`: replaces text in the `message` of every `log` effect (98.4-04).
 //! - `drop_log_containing { contains }`: removes every `log` effect whose message contains the text (98.4-04).
+//! - `copy_call_before { call, before }`: copies the first recorded `call` effect to just before the first `before` effect
+//!   (98.5-19); a case that lacks either is left as it is.
 //! - `set_effects { effects }`: replaces the whole effect list.
 //! - `set_settle { settle }` and `set_returned { returned }`: replace how the case settled and what it returned.
 
@@ -173,6 +175,17 @@ fn apply_op(delta: &str, op: &Value, expected: &mut Expected) {
                     .as_str()
                     .is_some_and(|message| message.contains(needle))
             });
+        }
+        "copy_call_before" => {
+            let call = op["call"].as_str().unwrap();
+            let before = op["before"].as_str().unwrap();
+            let effects = effects_mut(expected);
+            let from = effects.iter().position(|effect| effect["call"] == call);
+            let to = effects.iter().position(|effect| effect["call"] == before);
+            if let (Some(from), Some(to)) = (from, to) {
+                let copy = effects[from].clone();
+                effects.insert(to, copy);
+            }
         }
         "set_effects" => *effects_mut(expected) = op["effects"].as_array().unwrap().clone(),
         "set_settle" => expected.settle = op["settle"].clone(),

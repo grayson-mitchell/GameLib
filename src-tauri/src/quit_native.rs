@@ -4,10 +4,11 @@
 //! things. (Before this module the no-sidecar arm exited with no prompt at all, ending a running download or game unasked.)
 //!
 //! Shutdown contract: the question is asked on a thread of its own named `quit` that holds no shutdown registrant, so a person
-//! who has not answered never holds an OS logout's exit open; the work Yes ends (the queue mark, the tracked kill) runs before
-//! the exit is requested, and the exit itself is the shell's one exit path (`AppOp::ExitApp` -> `rpc_app_exit` -> `handle_exit`
-//! under `ExitBudget::DEFAULT`). No process is spawned here and nothing is killed by hand: the kill is the launch crate's own
-//! `killAllTracked`.
+//! who has not answered never holds an OS logout's exit open; the work Yes ends (the queue mark, the per-game stops, the tracked
+//! kill) runs before the exit is requested, and the exit itself is the shell's one exit path (`AppOp::ExitApp` ->
+//! `rpc_app_exit` -> `handle_exit` under `ExitBudget::DEFAULT`). No process is spawned here and nothing is killed by hand: each
+//! running game is stopped through the Stop path (`game_control_native::stop_games`, 98.5-19), which is the launch crates' own
+//! and holds its own `app-kill` registrant, and the sweeper after it is the launch crate's own tracked kill.
 //!
 //! The box's buttons are `[No, Yes]` as before. On macOS the first button is the NSAlert default, so Return answers No; Esc and
 //! closing the box are a dismissal (`null`). Only an answer of index 1 is `QuitAndEnd`; every other answer is `Stay`.
@@ -39,6 +40,8 @@ pub(crate) trait QuitReads: Send + Sync + 'static {
     fn game_title(&self, runner: &str, key: &str) -> Result<Value, String>;
     /// Tells the download queue the app is quitting.
     fn mark_quitting(&self) -> Result<(), String>;
+    /// Stops each `(runner, key)` game the way Stop does; answers how many stopped.
+    fn stop_games(&self, games: &[(String, String)]) -> Result<u32, String>;
     /// Ends every tracked game and helper; answers how many it ended.
     fn kill_tracked(&self) -> Result<u32, String>;
 }
@@ -96,6 +99,10 @@ impl QuitReads for DispatchQuitReads {
     fn mark_quitting(&self) -> Result<(), String> {
         crate::downloads_dispatch::mark_quitting();
         Ok(())
+    }
+
+    fn stop_games(&self, games: &[(String, String)]) -> Result<u32, String> {
+        crate::game_control_native::stop_games(games)
     }
 
     fn kill_tracked(&self) -> Result<u32, String> {
@@ -229,6 +236,10 @@ impl QuitPorts for QuitShell {
         self.reads.mark_quitting()
     }
 
+    fn stop_games(&self, games: &[(String, String)]) -> Result<u32, String> {
+        self.reads.stop_games(games)
+    }
+
     fn kill_tracked(&self) -> Result<u32, String> {
         self.reads.kill_tracked()
     }
@@ -349,6 +360,9 @@ impl QuitReads for IdleQuitReads {
     fn mark_quitting(&self) -> Result<(), String> {
         Ok(())
     }
+    fn stop_games(&self, _games: &[(String, String)]) -> Result<u32, String> {
+        Ok(0)
+    }
     fn kill_tracked(&self) -> Result<u32, String> {
         Ok(0)
     }
@@ -448,6 +462,13 @@ mod tests {
             self.log.lock().unwrap().push("mark-quitting".to_string());
             Ok(())
         }
+        fn stop_games(&self, games: &[(String, String)]) -> Result<u32, String> {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("stop {}", games.len()));
+            Ok(u32::try_from(games.len()).unwrap_or(u32::MAX))
+        }
         fn kill_tracked(&self) -> Result<u32, String> {
             self.log.lock().unwrap().push("kill".to_string());
             Ok(1)
@@ -486,7 +507,7 @@ mod tests {
         run_one(Arc::clone(&host), reads);
         assert_eq!(
             *log.lock().unwrap(),
-            vec!["dialog", "mark-quitting", "kill", "exit"]
+            vec!["dialog", "mark-quitting", "stop 1", "kill", "exit"]
         );
         let dialogs = host.dialogs.lock().unwrap();
         assert_eq!(dialogs.len(), 1);

@@ -2,11 +2,14 @@
 //! `tests/fixtures/golden/quit/`, recorded from the real TypeScript, plus the named differences in `quit/deltas.json`.
 //!
 //! [`run`] reads what quitting would end (a download, a bridge-hosted game, a running game), asks once if anything is busy, and
-//! on "quit and end" marks the download queue as quitting first, then ends the running games, then exits. Every read fails
+//! on "quit and end" marks the download queue as quitting first, then stops each running game the way pressing Stop on it does
+//! (98.5-19: the tracked kill alone left a Windows game's wine processes running), then sweeps the tracked runs, then exits.
+//! Every read fails
 //! closed (T-98.4-07): a failed or unreadable answer counts as busy, so a broken read can never skip the prompt and end a
 //! running game or download silently. The answer is a named [`QuitAnswer`], never a button index; a dismissal is `Stay`.
 //!
-//! This module shows nothing and ends nothing itself: every effect is a request to a [`QuitPorts`] method, and the sentences
+//! This module shows nothing and ends nothing itself: every effect is a request to a [`QuitPorts`] method (the stops are the
+//! launch crates' own Stop path), and the sentences
 //! are [`Text`] keys the shell renders plain (never HTML-escaped: a title like `Tom & Jerry` stays as typed) and joins with
 //! one space.
 
@@ -60,7 +63,13 @@ pub trait QuitPorts {
     /// interruption and not as a finished download.
     fn mark_quitting(&self) -> Result<(), String>;
 
-    /// Ends every game tree and tracked helper; answers how many were ended.
+    /// Ends each `(runner, key)` game the way pressing Stop on it does (the store's tracked kill and, for a Windows game, its
+    /// wine shutdown); answers how many were stopped. The runners are the library's: never `wine` (read as `sideload`) and
+    /// never `steam`.
+    fn stop_games(&self, games: &[(String, String)]) -> Result<u32, String>;
+
+    /// Ends every game tree and tracked helper; answers how many were ended. Runs after [`QuitPorts::stop_games`] as the
+    /// sweeper.
     fn kill_tracked(&self) -> Result<u32, String>;
 
     /// One error line for a failure the quit goes on past.
@@ -113,6 +122,16 @@ fn distinct_games(reply: &Value) -> Option<Vec<(String, String)>> {
         }
     }
     Some(games)
+}
+
+/// The games the quit stops one by one: the distinct pairs of a running-game reply without `steam`. A malformed reply
+/// stops nothing; the tracked kill that follows still ends what it tracks.
+fn stop_targets(reply: &Value) -> Vec<(String, String)> {
+    distinct_games(reply)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(runner, _)| runner != "steam")
+        .collect()
 }
 
 /// Which game sentence the dialog shows. Called only after the registry answered that a game runs. Any failure, malformed
@@ -188,9 +207,13 @@ fn message(
 pub fn run<P: QuitPorts + ?Sized>(ports: &P) -> Result<(), String> {
     // A failed or unreadable read asks, so only an answer of `false` is "no". The game read also remembers whether it
     // answered: the list is read only after an answered `true`.
-    let bridge_hosting = ports
-        .bridge_hosting()
-        .map_or(true, |value| value != Value::Bool(false));
+    let bridge_read = ports.bridge_hosting();
+    let bridge_hosting = bridge_read
+        .as_ref()
+        .map_or(true, |value| *value != Value::Bool(false));
+    // A hosting bridge helper is a second running game (98.5-UAT #46). Only an answer counts: a read that failed asks, but
+    // does not turn one game into several.
+    let bridge_answered_hosting = bridge_read.is_ok() && bridge_hosting;
     let downloading = ports
         .downloads_running()
         .map_or(true, |value| truthy(&value));
@@ -200,7 +223,13 @@ pub fn run<P: QuitPorts + ?Sized>(ports: &P) -> Result<(), String> {
 
     if downloading || bridge_hosting || game_running {
         let form = if game_answered && game_running {
-            resolve_game_form(ports)
+            // The list is read even when the bridge makes it several, so the reads stay what they were.
+            let from_list = resolve_game_form(ports);
+            if bridge_answered_hosting {
+                GameForm::Several
+            } else {
+                from_list
+            }
         } else {
             GameForm::Unnamed
         };
@@ -221,8 +250,28 @@ pub fn run<P: QuitPorts + ?Sized>(ports: &P) -> Result<(), String> {
                 "Marking the download queue as quitting failed; quitting anyway: Error: {error}"
             ));
         }
+        // Each running game ends the way Stop ends it, which for a Windows game includes its wine shutdown. The list is read
+        // afresh: the box may have been open for a while. Steam games are not stopped here (their bottle is ended by the
+        // bridge exit drain). A failed read or stop is logged and the quit goes on to the sweeper.
+        if game_answered && game_running {
+            match ports.running_games() {
+                Ok(reply) => {
+                    let targets = stop_targets(&reply);
+                    if !targets.is_empty() {
+                        if let Err(error) = ports.stop_games(&targets) {
+                            ports.log_error(&format!(
+                                "Stopping the running games failed; quitting anyway: Error: {error}"
+                            ));
+                        }
+                    }
+                }
+                Err(error) => ports.log_error(&format!(
+                    "Stopping the running games failed; quitting anyway: Error: {error}"
+                )),
+            }
+        }
         // Games and helpers end through gamelib-proc. A kill that fails must not strand the quit, nor be silent: the user
-        // chose to quit and a game may be left running.
+        // chose to quit and a game may be left running. This is the sweeper after the stops.
         if let Err(error) = ports.kill_tracked() {
             ports.log_error(&format!(
                 "Ending the running games failed; quitting anyway: Error: {error}"
@@ -282,6 +331,268 @@ mod tests {
         let beside = message(true, &GameForm::Several, false, true);
         assert_eq!(beside.len(), 2);
         assert_eq!(beside[0].key, "gamelib:box.quit.gamesRunning");
+    }
+
+    /// Scripted ports that record every effect in order.
+    struct Fake {
+        log: std::cell::RefCell<Vec<String>>,
+        bridge: Result<Value, String>,
+        downloads: Result<Value, String>,
+        games: Result<Value, String>,
+        lists: std::cell::RefCell<Vec<Result<Value, String>>>,
+        stop: Result<u32, String>,
+        prompt: std::cell::RefCell<Option<QuitPrompt>>,
+        answer: QuitAnswer,
+    }
+
+    impl Fake {
+        fn running(list: Value) -> Fake {
+            Fake {
+                log: Default::default(),
+                bridge: Ok(json!(false)),
+                downloads: Ok(json!(false)),
+                games: Ok(json!(true)),
+                lists: std::cell::RefCell::new(vec![Ok(list)]),
+                stop: Ok(0),
+                prompt: Default::default(),
+                answer: QuitAnswer::QuitAndEnd,
+            }
+        }
+
+        fn calls(&self) -> Vec<String> {
+            self.log.borrow().clone()
+        }
+    }
+
+    impl QuitPorts for Fake {
+        fn downloads_running(&self) -> Result<Value, String> {
+            self.downloads.clone()
+        }
+        fn bridge_hosting(&self) -> Result<Value, String> {
+            self.bridge.clone()
+        }
+        fn games_running(&self) -> Result<Value, String> {
+            self.games.clone()
+        }
+        fn running_games(&self) -> Result<Value, String> {
+            let lists = self.lists.borrow();
+            // The last scripted answer repeats.
+            let at = self
+                .log
+                .borrow()
+                .iter()
+                .filter(|call| *call == "list")
+                .count()
+                .min(lists.len() - 1);
+            self.log.borrow_mut().push("list".to_string());
+            lists[at].clone()
+        }
+        fn game_title(&self, _runner: &str, _key: &str) -> Result<Value, String> {
+            Ok(json!("Racine"))
+        }
+        fn ask(&self, prompt: &QuitPrompt) -> Result<QuitAnswer, String> {
+            self.log.borrow_mut().push("ask".to_string());
+            *self.prompt.borrow_mut() = Some(prompt.clone());
+            Ok(self.answer)
+        }
+        fn mark_quitting(&self) -> Result<(), String> {
+            self.log.borrow_mut().push("mark".to_string());
+            Ok(())
+        }
+        fn stop_games(&self, games: &[(String, String)]) -> Result<u32, String> {
+            let line = games
+                .iter()
+                .map(|(runner, key)| format!("{runner}:{key}"))
+                .collect::<Vec<_>>()
+                .join(",");
+            self.log.borrow_mut().push(format!("stop {line}"));
+            self.stop.clone()
+        }
+        fn kill_tracked(&self) -> Result<u32, String> {
+            self.log.borrow_mut().push("kill".to_string());
+            Ok(0)
+        }
+        fn log_error(&self, message: &str) {
+            self.log.borrow_mut().push(format!("error {message}"));
+        }
+        fn exit(&self) {
+            self.log.borrow_mut().push("exit".to_string());
+        }
+    }
+
+    fn messages(fake: &Fake) -> Vec<String> {
+        fake.prompt
+            .borrow()
+            .as_ref()
+            .unwrap()
+            .message
+            .iter()
+            .map(|text| {
+                text.params
+                    .iter()
+                    .fold(text.default.to_string(), |line, (name, value)| {
+                        line.replace(&format!("{{{{{name}}}}}"), value)
+                    })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn yes_stops_each_running_game_after_the_mark_and_before_the_sweeper() {
+        let fake = Fake::running(json!([
+            { "runner": "gog", "key": "a" },
+            { "runner": "legendary", "key": "b" }
+        ]));
+        run(&fake).unwrap();
+        assert_eq!(
+            fake.calls(),
+            [
+                "list",
+                "ask",
+                "mark",
+                "list",
+                "stop gog:a,legendary:b",
+                "kill",
+                "exit"
+            ]
+        );
+    }
+
+    #[test]
+    fn stay_and_a_quiet_quit_stop_nothing() {
+        let mut fake = Fake::running(json!([{ "runner": "gog", "key": "a" }]));
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert!(!fake.calls().iter().any(|call| call.starts_with("stop")));
+        assert!(!fake.calls().contains(&"exit".to_string()));
+
+        let mut quiet = Fake::running(json!([]));
+        quiet.games = Ok(json!(false));
+        run(&quiet).unwrap();
+        assert_eq!(quiet.calls(), ["exit"]);
+    }
+
+    #[test]
+    fn the_targets_read_wine_as_sideload_collapse_and_leave_steam_out() {
+        let reply = json!([
+            { "runner": "wine", "key": "s" },
+            { "runner": "sideload", "key": "s" },
+            { "runner": "steam", "key": "730" },
+            { "runner": "gog", "key": "g" }
+        ]);
+        assert_eq!(
+            stop_targets(&reply),
+            vec![
+                ("sideload".to_string(), "s".to_string()),
+                ("gog".to_string(), "g".to_string())
+            ]
+        );
+        assert!(stop_targets(&json!([{ "runner": "gog" }])).is_empty());
+        assert!(stop_targets(&json!({})).is_empty());
+
+        let fake = Fake::running(json!([{ "runner": "steam", "key": "730" }]));
+        run(&fake).unwrap();
+        assert!(!fake.calls().iter().any(|call| call.starts_with("stop")));
+        assert!(
+            fake.calls().contains(&"kill".to_string()),
+            "the sweeper still runs"
+        );
+
+        let fake = Fake::running(json!([{ "runner": "gog" }]));
+        run(&fake).unwrap();
+        assert!(!fake.calls().iter().any(|call| call.starts_with("stop")));
+        assert!(fake.calls().contains(&"kill".to_string()));
+    }
+
+    #[test]
+    fn a_failed_stop_or_a_failed_list_read_is_logged_and_the_quit_goes_on() {
+        let mut fake = Fake::running(json!([{ "runner": "gog", "key": "a" }]));
+        fake.stop = Err("boom".to_string());
+        run(&fake).unwrap();
+        let calls = fake.calls();
+        assert!(
+            calls.contains(
+                &"error Stopping the running games failed; quitting anyway: Error: boom"
+                    .to_string()
+            ),
+            "{calls:?}"
+        );
+        assert_eq!(&calls[calls.len() - 2..], ["kill", "exit"]);
+
+        let fake = Fake::running(json!([{ "runner": "gog", "key": "a" }]));
+        fake.lists.borrow_mut().push(Err("down".to_string()));
+        run(&fake).unwrap();
+        let calls = fake.calls();
+        assert!(
+            calls.iter().any(|call| call.contains("Error: down")),
+            "{calls:?}"
+        );
+        assert!(!calls.iter().any(|call| call.starts_with("stop")));
+        assert_eq!(&calls[calls.len() - 2..], ["kill", "exit"]);
+    }
+
+    #[test]
+    fn a_bridge_beside_a_game_says_several_and_a_failed_bridge_read_does_not() {
+        let mut fake = Fake::running(json!([{ "runner": "gog", "key": "a" }]));
+        fake.bridge = Ok(json!(true));
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert_eq!(
+            messages(&fake),
+            [
+                "Several games are running. Quitting GameLib closes them.",
+                "Quit anyway?"
+            ]
+        );
+
+        let mut fake = Fake::running(json!([{ "runner": "gog", "key": "a" }]));
+        fake.bridge = Err("not ready".to_string());
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert_eq!(
+            messages(&fake),
+            [
+                "Racine is running. Quitting GameLib closes it.",
+                "Quit anyway?"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_other_bridge_cases_keep_today_s_messages() {
+        // Bridge alone.
+        let mut fake = Fake::running(json!([]));
+        fake.games = Ok(json!(false));
+        fake.bridge = Ok(json!(true));
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert!(messages(&fake)[0].starts_with("A game is running through the Steam bridge"));
+        // A game alone, two games.
+        let mut fake = Fake::running(json!([{ "runner": "gog", "key": "a" }]));
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert_eq!(
+            messages(&fake)[0],
+            "Racine is running. Quitting GameLib closes it."
+        );
+        let mut fake = Fake::running(json!([
+            { "runner": "gog", "key": "a" },
+            { "runner": "gog", "key": "b" }
+        ]));
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert_eq!(
+            messages(&fake)[0],
+            "Several games are running. Quitting GameLib closes them."
+        );
+        // A download beside a bridge.
+        let mut fake = Fake::running(json!([]));
+        fake.games = Ok(json!(false));
+        fake.bridge = Ok(json!(true));
+        fake.downloads = Ok(json!(true));
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert!(messages(&fake)[0].starts_with("A download is in progress"));
     }
 
     #[test]
