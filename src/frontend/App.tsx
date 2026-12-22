@@ -116,6 +116,9 @@ function Root() {
         <StoreEmbedSuppressionProvider>
           {isConsoleMode ? (
             <main className="content consoleContent">
+              {/* The one caller of markDialogListenerRegistered: without it a boot on
+                  /console waits the full DIALOG_LISTENER_WAIT_MS and drops held dialogs. */}
+              <DialogHandler />
               <Outlet />
             </main>
           ) : (
