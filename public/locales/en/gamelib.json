@@ -517,6 +517,9 @@
         "redeemedAnnotation": "Redeemed {{date}}",
         "redeemOnPlatform": "Redeem on {{platform}}",
         "refresh": "Refresh Humble Keys",
+        "refreshFailedBody": "Showing the data from your last successful refresh. Try again in a moment.",
+        "refreshFailedDismiss": "Dismiss",
+        "refreshFailedTitle": "Couldn't refresh your Humble library",
         "revealAmbiguousBody": "We couldn't confirm this finished — sync to check",
         "revealConfirmAction": "Reveal key",
         "revealConfirmBody": "Revealing shows the actual key and removes it from Giftable spares for good. If you don't own this game yet, make sure that's really true before continuing — there's no undo.",
@@ -539,7 +542,7 @@
             "unredeemable": "Expired",
             "unrevealed": "Unrevealed"
         },
-        "syncError": "Couldn't refresh — showing data from {{time}}",
+        "syncError": "Couldn't refresh — showing data from {{time}} ago",
         "syncErrorPartial": "Couldn't finish refresh — showing the latest data available",
         "syncing_one": "Syncing… {{done}}/{{count}} order",
         "syncing_other": "Syncing… {{done}}/{{count}} orders",
