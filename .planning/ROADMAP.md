@@ -3334,7 +3334,7 @@ Plans:
 **Research flag**: Needs deeper research (packaged macOS build with sidecar absent, updater-from-previous-release test)
 **Success Criteria** (what must be TRUE):
   1. The macOS, Windows and Linux packages contain no Node runtime or sidecar binary, and the signed and notarized macOS build passes `codesign --verify --deep`
-  2. Auto-update from the previous release to this build succeeds, and credentials and settings carry over
+  2. Credentials and settings carry over when 0.16.0 is installed over v0.15.6, and auto-update from 0.16.0 to 0.16.1 succeeds (99-CONTEXT D-01/D-02/D-09: no build before 0.16.0 checks for updates)
   3. `src/backend`, the SEA build, the backend jest project, `smoke:sidecar` and the sidecar CI steps are deleted, and `nodeRetired.test.ts` fails if any of them returns
   4. `cargo test --workspace` is green on all three OS legs, and the package size delta is recorded
   5. The CLAUDE.md sidecar convention is replaced by the Rust shutdown contract

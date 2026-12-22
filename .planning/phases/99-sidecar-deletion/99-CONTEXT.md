@@ -8,6 +8,8 @@
 
 GameLib ships and updates with no Node runtime, and a gate keeps it that way. Success criteria are ROADMAP §
 "Phase 99: Sidecar deletion". Requirements: RET-02, RET-03.
+Also stale, per research: `promote-updater-feed.yml` has run once (v0.8.0), and 91-UAT test 5 (91.2 D-44) passed
+on 2026-12-08. Where this file and 99-RESEARCH.md differ on current code, the research is newer.
 
 Node stays a developer tool (vite, jest, `meta/` scripts). "No Node" is about what ships, plus the deleted
 backend, SEA build, backend jest project, `smoke:sidecar` and sidecar CI steps.
@@ -20,12 +22,16 @@ Out of scope: new features, Phase 100 (game page) and Phase 101 (Steam Verify & 
 ## Implementation Decisions
 
 ### Update test
-- **D-01 (from build):** The update-from-previous-release test starts from the **v0.15.6 draft** (the last build
-  with the sidecar), installed by hand from the draft's assets. It does not start from the published v0.8.0.
-- **D-02 (real feed):** The new release is **published for real**, so the `updater` release's `latest.json` moves
-  to it through `promote-updater-feed.yml`. That workflow has never run against a real publish, so this also
-  proves it. No separate test feed and no special "previous" build. — **Reversibility:** costly — a published
-  release and a moved feed are public; undoing means unpublishing and re-uploading the old manifest.
+Amended 2026-12-23 after research: neither v0.15.6 nor `main` calls the updater (the plugin is only registered,
+and the renderer has no `updater` permission), so no v0.15.6 install can update itself. Operator decision.
+- **D-09 (update check is built here):** Phase 99 adds the code that checks for and installs an update, shipped in
+  **0.16.0**. It is in scope despite "no new features".
+- **D-01 (carry-over, amended):** Install 0.16.0 by hand **over the v0.15.6 draft** (the last build with the
+  sidecar) and check that credentials and settings carry over. It does not start from the published v0.8.0.
+- **D-02 (real feed, amended):** **0.16.0 and then 0.16.1 are both published for real**. The auto-update proven is
+  0.16.0 → 0.16.1 through the `updater` release's `latest.json`, moved by `promote-updater-feed.yml`. No separate
+  test feed. An update from a sidecar build is not proven, by choice. — **Reversibility:** costly — published
+  releases and a moved feed are public; undoing means unpublishing and re-uploading the old manifest.
 - **D-03 (all three OSes):** The operator runs the live update by hand on macOS (signed and notarized), Windows
   (installer updater) and Linux (AppImage). The finished-download-list check (98 D-12) runs on the same builds.
 
@@ -57,9 +63,8 @@ Out of scope: new features, Phase 100 (game page) and Phase 101 (Steam Verify & 
 
 ### Folded Todos
 - `.planning/todos/completed/2026-12-02-legendary-third-party-installer-is-downloaded-and-run-unchecked.md`
-  (filed under completed, but 91.2 D-54 scheduled the work here and it is not done; confirm against the code):
-  check the Authenticode signature of the downloaded EA or Ubisoft installer before running it on Windows, and
-  delete a stale installer left on disk.
+  Research (2026-12-23): the signature check and stale-installer delete are **already implemented** (quick
+  261220-gst). Do not plan implementation; only the Windows verification remains.
 - `.planning/todos/pending/2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md` and
   `...-on-linux.md`: real-title launches.
 - `.planning/todos/pending/2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md` and
