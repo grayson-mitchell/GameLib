@@ -403,7 +403,6 @@ fn entry_size(entry: Option<&Value>) -> f64 {
     }
 }
 
-/// `String(cfg).split(',').includes(want)`.
 /// Whether PICS marks `depot` a shared redistributable: `sharedinstall` is a flag, set only by `"1"`,
 /// `1` or `true` (the `steamdeck` flag reads the same way). A truthy read selected nothing for a depot
 /// that said `"0"`, which Steam writes for "not shared" (90.3-02, todo 14).
@@ -414,6 +413,7 @@ fn is_shared_install(depot: &Value) -> bool {
     }
 }
 
+/// `String(cfg).split(',').includes(want)`.
 fn list_includes(value: Option<&Value>, want: &str) -> bool {
     js::to_string(value).split(',').any(|part| part == want)
 }
