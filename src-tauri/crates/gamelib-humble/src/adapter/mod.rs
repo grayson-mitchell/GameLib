@@ -14,7 +14,11 @@
 //! Every outcome a caller can act on is a [`Fetched`] (or [`session::SessionStatus`] and
 //! [`redeem::RedeemResult`]); what the TypeScript threw (a 5xx, a transport failure) is an
 //! [`AdapterError`]. Nothing here puts a cookie, a CSRF token, a gamekey, a key value or a URL query into
-//! an error or a log line (T-94-44): errors are fixed categories, logs are fixed text and counts.
+//! an error or a log line (T-94-44): errors are fixed categories, logs are fixed text and counts. The one
+//! body that is logged is a library server action's 5xx answer of at most 256 bytes, bounded to 80
+//! characters, with every non-printable character replaced and every run of 12 or more letters or digits
+//! masked ([`server_error_head`]): a server error page is the only way to read why the server answered
+//! 500, and it holds no user data. A 403 or 429 body is never logged ([`log_denied`]).
 
 pub mod action_ids;
 pub mod flight;
@@ -176,6 +180,70 @@ pub(crate) fn log_denied(ctx: &HumbleCtx, what: &str, status: u16, body: &str) {
     ));
 }
 
+/// The largest 5xx body whose head is logged, in bytes.
+const SERVER_ERROR_BODY_MAX: usize = 256;
+/// How many characters of a 5xx body the log shows.
+const SERVER_ERROR_HEAD_CHARS: usize = 80;
+/// The shortest run of letters or digits that is masked (a token, a key or a hash is longer).
+const MASK_RUN: usize = 12;
+
+/// The log's view of a small 5xx body: `None` over [`SERVER_ERROR_BODY_MAX`] bytes, otherwise the first
+/// [`SERVER_ERROR_HEAD_CHARS`] characters after two rewrites made on the whole body (so a run cut by the
+/// bound is still masked): every character outside printable ASCII becomes a dot, then every maximal
+/// run of 12 or more ASCII letters or digits becomes `<masked>`.
+pub(crate) fn server_error_head(body: &str) -> Option<String> {
+    if body.len() > SERVER_ERROR_BODY_MAX {
+        return None;
+    }
+    let printable: String = body
+        .chars()
+        .map(|c| if (' '..='~').contains(&c) { c } else { '.' })
+        .collect();
+    let mut masked = String::with_capacity(printable.len());
+    let mut run = String::new();
+    for c in printable.chars().chain(std::iter::once('\n')) {
+        if c.is_ascii_alphanumeric() {
+            run.push(c);
+            continue;
+        }
+        if run.len() >= MASK_RUN {
+            masked.push_str("<masked>");
+        } else {
+            masked.push_str(&run);
+        }
+        run.clear();
+        if c != '\n' {
+            masked.push(c);
+        }
+    }
+    Some(masked.chars().take(SERVER_ERROR_HEAD_CHARS).collect())
+}
+
+/// The log line of a 5xx answer: the call, the status and the byte count, and, when `with_head` and the
+/// body is small, its masked head. Only the library action asks for the head: a redeem answer can sit
+/// next to a key in a shape the mask does not catch (a Steam key is runs of 5), so it logs counts only.
+pub(crate) fn server_error_line(what: &str, status: u16, body: &str, with_head: bool) -> String {
+    let mut line = format!(
+        "Humble adapter: {what} server error diagnostic status={status} bodyBytes={}",
+        js_length(body)
+    );
+    if let Some(head) = with_head.then(|| server_error_head(body)).flatten() {
+        line.push_str(&format!(" head=\"{head}\""));
+    }
+    line
+}
+
+/// Logs [`server_error_line`] as a warning.
+pub(crate) fn log_server_error(
+    ctx: &HumbleCtx,
+    what: &str,
+    status: u16,
+    body: &str,
+    with_head: bool,
+) {
+    ctx.warn(&server_error_line(what, status, body, with_head));
+}
+
 /// The length JavaScript's `String.prototype.length` reports (UTF-16 code units), so a shape text such
 /// as `bytes=27` equals the TypeScript's.
 pub(crate) fn js_length(text: &str) -> usize {
@@ -255,6 +323,60 @@ mod tests {
         ));
         assert!(!is_edge_block("<html><title>Access blocked</title></html>"));
         assert!(!is_edge_block("{\"error\":\"forbidden\"}"));
+    }
+
+    #[test]
+    fn a_plain_93_byte_body_shows_its_first_80_characters() {
+        let body = "x ".repeat(46) + "ab"; // 94 bytes of short runs
+        let head = server_error_head(&body).expect("a small body has a head");
+        assert_eq!(head.chars().count(), 80);
+        assert!(body.starts_with(&head));
+        let line = server_error_line("library", 500, &body, true);
+        assert!(line.contains("status=500 bodyBytes=94 head=\""), "{line}");
+    }
+
+    #[test]
+    fn non_printable_characters_become_dots() {
+        assert_eq!(
+            server_error_head("a\tb\nc\u{e9}d\u{1F600}e").as_deref(),
+            Some("a.b.c.d.e")
+        );
+    }
+
+    #[test]
+    fn a_run_of_twelve_letters_or_digits_is_masked_and_eleven_is_not() {
+        assert_eq!(
+            server_error_head("key=ABCDEFGHIJKL!").as_deref(),
+            Some("key=<masked>!")
+        );
+        assert_eq!(
+            server_error_head("key=ABCDEFGHIJK!").as_deref(),
+            Some("key=ABCDEFGHIJK!")
+        );
+        assert_eq!(
+            server_error_head("token 0123456789abcdef0123 end").as_deref(),
+            Some("token <masked> end")
+        );
+        // The Steam key shape is runs of 5, which the mask cannot catch: the redeem call logs no head.
+        let line = server_error_line("redeem", 502, "AAAAA-BBBBB-CCCCC", false);
+        assert!(!line.contains("head="), "{line}");
+        assert!(!line.contains("AAAAA"), "{line}");
+    }
+
+    #[test]
+    fn a_run_that_crosses_the_bound_is_masked_before_the_cut() {
+        let body = format!("{}{}", "-".repeat(70), "S".repeat(30));
+        let head = server_error_head(&body).expect("under 256 bytes");
+        assert_eq!(head, format!("{}<masked>", "-".repeat(70)));
+    }
+
+    #[test]
+    fn a_body_over_256_bytes_logs_no_head() {
+        let body = "a-".repeat(129);
+        assert_eq!(server_error_head(&body), None);
+        let line = server_error_line("library", 503, &body, true);
+        assert!(line.ends_with("bodyBytes=258"), "{line}");
+        assert!(server_error_head(&"a-".repeat(128)).is_some());
     }
 
     #[test]

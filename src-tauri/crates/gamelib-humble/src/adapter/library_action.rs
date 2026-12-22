@@ -185,7 +185,16 @@ pub fn gate(
             return Ok(Some(Gate::AccessDenied));
         }
         status if (300..400).contains(&status) => return Ok(Some(Gate::SessionExpired)),
-        status if status >= 500 => return Err(AdapterError::Server { call, status }),
+        status if status >= 500 => {
+            super::log_server_error(
+                ctx,
+                what,
+                status,
+                &reply.body,
+                call == ServerCall::LibraryAction,
+            );
+            return Err(AdapterError::Server { call, status });
+        }
         404 => return Ok(Some(Gate::Stale)),
         _ => {}
     }
@@ -202,6 +211,24 @@ pub fn gate(
         return Ok(Some(Gate::Stale));
     }
     Ok(None)
+}
+
+/// [`library_page`], with a failed page named in the log before its error is returned unchanged: the
+/// page number and the adapter error's fixed words (a shutdown is not a failure and logs nothing).
+async fn library_page_logged(
+    ctx: &HumbleCtx,
+    session: &ActionSessionGuard,
+    action_id: &str,
+    page: u32,
+    prev_state: &JsValue,
+) -> Result<PageOutcome, AdapterError> {
+    match library_page(ctx, session, action_id, page, prev_state).await {
+        Err(error) if error != AdapterError::Shutdown => {
+            ctx.warn(&format!("Humble library: page {page} failed: {error}"));
+            Err(error)
+        }
+        other => other,
+    }
 }
 
 /// One library page through the action session (`postLibraryAction`).
@@ -314,7 +341,7 @@ pub async fn get_library_orders(
             gap(ctx, LIBRARY_PAGE_GAP_MS).await?;
         }
 
-        let mut outcome = library_page(ctx, &session, &action.id, page, &prev_state).await?;
+        let mut outcome = library_page_logged(ctx, &session, &action.id, page, &prev_state).await?;
         if matches!(outcome, PageOutcome::Stale) && !rediscovered {
             // The id changed (a deploy) or the cache was wrong: re-scrape once, in the same session.
             rediscovered = true;
@@ -337,7 +364,7 @@ pub async fn get_library_orders(
                     return Ok(not_found(other).unwrap_or(Fetched::SessionExpired));
                 }
             }
-            outcome = library_page(ctx, &session, &action.id, page, &prev_state).await?;
+            outcome = library_page_logged(ctx, &session, &action.id, page, &prev_state).await?;
         }
         let parsed = match outcome {
             PageOutcome::Ok(parsed) => parsed,
