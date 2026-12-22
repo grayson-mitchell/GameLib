@@ -72,7 +72,7 @@ recorded: 2026-12-22T22:54:02.417Z
 | WR-02 | warning | skipped | code path removed by phases 98.x (the library mirror: 98.5-08 5a89d18f11, 98.5-09 2652921142) |
 | WR-03 | warning | skipped | code path removed by phases 98.x (the mirror protocol: 98.5-08 5a89d18f11, 98.5-09 2652921142) |
 | WR-04 | warning | skipped | accepted: the Rust port does this on purpose (T-90.1-42) |
-| WR-05 | warning | fixed | quick 261223-g2n, 1d796e0f90 |
+| WR-05 | warning | fixed | quick 261223-g2n, 1d796e0f90: Clear and MarkIncomplete write immediately; the poll's installed apply stays coalesced |
 | WR-06 | warning | skipped | code path removed by phases 98.x (the TS boot reconcile: 98.5-09 2652921142) |
 | WR-07 | warning | fixed | quick 261223-g2n, 04906c59b1 |
 | WR-08 | warning | deferred | one-time cost per profile, and there are no users with old profiles to migrate yet |

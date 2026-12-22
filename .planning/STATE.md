@@ -6,10 +6,10 @@ current_phase: "98.5"
 current_phase_name: Shell cutover — sidecar off, TS deletion and live gate
 status: executing
 stopped_at: Phase 99 context gathered
-last_updated: "2026-12-22T21:24:12.517Z"
+last_updated: "2026-12-22T23:12:33.246Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 98.5 complete
-state_head: 0102a6da35c50bf12b3b4f86bcc7a9577800a487
+state_head: ce93d0cbc2c37775be51f339a7181d60a88f5229
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 98.5 (Shell cutover — sidecar off, TS deletion and live gate) — COMPLETE 2026-12-23
 Plan: 40 of 40
 Status: Verified (passed); next Phase 99
-Last activity: 2026-12-23 — Phase 98.5 complete
+Last activity: 2026-12-23 - Completed quick task 261223-g2n: Phase 89 code review close-out
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2907,6 +2907,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261220-kck | Steam Stop treats a pid that refuses SIGTERM with EPERM as no process | 2026-12-20 | ba78abce15 | — | .planning/quick/261220-kck-steam-stop-treats-a-pid-that-refuses-sigterm-with-eperm-as-n |
 | 261220-kcl | Steam launch watch on win32 with no install folder sends no status frame at all | 2026-12-20 | fdab531f47 | — | .planning/quick/261220-kcl-steam-launch-watch-on-win32-with-no-install-folder-sends-no |
 | 261220-kcm | Steam direct launch sends done with no playing when the spawn never started | 2026-12-20 | 137fac7727 | — | .planning/quick/261220-kcm-steam-direct-launch-sends-done-with-no-playing-when-the-spaw |
+| 261223-g2n | Close out Phase 89 code review: fix WR-05, WR-07, IN-05 and disposition all 14 findings | 2026-12-23 | 2db9bcbf7d | — | [261223-g2n-close-out-phase-89-code-review-fix-wr-05](./quick/261223-g2n-close-out-phase-89-code-review-fix-wr-05/) |
 
 ## Deferred Items
 
