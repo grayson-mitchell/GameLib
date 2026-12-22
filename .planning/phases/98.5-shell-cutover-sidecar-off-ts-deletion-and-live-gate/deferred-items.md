@@ -61,3 +61,11 @@
   measured on Windows. This phase deleted much Rust, so the count may have moved; the Windows CI leg is its measurement.
   Owner: `.planning/todos/pending/2026-12-20-clippy-ratchet-fails-on-macos-and-windows.md`, which recorded 25 before this
   phase's deletions. Its darwin half (`too_many_arguments` in `build_ctx`) no longer reproduces: darwin passes at 0.
+
+## From 98.5-32
+
+- **Two `gamelib-shell` tests red on the tree, unrelated to the quit.** `sidecar_absent_proof::tests::every_link_source_dispatches_in_rust`
+  ("OS deep link worker: no `links_native::dispatch_from_app(` labelled \"OS deep link\"") and
+  `tests::shell_source_files_names_every_shell_module_file` (`deep_link_diag.rs` and `deep_link_intake.rs` missing from
+  `SHELL_SOURCE_FILES`). Found in the full `cargo test --bin gamelib-shell` run (2098 passed, 2 failed); nothing 98.5-32 touched is
+  involved. Owner: whoever lands the deep-link intake files, or the 98.5 close-out run.
