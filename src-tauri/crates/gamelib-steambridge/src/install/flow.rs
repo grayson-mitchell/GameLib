@@ -255,8 +255,11 @@ fn depot_result(reply: Result<Value, String>) -> Value {
 }
 
 /// The flow. `bridge` is the bridge context the verdict writers read; `cancel` is the op's own token (cancelled
-/// by `steaminstall_cancel` by app id and by a quit). Every path that returns has sent its own terminal frames
-/// (or, for a deferred or aborted download, none by design); a path that unwinds is ended by [`FinishGuard`].
+/// by `steaminstall_cancel` by app id and by a quit). The token is read once, at entry, as the TypeScript's
+/// `signal.aborted` guard was. A cancel reaches the depot and the redist pass through their own tracked ops,
+/// but one that lands between the two does not stop the placement. Every path that returns has sent its own
+/// terminal frames (or, for a deferred or aborted download, none by design); a path that unwinds is ended by
+/// [`FinishGuard`].
 pub(crate) fn run(
     bridge: &BridgeCtx,
     ctx: &InstallCtx,

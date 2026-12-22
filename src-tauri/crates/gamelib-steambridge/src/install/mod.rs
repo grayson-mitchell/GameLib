@@ -1,8 +1,8 @@
 //! The bridge install op (Phase 95.2, STM-03): the Rust twin of `installBridgeGame`
-//! (`gameInstallBridge.ts`), built part by part. 95.2-03 lands the two pure derivations the op needs
-//! ([`root`]); 95.2-05 lays the seams it runs over ([`ports`], [`InstallCtx`] and its slot); 95.2-06 puts the two
-//! channels on the wire with the op's entry rules, the depot leg ([`flow`]) and the owed finish ([`finish`]); the
-//! rest of the flow lands in 95.2-07 to 95.2-10 (D-03).
+//! (`gameInstallBridge.ts`). It is built from the two pure derivations the op needs ([`root`]), the seams it runs
+//! over ([`ports`], [`InstallCtx`] and its slot), the two channels with the op's entry rules, and the flow that
+//! runs the depot leg, the placement, the DRM signal and the redists ([`flow`]) with its owed finish ([`finish`])
+//! (D-03).
 //!
 //! The context lives in its own slot, not in [`crate::ports::BridgeCtx`] (built as a literal in eleven places),
 //! as the redist context does. Before [`install`] ran, [`current`] is `None`.

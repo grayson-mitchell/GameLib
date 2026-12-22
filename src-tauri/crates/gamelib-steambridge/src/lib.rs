@@ -42,7 +42,7 @@ pub mod flight;
 pub mod head;
 /// The native bridge helper: spawn, readiness, the other-session guard and the per-app registry (Phase 96, D-02).
 pub mod helper;
-/// The bridge install op, part by part (95.2): the install-root and bridge-mode derivations land first (95.2-03).
+/// The bridge install op (95.2): the install-root and bridge-mode derivations, the seams, the flow and the owed finish.
 pub mod install;
 /// Resolves a bridge title's Windows launch executable (95-01: the stored-target arm).
 pub mod launch_exe;
