@@ -1437,16 +1437,12 @@ fn the_three_families_of_goldens_are_the_whole_manifest() {
     assert_eq!(total as u64, manifest["count"].as_u64().expect("count"));
 }
 
-// ---- 98.5-30: the temporary page probe is off unless asked for -------------------------------
+// ---- 98.5-31: a failed later page ends the refresh with no partial library ----
 
-/// Page 1 answers a page, page 2 answers 500: with `GAMELIB_HUMBLE_PROBE` unset the run posts exactly
-/// twice, logs no probe line, and returns the server error it always returned. (The probe-on case is in
-/// `page_probe.rs`, its own process.)
+/// 98.5-31: a page after the first that still answers 500 ends the refresh as it did, with the server
+/// error and nothing committed (page 1's items are not returned as a library).
 #[tokio::test(start_paused = true)]
-async fn page_probe_off_a_failed_page_two_posts_nothing_extra_and_logs_no_probe_line() {
-    if std::env::var("GAMELIB_HUMBLE_PROBE").is_ok() {
-        return; // an operator's shell has the probe on: this case does not apply
-    }
+async fn a_later_page_that_still_answers_500_fails_the_run_and_returns_no_partial_library() {
     struct Twice {
         posts: Mutex<usize>,
     }
@@ -1507,9 +1503,4 @@ async fn page_probe_off_a_failed_page_two_posts_nothing_extra_and_logs_no_probe_
         })
     ));
     assert_eq!(*transport.posts.lock().unwrap(), 2);
-    let lines = rig.log.0.lock().unwrap().clone();
-    assert!(
-        !lines.iter().any(|l| l.contains("Humble probe")),
-        "{lines:?}"
-    );
 }
