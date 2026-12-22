@@ -71,6 +71,11 @@ describe('a boot on /console registers the dialog listener', () => {
     expect(normalBranch).toContain('<NavShell />')
   })
 
+  it('consumes the start-in-console setting from Root', () => {
+    expect(appSource).toMatch(/from '\.\/state\/consoleModeBoot'/)
+    expect(appSource).toMatch(/startInConsoleOnce\(/)
+  })
+
   // Negative control: the splitter must be shown telling the branches apart, or a green run
   // proves nothing.
   it('the splitter can actually convict a console branch with no dialog host', () => {

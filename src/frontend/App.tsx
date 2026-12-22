@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import './App.css'
@@ -9,6 +9,7 @@ import {
   RouteObject,
   RouterProvider,
   useLocation,
+  useNavigate,
   useRouteError
 } from 'react-router-dom'
 import ErrorComponent from './components/UI/ErrorComponent'
@@ -38,6 +39,10 @@ import SteamBridgeSetup from './screens/Game/GamePage/components/SteamBridgeSetu
 import SteamBridgeRouteNotice from './screens/Game/GamePage/components/SteamBridgeRouteNotice'
 import SteamDirectExitDialog from './components/UI/SteamDirectExitDialog'
 import { buildMuiTheme } from './muiTheme'
+import {
+  readStartInConsoleMode,
+  startInConsoleOnce
+} from './state/consoleModeBoot'
 
 function Root() {
   const { isFullscreen, isFrameless, platform } = useUiState.keys(
@@ -82,7 +87,22 @@ function Root() {
 
   const showOverlayControls = isFrameless && !hasNativeOverlayControls && !isMac
 
-  const isConsoleMode = useLocation().pathname.startsWith('/console')
+  const { pathname } = useLocation()
+  const isConsoleMode = pathname.startsWith('/console')
+
+  // "Start in console mode": consumed once at boot (consoleModeBoot.ts). The
+  // pathname goes through a ref so the read sees where the user is when it
+  // resolves, not where the first render was.
+  const navigate = useNavigate()
+  const pathnameRef = useRef(pathname)
+  pathnameRef.current = pathname
+  useEffect(() => {
+    void startInConsoleOnce(
+      readStartInConsoleMode,
+      () => pathnameRef.current,
+      navigate
+    )
+  }, [navigate])
 
   const theme = buildMuiTheme(isRTL)
 
