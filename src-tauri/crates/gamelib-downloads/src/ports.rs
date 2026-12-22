@@ -122,6 +122,10 @@ pub enum CancelDelete {
     KeptSharedDirectory,
     /// The delete was refused, or could not be asked for. Some or all of the files may remain.
     Refused,
+    /// The delete was refused because there was nothing of the cancelled download to delete: no
+    /// partial install was recorded, the title was already installed (an update, which is kept), or
+    /// a new install has started. No files were left behind, so no notice is shown.
+    NothingToDelete,
 }
 
 /// One button of a [`Dialog`].

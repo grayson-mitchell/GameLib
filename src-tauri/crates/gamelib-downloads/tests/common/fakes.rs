@@ -527,7 +527,10 @@ impl Host for FakeHost {
                 .record(json!({ "kind": "rust", "channel": channel, "args": [{ "appId": app }] }));
             let answer = self.answer(channel, Value::Null);
             if answer["resolve"]["status"] == json!("refused") {
-                outcome = CancelDelete::Refused;
+                outcome = match answer["resolve"]["reason"].as_str() {
+                    Some("no resumable partial install recorded") => CancelDelete::NothingToDelete,
+                    _ => CancelDelete::Refused,
+                };
             } else if answer["resolve"]["keptSharedDirectory"] == json!(true) {
                 outcome = CancelDelete::KeptSharedDirectory;
             }

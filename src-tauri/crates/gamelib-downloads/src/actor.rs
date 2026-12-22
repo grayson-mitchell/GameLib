@@ -1083,7 +1083,9 @@ impl Actor {
                     "gamelib:notify.steamCancelDelete.keptShared",
                     "Download removed. Its folder was kept because another Steam game uses it.",
                 )),
-                CancelDelete::KeptSharedDirectory | CancelDelete::Done => None,
+                CancelDelete::KeptSharedDirectory
+                | CancelDelete::NothingToDelete
+                | CancelDelete::Done => None,
             };
             if let Some((key, default)) = body {
                 let body = (ctx.catalog)().t_unescaped(key, default, &Map::new());

@@ -381,6 +381,18 @@ fn steam_cancel_delete_of(reply: &Value) -> CancelDelete {
             CancelDelete::KeptSharedDirectory
         }
         Some("deleted") => CancelDelete::Done,
+        Some("refused")
+            if matches!(
+                reply["reason"].as_str(),
+                Some(
+                    "no resumable partial install recorded"
+                        | "title was installed when the job started"
+                        | "install restarted"
+                )
+            ) =>
+        {
+            CancelDelete::NothingToDelete
+        }
         _ => CancelDelete::Refused,
     }
 }
@@ -841,6 +853,34 @@ impl Emitter for ShellEmitter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refusal_with_nothing_to_delete_is_not_a_failed_delete() {
+        for reason in [
+            "no resumable partial install recorded",
+            "title was installed when the job started",
+            "install restarted",
+        ] {
+            let reply = json!({ "status": "refused", "reason": reason });
+            assert_eq!(
+                steam_cancel_delete_of(&reply),
+                CancelDelete::NothingToDelete,
+                "{reason}"
+            );
+        }
+        for reply in [
+            json!({ "status": "refused", "reason": "contains another install" }),
+            json!({ "status": "refused", "reason": "unexpected error: Error: x" }),
+            json!({ "status": "refused" }),
+            Value::Null,
+        ] {
+            assert_eq!(
+                steam_cancel_delete_of(&reply),
+                CancelDelete::Refused,
+                "{reply}"
+            );
+        }
+    }
     use crate::legendary_dispatch::tests::{launch_over_app_folder, launch_over_with_emitter};
     use gamelib_downloads::ports::DialogButton;
     use gamelib_engine::sinks::EngineUi;
