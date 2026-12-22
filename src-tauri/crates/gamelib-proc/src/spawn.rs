@@ -416,17 +416,20 @@ impl GameHandle {
         }
     }
 
-    /// Ends the whole game tree through this handle, polling `group_alive` up to `grace`. Unix:
-    /// SIGTERM to the group, SIGKILL if members remain after `grace`; no stamp read, because the
-    /// handle owns the leader and, unless it was reaped, the pid cannot have been recycled (see
-    /// `wait_leader_exit`). Windows: there is no graceful signal, so the Game Job is terminated
-    /// outright (the leader alone through `Child::kill` when the game has no Job) and `grace` only
-    /// bounds the wait for the tree to end. `Gone` when the tree is already gone.
+    /// Ends the whole game tree through this handle, polling `group_alive` up to `grace`. Unix: SIGTERM to the
+    /// group, SIGKILL if members remain after `grace`, then what descends from the leader outside its group (a
+    /// launcher that starts the game in a process group of its own, Balrum's `/bin/sh` script) is ended too, each
+    /// proven by pid and start stamp again before every signal (`kill_tree::end_game_tree`, shared with
+    /// `kill_game_tree`). No stamp of the leader is read, because the handle owns the leader and, unless it was
+    /// reaped, its pid cannot have been recycled (see `wait_leader_exit`), so the descendants read from it are its
+    /// own; a process that does not descend from it is never signalled. Windows: there is no graceful signal, so
+    /// the Game Job is terminated outright (the leader alone through `Child::kill` when the game has no Job) and
+    /// `grace` only bounds the wait for the tree to end. `Gone` when the tree is already gone.
     pub fn kill_tree(&mut self, grace: std::time::Duration) -> crate::kill_tree::KillOutcome {
         #[cfg(unix)]
         {
             match i32::try_from(self.pid) {
-                Ok(pgid) => crate::kill_tree::terminate_known_group(pgid, grace),
+                Ok(pgid) => crate::kill_tree::end_game_tree(self.pid, pgid, grace),
                 Err(_) => crate::kill_tree::KillOutcome::Gone,
             }
         }
