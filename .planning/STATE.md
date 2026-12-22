@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.5"
 current_phase_name: Shell cutover — sidecar off, TS deletion and live gate
 status: executing
-stopped_at: Phase 98.5 complete (verification passed 2026-12-23); next Phase 99
-last_updated: "2026-12-21T10:39:07.853Z"
+stopped_at: Phase 99 context gathered
+last_updated: "2026-12-22T21:24:12.517Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 98.5 complete
-state_head: cfd054c1160f1686c703f6bf6c499cff6e304a26
+state_head: 0102a6da35c50bf12b3b4f86bcc7a9577800a487
 progress:
   total_phases: 48
   completed_phases: 33
@@ -3105,9 +3105,9 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-20T03:01:19.618Z
-Stopped at: Completed 98.2-25-PLAN.md
-Resume file: None
+Last session: 2026-12-22T21:23:39.525Z
+Stopped at: Phase 99 context gathered
+Resume file: .planning/phases/99-sidecar-deletion/99-CONTEXT.md
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 
