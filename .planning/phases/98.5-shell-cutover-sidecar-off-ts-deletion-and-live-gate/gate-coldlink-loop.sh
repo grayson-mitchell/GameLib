@@ -4,6 +4,7 @@
 #   gate-coldlink-loop.sh loop [N]       N (default 8) cold ping links, one after another, against the parked packaged app
 #   gate-coldlink-loop.sh safari         write the Safari test page into the session directory and print the steps
 #   gate-coldlink-loop.sh claimants      read-only list of every GameLib copy that claims the `gamelib:` scheme with LaunchServices
+#   gate-coldlink-loop.sh handler        read-only: the app macOS would open for a `gamelib:` link (path first), its version, parked or not
 #   gate-coldlink-loop.sh classify LOG.. one class letter for the loop, from one archived per-run log slice per run
 #   gate-coldlink-loop.sh self-test      classify canned logs; needs no app and no Keychain
 #
@@ -48,7 +49,7 @@ L_FIRED='on_open_url fired with'
 L_STARTED='link (OS deep link): started'
 
 usage() {
-  echo "usage: gate-coldlink-loop.sh loop [N] | safari | claimants | classify LOG... | self-test" >&2
+  echo "usage: gate-coldlink-loop.sh loop [N] | safari | claimants | handler | classify LOG... | self-test" >&2
   exit 2
 }
 
@@ -300,6 +301,32 @@ cmd_claimants() {
   cat "$out"
 }
 
+# The path of the app macOS would open for a `gamelib:` link, or nothing. A read-only NSWorkspace question: it registers nothing and
+# opens nothing (98.5-33; the same query the planning session used).
+query_handler_path() {
+  osascript -l JavaScript -e 'ObjC.import("AppKit"); var u = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString("gamelib://ping")); u.isNil() ? "" : ObjC.unwrap(u.path)' 2>/dev/null || true
+}
+
+# What `handler` prints for an app path: the path alone on line 1, then its version, then whether it is the parked build.
+handler_report() { # handler_report APP_PATH
+  local app=$1 version parked=no
+  [ -n "$app" ] || return 1
+  version=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null || true)
+  if [ -d "$GATE_APP" ] && [ "$(cd "$app" 2>/dev/null && pwd -P)" = "$(cd "$GATE_APP" && pwd -P)" ]; then
+    parked=yes
+  fi
+  printf '%s\n' "$app"
+  printf 'version: %s\n' "${version:-unknown}"
+  printf 'parked build: %s\n' "$parked"
+}
+
+cmd_handler() {
+  local app
+  app=$(query_handler_path)
+  [ -n "$app" ] || fail "macOS names no app for a gamelib: link"
+  handler_report "$app"
+}
+
 self_test() {
   local dir fails=0 want got
   dir=$(mktemp -d)
@@ -353,6 +380,27 @@ self_test() {
     echo "FAIL: slicing (s1='$(cat "$dir/s1")', s2 lines=$(wc -l <"$dir/s2" | tr -d ' '))" >&2
     fails=$((fails + 1))
   fi
+  # The handler report: path alone on line 1, then the version, then parked or not.
+  mkdir -p "$dir/Fake.app/Contents" "$dir/Other.app/Contents"
+  for a in Fake Other; do
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>9.9.%s</string></dict></plist>\n' "${#a}" >"$dir/$a.app/Contents/Info.plist"
+  done
+  GATE_APP=$dir/Fake.app
+  got=$(handler_report "$dir/Fake.app")
+  want="$dir/Fake.app
+version: 9.9.4
+parked build: yes"
+  if [ "$got" = "$want" ]; then echo "pass: handler report (parked)"; else
+    echo "FAIL: handler report wanted '$want', got '$got'" >&2
+    fails=$((fails + 1))
+  fi
+  got=$(handler_report "$dir/Other.app" | sed -n '1p;3p')
+  want="$dir/Other.app
+parked build: no"
+  if [ "$got" = "$want" ]; then echo "pass: handler report (other copy)"; else
+    echo "FAIL: handler report (other) wanted '$want', got '$got'" >&2
+    fails=$((fails + 1))
+  fi
   [ "$fails" -eq 0 ] || exit 1
   echo "self-test: all cases passed"
 }
@@ -364,6 +412,7 @@ case "$command_name" in
   loop) cmd_loop "$@" ;;
   safari) cmd_safari ;;
   claimants) cmd_claimants ;;
+  handler) cmd_handler ;;
   classify) cmd_classify "$@" ;;
   self-test) self_test ;;
   *) usage ;;
