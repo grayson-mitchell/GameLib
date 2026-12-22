@@ -18,7 +18,10 @@
 //! signalled. A Stop runs on a plain thread holding a registrant, and none starts once exit has begun.
 //!
 //! **The quit's stops (98.5-19).** Quitting GameLib with Yes stops each running game through [`stop_games`], which runs the
-//! same [`kill_with`] body for every game, concurrently, under one bound of [`QUIT_STOP_BOUND`].
+//! same [`kill_with`] body for every game, concurrently, under one bound of [`QUIT_STOP_BOUND`]. **A Steam game (98.5-32)**
+//! is one GameLib launched through Steam and follows: it is stopped through the installed launch path's `stop_for_quit`
+//! (its watch cancelled, its own processes asked to close, a survivor force-ended after a 2 s grace), never through the
+//! Stop cascade, whose first half cancels depot installs. Steam itself is never signalled.
 
 use super::*;
 
@@ -349,6 +352,12 @@ pub(crate) trait KillShell: Send + Sync {
     fn cancel_bridge_run(&self, app_id: &str);
     /// The download queue's Stop of a Steam game (`bridge_orchestrator::steam_stop`).
     fn steam_stop(&self, app_id: &str) -> Result<(), String>;
+    /// A quit's stop of a Steam game GameLib launched (`gamelib_steamlaunch::stop::stop_for_quit` over the installed
+    /// launch path): the outcome's fixed word. `Err(NOT_READY)` when the launch path is not installed, which the quit
+    /// counts as skipped; any other `Err` is a failed stop. Answers `Err(NOT_READY)` unless a shell implements it.
+    fn steam_quit_stop(&self, _app_id: &str) -> Result<&'static str, String> {
+        Err(gamelib_steamlaunch::ports::NOT_READY.to_string())
+    }
     /// Ends the runs tracked for `(runner, app_name)`.
     fn tracked_kill(&self, runner: &'static str, app_name: &str) -> Result<(), String>;
     /// `isNative` of the installed build.
@@ -495,6 +504,24 @@ pub(crate) async fn kill_with(env: KillEnv, request: KillRequest) -> Result<(), 
     .await?
 }
 
+/// The op a quit's Steam stop is tracked under, so the exit reaches it.
+const QUIT_STEAM_STOP_OP: &str = "quit-steam-stop";
+
+/// A quit's stop of one Steam game over the installed launch path, on a plain thread of its own: the launch crate's
+/// `stop_for_quit`, whose outcome is answered as its fixed word. `Err(NOT_READY)` before the launch path is installed.
+async fn steam_quit_stop(app_id: String) -> Result<&'static str, String> {
+    crate::steamlaunch_dispatch::run_in_process(
+        QUIT_STEAM_STOP_OP,
+        app_id,
+        |ctx, installed, app_id| {
+            gamelib_steamlaunch::stop::stop_for_quit(ctx, &installed.hosts.stop, app_id)
+                .outcome
+                .kind()
+        },
+    )
+    .await
+}
+
 /// How long the quit waits, in total, for the per-game stops. A stop that overruns keeps running under its own `app-kill`
 /// registrant, which is how the exit waits for it inside its budget.
 pub(crate) const QUIT_STOP_BOUND: Duration = Duration::from_secs(4);
@@ -508,13 +535,40 @@ pub(crate) struct QuitStops {
     pub(crate) failed: u32,
     /// Stops still running when the bound ended.
     pub(crate) overran: u32,
-    /// Pairs not stopped here: another runner (steam included) or a key that is no plain app name.
+    /// Pairs not stopped here: another runner, a key that is no plain app name (a Steam app id that is no plain number),
+    /// or a Steam game while the launch path is not installed.
     pub(crate) skipped: u32,
 }
 
-/// The per-game Stop of a quit over envs from `make_env`: one thread per `(runner, key)` runs [`kill_with`] to completion,
-/// and the answers are collected until `bound` has passed in total. Nothing is spawned or signalled here: the Stop body does
-/// that through its own paths. An overrunner is left on its thread, holding its `app-kill` registrant.
+/// How one thread of a quit's stops ended.
+enum Ended {
+    /// The stop finished without an error.
+    Stopped,
+    /// The stop finished with an error.
+    Failed(String),
+    /// Nothing here could stop it (the launch path is not installed yet).
+    Skipped,
+}
+
+/// The line a pair that no step here stops leaves.
+fn skipped_line(runner: &str) {
+    shell_log(&format!(
+        "quit: not stopping a {runner} game here (not a store this step stops, or a key that is not a plain name)"
+    ));
+}
+
+/// What a Steam game's stop outcome means for the quit: a game that is already gone (no folder, no process) is no failure.
+fn steam_quit_end(app_id: &str, word: &'static str) -> Ended {
+    match word {
+        "stopped" | "no-process" | "no-folder" => Ended::Stopped,
+        other => Ended::Failed(format!("steam {app_id}: {other}")),
+    }
+}
+
+/// The per-game Stop of a quit over envs from `make_env`: one thread per `(runner, key)` runs [`kill_with`] to completion
+/// (a Steam game, the launch path's `stop_for_quit`), and the answers are collected until `bound` has passed in total.
+/// Nothing is spawned or signalled here: the Stop body does that through its own paths. An overrunner is left on its
+/// thread, holding its `app-kill` registrant (a Steam stop, its launch-path registrant).
 pub(crate) fn stop_games_with(
     make_env: impl Fn() -> KillEnv,
     games: &[(String, String)],
@@ -522,30 +576,52 @@ pub(crate) fn stop_games_with(
 ) -> QuitStops {
     let deadline = Instant::now() + bound;
     let mut stops = QuitStops::default();
-    let (sender, receiver) = std::sync::mpsc::channel::<Result<(), String>>();
+    let (sender, receiver) = std::sync::mpsc::channel::<Ended>();
     let mut started: u32 = 0;
     for (runner, key) in games {
-        let request = match Runner::parse(runner) {
-            Some(runner) if runner != Runner::Steam && is_plain_app_name(key) => KillRequest {
-                app_name: key.clone(),
-                runner,
-            },
+        let env = make_env();
+        let sender = sender.clone();
+        let spawned = match Runner::parse(runner) {
+            // A Steam game GameLib follows: a plain app id, stopped through the installed launch path.
+            Some(Runner::Steam) if gamelib_steamlaunch::ops::valid_app_id(key) => {
+                let app_id = key.clone();
+                thread::Builder::new()
+                    .name("quit-stop".to_string())
+                    .spawn(move || {
+                        let ended = match env.shell.steam_quit_stop(&app_id) {
+                            Ok(word) => {
+                                shell_log(&format!("quit: Steam game {app_id}: {word}"));
+                                steam_quit_end(&app_id, word)
+                            }
+                            Err(error) if error == gamelib_steamlaunch::ports::NOT_READY => {
+                                Ended::Skipped
+                            }
+                            Err(error) => Ended::Failed(error),
+                        };
+                        let _ = sender.send(ended);
+                    })
+            }
+            Some(runner) if runner != Runner::Steam && is_plain_app_name(key) => {
+                let request = KillRequest {
+                    app_name: key.clone(),
+                    runner,
+                };
+                thread::Builder::new()
+                    .name("quit-stop".to_string())
+                    .spawn(move || {
+                        let answer = tauri::async_runtime::block_on(kill_with(env, request));
+                        let _ = sender.send(match answer {
+                            Ok(()) => Ended::Stopped,
+                            Err(error) => Ended::Failed(error),
+                        });
+                    })
+            }
             _ => {
                 stops.skipped += 1;
-                shell_log(&format!(
-                    "quit: not stopping a {runner} game here (not a store this step stops, or a key that is not a plain name)"
-                ));
+                skipped_line(runner);
                 continue;
             }
         };
-        let env = make_env();
-        let sender = sender.clone();
-        let spawned = thread::Builder::new()
-            .name("quit-stop".to_string())
-            .spawn(move || {
-                let answer = tauri::async_runtime::block_on(kill_with(env, request));
-                let _ = sender.send(answer);
-            });
         match spawned {
             Ok(_) => started += 1,
             Err(_) => stops.failed += 1,
@@ -556,10 +632,16 @@ pub(crate) fn stop_games_with(
     while answered < started {
         let remaining = deadline.saturating_duration_since(Instant::now());
         match receiver.recv_timeout(remaining) {
-            Ok(Ok(())) => stops.stopped += 1,
-            Ok(Err(error)) => {
+            Ok(Ended::Stopped) => stops.stopped += 1,
+            Ok(Ended::Failed(error)) => {
                 stops.failed += 1;
                 shell_log(&format!("quit: a stop failed: {error}"));
+            }
+            Ok(Ended::Skipped) => {
+                stops.skipped += 1;
+                shell_log(
+                    "quit: a Steam game was not stopped here (the launch path is not installed)",
+                );
             }
             // Every sender is gone without an answer: a thread that panicked past its guard.
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
@@ -685,6 +767,10 @@ impl KillShell for ProdKill {
 
     fn steam_stop(&self, app_id: &str) -> Result<(), String> {
         tauri::async_runtime::block_on(crate::bridge_orchestrator::steam_stop(app_id.to_string()))
+    }
+
+    fn steam_quit_stop(&self, app_id: &str) -> Result<&'static str, String> {
+        tauri::async_runtime::block_on(steam_quit_stop(app_id.to_string()))
     }
 
     fn tracked_kill(&self, runner: &'static str, app_name: &str) -> Result<(), String> {
@@ -1263,9 +1349,26 @@ mod tests {
         held_key: Option<&'static str>,
         release: Mutex<std::sync::mpsc::Receiver<()>>,
         ran: Mutex<Vec<String>>,
+        /// The Steam app ids a quit's stop reached, in the order they arrived.
+        steam: Mutex<Vec<String>>,
+        /// What a quit's Steam stop answers.
+        steam_answer: Mutex<Result<&'static str, String>>,
     }
 
     impl KillShell for GateShell {
+        fn steam_quit_stop(&self, app_id: &str) -> Result<&'static str, String> {
+            if self.held_key == Some(app_id) {
+                // Released by the test, or by its sender dropping.
+                let _ = self
+                    .release
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(20));
+            }
+            self.steam.lock().unwrap().push(app_id.to_string());
+            self.steam_answer.lock().unwrap().clone()
+        }
+
         fn abort(&self, _id: &str) -> Result<bool, String> {
             Ok(true)
         }
@@ -1312,6 +1415,8 @@ mod tests {
                 held_key,
                 release: Mutex::new(wait),
                 ran: Mutex::new(Vec::new()),
+                steam: Mutex::new(Vec::new()),
+                steam_answer: Mutex::new(Ok("stopped")),
             }),
             release,
         )
@@ -1380,7 +1485,7 @@ mod tests {
     }
 
     #[test]
-    fn game_control_native_an_unknown_runner_or_a_steam_game_is_skipped_and_the_rest_stop() {
+    fn game_control_native_an_unknown_runner_or_a_bad_key_is_skipped_and_the_rest_stop() {
         let (shell, _release) = gate_shell(None, None);
         let stops = stop_games_with(
             || KillEnv {
@@ -1390,7 +1495,8 @@ mod tests {
             },
             &[
                 pair("epic", "x"),
-                pair("steam", "730"),
+                pair("steam", "7/30"),
+                pair("steam", "demo"),
                 pair("sideload", "a/b"),
                 pair("sideload", "ok"),
             ],
@@ -1400,11 +1506,144 @@ mod tests {
             stops,
             QuitStops {
                 stopped: 1,
-                skipped: 3,
+                skipped: 4,
                 ..QuitStops::default()
             }
         );
         assert_eq!(*shell.ran.lock().unwrap(), ["ok"]);
+        assert!(
+            shell.steam.lock().unwrap().is_empty(),
+            "no id that is not a plain number reaches the launch path"
+        );
+    }
+
+    #[test]
+    fn game_control_native_the_quit_stops_a_followed_steam_game_beside_the_others() {
+        let (shell, _release) = gate_shell(None, None);
+        let stops = stop_games_with(
+            || KillEnv {
+                shell: Arc::clone(&shell) as Arc<dyn KillShell>,
+                native: None,
+                shutdown: Shutdown::new(),
+            },
+            &[pair("sideload", "a"), pair("steam", "22000")],
+            Duration::from_secs(5),
+        );
+        assert_eq!(
+            stops,
+            QuitStops {
+                stopped: 2,
+                ..QuitStops::default()
+            }
+        );
+        assert_eq!(*shell.ran.lock().unwrap(), ["a"]);
+        assert_eq!(*shell.steam.lock().unwrap(), ["22000"]);
+    }
+
+    #[test]
+    fn game_control_native_a_steam_game_already_gone_is_no_failure_and_a_refused_one_is_counted() {
+        for (word, stopped, failed) in [
+            ("stopped", 1, 0),
+            ("no-process", 1, 0),
+            ("no-folder", 1, 0),
+            ("not-permitted", 0, 1),
+            ("failed", 0, 1),
+        ] {
+            let (shell, _release) = gate_shell(None, None);
+            *shell.steam_answer.lock().unwrap() = Ok(word);
+            let stops = stop_games_with(
+                || KillEnv {
+                    shell: Arc::clone(&shell) as Arc<dyn KillShell>,
+                    native: None,
+                    shutdown: Shutdown::new(),
+                },
+                &[pair("steam", "22000")],
+                Duration::from_secs(5),
+            );
+            assert_eq!(
+                stops,
+                QuitStops {
+                    stopped,
+                    failed,
+                    ..QuitStops::default()
+                },
+                "{word}"
+            );
+        }
+    }
+
+    #[test]
+    fn game_control_native_a_steam_stop_that_errs_or_has_no_launch_path_does_not_strand_the_rest() {
+        let (shell, _release) = gate_shell(None, None);
+        *shell.steam_answer.lock().unwrap() = Err("quit-steam-stop:shutting-down".to_string());
+        let stops = stop_games_with(
+            || KillEnv {
+                shell: Arc::clone(&shell) as Arc<dyn KillShell>,
+                native: None,
+                shutdown: Shutdown::new(),
+            },
+            &[pair("steam", "22000"), pair("sideload", "a")],
+            Duration::from_secs(5),
+        );
+        assert_eq!(
+            stops,
+            QuitStops {
+                stopped: 1,
+                failed: 1,
+                ..QuitStops::default()
+            }
+        );
+        // The launch path is not installed yet: skipped, as any pair no step here stops.
+        let (shell, _release) = gate_shell(None, None);
+        *shell.steam_answer.lock().unwrap() =
+            Err(gamelib_steamlaunch::ports::NOT_READY.to_string());
+        let stops = stop_games_with(
+            || KillEnv {
+                shell: Arc::clone(&shell) as Arc<dyn KillShell>,
+                native: None,
+                shutdown: Shutdown::new(),
+            },
+            &[pair("steam", "22000")],
+            Duration::from_secs(5),
+        );
+        assert_eq!(
+            stops,
+            QuitStops {
+                skipped: 1,
+                ..QuitStops::default()
+            }
+        );
+    }
+
+    #[test]
+    fn game_control_native_a_steam_stop_that_never_answers_is_an_overrun_inside_the_bound() {
+        // The launch crate's own grace fits the bound with room for the scan and the force step.
+        assert!(gamelib_steamlaunch::stop::QUIT_GRACE < QUIT_STOP_BOUND);
+        // A game that never ends is an overrun at the bound, so the quit goes on to the exit; the others stop.
+        let (shell, release) = gate_shell(None, Some("22000"));
+        let started = Instant::now();
+        let stops = stop_games_with(
+            || KillEnv {
+                shell: Arc::clone(&shell) as Arc<dyn KillShell>,
+                native: None,
+                shutdown: Shutdown::new(),
+            },
+            &[pair("steam", "22000"), pair("sideload", "free")],
+            Duration::from_millis(400),
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "returned in the bound"
+        );
+        assert_eq!(
+            stops,
+            QuitStops {
+                stopped: 1,
+                overran: 1,
+                ..QuitStops::default()
+            }
+        );
+        release.send(()).unwrap();
     }
 
     #[test]

@@ -50,6 +50,9 @@ use crate::watch::{self, WatchRegistry};
 
 /// The grace between the close request and the force step (`graceMs`).
 pub const GRACE: Duration = Duration::from_millis(5_000);
+/// The grace a quit gives a Steam game (98.5-32): shorter than [`GRACE`] so a stop fits the quit's bound
+/// (`QUIT_STOP_BOUND`, 4 s) beside the scan and the force step, and long enough for a game to take a close request.
+pub const QUIT_GRACE: Duration = Duration::from_millis(2_000);
 /// How often the grace looks at the termed pids (`pollMs`).
 pub const POLL: Duration = Duration::from_millis(250);
 /// The `taskkill /PID` bound.
@@ -107,6 +110,17 @@ pub enum StopOutcome {
 }
 
 impl StopOutcome {
+    /// The outcome's fixed word (`stopped`, `no-process`, ...): what a log line may carry of it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            StopOutcome::NoFolder => "no-folder",
+            StopOutcome::NoProcess { .. } => "no-process",
+            StopOutcome::NotPermitted { .. } => "not-permitted",
+            StopOutcome::Stopped { .. } => "stopped",
+            StopOutcome::Failed { .. } => "failed",
+        }
+    }
+
     /// The TS outcome object (`{ kind, ... }`).
     pub fn to_json(&self) -> Value {
         match self {
@@ -265,16 +279,37 @@ fn probe_round(ctx: &LaunchCtx, termed: &[StampedPid], gone: &mut HashSet<u32>) 
 /// Holds a shutdown registrant for its whole run; a shutdown during the grace ends the wait and skips the
 /// force step (the game is the user's and may outlive GameLib).
 pub fn stop_steam_launched(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> StopRun {
+    stop_with_grace(ctx, host, app_id, GRACE)
+}
+
+/// What a quit does to a Steam game GameLib followed (98.5-32): the launch watch is cancelled (so nothing sends
+/// `playing` or `done` while the window goes away), then the same stop as [`stop_steam_launched`] with
+/// [`QUIT_GRACE`]. It is the after-bridge part of a Steam Stop and nothing else: the first half of the cascade
+/// ([`StopPhase::BeforeBridge`]) cancels depot installs and a download a quit ends is recorded as interrupted and
+/// resumes (D-01), so it is not run here. No `done` frame and no notice are sent. Steam itself is never signalled
+/// (the scan leaves its helpers out) and a game already gone is `NoProcess`, not a failure.
+pub fn stop_for_quit(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> StopRun {
+    watch::cancel_watch(&host.watches, app_id);
+    stop_with_grace(ctx, host, app_id, QUIT_GRACE)
+}
+
+fn stop_with_grace(ctx: &LaunchCtx, host: &StopHost, app_id: &str, grace: Duration) -> StopRun {
     let _registrant = ctx.register("steamlaunch-stop");
     let mut log = Logger(Vec::new());
-    let outcome = stop_inner(ctx, host, app_id, &mut log);
+    let outcome = stop_inner(ctx, host, app_id, grace, &mut log);
     StopRun {
         outcome,
         log: log.0,
     }
 }
 
-fn stop_inner(ctx: &LaunchCtx, host: &StopHost, app_id: &str, log: &mut Logger) -> StopOutcome {
+fn stop_inner(
+    ctx: &LaunchCtx,
+    host: &StopHost,
+    app_id: &str,
+    grace: Duration,
+    log: &mut Logger,
+) -> StopOutcome {
     let Some(folder) = resolve_install_folder(ctx, host, app_id) else {
         return StopOutcome::NoFolder;
     };
@@ -338,7 +373,7 @@ fn stop_inner(ctx: &LaunchCtx, host: &StopHost, app_id: &str, log: &mut Logger) 
 
     let mut gone = HashSet::new();
     let start = ctx.clock.now_ms();
-    let grace = GRACE.as_millis() as u64;
+    let grace = grace.as_millis() as u64;
     let mut survived = probe_round(ctx, &termed, &mut gone);
     while survived && ctx.clock.now_ms().saturating_sub(start) < grace {
         if !ctx.clock.sleep(POLL) {
