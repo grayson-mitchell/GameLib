@@ -163,30 +163,31 @@ cmd_classify() {
   printf '\n'
 }
 
-# The bytes of FILE past OFFSET (the whole file when it shrank, as after a rotation).
-slice_from() { # slice_from FILE OFFSET
-  local file=$1 off=$2 size
-  [ -f "$file" ] || return 0
-  size=$(wc -c <"$file" | tr -d ' ')
-  if [ "$size" -lt "$off" ]; then
-    cat "$file"
-  else
-    tail -c +"$((off + 1))" "$file"
-  fi
+# The inode of FILE, or 0 when it does not exist. The app renames gamelib.log to gamelib.log.old at each start, so a changed inode
+# means the file now is the run's own log from its first line (98.5-17: an earlier version also read the renamed .old file, which
+# put the previous run's lines into the next run's slice).
+file_inode() {
+  if [ -f "$1" ]; then stat -f %i "$1"; else printf 0; fi
 }
 
 file_size() {
   if [ -f "$1" ]; then wc -c <"$1" | tr -d ' '; else printf 0; fi
 }
 
-# The slice of gamelib.log (plus gamelib.log.old when the run rotated it) written since OFFSET, into DEST.
-write_slice() { # write_slice OFFSET OLD_OFFSET DEST
-  {
-    if [ "$(file_size "$LOG_DIR/gamelib.log.old")" -ne "$2" ] || [ "$(file_size "$LOG_DIR/gamelib.log")" -lt "$1" ]; then
-      slice_from "$LOG_DIR/gamelib.log.old" "$2"
-    fi
-    slice_from "$LOG_DIR/gamelib.log" "$1"
-  } >"$3"
+# What FILE gained since a run began: the whole file when it was replaced (inode changed) or shrank, otherwise the bytes past OFFSET.
+slice_from() { # slice_from FILE OFFSET INODE
+  local file=$1 off=$2 ino=$3
+  [ -f "$file" ] || return 0
+  if [ "$(file_inode "$file")" != "$ino" ] || [ "$(file_size "$file")" -lt "$off" ]; then
+    cat "$file"
+  else
+    tail -c +"$((off + 1))" "$file"
+  fi
+}
+
+# The run's slice of gamelib.log into DEST.
+write_slice() { # write_slice OFFSET INODE DEST
+  slice_from "$LOG_DIR/gamelib.log" "$1" "$2" >"$3"
 }
 
 wait_until_closed() {
@@ -202,7 +203,7 @@ wait_until_closed() {
 }
 
 cmd_loop() {
-  local n=${1:-8} k running session off old_off waited slice letter lost=0
+  local n=${1:-8} k running session off ino waited slice letter lost=0
   local letters=()
   case "$n" in '' | *[!0-9]* | 0) fail "N must be a positive number, got '$n'" ;; esac
   session=$(session_dir)
@@ -215,23 +216,23 @@ cmd_loop() {
       exit 2
     fi
     off=$(file_size "$LOG_DIR/gamelib.log")
-    old_off=$(file_size "$LOG_DIR/gamelib.log.old")
+    ino=$(file_inode "$LOG_DIR/gamelib.log")
     echo "=== cold link run $k of $n ==="
     open -a "$GATE_APP" "gamelib://ping?probe=cold-$k"
     waited=0
     while [ "$waited" -lt 30 ]; do
-      if slice_from "$LOG_DIR/gamelib.log" "$off" | grep -qF -- "$L_STARTED"; then break; fi
+      if slice_from "$LOG_DIR/gamelib.log" "$off" "$ino" | grep -qF -- "$L_STARTED"; then break; fi
       sleep 1
       waited=$((waited + 1))
     done
-    write_slice "$off" "$old_off" "$session/coldlink-run-$k.slice.log"
+    write_slice "$off" "$ino" "$session/coldlink-run-$k.slice.log"
     echo "so far (after ${waited}s):"
     run_row "$k" "$session/coldlink-run-$k.slice.log"
     echo "If a Keychain prompt is showing, answer it and wait for the GameLib window."
     echo "Then press Cmd+Q in GameLib, then reply done. This script continues by itself once GameLib has quit."
     wait_until_closed
     # The final row, after the app is gone, so a late line counts.
-    write_slice "$off" "$old_off" "$session/coldlink-run-$k.slice.log"
+    write_slice "$off" "$ino" "$session/coldlink-run-$k.slice.log"
     for name in gamelib.log gamelib.log.old; do
       [ -f "$LOG_DIR/$name" ] || continue
       case "$name" in
@@ -334,6 +335,22 @@ self_test() {
   got=$(cmd_classify "$dir/a.log" "$dir/b.log" 2>/dev/null)
   if [ "$got" = B ]; then echo "pass: classify a b -> B"; else
     echo "FAIL: classify a b wanted B, got $got" >&2
+    fails=$((fails + 1))
+  fi
+  # Slicing: a rotated log (new inode, as the app's rename at start) yields only the new file; an appended log yields the tail.
+  LOG_DIR=$dir
+  printf 'run-one\n' >"$dir/gamelib.log"
+  off=$(file_size "$dir/gamelib.log")
+  ino=$(file_inode "$dir/gamelib.log")
+  printf 'appended\n' >>"$dir/gamelib.log"
+  write_slice "$off" "$ino" "$dir/s1"
+  mv "$dir/gamelib.log" "$dir/gamelib.log.old"
+  printf 'run-two-first\nrun-two-second\nrun-two-third\n' >"$dir/gamelib.log"
+  write_slice "$off" "$ino" "$dir/s2"
+  if [ "$(cat "$dir/s1")" = appended ] && ! grep -q 'run-one' "$dir/s2" && [ "$(wc -l <"$dir/s2" | tr -d ' ')" = 3 ]; then
+    echo "pass: slice tail and rotated slice"
+  else
+    echo "FAIL: slicing (s1='$(cat "$dir/s1")', s2 lines=$(wc -l <"$dir/s2" | tr -d ' '))" >&2
     fails=$((fails + 1))
   fi
   [ "$fails" -eq 0 ] || exit 1
