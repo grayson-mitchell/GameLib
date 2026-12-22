@@ -2908,6 +2908,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261220-kcl | Steam launch watch on win32 with no install folder sends no status frame at all | 2026-12-20 | fdab531f47 | — | .planning/quick/261220-kcl-steam-launch-watch-on-win32-with-no-install-folder-sends-no |
 | 261220-kcm | Steam direct launch sends done with no playing when the spawn never started | 2026-12-20 | 137fac7727 | — | .planning/quick/261220-kcm-steam-direct-launch-sends-done-with-no-playing-when-the-spaw |
 | 261223-g2n | Close out Phase 89 code review: fix WR-05, WR-07, IN-05 and disposition all 14 findings | 2026-12-23 | 2db9bcbf7d | — | [261223-g2n-close-out-phase-89-code-review-fix-wr-05](./quick/261223-g2n-close-out-phase-89-code-review-fix-wr-05/) |
+| 261223-gus | Refuse a second move or uninstall of one game (shared per-game in-flight set, 98.2 IN-01) | 2026-12-23 | e219288bbb | — | [261223-gus-refuse-a-second-move-or-uninstall-of-the](./quick/261223-gus-refuse-a-second-move-or-uninstall-of-the/) |
 
 ## Deferred Items
 
