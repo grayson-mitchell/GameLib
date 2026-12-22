@@ -75,9 +75,9 @@ const SELF_KEY: &str = "SECRETSELFKEY7f3a";
 const PROTECTED_ROOT: &str = "SECRETPROTROOT7f3a";
 const PROTECTED_NAME: &str = "SECRETPROTNAME7f3a";
 const SKIP_REASON: &str = "SECRETSKIP7f3a: The Engine Is Missing At /Users/someone/Library/CrossOver, so no redist runs here";
-/// The op's own error is a fixed word (`install/ports.rs`), and the flow logs its first word when it reads as one;
-/// a message that named a path first is what must never reach a line.
-const REDIST_ERROR: &str = "/Users/someone/engine SECRETREDISTERR7f3a failed";
+/// The op's own error is a fixed word (`install/ports.rs`), and the flow logs the whole string only when it is one;
+/// a message that carries anything else, a secret-shaped word first included, must never reach a line.
+const REDIST_ERROR: &str = "SECRETREDISTERR7f3a failed";
 const REDIST_STATUS: &str = "SECRETREDISTSTATUS7f3a /path";
 const REDIST_ITEM: &str = "SECRETREDISTITEM7f3a";
 const PLACE_ERROR: &str = "SECRETPLACEERR7f3a /Users/someone/game/steam_api.dll";

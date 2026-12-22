@@ -43,7 +43,8 @@ pub trait InstallSteps: Send + Sync + 'static {
     fn resolve_launch_exe(&self, app_id: &str) -> Option<String>;
     /// Places the shim; the answer is the `PlaceShimResult` object.
     fn place_shim(&self, args: &PlaceArgs) -> Value;
-    /// The shared-redist pass; the answer is `{ status, installed, failed }`.
+    /// The shared-redist pass; the answer is `{ status, installed, failed }`. An `Err` should be a fixed word; the
+    /// flow logs it only when the whole string is one (`^[a-z0-9:_-]{1,64}$`), else it logs `failed`.
     fn redist(&self, args: &RedistInstallArgs) -> Result<Value, String>;
 }
 

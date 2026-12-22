@@ -566,7 +566,7 @@ pub(crate) fn redist_step(
         Err(error) => {
             log::warn!(
                 "Steam {app}: shared redist step failed, launching anyway: {}",
-                first_word(&error)
+                fixed_word(&error)
             );
             false
         }
@@ -588,17 +588,18 @@ fn skip_word(reason: Option<&str>) -> &str {
         .unwrap_or("unknown")
 }
 
-/// The first word of an error, when it is only letters, digits, `:`, `_` and `-` up to 64 long, else `failed`.
-fn first_word(error: &str) -> &str {
-    error
-        .split_whitespace()
-        .next()
-        .filter(|w| {
-            w.len() <= 64
-                && w.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'-'))
+/// The whole of an error, when it is itself a fixed word (`^[a-z0-9:_-]{1,64}$`), else `failed`. Never a prefix of a
+/// longer string: a message that named a path or an argument anywhere in it must not reach a log (T-28-04).
+fn fixed_word(error: &str) -> &str {
+    if (1..=64).contains(&error.len())
+        && error.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b':' | b'_' | b'-')
         })
-        .unwrap_or("failed")
+    {
+        error
+    } else {
+        "failed"
+    }
 }
 
 /// The launch DRM-wrapper scan and the `mode` verdict (`prefetchBridgeDrmDownloads`, up to the prefetch itself).
@@ -1511,12 +1512,15 @@ mod tests {
             assert_eq!(skip_word(bad), "unknown");
         }
         assert_eq!(
-            first_word("steambridge_redist_install:bad-args"),
+            fixed_word("steambridge_redist_install:bad-args"),
             "steambridge_redist_install:bad-args"
         );
-        assert_eq!(first_word("the redist run failed"), "the");
-        assert_eq!(first_word("/Users/someone/x failed"), "failed");
-        assert_eq!(first_word(""), "failed");
+        assert_eq!(fixed_word("the redist run failed"), "failed");
+        assert_eq!(fixed_word("secretword failed"), "failed");
+        assert_eq!(fixed_word("/Users/someone/x failed"), "failed");
+        assert_eq!(fixed_word("Capitals"), "failed");
+        assert_eq!(fixed_word(&"a".repeat(65)), "failed");
+        assert_eq!(fixed_word(""), "failed");
     }
 
     /// A PE scanner that answers one wrapper and one set of CEG markers for every exe.
