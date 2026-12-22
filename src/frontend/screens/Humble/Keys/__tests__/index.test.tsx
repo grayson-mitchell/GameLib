@@ -293,6 +293,7 @@ import useAuthState from 'frontend/state/authState'
 import useUiState from 'frontend/state/uiState'
 import { resetAllStores } from 'frontend/state/storeKit'
 import { useHumbleRefreshFailedNotice } from 'frontend/state/HumbleRefreshFailedNotice'
+import { useHumblePressedRefresh } from 'frontend/state/HumblePressedRefresh'
 
 // The screen reads its accounts from the stores; contextValue stays the
 // per-test fixture holder and is pushed into them before every render.
@@ -485,6 +486,8 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
     mockApi.handleHumbleSyncProgress.mockReturnValue(() => {})
     // 98.5-29: the real handler answers when the sync has ended.
     mockApi.humbleSync.mockResolvedValue({ status: 'ok' })
+    // 98.5-35: the pressed-refresh store outlives a mount, so each test starts it clear.
+    useHumblePressedRefresh.setState({ pending: false })
   })
 
   // todo 2026-10-05 humble-last-synced: the duration is interpolated into a
@@ -535,7 +538,7 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
       return buttonSpins
     }
 
-    it('spins for 1 s after a click even though syncing is never true', () => {
+    it('spins for 1 s after a click even though syncing is never true', async () => {
       contextValue.humble.syncing = false
       const first = mount()
       expect(hasSpinning(first)).toBe(false)
@@ -543,7 +546,10 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
       refreshButton(first).props.onClick()
       expect(mockApi.humbleSync).toHaveBeenCalledTimes(1)
 
+      // 98.5-35: the button is disabled until the sync's answer is in.
       expect(hasSpinning(rerender())).toBe(true)
+      expect(refreshButton(rerender()).props.disabled).toBe(true)
+      for (let i = 0; i < 5; i++) await Promise.resolve()
       expect(refreshButton(rerender()).props.disabled).toBe(false)
 
       jest.advanceTimersByTime(999)
@@ -553,7 +559,7 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
       expect(refreshButton(rerender()).props.disabled).toBe(false)
     })
 
-    it('keeps spinning while a sync outlasts the window, then stops', () => {
+    it('keeps spinning while a sync outlasts the window, then stops', async () => {
       contextValue.humble.syncing = false
       const first = mount()
       refreshButton(first).props.onClick()
@@ -562,6 +568,7 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
       jest.advanceTimersByTime(1500)
       expect(hasSpinning(rerender())).toBe(true)
       contextValue.humble.syncing = false
+      for (let i = 0; i < 5; i++) await Promise.resolve()
       expect(hasSpinning(rerender())).toBe(false)
     })
 
@@ -1839,6 +1846,127 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
       answer({ status: 'failed' })
       await settle()
       expect(noticeSeq()).toBe(1)
+    })
+  })
+
+  // 98.5-35 (gap G-98.5-18): `humble.syncing` turns true only on a progress push, and none comes
+  // before the library was fetched, so a failing sync never raised it. The button follows the
+  // pressed sync itself, held in a store that outlives the screen.
+  describe('98.5-35: the Refresh button holds for the pressed sync', () => {
+    beforeEach(() => {
+      jest.useFakeTimers()
+      useHumbleRefreshFailedNotice.setState({ visible: false, seq: 0 })
+    })
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    const button = (tree: ReactElement) =>
+      findByClassName(tree, 'humbleKeysRefreshButton') as ReactElement<{
+        className: string
+        disabled: boolean
+        onClick: () => void
+      }>
+    const spins = (tree: ReactElement) =>
+      button(tree).props.className.split(' ').includes('spinning')
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    }
+    const noticeSeq = () => useHumbleRefreshFailedNotice.getState().seq
+
+    function unanswered() {
+      let answer: (v: { status: string }) => void = () => undefined
+      mockApi.humbleSync.mockReturnValue(
+        new Promise<{ status: string }>((r) => {
+          answer = r
+        })
+      )
+      return (status: string) => answer({ status })
+    }
+
+    it('spins and stays disabled five seconds on with syncing false, then stops when the sync answers failed', async () => {
+      contextValue.humble.syncing = false
+      const answer = unanswered()
+      button(mount()).props.onClick()
+      // This harness arms the minimum-spin timer on the next render, so render once before time moves.
+      rerender()
+      jest.advanceTimersByTime(5000)
+      let tree = rerender()
+      expect(spins(tree)).toBe(true)
+      expect(button(tree).props.disabled).toBe(true)
+
+      answer('failed')
+      await settle()
+      tree = rerender()
+      expect(spins(tree)).toBe(false)
+      expect(button(tree).props.disabled).toBe(false)
+      expect(noticeSeq()).toBe(1)
+    })
+
+    it('an answer at once still spins for the 1 s minimum and enables the button as soon as it is in', async () => {
+      contextValue.humble.syncing = false
+      mockApi.humbleSync.mockResolvedValue({ status: 'ok' })
+      button(mount()).props.onClick()
+      await settle()
+      let tree = rerender()
+      expect(button(tree).props.disabled).toBe(false)
+      expect(spins(tree)).toBe(true)
+      jest.advanceTimersByTime(1000)
+      tree = rerender()
+      expect(spins(tree)).toBe(false)
+      expect(noticeSeq()).toBe(0)
+    })
+
+    it('leaving the screen and opening it again while the pressed sync runs keeps the spin and the disabled state', async () => {
+      contextValue.humble.syncing = false
+      const answer = unanswered()
+      button(mount()).props.onClick()
+      jest.advanceTimersByTime(3000)
+      // A new mount: the screen's own state is gone, the store's is not.
+      const reopened = mount()
+      expect(spins(reopened)).toBe(true)
+      expect(button(reopened).props.disabled).toBe(true)
+      answer('ok')
+      await settle()
+      const done = rerender()
+      expect(spins(done)).toBe(false)
+      expect(button(done).props.disabled).toBe(false)
+    })
+
+    it('a second press while the first waits starts nothing and raises no second notice', async () => {
+      contextValue.humble.syncing = false
+      const answer = unanswered()
+      button(mount()).props.onClick()
+      button(rerender()).props.onClick()
+      expect(mockApi.humbleSync).toHaveBeenCalledTimes(1)
+      answer('failed')
+      await settle()
+      expect(noticeSeq()).toBe(1)
+    })
+
+    it('a rejected call ends the wait as a failed answer does', async () => {
+      contextValue.humble.syncing = false
+      mockApi.humbleSync.mockRejectedValue(new Error('channel closed'))
+      button(mount()).props.onClick()
+      rerender()
+      await settle()
+      jest.advanceTimersByTime(1000)
+      const tree = rerender()
+      expect(button(tree).props.disabled).toBe(false)
+      expect(spins(tree)).toBe(false)
+      expect(noticeSeq()).toBe(1)
+    })
+
+    it('a sync nobody pressed changes nothing here: the button follows syncing as before', () => {
+      contextValue.humble.syncing = true
+      let tree = mount()
+      expect(spins(tree)).toBe(true)
+      expect(button(tree).props.disabled).toBe(true)
+      contextValue.humble.syncing = false
+      tree = rerender()
+      expect(spins(tree)).toBe(false)
+      expect(button(tree).props.disabled).toBe(false)
+      expect(mockApi.humbleSync).not.toHaveBeenCalled()
     })
   })
 })

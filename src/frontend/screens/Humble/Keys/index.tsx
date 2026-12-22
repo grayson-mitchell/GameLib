@@ -20,7 +20,7 @@ import WarningMessage from 'frontend/components/UI/WarningMessage'
 import SearchBar from 'frontend/components/UI/SearchBar'
 import SelectField from 'frontend/components/UI/SelectField'
 import ToggleSwitch from 'frontend/components/UI/ToggleSwitch'
-import { useHumbleRefreshFailedNotice } from 'frontend/state/HumbleRefreshFailedNotice'
+import { useHumblePressedRefresh } from 'frontend/state/HumblePressedRefresh'
 import {
   humbleLoginPath,
   steamLoginPath,
@@ -144,11 +144,6 @@ export default function HumbleKeys() {
   // re-renders exactly like a ref, and the mount effect's cleanup is the
   // single writer that flips it.
   const [mountedRef] = useState({ current: true })
-
-  // 98.5-29: true while a Refresh the person pressed is waiting for its sync's answer, so a
-  // second press that joins the same sync does not raise a second notice. A stable box, like
-  // `mountedRef` above: it is never state, so a render never depends on it.
-  const [refreshAwaiting] = useState({ current: false })
 
   const [annotations, setAnnotations] = useState<
     Record<string, ClaimAnnotation>
@@ -274,10 +269,13 @@ export default function HumbleKeys() {
 
   // Quick task 261123-bbi: the Refresh button spins for max(1 s from the
   // click, end of the sync). Declared above the route-guard early return
-  // (Rules of Hooks). `humbleSync()` is fire-and-forget, so `syncing` alone
-  // can stay false for an instant sync.
+  // (Rules of Hooks). 98.5-35: the busy flag is the account's `syncing` or a
+  // Refresh the person pressed that has not answered yet. `syncing` alone is not
+  // enough: it turns true only on a progress push, and none comes before the
+  // whole library was fetched, so a failing sync never raised it.
+  const pressedRefreshPending = useHumblePressedRefresh((s) => s.pending)
   const { spinning: refreshSpinning, onClickStart: startRefreshSpin } =
-    useMinimumSpin(!!humble?.syncing)
+    useMinimumSpin(!!humble?.syncing || pressedRefreshPending)
 
   // D-20: route guard — a disconnected user never sees this page rendered
   // disconnected; deep links / back-button bounce to the login route.
@@ -616,34 +614,10 @@ export default function HumbleKeys() {
                   })
                 : tGamelib('gamelib:humbleKeys.refresh', 'Refresh Humble Keys')
             }
-            disabled={humble.syncing || inCooldown}
+            disabled={humble.syncing || pressedRefreshPending || inCooldown}
             onClick={() => {
               startRefreshSpin()
-              // 98.5-29 (gap G-98.5-18): the notice comes from the sync's own answer, not from the
-              // store. A repeat failure leaves `syncing` and `syncError` exactly as they were (the
-              // fetch fails before any progress push, and the boot-time sync already wrote
-              // `network`), so an effect watching them never runs. The Rust handler answers when
-              // the sync it started or joined has ended: anything but `ok`, or a rejected call, is a
-              // failure the person asked for.
-              if (refreshAwaiting.current) {
-                void window.api.humbleSync().catch(() => undefined)
-                return
-              }
-              refreshAwaiting.current = true
-              const raise = () => {
-                refreshAwaiting.current = false
-                useHumbleRefreshFailedNotice.getState().show()
-              }
-              window.api.humbleSync().then(
-                (answer) => {
-                  if (answer?.status === 'ok') {
-                    refreshAwaiting.current = false
-                  } else {
-                    raise()
-                  }
-                },
-                () => raise()
-              )
+              useHumblePressedRefresh.getState().press()
             }}
           >
             <FontAwesomeIcon
