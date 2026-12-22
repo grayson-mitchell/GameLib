@@ -20,6 +20,7 @@ import WarningMessage from 'frontend/components/UI/WarningMessage'
 import SearchBar from 'frontend/components/UI/SearchBar'
 import SelectField from 'frontend/components/UI/SelectField'
 import ToggleSwitch from 'frontend/components/UI/ToggleSwitch'
+import { useHumbleRefreshFailedNotice } from 'frontend/state/HumbleRefreshFailedNotice'
 import {
   humbleLoginPath,
   steamLoginPath,
@@ -144,6 +145,11 @@ export default function HumbleKeys() {
   // single writer that flips it.
   const [mountedRef] = useState({ current: true })
 
+  // 98.5-25: set by the Refresh button's click and read when the sync ends, so a failure the
+  // person caused raises the notice and a boot-time or background one does not. A stable box, like
+  // `mountedRef` above: it is never state, so a render never depends on it.
+  const [refreshPressed] = useState({ current: false })
+
   const [annotations, setAnnotations] = useState<
     Record<string, ClaimAnnotation>
   >({})
@@ -212,6 +218,17 @@ export default function HumbleKeys() {
       setProgress(null)
     }
   }, [humble?.syncing, humble?.syncError])
+
+  // 98.5-25 (gap `test: 50`): a Refresh the person pressed that ends in a failure raises one
+  // notice. `syncError` network or partial only: a denial cooldown and an expired session have
+  // their own banners. The flag is cleared on every end, so a later background sync never counts.
+  useEffect(() => {
+    if (humble?.syncing || !refreshPressed.current) return
+    refreshPressed.current = false
+    if (humble?.syncError === 'network' || humble?.syncError === 'partial') {
+      useHumbleRefreshFailedNotice.getState().show()
+    }
+  }, [humble?.syncing, humble?.syncError, refreshPressed])
 
   // WR-06: `inCooldown` is computed from Date.now() at render time, and
   // during a denial cooldown no sync events arrive to trigger a re-render —
@@ -613,6 +630,7 @@ export default function HumbleKeys() {
             disabled={humble.syncing || inCooldown}
             onClick={() => {
               startRefreshSpin()
+              refreshPressed.current = true
               void window.api.humbleSync()
             }}
           >
@@ -678,7 +696,7 @@ export default function HumbleKeys() {
               )
             : tGamelib(
                 'gamelib:humbleKeys.syncError',
-                "Couldn't refresh — showing data from {{time}}",
+                "Couldn't refresh — showing data from {{time}} ago",
                 { time: relativeTime ?? '' }
               )}
         </WarningMessage>
