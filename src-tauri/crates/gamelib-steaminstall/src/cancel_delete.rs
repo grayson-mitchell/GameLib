@@ -410,11 +410,15 @@ pub fn delete_cancelled_install(
         );
         match check_removal(ctx, request) {
             Ok(reply) => {
-                checked = reply
-                    .items
-                    .iter()
-                    .find(|i| i.id == "partial")
-                    .map(|i| (i.absent, i.is_link));
+                // IN-12: a `yes` that carries no item for the root gives nothing to re-assert
+                // against, so it must refuse rather than let the delete proceed unchecked.
+                let Some(item) = reply.items.iter().find(|i| i.id == "partial") else {
+                    return refuse(
+                        app_id,
+                        "safety verdict carried no item for the install root",
+                    );
+                };
+                checked = Some((item.absent, item.is_link));
             }
             Err(blocked) => {
                 return refuse_blocked(ctx, app_id, args, title.as_deref(), &blocked);
