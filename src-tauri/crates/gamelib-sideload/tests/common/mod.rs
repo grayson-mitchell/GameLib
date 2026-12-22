@@ -719,6 +719,8 @@ pub struct StepRecords {
     pub runner_calls: Mutex<Vec<Value>>,
     pub delivered: Mutex<Vec<Value>>,
     pub setting_writes: Mutex<Vec<Value>>,
+    /// The paths `program_missing` was asked about (98.5-36). Not part of any recording: the TS never asked.
+    pub program_checks: Mutex<Vec<String>>,
 }
 
 /// `value` without its null members (`logTargets` in the golden carry none).
@@ -971,6 +973,17 @@ impl LaunchSteps for ScriptedSteps {
             }
             Ok(umu["id"].as_str().map(str::to_string))
         })
+    }
+
+    fn program_missing(&self, path: &str) -> bool {
+        self.records
+            .program_checks
+            .lock()
+            .unwrap()
+            .push(path.to_string());
+        // The case says whether the program file is gone (`noFile`), as the rig plants it; a recording the TS made has no such
+        // answer, so the replay never sees a missing program.
+        self.input["spec"]["noFile"].as_bool() == Some(true)
     }
 
     fn is_executable(&self, path: &str) -> bool {

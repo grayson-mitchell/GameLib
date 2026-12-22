@@ -1250,6 +1250,52 @@ mod tests {
         exits_at_box: Vec<usize>,
     }
 
+    /// Runs `url` as a `--no-gui` link over the real funnel, whose launch context answers through `hooks`, for the library game
+    /// `game`. `home` is the fake home the hooks' own context was built over.
+    fn joined_link(
+        home: &gamelib_testutil::FakeHome,
+        hooks: Arc<dyn gamelib_launch::hooks::ManagerHooks>,
+        url: &str,
+        game: LinkGame,
+        leaves_dialog: bool,
+    ) -> Joined {
+        let log = Log::default();
+        let launch_ctx = Arc::new(
+            crate::launch_dispatch::tests::ctx_built(home, None)
+                .with_hooks(hooks)
+                .with_shell(Arc::new(NotingFunnelShell(Arc::clone(&log)))),
+        );
+        let link_host = Arc::new(FunnelLinkHost {
+            log: Arc::clone(&log),
+            launch_ctx,
+            game,
+            leaves_dialog,
+            dialogs: AtomicUsize::new(0),
+        });
+        let host = FakeHost::new(&log, vec![]);
+        let base = NativeCtx::for_tests(host.clone(), None);
+        let ctx = Arc::new(NativeCtx {
+            emitter: Arc::new(RecordingEmitter(Mutex::new(Vec::new()))),
+            link_host,
+            ..base
+        });
+        let env = LinkEnv {
+            ready: Arc::new(FrontendReady::new()),
+            catalog: Arc::new(|| Arc::new(Catalog::default())),
+            cli_no_gui: true,
+            count: Arc::new(AtomicUsize::new(0)),
+        };
+        dispatch_over(&ctx, url.to_string(), "test", true, env)
+            .expect("the link thread starts")
+            .join()
+            .expect("the link thread ends");
+        let exits_at_box = host.exits_at_box.lock().unwrap().clone();
+        Joined {
+            log: lines(&log),
+            exits_at_box,
+        }
+    }
+
     /// Runs `gamelib://launch/legendary/Alpha` as a `--no-gui` link over the real funnel for an installed game whose process
     /// `starts` or does not.
     fn joined_no_gui_link(starts: bool, leaves_dialog: bool) -> Joined {
@@ -1278,47 +1324,13 @@ mod tests {
                     rotated: false,
                 })),
         );
-        let log = Log::default();
-        let launch_ctx = Arc::new(
-            crate::launch_dispatch::tests::ctx_built(&home, None)
-                .with_hooks(hooks)
-                .with_shell(Arc::new(NotingFunnelShell(Arc::clone(&log)))),
-        );
-        let link_host = Arc::new(FunnelLinkHost {
-            log: Arc::clone(&log),
-            launch_ctx,
-            game: game("Alpha", Runner::Legendary, true, Some(&install_path)),
+        joined_link(
+            &home,
+            hooks,
+            "gamelib://launch/legendary/Alpha",
+            game("Alpha", Runner::Legendary, true, Some(&install_path)),
             leaves_dialog,
-            dialogs: AtomicUsize::new(0),
-        });
-        let host = FakeHost::new(&log, vec![]);
-        let base = NativeCtx::for_tests(host.clone(), None);
-        let ctx = Arc::new(NativeCtx {
-            emitter: Arc::new(RecordingEmitter(Mutex::new(Vec::new()))),
-            link_host,
-            ..base
-        });
-        let env = LinkEnv {
-            ready: Arc::new(FrontendReady::new()),
-            catalog: Arc::new(|| Arc::new(Catalog::default())),
-            cli_no_gui: true,
-            count: Arc::new(AtomicUsize::new(0)),
-        };
-        dispatch_over(
-            &ctx,
-            "gamelib://launch/legendary/Alpha".to_string(),
-            "test",
-            true,
-            env,
         )
-        .expect("the link thread starts")
-        .join()
-        .expect("the link thread ends");
-        let exits_at_box = host.exits_at_box.lock().unwrap().clone();
-        Joined {
-            log: lines(&log),
-            exits_at_box,
-        }
     }
 
     #[cfg(unix)]
@@ -1350,6 +1362,93 @@ mod tests {
         // The failure left the engine's own error dialog on screen: no generic box, and no exit from either place.
         let joined = joined_no_gui_link(false, true);
         assert_eq!(joined.log, vec!["launch"], "{:?}", joined.log);
+    }
+
+    /// A sideload source over a test context (the shell's own reads the one installed global, which a unit test cannot set),
+    /// answering `--no-gui` as the link does. Its launch steps are the crate's own: [`LaunchSource::steps`] is not overridden.
+    struct RealSideloadSource {
+        ctx: Arc<gamelib_sideload::ctx::SideloadCtx>,
+    }
+
+    impl gamelib_sideload::launch::LaunchSource for RealSideloadSource {
+        fn ctx(&self) -> Option<Arc<gamelib_sideload::ctx::SideloadCtx>> {
+            Some(Arc::clone(&self.ctx))
+        }
+
+        fn hosts(&self) -> gamelib_sideload::launch::LaunchHosts {
+            gamelib_sideload::launch::LaunchHosts::default()
+        }
+
+        fn cli_no_gui(&self) -> bool {
+            true
+        }
+    }
+
+    /// 98.5-36: the hold, over the code a user's launch runs. A sideloaded Mac game whose program file is gone always fails, on
+    /// every set-up (no Wine or CrossOver is asked): the crate finds the file not executable, cannot change its permissions
+    /// and ends the launch in its exception path. The link rule shows its box, and exits once, after the box.
+    ///
+    /// Unix only, as the other joined tests are: on Windows the permission change is a no-op and the launch would go on to run.
+    #[cfg(unix)]
+    #[test]
+    fn no_gui_real_sideload_with_a_missing_program_file_exits_only_after_the_box() {
+        use gamelib_launch::hooks::testing::RecordingHooks;
+        use gamelib_launch::hooks::ManagerHooks;
+
+        const APP: &str = "sideload-gone-1";
+        let home = gamelib_testutil::FakeHome::new("link-sideload-");
+        let folder = home.root().join("Games").join("Gone");
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("game");
+        assert!(!program.exists(), "the program file is not there");
+        let folder_text = folder.to_string_lossy().into_owned();
+        let library = home.root().join("userData").join("sideload_apps");
+        std::fs::create_dir_all(&library).unwrap();
+        std::fs::write(
+            library.join("library.json"),
+            json!({ "games": [{
+                "runner": "sideload", "app_name": APP, "title": "Gone Game",
+                "install": {
+                    "executable": program.to_string_lossy(), "install_path": folder_text,
+                    "platform": "Mac", "is_dlc": false
+                },
+                "art_cover": "https://example.invalid/cover.png",
+                "art_square": "https://example.invalid/square.png",
+                "is_installed": true, "canRunOffline": true
+            }] })
+            .to_string(),
+        )
+        .unwrap();
+        let sideload_ctx = Arc::new(crate::sideload_dispatch::build_ctx(
+            crate::legendary_dispatch::tests::launch_over(home.root()),
+            gamelib_sideload::ctx::Platform::Mac,
+        ));
+        let sideload_hooks: Arc<dyn ManagerHooks> =
+            Arc::new(gamelib_sideload::launch::SideloadHooks::new(Arc::new(
+                RealSideloadSource { ctx: sideload_ctx },
+            )));
+        let hooks = Arc::new(crate::legendary_hooks::RoutedHooks::new(
+            Arc::new(RecordingHooks::new()),
+            Arc::new(RecordingHooks::new()),
+            Arc::new(RecordingHooks::new()),
+            sideload_hooks,
+        ));
+
+        let joined = joined_link(
+            &home,
+            hooks,
+            &format!("gamelib://launch?appName={APP}&runner=sideload"),
+            game(APP, Runner::Sideload, true, Some(&folder_text)),
+            false,
+        );
+        assert_eq!(
+            joined.log,
+            vec!["launch", "box", "exit"],
+            "{:?}",
+            joined.log
+        );
+        // No exit was recorded while the box was open.
+        assert_eq!(joined.exits_at_box, vec![0], "{:?}", joined.log);
     }
 
     #[test]

@@ -12,6 +12,7 @@
 //! starts a process itself.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -197,6 +198,11 @@ pub trait LaunchSteps: Send + Sync {
         &'a self,
         app_name: &'a str,
     ) -> SeamFuture<'a, Result<Option<String>, LaunchError>>;
+
+    /// The program file is certainly not there (delta `sideload-launch-checks-the-program-is-there`): `path` is absolute and
+    /// reading its metadata says "not found". A path that is not absolute, and a file whose presence cannot be read (a permission
+    /// error, a folder in its way), are not missing: the launch goes on.
+    fn program_missing(&self, path: &str) -> bool;
 
     /// `access(path, X_OK)` succeeded.
     fn is_executable(&self, path: &str) -> bool;
@@ -675,6 +681,15 @@ impl LaunchSteps for GamelibLaunchSteps {
             .map_err(failed)?;
             Ok(answer.as_str().map(str::to_string))
         })
+    }
+
+    fn program_missing(&self, path: &str) -> bool {
+        let path = Path::new(path);
+        path.is_absolute()
+            && matches!(
+                std::fs::metadata(path),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound
+            )
     }
 
     fn is_executable(&self, path: &str) -> bool {

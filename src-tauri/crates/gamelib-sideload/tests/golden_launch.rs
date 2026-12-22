@@ -484,6 +484,130 @@ async fn a_failed_wine_prepare_without_a_reason_shows_no_dialog() {
     assert!(rig.records.wine_commands.lock().unwrap().is_empty());
 }
 
+/// The line a Windows program that is not there is answered with, in the general log and the game's own (delta
+/// `sideload-launch-checks-the-program-is-there`, decided in 98.5-36). Fixed: it names no path.
+const PROGRAM_MISSING_LINE: &str = "Error launching game: the program file is not there";
+
+/// Delta `sideload-launch-checks-the-program-is-there` (decided `say-so` in 98.5-36): a game under Wine whose program file is
+/// gone answers `launched: false` before the store prepare, the Wine prepare, the `playing` status, the window raise and the Wine
+/// command. Both logs hold the one fixed line, which names no path.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_wine_program_that_is_not_there_answers_not_launched_before_anything_starts() {
+    let (rig, answer) = launch_edited("wine--darwin", |g| {
+        g["input"]["spec"]["noFile"] = json!(true);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    let lines = rig.world.recorded.log_lines();
+    assert!(
+        lines.iter().any(|l| l.ends_with(PROGRAM_MISSING_LINE)),
+        "{lines:?}"
+    );
+    let written = rig.world.recorded.writer_lines.lock().unwrap().clone();
+    assert!(
+        written.iter().any(|l| l["text"] == PROGRAM_MISSING_LINE),
+        "{written:?}"
+    );
+    // Nothing was prepared, said or started.
+    let calls = rig.records.launcher_calls.lock().unwrap().clone();
+    assert!(calls.is_empty(), "no launcher step ran: {calls:?}");
+    assert!(rig.records.wine_commands.lock().unwrap().is_empty());
+    assert!(rig.records.window_raises.lock().unwrap().is_empty());
+    assert!(rig.records.runner_calls.lock().unwrap().is_empty());
+    assert!(rig.world.recorded.status_updates.lock().unwrap().is_empty());
+    assert!(rig.world.recorded.dialogs.lock().unwrap().is_empty());
+    // The line names no path: not the home, not the program.
+    let everything = format!("{lines:?}{written:?}");
+    let home = rig.world.roots.home.to_string_lossy().into_owned();
+    assert!(
+        !everything.contains(&home) && !everything.contains("game.exe"),
+        "{everything}"
+    );
+    // The same case with its file there starts as it always did.
+    let (rig, answer) = launch_edited("wine--darwin", |_| {}).await;
+    assert_eq!(answer["launched"], json!(true));
+    assert_eq!(rig.records.wine_commands.lock().unwrap().len(), 1);
+}
+
+/// The program checked is the one that would run: the game's `targetExe` setting and a player's alternative executable replace
+/// the stored one. A native game is not asked (its permission step already fails on a missing file).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_program_checked_is_the_one_that_would_run() {
+    let (rig, answer) = launch_edited("wine-target-exe--darwin", |g| {
+        g["input"]["spec"]["noFile"] = json!(true);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    assert_eq!(
+        rig.records.program_checks.lock().unwrap().clone(),
+        vec!["/opt/oracle/other.exe".to_string()],
+        "targetExe replaces the stored executable"
+    );
+
+    let (rig, answer) = launch_edited("wine--darwin", |g| {
+        g["input"]["spec"]["noFile"] = json!(true);
+        g["input"]["launch"]["launchArguments"] =
+            json!({ "type": "altExe", "executable": "bin/alt.exe" });
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    let checked = rig.records.program_checks.lock().unwrap().clone();
+    assert_eq!(checked.len(), 1, "{checked:?}");
+    assert!(
+        std::path::Path::new(&checked[0]).ends_with("Games/Oracle/bin/alt.exe"),
+        "an alternative executable replaces it: {checked:?}"
+    );
+
+    let (rig, _) = launch_edited("native-mac-app-missing--darwin", |_| {}).await;
+    assert!(
+        rig.records.program_checks.lock().unwrap().is_empty(),
+        "a native game is not asked"
+    );
+}
+
+/// The production step counts only a certain "not found" as missing: a relative path, a Windows path typed by hand on this host,
+/// and a file whose presence cannot be read are not missing, so the launch goes on as it did.
+#[test]
+fn only_an_absolute_path_that_is_certainly_not_there_is_missing() {
+    use gamelib_sideload::launch::{GamelibLaunchSteps, LaunchHosts, LaunchSteps};
+
+    let rig = rig_edited("wine--darwin", |_| {});
+    let steps = GamelibLaunchSteps::new(rig.world.ctx.clone(), LaunchHosts::default());
+    let there = rig.executable.clone().expect("the rig planted the program");
+    assert!(there.is_file());
+    assert!(
+        !steps.program_missing(&there.to_string_lossy()),
+        "it is there"
+    );
+    let gone = rig.world.roots.home.join("Games/Oracle/not-there.exe");
+    assert!(
+        steps.program_missing(&gone.to_string_lossy()),
+        "absolute and not found"
+    );
+    assert!(!steps.program_missing("game.exe"), "not absolute");
+    assert!(!steps.program_missing(""), "empty is not a path");
+    #[cfg(unix)]
+    assert!(
+        !steps.program_missing("C:\\Games\\Oracle\\game.exe"),
+        "a Windows path is not absolute on this host"
+    );
+    // A file under a folder that cannot be searched: presence cannot be read, so it is not counted as missing.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let locked = rig.world.roots.home.join("locked");
+        std::fs::create_dir_all(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let inside = locked.join("game.exe");
+        let missing = steps.program_missing(&inside.to_string_lossy());
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(!missing, "a permission error is not a missing file");
+    }
+    // A file in the way of the path: not a "not found" either.
+    let in_the_way = there.join("inside");
+    assert!(!steps.program_missing(&in_the_way.to_string_lossy()));
+}
+
 /// The one case `sideload-launch-honours-launch-arguments` rewrites is the one it names, and the file names every launch delta.
 #[test]
 fn the_launch_deltas_are_named_and_change_only_their_case() {
@@ -508,6 +632,7 @@ fn the_launch_deltas_are_named_and_change_only_their_case() {
     let mut known = vec![
         "launch-chmod-error-text",
         "launch-flush-log-forwarder-is-ts-only",
+        "sideload-launch-checks-the-program-is-there",
         "sideload-launch-checks-wine-prepare",
         "sideload-launch-reads-the-run-result",
         "sideload-stop-unknown-app-is-a-no-op",
