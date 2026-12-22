@@ -1,0 +1,26 @@
+---
+created: 2026-12-22T00:00:00Z
+title: The Steam bridge shim has no SteamTimeline v004, so All Will Fall throws at SteamClient.Init
+area: steambridge
+severity: major
+platform: macos
+ready: code
+files:
+  - src-tauri/crates/gamelib-steambridge/src/shim_tables.rs
+---
+
+## Problem
+
+Phase 98.5 live gate, item 7, launch 3, All Will Fall (2706020): `gamelib.log` shows the bridge HELLO and `GINIT ok=1`, but the
+game's `Player.log` throws `EntryPointNotFoundException: SteamAPI_SteamTimeline_v004` inside `SteamClient.Init`. The shim carries
+only SteamTimeline V001, so the export the game asks for does not exist. The operator saw the game run and stop. Confidence is
+high that the export is missing and low that it is the whole reason the game stopped.
+
+## Fix direction
+
+Add an `isteamtimeline004` manifest to the shim tables (the v004 interface version the game's Steamworks wrapper binds), rebuild
+the shim, and re-run the game under the bridge. Check the game's `Player.log` for the next missing entry point before calling it
+fixed. This is the same class of gap as the x86 shim coverage backlog item (ROADMAP Phase 999.2).
+
+Source: `.planning/phases/98.5-shell-cutover-sidecar-off-ts-deletion-and-live-gate/98.5-GATE-FINDINGS.md` and the `test: 7` gap
+entries in `98.5-UAT.md`. Kept out of Phase 98.5's gap closure by the operator (2026-12-22).
