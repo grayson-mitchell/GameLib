@@ -14,12 +14,12 @@
 //! - quick 261223-h05 (90 WR-05): the TypeScript awaited the CM logout before it removed the token and the session
 //!   keys, so a quit during the logout left the user signed in. The Rust does the local sign-out first and the CM
 //!   logoff last ([`signed_out_case`] rewrites the tail of each logout step's order).
-//! - quick 261203-chx: after a sign-out both session states are `waiting`. The TypeScript reset the credential state to `error` (a recorded D-18 todo), so a credential poll before any start
-//! answered `error` for a flow nobody started. The recordings stay as the TypeScript wrote them and the replay
-//! expects what [`signed_out_case`] derives: the `signIn.cred` of every logout's `after`, and of the `before` of a
-//! logout that follows another one, is `waiting`. Quick 261205-2aj edited one thing into the recordings
-//! themselves: the trigger's `unlocked` member is gone with the latch it recorded (it had no reader), and
-//! `label` stays.
+//! - quick 261203-chx: after a sign-out both session states are `waiting`. The TypeScript reset the credential
+//!   state to `error` (a recorded D-18 todo), so a credential poll before any start answered `error` for a flow
+//!   nobody started. The recordings stay as the TypeScript wrote them and the replay expects what
+//!   [`signed_out_case`] derives: the `signIn.cred` of every logout's `after`, and of the `before` of a logout
+//!   that follows another one, is `waiting`. Quick 261205-2aj edited one thing into the recordings themselves:
+//!   the trigger's `unlocked` member is gone with the latch it recorded (it had no reader), and `label` stays.
 //!
 //! What is not compared, and why:
 //!
