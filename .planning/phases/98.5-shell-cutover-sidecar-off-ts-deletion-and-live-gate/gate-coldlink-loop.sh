@@ -7,7 +7,9 @@
 #   gate-coldlink-loop.sh handler        read-only: the app macOS would open for a `gamelib:` link (path first), its version, parked or not
 #   gate-coldlink-loop.sh arrange [--apply]  make the parked build the one copy that claims `gamelib:` (98.5-33); prints the plan, changes
 #                                        nothing without --apply; --apply saves the claimant list and the present handler first
-#   gate-coldlink-loop.sh restore [--apply]  register the saved copies again, the saved handler last; prints only, without --apply
+#   gate-coldlink-loop.sh restore [--apply] [--session DIR]  register the saved copies, make macOS forget the parked build, register
+#                                        the saved handler last (98.5-37); prints only, without --apply; --session reads the saved
+#                                        list and handler from an earlier session instead of the current one
 #   gate-coldlink-loop.sh classify LOG.. one class letter for the loop, from one archived per-run log slice per run
 #   gate-coldlink-loop.sh self-test      classify canned logs; needs no app and no Keychain
 #
@@ -31,6 +33,12 @@
 # only with --apply: one `lsregister -u PATH` or `lsregister -f PATH` per path, never the option that resets the whole database. No
 # app is moved, renamed, opened, closed or deleted, and every unregistered path is in the list `arrange --apply` saved first, so
 # `restore --apply` can register it again. Both are meant to be run only after the operator has agreed (98.5-34).
+#
+# Restore (98.5-37): the saved list holds the parked build, so registering every saved copy made the parked build the handler again
+# (98.5-34). `restore` therefore registers the other saved copies, unregisters the parked build, and registers the saved handler
+# last; when the saved handler is the parked build itself it is just registered. Opening the parked build registers it again, so a
+# restore comes AFTER the last launch of the parked build. A new session has no saved list of its own: `--session DIR` names the
+# session `arrange --apply` saved it in.
 #
 # Overrides (each optional): GATE_DIR, GAMELIB_LOG_DIR, GATE_APP, GATE_SHELL_PATTERN (the same names as gate-capture.sh).
 set -euo pipefail
@@ -57,7 +65,7 @@ L_FIRED='on_open_url fired with'
 L_STARTED='link (OS deep link): started'
 
 usage() {
-  echo "usage: gate-coldlink-loop.sh loop [N] | safari | claimants | handler | arrange [--apply] | restore [--apply] | classify LOG... | self-test" >&2
+  echo "usage: gate-coldlink-loop.sh loop [N] | safari | claimants | handler | arrange [--apply] | restore [--apply] [--session DIR] | classify LOG... | self-test" >&2
   exit 2
 }
 
@@ -394,21 +402,24 @@ arrange_run() {
   print_handler
 }
 
-# What `restore` registers again: every saved copy that still exists, the saved handler last.
-restore_plan() { # restore_plan SAVED_LIST SAVED_HANDLER
-  local list=$1 saved_handler=$2 path
+# What `restore` does: register every saved copy that still exists (not the parked build, not the saved handler), then forget the
+# parked build, then register the saved handler last. When the saved handler is the parked build there is no unregister line.
+restore_plan() { # restore_plan SAVED_LIST SAVED_HANDLER PARKED
+  local list=$1 saved_handler=$2 parked=$3 path
   while IFS= read -r path; do
     [ -n "$path" ] || continue
     [ "$path" = "$saved_handler" ] && continue
+    [ "$path" = "$parked" ] && continue
     [ -d "$path" ] || continue
     printf 'register %s\n' "$path"
   done < <(claimant_paths "$list")
+  if [ -n "$parked" ] && [ "$parked" != "$saved_handler" ]; then printf 'unregister %s\n' "$parked"; fi
   if [ -n "$saved_handler" ] && [ -d "$saved_handler" ]; then printf 'register %s\n' "$saved_handler"; fi
 }
 
-# restore_run APPLY SESSION_DIR
+# restore_run APPLY SESSION_DIR PARKED
 restore_run() {
-  local apply=$1 session=$2 list saved_handler line path now
+  local apply=$1 session=$2 parked=$3 list saved_handler line path now
   list=$session/arrange-saved-claimants.txt
   [ -s "$list" ] && [ -f "$session/arrange-saved-handler.txt" ] || {
     echo "restore: nothing was saved in $session (arrange --apply has not run), so there is nothing to restore" >&2
@@ -416,15 +427,23 @@ restore_run() {
   }
   saved_handler=$(cat "$session/arrange-saved-handler.txt")
   echo "restore plan:"
-  restore_plan "$list" "$saved_handler" | sed 's/^/  /'
+  restore_plan "$list" "$saved_handler" "$parked" | sed 's/^/  /'
   if [ "$apply" != 1 ]; then
     echo "nothing was changed (add --apply to do this)"
     return 0
   fi
   while IFS= read -r line; do
-    path=${line#register }
-    "$LSREGISTER" -f "$path" >/dev/null 2>&1 || echo "  note: lsregister -f did not succeed for $path" >&2
-  done < <(restore_plan "$list" "$saved_handler")
+    case "$line" in
+      "unregister "*)
+        path=${line#unregister }
+        "$LSREGISTER" -u "$path" >/dev/null 2>&1 || echo "  note: lsregister -u did not succeed for $path" >&2
+        ;;
+      *)
+        path=${line#register }
+        "$LSREGISTER" -f "$path" >/dev/null 2>&1 || echo "  note: lsregister -f did not succeed for $path" >&2
+        ;;
+    esac
+  done < <(restore_plan "$list" "$saved_handler" "$parked")
   print_handler
   now=$(query_handler_path)
   if [ "$now" != "$saved_handler" ]; then
@@ -463,10 +482,26 @@ cmd_arrange() {
 }
 
 cmd_restore() {
-  local apply
-  apply=$(parse_apply "${1:-}")
+  local apply=0 session=''
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --apply) apply=1 ;;
+      --session)
+        [ "$#" -ge 2 ] || usage
+        session=$2
+        shift
+        ;;
+      *) usage ;;
+    esac
+    shift
+  done
   [ -x "$LSREGISTER" ] || fail "lsregister is not at $LSREGISTER"
-  restore_run "$apply" "$(session_dir)"
+  if [ -n "$session" ]; then
+    [ -d "$session" ] || fail "the session directory does not exist: $session"
+  else
+    session=$(session_dir)
+  fi
+  restore_run "$apply" "$session" "$GATE_APP"
 }
 
 self_test() {
@@ -560,7 +595,7 @@ register   $dir/Fake.app"
     fails=$((fails + 1))
   fi
   arrange_run 0 "$dir/claimants.txt" "$dir/Fake.app" "$dir/session" "" >"$dir/arrange0.out" 2>&1
-  restore_run 0 "$dir/session" >/dev/null 2>&1 || true # nothing saved yet: refuses, still no call
+  restore_run 0 "$dir/session" "$dir/Fake.app" >/dev/null 2>&1 || true # nothing saved yet: refuses, still no call
   if [ ! -s "$dir/stub-calls.txt" ] && grep -q 'nothing was changed' "$dir/arrange0.out"; then echo "pass: without --apply the stub is never called"; else
     echo "FAIL: the stub was called without --apply: $(cat "$dir/stub-calls.txt")" >&2
     fails=$((fails + 1))
@@ -593,38 +628,58 @@ register   $dir/Fake.app"
     echo "FAIL: --apply calls were '$(cat "$dir/stub-calls.txt")'" >&2
     fails=$((fails + 1))
   fi
-  # restore: existing copies only, the saved handler last; with the saved handler equal to the real one the check passes.
+  # restore (98.5-37): a list with the parked build and three other copies, one of which is gone.
+  mkdir -p "$dir/Third.app" "$dir/session2"
+  printf '%s\n' "$dir/Fake.app (version 9.9.4)" "$dir/Other.app (version 9.9.5)" "$dir/Third.app (version 9.9.6)" "$dir/Gone.app (version 0.1)" >"$dir/session2/arrange-saved-claimants.txt"
   real_handler=$(query_handler_path)
-  printf '%s\n' "$dir/Other.app" >"$dir/session/arrange-saved-handler.txt"
-  got=$(restore_plan "$dir/session/arrange-saved-claimants.txt" "$dir/Other.app")
-  want="register $dir/Fake.app
+  got=$(restore_plan "$dir/session2/arrange-saved-claimants.txt" "$dir/Other.app" "$dir/Fake.app")
+  want="register $dir/Third.app
+unregister $dir/Fake.app
 register $dir/Other.app"
-  if [ "$got" = "$want" ]; then echo "pass: restore plan (existing copies, saved handler last)"; else
+  if [ "$got" = "$want" ]; then echo "pass: restore plan (other copy, unregister the parked build, saved handler last)"; else
     echo "FAIL: restore plan wanted '$want', got '$got'" >&2
     fails=$((fails + 1))
   fi
+  got=$(restore_plan "$dir/session2/arrange-saved-claimants.txt" "$dir/Fake.app" "$dir/Fake.app")
+  want="register $dir/Other.app
+register $dir/Third.app
+register $dir/Fake.app"
+  if [ "$got" = "$want" ]; then echo "pass: restore plan (the saved handler is the parked build)"; else
+    echo "FAIL: restore plan (parked is the handler) wanted '$want', got '$got'" >&2
+    fails=$((fails + 1))
+  fi
+  printf '%s\n' "$dir/Other.app" >"$dir/session2/arrange-saved-handler.txt"
   : >"$dir/stub-calls.txt"
-  restore_run 0 "$dir/session" >/dev/null 2>&1
+  restore_run 0 "$dir/session2" "$dir/Fake.app" >/dev/null 2>&1
   if [ ! -s "$dir/stub-calls.txt" ]; then echo "pass: restore without --apply never calls the stub"; else
     echo "FAIL: restore called the stub without --apply" >&2
     fails=$((fails + 1))
   fi
   rc=0
-  restore_run 1 "$dir/session" >"$dir/restore.out" 2>&1 || rc=$?
-  if [ "$rc" = 1 ] && [ "$(wc -l <"$dir/stub-calls.txt" | tr -d ' ')" = 2 ] && grep -q 'restore did not finish' "$dir/restore.out"; then
-    echo "pass: restore --apply exits non-zero with a sentence when the handler is not the saved one"
+  restore_run 1 "$dir/session2" "$dir/Fake.app" >"$dir/restore.out" 2>&1 || rc=$?
+  want="-f $dir/Third.app
+-u $dir/Fake.app
+-f $dir/Other.app"
+  if [ "$rc" = 1 ] && [ "$(cat "$dir/stub-calls.txt")" = "$want" ] && grep -q 'restore did not finish' "$dir/restore.out"; then
+    echo "pass: restore --apply calls the stub in order and exits non-zero when the handler is not the saved one"
   else
-    echo "FAIL: restore with a wrong handler: rc=$rc" >&2
+    echo "FAIL: restore with a wrong handler: rc=$rc, calls: $(cat "$dir/stub-calls.txt")" >&2
     fails=$((fails + 1))
   fi
   if [ -n "$real_handler" ]; then
-    printf '%s\n' "$real_handler" >"$dir/session/arrange-saved-handler.txt"
+    printf '%s\n' "$real_handler" >"$dir/session2/arrange-saved-handler.txt"
     rc=0
-    restore_run 1 "$dir/session" >/dev/null 2>&1 || rc=$?
+    restore_run 1 "$dir/session2" "$dir/Fake.app" >/dev/null 2>&1 || rc=$?
     if [ "$rc" = 0 ]; then echo "pass: restore --apply succeeds when the handler is the saved one"; else
       echo "FAIL: restore with the matching handler did not succeed" >&2
       fails=$((fails + 1))
     fi
+  fi
+  rc=0
+  (cmd_restore --session "$dir/no-such-session") >"$dir/nosession.out" 2>&1 || rc=$?
+  if [ "$rc" = 2 ] && grep -q 'session directory does not exist' "$dir/nosession.out"; then echo "pass: restore --session with a missing directory fails with a sentence"; else
+    echo "FAIL: restore --session with a missing directory: rc=$rc" >&2
+    fails=$((fails + 1))
   fi
   [ "$fails" -eq 0 ] || exit 1
   echo "self-test: all cases passed"

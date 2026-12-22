@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 /**
- * recheck-score.cjs -- scores the Phase 98.5 re-checks (round 1: plan 98.5-26; round 2: plan 98.5-34).
+ * recheck-score.cjs -- scores the Phase 98.5 re-checks (round 1: plan 98.5-26; round 2: plan 98.5-34; round 3: plan 98.5-38).
  *
  * Round 1 is the default and scores 98.5-RECHECK-UAT.md. `--round 2` scores 98.5-RECHECK2-UAT.md, the six items that still failed
  * after round 1. Round 1's `--final` described the moment before round 2 (its twelve gaps all matching its twelve items) and is
  * not run any more: once round 2 resolves a gap, round 1's item for it still reads `issue`, so round 1 `--final` would object.
  *
- *   node recheck-score.cjs [--round 2]         progress report: item shape only, pending items allowed
+ * `--round 3` scores 98.5-RECHECK3-UAT.md, the two items (G-98.5-18, G-98.5-23) that still failed after round 2, plus the closing
+ * inventory, with the other ten gaps required to still be `resolved`. Round 2's `--final` described the moment before round 3
+ * (its six gaps matching its six items) and is not run any more, for the same reason as round 1's.
+ *
+ *   node recheck-score.cjs [--round 2|3]       progress report: item shape only, pending items allowed
  *   node recheck-score.cjs --items-only        the re-check file's items only: none pending, each result opens with a status
  *                                              word and holds a quoted log or `ps` line
  *   node recheck-score.cjs --final             everything: the items, the gap entries in 98.5-UAT.md (twelve in round 1; in round 2
@@ -19,7 +23,7 @@
  *
  * Rules:
  *   - every item of the round exists (round 1: items 1 to 13, twelve re-checks plus the closing inventory; round 2: items 1 to 7,
- *     six re-checks plus the closing inventory); each re-check item names `98.5-UAT #` and its gap id in `source:`
+ *     six re-checks plus the closing inventory; round 3: items 1 to 3, two re-checks plus the closing inventory); each re-check item names `98.5-UAT #` and its gap id in `source:`
  *   - a result opens with pass, issue or skipped (pending allowed only without --final or --items-only); a pass or issue holds
  *     a backtick-quoted log or `ps` line, a skipped one holds a reason
  *   - each of the twelve gap ids appears exactly once as `gap_id` in the Gaps list, and no other id of the G-98.5- series
@@ -65,6 +69,12 @@ const GAP_TO_ITEM_R2 = {
   'G-98.5-23': 6,
 };
 
+/** Round 3: the two that still failed after round 2. */
+const GAP_TO_ITEM_R3 = {
+  'G-98.5-18': 1,
+  'G-98.5-23': 2,
+};
+
 /** One object per round, taken by every function below. */
 function makeRound(number, recheckFile, gapToItem, itemCount, settledBefore) {
   return {
@@ -87,7 +97,14 @@ const ROUND_2 = makeRound(
   7,
   Object.keys(GAP_TO_ITEM_R1).filter((g) => !Object.hasOwn(GAP_TO_ITEM_R2, g)),
 );
-const ROUNDS = { 1: ROUND_1, 2: ROUND_2 };
+const ROUND_3 = makeRound(
+  3,
+  '98.5-RECHECK3-UAT.md',
+  GAP_TO_ITEM_R3,
+  3,
+  Object.keys(GAP_TO_ITEM_R1).filter((g) => !Object.hasOwn(GAP_TO_ITEM_R3, g)),
+);
+const ROUNDS = { 1: ROUND_1, 2: ROUND_2, 3: ROUND_3 };
 const STATUS_WORDS = ['pending', 'pass', 'issue', 'skipped'];
 
 const KEY_LINE = /^(source|sitting|steps|expected|result):\s?(.*)$/;
@@ -413,10 +430,40 @@ function selfTest() {
     { name: 'the closing item still pending', recheck: fixtureRecheck(r2, { 7: 'pending' }), uat: fixtureUat(r2, {}), want: 'item 7: still pending' },
     { name: 'ROADMAP or STATE changed', recheck: fixtureRecheck(r2, {}), uat: fixtureUat(r2, {}), want: 'uncommitted change', clean: false },
   ];
+  const r3 = ROUND_3;
+  const round3Cases = [
+    { name: 'all passing', recheck: fixtureRecheck(r3, {}), uat: fixtureUat(r3, {}), want: 0 },
+    {
+      name: 'an item that failed with its gap still failed',
+      recheck: fixtureRecheck(r3, { 1: 'issue `link handler is the parked build`' }),
+      uat: fixtureUat(r3, { 'G-98.5-18': { status: 'failed' } }),
+      want: 0,
+    },
+    {
+      name: 'a gap resolved while its item failed',
+      recheck: fixtureRecheck(r3, { 2: 'issue `launch 3 lost`' }),
+      uat: fixtureUat(r3, {}),
+      want: 'gap G-98.5-23: resolved but item 2 did not pass',
+    },
+    {
+      name: 'a gap left failed while its item passed',
+      recheck: fixtureRecheck(r3, {}),
+      uat: fixtureUat(r3, { 'G-98.5-18': { status: 'failed' } }),
+      want: 'item 1 passed but status is failed',
+    },
+    {
+      name: 'one of the ten settled gaps no longer resolved',
+      recheck: fixtureRecheck(r3, {}),
+      uat: fixtureUat(r3, { 'G-98.5-20': { status: 'failed' } }),
+      want: 'gap G-98.5-20: settled by an earlier round but status is failed',
+    },
+    { name: 'the closing item still pending', recheck: fixtureRecheck(r3, { 3: 'pending' }), uat: fixtureUat(r3, {}), want: 'item 3: still pending' },
+  ];
   const a = selfTestRound(r1, round1Cases);
   const b = selfTestRound(r2, round2Cases);
-  const failures = a.failures + b.failures;
-  console.log(failures === 0 ? `self-test: ${a.count + b.count} cases ok` : `self-test: ${failures} wrong verdict(s)`);
+  const c = selfTestRound(r3, round3Cases);
+  const failures = a.failures + b.failures + c.failures;
+  console.log(failures === 0 ? `self-test: ${a.count + b.count + c.count} cases ok` : `self-test: ${failures} wrong verdict(s)`);
   return failures === 0 ? 0 : 1;
 }
 
@@ -441,7 +488,7 @@ function roundFromArgs(argv) {
   const at = argv.indexOf('--round');
   if (at < 0) return ROUND_1;
   const round = ROUNDS[argv[at + 1]];
-  if (!round) throw new Error(`--round wants 1 or 2, got ${JSON.stringify(argv[at + 1])}`);
+  if (!round) throw new Error(`--round wants 1, 2 or 3, got ${JSON.stringify(argv[at + 1])}`);
   return round;
 }
 
