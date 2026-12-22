@@ -228,7 +228,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — complete 2026-12-21 (16 plans; live checks wait for the 98.5 gate)
 - [x] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — complete 2026-12-21 (13 plans; live checks wait for the 98.5 gate)
 - [x] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — complete 2026-12-23 (40 plans; verification passed, 12 live-gate gaps accepted open as todos)
-- [ ] **Phase 99: Sidecar deletion** — not planned
+- [ ] **Phase 99: Sidecar deletion** — planned (24 plans in 12 waves)
 - [ ] **Phase 100: Game page without the ⋮ menu**
 - [ ] **Phase 101: Steam Verify & Move install**
 
@@ -3339,10 +3339,57 @@ Plans:
   4. `cargo test --workspace` is green on all three OS legs, and the package size delta is recorded
   5. The CLAUDE.md sidecar convention is replaced by the Rust shutdown contract
 
-**Plans:** 0 plans
+**Plans:** 24 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 99 to break down)
+
+**Wave 1**
+- [ ] 99-01-PLAN.md — Local push gates, operator decisions (push, machines, accounts), first CI round
+- [ ] 99-02-PLAN.md — Test baseline; retire the ratchets that count files under `src/backend`
+- [ ] 99-03-PLAN.md — Update check: the tested ask → teardown → install sequence in `gamelib-app`
+- [ ] 99-04-PLAN.md — One live checklist for macOS, Windows and Linux (`99-UAT.md`)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 99-05-PLAN.md — Shared test helpers to `meta/testUtils` and `src/common/testUtils`
+- [ ] 99-06-PLAN.md — Update check wired into the shell and the exit path
+- [ ] 99-24-PLAN.md — Windows reds of `gamelib-steambridge`
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 99-07-PLAN.md — Types, allowlist and fixtures out of `src/backend`
+- [ ] 99-08-PLAN.md — Test batch A: 25 source and config gates to `meta/`
+- [ ] 99-09-PLAN.md — Test batch B: 18 parity, absence and redaction gates to `meta/`
+- [ ] 99-10-PLAN.md — Test batch C: 22 IPC contract and shared-code tests
+- [ ] 99-11-PLAN.md — Test batch D: 8 native Steam helper tests
+- [ ] 99-12-PLAN.md — Live Rust source rules kept; port-complete and dead tests deleted
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 99-13-PLAN.md — `src/backend` deleted, configuration cleaned, test ledger closed
+- [ ] 99-14-PLAN.md — Remaining Rust CI reds and flaky session tests; second CI round
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 99-15-PLAN.md — Sidecar removed from source, package and CI; `nodeRetired.test.ts`
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 99-16-PLAN.md — Release jobs inspect the built package and verify the macOS signature
+- [ ] 99-17-PLAN.md — CLAUDE.md, conventions skill and public documents
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 99-18-PLAN.md — One commit green on three systems, release dry run
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 99-19-PLAN.md — 0.16.0 draft and package sizes
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 99-20-PLAN.md — Live sittings: 0.16.0 over v0.15.6 on three systems
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 99-21-PLAN.md — Triage, 0.16.0 published, updater feed moved
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 99-22-PLAN.md — 0.16.1 published, live auto-update on three systems
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 99-23-PLAN.md — Evidence table and todos
 
 ### Phase 100: Game page without the ⋮ menu
 
