@@ -4,6 +4,10 @@
 #   gate-coldlink-loop.sh loop [N]       N (default 8) cold ping links, one after another, against the parked packaged app
 #   gate-coldlink-loop.sh safari         write the Safari test page into the session directory and print the steps
 #   gate-coldlink-loop.sh claimants      read-only list of every GameLib copy that claims the `gamelib:` scheme with LaunchServices
+#   gate-coldlink-loop.sh handler        read-only: the app macOS would open for a `gamelib:` link (path first), its version, parked or not
+#   gate-coldlink-loop.sh arrange [--apply]  make the parked build the one copy that claims `gamelib:` (98.5-33); prints the plan, changes
+#                                        nothing without --apply; --apply saves the claimant list and the present handler first
+#   gate-coldlink-loop.sh restore [--apply]  register the saved copies again, the saved handler last; prints only, without --apply
 #   gate-coldlink-loop.sh classify LOG.. one class letter for the loop, from one archived per-run log slice per run
 #   gate-coldlink-loop.sh self-test      classify canned logs; needs no app and no Keychain
 #
@@ -21,7 +25,12 @@
 #
 # `open -a "$GATE_APP"` pins the parked copy, so the loop tells "this process never got the event" (D) from "another copy took it":
 # the Safari page and `claimants` cover the LaunchServices default. The script starts the app only through `open`, never signals
-# a process, and registers or unregisters nothing: the operator closes the app with Cmd+Q.
+# a process: the operator closes the app with Cmd+Q.
+#
+# Registration: until 98.5-33 this script registered and unregistered nothing. `arrange --apply` and `restore --apply` now do, and
+# only with --apply: one `lsregister -u PATH` or `lsregister -f PATH` per path, never the option that resets the whole database. No
+# app is moved, renamed, opened, closed or deleted, and every unregistered path is in the list `arrange --apply` saved first, so
+# `restore --apply` can register it again. Both are meant to be run only after the operator has agreed (98.5-34).
 #
 # Overrides (each optional): GATE_DIR, GAMELIB_LOG_DIR, GATE_APP, GATE_SHELL_PATTERN (the same names as gate-capture.sh).
 set -euo pipefail
@@ -40,7 +49,7 @@ fi
 LOG_DIR=${GAMELIB_LOG_DIR:-$HOME/Library/Logs/GameLib}
 GATE_APP=${GATE_APP:-$GATE_DIR/GameLib.app}
 SHELL_PATTERN=${GATE_SHELL_PATTERN:-'target/debug/gamelib-shell|GameLib\.app/Contents/MacOS/gamelib-shell'}
-LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+LSREGISTER=${LSREGISTER:-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister}
 
 L_BOOT='deep-link plugin holds at listener registration:'
 L_OPENED='open-url event received:'
@@ -48,7 +57,7 @@ L_FIRED='on_open_url fired with'
 L_STARTED='link (OS deep link): started'
 
 usage() {
-  echo "usage: gate-coldlink-loop.sh loop [N] | safari | claimants | classify LOG... | self-test" >&2
+  echo "usage: gate-coldlink-loop.sh loop [N] | safari | claimants | handler | arrange [--apply] | restore [--apply] | classify LOG... | self-test" >&2
   exit 2
 }
 
@@ -269,6 +278,7 @@ cmd_safari() {
 <h1>GameLib cold link test</h1>
 <p><a href="gamelib://ping?probe=safari-cold">cold link (click with GameLib closed)</a></p>
 <p><a href="gamelib://ping?probe=safari-warm">warm link (click with GameLib open)</a></p>
+<p><a href="gamelib://launch?appName=1829678475&amp;runner=gog">Endless Sky launch link (an installed game; click with GameLib closed, then open)</a></p>
 </body>
 </html>
 HTML
@@ -284,20 +294,179 @@ Read afterwards (gate-capture.sh after N archives the log): the "$L_OPENED", "$L
 EOF
 }
 
+# "PATH (version V)" lines, sorted, for every bundle in an lsregister dump on stdin that claims the `gamelib:` scheme.
+claimants_from_dump() {
+  awk '
+    /^-{20,}$/ { path = ""; ver = ""; next }
+    /^path:/ && path == "" { path = $0; sub(/^path:[[:space:]]*/, "", path); sub(/[[:space:]]*\(0x[0-9a-f]+\)$/, "", path); next }
+    /^versionString:/ && ver == "" { ver = $0; sub(/^versionString:[[:space:]]*/, "", ver); next }
+    /^claimed schemes:/ && $0 ~ /(^|[[:space:]])gamelib:/ && path != "" { print path " (version " (ver == "" ? "unknown" : ver) ")" }
+  ' | sort -u
+}
+
 cmd_claimants() {
   local session out
   session=$(session_dir)
   out=$session/lsregister-gamelib-claimants.txt
   [ -x "$LSREGISTER" ] || fail "lsregister is not at $LSREGISTER"
   # Read-only: -dump prints the registry, nothing is registered or unregistered. Only bundle paths and versions are kept.
-  "$LSREGISTER" -dump 2>/dev/null | awk '
-    /^-{20,}$/ { path = ""; ver = ""; next }
-    /^path:/ && path == "" { path = $0; sub(/^path:[[:space:]]*/, "", path); sub(/[[:space:]]*\(0x[0-9a-f]+\)$/, "", path); next }
-    /^versionString:/ && ver == "" { ver = $0; sub(/^versionString:[[:space:]]*/, "", ver); next }
-    /^claimed schemes:/ && $0 ~ /(^|[[:space:]])gamelib:/ && path != "" { print path " (version " (ver == "" ? "unknown" : ver) ")" }
-  ' | sort -u >"$out"
+  "$LSREGISTER" -dump 2>/dev/null | claimants_from_dump >"$out"
   echo "claimants written to $out:"
   cat "$out"
+}
+
+# The path of the app macOS would open for a `gamelib:` link, or nothing. A read-only NSWorkspace question: it registers nothing and
+# opens nothing (98.5-33; the same query the planning session used).
+query_handler_path() {
+  osascript -l JavaScript -e 'ObjC.import("AppKit"); var u = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString("gamelib://ping")); u.isNil() ? "" : ObjC.unwrap(u.path)' 2>/dev/null || true
+}
+
+# What `handler` prints for an app path: the path alone on line 1, then its version, then whether it is the parked build.
+handler_report() { # handler_report APP_PATH
+  local app=$1 version parked=no
+  [ -n "$app" ] || return 1
+  version=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null || true)
+  if [ -d "$GATE_APP" ] && [ "$(cd "$app" 2>/dev/null && pwd -P)" = "$(cd "$GATE_APP" && pwd -P)" ]; then
+    parked=yes
+  fi
+  printf '%s\n' "$app"
+  printf 'version: %s\n' "${version:-unknown}"
+  printf 'parked build: %s\n' "$parked"
+}
+
+cmd_handler() {
+  local app
+  app=$(query_handler_path)
+  [ -n "$app" ] || fail "macOS names no app for a gamelib: link"
+  handler_report "$app"
+}
+
+# ---- arrange / restore (98.5-33) -------------------------------------------------------------------------------------------------
+# The bundle path of each "PATH (version V)" line, one per line, each path once (the same bundle can be listed with two versions).
+claimant_paths() { # claimant_paths LISTFILE
+  sed -E 's/ \(version [^)]*\)$//' "$1" | awk '!seen[$0]++'
+}
+
+# What `arrange` does for a claimant list: one line per registration it would remove, then the one it would add.
+arrange_plan() { # arrange_plan LISTFILE PARKED
+  local list=$1 parked=$2 path
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    [ "$path" = "$parked" ] && continue
+    printf 'unregister %s\n' "$path"
+  done < <(claimant_paths "$list")
+  printf 'register   %s\n' "$parked"
+}
+
+print_handler() {
+  local app
+  app=$(query_handler_path)
+  if [ -n "$app" ]; then handler_report "$app"; else echo "handler: macOS names no app for a gamelib: link"; fi
+}
+
+# arrange_run APPLY LISTFILE PARKED SESSION_DIR RUNNING_PIDS
+# Without APPLY (0) it prints the plan and never calls the registration tool. With APPLY (1) it refuses when the parked build is
+# missing, a GameLib is running or the list and the present handler cannot be saved; otherwise it saves them, then registers.
+arrange_run() {
+  local apply=$1 list=$2 parked=$3 session=$4 running=$5 path handler
+  echo "arrange plan (the saved list is $session/arrange-saved-claimants.txt; no app is moved, renamed, opened, closed or deleted):"
+  arrange_plan "$list" "$parked" | sed 's/^/  /'
+  if [ "$apply" != 1 ]; then
+    echo "nothing was changed (add --apply to do this)"
+    return 0
+  fi
+  [ -d "$parked" ] || { echo "arrange refused: the parked build is missing: $parked" >&2; return 2; }
+  [ -z "$running" ] || { echo "arrange refused: a GameLib is running (pid $(printf '%s' "$running" | tr '\n' ' ')); close it first" >&2; return 2; }
+  [ -s "$list" ] || { echo "arrange refused: the claimant list is empty, so there is nothing to save" >&2; return 2; }
+  handler=$(query_handler_path)
+  if ! cp "$list" "$session/arrange-saved-claimants.txt" || ! printf '%s\n' "$handler" >"$session/arrange-saved-handler.txt" ||
+    ! [ -s "$session/arrange-saved-claimants.txt" ]; then
+    echo "arrange refused: the list could not be saved in $session" >&2
+    return 2
+  fi
+  echo "saved: $session/arrange-saved-claimants.txt and $session/arrange-saved-handler.txt (handler was: ${handler:-none})"
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    [ "$path" = "$parked" ] && continue
+    "$LSREGISTER" -u "$path" >/dev/null 2>&1 || echo "  note: lsregister -u did not succeed for $path" >&2
+  done < <(claimant_paths "$list")
+  "$LSREGISTER" -f "$parked" >/dev/null 2>&1 || echo "  note: lsregister -f did not succeed for $parked" >&2
+  print_handler
+}
+
+# What `restore` registers again: every saved copy that still exists, the saved handler last.
+restore_plan() { # restore_plan SAVED_LIST SAVED_HANDLER
+  local list=$1 saved_handler=$2 path
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    [ "$path" = "$saved_handler" ] && continue
+    [ -d "$path" ] || continue
+    printf 'register %s\n' "$path"
+  done < <(claimant_paths "$list")
+  if [ -n "$saved_handler" ] && [ -d "$saved_handler" ]; then printf 'register %s\n' "$saved_handler"; fi
+}
+
+# restore_run APPLY SESSION_DIR
+restore_run() {
+  local apply=$1 session=$2 list saved_handler line path now
+  list=$session/arrange-saved-claimants.txt
+  [ -s "$list" ] && [ -f "$session/arrange-saved-handler.txt" ] || {
+    echo "restore: nothing was saved in $session (arrange --apply has not run), so there is nothing to restore" >&2
+    return 2
+  }
+  saved_handler=$(cat "$session/arrange-saved-handler.txt")
+  echo "restore plan:"
+  restore_plan "$list" "$saved_handler" | sed 's/^/  /'
+  if [ "$apply" != 1 ]; then
+    echo "nothing was changed (add --apply to do this)"
+    return 0
+  fi
+  while IFS= read -r line; do
+    path=${line#register }
+    "$LSREGISTER" -f "$path" >/dev/null 2>&1 || echo "  note: lsregister -f did not succeed for $path" >&2
+  done < <(restore_plan "$list" "$saved_handler")
+  print_handler
+  now=$(query_handler_path)
+  if [ "$now" != "$saved_handler" ]; then
+    echo "restore did not finish: the app that takes a gamelib: link is '${now:-none}', and it was '${saved_handler:-none}' before arrange; nothing else was tried" >&2
+    return 1
+  fi
+  echo "restore: the handler is the saved one again ($saved_handler)"
+}
+
+# The current claimant list, saved to a temp file whose path is printed (the caller removes it).
+claimant_list_tmp() {
+  local tmp
+  tmp=$(mktemp "${TMPDIR:-/tmp}/claimants.XXXXXX")
+  "$LSREGISTER" -dump 2>/dev/null | claimants_from_dump >"$tmp"
+  printf '%s' "$tmp"
+}
+
+parse_apply() { # parse_apply [--apply]  -> prints 1 or 0
+  case "${1:-}" in
+    '') printf 0 ;;
+    --apply) printf 1 ;;
+    *) usage ;;
+  esac
+}
+
+cmd_arrange() {
+  local apply tmp status running
+  apply=$(parse_apply "${1:-}")
+  [ -x "$LSREGISTER" ] || fail "lsregister is not at $LSREGISTER"
+  tmp=$(claimant_list_tmp)
+  running=$(find_shells)
+  status=0
+  arrange_run "$apply" "$tmp" "$GATE_APP" "$(session_dir)" "$running" || status=$?
+  rm -f "$tmp"
+  return "$status"
+}
+
+cmd_restore() {
+  local apply
+  apply=$(parse_apply "${1:-}")
+  [ -x "$LSREGISTER" ] || fail "lsregister is not at $LSREGISTER"
+  restore_run "$apply" "$(session_dir)"
 }
 
 self_test() {
@@ -353,6 +522,110 @@ self_test() {
     echo "FAIL: slicing (s1='$(cat "$dir/s1")', s2 lines=$(wc -l <"$dir/s2" | tr -d ' '))" >&2
     fails=$((fails + 1))
   fi
+  # The handler report: path alone on line 1, then the version, then parked or not.
+  mkdir -p "$dir/Fake.app/Contents" "$dir/Other.app/Contents"
+  for a in Fake Other; do
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>9.9.%s</string></dict></plist>\n' "${#a}" >"$dir/$a.app/Contents/Info.plist"
+  done
+  GATE_APP=$dir/Fake.app
+  got=$(handler_report "$dir/Fake.app")
+  want="$dir/Fake.app
+version: 9.9.4
+parked build: yes"
+  if [ "$got" = "$want" ]; then echo "pass: handler report (parked)"; else
+    echo "FAIL: handler report wanted '$want', got '$got'" >&2
+    fails=$((fails + 1))
+  fi
+  got=$(handler_report "$dir/Other.app" | sed -n '1p;3p')
+  want="$dir/Other.app
+parked build: no"
+  if [ "$got" = "$want" ]; then echo "pass: handler report (other copy)"; else
+    echo "FAIL: handler report (other) wanted '$want', got '$got'" >&2
+    fails=$((fails + 1))
+  fi
+  # arrange / restore with a canned claimant list and a stub in place of lsregister.
+  printf '%s\n' "$dir/Fake.app (version 9.9.4)" "$dir/Other.app (version 9.9.5)" "$dir/Other.app (version 9.9.6)" "$dir/Gone.app (version 0.1)" >"$dir/claimants.txt"
+  mkdir -p "$dir/session"
+  stub=$dir/lsregister-stub
+  printf '#!/bin/sh\necho "$@" >>"%s"\n' "$dir/stub-calls.txt" >"$stub"
+  chmod +x "$stub"
+  : >"$dir/stub-calls.txt"
+  LSREGISTER=$stub
+  got=$(arrange_plan "$dir/claimants.txt" "$dir/Fake.app")
+  want="unregister $dir/Other.app
+unregister $dir/Gone.app
+register   $dir/Fake.app"
+  if [ "$got" = "$want" ]; then echo "pass: arrange plan"; else
+    echo "FAIL: arrange plan wanted '$want', got '$got'" >&2
+    fails=$((fails + 1))
+  fi
+  arrange_run 0 "$dir/claimants.txt" "$dir/Fake.app" "$dir/session" "" >"$dir/arrange0.out" 2>&1
+  restore_run 0 "$dir/session" >/dev/null 2>&1 || true # nothing saved yet: refuses, still no call
+  if [ ! -s "$dir/stub-calls.txt" ] && grep -q 'nothing was changed' "$dir/arrange0.out"; then echo "pass: without --apply the stub is never called"; else
+    echo "FAIL: the stub was called without --apply: $(cat "$dir/stub-calls.txt")" >&2
+    fails=$((fails + 1))
+  fi
+  rc=0
+  arrange_run 1 "$dir/claimants.txt" "$dir/Fake.app" "$dir/session" "4242" >/dev/null 2>&1 || rc=$?
+  if [ "$rc" = 2 ] && [ ! -s "$dir/stub-calls.txt" ] && [ ! -e "$dir/session/arrange-saved-claimants.txt" ]; then echo "pass: --apply refuses while a GameLib runs"; else
+    echo "FAIL: --apply with a running GameLib: rc=$rc, calls: $(cat "$dir/stub-calls.txt")" >&2
+    fails=$((fails + 1))
+  fi
+  rc=0
+  arrange_run 1 "$dir/claimants.txt" "$dir/Missing.app" "$dir/session" "" >/dev/null 2>&1 || rc=$?
+  if [ "$rc" = 2 ] && [ ! -s "$dir/stub-calls.txt" ]; then echo "pass: --apply refuses with the parked build missing"; else
+    echo "FAIL: --apply with a missing parked build: rc=$rc" >&2
+    fails=$((fails + 1))
+  fi
+  rc=0
+  arrange_run 1 "$dir/claimants.txt" "$dir/Fake.app" "$dir/nosuchdir" "" >/dev/null 2>&1 || rc=$?
+  if [ "$rc" = 2 ] && [ ! -s "$dir/stub-calls.txt" ]; then echo "pass: --apply refuses when the list cannot be saved"; else
+    echo "FAIL: --apply with an unsavable list: rc=$rc" >&2
+    fails=$((fails + 1))
+  fi
+  arrange_run 1 "$dir/claimants.txt" "$dir/Fake.app" "$dir/session" "" >/dev/null 2>&1
+  want="-u $dir/Other.app
+-u $dir/Gone.app
+-f $dir/Fake.app"
+  if [ "$(cat "$dir/stub-calls.txt")" = "$want" ] && [ -s "$dir/session/arrange-saved-claimants.txt" ] && [ -f "$dir/session/arrange-saved-handler.txt" ]; then
+    echo "pass: --apply saves the list, then unregisters others one at a time and registers the parked build"
+  else
+    echo "FAIL: --apply calls were '$(cat "$dir/stub-calls.txt")'" >&2
+    fails=$((fails + 1))
+  fi
+  # restore: existing copies only, the saved handler last; with the saved handler equal to the real one the check passes.
+  real_handler=$(query_handler_path)
+  printf '%s\n' "$dir/Other.app" >"$dir/session/arrange-saved-handler.txt"
+  got=$(restore_plan "$dir/session/arrange-saved-claimants.txt" "$dir/Other.app")
+  want="register $dir/Fake.app
+register $dir/Other.app"
+  if [ "$got" = "$want" ]; then echo "pass: restore plan (existing copies, saved handler last)"; else
+    echo "FAIL: restore plan wanted '$want', got '$got'" >&2
+    fails=$((fails + 1))
+  fi
+  : >"$dir/stub-calls.txt"
+  restore_run 0 "$dir/session" >/dev/null 2>&1
+  if [ ! -s "$dir/stub-calls.txt" ]; then echo "pass: restore without --apply never calls the stub"; else
+    echo "FAIL: restore called the stub without --apply" >&2
+    fails=$((fails + 1))
+  fi
+  rc=0
+  restore_run 1 "$dir/session" >"$dir/restore.out" 2>&1 || rc=$?
+  if [ "$rc" = 1 ] && [ "$(wc -l <"$dir/stub-calls.txt" | tr -d ' ')" = 2 ] && grep -q 'restore did not finish' "$dir/restore.out"; then
+    echo "pass: restore --apply exits non-zero with a sentence when the handler is not the saved one"
+  else
+    echo "FAIL: restore with a wrong handler: rc=$rc" >&2
+    fails=$((fails + 1))
+  fi
+  if [ -n "$real_handler" ]; then
+    printf '%s\n' "$real_handler" >"$dir/session/arrange-saved-handler.txt"
+    rc=0
+    restore_run 1 "$dir/session" >/dev/null 2>&1 || rc=$?
+    if [ "$rc" = 0 ]; then echo "pass: restore --apply succeeds when the handler is the saved one"; else
+      echo "FAIL: restore with the matching handler did not succeed" >&2
+      fails=$((fails + 1))
+    fi
+  fi
   [ "$fails" -eq 0 ] || exit 1
   echo "self-test: all cases passed"
 }
@@ -364,6 +637,9 @@ case "$command_name" in
   loop) cmd_loop "$@" ;;
   safari) cmd_safari ;;
   claimants) cmd_claimants ;;
+  handler) cmd_handler ;;
+  arrange) cmd_arrange "$@" ;;
+  restore) cmd_restore "$@" ;;
   classify) cmd_classify "$@" ;;
   self-test) self_test ;;
   *) usage ;;

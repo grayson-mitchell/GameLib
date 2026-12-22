@@ -10,6 +10,9 @@ mod unix_socket;
 #[cfg(unix)]
 pub(crate) use unix_socket::*;
 
+#[cfg(target_os = "macos")]
+pub(crate) mod macos_launch_url;
+
 mod windows_protocol;
 #[cfg_attr(not(windows), allow(unused_imports))]
 pub(crate) use windows_protocol::*;
