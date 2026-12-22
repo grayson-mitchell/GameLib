@@ -13,10 +13,10 @@ path = "src/lib.rs"
 [dependencies]
 # Tauri-free Steam services (Phase 90, STM-02): the token source, the auth trigger and boot probe, the
 # configure and session lifecycle, sign-in and sign-out, redeem, the Refresh inputs and the Refresh, and
-# the client-setup download. No shell framework, no OS secret-store crate, no environment reads: the secret store, the config
-# document, the emitter and the process spawner are ports the shell implements. Nothing depends on this
-# crate except the shell. It calls the 89 owner (`gamelib-steamlib`) and the CM client
-# (`gamelib-steamcm`) and never the reverse (D-17).
+# the client-setup steps. No shell framework, no OS secret-store crate, no environment reads: the secret store, the config
+# document, the emitter and the process spawner are ports the shell implements. The shell,
+# `gamelib-steaminstall` and `gamelib-steamlaunch` depend on this crate. It calls the 89 owner (`gamelib-steamlib`)
+# and the CM client (`gamelib-steamcm`) and never the reverse (D-17).
 gamelib-steamcm = { path = "../gamelib-steamcm" }
 gamelib-steamlib = { path = "../gamelib-steamlib" }
 gamelib-steampoll = { path = "../gamelib-steampoll" }
@@ -27,11 +27,8 @@ gamelib-knownfix = { path = "../gamelib-knownfix" }
 # already linked through gamelib-steamlib.
 gamelib-info = { path = "../gamelib-info" }
 gamelib-core = { path = "../gamelib-core" }
-gamelib-proc = { path = "../gamelib-proc" }
-# The steamcm features minus `net`: this crate opens no socket of its own.
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "process", "io-util"] }
-# The steamcm pin plus `stream`, for the client-setup download.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream"] }
+# The steamcm features minus `process`, `io-util` and `net`: this crate spawns no process and opens no socket.
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 futures-util = "0.3"
