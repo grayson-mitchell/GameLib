@@ -253,7 +253,7 @@ pub(crate) fn note_process_start() {
 }
 
 /// Seconds since [`note_process_start`] (since the first read when `main` never noted it, as in a test).
-fn process_age_secs() -> f64 {
+pub(crate) fn process_age_secs() -> f64 {
     PROCESS_STARTED
         .get_or_init(Instant::now)
         .elapsed()

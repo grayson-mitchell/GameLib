@@ -117,6 +117,8 @@ mod clear_cache_native;
 mod clipboard;
 mod compat_native;
 mod connectivity_native;
+// 98.5-17: the open-URL path's flags and log lines (observe only).
+mod deep_link_diag;
 mod depot_dispatch;
 mod dialogs;
 mod engine_dispatch;
@@ -1829,6 +1831,7 @@ fn run_setup(
     install_login_sheet_esc_monitor(app);
 
     hide_for_no_gui_or_open_devtools(app, no_gui);
+    deep_link_diag::mark_setup_done();
     Ok(())
 }
 
@@ -1997,6 +2000,15 @@ fn main() {
                     macos_terminate_veto::mark_exiting();
                 }
             }
+            // 98.5-17: OBSERVED ONLY. The deep-link plugin's own `on_event` already ran before this closure and handles the
+            // event; this arm counts it with the listener state so a lost cold link can be classified. The count, never the URL.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls, .. } => {
+                shell_log(&deep_link_diag::opened_line_now(
+                    urls.len(),
+                    links_native::process_age_secs(),
+                ));
+            }
             tauri::RunEvent::Exit => handle_exit(single_instance_socket_path_var.as_deref()),
             _ => {}
         });
@@ -2096,6 +2108,15 @@ fn install_os_deep_link_handler(app: &tauri::App) {
             }
         }
     });
+    // 98.5-17: from here an open-URL event reaches the listener. Then read, without consuming, how many URLs the plugin already
+    // holds, so an event that arrived before the listener existed is visible. Nothing is dispatched from this read.
+    deep_link_diag::mark_listener_registered();
+    let current = app
+        .deep_link()
+        .get_current()
+        .map(|held| held.map(|urls| urls.len()))
+        .map_err(|_| ());
+    shell_log(&deep_link_diag::current_line(current));
 }
 
 /// The cold-start `gamelib://` link (98.4-07): the URL this process was started with, if any, taken from its own arguments
